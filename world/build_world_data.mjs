@@ -10,8 +10,9 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const OUT_DIR = 'C:/Users/sicky/.gemini/antigravity/scratch/montaillou-rpg/world';
+const OUT_DIR = path.dirname(fileURLToPath(import.meta.url));
 fs.mkdirSync(OUT_DIR, { recursive: true });
 const OUT_FILE = path.join(OUT_DIR, 'world_data.json');
 
@@ -131,11 +132,13 @@ function buildOverworld() {
   // Key landmark plateaus to gently terrace so buildings sit crisp while surrounding hills soar!
   const terraces = [
     // Hilltop Chateau de Montaillou crag summit
-    { x: 96, z: 26, rx: 8.5, rz: 6.5, h: 13.8, soft: 5.5 },
-    // Montaillou Upper Village Terrace (north cottages & rectory)
-    { x: 96, z: 42, rx: 16.0, rz: 6.0, h: 8.2, soft: 6.0 },
-    // Montaillou Main Village Plaza (Well, cottages, sheep pastures)
-    { x: 96, z: 50, rx: 19.0, rz: 8.0, h: 6.6, soft: 6.5 },
+    { x: 96, z: 26, rx: 8.5, rz: 5.5, h: 13.8, soft: 4.5 },
+    // Montaillou Main Village Plaza (applied FIRST so upper terraces carve cleanly above z = 44.4!)
+    { x: 96, z: 51.0, rx: 19.0, rz: 5.6, h: 6.6, soft: 5.5 },
+    // Montaillou Upper Village Terrace (sharp 1.6u retaining step right at z = 44.4 behind retaining wall & staircase!)
+    { x: 96, z: 40.6, rx: 15.5, rz: 2.8, h: 8.2, soft: 1.5 },
+    // Montaillou Chateau Crypt Approach Landing (sharp 1.6u step right at z = 35.8 at top of Crypt stairs!)
+    { x: 96, z: 32.8, rx: 5.5, rz: 1.8, h: 9.8, soft: 1.0 },
     // Switchback Shepherd Hamlet midway down mountain road
     { x: 94, z: 68, rx: 8.0, rz: 6.0, h: 4.2, soft: 5.0 },
     // High Shepherd Passes (NW Alpine Amphitheater)
@@ -282,6 +285,12 @@ function buildOverworld() {
         if (Math.hypot(x - hx, z - hz) < 3.4 && tt !== 8) tt = 10;
       }
 
+      // Carve clean stair-ramp bed directly beneath the Crypt Approach staircase (z=34.8..36.8) so grass NEVER buries steps!
+      if (x >= 94 && x <= 98 && z >= 35 && z <= 37) {
+        const stT = clamp((37 - z) / 2.0, 0, 1);
+        h = 8.2 + stT * 1.45;
+      }
+
       height[idx] = Math.round(h * 20) / 20;
       tileType[idx] = tt;
     }
@@ -325,8 +334,8 @@ function buildOverworld() {
   // ==========================================================================
   place('terrain_chateau_ruin', 96, 26, 0, 1.38, 'montaillou', 'Château de Montaillou (Ruined Keep)', 13.75, 5.2);
   // Iconic Cliff-Embedded Glowing Crypt Grate tucked into the Château crag directly below the keep (Concept 1B)!
-  place('kit_cliff_crypt_grate', 96.0, 32.6, 0, 1.08, 'montaillou', 'Château Cliff Crypt Grate (Dungeon Portal)', null, 2.8);
-  place('kit_stone_staircase_wide', 96.0, 36.8, 0, 0.96, 'montaillou', 'Château Crypt Approach Stairs', null, 1.8);
+  place('kit_cliff_crypt_grate', 96.0, 32.8, 0, 1.08, 'montaillou', 'Château Cliff Crypt Grate (Dungeon Portal)', 9.8, 2.8);
+  place('kit_stone_staircase_wide', 96.0, 36.0, 0, 0.96, 'montaillou', 'Château Crypt Approach Stairs', 8.2, 1.8);
   // Varied Pyrenean Crag Outcrops, Spires, Overhangs & Tors framing the Château summit & crypt grate (ZERO repeated rocks)!
   place('rock_limestone_spire_crag', 90.6, 31.4, 18, 1.08, 'montaillou', 'Château West Limestone Spire', null, 3.0);
   place('rock_overhanging_ledge_shelter', 101.4, 31.4, -24, 1.08, 'montaillou', 'Château East Overhanging Ledge', null, 3.0);
@@ -358,30 +367,29 @@ function buildOverworld() {
   place('foliage_sunlit_meadow_wildflowers', 114.2, 48.2, -22, 1.0, 'montaillou', 'East Meadow Wildflowers', null, 0.8);
   place('prop_stone_milestone_cairn', 93.6, 37.8, 12, 0.95, 'montaillou', 'Château Trail Cairn', null, 1.0);
 
-  // Upper Terrace Limestone Retaining Wall & Wide Central Stone Staircase linking Main Plaza -> Upper Terrace (Concept 1A)!
-  place('kit_stone_staircase_wide', 96.0, 44.4, 0, 0.96, 'montaillou', 'Upper Terrace Stone Staircase', null, 1.6);
-  place('kit_retaining_wall_straight', 91.6, 44.6, 0, 0.98, 'montaillou', 'West Upper Retaining Wall', null, 1.6);
-  place('kit_retaining_wall_straight', 87.6, 44.6, 4, 0.98, 'montaillou', 'Maury Terrace Retaining Wall', null, 1.6);
-  place('kit_retaining_wall_straight', 100.4, 44.6, 0, 0.98, 'montaillou', 'East Upper Retaining Wall', null, 1.6);
-  place('kit_retaining_wall_straight', 104.4, 44.6, -4, 0.98, 'montaillou', 'Rectory Terrace Retaining Wall', null, 1.6);
+  // Upper Terrace Limestone Retaining Wall & Wide Central Stone Staircase linking Main Plaza (6.6) -> Upper Terrace (8.2) FLUSH!
+  place('kit_stone_staircase_wide', 96.0, 44.4, 0, 0.96, 'montaillou', 'Upper Terrace Stone Staircase', 6.6, 1.8);
+  place('kit_retaining_wall_straight', 91.6, 44.5, 0, 0.98, 'montaillou', 'West Upper Retaining Wall', 6.6, 1.6);
+  place('kit_retaining_wall_straight', 87.6, 44.5, 0, 0.98, 'montaillou', 'Maury Terrace Retaining Wall', 6.6, 1.6);
+  place('kit_retaining_wall_straight', 100.4, 44.5, 0, 0.98, 'montaillou', 'East Upper Retaining Wall', 6.6, 1.6);
+  place('kit_retaining_wall_straight', 104.4, 44.5, 0, 0.98, 'montaillou', 'Rectory Terrace Retaining Wall', 6.6, 1.6);
   // Curved Dry-Stone Sheepfold Enclosures framing the East & West Pastures (Concept 1A)!
   place('kit_retaining_wall_curved', 118.2, 50.0, -90, 0.96, 'montaillou', 'East Sheepfold Stone Wall', null, 1.8);
   place('kit_retaining_wall_curved', 73.6, 48.8, 90, 0.96, 'montaillou', 'West Pasture Stone Wall', null, 1.8);
 
-  // Village Square Centerpiece & Lived-In Medieval Street Furniture!
-  place('terrain_stone_well', 96, 48.8, 15, 1.08, 'montaillou', 'Montaillou Village Well', null, 2.0);
+  // Village Square Centerpiece & Lived-In Medieval Street Furniture (stair landing completely clear & unobstructed!)
+  place('terrain_stone_well', 99.0, 49.4, 15, 1.08, 'montaillou', 'Montaillou Village Well', null, 2.0);
   place('terrain_market_stall', 91.2, 48.2, 28, 0.96, 'montaillou', 'Village Wool & Cheese Stall', null, 1.8);
   place('terrain_road_signpost', 93.2, 56.2, 15, 1.0, 'montaillou', 'Montaillou South Signpost', null, 1.2);
   place('terrain_stone_shrine_wayside', 98.8, 56.2, -15, 1.0, 'montaillou', 'Montaillou Mountain Shrine', null, 1.2);
 
   // Cozy Montaillou Village Life — benches, streetlamps, planters, bakery patio, laundry gardens, woodsheds & barnyards!
-  place('prop_street_lantern_bench', 99.2, 47.4, -32, 0.95, 'montaillou', 'Village Well Bench & Lamp', null, 1.4);
-  place('prop_flowerbed_shrub_planter', 98.8, 51.4, -15, 0.95, 'montaillou', 'Rosemary Plaza Planter', null, 1.3);
+  place('prop_street_lantern_bench', 101.8, 47.4, -32, 0.95, 'montaillou', 'Village Well Bench & Lamp', null, 1.4);
+  place('prop_flowerbed_shrub_planter', 99.4, 52.8, -15, 0.95, 'montaillou', 'Rosemary Plaza Planter', null, 1.3);
   place('prop_flowerbed_shrub_planter', 92.6, 52.8, 22, 0.95, 'montaillou', 'Lavender Courtyard Planter', null, 1.3);
   place('prop_tavern_tables_patio', 105.4, 47.6, -52, 0.95, 'montaillou', 'Baker\'s Bread & Ale Table', null, 1.8);
   place('prop_crates_barrels_cluster', 88.2, 47.2, 35, 0.95, 'montaillou', 'Market Casks & Grain Sacks', null, 1.5);
-  place('prop_medieval_cart_ox', 102.2, 51.0, -110, 0.96, 'montaillou', 'Village Harvest Handcart', null, 1.8);
-  place('prop_stone_retaining_steps', 92.4, 38.6, 16, 1.02, 'montaillou', 'Château Path Stone Steps', null, 1.6);
+  place('prop_medieval_cart_ox', 102.6, 51.4, -110, 0.96, 'montaillou', 'Village Harvest Handcart', null, 1.8);
   place('prop_laundry_garden_patch', 85.4, 51.8, 72, 0.92, 'montaillou', 'Planissoles Kitchen Garden & Laundry', null, 1.8);
   place('prop_laundry_garden_patch', 112.8, 43.8, -32, 0.92, 'montaillou', 'Weaver\'s Dye-Yard Clothesline', null, 1.8);
   place('prop_woodpile_shed', 78.6, 53.0, 52, 0.95, 'montaillou', 'Woodcutter\'s Log Shed', null, 1.6);
@@ -393,11 +401,11 @@ function buildOverworld() {
   place('prop_wildflower_bush_cluster', 100.8, 56.6, -30, 0.95, 'montaillou', '', null, 1.2);
   place('prop_wildflower_bush_cluster', 99.2, 38.6, 45, 0.92, 'montaillou', '', null, 1.2);
 
-  // Upper Hillside Terrace Ostals (z ~ 40..44, rich cozy scale matching Concept 1A!)
-  place('terrain_cottage', 83, 41.5, 18, 1.14, 'montaillou', 'Clergue Family Ostal', null, 3.0);
-  place('bldg_maury_shepherd_ostal', 90, 41.0, 8, 1.10, 'montaillou', 'Maury Shepherd Ostal', null, 3.0);
-  place('bldg_parish_rectory', 102, 41.0, -10, 1.18, 'montaillou', 'Parish Rectory & Chapel House', null, 3.0);
-  place('bldg_upper_weaver_ostal', 109, 41.8, -22, 1.10, 'montaillou', 'Upper Weaver\'s Ostal', null, 3.0);
+  // Upper Hillside Terrace Ostals (z ~ 40.0..40.8 on the 8.2 upper terrace, leaving generous open promenade!)
+  place('terrain_cottage', 83, 40.6, 18, 1.14, 'montaillou', 'Clergue Family Ostal', 8.2, 3.0);
+  place('bldg_maury_shepherd_ostal', 90, 40.2, 8, 1.10, 'montaillou', 'Maury Shepherd Ostal', 8.2, 3.0);
+  place('bldg_parish_rectory', 102, 40.0, -10, 1.18, 'montaillou', 'Parish Rectory & Chapel House', 8.2, 3.0);
+  place('bldg_upper_weaver_ostal', 109, 40.8, -22, 1.10, 'montaillou', 'Upper Weaver\'s Ostal', 8.2, 3.0);
 
   // Main Plaza & Terraced Side Lanes
   place('bldg_herbalist_ostal', 81, 48.5, 78, 1.12, 'montaillou', 'Planissoles Herbalist Ostal', null, 3.0);
@@ -429,7 +437,7 @@ function buildOverworld() {
   place('fantasy_ranger', 95.8, 52.8, 5, 1.0, 'montaillou', 'Benoit the Crag-Walker (Party)', null, 0.9);
   place('fantasy_cleric', 100.2, 48.2, -55, 1.0, 'montaillou', 'Brother Tomas (Recruit)', null, 0.9);
   place('fantasy_rogue', 90.4, 51.2, 48, 1.0, 'montaillou', 'Corinne Ash-Step (Recruit)', null, 0.9);
-  place('npc_village_priest', 102.2, 43.2, -25, 1.0, 'montaillou', 'Father Bernard Clergue', null, 0.9);
+  place('npc_village_priest', 102.0, 42.9, -20, 1.0, 'montaillou', 'Father Bernard Clergue', 8.2, 0.9);
   place('npc_villager_man', 93.4, 46.2, 35, 1.0, 'montaillou', 'Pierre Maury (Shepherd)', null, 0.9);
   place('npc_villager_woman', 85.2, 49.4, 65, 1.0, 'montaillou', 'Beatrice de Planissoles', null, 0.9);
   place('npc_villager_woman', 106.5, 49.8, -60, 1.0, 'montaillou', 'Village Baker', null, 0.9);
@@ -497,13 +505,13 @@ function buildOverworld() {
   place('terrain_cliff_arch', 56, 39, 18, 1.15, 'shepherd_passes', 'East Trail Limestone Arch', null, 3.4);
   place('bldg_abandoned_shepherd_hut', 46.5, 37.8, -20, 0.92, 'shepherd_passes', 'Abandoned Shepherd Hut', null, 3.0);
   place('bldg_cheesemaker_bothy', 48, 32, -45, 0.88, 'shepherd_passes', 'Summer Cheese-Maker\'s Bothy', null, 3.0);
-  place('terrain_camp_tent', 36, 40, 115, 1.0, 'shepherd_passes', 'Shepherd\'s Alpine Campfire', null, 2.4);
-  place('prop_campfire_traveler', 39.2, 41.2, 45, 0.95, 'shepherd_passes', 'Alpine Trail Campfire', null, 1.6);
+  place('terrain_camp_tent', 37.4, 41.2, 115, 1.0, 'shepherd_passes', 'Shepherd\'s Alpine Campfire', null, 2.4);
+  place('prop_campfire_traveler', 40.2, 42.0, 45, 0.95, 'shepherd_passes', 'Alpine Trail Campfire', null, 1.6);
   place('prop_stone_milestone_cairn', 51.5, 40.5, 20, 0.98, 'shepherd_passes', 'High Pass Cairn Marker', null, 1.1);
   place('prop_fallen_log_stump', 30.5, 34.8, 30, 0.96, 'shepherd_passes', 'Fallen Mountain Pine', null, 1.4);
   place('terrain_loot_chest', 24.2, 28.8, 35, 1.0, 'shepherd_passes', 'Shepherd\'s Hidden Cache', null, 1.2);
   place('npc_villager_man', 39.5, 38.2, 130, 1.0, 'shepherd_passes', 'Stranded Alpine Shepherd', null, 0.9);
-  place('npc_sheep_flock', 45.2, 39.0, -25, 1.05, 'shepherd_passes', 'Surviving Alpine Flock', null, 1.4);
+  place('npc_sheep_flock', 44.2, 40.4, -25, 1.05, 'shepherd_passes', 'Surviving Alpine Flock', null, 1.4);
   place('enemy_dire_wolf', 25.5, 32.8, 35, 1.06, 'shepherd_passes', 'Alpha Pyrenean Dire Wolf', null, 1.0);
   place('enemy_dire_wolf', 31.2, 32.0, -20, 0.98, 'shepherd_passes', 'Pack Dire Wolf', null, 1.0);
   place('enemy_dire_wolf', 32.2, 28.5, -55, 0.95, 'shepherd_passes', 'Stalking Dire Wolf', null, 1.0);
@@ -542,7 +550,7 @@ function buildOverworld() {
   place('prop_fallen_log_stump', 83.2, 89.2, 42, 0.98, 'pine_crossroads', 'Mossy Fallen Timber', null, 1.4);
   place('prop_woodpile_shed', 132.4, 86.8, -35, 0.94, 'pine_crossroads', 'Forester\'s Woodshed', null, 1.5);
   place('terrain_stone_shrine_wayside', 100.8, 92.2, -35, 1.0, 'pine_crossroads', 'Roadside Vigil Shrine', null, 1.4);
-  place('terrain_loot_chest', 106.5, 81.8, -45, 1.0, 'pine_crossroads', 'Stolen Tavern Strongbox', null, 1.2);
+  place('terrain_loot_chest', 106.2, 83.4, -45, 1.0, 'pine_crossroads', 'Stolen Tavern Strongbox', null, 1.2);
   place('enemy_brigand', 91.2, 86.2, 20, 1.0, 'pine_crossroads', 'Captain Reynaud (Brigand)', null, 1.0);
   place('enemy_brigand_archer', 98.5, 92.5, -35, 1.0, 'pine_crossroads', 'Brigand Crossbowman', null, 1.0);
   place('enemy_brigand_archer', 88.2, 84.6, 35, 1.0, 'pine_crossroads', 'Chapel Sniper Crossbowman', null, 1.0);
@@ -558,7 +566,7 @@ function buildOverworld() {
   // ==========================================================================
   // Watermill + Upstream Stone Waterfall Weir & Mill-Race Sluice + Arched Bridge + Jetty & Rowboat!
   place('terrain_watermill', 35.6, 148.4, 0, 1.12, 'wheat_farms', 'L\'Hers Countryside Watermill', null, 3.4);
-  place('kit_mill_waterfall_weir', 37.8, 145.6, 0, 1.0, 'wheat_farms', 'Watermill Stone Weir & Sluice', 0.08, 2.6);
+  place('kit_mill_waterfall_weir', 37.8, 146.2, 0, 1.0, 'wheat_farms', 'Watermill Stone Weir & Sluice', 0.08, 2.6);
   place('terrain_stone_bridge', 38.0, 141.6, 0, 1.12, 'wheat_farms', 'Millstream Stone Footbridge', 0.55, 3.0);
   place('terrain_river_rowboat', 39.2, 151.6, 75, 1.05, 'wheat_farms', 'Millstream Fishing Rowboat', 0.08, 2.4);
   // 22 Lush 3D Volumetric Golden Wheat Field Parcels blanketing the entire farm valley (Concept 6A)!
@@ -640,11 +648,11 @@ function buildOverworld() {
   // ==========================================================================
   // REGION 4: WEEPING RIVER SHRINE — HEARTH-STONE #4 (CONCEPT 7A + 7B!)
   // ==========================================================================
-  place('terrain_stone_bridge', 39.2, 90.0, 8, 1.15, 'river_shrine', 'Weeping Ford Arched Bridge', 0.50, 3.2);
-  // Stepped Gorge Waterfall Cascades, Walkable Stepping-Stone Ford & Weeping Willows (Concept 7A)!
-  place('kit_river_cascade_falls', 38.6, 84.0, 0, 0.92, 'river_shrine', 'Upper Gorge Waterfall Cascade', -0.02, 2.6);
-  place('kit_river_cascade_falls', 40.4, 97.4, 0, 0.92, 'river_shrine', 'Lower Gorge Waterfall Cascade', -0.02, 2.6);
-  place('kit_stepping_stone_ford', 38.6, 87.2, 0, 0.96, 'river_shrine', 'Weeping Ford Stepping Stones', 0.04, 2.0);
+  place('terrain_stone_bridge', 38.8, 90.0, 6, 1.24, 'river_shrine', 'Weeping Ford Arched Bridge', 0.66, 3.2);
+  // Natural Mossy Gorge Riverbank Boulders & Walkable Stepping-Stone Ford (ZERO awkward mid-river waterfall cubes!)
+  place('rock_river_gorge_slabs', 41.8, 83.2, 22, 1.06, 'river_shrine', 'Upper Gorge Riverbank Slabs', null, 2.4);
+  place('rock_river_gorge_slabs', 43.2, 97.8, -18, 1.08, 'river_shrine', 'Lower Gorge Riverbank Slabs', null, 2.4);
+  place('kit_stepping_stone_ford', 38.6, 86.8, 0, 0.96, 'river_shrine', 'Weeping Ford Stepping Stones', 0.04, 2.0);
   place('kit_weeping_willow_tree', 28.5, 83.8, 25, 1.06, 'river_shrine', 'Sanctum Weeping Willow', null, 2.2);
   place('kit_weeping_willow_tree', 21.5, 93.8, -40, 1.04, 'river_shrine', 'Ford Bank Weeping Willow', null, 2.2);
   place('kit_weeping_willow_tree', 46.8, 83.4, 60, 0.98, 'river_shrine', 'Tollhouse Riverbank Willow', null, 2.2);
@@ -806,7 +814,7 @@ function buildOverworld() {
   place('npc_city_guard', 98.6, 129.8, 180, 1.0, 'valfoix', 'Valfoix Halberdier', 1.0, 0.9);
   place('npc_city_guard', 93.4, 168.0, 0, 1.0, 'valfoix', 'South Gate Watchman', 1.0, 0.9);
   place('npc_city_guard', 101.6, 158.0, -155, 1.0, 'valfoix', 'Barracks Patrol Guard', 1.0, 0.9);
-  place('npc_tavern_keeper', 87.6, 142.2, 45, 1.0, 'valfoix', 'Gaston of the Golden Fleece', 1.0, 0.9);
+  place('npc_tavern_keeper', 88.2, 143.4, 42, 1.0, 'valfoix', 'Gaston of the Golden Fleece', 1.0, 0.9);
   place('npc_bard_troubadour', 92.2, 144.2, 18, 1.0, 'valfoix', 'Occitan Tavern Troubadour', 1.0, 0.9);
   place('npc_blacksmith', 104.5, 142.2, -45, 1.0, 'valfoix', 'Master Guilhem the Smith', 1.0, 0.9);
   place('npc_inquisitor', 105.0, 155.5, -135, 1.0, 'valfoix', 'Brother Matthieu (Inquisitor)', 1.0, 0.9);
@@ -889,10 +897,10 @@ function buildOverworld() {
   place('terrain_abbey_graves', 169.8, 96.8, -25, 1.05, 'sunken_abbey', 'Cloister Graveyard Stones', 7.4, 2.4);
   place('terrain_hearth_stone', 165.8, 99.2, -70, 1.15, 'sunken_abbey', 'Hearth-Stone #6 (Cloister Relic)', null, 2.4);
   place('terrain_loot_chest', 166.8, 91.2, -82, 1.0, 'sunken_abbey', 'Abbot\'s Reliquary Chest', 7.4, 1.2);
-  place('enemy_stone_gargoyle', 163.2, 91.4, -75, 1.12, 'sunken_abbey', 'Awakened Abbey Gargoyle', 7.4, 1.3);
-  place('enemy_abbey_penitent', 160.2, 94.2, -90, 1.05, 'sunken_abbey', 'Risen Abbey Penitent Captain', null, 1.0);
-  place('enemy_abbey_penitent', 163.2, 96.8, -110, 1.0, 'sunken_abbey', 'Cursed Cloister Knight', null, 1.0);
-  place('enemy_skeletal_miner', 156.8, 93.4, -70, 0.98, 'sunken_abbey', 'Risen Grave-Digger', null, 1.0);
+  place('enemy_stone_gargoyle', 164.8, 93.8, -75, 1.12, 'sunken_abbey', 'Awakened Abbey Gargoyle', 7.4, 1.3);
+  place('enemy_abbey_penitent', 160.2, 94.6, -90, 1.05, 'sunken_abbey', 'Risen Abbey Penitent Captain', null, 1.0);
+  place('enemy_abbey_penitent', 165.0, 96.4, -110, 1.0, 'sunken_abbey', 'Cursed Cloister Knight', null, 1.0);
+  place('enemy_skeletal_miner', 158.8, 94.2, -70, 0.98, 'sunken_abbey', 'Risen Grave-Digger', null, 1.0);
 
   // ==========================================================================
   // REGION 7: WATCHTOWER RIDGE — HEARTH-STONE #7 (CONCEPT 10A + 10B!)
@@ -903,10 +911,9 @@ function buildOverworld() {
   place('kit_ridge_parapet_wall', 162.4, 37.8, 8, 1.02, 'watchtower_ridge', 'South Summit Battlement Wall', null, 1.8);
   place('kit_ridge_parapet_wall', 169.6, 35.8, -38, 1.02, 'watchtower_ridge', 'SE Summit Battlement Wall', null, 1.8);
   place('kit_ridge_parapet_wall', 155.8, 29.2, 72, 1.02, 'watchtower_ridge', 'West Precipice Parapet', null, 1.8);
-  // Sharpened Spike Barricades & Stone Stairs defending the Rock Arch approach (Concept 10B)!
+  // Sharpened Spike Barricades defending the fortified summit pass opening between the battlements (Concept 10B)!
   place('kit_spike_barricade', 159.4, 39.6, 22, 1.02, 'watchtower_ridge', 'Ridge Spike Barricade & Spears', null, 1.6);
   place('kit_spike_barricade', 169.8, 38.8, -32, 1.0, 'watchtower_ridge', 'East Ridge Spike Barricade', null, 1.6);
-  place('kit_stone_staircase_wide', 165.4, 38.6, -15, 0.96, 'watchtower_ridge', 'Summit Approach Stone Stairs', null, 1.6);
   // Hearth-Stone #7 inside Megalithic Conduit Circle!
   place('terrain_hearth_stone', 164.0, 34.0, -20, 1.18, 'watchtower_ridge', 'Hearth-Stone #7 (Beacon Stone)', null, 2.4);
   place('kit_standing_stone_ring', 164.0, 34.0, 0, 1.02, 'watchtower_ridge', 'Beacon Ritual Stone Ring', null, 2.8);
@@ -1040,9 +1047,16 @@ function buildOverworld() {
 
   function canScatter(x, z, minClear = 3.2, maxSlope = 0.48, sampleR = 1.45) {
     if (x < 6 || x > W - 7 || z < 6 || z > H - 7) return false;
-    const tt = tileType[Math.round(z) * W + Math.round(x)];
-    // Never overlap roads, cobble plazas, river water, blighted rings, or high snow peaks!
-    if (tt === 4 || tt === 5 || tt === 6 || tt === 8 || tt === 10 || tt === 15) return false;
+    // Check 5x5 neighborhood around roads/plazas/rivers so ZERO trees overhang or block ANY road!
+    const rx = Math.round(x), rz = Math.round(z);
+    for (let dz = -2; dz <= 2; dz++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const nx = rx + dx, nz = rz + dz;
+        if (nx < 0 || nx >= W || nz < 0 || nz >= H) continue;
+        const ntt = tileType[nz * W + nx];
+        if (ntt === 4 || ntt === 5 || ntt === 6 || ntt === 8 || ntt === 10 || ntt === 15) return false;
+      }
+    }
     // Never scatter on steep canyon walls, cliffs, or riverbanks where roots/corners would overhang!
     if (localSlopeDelta(x, z, sampleR) > maxSlope) return false;
     // Keep Valfoix city & Montaillou central village clean
@@ -1192,7 +1206,7 @@ function buildOverworld() {
     reeds++;
   }
 
-  // Re-snap every non-water/non-bridge/non-rampart-guard instance to the exact post-pad bilinear height!
+  // Re-snap every non-water/non-bridge/non-rampart-guard/non-montaillou-terrace instance to exact post-pad bilinear height!
   for (const inst of instances) {
     if (
       inst.asset === 'terrain_stone_bridge' ||
@@ -1202,6 +1216,7 @@ function buildOverworld() {
       inst.asset === 'kit_river_cascade_falls' ||
       inst.asset === 'kit_stepping_stone_ford' ||
       inst.asset === 'foliage_river_reeds_lilies' ||
+      (inst.region === 'montaillou' && (inst.asset === 'kit_stone_staircase_wide' || inst.asset === 'kit_retaining_wall_straight')) ||
       (inst.asset === 'npc_city_guard' && inst.label && inst.label.includes('Rampart'))
     ) continue;
     inst.y = Math.round(getH(inst.x, inst.z) * 100) / 100;
@@ -1262,6 +1277,12 @@ function buildSilverMineDungeon() {
       if (inCavern && Math.hypot(x - 14, z - 6.6) < 3.4) {
         tt = 10;
         h = 0.56;
+      }
+
+      // Carve clean stair-ramp bed directly beneath the Crypt Approach staircase (z=34.8..36.8) so grass NEVER buries steps!
+      if (x >= 94 && x <= 98 && z >= 35 && z <= 37) {
+        const stT = clamp((37 - z) / 2.0, 0, 1);
+        h = 8.2 + stT * 1.45;
       }
 
       height[idx] = Math.round(h * 20) / 20;
@@ -1394,6 +1415,12 @@ function buildSunkenCrypt() {
       if (inHall && (x <= 7 || x >= 21) && z >= 7 && z <= 18) {
         tt = 14;
       }
+      // Carve clean stair-ramp bed directly beneath the Crypt Approach staircase (z=34.8..36.8) so grass NEVER buries steps!
+      if (x >= 94 && x <= 98 && z >= 35 && z <= 37) {
+        const stT = clamp((37 - z) / 2.0, 0, 1);
+        h = 8.2 + stT * 1.45;
+      }
+
       height[idx] = Math.round(h * 20) / 20;
       tileType[idx] = tt;
     }
@@ -1515,7 +1542,7 @@ const REGIONS = [
   {
     id: 'valfoix', zone: 'overworld', badge: 'Hub 2 • Walled City', accent: '#38bdf8',
     name: 'Walled Market City of Valfoix', chunks: 'Chunks [4..7, 8..10]',
-    cam: { x: 96, y: 1.8, z: 147, dist: 38, yaw: 0.24, pitch: 0.42 },
+    cam: { x: 96, y: 1.8, z: 145, dist: 38, yaw: 0.24, pitch: 0.42 },
     summary: 'Sprawling Occitan trade city enclosed by 4 round bastion corner towers, 2 gatehouses, and 22 rampart walls beyond the Grand River Bridge. Home to 4 bustling market stalls, Golden Fleece Tavern, Master Guilhem\'s Forge, Apothecary, Bard, and Tribunal.',
     clues: 'Sergeant Arnaud logged a midnight Montaillou cart carrying heavy crates of raw silver past curfew.',
     futureNotes: ['Bustling city crowd ambient murmurs & forge hammer sparks'],
@@ -1523,7 +1550,7 @@ const REGIONS = [
   {
     id: 'wheat_farms', zone: 'overworld', badge: 'Hearth-Stone #3', accent: '#eab308',
     name: 'Golden Wheat Farms & Mill', chunks: 'Chunks [1..3, 8..10]',
-    cam: { x: 38, y: 1.6, z: 149, dist: 32, yaw: -0.36, pitch: 0.38 },
+    cam: { x: 43.5, y: 1.6, z: 143.5, dist: 32, yaw: -0.36, pitch: 0.38 },
     summary: 'Sunlit southwestern river valley checkered with golden wheat parcels, a 4-cottage Millers\' Hamlet, hay-wains & scarecrows, and the L\'Hers Countryside Watermill straddling the millstream.',
     clues: 'A smeared Coven Herbal Ledger matches Father Bernard\'s crisp Parish Register handwriting.',
     futureNotes: ['Rotating watermill wheel animation in Three.js'],
@@ -1547,7 +1574,7 @@ const REGIONS = [
   {
     id: 'sunken_abbey', zone: 'overworld', badge: 'Hearth-Stone #6', accent: '#f43f5e',
     name: 'Sunken Abbey of Sainte-Croix', chunks: 'Chunks [9..10, 5..6]',
-    cam: { x: 162, y: 8.2, z: 92, dist: 28, yaw: -0.46, pitch: 0.38 },
+    cam: { x: 161.2, y: 8.2, z: 97.2, dist: 28, yaw: -0.46, pitch: 0.38 },
     summary: 'Dramatic cliffside Gothic abbey ruin perched 7.4 units above the eastern valley, surrounded by autumn birches, cracked stone knight sarcophagi, an Awakened Stone Gargoyle, and Risen Penitents.',
     clues: 'Abbot Arnaut\'s Torn Chronicle reveals only Montaillou\'s Parish Seal can invert the Seventh Hearth.',
     futureNotes: ['Distant tolling bronze abbey bell audio zone'],

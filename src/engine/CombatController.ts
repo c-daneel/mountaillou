@@ -2110,22 +2110,73 @@ export class CombatController {
     const uid = `summon_${kind}_${Date.now()}_${Math.floor(Math.random() * 999)}`;
 
     const grp = new THREE.Group();
-    const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.45, 0.5, 0.12, 16),
-      new THREE.MeshStandardMaterial({ color: 0x1e1b29, roughness: 0.4 })
-    );
-    base.position.y = 0.06;
-    const body = new THREE.Mesh(
-      kind === 'sheep_wisp' ? new THREE.IcosahedronGeometry(0.42, 1) : new THREE.ConeGeometry(0.38, 1.15, 10),
-      new THREE.MeshStandardMaterial({
-        color: kind === 'sheep_wisp' ? 0xd8b4fe : 0x7e22ce,
-        emissive: kind === 'sheep_wisp' ? 0xa855f7 : 0x581c87,
-        emissiveIntensity: 0.65,
+    const summonRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.46, 0.64, 24).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        color: kind === 'sheep_wisp' ? 0xc084fc : 0xef4444,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
       })
     );
-    body.position.y = 0.72;
-    grp.add(base, body);
-    grp.position.set(sx, getZoneHeight(zone, sx, sz), sz);
+    summonRing.position.y = 0.03;
+    grp.add(summonRing);
+
+    if (kind === 'acolyte') {
+      // Load the real sculpted Coven Acolyte miniature GLB!
+      this.streamer.loadModelClone('enemy_coven_acolyte').then((clone) => {
+        clone.scale.setScalar(0.95);
+        grp.add(clone);
+      });
+    } else {
+      // Sculpted spectral Pyrenean ram-wisp spirit (layered shroud, curling horns, glowing spirit eyes & dark tabletop plinth)
+      const plinth = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.44, 0.48, 0.11, 20),
+        new THREE.MeshStandardMaterial({ color: 0x1a1724, roughness: 0.45, metalness: 0.15 })
+      );
+      plinth.position.y = 0.055;
+      const shroudMat = new THREE.MeshStandardMaterial({
+        color: 0xc4b5fd,
+        emissive: 0x9333ea,
+        emissiveIntensity: 0.85,
+        roughness: 0.32,
+        transparent: true,
+        opacity: 0.88,
+      });
+      const hornMat = new THREE.MeshStandardMaterial({
+        color: 0xfde68a,
+        emissive: 0xd97706,
+        emissiveIntensity: 0.45,
+        roughness: 0.35,
+        metalness: 0.5,
+      });
+      const bodyCore = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), shroudMat);
+      bodyCore.scale.set(1.0, 1.15, 1.25);
+      bodyCore.position.y = 0.68;
+      const wispTail = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.52, 10), shroudMat);
+      wispTail.rotation.x = Math.PI;
+      wispTail.position.set(0, 0.38, -0.08);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), shroudMat);
+      head.position.set(0, 0.88, 0.28);
+      const hornL = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.032, 8, 14, Math.PI * 1.45), hornMat);
+      hornL.position.set(-0.15, 0.94, 0.22);
+      hornL.rotation.set(0.3, -0.5, 0.4);
+      const hornR = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.032, 8, 14, Math.PI * 1.45), hornMat);
+      hornR.position.set(0.15, 0.94, 0.22);
+      hornR.rotation.set(0.3, Math.PI + 0.5, -0.4);
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), eyeMat);
+      eyeL.position.set(-0.07, 0.91, 0.43);
+      const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), eyeMat);
+      eyeR.position.set(0.07, 0.91, 0.43);
+      grp.add(plinth, bodyCore, wispTail, head, hornL, hornR, eyeL, eyeR);
+    }
+
+    grp.position.set(sx, getZoneHeight(zone, sx, sz) + 0.02, sz);
     this.summonGroup.add(grp);
     this.summonMeshes.set(uid, grp);
 
@@ -2319,13 +2370,28 @@ export class CombatController {
 
     const zone = this.streamer.activeZone;
     const grp = this.streamer.getCombatOverlayGroup();
-    const addTileMesh = (x: number, z: number, color: number, opacity: number, yOff = 0.09) => {
-      const y = getZoneHeight(zone, x, z) + yOff;
+    const addTileMesh = (x: number, z: number, color: number, opacity: number, yOff = 0.05) => {
+      const h0 = getZoneHeight(zone, x, z);
+      const hMax = Math.max(
+        h0,
+        getZoneHeight(zone, x - 0.44, z - 0.44),
+        getZoneHeight(zone, x + 0.44, z - 0.44),
+        getZoneHeight(zone, x - 0.44, z + 0.44),
+        getZoneHeight(zone, x + 0.44, z + 0.44)
+      );
       const tile = new THREE.Mesh(
         new THREE.PlaneGeometry(0.88, 0.88).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false })
+        new THREE.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -4,
+          polygonOffsetUnits: -4,
+        })
       );
-      tile.position.set(x, y, z);
+      tile.position.set(x, hMax + yOff, z);
       grp.add(tile);
     };
 
@@ -2500,9 +2566,17 @@ export class CombatController {
           h.kind === 'fire' ? 0xf97316 : h.kind === 'oil' ? 0x292524 : h.kind === 'ice' ? 0x38bdf8 : 0xfbbf24;
         const decal = new THREE.Mesh(
           new THREE.CircleGeometry(0.46, 14).rotateX(-Math.PI / 2),
-          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.56, depthWrite: false })
+          new THREE.MeshBasicMaterial({
+            color: col,
+            transparent: true,
+            opacity: 0.56,
+            depthWrite: false,
+            polygonOffset: true,
+            polygonOffsetFactor: -4,
+            polygonOffsetUnits: -4,
+          })
         );
-        decal.position.set(h.x, y + 0.03, h.z);
+        decal.position.set(h.x, y + 0.04, h.z);
         this.hazardGroup.add(decal);
       }
     }

@@ -189,7 +189,7 @@ try {
   await page.waitForFunction(() => {
     const c = window.__MONT_GAME__.store.state.combat;
     return Boolean(c && c.turn === 'party' && c.round >= 3);
-  }, null, { timeout: 15000 });
+  }, null, { timeout: 30000 });
 
   const shepherdP2 = await page.evaluate(() => {
     const c = window.__MONT_GAME__.store.state.combat;

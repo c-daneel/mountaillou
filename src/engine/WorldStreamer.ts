@@ -141,6 +141,9 @@ export class WorldStreamer {
         transparent: true,
         opacity: 0.22,
         depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
       })
     );
     hoverFill.add(hoverFrame);
@@ -159,6 +162,16 @@ export class WorldStreamer {
     });
   }
 
+  private getBaseClearedY(zone: WorldZoneData, x: number, z: number, r = 0.48): number {
+    const c = getTerrainHeightExact(zone, x, z);
+    const n1 = getTerrainHeightExact(zone, x - r, z);
+    const n2 = getTerrainHeightExact(zone, x + r, z);
+    const n3 = getTerrainHeightExact(zone, x, z - r);
+    const n4 = getTerrainHeightExact(zone, x, z + r);
+    // Lift miniature base slightly above highest point inside base footprint so terrain NEVER pokes through!
+    return Math.max(c, n1, n2, n3, n4) + 0.018;
+  }
+
   public setHoverTile(gx: number | null, gz: number | null): void {
     if (gx === null || gz === null || !this.activeZone) {
       this.hoverTileMesh.visible = false;
@@ -170,8 +183,8 @@ export class WorldStreamer {
       this.hoverTileMesh.visible = false;
       return;
     }
-    const h = getZoneHeight(this.activeZone, rx, rz);
-    this.hoverTileMesh.position.set(rx, h + 0.08, rz);
+    const h = this.getBaseClearedY(this.activeZone, rx, rz, 0.45);
+    this.hoverTileMesh.position.set(rx, h + 0.03, rz);
     this.hoverTileMesh.visible = true;
   }
 
@@ -358,14 +371,25 @@ export class WorldStreamer {
     const bucketMap = new Map<string, InstancedPropBucket>();
     const QUAD = 32;
 
-    // Shared ring geometry & materials for interactive entities (0 redundant GPU buffer allocations!)
-    const sharedRingGeo = new THREE.RingGeometry(0.45, 0.62, 20);
+    // Shared ring geometry & materials for interactive entities (polygonOffset eliminates ground Z-fighting!)
+    const sharedRingGeo = new THREE.RingGeometry(0.46, 0.63, 24);
+    const mkRingMat = (color: number) =>
+      new THREE.MeshBasicMaterial({
+        color,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
+      });
     const sharedRingMats: Record<string, THREE.MeshBasicMaterial> = {
-      enemy: new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.72 }),
-      npc: new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.72 }),
-      hearth: new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.72 }),
-      portal: new THREE.MeshBasicMaterial({ color: 0xa855f7, side: THREE.DoubleSide, transparent: true, opacity: 0.72 }),
-      chest: new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.72 }),
+      enemy: mkRingMat(0xef4444),
+      npc: mkRingMat(0xf59e0b),
+      hearth: mkRingMat(0x38bdf8),
+      portal: mkRingMat(0xa855f7),
+      chest: mkRingMat(0xfacc15),
     };
 
     zone.instances.forEach((inst, idx) => {
@@ -409,14 +433,20 @@ export class WorldStreamer {
       }
 
       // INTERACTIVE ENTITIES (NPCs, Enemies, Hearths, Chests, Portals) -> individual groups
+      const entityY =
+        kind === 'npc' || kind === 'enemy'
+          ? (inst.asset === 'npc_city_guard' && (inst.label || '').includes('Rampart')
+              ? snappedY
+              : this.getBaseClearedY(zone, inst.x, inst.z, 0.48))
+          : snappedY;
       const holder = new THREE.Group();
-      holder.position.set(inst.x, snappedY, inst.z);
+      holder.position.set(inst.x, entityY, inst.z);
       holder.rotation.y = inst.yaw;
       holder.userData = { entityKind: kind, instanceIndex: idx, instance: inst };
 
       const ring = new THREE.Mesh(sharedRingGeo, sharedRingMats[kind] ?? sharedRingMats.chest);
       ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.06;
+      ring.position.y = 0.025;
       ring.userData = { entityKind: kind, instanceIndex: idx, instance: inst };
       holder.add(ring);
 
@@ -453,6 +483,8 @@ export class WorldStreamer {
     const keepExplicitY =
       zone.id !== 'overworld' ||
       (inst.asset === 'npc_city_guard' && (inst.label || '').includes('Rampart')) ||
+      inst.asset === 'kit_stone_staircase_wide' ||
+      inst.asset === 'kit_retaining_wall_straight' ||
       inst.asset === 'terrain_stone_bridge' ||
       inst.asset === 'terrain_river_rowboat' ||
       inst.asset === 'prop_wooden_dock_pier' ||
@@ -498,20 +530,24 @@ export class WorldStreamer {
 
     gameStore.state.party.forEach((hero, idx) => {
       const holder = new THREE.Group();
-      const y = this.activeZone ? getZoneHeight(this.activeZone, hero.gridX, hero.gridZ) : 7.5;
+      const y = this.activeZone ? this.getBaseClearedY(this.activeZone, hero.gridX, hero.gridZ, 0.48) : 7.5;
       holder.position.set(hero.gridX, y, hero.gridZ);
 
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.48, 0.68, 24),
+        new THREE.RingGeometry(0.49, 0.67, 24),
         new THREE.MeshBasicMaterial({
           color: new THREE.Color(hero.accentColor),
           side: THREE.DoubleSide,
           transparent: true,
-          opacity: idx === gameStore.state.selectedHeroIndex ? 0.95 : 0.45,
+          opacity: idx === gameStore.state.selectedHeroIndex ? 0.92 : 0.45,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -4,
+          polygonOffsetUnits: -4,
         })
       );
       ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.08;
+      ring.position.y = 0.025;
       holder.add(ring);
       this.heroRings.push(ring);
 
@@ -571,8 +607,13 @@ export class WorldStreamer {
     }
     for (const entry of this.pickupMeshes.values()) {
       if (!entry.group.visible) continue;
-      entry.group.position.y = entry.baseY + Math.sin(timeSec * 3.0 + entry.def.x) * 0.1;
-      entry.group.rotation.y = timeSec * 0.9;
+      if (entry.def.kind === 'book') {
+        const bookProp = entry.group.children[0];
+        if (bookProp) {
+          bookProp.position.y = Math.sin(timeSec * 2.2 + entry.def.x) * 0.045;
+          bookProp.rotation.y = timeSec * 0.55;
+        }
+      }
     }
     for (const sp of this.spawnedProps) {
       if (!sp.group.visible || !sp.loaded) continue;
@@ -587,7 +628,7 @@ export class WorldStreamer {
     gameStore.state.party.forEach((hero, idx) => {
       const holder = this.heroMeshes[idx];
       if (!holder) return;
-      const targetY = getZoneHeight(this.activeZone, hero.gridX, hero.gridZ);
+      const targetY = this.getBaseClearedY(this.activeZone, hero.gridX, hero.gridZ, 0.48);
       if (
         Math.abs(holder.position.x - hero.gridX) > 0.01 ||
         Math.abs(holder.position.z - hero.gridZ) > 0.01 ||
@@ -899,7 +940,7 @@ export class WorldStreamer {
     return promise;
   }
 
-  private loadModelClone(assetName: string): Promise<THREE.Group> {
+  public loadModelClone(assetName: string): Promise<THREE.Group> {
     return this.loadModelTemplate(assetName).then((template) => template.clone(true));
   }
 
@@ -975,7 +1016,7 @@ export class WorldStreamer {
       { id: 'pk_book_10', zone: 'overworld', region: 'valfoix', kind: 'book', x: 96, z: 141, label: 'Inquisitor Tribunal Dossier', bookId: 'book_10_tribunal_dossier' },
       { id: 'pk_book_11', zone: 'overworld', region: 'valfoix', kind: 'book', x: 89, z: 144, label: 'Charter of Valfoix', bookId: 'book_11_valfoix_charter' },
       { id: 'pk_book_12', zone: 'overworld', region: 'valfoix', kind: 'book', x: 106, z: 142, label: "Master Guilhem's Smithing Treatise", bookId: 'book_12_smith_treatise' },
-      { id: 'pk_book_18', zone: 'overworld', region: 'valfoix', kind: 'book', x: 85, z: 154, label: "Anselme's Apothecary Compendium", bookId: 'book_18_apothecary_compendium' },
+      { id: 'pk_book_18', zone: 'overworld', region: 'valfoix', kind: 'book', x: 86.8, z: 154.6, label: "Anselme's Apothecary Compendium", bookId: 'book_18_apothecary_compendium' },
       { id: 'pk_book_19', zone: 'overworld', region: 'valfoix', kind: 'book', x: 100, z: 150, label: "Jaufre's Troubadour Songbook", bookId: 'book_19_troubadour_songbook' },
       { id: 'pk_book_20', zone: 'overworld', region: 'valfoix', kind: 'book', x: 96, z: 136, label: "Sergeant Arnaud's Watch Log", bookId: 'book_20_arnaud_watch_log' },
       { id: 'pk_book_07', zone: 'dungeon_mines', region: 'dungeon_mines', kind: 'book', x: 9, z: 22, label: "Miner's Silver Confession", bookId: 'book_07_miner_confession' },
@@ -985,11 +1026,106 @@ export class WorldStreamer {
       { id: 'pk_herb_lavender_2', zone: 'overworld', region: 'wheat_farms', kind: 'herb', x: 52, z: 146, label: 'Meadow Frost-Lavender', itemId: 'mat_frost_lavender', qty: 2 },
       { id: 'pk_cask_gaston', zone: 'overworld', region: 'pine_crossroads', kind: 'cask', x: 95, z: 97, label: "Gaston's Mulled-Wine Cask", itemId: 'qst_gaston_cask', qty: 1 },
       { id: 'pk_ore_surface', zone: 'overworld', region: 'silver_mines', kind: 'ore', x: 157, z: 155, label: 'Roman Silver Ore Vein', itemId: 'mat_roman_silver_ore', qty: 2 },
-      { id: 'pk_ore_cavern', zone: 'dungeon_mines', region: 'dungeon_mines', kind: 'ore', x: 8, z: 16, label: 'Pure Argentite Vein', itemId: 'mat_roman_silver_ore', qty: 2 },
-      { id: 'pk_bounty_valfoix', zone: 'overworld', region: 'valfoix', kind: 'bounty', x: 93, z: 149, label: 'Valfoix Market Bounty Board' },
+      { id: 'pk_ore_cavern', zone: 'dungeon_mines', region: 'dungeon_mines', kind: 'ore', x: 7.5, z: 18.2, label: 'Pure Argentite Vein', itemId: 'mat_roman_silver_ore', qty: 2 },
+      { id: 'pk_bounty_valfoix', zone: 'overworld', region: 'valfoix', kind: 'bounty', x: 90.4, z: 142.4, label: 'Valfoix Market Bounty Board' },
       { id: 'pk_crypt_brazier_w', zone: 'dungeon_crypt', region: 'dungeon_crypt', kind: 'brazier', x: 13, z: 16, label: 'Ancient Crypt Hearth Brazier' },
       { id: 'pk_crypt_brazier_e', zone: 'dungeon_crypt', region: 'dungeon_crypt', kind: 'brazier', x: 15, z: 16, label: 'Ancient Crypt Hearth Brazier' },
     ];
+
+    // Shared materials for crafted multi-part world pickup miniatures (ZERO ugly raw neon boxes!)
+    const matLeather = new THREE.MeshStandardMaterial({ color: 0x5c231c, roughness: 0.72, metalness: 0.05 });
+    const matParchment = new THREE.MeshStandardMaterial({ color: 0xeadbc0, roughness: 0.85, metalness: 0.0 });
+    const matBrass = new THREE.MeshStandardMaterial({ color: 0xd4a246, roughness: 0.34, metalness: 0.82, emissive: 0x5a3e10, emissiveIntensity: 0.25 });
+    const matOak = new THREE.MeshStandardMaterial({ color: 0x6b4426, roughness: 0.80, metalness: 0.05 });
+    const matIron = new THREE.MeshStandardMaterial({ color: 0x3b3d42, roughness: 0.42, metalness: 0.82 });
+    const matRockDark = new THREE.MeshStandardMaterial({ color: 0x484d57, roughness: 0.88, metalness: 0.08 });
+    const matSilverVein = new THREE.MeshStandardMaterial({ color: 0x9bd3f0, roughness: 0.26, metalness: 0.88, emissive: 0x1e6088, emissiveIntensity: 0.38 });
+    const matHerbLeaf = new THREE.MeshStandardMaterial({ color: 0x3b5e36, roughness: 0.82, metalness: 0.0 });
+    const matHerbBloom = new THREE.MeshStandardMaterial({ color: 0x9b66d4, roughness: 0.72, metalness: 0.0, emissive: 0x482274, emissiveIntensity: 0.32 });
+    const matCoalGlow = new THREE.MeshStandardMaterial({ color: 0xff6b24, roughness: 0.38, emissive: 0xff5a12, emissiveIntensity: 1.5 });
+    const beaconGeo = new THREE.RingGeometry(0.32, 0.42, 20).rotateX(-Math.PI / 2);
+
+    const buildCraftedPickup = (def: WorldPickupDef): THREE.Group => {
+      const prop = new THREE.Group();
+      if (def.kind === 'book') {
+        // Medieval leather-bound tome with recessed cream pages, raised spine & brass corner clasps
+        const coverBot = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.025, 0.46), matLeather);
+        const pages = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.075, 0.42), matParchment);
+        pages.position.set(0.012, 0.05, 0);
+        const coverTop = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.025, 0.46), matLeather);
+        coverTop.position.y = 0.10;
+        const spine = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.125, 0.46), matLeather);
+        spine.position.set(-0.165, 0.05, 0);
+        const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.09, 0.08), matBrass);
+        clasp.position.set(0.175, 0.05, 0);
+        const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.016, 12), matBrass);
+        seal.position.set(0.01, 0.118, 0);
+        prop.add(coverBot, pages, coverTop, spine, clasp, seal);
+        prop.rotation.z = 0.14;
+      } else if (def.kind === 'ore') {
+        // Faceted dark slate boulder studded with gleaming silver crystal shards
+        const baseRock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), matRockDark);
+        baseRock.scale.set(1.2, 0.72, 1.0);
+        const c1 = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), matSilverVein);
+        c1.position.set(0.08, 0.16, 0.04);
+        c1.scale.set(0.7, 1.5, 0.7);
+        c1.rotation.z = -0.25;
+        const c2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), matSilverVein);
+        c2.position.set(-0.10, 0.14, -0.05);
+        c2.scale.set(0.7, 1.35, 0.7);
+        c2.rotation.z = 0.35;
+        prop.add(baseRock, c1, c2);
+      } else if (def.kind === 'herb') {
+        // Bound herbalist sprig of Pyrenean Frost-Lavender blossoms
+        for (let k = 0; k < 5; k++) {
+          const ang = (k / 5) * Math.PI * 2;
+          const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.34, 6), matHerbLeaf);
+          stem.position.set(Math.cos(ang) * 0.06, 0.14, Math.sin(ang) * 0.06);
+          stem.rotation.set(Math.sin(ang) * 0.28, 0, -Math.cos(ang) * 0.28);
+          const bloom = new THREE.Mesh(new THREE.DodecahedronGeometry(0.065, 0), matHerbBloom);
+          bloom.position.set(Math.cos(ang) * 0.12, 0.30, Math.sin(ang) * 0.12);
+          prop.add(stem, bloom);
+        }
+      } else if (def.kind === 'cask') {
+        // Iron-hooped oak mulled-wine barrel
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.50, 12), matOak);
+        body.position.y = 0.25;
+        const hoop1 = new THREE.Mesh(new THREE.CylinderGeometry(0.252, 0.252, 0.045, 12), matIron);
+        hoop1.position.y = 0.12;
+        const hoop2 = new THREE.Mesh(new THREE.CylinderGeometry(0.252, 0.252, 0.045, 12), matIron);
+        hoop2.position.y = 0.38;
+        prop.add(body, hoop1, hoop2);
+      } else if (def.kind === 'bounty') {
+        // Anchored directly on the sculpted terrain_bounty_board GLB: add a subtle brass guild wax-seal click target (ZERO duplicate board!)
+        const hitBox = new THREE.Mesh(
+          new THREE.BoxGeometry(1.1, 1.8, 0.7),
+          new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false })
+        );
+        hitBox.position.y = 0.9;
+        const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 14), matBrass);
+        seal.rotation.x = Math.PI / 2;
+        seal.position.set(0, 1.38, 0.22);
+        prop.add(hitBox, seal);
+      } else {
+        // Iron temple tripod brazier bowl with glowing hearth embers
+        const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.26, 0.36, 8), matIron);
+        stand.position.y = 0.18;
+        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.18, 0.22, 10), matIron);
+        bowl.position.y = 0.42;
+        const coals = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), matCoalGlow);
+        coals.scale.set(1.1, 0.48, 1.1);
+        coals.position.y = 0.52;
+        prop.add(stand, bowl, coals);
+      }
+      prop.traverse((c) => {
+        if ((c as THREE.Mesh).isMesh) {
+          c.castShadow = true;
+          c.receiveShadow = true;
+          c.userData = { pickupDef: def };
+        }
+      });
+      return prop;
+    };
 
     for (const def of ALL_PICKUPS) {
       if (def.zone !== zone.id) continue;
@@ -999,53 +1135,40 @@ export class WorldStreamer {
       }
 
       const grp = new THREE.Group();
-      const baseY = getZoneHeight(zone, def.x, def.z) + 0.35;
-      const color =
+      const groundY = this.getBaseClearedY(zone, def.x, def.z, 0.35);
+      const isFloatingKind = def.kind === 'book';
+      const baseY = isFloatingKind ? groundY + 0.16 : groundY;
+      const ringColor =
         def.kind === 'book'
-          ? 0xfbbf24
+          ? 0xeab308
           : def.kind === 'ore'
           ? 0x38bdf8
           : def.kind === 'herb'
           ? 0xa855f7
           : def.kind === 'cask'
-          ? 0xb45309
+          ? 0xd97706
           : def.kind === 'bounty'
           ? 0xf59e0b
           : 0xf97316;
 
-      const geo =
-        def.kind === 'book'
-          ? new THREE.BoxGeometry(0.42, 0.12, 0.56)
-          : def.kind === 'ore'
-          ? new THREE.OctahedronGeometry(0.32, 0)
-          : def.kind === 'cask'
-          ? new THREE.CylinderGeometry(0.28, 0.28, 0.55, 10)
-          : def.kind === 'bounty'
-          ? new THREE.BoxGeometry(0.7, 0.9, 0.14)
-          : def.kind === 'brazier'
-          ? new THREE.CylinderGeometry(0.35, 0.24, 0.55, 8)
-          : new THREE.DodecahedronGeometry(0.26, 0);
-
-      const mesh = new THREE.Mesh(
-        geo,
-        new THREE.MeshStandardMaterial({
-          color,
-          emissive: color,
-          emissiveIntensity: 0.45,
-          roughness: 0.35,
-          metalness: def.kind === 'ore' ? 0.8 : 0.15,
+      const prop = buildCraftedPickup(def);
+      const beacon = new THREE.Mesh(
+        beaconGeo,
+        new THREE.MeshBasicMaterial({
+          color: ringColor,
+          transparent: true,
+          opacity: 0.52,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -4,
+          polygonOffsetUnits: -4,
         })
       );
-      mesh.userData = { pickupDef: def };
-
-      const beacon = new THREE.Mesh(
-        new THREE.RingGeometry(0.34, 0.46, 16).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, side: THREE.DoubleSide })
-      );
-      beacon.position.y = -0.26;
+      beacon.position.y = isFloatingKind ? -0.13 : 0.02;
       beacon.userData = { pickupDef: def };
 
-      grp.add(mesh, beacon);
+      grp.add(prop, beacon);
       grp.position.set(def.x, baseY, def.z);
       grp.userData = { pickupDef: def };
       this.pickupsGroup.add(grp);
@@ -1118,7 +1241,7 @@ export class WorldStreamer {
   }
 
   private buildLeyLines(zone: WorldZoneData): void {
-    if (!zone.leyLines?.length) return;
+    if (zone.id !== 'overworld' || !zone.leyLines?.length) return;
     for (const ley of zone.leyLines) {
       const from = new THREE.Vector3(ley.from[0], ley.from[1] + 2.2, ley.from[2]);
       const to = new THREE.Vector3(ley.to[0], ley.to[1] + 2.6, ley.to[2]);

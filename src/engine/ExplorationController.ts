@@ -33,6 +33,9 @@ export class ExplorationController {
         transparent: true,
         opacity: 0.34,
         depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
+        polygonOffsetUnits: -4,
       })
     );
     const squareFrame = new THREE.LineSegments(

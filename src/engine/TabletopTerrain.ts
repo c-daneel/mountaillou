@@ -17,7 +17,7 @@ import type { WorldZoneData } from '../core/types';
  *     in 3 lightweight InstancedMesh draw calls for physical diorama texture!
  */
 
-const TILE_SZ = 256; // 1024x768 crisp mipmapped atlas (2.25x faster startup init <55ms!)
+const TILE_SZ = 320; // Crisp, smooth painted-diorama biome atlas (1280x960) with zero pixel static!
 const COLS = 4;
 const ROWS = 3;
 
@@ -151,108 +151,101 @@ function getBiomeAtlasTextures(): { albedo: THREE.DataTexture; heightMap: THREE.
             b = b * (1 - soilM * 0.48) + 48 * (soilM * 0.48);
           }
         } else if (slot === SLOT_WHEAT) {
-          // Warm golden-ochre tilled harvest loam & soft scattered straw (lets 3D wheat parcels shine seamlessly!)
-          const nSoil = fbmTile(u, v, 8, 44);
-          const furrow = Math.sin(v * Math.PI * 10 + nSoil * 2.2) * 0.5 + 0.5;
-          const grain = fbmTile(u, v, 20, 49);
-          const speck = hash2(px, py, 52);
-          r = 114 + furrow * 24 + grain * 22 + (speck > 0.78 ? 20 : 0);
-          g = 94 + furrow * 20 + grain * 18 + (speck > 0.78 ? 16 : 0);
-          b = 48 + furrow * 10 + grain * 10 + (speck > 0.78 ? 6 : 0);
-          bumpH = 0.24 + furrow * 0.32 + grain * 0.28 + speck * 0.14;
+          // Smooth golden-ochre tilled harvest loam & soft straw
+          const nSoil = fbmTile(u, v, 6, 44);
+          const furrow = Math.sin(v * Math.PI * 8 + nSoil * 1.8) * 0.5 + 0.5;
+          const grain = fbmTile(u, v, 12, 49);
+          r = 118 + furrow * 22 + grain * 16;
+          g = 98 + furrow * 18 + grain * 14;
+          b = 50 + furrow * 9 + grain * 8;
+          bumpH = 0.32 + furrow * 0.24 + grain * 0.16;
         } else if (slot === SLOT_COBBLE_ROAD || slot === SLOT_PLAZA || slot === SLOT_DUNGEON) {
-          const rows = slot === SLOT_PLAZA ? 4 : slot === SLOT_DUNGEON ? 3 : 7;
-          const cols = slot === SLOT_PLAZA ? 4 : slot === SLOT_DUNGEON ? 3 : 6;
+          const rows = slot === SLOT_PLAZA ? 4 : slot === SLOT_DUNGEON ? 3 : 5;
+          const cols = slot === SLOT_PLAZA ? 4 : slot === SLOT_DUNGEON ? 3 : 5;
           const ry = Math.floor(v * rows);
-          const stagger = (ry % 2) * 0.48 + (hash2(0, ry, 77 + slot) - 0.5) * 0.25;
+          const stagger = (ry % 2) * 0.48 + (hash2(0, ry, 77 + slot) - 0.5) * 0.18;
           const cxRaw = u * cols + stagger;
           const cx = ((Math.floor(cxRaw) % cols) + cols) % cols;
           const fx = cxRaw - Math.floor(cxRaw);
           const fy = v * rows - ry;
 
-          const wob = (fbmTile(u, v, 12, 70 + slot) - 0.5) * 0.11;
+          const wob = (fbmTile(u, v, 8, 70 + slot) - 0.5) * 0.065;
           const edge = Math.min(Math.min(fx, 1 - fx) + wob, Math.min(fy, 1 - fy) + wob);
-          const mortarW = slot === SLOT_COBBLE_ROAD ? 0.115 : 0.082;
-          const stoneMask = Math.max(0, Math.min(1, (edge - mortarW * 0.45) / (mortarW * 0.95)));
-          const dome = Math.pow(stoneMask, 0.55);
+          const mortarW = slot === SLOT_COBBLE_ROAD ? 0.095 : 0.072;
+          const stoneMask = Math.max(0, Math.min(1, (edge - mortarW * 0.38) / (mortarW * 1.15)));
+          const dome = Math.pow(stoneMask, 0.62);
           const shade = hash2(cx, ry, 100 + slot * 19);
           const warmShift = hash2(cx, ry, 300 + slot * 23);
-          const grain = fbmTile(u, v, 22, 120 + slot);
-          const pit = hash2(px, py, 199 + slot) < 0.09 ? -0.18 : 0;
+          const grain = fbmTile(u, v, 10, 120 + slot);
 
-          bumpH = 0.08 + dome * (0.68 + grain * 0.22 + pit);
+          // Smooth, clean cobblestone relief with ZERO per-pixel white-noise pits!
+          bumpH = 0.18 + dome * (0.58 + grain * 0.14);
 
           if (slot === SLOT_COBBLE_ROAD) {
-            // Varied hand-laid warm/cool weathered Pyrenean cobblestones
-            const sr = 116 + shade * 42 + (warmShift - 0.5) * 26 + grain * 18;
-            const sg = 108 + shade * 36 + (warmShift - 0.5) * 14 + grain * 16;
-            const sb = 94 + shade * 28 - (warmShift - 0.5) * 12 + grain * 14;
-            const mossy = grain < 0.35;
-            const mr = mossy ? 58 : 66;
-            const mg = mossy ? 70 : 58;
-            const mb = mossy ? 40 : 46;
+            // Smooth hand-laid warm/cool weathered Pyrenean cobblestones
+            const sr = 124 + shade * 30 + (warmShift - 0.5) * 18 + grain * 10;
+            const sg = 115 + shade * 26 + (warmShift - 0.5) * 10 + grain * 9;
+            const sb = 100 + shade * 20 - (warmShift - 0.5) * 8 + grain * 8;
+            const mossy = grain < 0.32;
+            const mr = mossy ? 64 : 74;
+            const mg = mossy ? 76 : 67;
+            const mb = mossy ? 46 : 55;
             r = mr + (sr - mr) * stoneMask;
             g = mg + (sg - mg) * stoneMask;
             b = mb + (sb - mb) * stoneMask;
           } else if (slot === SLOT_PLAZA) {
-            // Dressed Occitan warm limestone plaza flags with earthy mossy joints
-            const sr = 132 + shade * 36 + (warmShift - 0.5) * 22 + grain * 16;
-            const sg = 124 + shade * 32 + (warmShift - 0.5) * 14 + grain * 15;
-            const sb = 109 + shade * 26 - (warmShift - 0.5) * 8 + grain * 13;
-            const mossy = grain < 0.40;
-            const mr = mossy ? 54 : 68;
-            const mg = mossy ? 72 : 62;
-            const mb = mossy ? 40 : 50;
+            // Dressed Occitan warm limestone plaza flags with soft earthy joints
+            const sr = 138 + shade * 26 + (warmShift - 0.5) * 16 + grain * 10;
+            const sg = 129 + shade * 24 + (warmShift - 0.5) * 10 + grain * 9;
+            const sb = 113 + shade * 18 - (warmShift - 0.5) * 6 + grain * 8;
+            const mossy = grain < 0.34;
+            const mr = mossy ? 62 : 76;
+            const mg = mossy ? 78 : 70;
+            const mb = mossy ? 48 : 58;
             r = mr + (sr - mr) * stoneMask;
             g = mg + (sg - mg) * stoneMask;
             b = mb + (sb - mb) * stoneMask;
           } else {
-            // Aged weathered medieval dungeon limestone flagstones (warm-slate BG3 catacomb look!)
-            const sr = 84 + shade * 30 + (warmShift - 0.5) * 16 + grain * 16;
-            const sg = 77 + shade * 26 + (warmShift - 0.5) * 10 + grain * 15;
-            const sb = 74 + shade * 24 - (warmShift - 0.5) * 8 + grain * 14;
-            const mr = 28, mg = 25, mb = 28;
+            // Aged weathered medieval dungeon limestone flagstones
+            const sr = 88 + shade * 22 + (warmShift - 0.5) * 12 + grain * 10;
+            const sg = 81 + shade * 20 + (warmShift - 0.5) * 8 + grain * 9;
+            const sb = 77 + shade * 18 - (warmShift - 0.5) * 6 + grain * 8;
+            const mr = 34, mg = 31, mb = 34;
             r = mr + (sr - mr) * stoneMask;
             g = mg + (sg - mg) * stoneMask;
             b = mb + (sb - mb) * stoneMask;
           }
         } else if (slot === SLOT_DIRT_ROAD) {
-          const n1 = fbmTile(u, v, 8, 201);
-          const n2 = fbmTile(u, v, 24, 211);
-          const peb = hash2(px, py, 217);
-          const isPeb = peb > 0.92;
-          r = 126 + n1 * 34 + n2 * 18 + (isPeb ? 32 : 0);
-          g = 105 + n1 * 28 + n2 * 15 + (isPeb ? 28 : 0);
-          b = 76 + n1 * 20 + n2 * 12 + (isPeb ? 22 : 0);
-          bumpH = 0.25 + n1 * 0.30 + n2 * 0.25 + (isPeb ? 0.25 : 0);
+          const n1 = fbmTile(u, v, 6, 201);
+          const n2 = fbmTile(u, v, 14, 211);
+          r = 128 + n1 * 28 + n2 * 14;
+          g = 107 + n1 * 23 + n2 * 11;
+          b = 78 + n1 * 17 + n2 * 9;
+          bumpH = 0.32 + n1 * 0.24 + n2 * 0.16;
         } else if (slot === SLOT_CLIFF) {
-          // Painterly Stratified Pyrenean Limestone & Alpine Crag Rock (natural horizontal strata + soft mossy ledges, ZERO giraffe cracks!)
-          const warp = (fbmTile(u, v, 4, 301) - 0.5) * 0.22;
-          const strataPos = v * 5.0 + warp * 3.2;
+          // Smooth Stratified Pyrenean Limestone & Alpine Crag Rock (ZERO white-noise speckles!)
+          const warp = (fbmTile(u, v, 4, 301) - 0.5) * 0.20;
+          const strataPos = v * 5.0 + warp * 3.0;
           const bandId = Math.floor(strataPos);
           const bandFrac = strataPos - bandId;
-          const ledgeShadow = Math.min(1, Math.min(bandFrac, 1 - bandFrac) * 6.5);
+          const ledgeShadow = Math.min(1, Math.min(bandFrac, 1 - bandFrac) * 6.0);
           const bandTint = hash2(((bandId % 5) + 5) % 5, 3, 311);
-          const nMed = fbmTile(u, v, 10, 317);
-          const nFine = fbmTile(u, v, 24, 331);
-          const scree = hash2(px, py, 347);
-          // Warm Pyrenean limestone grey-ochre with subtle cool slate mineral variation
-          let cr = 104 + bandTint * 24 + nMed * 26 + nFine * 14 + (scree > 0.90 ? 14 : 0);
-          let cg = 97 + bandTint * 21 + nMed * 23 + nFine * 13 + (scree > 0.90 ? 12 : 0);
-          let cb = 86 + bandTint * 16 + nMed * 19 + nFine * 11 + (scree > 0.90 ? 10 : 0);
-          // Gentle strata shadow beneath overhanging limestone shelves (never harsh black outlines!)
-          const shadeF = 0.74 + 0.26 * ledgeShadow;
+          const nMed = fbmTile(u, v, 8, 317);
+          const nFine = fbmTile(u, v, 16, 331);
+          let cr = 108 + bandTint * 20 + nMed * 22 + nFine * 10;
+          let cg = 101 + bandTint * 18 + nMed * 20 + nFine * 9;
+          let cb = 90 + bandTint * 14 + nMed * 16 + nFine * 8;
+          const shadeF = 0.78 + 0.22 * ledgeShadow;
           r = cr * shadeF;
           g = cg * shadeF;
           b = cb * shadeF;
-          // Soft alpine moss & lichen clinging to top ledges
           if (bandFrac < 0.22 && nMed > 0.44) {
-            const mossM = (0.22 - bandFrac) / 0.22 * 0.45;
+            const mossM = (0.22 - bandFrac) / 0.22 * 0.42;
             r = r * (1 - mossM) + 66 * mossM;
             g = g * (1 - mossM) + 84 * mossM;
             b = b * (1 - mossM) + 42 * mossM;
           }
-          bumpH = 0.24 + ledgeShadow * 0.36 + nMed * 0.24 + nFine * 0.16;
+          bumpH = 0.30 + ledgeShadow * 0.28 + nMed * 0.20 + nFine * 0.10;
         } else if (slot === SLOT_RIVERBED) {
           const n1 = fbmTile(u, v, 12, 401);
           const peb = fbmTile(u, v, 28, 409);
@@ -837,20 +830,20 @@ export function buildTabletopTerrainChunks(
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-        // Distance-faded screen-space 3D Normal-Map perturbation (razor-sharp cobbles/flags up close, velvety smooth afar!)
+        // Gentle, wrap-clamped terrain normal relief (smooth cobbles up close, zero static or wrap seams!)
         float tCamD = length(cameraPosition - vWPos);
-        float tBumpFade = 1.0 - smoothstep(20.0, 56.0, tCamD);
+        float tBumpFade = 1.0 - smoothstep(14.0, 36.0, tCamD);
         if (tBumpFade > 0.01) {
           vec3 tPosX = dFdx(vViewPosition);
           vec3 tPosY = dFdy(vViewPosition);
-          float tHx = dFdx(terrainBumpH);
-          float tHy = dFdy(terrainBumpH);
+          float tHx = clamp(dFdx(terrainBumpH), -0.09, 0.09);
+          float tHy = clamp(dFdy(terrainBumpH), -0.09, 0.09);
           vec3 tr1 = cross(tPosY, normal);
           vec3 tr2 = cross(normal, tPosX);
           float tDet = dot(tPosX, tr1);
-          if (abs(tDet) > 1e-6) {
+          if (abs(tDet) > 1e-5) {
             vec3 tGrad = sign(tDet) * (tHx * tr1 + tHy * tr2);
-            normal = normalize(abs(tDet) * normal - tGrad * (0.42 * tBumpFade));
+            normal = normalize(abs(tDet) * normal - tGrad * (0.14 * tBumpFade));
           }
         }`
       );

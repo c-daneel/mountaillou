@@ -72,7 +72,7 @@ export class SceneManager {
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x1f2433, 0.0055);
 
-    this.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.25, 360);
+    this.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 260);
 
     this.camState = {
       target: new THREE.Vector3(96, 7.6, 51),
@@ -100,7 +100,8 @@ export class SceneManager {
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.bias = -0.0002;
+    this.sunLight.shadow.normalBias = 0.048;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
@@ -130,9 +131,10 @@ export class SceneManager {
     eventBus.on('scene:shadowsDirty', () => {
       this.renderer.shadowMap.needsUpdate = true;
     });
-    eventBus.on('zone:changed', () => {
+    eventBus.on('zone:changed', ({ zone }) => {
       this.lastShadowSnapX = Infinity;
       this.lastShadowSnapZ = Infinity;
+      this.applyLighting(zone === 'overworld' ? gameStore.state.settings.lighting : 'crypt');
       this.renderer.shadowMap.needsUpdate = true;
     });
 
@@ -262,7 +264,7 @@ export class SceneManager {
   }
 
   private createSkyDome(): THREE.Mesh {
-    const geo = new THREE.SphereGeometry(280, 20, 12);
+    const geo = new THREE.SphereGeometry(205, 20, 12);
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -296,7 +298,7 @@ export class SceneManager {
 
   private createHorizonMountains(): THREE.Mesh {
     const segs = 96;
-    const radius = 215;
+    const radius = 175;
     const geo = new THREE.CylinderGeometry(radius, radius, 68, segs, 3, true);
     const pos = geo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
@@ -368,6 +370,7 @@ export class SceneManager {
       if (this.gtaoPass) this.gtaoPass.blendIntensity = 0.74;
       (this.scene.fog as THREE.FogExp2).color.setHex(0xc7c3b6);
       (this.scene.fog as THREE.FogExp2).density = 0.0024;
+      this.scene.background = new THREE.Color(0xc7c3b6);
     } else if (preset === 'twilight') {
       u.uTop.value.setHex(0x0d152e);
       u.uMid.value.setHex(0x2a3357);
@@ -387,6 +390,7 @@ export class SceneManager {
       if (this.gtaoPass) this.gtaoPass.blendIntensity = 0.78;
       (this.scene.fog as THREE.FogExp2).color.setHex(0x212136);
       (this.scene.fog as THREE.FogExp2).density = 0.0048;
+      this.scene.background = new THREE.Color(0x1a1c30);
     } else {
       u.uTop.value.setHex(0x050508);
       u.uMid.value.setHex(0x07060b);
@@ -404,6 +408,7 @@ export class SceneManager {
       if (this.gtaoPass) this.gtaoPass.blendIntensity = 0.80;
       (this.scene.fog as THREE.FogExp2).color.setHex(0x08070d);
       (this.scene.fog as THREE.FogExp2).density = 0.0080;
+      this.scene.background = new THREE.Color(0x07060b);
     }
   }
 

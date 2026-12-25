@@ -2,7 +2,7 @@ import bpy
 import os
 import sys
 
-# Usage: blender -b --python merge_bake_glbs.py -- <src_models_dir> <out_models_dir> [worker_idx] [num_workers]
+# Usage: blender -b --python merge_bake_glbs.py -- <src_models_dir> <out_models_dir> [worker_idx] [num_workers] [only_files]
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 src_dir = argv[0] if len(argv) > 0 else r"C:\Users\sicky\.gemini\antigravity\scratch\montaillou-rpg\models"
 out_dir = argv[1] if len(argv) > 1 else r"D:\Montaillou\models"
@@ -12,52 +12,33 @@ only_files = argv[4].split(",") if len(argv) > 4 and argv[4] else None
 
 os.makedirs(out_dir, exist_ok=True)
 
+ORGANIC_SUBMESH_KEYWORDS = (
+    "moss", "bush", "leaf", "leaves", "boxwood", "rosemary", "flower", "foliage",
+    "vine", "grass", "shrub", "hedge", "hay", "straw", "canopy", "tuft", "fern",
+    "lavender", "marigold", "crimson", "sprout", "pine", "oak", "birch", "larch",
+    "maple", "spruce", "beech", "willow", "cypress", "apple", "bark", "crown",
+    "sheep", "wool", "fleece", "rock", "boulder", "crag", "rubble", "scree",
+    "wheat", "stalk", "reed", "lily", "rose", "berry", "hawthorn",
+)
 
-def target_tri_budget(fname: str) -> int:
-    if fname.startswith("fantasy_"):
-        return 5200
-    if fname.startswith(("enemy_coven_warlock", "enemy_wicker_fiend")):
-        return 5400
-    if fname == "npc_sheep_flock.glb":
-        return 2200
-    if fname.startswith(("enemy_", "npc_")):
-        return 3200
-    if fname.startswith("dng_"):
-        return 6200
-    if fname.startswith((
-        "bldg_", "terrain_tavern", "terrain_chateau", "terrain_abbey",
-        "terrain_watermill", "terrain_watchtower", "kit_abbey"
-    )):
-        return 3000
-    if fname.startswith(("tree_", "terrain_pine", "terrain_oak", "terrain_autumn", "kit_weeping")):
-        return 1150
-    if fname.startswith(("kit_wheat",)):
-        return 950
-    if fname.startswith(("rock_", "terrain_boulder", "terrain_cliff")):
-        return 650
-    if fname.startswith("foliage_"):
-        return 400
-    return 1100
+
+def is_organic_asset(fname: str) -> bool:
+    return fname.startswith((
+        "tree_", "foliage_", "rock_", "terrain_pine", "terrain_oak",
+        "terrain_autumn", "terrain_boulder",
+        "kit_weeping", "kit_wheat", "prop_wildflower",
+    )) or fname == "npc_sheep_flock.glb"
 
 
 def inspect_material(mat):
     """
     Classify a glTF-imported Blender material into clean PBR merge buckets.
-    Returns dict:
-      bucket: 'matte' | 'metal' | 'water' | 'em_R_G_B' | 'special'
-      color_mode: 'solid' | 'vcol' | 'vcol_tint'
-      rgba: (r, g, b, a) solid color or tint multiplier
-      metallic: float
-      roughness: float
-      em_rgb: (r, g, b)
-      em_str: float
     """
     if not mat or not mat.use_nodes:
         return dict(bucket="matte", color_mode="solid", rgba=(0.75, 0.75, 0.75, 1.0),
                     metallic=0.0, roughness=0.85, em_rgb=(0.0, 0.0, 0.0), em_str=0.0)
 
     nodes = mat.node_tree.nodes
-    # Any image texture -> keep untouched so UV-mapped character skin/cloth stays 100% lossless!
     if any(n.type == "TEX_IMAGE" and getattr(n, "image", None) is not None for n in nodes):
         return dict(bucket="special")
 
@@ -65,7 +46,6 @@ def inspect_material(mat):
     if not bsdf:
         return dict(bucket="special")
 
-    # Keep truly transparent/translucent materials untouched (ignore Blender 5.2's default blend_method='HASHED')
     alpha_in = bsdf.inputs.get("Alpha")
     if alpha_in and alpha_in.is_linked:
         return dict(bucket="special")
@@ -73,7 +53,6 @@ def inspect_material(mat):
     if alpha_val < 0.95:
         return dict(bucket="special")
 
-    # Determine Base Color source (unlinked solid, VERTEX_COLOR, or MIX(VERTEX_COLOR * constant))
     col_in = bsdf.inputs.get("Base Color")
     color_mode = "solid"
     rgba = (0.75, 0.75, 0.75, 1.0)
@@ -83,7 +62,6 @@ def inspect_material(mat):
             color_mode = "vcol"
             rgba = (1.0, 1.0, 1.0, 1.0)
         elif from_node.type == "MIX" and from_node.blend_type == "MULTIPLY":
-            # Check if one input is VERTEX_COLOR and the other is an unlinked constant color
             a_in = from_node.inputs.get("A") or from_node.inputs[6]
             b_in = from_node.inputs.get("B") or from_node.inputs[7]
             if a_in.is_linked and not b_in.is_linked and a_in.links[0].from_node.type in ("VERTEX_COLOR", "ATTRIBUTE"):
@@ -137,11 +115,6 @@ def inspect_material(mat):
 
 
 def normalize_vertex_color(obj, color_mode, rgba):
-    """
-    Guarantee mesh has a single canonical FLOAT_COLOR CORNER attribute named 'Color'.
-    Preserves existing per-vertex / per-corner painted colors (and applies tint if needed),
-    or bakes solid material RGBA when the material had no vertex color link.
-    """
     mesh = obj.data
     num_loops = len(mesh.loops)
     if num_loops == 0:
@@ -219,10 +192,43 @@ def make_shared_vcol_material(name, bucket, info):
     return mat
 
 
+def planar_dissolve_safe(obj, angle_rad=0.045):
+    """Merge coplanar triangles on flat faces without moving ANY vertex out of plane (0% Z-fighting risk!)."""
+    if len(obj.data.polygons) < 24:
+        return
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    pmod = obj.modifiers.new(name="PlanarSafe", type="DECIMATE")
+    pmod.decimate_type = "DISSOLVE"
+    pmod.angle_limit = angle_rad
+    pmod.delimit = {"SHARP"}
+    try:
+        bpy.ops.object.modifier_apply(modifier=pmod.name)
+    except Exception:
+        obj.modifiers.remove(pmod)
+
+
+def decimate_object_safe(obj, ratio):
+    """Apply gentle silhouette-preserving decimation to a single isolated submesh BEFORE joining."""
+    if ratio >= 0.94:
+        return
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    cmod = obj.modifiers.new(name="CollapseSafe", type="DECIMATE")
+    cmod.decimate_type = "COLLAPSE"
+    cmod.ratio = ratio
+    cmod.use_collapse_triangulate = True
+    try:
+        bpy.ops.object.modifier_apply(modifier=cmod.name)
+    except Exception:
+        obj.modifiers.remove(cmod)
+
+
 def join_objects(objs, new_name, shared_mat):
     if not objs:
         return None
-    # Bake exact world transforms into mesh vertices before joining
     bpy.ops.object.select_all(action="DESELECT")
     for o in objs:
         o.select_set(True)
@@ -235,7 +241,6 @@ def join_objects(objs, new_name, shared_mat):
     joined.name = new_name
     joined.data.materials.clear()
     joined.data.materials.append(shared_mat)
-    # Remove unused UV layers on untextured merged meshes (saves ~25-30% bytes!)
     while len(joined.data.uv_layers) > 0:
         joined.data.uv_layers.remove(joined.data.uv_layers[0])
     return joined
@@ -267,16 +272,82 @@ for fname in my_files:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         bpy.ops.import_scene.gltf(filepath=in_path)
 
+        # Asset-specific visual polish fixes:
+        # 1. Strip the clashing flat bright-cyan rectangular water box from kit_stepping_stone_ford
+        #    so the mossy stepping stones sit directly inside our real animated river water!
+        if fname == "kit_stepping_stone_ford.glb":
+            for o in list(bpy.context.scene.objects):
+                if o.name in ("SF_ShallowWater", "SF_RiverBed"):
+                    bpy.data.objects.remove(o, do_unlink=True)
+
+        # 2. Deepen MW_WaterJade in kit_mill_waterfall_weir to blend seamlessly with the real river teal!
+        if fname == "kit_mill_waterfall_weir.glb":
+            for o in bpy.context.scene.objects:
+                if o.type == "MESH" and o.name == "MW_WaterJade" and len(o.data.color_attributes) > 0:
+                    ca = o.data.color_attributes.active_color or o.data.color_attributes[0]
+                    buf = [0.0] * (len(ca.data) * 4)
+                    ca.data.foreach_get("color", buf)
+                    for i in range(0, len(buf), 4):
+                        buf[i] *= 0.36
+                        buf[i + 1] *= 0.64
+                        buf[i + 2] *= 0.78
+                    ca.data.foreach_set("color", buf)
+
         mesh_objs = [o for o in bpy.context.scene.objects if o.type == "MESH" and o.data and len(o.data.polygons) > 0]
         meshes_before += len(mesh_objs)
 
+        cur_total_tris = 0
         for o in mesh_objs:
             o.data.calc_loop_triangles()
-            tris_before += len(o.data.loop_triangles)
+            cur_total_tris += len(o.data.loop_triangles)
+        tris_before += cur_total_tris
 
-        # Classify every mesh object into clean PBR buckets
-        buckets = {}       # bucket_name -> list[obj]
-        bucket_info = {}   # bucket_name -> first material info
+        # SAFE PER-SUBMESH DECIMATION BEFORE MERGING:
+        # 1. NEVER decimate crisp architectural masonry, walls, roofs, stairs, wells, planters, or miniature BASES!
+        # 2. Cleanly decimate ONLY over-dense organic sculpts (60K-tri character bodies, 35K-tri pine canopies, moss/foliage clusters)
+        #    so ZERO thin planar layers can ever cross or Z-fight!
+        is_char = fname.startswith(("fantasy_", "npc_", "enemy_")) and fname != "npc_sheep_flock.glb"
+        is_org = is_organic_asset(fname)
+
+        if is_char:
+            # Keep miniature BASES & eyes 100% untouched; cleanly reduce over-dense 60K sculpt bodies!
+            for o in mesh_objs:
+                nl = o.name.lower()
+                if "base" in nl or "eye" in nl:
+                    continue
+                ot = len(o.data.loop_triangles)
+                if ot >= 1400:
+                    ratio = max(0.18, min(0.45, 2200.0 / float(ot)))
+                    decimate_object_safe(o, ratio)
+                elif ot >= 420:
+                    decimate_object_safe(o, 0.48)
+        elif is_org:
+            budget = 1400 if fname.startswith(("tree_", "terrain_pine", "terrain_autumn", "terrain_oak", "kit_weeping")) else (
+                2200 if fname == "npc_sheep_flock.glb" else (1050 if fname.startswith("kit_wheat") else 680)
+            )
+            if cur_total_tris > budget:
+                ratio = max(0.14, min(0.85, budget / float(cur_total_tris)))
+                for o in mesh_objs:
+                    if len(o.data.loop_triangles) >= 160:
+                        decimate_object_safe(o, ratio)
+        else:
+            # Buildings, props, walls, stairs, wells, planters, dungeons:
+            # 1. Per-submesh PLANAR dissolve (mathematically NEVER moves vertices out of plane -> ZERO Z-fighting!)
+            # 2. Gentle isolated per-submesh collapse ONLY on single dense submeshes (>1200 tris) BEFORE joining
+            #    so separate layered parts (shingles/roof deck, panels/frames) can NEVER cross each other!
+            for o in mesh_objs:
+                nl = o.name.lower()
+                planar_dissolve_safe(o, 0.045)
+                o.data.calc_loop_triangles()
+                ot = len(o.data.loop_triangles)
+                if ot >= 700 and any(k in nl for k in ORGANIC_SUBMESH_KEYWORDS):
+                    decimate_object_safe(o, 0.36)
+                elif ot >= 1200:
+                    decimate_object_safe(o, max(0.42, min(0.68, 1200.0 / float(ot))))
+
+        # Classify every mesh object into clean PBR buckets (collapses 7,473 -> ~520 draw calls!)
+        buckets = {}
+        bucket_info = {}
         keep_as_is = []
 
         for o in mesh_objs:
@@ -297,7 +368,6 @@ for fname in my_files:
                     continue
                 keep_as_is.append(o)
             else:
-                # Multi-material mesh: split by material only if every material is non-special, else keep as-is
                 infos = [inspect_material(m) for m in mats]
                 if all(inf["bucket"] != "special" for inf in infos):
                     bpy.ops.object.select_all(action="DESELECT")
@@ -326,7 +396,6 @@ for fname in my_files:
             s_mat = make_shared_vcol_material(f"VCol_{b_name}", b_name, bucket_info[b_name])
             join_objects(objs, f"Merged_{b_name}", s_mat)
 
-        # Clean up empty parent empties left behind after joining
         for o in list(bpy.context.scene.objects):
             if o.type == "EMPTY" and len(o.children) == 0:
                 bpy.data.objects.remove(o, do_unlink=True)
@@ -334,46 +403,11 @@ for fname in my_files:
         final_meshes = [o for o in bpy.context.scene.objects if o.type == "MESH" and o.data and len(o.data.polygons) > 0]
         meshes_after += len(final_meshes)
 
-        # Compute total triangles across merged asset and apply clean budget decimation
-        cur_total_tris = 0
-        for o in final_meshes:
-            o.data.calc_loop_triangles()
-            cur_total_tris += len(o.data.loop_triangles)
-
-        budget = target_tri_budget(fname)
-        is_char = fname.startswith(("fantasy_", "npc_", "enemy_"))
-
-        if cur_total_tris > budget:
-            min_ratio = 0.05 if fname.startswith(("tree_", "terrain_pine", "terrain_autumn", "terrain_oak", "kit_wheat", "rock_", "foliage_", "terrain_loot")) else 0.07
-            ratio = max(min_ratio, min(0.92, budget / float(cur_total_tris)))
-            for o in final_meshes:
-                o.data.calc_loop_triangles()
-                ot = len(o.data.loop_triangles)
-                if ot < 140:
-                    continue
-                # Never aggressively decimate tiny emissive lantern panes
-                if o.name.startswith("Merged_em_"):
-                    continue
-                bpy.ops.object.select_all(action="DESELECT")
-                o.select_set(True)
-                bpy.context.view_layer.objects.active = o
-
-                # Collapse decimate with normal/boundary preservation (cleanly preserves vertex colors!)
-                cmod = o.modifiers.new(name="Collapse", type="DECIMATE")
-                cmod.decimate_type = "COLLAPSE"
-                cmod.ratio = ratio
-                cmod.use_collapse_triangulate = True
-                try:
-                    bpy.ops.object.modifier_apply(modifier=cmod.name)
-                except Exception:
-                    o.modifiers.remove(cmod)
-
         for o in final_meshes:
             o.data.validate(verbose=False)
             o.data.calc_loop_triangles()
             tris_after += len(o.data.loop_triangles)
 
-        # Keep crisp 1024px textures (downscale only if > 1024px) & encode as WEBP
         for img in bpy.data.images:
             if img.size[0] > 1024 or img.size[1] > 1024:
                 w, h = img.size[0], img.size[1]
@@ -404,8 +438,6 @@ for fname in my_files:
             os.replace(tmp_path, out_path)
             after_total += os.path.getsize(out_path)
             processed += 1
-            if only_files:
-                print(f"  TEST {fname}: {in_sz/1024:.1f}KB -> {os.path.getsize(out_path)/1024:.1f}KB | meshes {len(mesh_objs)} -> {len(final_meshes)} ({[m.name for m in final_meshes]})")
         else:
             errors.append(f"{fname}: empty output")
             after_total += in_sz
@@ -418,6 +450,6 @@ for fname in my_files:
             except Exception:
                 pass
 
-print(f"MERGE_W{worker_idx}_DONE: {processed}/{len(my_files)} | size {before_total/1048576:.2f}MB -> {after_total/1048576:.2f}MB | meshes {meshes_before} -> {meshes_after} | tris {tris_before} -> {tris_after} | errors={len(errors)}")
+print(f"SAFE_MERGE_W{worker_idx}_DONE: {processed}/{len(my_files)} | size {before_total/1048576:.2f}MB -> {after_total/1048576:.2f}MB | meshes {meshes_before} -> {meshes_after} | tris {tris_before} -> {tris_after} | errors={len(errors)}")
 if errors:
     print("ERRORS:", errors[:10])

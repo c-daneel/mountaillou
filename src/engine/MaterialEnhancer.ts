@@ -59,12 +59,11 @@ function getDetailTexture(): THREE.DataTexture {
     const v = py / SZ;
     for (let px = 0; px < SZ; px++) {
       const u = px / SZ;
-      const g1 = fbmWrap(u, v, 8, 13);
-      const g2 = fbmWrap(u, v, 24, 41);
-      const pit = hash2(px, py, 79) < 0.08 ? -0.22 : 0.0;
-      const stoneH = Math.max(0, Math.min(1, g1 * 0.58 + g2 * 0.42 + pit));
-      const streak = fbmWrap(u * 0.5, v * 2.0, 12, 107) * 0.65 + fbmWrap(u, v, 24, 131) * 0.35;
-      const mottle = fbmWrap(u, v, 5, 211);
+      const g1 = fbmWrap(u, v, 6, 13);
+      const g2 = fbmWrap(u, v, 14, 41);
+      const stoneH = Math.max(0, Math.min(1, g1 * 0.68 + g2 * 0.32));
+      const streak = fbmWrap(u * 0.5, v * 1.5, 8, 107) * 0.72 + fbmWrap(u, v, 16, 131) * 0.28;
+      const mottle = fbmWrap(u, v, 4, 211);
 
       const idx = (py * SZ + px) * 4;
       data[idx] = Math.round(stoneH * 255);
@@ -156,14 +155,14 @@ export function enhanceModelMaterials(root: THREE.Object3D, assetName: string): 
         mat.envMapIntensity = 0.60;
       }
 
-      const detailStrength = isCharacter ? 0.10 : isFoliage ? 0.12 : 0.20;
-      const bumpStrength = isCharacter ? 0.12 : isFoliage ? 0.06 : 0.28;
-      const mossStrength = isCharacter || isFoliage || isMetal ? 0.0 : 0.14;
-      const contactAO = isCharacter ? 0.16 : isFoliage ? 0.24 : 0.34;
-      const foliageRich = isFoliage ? 0.78 : 1.0;
+      const detailStrength = isCharacter ? 0.045 : isFoliage ? 0.065 : 0.095;
+      const bumpStrength = isCharacter ? 0.025 : isFoliage ? 0.02 : 0.065;
+      const mossStrength = isCharacter || isFoliage || isMetal ? 0.0 : 0.10;
+      const contactAO = isCharacter ? 0.12 : isFoliage ? 0.18 : 0.26;
+      const foliageRich = isFoliage ? 0.84 : 1.0;
 
       // Single unified cache key -> WebGL compiles ONCE and reuses across all 187 models!
-      mat.customProgramCacheKey = () => 'mont_triplanar_v3';
+      mat.customProgramCacheKey = () => 'mont_triplanar_v4';
 
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uDetailTex = { value: detailTex };
@@ -223,43 +222,43 @@ export function enhanceModelMaterials(root: THREE.Object3D, assetName: string): 
           .replace(
             '#include <color_fragment>',
             `#include <color_fragment>
-            vec3 dFine = sampleMontTriplanar(vMontWPos, vMontWNorm, 0.88);
-            vec3 dMacro = sampleMontTriplanar(vMontWPos, vMontWNorm, 0.24);
-            float grainVal = (dFine.r * 0.62 + dFine.g * 0.38) - 0.5;
+            vec3 dFine = sampleMontTriplanar(vMontWPos, vMontWNorm, 0.55);
+            vec3 dMacro = sampleMontTriplanar(vMontWPos, vMontWNorm, 0.18);
+            float grainVal = (dFine.r * 0.65 + dFine.g * 0.35) - 0.5;
             float mottleVal = dMacro.b - 0.5;
-            diffuseColor.rgb *= (1.0 + grainVal * uDetailStr * 1.45 + mottleVal * uDetailStr * 0.95);
-            diffuseColor.rgb *= mix(vec3(0.95, 0.96, 1.02), vec3(1.04, 1.00, 0.94), dMacro.r);
+            diffuseColor.rgb *= (1.0 + grainVal * uDetailStr * 1.15 + mottleVal * uDetailStr * 0.75);
+            diffuseColor.rgb *= mix(vec3(0.97, 0.98, 1.01), vec3(1.03, 1.00, 0.96), dMacro.r);
 
             if (uMossStr > 0.001) {
-              float upMask = smoothstep(0.52, 0.92, vMontWNorm.y) * smoothstep(0.46, 0.78, dMacro.b);
+              float upMask = smoothstep(0.55, 0.92, vMontWNorm.y) * smoothstep(0.48, 0.80, dMacro.b);
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.31, 0.16), upMask * uMossStr);
             }
 
             diffuseColor.rgb *= uFoliageRich;
 
-            float baseFade = smoothstep(-0.05, 0.56, vMontLocalY);
+            float baseFade = smoothstep(-0.05, 0.52, vMontLocalY);
             diffuseColor.rgb *= mix(1.0 - uContactAO, 1.0, baseFade);`
           )
           .replace(
             '#include <roughnessmap_fragment>',
             `#include <roughnessmap_fragment>
-            roughnessFactor = clamp(roughnessFactor + (dFine.r - 0.5) * 0.18, 0.24, 0.97);`
+            roughnessFactor = clamp(roughnessFactor + (dFine.r - 0.5) * 0.10, 0.26, 0.96);`
           )
           .replace(
             '#include <normal_fragment_maps>',
             `#include <normal_fragment_maps>
             float montCamD = length(cameraPosition - vMontWPos);
-            float montBumpFade = 1.0 - smoothstep(18.0, 44.0, montCamD);
-            if (uBumpStr * montBumpFade > 0.01) {
+            float montBumpFade = 1.0 - smoothstep(14.0, 34.0, montCamD);
+            if (uBumpStr * montBumpFade > 0.008) {
               float hBump = dFine.r * 0.68 + dFine.g * 0.32;
               vec3 dPosX = dFdx(vViewPosition);
               vec3 dPosY = dFdy(vViewPosition);
-              float dHx = dFdx(hBump);
-              float dHy = dFdy(hBump);
+              float dHx = clamp(dFdx(hBump), -0.08, 0.08);
+              float dHy = clamp(dFdy(hBump), -0.08, 0.08);
               vec3 r1 = cross(dPosY, normal);
               vec3 r2 = cross(normal, dPosX);
               float det = dot(dPosX, r1);
-              if (abs(det) > 1e-6) {
+              if (abs(det) > 1e-5) {
                 vec3 surfGrad = sign(det) * (dHx * r1 + dHy * r2);
                 normal = normalize(abs(det) * normal - surfGrad * (uBumpStr * montBumpFade));
               }
