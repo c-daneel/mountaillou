@@ -1,5 +1,6 @@
 export type UIThemeId = 'obsidian' | 'parchment' | 'minimal';
 export type LightingPreset = 'golden' | 'twilight' | 'crypt';
+export type GraphicsQuality = 'performance' | 'balanced' | 'ultra';
 export type GameMode = 'party_select' | 'exploration' | 'combat' | 'dialogue';
 export type ActiveModal =
   | 'none'
@@ -206,6 +207,7 @@ export interface GameSettings {
   showLeyLines: boolean;
   streetView: boolean;
   highQualityShadows: boolean;
+  graphicsQuality: GraphicsQuality;
   hideCooldownAbilities: boolean;
   snowFlurries: boolean;
 }

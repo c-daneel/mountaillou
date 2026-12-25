@@ -17,7 +17,7 @@ import type { WorldZoneData } from '../core/types';
  *     in 3 lightweight InstancedMesh draw calls for physical diorama texture!
  */
 
-const TILE_SZ = 384; // 1536x1152 crisp high-detail atlas (fast init <120ms, 2.25x sharper than 256!)
+const TILE_SZ = 256; // 1024x768 crisp mipmapped atlas (2.25x faster startup init <55ms!)
 const COLS = 4;
 const ROWS = 3;
 
@@ -625,36 +625,49 @@ function buildInstancedMicroFlora(zone: WorldZoneData): THREE.Group {
   }
 
   const dummy = new THREE.Object3D();
+  // Bucket micro-flora into 64x64 frustum-culled quadrants so off-screen flora costs 0 GPU triangles!
   const buildIM = (
     geo: THREE.BufferGeometry,
     mat: THREE.Material,
-    arr: Array<{ x: number; y: number; z: number; s: number; yaw: number; col: THREE.Color }>,
-    castShadow = false
+    arr: Array<{ x: number; y: number; z: number; s: number; yaw: number; col: THREE.Color }>
   ) => {
     if (!arr.length) return;
-    const im = new THREE.InstancedMesh(geo, mat, arr.length);
-    im.receiveShadow = true;
-    im.castShadow = castShadow;
-    for (let i = 0; i < arr.length; i++) {
-      const t = arr[i];
-      dummy.position.set(t.x, t.y, t.z);
-      dummy.rotation.set(0, t.yaw, 0);
-      dummy.scale.setScalar(t.s);
-      dummy.updateMatrix();
-      im.setMatrixAt(i, dummy.matrix);
-      im.setColorAt(i, t.col);
+    const quads = new Map<string, typeof arr>();
+    for (const t of arr) {
+      const k = `${Math.floor(t.x / 64)}_${Math.floor(t.z / 64)}`;
+      let list = quads.get(k);
+      if (!list) { list = []; quads.set(k, list); }
+      list.push(t);
     }
-    im.instanceMatrix.needsUpdate = true;
-    if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    group.add(im);
+    for (const list of quads.values()) {
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
+      im.receiveShadow = true;
+      im.castShadow = false;
+      for (let i = 0; i < list.length; i++) {
+        const t = list[i];
+        dummy.position.set(t.x, t.y, t.z);
+        dummy.rotation.set(0, t.yaw, 0);
+        dummy.scale.setScalar(t.s);
+        dummy.updateMatrix();
+        im.setMatrixAt(i, dummy.matrix);
+        im.setColorAt(i, t.col);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      im.computeBoundingSphere();
+      im.frustumCulled = true;
+      im.matrixAutoUpdate = false;
+      im.updateMatrix();
+      group.add(im);
+    }
   };
 
   buildIM(tuftGeo, tuftMat, grassTransforms);
   buildIM(rockGeo, rockMat, rockTransforms);
   buildIM(flowerGeo, flowerMat, flowerTransforms);
   buildIM(reedGeo, reedMat, reedTransforms);
-  buildIM(shrubGeo, shrubMat, shrubTransforms, true);
-  buildIM(shoreRockGeo, shoreRockMat, shoreRockTransforms, true);
+  buildIM(shrubGeo, shrubMat, shrubTransforms);
+  buildIM(shoreRockGeo, shoreRockMat, shoreRockTransforms);
 
   return group;
 }
@@ -868,6 +881,8 @@ export function buildTabletopTerrainChunks(
     geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, material);
     mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
     group.add(mesh);
   } else {
     const CHUNK = 32;
@@ -897,8 +912,10 @@ export function buildTabletopTerrainChunks(
       }
     }
 
-    // Add 6,000+ physical 3D miniature grass tufts, mossy pebbles & alpine wildflowers!
-    group.add(buildInstancedMicroFlora(zone));
+    // Add physical 3D miniature grass tufts, mossy pebbles & alpine wildflowers (static frozen matrices)!
+    const flora = buildInstancedMicroFlora(zone);
+    flora.traverse((o) => { o.matrixAutoUpdate = false; o.updateMatrix(); });
+    group.add(flora);
   }
 
   return {

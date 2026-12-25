@@ -10,6 +10,18 @@ export default defineConfig({
     target: 'es2022',
     outDir: 'dist',
     sourcemap: false,
-    chunkSizeWarningLimit: 900,
+    chunkSizeWarningLimit: 700,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/three/examples/jsm/postprocessing')) {
+            return 'three-postfx';
+          }
+          if (id.includes('node_modules/three')) {
+            return 'three-core';
+          }
+        },
+      },
+    },
   },
 });

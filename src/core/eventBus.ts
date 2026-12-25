@@ -27,6 +27,7 @@ export interface GameEvents {
   'camera:focusHero': void;
   'camera:preset': { x: number; y: number; z: number; dist: number; yaw: number; pitch: number };
   'world:settingsChanged': void;
+  'scene:shadowsDirty': void;
   'banter:show': { speaker: string; text: string };
   'autosave:flash': void;
   'toast': { text: string; tone?: 'info' | 'clue' | 'combat' | 'quest' };

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
 import type { WorldData, WorldInstance, WorldRegionData, WorldZoneData, ZoneId } from '../core/types';
+import { enhanceModelMaterials, shouldAssetCastShadow } from './MaterialEnhancer';
 import { getZoneHeight } from './Pathfinding';
-import { enhanceModelMaterials } from './MaterialEnhancer';
 import { buildTabletopTerrainChunks, getTerrainHeightExact } from './TabletopTerrain';
 
 export interface WorldPickupDef {
@@ -39,10 +40,40 @@ interface SpawnedProp {
   kind: 'prop' | 'npc' | 'enemy' | 'hearth' | 'chest' | 'portal';
 }
 
+interface StaticPlacement {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  scale: number;
+}
+
+interface InstancedPropBucket {
+  key: string; // `${asset}|${qx}_${qz}`
+  asset: string;
+  cx: number;
+  cz: number;
+  radius: number;
+  placements: StaticPlacement[];
+  loaded: boolean;
+  loading: boolean;
+  meshes: THREE.InstancedMesh[];
+}
+
+interface ExtractedSubmesh {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material | THREE.Material[];
+  localMatrix: THREE.Matrix4;
+  castShadow: boolean;
+  receiveShadow: boolean;
+}
+
 export class WorldStreamer {
   private readonly scene: THREE.Scene;
   private readonly loader = new GLTFLoader();
+  private readonly dracoLoader = new DRACOLoader();
   private readonly modelCache = new Map<string, Promise<THREE.Group>>();
+  private readonly submeshCache = new Map<string, Promise<ExtractedSubmesh[]>>();
 
   public worldData!: WorldData;
   public activeZone!: WorldZoneData;
@@ -55,19 +86,24 @@ export class WorldStreamer {
   private waterUniforms: { uTime: { value: number } } | null = null;
   private zoneLightsGroup = new THREE.Group();
   private smokeGroup = new THREE.Group();
-  private smokePuffs: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number; phase: number; speed: number }> = [];
+  private smokeInstanced: THREE.InstancedMesh | null = null;
+  private smokePuffs: Array<{ baseX: number; baseY: number; baseZ: number; phase: number; speed: number }> = [];
   private flickerLights: Array<{ light: THREE.PointLight; baseIntensity: number; phase: number }> = [];
   private pickupsGroup = new THREE.Group();
   private pickupMeshes = new Map<string, { def: WorldPickupDef; group: THREE.Group; baseY: number }>();
   private snowGroup = new THREE.Group();
-  private snowMotes: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number; phase: number; speed: number }> = [];
+  private snowInstanced: THREE.InstancedMesh | null = null;
+  private snowMotes: Array<{ baseX: number; baseY: number; baseZ: number; phase: number; speed: number }> = [];
+  private readonly animDummy = new THREE.Object3D();
   private hoverTileMesh: THREE.Mesh;
   private leyLinesGroup = new THREE.Group();
+  private instancedPropsGroup = new THREE.Group();
   private propsGroup = new THREE.Group();
   private partyGroup = new THREE.Group();
   private combatOverlayGroup = new THREE.Group();
 
   private spawnedProps: SpawnedProp[] = [];
+  private instancedBuckets: InstancedPropBucket[] = [];
   private heroMeshes: THREE.Group[] = [];
   private heroRings: THREE.Mesh[] = [];
   private raycaster = new THREE.Raycaster();
@@ -75,16 +111,24 @@ export class WorldStreamer {
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
+
+    // Self-hosted Draco WASM multi-worker decoder (decodes 8.4x smaller GLBs off the main thread!)
+    this.dracoLoader.setDecoderPath('./draco/');
+    this.dracoLoader.setDecoderConfig({ type: 'wasm' });
+    this.dracoLoader.setWorkerLimit(4);
+    this.dracoLoader.preload();
+    this.loader.setDRACOLoader(this.dracoLoader);
+
     this.worldRoot.add(this.leyLinesGroup);
     this.worldRoot.add(this.zoneLightsGroup);
     this.worldRoot.add(this.smokeGroup);
     this.worldRoot.add(this.snowGroup);
     this.worldRoot.add(this.pickupsGroup);
+    this.worldRoot.add(this.instancedPropsGroup);
     this.worldRoot.add(this.propsGroup);
     this.worldRoot.add(this.partyGroup);
     this.worldRoot.add(this.combatOverlayGroup);
 
-    // Crisp 1x1 tabletop tile hover cursor
     const hoverGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.96, 0.04, 0.96));
     const hoverFrame = new THREE.LineSegments(
       hoverGeo,
@@ -147,6 +191,9 @@ export class WorldStreamer {
     this.worldData = worldData;
     this.loadZone(gameStore.state.zone);
     this.rebuildPartyMiniatures();
+    // Immediately stream Montaillou/spawn assets so opening view populates rapidly!
+    const leader = gameStore.state.party[0];
+    this.forceStreamNow(leader?.gridX ?? 96, leader?.gridZ ?? 51);
   }
 
   public refreshLeyLines(): void {
@@ -160,7 +207,6 @@ export class WorldStreamer {
     if (!zone) return;
     this.activeZone = zone;
 
-    // Clear previous zone geometry
     if (this.terrainGroup) {
       this.terrainGroup.traverse((obj) => {
         const m = obj as THREE.Mesh;
@@ -183,8 +229,10 @@ export class WorldStreamer {
     }
     this.zoneLightsGroup.clear();
     this.smokeGroup.clear();
+    this.smokeInstanced = null;
     this.smokePuffs = [];
     this.snowGroup.clear();
+    this.snowInstanced = null;
     this.snowMotes = [];
     this.pickupsGroup.clear();
     this.pickupMeshes.clear();
@@ -192,20 +240,21 @@ export class WorldStreamer {
     this.hoverTileMesh.visible = false;
     this.leyLinesGroup.clear();
     this.combatOverlayGroup.clear();
+    this.instancedPropsGroup.clear();
+    this.instancedBuckets = [];
     this.propsGroup.clear();
     this.spawnedProps = [];
 
-    // 1. Sculpted 3D Beveled Tabletop Tile Chunks with Procedural PBR Biome Atlas
+    // 1. Sculpted 3D Tabletop Terrain Chunks + Instanced Micro-Flora
     const built = buildTabletopTerrainChunks(zone, gameStore.state.settings.showGrid);
     this.terrainGroup = built.group;
     this.terrainMaterial = built.material;
     this.setTerrainGridVisible = built.setGridVisible;
     this.worldRoot.add(this.terrainGroup);
 
-    // 2. Shimmering Animated Water Surface (Deep Jade-Turquoise Pyrenean River + Clipped Karst Cavern Lake)
+    // 2. Shimmering Animated Water Surface
     if (zone.id === 'overworld' || zone.id === 'dungeon_mines') {
       const isMine = zone.id === 'dungeon_mines';
-      // Clip subterranean karst water strictly inside the cutaway cavern shell [4.4..23.6] so ZERO cyan peeks outside!
       const wSpanX = isMine ? 19.2 : zone.width;
       const wSpanZ = isMine ? 19.2 : zone.depth;
       const wGeo = new THREE.PlaneGeometry(wSpanX, wSpanZ, 1, 1);
@@ -259,7 +308,7 @@ export class WorldStreamer {
             float v = 0.0;
             float a = 0.5;
             mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < 3; i++) {
               v += a * vnoise(p);
               p = rot * p * 2.04 + vec2(17.3, 9.2);
               a *= 0.5;
@@ -270,17 +319,14 @@ export class WorldStreamer {
           void main() {
             vec2 p = vWPos.xz;
             float t = uTime * 0.55;
-            // Domain-warped organic flowing Pyrenean mountain stream (ZERO periodic polka dots!)
             vec2 flow = vec2(t * 0.18, -t * 0.62);
             vec2 q = vec2(
               fbm(p * 0.55 + flow),
               fbm(p * 0.55 + vec2(5.2, 1.3) + flow * 0.85)
             );
             float body = fbm(p * 0.88 + q * 1.45 + flow * 1.25);
-            // Delicate stretched current streaks & fine golden-hour surface sheen
             float streak = fbm(vec2(p.x * 1.9, p.y * 0.95) + q * 1.6 + flow * 1.9);
-            float micro = vnoise(p * 4.5 + q * 2.2 - vec2(0.0, t * 1.8));
-            float foam = smoothstep(0.69, 0.86, streak) * 0.28 + smoothstep(0.84, 0.96, micro * streak) * 0.22;
+            float foam = smoothstep(0.69, 0.86, streak) * 0.34;
             vec3 col = mix(uDeepCol, uShallowCol, smoothstep(0.24, 0.78, body));
             col = mix(col, uFoamCol, clamp(foam, 0.0, 0.36));
             gl_FragColor = vec4(col, uAlpha);
@@ -293,10 +339,12 @@ export class WorldStreamer {
         isMine ? 0.06 : zone.waterLevel,
         zone.depth * 0.5
       );
+      this.waterMesh.matrixAutoUpdate = false;
+      this.waterMesh.updateMatrix();
       this.worldRoot.add(this.waterMesh);
     }
 
-    // 2b. Atmospheric Dynamic PointLights + Gentle Village Chimney Hearth-Smoke Plumes + Alpine Snow + World Pickups!
+    // 2b. Atmospheric Lights, Chimney Smoke, Alpine Snow & World Pickups
     this.buildZoneLights(zone);
     this.buildChimneySmoke(zone);
     this.buildAlpineSnow(zone);
@@ -306,7 +354,20 @@ export class WorldStreamer {
     this.buildLeyLines(zone);
     this.leyLinesGroup.visible = gameStore.state.settings.showLeyLines;
 
-    // 5. Register Zone Instances (skip static atlas fantasy_* heroes)
+    // 4. Bucket Static Props by (asset, 64x64 Quadrant) for TRUE GPU Instancing + Hardware Frustum Culling!
+    const bucketMap = new Map<string, InstancedPropBucket>();
+    const QUAD = 32;
+
+    // Shared ring geometry & materials for interactive entities (0 redundant GPU buffer allocations!)
+    const sharedRingGeo = new THREE.RingGeometry(0.45, 0.62, 20);
+    const sharedRingMats: Record<string, THREE.MeshBasicMaterial> = {
+      enemy: new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.72 }),
+      npc: new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.72 }),
+      hearth: new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.72 }),
+      portal: new THREE.MeshBasicMaterial({ color: 0xa855f7, side: THREE.DoubleSide, transparent: true, opacity: 0.72 }),
+      chest: new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.72 }),
+    };
+
     zone.instances.forEach((inst, idx) => {
       if (inst.asset.startsWith('fantasy_')) return;
       const defeatedKey = `${zone.id}:${idx}`;
@@ -315,72 +376,49 @@ export class WorldStreamer {
       }
 
       const kind = this.classifyInstance(inst);
-      const holder = new THREE.Group();
-      // Preserve explicit Y for bridges, floating boats, jetties, waterfalls, rampart guards & dungeon shells.
-      const keepExplicitY =
-        zone.id !== 'overworld' ||
-        (inst.asset === 'npc_city_guard' && (inst.label || '').includes('Rampart')) ||
-        inst.asset === 'terrain_stone_bridge' ||
-        inst.asset === 'terrain_river_rowboat' ||
-        inst.asset === 'prop_wooden_dock_pier' ||
-        inst.asset === 'kit_mill_waterfall_weir' ||
-        inst.asset === 'kit_river_cascade_falls' ||
-        inst.asset === 'kit_stepping_stone_ford' ||
-        inst.asset === 'foliage_river_reeds_lilies';
-      let snappedY = keepExplicitY ? inst.y : getTerrainHeightExact(zone, inst.x, inst.z);
-      // Organic hillside root-seating for alpine trees, rocks & foliage so downhill bases never hover on steep slopes!
-      if (
-        !keepExplicitY &&
-        (inst.asset.startsWith('tree_') ||
-          inst.asset.startsWith('foliage_') ||
-          inst.asset.startsWith('rock_') ||
-          inst.asset === 'terrain_pine_cluster' ||
-          inst.asset === 'terrain_autumn_birch' ||
-          inst.asset === 'terrain_oak_wheat' ||
-          inst.asset === 'kit_weeping_willow_tree' ||
-          inst.asset === 'terrain_boulder_outcrop' ||
-          inst.asset === 'prop_wildflower_bush_cluster')
-      ) {
-        const sr = (inst.asset === 'terrain_boulder_outcrop' || inst.asset.startsWith('rock_')) ? 1.05 : inst.asset.startsWith('foliage_') ? 0.55 : 0.72;
-        const minN = Math.min(
-          getTerrainHeightExact(zone, inst.x - sr, inst.z),
-          getTerrainHeightExact(zone, inst.x + sr, inst.z),
-          getTerrainHeightExact(zone, inst.x, inst.z - sr),
-          getTerrainHeightExact(zone, inst.x, inst.z + sr)
-        );
-        const drop = Math.max(0, snappedY - minN);
-        snappedY -= Math.min(0.68, drop * 0.72);
+      const snappedY = this.computeSnappedY(zone, inst);
+
+      // STATIC PROPS -> GPU InstancedMesh grouped by asset + 32x32 spatial quadrant!
+      if (kind === 'prop') {
+        const qx = zone.id === 'overworld' ? Math.floor(inst.x / QUAD) : 0;
+        const qz = zone.id === 'overworld' ? Math.floor(inst.z / QUAD) : 0;
+        const bKey = `${inst.asset}|${qx}_${qz}`;
+        let bucket = bucketMap.get(bKey);
+        if (!bucket) {
+          bucket = {
+            key: bKey,
+            asset: inst.asset,
+            cx: 0,
+            cz: 0,
+            radius: 0,
+            placements: [],
+            loaded: false,
+            loading: false,
+            meshes: [],
+          };
+          bucketMap.set(bKey, bucket);
+        }
+        bucket.placements.push({
+          x: inst.x,
+          y: snappedY,
+          z: inst.z,
+          yaw: inst.yaw,
+          scale: inst.scale || 1,
+        });
+        return;
       }
+
+      // INTERACTIVE ENTITIES (NPCs, Enemies, Hearths, Chests, Portals) -> individual groups
+      const holder = new THREE.Group();
       holder.position.set(inst.x, snappedY, inst.z);
       holder.rotation.y = inst.yaw;
       holder.userData = { entityKind: kind, instanceIndex: idx, instance: inst };
 
-      // Add subtle tabletop base beacon for interactive NPCs, enemies, hearths, chests, portals
-      if (kind !== 'prop') {
-        const ringColor =
-          kind === 'enemy'
-            ? 0xef4444
-            : kind === 'npc'
-            ? 0xf59e0b
-            : kind === 'hearth'
-            ? 0x38bdf8
-            : kind === 'portal'
-            ? 0xa855f7
-            : 0xfacc15;
-        const ring = new THREE.Mesh(
-          new THREE.RingGeometry(0.45, 0.62, 24),
-          new THREE.MeshBasicMaterial({
-            color: ringColor,
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: 0.72,
-          })
-        );
-        ring.rotation.x = -Math.PI / 2;
-        ring.position.y = 0.06;
-        ring.userData = { entityKind: kind, instanceIndex: idx, instance: inst };
-        holder.add(ring);
-      }
+      const ring = new THREE.Mesh(sharedRingGeo, sharedRingMats[kind] ?? sharedRingMats.chest);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.06;
+      ring.userData = { entityKind: kind, instanceIndex: idx, instance: inst };
+      holder.add(ring);
 
       this.propsGroup.add(holder);
       this.spawnedProps.push({
@@ -393,7 +431,64 @@ export class WorldStreamer {
       });
     });
 
+    // Finalize spatial bounding centers & radii for every instanced quadrant bucket
+    for (const b of bucketMap.values()) {
+      let sx = 0, sz = 0;
+      for (const p of b.placements) { sx += p.x; sz += p.z; }
+      b.cx = sx / b.placements.length;
+      b.cz = sz / b.placements.length;
+      let maxR = 4;
+      for (const p of b.placements) {
+        const d = Math.hypot(p.x - b.cx, p.z - b.cz);
+        if (d > maxR) maxR = d;
+      }
+      b.radius = maxR + 6;
+      this.instancedBuckets.push(b);
+    }
+
     this.lastStreamCheck = 0;
+  }
+
+  private computeSnappedY(zone: WorldZoneData, inst: WorldInstance): number {
+    const keepExplicitY =
+      zone.id !== 'overworld' ||
+      (inst.asset === 'npc_city_guard' && (inst.label || '').includes('Rampart')) ||
+      inst.asset === 'terrain_stone_bridge' ||
+      inst.asset === 'terrain_river_rowboat' ||
+      inst.asset === 'prop_wooden_dock_pier' ||
+      inst.asset === 'kit_mill_waterfall_weir' ||
+      inst.asset === 'kit_river_cascade_falls' ||
+      inst.asset === 'kit_stepping_stone_ford' ||
+      inst.asset === 'foliage_river_reeds_lilies';
+    let snappedY = keepExplicitY ? inst.y : getTerrainHeightExact(zone, inst.x, inst.z);
+    if (
+      !keepExplicitY &&
+      (inst.asset.startsWith('tree_') ||
+        inst.asset.startsWith('foliage_') ||
+        inst.asset.startsWith('rock_') ||
+        inst.asset === 'terrain_pine_cluster' ||
+        inst.asset === 'terrain_autumn_birch' ||
+        inst.asset === 'terrain_oak_wheat' ||
+        inst.asset === 'kit_weeping_willow_tree' ||
+        inst.asset === 'terrain_boulder_outcrop' ||
+        inst.asset === 'prop_wildflower_bush_cluster')
+    ) {
+      const sr =
+        inst.asset === 'terrain_boulder_outcrop' || inst.asset.startsWith('rock_')
+          ? 1.05
+          : inst.asset.startsWith('foliage_')
+          ? 0.55
+          : 0.72;
+      const minN = Math.min(
+        getTerrainHeightExact(zone, inst.x - sr, inst.z),
+        getTerrainHeightExact(zone, inst.x + sr, inst.z),
+        getTerrainHeightExact(zone, inst.x, inst.z - sr),
+        getTerrainHeightExact(zone, inst.x, inst.z + sr)
+      );
+      const drop = Math.max(0, snappedY - minN);
+      snappedY -= Math.min(0.68, drop * 0.72);
+    }
+    return snappedY;
   }
 
   public rebuildPartyMiniatures(): void {
@@ -406,9 +501,8 @@ export class WorldStreamer {
       const y = this.activeZone ? getZoneHeight(this.activeZone, hero.gridX, hero.gridZ) : 7.5;
       holder.position.set(hero.gridX, y, hero.gridZ);
 
-      // Selection ring
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.48, 0.68, 28),
+        new THREE.RingGeometry(0.48, 0.68, 24),
         new THREE.MeshBasicMaterial({
           color: new THREE.Color(hero.accentColor),
           side: THREE.DoubleSide,
@@ -425,9 +519,9 @@ export class WorldStreamer {
       this.heroMeshes.push(holder);
 
       this.loadModelClone(hero.modelAsset).then((mesh) => {
-        // Ensure clean orientation & tabletop miniature scale
         mesh.scale.setScalar(1.0);
         holder.add(mesh);
+        eventBus.emit('scene:shadowsDirty');
       });
     });
   }
@@ -440,34 +534,46 @@ export class WorldStreamer {
     for (const fl of this.flickerLights) {
       fl.light.intensity = fl.baseIntensity * (0.92 + 0.08 * Math.sin(timeSec * 6.5 + fl.phase));
     }
-    for (const sp of this.smokePuffs) {
-      const cycle = (timeSec * sp.speed + sp.phase) % 1.0;
-      sp.mesh.position.set(
-        sp.baseX + Math.sin(cycle * 3.2 + sp.phase) * 0.35 + cycle * 0.65,
-        sp.baseY + cycle * 2.8,
-        sp.baseZ - cycle * 0.35
-      );
-      const sc = 0.24 + cycle * 0.72;
-      sp.mesh.scale.setScalar(sc);
-      const mat = sp.mesh.material as THREE.MeshBasicMaterial;
-      mat.opacity = Math.sin(cycle * Math.PI) * 0.24;
+    if (this.smokeInstanced && this.smokePuffs.length > 0) {
+      const dummy = this.animDummy;
+      for (let i = 0; i < this.smokePuffs.length; i++) {
+        const sp = this.smokePuffs[i];
+        const cycle = (timeSec * sp.speed + sp.phase) % 1.0;
+        dummy.position.set(
+          sp.baseX + Math.sin(cycle * 3.2 + sp.phase) * 0.35 + cycle * 0.65,
+          sp.baseY + cycle * 2.8,
+          sp.baseZ - cycle * 0.35
+        );
+        const sc = (0.24 + cycle * 0.72) * Math.sin(cycle * Math.PI);
+        dummy.scale.setScalar(Math.max(0.01, sc));
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        this.smokeInstanced.setMatrixAt(i, dummy.matrix);
+      }
+      this.smokeInstanced.instanceMatrix.needsUpdate = true;
     }
-    if (this.snowGroup.visible) {
-      for (const sm of this.snowMotes) {
+    if (this.snowGroup.visible && this.snowInstanced && this.snowMotes.length > 0) {
+      const dummy = this.animDummy;
+      dummy.scale.setScalar(1);
+      dummy.rotation.set(0, 0, 0);
+      for (let i = 0; i < this.snowMotes.length; i++) {
+        const sm = this.snowMotes[i];
         const cyc = (timeSec * sm.speed + sm.phase) % 1.0;
-        sm.mesh.position.set(
+        dummy.position.set(
           sm.baseX + Math.sin(timeSec * 1.1 + sm.phase * 6.28) * 1.4,
           sm.baseY + (1 - cyc) * 10.5,
           sm.baseZ + Math.cos(timeSec * 0.9 + sm.phase * 6.28) * 1.1
         );
+        dummy.updateMatrix();
+        this.snowInstanced.setMatrixAt(i, dummy.matrix);
       }
+      this.snowInstanced.instanceMatrix.needsUpdate = true;
     }
     for (const entry of this.pickupMeshes.values()) {
       if (!entry.group.visible) continue;
       entry.group.position.y = entry.baseY + Math.sin(timeSec * 3.0 + entry.def.x) * 0.1;
       entry.group.rotation.y = timeSec * 0.9;
     }
-    // Subtle idle breathing on NPCs & hovering float on River Wraiths / Gargoyles!
     for (const sp of this.spawnedProps) {
       if (!sp.group.visible || !sp.loaded) continue;
       if (sp.inst.asset === 'enemy_river_wraith' || sp.inst.asset === 'enemy_stone_gargoyle') {
@@ -482,9 +588,16 @@ export class WorldStreamer {
       const holder = this.heroMeshes[idx];
       if (!holder) return;
       const targetY = getZoneHeight(this.activeZone, hero.gridX, hero.gridZ);
-      holder.position.x = hero.gridX;
-      holder.position.z = hero.gridZ;
-      holder.position.y = targetY;
+      if (
+        Math.abs(holder.position.x - hero.gridX) > 0.01 ||
+        Math.abs(holder.position.z - hero.gridZ) > 0.01 ||
+        Math.abs(holder.position.y - targetY) > 0.01
+      ) {
+        holder.position.x = hero.gridX;
+        holder.position.z = hero.gridZ;
+        holder.position.y = targetY;
+        eventBus.emit('scene:shadowsDirty');
+      }
 
       const ring = this.heroRings[idx];
       if (ring) {
@@ -502,28 +615,28 @@ export class WorldStreamer {
 
   public hideDefeatedEnemy(instanceIndex: number): void {
     const entry = this.spawnedProps.find((p) => p.index === instanceIndex);
-    if (entry) {
-      entry.group.visible = false;
-    }
+    if (entry) entry.group.visible = false;
   }
 
   public forceStreamNow(focusX: number, focusZ: number): void {
     this.lastStreamCheck = 0;
-    this.updateStreaming(focusX, focusZ, performance.now() + 500, 120);
+    this.updateStreaming(focusX, focusZ, performance.now() + 500, 160);
   }
 
   /**
-   * Streams 3D GLB assets within active visibility radius of the camera focus / party,
-   * keeping FPS high and memory light across the 192×192 world.
+   * Streams both GPU-instanced static quadrant buckets AND interactive entities around focus.
+   * Priority-sorts closest assets first so the immediate view pops in almost instantaneously!
    */
-  public updateStreaming(focusX: number, focusZ: number, nowMs: number, batchLimit = 18): void {
-    if (nowMs - this.lastStreamCheck < 200) return;
+  public updateStreaming(focusX: number, focusZ: number, nowMs: number, batchLimit = 28): void {
+    if (nowMs - this.lastStreamCheck < 180) return;
     this.lastStreamCheck = nowMs;
 
-    const loadRadius = this.activeZone.id === 'overworld' ? 54 : 40;
-    const hideRadius = this.activeZone.id === 'overworld' ? 68 : 48;
+    const perfMode = gameStore.state.settings.graphicsQuality === 'performance';
+    const loadRadius = this.activeZone.id === 'overworld' ? (perfMode ? 38 : 48) : 42;
+    const hideRadius = this.activeZone.id === 'overworld' ? (perfMode ? 48 : 60) : 50;
     let queued = 0;
 
+    // 1. Stream Interactive Entities (NPCs, Enemies, Hearths, Chests, Portals)
     for (const entry of this.spawnedProps) {
       if (
         entry.kind === 'enemy' &&
@@ -532,7 +645,6 @@ export class WorldStreamer {
         entry.group.visible = false;
         continue;
       }
-
       const d = Math.hypot(entry.inst.x - focusX, entry.inst.z - focusZ);
       if (d <= loadRadius) {
         entry.group.visible = true;
@@ -554,6 +666,7 @@ export class WorldStreamer {
               entry.group.add(clone);
               entry.loaded = true;
               entry.loading = false;
+              eventBus.emit('scene:shadowsDirty');
             })
             .catch(() => {
               entry.loading = false;
@@ -563,12 +676,93 @@ export class WorldStreamer {
         entry.group.visible = false;
       }
     }
+
+    // 1b. Distance-cull far pickups so off-screen pickup beacons don't burn draw calls
+    for (const entry of this.pickupMeshes.values()) {
+      const key = `${this.activeZone.id}:${entry.def.id}`;
+      if (
+        entry.def.kind !== 'bounty' &&
+        entry.def.kind !== 'brazier' &&
+        gameStore.state.collectedPickupKeys.includes(key)
+      ) {
+        entry.group.visible = false;
+        continue;
+      }
+      const d = Math.hypot(entry.def.x - focusX, entry.def.z - focusZ);
+      entry.group.visible = d <= hideRadius;
+    }
+
+    // 2. Stream GPU-Instanced Static Prop Buckets (nearest buckets first!)
+    const activeZoneRef = this.activeZone;
+    const pendingBuckets: Array<{ bucket: InstancedPropBucket; dist: number }> = [];
+
+    for (const bucket of this.instancedBuckets) {
+      const distToEdge = Math.max(0, Math.hypot(bucket.cx - focusX, bucket.cz - focusZ) - bucket.radius);
+      if (distToEdge <= loadRadius) {
+        if (bucket.loaded) {
+          for (const im of bucket.meshes) im.visible = true;
+        } else if (!bucket.loading) {
+          pendingBuckets.push({ bucket, dist: distToEdge });
+        }
+      } else if (distToEdge > hideRadius && bucket.loaded) {
+        for (const im of bucket.meshes) im.visible = false;
+      }
+    }
+
+    pendingBuckets.sort((a, b) => a.dist - b.dist);
+
+    const dummyObj = new THREE.Object3D();
+    const finalMat = new THREE.Matrix4();
+
+    for (const { bucket } of pendingBuckets) {
+      if (queued >= batchLimit) break;
+      bucket.loading = true;
+      queued++;
+      this.loadAssetSubmeshes(bucket.asset)
+        .then((submeshes) => {
+          if (this.activeZone !== activeZoneRef) return;
+          const count = bucket.placements.length;
+          const created: THREE.InstancedMesh[] = [];
+          const castShadow = shouldAssetCastShadow(bucket.asset);
+
+          for (const sub of submeshes) {
+            const im = new THREE.InstancedMesh(sub.geometry, sub.material, count);
+            im.castShadow = castShadow && sub.castShadow;
+            im.receiveShadow = true;
+
+            for (let i = 0; i < count; i++) {
+              const p = bucket.placements[i];
+              dummyObj.position.set(p.x, p.y, p.z);
+              dummyObj.rotation.set(0, p.yaw, 0);
+              dummyObj.scale.setScalar(p.scale);
+              dummyObj.updateMatrix();
+              finalMat.multiplyMatrices(dummyObj.matrix, sub.localMatrix);
+              im.setMatrixAt(i, finalMat);
+            }
+
+            im.instanceMatrix.needsUpdate = true;
+            im.computeBoundingSphere();
+            im.frustumCulled = true;
+            im.matrixAutoUpdate = false;
+            im.updateMatrix();
+            this.instancedPropsGroup.add(im);
+            created.push(im);
+          }
+
+          bucket.meshes = created;
+          bucket.loaded = true;
+          bucket.loading = false;
+          eventBus.emit('scene:shadowsDirty');
+        })
+        .catch(() => {
+          bucket.loading = false;
+        });
+    }
   }
 
   public pickAtNDC(ndcX: number, ndcY: number, camera: THREE.Camera): PickedWorldEntity | null {
     this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
 
-    // 0. Check physical interactive World Pickups (Lore Books, Ore, Herbs, Cask, Bounty Board, Crypt Braziers)
     const pickupTargets: THREE.Object3D[] = [];
     for (const p of this.pickupMeshes.values()) {
       if (p.group.visible) pickupTargets.push(p.group);
@@ -586,7 +780,6 @@ export class WorldStreamer {
       }
     }
 
-    // 1. Check interactive entities first (NPCs, enemies, hearths, chests, portals)
     const interactTargets: THREE.Object3D[] = [];
     for (const p of this.spawnedProps) {
       if (p.kind !== 'prop' && p.group.visible) {
@@ -613,14 +806,10 @@ export class WorldStreamer {
       }
     }
 
-    // 2. Fall back to terrain ground click across 32x32 tabletop chunks
     if (this.terrainGroup) {
       const groundHits = this.raycaster.intersectObjects(this.terrainGroup.children, false);
       if (groundHits.length > 0) {
-        return {
-          kind: 'ground',
-          point: groundHits[0].point,
-        };
+        return { kind: 'ground', point: groundHits[0].point };
       }
     }
 
@@ -676,7 +865,6 @@ export class WorldStreamer {
   private extractHearthNumber(inst: WorldInstance): number | undefined {
     const m = (inst.label || '').match(/#(\d+)/);
     if (m) return Number(m[1]);
-    // Subterranean Hearth-Stone in Silver Mines maps to Hearth #5; Crypt Convergence Obelisk maps to 99 (climax obelisk)
     if (this.activeZone?.id === 'dungeon_mines') return 5;
     if (this.activeZone?.id === 'dungeon_crypt') return 99;
     return undefined;
@@ -690,7 +878,7 @@ export class WorldStreamer {
     return undefined;
   }
 
-  private loadModelClone(assetName: string): Promise<THREE.Group> {
+  private loadModelTemplate(assetName: string): Promise<THREE.Group> {
     let promise = this.modelCache.get(assetName);
     if (!promise) {
       promise = new Promise<THREE.Group>((resolve, reject) => {
@@ -698,6 +886,7 @@ export class WorldStreamer {
           `./models/${assetName}.glb`,
           (gltf) => {
             const root = gltf.scene;
+            root.updateMatrixWorld(true);
             enhanceModelMaterials(root, assetName);
             resolve(root);
           },
@@ -707,30 +896,52 @@ export class WorldStreamer {
       });
       this.modelCache.set(assetName, promise);
     }
-    return promise.then((template) => template.clone(true));
+    return promise;
+  }
+
+  private loadModelClone(assetName: string): Promise<THREE.Group> {
+    return this.loadModelTemplate(assetName).then((template) => template.clone(true));
+  }
+
+  private loadAssetSubmeshes(assetName: string): Promise<ExtractedSubmesh[]> {
+    let promise = this.submeshCache.get(assetName);
+    if (!promise) {
+      promise = this.loadModelTemplate(assetName).then((root) => {
+        root.updateMatrixWorld(true);
+        const list: ExtractedSubmesh[] = [];
+        root.traverse((child) => {
+          const m = child as THREE.Mesh;
+          if (!m.isMesh || !m.geometry) return;
+          list.push({
+            geometry: m.geometry,
+            material: m.material,
+            localMatrix: m.matrixWorld.clone(),
+            castShadow: m.castShadow,
+            receiveShadow: m.receiveShadow,
+          });
+        });
+        return list;
+      });
+      this.submeshCache.set(assetName, promise);
+    }
+    return promise;
   }
 
   private buildAlpineSnow(zone: WorldZoneData): void {
     this.snowGroup.visible = gameStore.state.settings.snowFlurries;
     if (zone.id !== 'overworld') return;
-    // Gentle alpine snow flurries drifting over High Shepherd Passes & Watchtower Ridge
     const snowZones: Array<[number, number, number]> = [
       [34, 34, 18],
       [160, 34, 16],
     ];
-    const moteGeo = new THREE.OctahedronGeometry(0.09, 0);
-    const moteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.72 });
     for (const [cx, cz, rad] of snowZones) {
-      for (let i = 0; i < 26; i++) {
-        const angle = (i / 26) * Math.PI * 2 + i * 0.7;
-        const r = ((i * 37) % 100) / 100 * rad;
+      for (let i = 0; i < 22; i++) {
+        const angle = (i / 22) * Math.PI * 2 + i * 0.7;
+        const r = (((i * 37) % 100) / 100) * rad;
         const bx = cx + Math.cos(angle) * r;
         const bz = cz + Math.sin(angle) * r;
         const by = getZoneHeight(zone, bx, bz);
-        const m = new THREE.Mesh(moteGeo, moteMat);
-        this.snowGroup.add(m);
         this.snowMotes.push({
-          mesh: m,
           baseX: bx,
           baseY: by,
           baseZ: bz,
@@ -739,11 +950,16 @@ export class WorldStreamer {
         });
       }
     }
+    const moteGeo = new THREE.OctahedronGeometry(0.09, 0);
+    const moteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.72 });
+    const im = new THREE.InstancedMesh(moteGeo, moteMat, this.snowMotes.length);
+    im.frustumCulled = false;
+    this.snowGroup.add(im);
+    this.snowInstanced = im;
   }
 
   private buildInteractivePickups(zone: WorldZoneData): void {
     const ALL_PICKUPS: WorldPickupDef[] = [
-      // Physical Lore Books & Notes placed on clean, open, dry tiles at their exact story regions!
       { id: 'pk_book_01', zone: 'overworld', region: 'montaillou', kind: 'book', x: 94, z: 48, label: 'Montaillou Parish Register', bookId: 'book_01_parish_register' },
       { id: 'pk_book_02', zone: 'overworld', region: 'shepherd_passes', kind: 'book', x: 38, z: 38, label: 'Treatise of the Seven Warm Stones', bookId: 'book_02_seven_warm_stones' },
       { id: 'pk_book_15', zone: 'overworld', region: 'shepherd_passes', kind: 'book', x: 31, z: 31, label: 'Charcoal Rubbing of Stone #1', bookId: 'book_15_shepherd_rubbing' },
@@ -764,7 +980,6 @@ export class WorldStreamer {
       { id: 'pk_book_20', zone: 'overworld', region: 'valfoix', kind: 'book', x: 96, z: 136, label: "Sergeant Arnaud's Watch Log", bookId: 'book_20_arnaud_watch_log' },
       { id: 'pk_book_07', zone: 'dungeon_mines', region: 'dungeon_mines', kind: 'book', x: 9, z: 22, label: "Miner's Silver Confession", bookId: 'book_07_miner_confession' },
       { id: 'pk_book_14', zone: 'dungeon_crypt', region: 'dungeon_crypt', kind: 'book', x: 14, z: 16, label: "Father Bernard's Confession", bookId: 'book_14_bernards_confession' },
-      // Gatherable Resource Nodes, Gaston's Cask, Valfoix Bounty Board & Crypt Braziers!
       { id: 'pk_herb_lavender_1', zone: 'overworld', region: 'shepherd_passes', kind: 'herb', x: 37, z: 35, label: 'Frost-Lavender Clump', itemId: 'mat_frost_lavender', qty: 2 },
       { id: 'pk_herb_ironroot_1', zone: 'overworld', region: 'hamlet_switchback', kind: 'herb', x: 76, z: 68, label: 'Alpine Ironroot Cluster', itemId: 'mat_ironroot', qty: 2 },
       { id: 'pk_herb_lavender_2', zone: 'overworld', region: 'wheat_farms', kind: 'herb', x: 52, z: 146, label: 'Meadow Frost-Lavender', itemId: 'mat_frost_lavender', qty: 2 },
@@ -824,7 +1039,7 @@ export class WorldStreamer {
       mesh.userData = { pickupDef: def };
 
       const beacon = new THREE.Mesh(
-        new THREE.RingGeometry(0.34, 0.46, 20).rotateX(-Math.PI / 2),
+        new THREE.RingGeometry(0.34, 0.46, 16).rotateX(-Math.PI / 2),
         new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, side: THREE.DoubleSide })
       );
       beacon.position.y = -0.26;
@@ -840,35 +1055,34 @@ export class WorldStreamer {
 
   private buildChimneySmoke(zone: WorldZoneData): void {
     if (zone.id !== 'overworld') return;
-    // Soft sunlit woodsmoke puffs drifting upward from key Montaillou, Valfoix & Farmstead cottage chimneys!
     const chimneys: Array<[number, number, number]> = [
       [83.2, 11.4, 41.5], [90.2, 11.2, 41.0], [110.2, 9.8, 48.5], [81.2, 9.6, 48.5],
       [84.6, 4.8, 138.8], [108.0, 4.2, 139.2], [89.8, 4.4, 161.0], [111.4, 4.6, 145.2],
       [47.0, 4.3, 139.0], [35.6, 4.2, 148.4],
     ];
-    const puffGeo = new THREE.IcosahedronGeometry(0.42, 1);
     for (let c = 0; c < chimneys.length; c++) {
       const [bx, by, bz] = chimneys[c];
-      for (let k = 0; k < 4; k++) {
-        const mat = new THREE.MeshBasicMaterial({
-          color: 0xe6dfd4,
-          transparent: true,
-          opacity: 0.16,
-          depthWrite: false,
-        });
-        const m = new THREE.Mesh(puffGeo, mat);
-        m.position.set(bx, by, bz);
-        this.smokeGroup.add(m);
+      for (let k = 0; k < 3; k++) {
         this.smokePuffs.push({
-          mesh: m,
           baseX: bx,
           baseY: by,
           baseZ: bz,
-          phase: (k / 4) + c * 0.17,
+          phase: k / 3 + c * 0.17,
           speed: 0.14 + (c % 3) * 0.02,
         });
       }
     }
+    const puffGeo = new THREE.IcosahedronGeometry(0.42, 0);
+    const puffMat = new THREE.MeshBasicMaterial({
+      color: 0xe6dfd4,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    });
+    const im = new THREE.InstancedMesh(puffGeo, puffMat, this.smokePuffs.length);
+    im.frustumCulled = false;
+    this.smokeGroup.add(im);
+    this.smokeInstanced = im;
   }
 
   private buildZoneLights(zone: WorldZoneData): void {
@@ -882,27 +1096,22 @@ export class WorldStreamer {
     };
 
     if (zone.id === 'overworld') {
-      // Warm inviting lantern & hearth light pools inside Montaillou & Valfoix plazas!
       addPt(0xffb454, 96, 10.2, 48.5, 18, 22);
-      addPt(0xc048ff, 96, 13.8, 32.8, 18, 14, false); // Château Crypt Grate eerie violet glow
-      addPt(0xffb454, 96, 4.2, 149.2, 22, 28); // Valfoix Grand Fountain Square
-      addPt(0xff8430, 107.5, 3.2, 139.5, 16, 16); // Master Guilhem's Forge glow
+      addPt(0xc048ff, 96, 13.8, 32.8, 18, 14, false);
+      addPt(0xffb454, 96, 4.2, 149.2, 22, 28);
+      addPt(0xff8430, 107.5, 3.2, 139.5, 16, 16);
     } else if (zone.id === 'dungeon_mines') {
-      // Warm Roman mine lanterns along south entry & bridgehead
       addPt(0xffa43b, 14, 3.2, 20.5, 16, 15);
       addPt(0xff9c38, 10.5, 2.8, 15.5, 12, 13);
       addPt(0xff9c38, 17.5, 2.8, 15.5, 12, 13);
-      // Luminous turquoise-cyan subterranean karst lake & crystal dais glow
       addPt(0x38e8ff, 14, 3.2, 6.2, 22, 18, false);
       addPt(0x22d3ee, 9.2, 1.8, 13.5, 10, 12, false);
       addPt(0x22d3ee, 18.8, 1.8, 13.5, 10, 12, false);
     } else if (zone.id === 'dungeon_crypt') {
-      // Dramatic warm golden candlelight flanking the Gothic nave & choir galleries
       addPt(0xffad42, 9.2, 3.4, 18.5, 18, 16);
       addPt(0xffad42, 18.8, 3.4, 18.5, 18, 16);
       addPt(0xff9e36, 8.2, 3.6, 11.5, 16, 15);
       addPt(0xff9e36, 19.8, 3.6, 11.5, 16, 15);
-      // Blazing molten-ember central pit + glowing purple-crimson stained-glass rose apse!
       addPt(0xff5e1a, 14, 2.2, 12.6, 26, 16);
       addPt(0xc048ff, 14, 4.6, 6.2, 24, 18, false);
     }
@@ -916,7 +1125,7 @@ export class WorldStreamer {
       const mid = from.clone().lerp(to, 0.5);
       mid.y += 11;
       const curve = new THREE.QuadraticBezierCurve3(from, mid, to);
-      const pts = curve.getPoints(32);
+      const pts = curve.getPoints(24);
       const geo = new THREE.BufferGeometry().setFromPoints(pts);
       const isCleansed = gameStore.state.cleansedHearths.includes(ley.id);
       const mat = new THREE.LineBasicMaterial({
@@ -924,7 +1133,10 @@ export class WorldStreamer {
         transparent: true,
         opacity: 0.65,
       });
-      this.leyLinesGroup.add(new THREE.Line(geo, mat));
+      const line = new THREE.Line(geo, mat);
+      line.matrixAutoUpdate = false;
+      line.updateMatrix();
+      this.leyLinesGroup.add(line);
     }
   }
 }

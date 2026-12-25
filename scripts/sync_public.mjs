@@ -33,20 +33,42 @@ function syncDir(srcDir, dstDir, extFilter) {
   return { total: files.length, copied };
 }
 
+// 1. Sync Draco-compressed GLBs & 12 medieval MP3 tracks
 const modelsRes = syncDir(path.join(root, 'models'), path.join(pub, 'models'), '.glb');
 const audioRes = syncDir(path.join(root, 'audio', 'mp3'), path.join(pub, 'audio'), '.mp3');
 
+// 2. Sync self-hosted Three.js Draco WASM decoders (zero external CDN dependency!)
+const dracoSrc = path.join(root, 'node_modules', 'three', 'examples', 'jsm', 'libs', 'draco', 'gltf');
+const dracoDst = path.join(pub, 'draco');
+const dracoRes = syncDir(dracoSrc, dracoDst, null);
+
+// 3. Sync data JSONs (rounding world_data.json floats to 2 decimals slashes download & parse size!)
 ensureDir(path.join(pub, 'data'));
 let dataCopied = 0;
-const dataFiles = [
-  [path.join(root, 'world', 'world_data.json'), path.join(pub, 'data', 'world_data.json')],
+
+const worldSrc = path.join(root, 'world', 'world_data.json');
+const worldDst = path.join(pub, 'data', 'world_data.json');
+if (fs.existsSync(worldSrc)) {
+  const needCompact =
+    !fs.existsSync(worldDst) || fs.statSync(worldSrc).mtimeMs > fs.statSync(worldDst).mtimeMs;
+  if (needCompact) {
+    const raw = JSON.parse(fs.readFileSync(worldSrc, 'utf8'));
+    const compact = JSON.stringify(raw, (_k, v) =>
+      typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v
+    );
+    fs.writeFileSync(worldDst, compact, 'utf8');
+    dataCopied++;
+  }
+}
+
+const otherData = [
   [path.join(root, 'story', 'story_data.json'), path.join(pub, 'data', 'story_data.json')],
   [path.join(root, 'audio', 'tracks', 'soundtrack_manifest.json'), path.join(pub, 'data', 'soundtrack_manifest.json')],
 ];
-for (const [src, dst] of dataFiles) {
+for (const [src, dst] of otherData) {
   if (copyIfNewer(src, dst)) dataCopied++;
 }
 
 console.log(
-  `SYNC_PUBLIC_OK: models=${modelsRes.total} (+${modelsRes.copied}) | audio=${audioRes.total} (+${audioRes.copied}) | data=${dataFiles.length} (+${dataCopied})`
+  `SYNC_PUBLIC_OK: models=${modelsRes.total} (+${modelsRes.copied}) | audio=${audioRes.total} (+${audioRes.copied}) | draco=${dracoRes.total} (+${dracoRes.copied}) | data=3 (+${dataCopied})`
 );

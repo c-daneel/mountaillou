@@ -1,6 +1,6 @@
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
-import type { LightingPreset, UIThemeId } from '../core/types';
+import type { GraphicsQuality, LightingPreset, UIThemeId } from '../core/types';
 import { audioSystem } from '../systems/AudioSystem';
 
 const THEMES: Array<{ id: UIThemeId; badge: string; title: string; desc: string; swatch: string }> = [
@@ -80,6 +80,18 @@ export class SettingsView {
             <section>
               <h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🌄 World, Visuals & Combat</h3>
               <div class="card" style="display:flex;flex-direction:column;gap:10px">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                  <span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Graphics:</span>
+                  ${(['performance', 'balanced', 'ultra'] as GraphicsQuality[])
+                    .map(
+                      (q) => `
+                        <button class="btn btn-sm ${s.graphicsQuality === q ? 'btn-primary' : ''}" data-set-quality="${q}">
+                          ${q === 'performance' ? '⚡ Performance' : q === 'balanced' ? '⚖️ Balanced' : '✨ Ultra (GTAO + Bloom)'}
+                        </button>
+                      `
+                    )
+                    .join('')}
+                </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
                   <span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Lighting:</span>
                   ${(['golden', 'twilight', 'crypt'] as LightingPreset[])
@@ -227,6 +239,13 @@ export class SettingsView {
       el.addEventListener('click', () => {
         audioSystem.playSfx('click');
         gameStore.updateSettings({ theme: el.dataset.setTheme as UIThemeId });
+      });
+    });
+
+    container.querySelectorAll<HTMLElement>('[data-set-quality]').forEach((el) => {
+      el.addEventListener('click', () => {
+        audioSystem.playSfx('click');
+        gameStore.updateSettings({ graphicsQuality: el.dataset.setQuality as GraphicsQuality });
       });
     });
 

@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   showLeyLines: true,
   streetView: false,
   highQualityShadows: true,
+  graphicsQuality: 'balanced',
   hideCooldownAbilities: false,
   snowFlurries: true,
 };
