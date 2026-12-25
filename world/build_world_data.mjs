@@ -377,19 +377,19 @@ function buildOverworld() {
   place('kit_retaining_wall_curved', 118.2, 50.0, -90, 0.96, 'montaillou', 'East Sheepfold Stone Wall', null, 1.8);
   place('kit_retaining_wall_curved', 73.6, 48.8, 90, 0.96, 'montaillou', 'West Pasture Stone Wall', null, 1.8);
 
-  // Village Square Centerpiece & Lived-In Medieval Street Furniture (stair landing completely clear & unobstructed!)
-  place('terrain_stone_well', 99.0, 49.4, 15, 1.08, 'montaillou', 'Montaillou Village Well', null, 2.0);
+  // Village Square Centerpiece & Lived-In Medieval Street Furniture (wide unobstructed stair promenade; well tucked east per pink arrow!)
+  place('terrain_stone_well', 101.4, 49.6, 15, 1.08, 'montaillou', 'Montaillou Village Well', null, 2.0);
   place('terrain_market_stall', 91.2, 48.2, 28, 0.96, 'montaillou', 'Village Wool & Cheese Stall', null, 1.8);
   place('terrain_road_signpost', 93.2, 56.2, 15, 1.0, 'montaillou', 'Montaillou South Signpost', null, 1.2);
   place('terrain_stone_shrine_wayside', 98.8, 56.2, -15, 1.0, 'montaillou', 'Montaillou Mountain Shrine', null, 1.2);
 
   // Cozy Montaillou Village Life — benches, streetlamps, planters, bakery patio, laundry gardens, woodsheds & barnyards!
-  place('prop_street_lantern_bench', 101.8, 47.4, -32, 0.95, 'montaillou', 'Village Well Bench & Lamp', null, 1.4);
-  place('prop_flowerbed_shrub_planter', 99.4, 52.8, -15, 0.95, 'montaillou', 'Rosemary Plaza Planter', null, 1.3);
-  place('prop_flowerbed_shrub_planter', 92.6, 52.8, 22, 0.95, 'montaillou', 'Lavender Courtyard Planter', null, 1.3);
-  place('prop_tavern_tables_patio', 105.4, 47.6, -52, 0.95, 'montaillou', 'Baker\'s Bread & Ale Table', null, 1.8);
+  place('prop_street_lantern_bench', 99.6, 46.4, 0, 0.95, 'montaillou', 'Village Well Bench & Lamp', null, 1.4);
+  place('prop_flowerbed_shrub_planter', 100.2, 53.2, -15, 0.95, 'montaillou', 'Rosemary Plaza Planter', null, 1.3);
+  place('prop_flowerbed_shrub_planter', 91.8, 53.2, 22, 0.95, 'montaillou', 'Lavender Courtyard Planter', null, 1.3);
+  place('prop_tavern_tables_patio', 106.0, 47.6, -52, 0.95, 'montaillou', 'Baker\'s Bread & Ale Table', null, 1.8);
   place('prop_crates_barrels_cluster', 88.2, 47.2, 35, 0.95, 'montaillou', 'Market Casks & Grain Sacks', null, 1.5);
-  place('prop_medieval_cart_ox', 102.6, 51.4, -110, 0.96, 'montaillou', 'Village Harvest Handcart', null, 1.8);
+  place('prop_medieval_cart_ox', 104.6, 52.0, -110, 0.96, 'montaillou', 'Village Harvest Handcart', null, 1.8);
   place('prop_laundry_garden_patch', 85.4, 51.8, 72, 0.92, 'montaillou', 'Planissoles Kitchen Garden & Laundry', null, 1.8);
   place('prop_laundry_garden_patch', 112.8, 43.8, -32, 0.92, 'montaillou', 'Weaver\'s Dye-Yard Clothesline', null, 1.8);
   place('prop_woodpile_shed', 78.6, 53.0, 52, 0.95, 'montaillou', 'Woodcutter\'s Log Shed', null, 1.6);
