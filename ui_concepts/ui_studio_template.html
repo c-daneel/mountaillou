@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Montaillou — UI Design Variants &amp; In-Game Menu Studio (Desktop &amp; Mobile)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .serif-ui { font-family: Georgia, "Times New Roman", serif; }
+    /* Variant A: Illuminated Parchment & Wrought Brass */
+    .theme-a .ui-panel {
+      background: linear-gradient(180deg, rgba(46, 34, 24, 0.94), rgba(30, 22, 16, 0.96));
+      border: 1.5px solid rgba(205, 164, 94, 0.65);
+      box-shadow: inset 0 0 0 1px rgba(245, 222, 179, 0.12), 0 10px 28px rgba(0,0,0,0.55);
+      color: #f6ebd4;
+    }
+    .theme-a .ui-card {
+      background: linear-gradient(180deg, rgba(243, 232, 206, 0.14), rgba(214, 190, 146, 0.08));
+      border: 1px solid rgba(205, 164, 94, 0.40);
+      color: #f6ebd4;
+    }
+    .theme-a .ui-paper {
+      background: linear-gradient(180deg, #efe2c4, #e3d1a8);
+      border: 1.5px solid #9c7a40;
+      color: #261b12;
+      box-shadow: inset 0 0 18px rgba(120, 82, 32, 0.18), 0 8px 24px rgba(0,0,0,0.45);
+    }
+    .theme-a .ui-accent { background: #9f1239; color: #fef3c7; border-color: #d4a353; }
+    .theme-a .ui-title { font-family: Georgia, "Times New Roman", serif; color: #f3d08b; }
+    .theme-a .ui-muted { color: #cbb99a; }
+
+    /* Variant B: Obsidian Slate & Hearth Ember */
+    .theme-b .ui-panel {
+      background: rgba(14, 18, 28, 0.92);
+      backdrop-filter: blur(10px);
+      border: 1.5px solid rgba(148, 163, 184, 0.25);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 12px 30px rgba(0,0,0,0.62);
+      color: #f1f5f9;
+    }
+    .theme-b .ui-card {
+      background: rgba(26, 33, 49, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.20);
+      color: #f1f5f9;
+    }
+    .theme-b .ui-paper {
+      background: rgba(17, 22, 34, 0.95);
+      border: 1.5px solid rgba(245, 158, 11, 0.45);
+      color: #f1f5f9;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.65);
+    }
+    .theme-b .ui-accent { background: linear-gradient(180deg, #f59e0b, #d97706); color: #0f172a; border-color: #fcd34d; }
+    .theme-b .ui-title { color: #fbbf24; }
+    .theme-b .ui-muted { color: #94a3b8; }
+
+    /* Variant C: Clean Minimalist Floating HUD */
+    .theme-c .ui-panel {
+      background: rgba(10, 14, 21, 0.64);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 6px 24px rgba(0,0,0,0.38);
+      color: #f8fafc;
+    }
+    .theme-c .ui-card {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #f8fafc;
+    }
+    .theme-c .ui-paper {
+      background: rgba(12, 16, 25, 0.82);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #f8fafc;
+    }
+    .theme-c .ui-accent { background: #38bdf8; color: #082f49; border-color: #7dd3fc; }
+    .theme-c .ui-title { color: #f8fafc; letter-spacing: 0.04em; }
+    .theme-c .ui-muted { color: #cbd5e1; }
+
+    .scene-bg { background-size: cover; background-position: center; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+  <div class="max-w-7xl mx-auto px-3 sm:px-5 py-4 space-y-4">
+
+    <!-- Studio Control Header -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-sm">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2 py-0.5 rounded-md text-xs font-bold uppercase tracking-wider bg-amber-500/15 text-amber-500 border border-amber-500/30">UI/UX Concept Studio</span>
+            <span class="text-xs text-[var(--muted-foreground)]">3 Visual Variants × 2 Devices × 7 Live In-Game Screens</span>
+          </div>
+          <h1 class="text-lg sm:text-2xl font-extrabold tracking-tight mt-1">Montaillou — Desktop &amp; Mobile UI Design Variants</h1>
+        </div>
+
+        <!-- Viewport Switcher -->
+        <div class="flex items-center gap-1 bg-[var(--background)] p-1 rounded-xl border border-[var(--border)]">
+          <button data-vp="both" class="vp-btn px-2.5 py-1 rounded-lg text-xs font-bold hidden lg:inline-block">Side-by-Side</button>
+          <button data-vp="desktop" class="vp-btn px-2.5 py-1 rounded-lg text-xs font-bold">Desktop 16:9</button>
+          <button data-vp="mobile" class="vp-btn px-2.5 py-1 rounded-lg text-xs font-bold">Mobile Phone</button>
+        </div>
+      </div>
+
+      <!-- 3 Theme Variant Cards -->
+      <div id="variant-bar" class="grid grid-cols-1 sm:grid-cols-3 gap-2"></div>
+
+      <!-- 7 Screen / Menu Tabs -->
+      <nav id="screen-tabs" class="flex items-center gap-1.5 pt-2 border-t border-[var(--border)] overflow-x-auto no-scrollbar"></nav>
+    </header>
+
+    <!-- Live Interactive Mockup Stage -->
+    <main id="stage" class="space-y-4"></main>
+
+    <!-- Design Comparison Matrix (Help Pick or Mix Elements!) -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <h2 class="text-sm font-extrabold uppercase tracking-wider text-amber-500">Quick Comparison — Pick One or Mix &amp; Match!</h2>
+        <span class="text-xs text-[var(--muted-foreground)]">Tip: Many RPGs blend Variant B's combat clarity + Variant A's parchment books/dialogue + Variant C's clean mobile exploration.</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs border-collapse min-w-[540px]">
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="py-2 pr-3">Criteria</th>
+              <th class="py-2 px-3">A • Illuminated Parchment</th>
+              <th class="py-2 px-3">B • Obsidian &amp; Hearth Ember</th>
+              <th class="py-2 pl-3">C • Minimalist Floating HUD</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[var(--border)]">
+            <tr><td class="py-2 pr-3 font-bold">Vibe / Inspiration</td><td class="py-2 px-3">BG3 × 14th-C Occitan Codex</td><td class="py-2 px-3">Diablo II × Modern Dark Tabletop</td><td class="py-2 pl-3">Skyrim × Clean Modern OSRS</td></tr>
+            <tr><td class="py-2 pr-3 font-bold">3D World Visibility</td><td class="py-2 px-3">~76% open (rich ornate frames)</td><td class="py-2 px-3">~82% open (sleek dark anchors)</td><td class="py-2 pl-3">~89% open (floating glass pills)</td></tr>
+            <tr><td class="py-2 pr-3 font-bold">Combat Readability</td><td class="py-2 px-3">Warm &amp; thematic</td><td class="py-2 px-3 font-bold text-amber-500">Highest contrast &amp; fastest scan</td><td class="py-2 pl-3">Clean &amp; airy, needs care on bright snow</td></tr>
+            <tr><td class="py-2 pr-3 font-bold">Books, Map &amp; Lore</td><td class="py-2 px-3 font-bold text-amber-500">Unmatched tactile parchment feel</td><td class="py-2 px-3">Crisp dark-mode reading</td><td class="py-2 pl-3">Modern frosted overlay sheet</td></tr>
+            <tr><td class="py-2 pr-3 font-bold">Mobile Thumb UX</td><td class="py-2 px-3">Cozy bottom folio drawer</td><td class="py-2 px-3">Snappy icon hotbar + corner pills</td><td class="py-2 pl-3 font-bold text-amber-500">Maximum unobstructed touch map</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script id="backdrops-json" type="application/json">__BACKDROPS_JSON__</script>
+  <script>
+  (function () {
+    const BG = JSON.parse(document.getElementById('backdrops-json').textContent);
+
+    const VARIANTS = [
+      {
+        id: 'a', cls: 'theme-a', name: 'Variant A • Illuminated Parchment',
+        sub: 'BG3 × 14th-C Occitan Manuscript • Warm vellum, brass borders & crimson wax seals',
+        swatch: ['#9f1239', '#c99a45', '#efe2c4'],
+      },
+      {
+        id: 'b', cls: 'theme-b', name: 'Variant B • Obsidian & Hearth Ember',
+        sub: 'Diablo II × Dark Tabletop • Volcanic slate glass, forged iron & glowing ember gold',
+        swatch: ['#f59e0b', '#1e293b', '#e11d48'],
+      },
+      {
+        id: 'c', cls: 'theme-c', name: 'Variant C • Minimalist Floating HUD',
+        sub: 'Skyrim × Modern OSRS • Ultra-clean translucent pills & maximum 3D miniature world view',
+        swatch: ['#38bdf8', '#0f172a', '#e2e8f0'],
+      },
+    ];
+
+    const SCREENS = [
+      { id: 'party', label: '1. Party Select' },
+      { id: 'explore', label: '2. Exploration HUD' },
+      { id: 'combat', label: '3. Tactical Combat' },
+      { id: 'dialogue', label: '4. NPC Dialogue' },
+      { id: 'inventory', label: '5. Character & Bag' },
+      { id: 'journal', label: '6. Journal & 7 Hearths' },
+      { id: 'map', label: '7. Map & Pause Menu' },
+    ];
+
+    // Interactive Mockup State
+    let activeVariant = 'b';
+    let activeScreen = 'explore';
+    let activeViewport = window.innerWidth >= 1024 ? 'both' : 'mobile';
+
+    let pickedHeroes = new Set(['knight', 'mage', 'ranger']);
+    let selectedAbility = 'charge';
+    let dlgStep = 0;
+    let selectedInvHero = 0;
+    let selectedItem = 0;
+    let journalSub = 'hearths'; // quests | hearths | books
+    let selectedPin = 'montaillou';
+    let pauseOpen = false;
+
+    const HEROES = [
+      { id: 'knight', name: 'Ser Alaric', cls: 'Oathsworn Knight', hp: '26/28', hpPct: 93, col: '#dc2626', move: 5, atk: 10, def: 18, dmg: 3, armor: 2, weapon: 'Roman Silver-Inlaid Blade', armorItem: 'Weathered Plate Cuirass', relic: 'Shepherd\'s Wool Cloak', skills: ['Shield Charge', 'Iron Bash', 'Guard'] },
+      { id: 'mage', name: 'Mireille', cls: 'Occitan Arcanist', hp: '16/18', hpPct: 89, col: '#4f46e5', move: 5, atk: 11, def: 15, dmg: 3, armor: 0, weapon: 'Lantern Staff of Toulouse', armorItem: 'Indigo Hooded Robes', relic: 'Splintered Hearth-Shard', skills: ['Arcane Bolt', 'Cinder Burst', 'Blink'] },
+      { id: 'ranger', name: 'Benoit', cls: 'Mountain Ranger', hp: '20/22', hpPct: 91, col: '#16a34a', move: 6, atk: 11, def: 16, dmg: 3, armor: 1, weapon: 'Pyrenean Recurve Bow', armorItem: 'Wolf-Pelt Brigandine', relic: 'Watchtower Spyglass', skills: ['Strafe Shot', 'Pinning Arrow', 'High Eye'] },
+      { id: 'cleric', name: 'Brother Tomas', cls: 'Relic Cleric', hp: '22/22', hpPct: 100, col: '#ca8a04', move: 5, atk: 9, def: 17, dmg: 2, armor: 1, weapon: 'Sunburst Reliquary', armorItem: 'Penitent Scapular', relic: 'Sanctified Censer', skills: ['Sunburst Smite', 'Blessing', 'Sanctify'] },
+      { id: 'rogue', name: 'Corinne', cls: 'Border Rogue', hp: '19/19', hpPct: 100, col: '#64748b', move: 7, atk: 11, def: 16, dmg: 3, armor: 0, weapon: 'Twin Border Daggers', armorItem: 'Riveted Leather Jerkin', relic: 'Smuggler\'s Lockpicks', skills: ['Shadow Step', 'Backstab', 'Twin Cut'] },
+    ];
+
+    const ABILITIES = [
+      { id: 'move', name: 'Move', key: '1', cd: 'Free', col: '#38bdf8', desc: 'Move up to 5 tiles. Elevation & cover previews update live.' },
+      { id: 'charge', name: 'Shield Charge', key: '2', cd: 'Ready', col: '#10b981', desc: 'Move up to 3 tiles + FREE Close Strike (+1 DMG). Emerald tiles = attackable!' },
+      { id: 'strafe', name: 'Strafe Shot', key: '3', cd: 'Ready', col: '#f59e0b', desc: 'Move half Speed + FREE Ranged Attack (Rng 6). Green = Clear, Amber = Hindered.' },
+      { id: 'cinder', name: 'Cinder Burst', key: '4', cd: '1t CD', col: '#ef4444', desc: 'Arcane 3×3 AoE blast (Rng 5) dealing 2 DMG to all foes in blast.' },
+      { id: 'potion', name: 'Herbal Draught', key: '5', cd: '×3', col: '#22c55e', desc: 'Restore +8 HP to active hero or adjacent ally (Free Action).' },
+    ];
+
+    const BAG_ITEMS = [
+      { icon: '🧪', name: 'Herbalist Draught ×3', tag: 'Consumable', desc: 'Brewed by Beatrice from alpine frost-lavender. Restores +8 HP in combat or camp.' },
+      { icon: '🗝️', name: 'Silver Parish Key', tag: 'Key Clue #1', desc: 'Stamped with Montaillou\'s three-crook parish mark. Found wedged in Hearth-Stone #1.' },
+      { icon: '📜', name: 'Montaillou Safe-Conduct', tag: 'Quest Item', desc: 'Wax-sealed pass signed by Father Bernard granting passage across Valfoix Bridge.' },
+      { icon: '🪙', name: 'Roman Silver Denarii', tag: 'Key Clue #2', desc: 'Antique silver re-stamped with a burning-hearth mark. Show to Guilhem the Smith.' },
+      { icon: '🗡️', name: 'Iron-Edged Dagger', tag: 'Weapon • +1 ATK', desc: 'Sturdy road dagger looted from the Whispering Pine brigand captain.' },
+      { icon: '🔮', name: 'River-Glass Talisman', tag: 'Relic • +2 DEF Hex', desc: 'Cool river quartz cleansed at Weeping Ford. Wards off Coven hexes.' },
+    ];
+
+    const HEARTHS = [
+      { n: 1, name: 'High Shepherd Passes', state: 'Cleansed', clue: 'Silver Parish Key recovered' },
+      { n: 2, name: 'Whispering Pine Crossroads', state: 'Cleansed', clue: '"The Bell-Ringer" orders found' },
+      { n: 3, name: 'Golden Wheat Farms & Mill', state: 'Corrupted', clue: 'Blighted wheat spreading west' },
+      { n: 4, name: 'Weeping River Shrine', state: 'Cleansed', clue: 'Drowned Penitent\'s Locket read' },
+      { n: 5, name: 'Old Roman Silver Mines', state: 'Corrupted', clue: 'Undead mining silver below' },
+      { n: 6, name: 'Sunken Abbey of Sainte-Croix', state: 'Corrupted', clue: 'Abbot Arnaut\'s Chronicle awaits' },
+      { n: 7, name: 'Watchtower Ridge', state: 'Corrupted', clue: 'Violet beacon lit at night' },
+    ];
+
+    const MAP_PINS = [
+      { id: 'montaillou', name: 'Montaillou Village', x: 50, y: 24, status: 'Home Hub • 39 Ostals', desc: 'Starting mountain village & ruined hilltop château. Click to Fast Travel to Village Well.' },
+      { id: 'valfoix', name: 'Walled City of Valfoix', x: 49, y: 74, status: 'Trade Hub • Safe Zone', desc: 'Golden Fleece Tavern, Master Smithy, Apothecary & Brother Matthieu\'s Courthouse.' },
+      { id: 'mines', name: 'Old Roman Silver Mines', x: 78, y: 78, status: 'Dungeon • Hearth-Stone #5', desc: 'Subterranean karst cavern crawling with Skeletal Miners & Coven Acolytes.' },
+      { id: 'abbey', name: 'Sunken Abbey', x: 79, y: 48, status: 'Ruins • Hearth-Stone #6', desc: 'Eastern cliffside Gothic cloister guarded by Risen Abbey Penitents.' },
+      { id: 'watchtower', name: 'Watchtower Ridge', x: 80, y: 20, status: 'Beacon • Hearth-Stone #7', desc: 'Blazing violet signal tower where Master Corvin channels the seventh ley-line.' },
+    ];
+
+    // ------------------------------------------------------------------------
+    // SCREEN RENDERERS (Takes `isMob` boolean to tailor Desktop vs Mobile UX!)
+    // ------------------------------------------------------------------------
+    function renderPartySelect(isMob) {
+      const picked = HEROES.filter(h => pickedHeroes.has(h.id));
+      const cards = HEROES.map(h => {
+        const on = pickedHeroes.has(h.id);
+        return `<button data-pick="${h.id}" class="ui-card rounded-xl p-2 text-left transition ${on ? 'ring-2 ring-amber-400' : 'opacity-75 hover:opacity-100'}" style="border-left:3px solid ${h.col};">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-xs font-extrabold truncate">${h.name}</span>
+            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${on ? 'bg-amber-500 text-slate-950' : 'bg-black/30'}">${on ? 'IN PARTY' : '+ PICK'}</span>
+          </div>
+          <div class="text-[10px] ui-muted truncate">${h.cls}</div>
+          <div class="flex gap-2 mt-1 text-[10px] font-mono"><span>HP ${h.hp.split('/')[1]}</span><span>MV ${h.move}</span><span>DEF ${h.def}</span></div>
+        </button>`;
+      }).join('');
+
+      return `
+        <div class="relative w-full h-full scene-bg flex flex-col justify-between p-3" style="background-image:linear-gradient(180deg, rgba(10,12,18,0.68) 0%, rgba(10,12,18,0.18) 45%, rgba(10,12,18,0.88) 100%), url('${BG.minis}');">
+          <div class="flex items-start justify-between gap-2">
+            <div class="ui-panel rounded-xl px-3 py-2">
+              <div class="text-[10px] uppercase tracking-widest ui-muted font-bold">Montaillou • 1321</div>
+              <div class="text-sm sm:text-base font-extrabold ui-title">Assemble Your 3-Hero Company</div>
+            </div>
+            <div class="ui-panel rounded-xl px-2.5 py-1.5 text-xs font-bold">
+              ${picked.length} / 3 Chosen
+            </div>
+          </div>
+
+          <div class="text-center my-auto pointer-events-none">
+            <span class="ui-panel inline-block rounded-full px-3 py-1 text-[11px] font-semibold">⟳ Drag 3D Miniatures Stage • Clean Tabletop Bases</span>
+          </div>
+
+          <div class="ui-panel rounded-2xl p-2.5 space-y-2">
+            <div class="grid ${isMob ? 'grid-cols-2' : 'grid-cols-5'} gap-1.5">${cards}</div>
+            <div class="flex items-center justify-between gap-2 pt-1 border-t border-white/10">
+              <div class="text-[11px] ui-muted truncate">Selected: <strong class="text-white">${picked.map(p => p.name).join(' • ') || 'Choose 3'}</strong></div>
+              <button class="ui-accent px-3 py-1.5 rounded-xl text-xs font-extrabold border shrink-0">Begin Adventure →</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderExplore(isMob) {
+      const party = HEROES.slice(0, 3);
+      if (isMob) {
+        return `
+          <div class="relative w-full h-full scene-bg flex flex-col justify-between p-2.5" style="background-image:url('${BG.explore}');">
+            <!-- Mobile Top Bar: Compact Compass + Burger Menu -->
+            <div class="flex items-center justify-between gap-1.5">
+              <div class="ui-panel rounded-full px-3 py-1.5 flex items-center gap-2 text-[11px] font-bold">
+                <span class="ui-title">N</span>
+                <span class="opacity-40">|</span>
+                <span class="truncate max-w-[135px]">Valfoix Road</span>
+                <span class="text-purple-400">✦ 2/7</span>
+              </div>
+              <div class="flex items-center gap-1">
+                <button class="ui-panel w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center">🗺️</button>
+                <button class="ui-panel w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center">☰</button>
+              </div>
+            </div>
+
+            <!-- World Interaction Callout (Tap-to-Walk) -->
+            <div class="my-auto flex flex-col items-center gap-2 pointer-events-none">
+              <div class="ui-panel rounded-full px-2.5 py-1 text-[10px] font-bold">👆 Tap ground tile to walk • Pinch to zoom</div>
+            </div>
+
+            <!-- Mobile Bottom Thumb Bar -->
+            <div class="space-y-1.5">
+              <div class="ui-panel rounded-xl px-2.5 py-1.5 flex items-center justify-between text-[11px]">
+                <span class="truncate"><strong class="ui-title">Quest:</strong> Reach Valfoix Gatehouse</span>
+                <span class="text-[10px] ui-muted shrink-0 ml-1">180m S</span>
+              </div>
+              <div class="flex items-end justify-between gap-1.5">
+                <!-- Compact 3-Hero Party Pills -->
+                <div class="flex items-center gap-1">
+                  ${party.map((h, i) => `
+                    <div class="ui-panel rounded-xl px-2 py-1.5 text-center ${i === 0 ? 'ring-1 ring-amber-400' : ''}">
+                      <div class="text-[10px] font-extrabold leading-none">${h.name.split(' ')[0]}</div>
+                      <div class="w-10 h-1.5 bg-black/50 rounded-full overflow-hidden mt-1">
+                        <div class="h-full rounded-full" style="width:${h.hpPct}%; background:${h.col};"></div>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+                <!-- Thumb Quick Actions -->
+                <div class="flex items-center gap-1">
+                  <button class="ui-panel px-2.5 py-2 rounded-xl text-[11px] font-bold">🎒</button>
+                  <button class="ui-panel px-2.5 py-2 rounded-xl text-[11px] font-bold">📖</button>
+                  <button class="ui-accent px-2.5 py-2 rounded-xl text-[11px] font-extrabold border">⛺</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // Desktop Exploration HUD
+      return `
+        <div class="relative w-full h-full scene-bg flex flex-col justify-between p-3.5" style="background-image:url('${BG.explore}');">
+          <!-- Top Row: Party Left • Compass Center • Minimap & Quest Right -->
+          <div class="flex items-start justify-between gap-3">
+            <div class="space-y-1.5 w-48">
+              ${party.map((h, i) => `
+                <div class="ui-panel rounded-xl px-2.5 py-1.5 flex items-center gap-2 ${i === 0 ? 'ring-1 ring-amber-400' : ''}">
+                  <div class="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black text-white shrink-0" style="background:${h.col};">${h.name[0]}</div>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex justify-between text-[11px] font-bold"><span class="truncate">${h.name}</span><span class="font-mono text-[10px]">${h.hp}</span></div>
+                    <div class="w-full h-1.5 bg-black/50 rounded-full overflow-hidden mt-0.5"><div class="h-full" style="width:${h.hpPct}%; background:${h.col};"></div></div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+
+            <!-- Skyrim-style Top Compass Strip -->
+            <div class="ui-panel rounded-full px-4 py-1.5 flex items-center gap-4 text-xs font-bold">
+              <span class="ui-muted">W</span>
+              <span class="text-purple-400">✦ Stone #2</span>
+              <span class="ui-title">▼ Valfoix Road</span>
+              <span class="text-amber-400">🏰 Valfoix</span>
+              <span class="ui-muted">E</span>
+            </div>
+
+            <!-- Minimap + Active Objective -->
+            <div class="w-44 space-y-1.5">
+              <div class="ui-panel rounded-xl p-2 flex items-center justify-between text-[11px]">
+                <span class="font-bold ui-title">Chunk [2, 2]</span>
+                <span class="ui-muted font-mono">14:20 • Gold</span>
+              </div>
+              <div class="ui-panel rounded-xl p-2 text-[11px] space-y-0.5">
+                <div class="text-[10px] uppercase font-extrabold ui-title">Active Objective</div>
+                <div class="font-semibold">Down the Mountain Road</div>
+                <div class="text-[10px] ui-muted">• Clear Whispering Pine ambush</div>
+                <div class="text-[10px] ui-muted">• Present Pass at Valfoix Gate</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Floating Action Dock -->
+          <div class="flex items-end justify-between gap-2">
+            <div class="ui-panel rounded-xl px-3 py-1.5 text-[11px] ui-muted">
+              Click ground tile to march • Right-drag orbit • Scroll zoom • <strong class="text-white">224 Silver</strong>
+            </div>
+            <div class="ui-panel rounded-2xl p-1.5 flex items-center gap-1.5">
+              <button class="ui-card px-2.5 py-1.5 rounded-xl text-xs font-bold">🎒 Bag (I)</button>
+              <button class="ui-card px-2.5 py-1.5 rounded-xl text-xs font-bold">📖 Journal (J)</button>
+              <button class="ui-card px-2.5 py-1.5 rounded-xl text-xs font-bold">🗺️ Map (M)</button>
+              <button class="ui-card px-2.5 py-1.5 rounded-xl text-xs font-bold">⛺ Rest</button>
+              <button class="ui-accent px-3 py-1.5 rounded-xl text-xs font-extrabold border">Menu (Esc)</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCombat(isMob) {
+      const ab = ABILITIES.find(a => a.id === selectedAbility) || ABILITIES[1];
+      return `
+        <div class="relative w-full h-full scene-bg flex flex-col justify-between p-2.5 sm:p-3.5" style="background-image:url('${BG.combat}');">
+          <!-- Top Turn Banner & Enemy Target -->
+          <div class="flex items-start justify-between gap-2">
+            <div class="ui-panel rounded-xl px-3 py-1.5 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <div>
+                <div class="text-xs font-extrabold ui-title">YOUR TURN • Round 2</div>
+                <div class="text-[10px] ui-muted">Ser Alaric (1 Move + 1 Action)</div>
+              </div>
+            </div>
+
+            <div class="ui-panel rounded-xl px-2.5 py-1.5 text-right">
+              <div class="text-[11px] font-extrabold text-rose-400">Coven Witch • HP 14/22</div>
+              <div class="text-[10px] ui-muted">DEF 16 • Cover (+1) • Rng 4</div>
+            </div>
+          </div>
+
+          <!-- Center Tactile Combo-Range Callout -->
+          <div class="my-auto flex justify-center pointer-events-none">
+            <div class="ui-panel rounded-full px-3 py-1 flex items-center gap-2.5 text-[10px] font-bold">
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>Clear Shot</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block"></span>Hindered</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500 inline-block"></span>Move Only</span>
+            </div>
+          </div>
+
+          <!-- Bottom Tactical Ability Hotbar -->
+          <div class="ui-panel rounded-2xl p-2.5 space-y-2">
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <div class="truncate"><strong class="ui-title">${ab.name}:</strong> <span class="ui-muted">${ab.desc}</span></div>
+              <button class="ui-accent px-3 py-1 rounded-xl text-xs font-extrabold border shrink-0">End Turn →</button>
+            </div>
+            <div class="grid grid-cols-5 gap-1.5">
+              ${ABILITIES.map(a => {
+                const on = a.id === selectedAbility;
+                return `<button data-ab="${a.id}" class="ui-card rounded-xl p-1.5 text-left transition ${on ? 'ring-2 ring-amber-400' : 'opacity-85'}" style="border-top:3px solid ${a.col};">
+                  <div class="flex items-center justify-between text-[10px]">
+                    <span class="font-mono ui-muted">${isMob ? '' : '[' + a.key + ']'}</span>
+                    <span class="font-bold text-amber-400">${a.cd}</span>
+                  </div>
+                  <div class="text-[11px] font-extrabold truncate mt-0.5">${a.name}</div>
+                </button>`;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDialogue(isMob) {
+      const steps = [
+        {
+          mood: 'Warm & Fatherly',
+          text: '"Ah, there stand our bold travelers! Take this Montaillou Parish Safe-Conduct—the gate sergeants in Valfoix still respect our wax seal."',
+          choices: [
+            { tag: 'Arcanist', txt: '"Your seal shows seven points around a hearth—odd for six parishes."' },
+            { tag: 'Rogue', txt: '"Heavy ring of silver keys on your belt for one little chapel."' },
+            { tag: '', txt: '"Thank you, Father. We\'ll bring back coin and news from Valfoix."' },
+          ],
+        },
+        {
+          mood: 'Startled — Recovers Smoothly',
+          text: '*His thumb brushes swiftly over the brass clasp of the Parish Register.* "Sharp eyes, Mireille! That motif predates my grandfather\'s rectory—ancient mountain farmers loved lucky numbers. Don\'t waste your mind on mossy stones!"',
+          choices: [
+            { tag: 'Clue', txt: '✦ Journal Updated: Bernard deflected questions about the 7-point seal. (Replay)' },
+          ],
+        },
+      ];
+      const st = steps[dlgStep];
+      return `
+        <div class="relative w-full h-full scene-bg flex flex-col justify-between p-3" style="background-image:linear-gradient(180deg, rgba(8,10,16,0.25) 0%, rgba(8,10,16,0.84) 70%), url('${BG.village}');">
+          <div class="flex justify-between items-center">
+            <span class="ui-panel rounded-full px-3 py-1 text-[11px] font-bold">Montaillou Village Well • Act I</span>
+            <span class="ui-panel rounded-full px-2.5 py-1 text-[11px] ui-muted">Disposition: Warm</span>
+          </div>
+
+          <div class="ui-paper rounded-2xl p-3.5 space-y-2.5 mt-auto">
+            <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-current/15">
+              <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-full bg-rose-900 border-2 border-amber-400 flex items-center justify-center text-xs font-black text-amber-100">FB</div>
+                <div>
+                  <div class="text-xs sm:text-sm font-extrabold leading-tight">Father Bernard Clergue</div>
+                  <div class="text-[10px] opacity-75">Parish Priest of Montaillou • <em>${st.mood}</em></div>
+                </div>
+              </div>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40">Tap choice</span>
+            </div>
+
+            <p class="${activeVariant === 'a' ? 'serif-ui' : ''} text-xs sm:text-sm leading-relaxed">${st.text}</p>
+
+            <div class="space-y-1.5 pt-1">
+              ${st.choices.map((c, idx) => `
+                <button data-dlgstep="${dlgStep === 0 ? 1 : 0}" class="w-full text-left px-3 py-2 rounded-xl border border-current/20 bg-black/15 hover:bg-amber-500/20 text-xs font-semibold transition flex items-start gap-2">
+                  <span class="font-extrabold text-amber-500">${idx + 1}.</span>
+                  <span>${c.tag ? `<span class="px-1.5 py-0.5 mr-1 rounded bg-amber-500/25 text-[10px] font-extrabold">${c.tag}</span>` : ''}${c.txt}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderInventory(isMob) {
+      const h = HEROES[selectedInvHero];
+      const it = BAG_ITEMS[selectedItem];
+      return `
+        <div class="relative w-full h-full scene-bg flex items-center justify-center p-2.5 sm:p-4" style="background-image:linear-gradient(rgba(8,10,16,0.72), rgba(8,10,16,0.82)), url('${BG.village}');">
+          <div class="ui-panel rounded-2xl w-full h-full p-3 flex flex-col gap-2.5 overflow-hidden">
+            <!-- Modal Header -->
+            <div class="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                ${HEROES.slice(0, 3).map((x, idx) => `
+                  <button data-invhero="${idx}" class="px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap ${idx === selectedInvHero ? 'ui-accent border' : 'ui-card'}">${x.name}</button>
+                `).join('')}
+              </div>
+              <span class="text-xs font-mono font-bold text-amber-400 shrink-0">🪙 224 Ag</span>
+            </div>
+
+            <div class="flex-1 grid ${isMob ? 'grid-cols-1 overflow-y-auto' : 'grid-cols-12'} gap-2.5 min-h-0">
+              <!-- Left: Stats & 3 Clean Gear Slots -->
+              <div class="${isMob ? '' : 'col-span-5'} ui-card rounded-xl p-2.5 space-y-2">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <div class="text-xs font-extrabold ui-title">${h.name}</div>
+                    <div class="text-[10px] ui-muted">${h.cls} • Lv. 3</div>
+                  </div>
+                  <div class="text-[10px] font-mono text-emerald-400">XP 640 / 900</div>
+                </div>
+                <div class="grid grid-cols-3 gap-1 text-center text-[10px] font-mono">
+                  <div class="bg-black/25 rounded-lg p-1"><div class="font-bold text-rose-400">${h.hp}</div><div>HP</div></div>
+                  <div class="bg-black/25 rounded-lg p-1"><div class="font-bold text-sky-400">${h.move}</div><div>MOVE</div></div>
+                  <div class="bg-black/25 rounded-lg p-1"><div class="font-bold text-amber-400">${h.atk} / ${h.def}</div><div>ATK/DEF</div></div>
+                </div>
+                <div class="space-y-1 text-[11px]">
+                  <div class="bg-black/25 rounded-lg px-2 py-1 flex justify-between"><span class="ui-muted">Weapon</span><strong class="truncate ml-2">${h.weapon}</strong></div>
+                  <div class="bg-black/25 rounded-lg px-2 py-1 flex justify-between"><span class="ui-muted">Armor</span><strong class="truncate ml-2">${h.armorItem}</strong></div>
+                  <div class="bg-black/25 rounded-lg px-2 py-1 flex justify-between"><span class="ui-muted">Relic</span><strong class="truncate ml-2">${h.relic}</strong></div>
+                </div>
+              </div>
+
+              <!-- Right: Shared Party Bag Grid -->
+              <div class="${isMob ? '' : 'col-span-7'} ui-card rounded-xl p-2.5 flex flex-col justify-between gap-2">
+                <div class="text-[10px] font-extrabold uppercase tracking-wider ui-muted">Shared Party Satchel</div>
+                <div class="grid grid-cols-3 gap-1.5">
+                  ${BAG_ITEMS.map((b, idx) => `
+                    <button data-item="${idx}" class="rounded-xl p-2 text-left bg-black/25 border ${idx === selectedItem ? 'border-amber-400 ring-1 ring-amber-400/50' : 'border-white/10'}">
+                      <div class="text-base leading-none">${b.icon}</div>
+                      <div class="text-[10px] font-bold truncate mt-1">${b.name}</div>
+                    </button>
+                  `).join('')}
+                </div>
+                <div class="bg-black/30 rounded-xl p-2 text-[11px]">
+                  <div class="flex justify-between gap-2"><strong class="ui-title">${it.icon} ${it.name}</strong><span class="text-[10px] ui-muted">${it.tag}</span></div>
+                  <div class="text-[10px] ui-muted mt-0.5 leading-snug">${it.desc}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderJournal(isMob) {
+      let inner = '';
+      if (journalSub === 'hearths') {
+        inner = `
+          <div class="grid ${isMob ? 'grid-cols-1' : 'grid-cols-2'} gap-1.5 overflow-y-auto pr-0.5">
+            ${HEARTHS.map(h => `
+              <div class="ui-card rounded-xl p-2 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-xs font-extrabold truncate">#${h.n} • ${h.name}</div>
+                  <div class="text-[10px] ui-muted truncate">${h.clue}</div>
+                </div>
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${h.state === 'Cleansed' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' : 'bg-purple-500/20 text-purple-300 border border-purple-500/40'}">${h.state}</span>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      } else if (journalSub === 'books') {
+        inner = `
+          <div class="ui-paper rounded-xl p-3 space-y-1.5 overflow-y-auto">
+            <div class="text-[10px] font-bold uppercase tracking-wider opacity-70">Illuminated Vellum Folio • Sunken Abbey</div>
+            <div class="text-sm font-extrabold serif-ui">The Torn Chronicle of Abbot Arnaut (1184)</div>
+            <p class="text-xs serif-ui leading-relaxed">
+              "Seven wise hermits and our own Abbot consecrated seven boundary menhirs in a circle across the province, sealing the Hollow Shepherd beneath Montaillou's keep.
+              WARNING: Should the keeper of Montaillou's Parish Seal ever read the household names backward across the Seventh Hearth, the lock becomes a key, and the Shepherd wakes."
+            </p>
+          </div>
+        `;
+      } else {
+        inner = `
+          <div class="space-y-1.5 overflow-y-auto">
+            <div class="ui-card rounded-xl p-2.5"><div class="text-xs font-extrabold ui-title">Main: The Roman Vein</div><div class="text-[11px] ui-muted mt-0.5">Descend into the SE Roman Silver Mines and stop the undead excavation.</div></div>
+            <div class="ui-card rounded-xl p-2.5"><div class="text-xs font-extrabold ui-title">Main: Bitter Flour &amp; Black Stalks</div><div class="text-[11px] ui-muted mt-0.5">Cleanse Hearth-Stone #3 beside the Countryside Watermill.</div></div>
+            <div class="ui-card rounded-xl p-2.5"><div class="text-xs font-extrabold">Side: Frost-Lavender &amp; Ironroot</div><div class="text-[11px] ui-muted mt-0.5">2/3 Alpine Frost-Lavender gathered for Beatrice in Montaillou.</div></div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="relative w-full h-full scene-bg flex items-center justify-center p-2.5 sm:p-4" style="background-image:linear-gradient(rgba(8,10,16,0.72), rgba(8,10,16,0.84)), url('${BG.dungeon}');">
+          <div class="ui-panel rounded-2xl w-full h-full p-3 flex flex-col gap-2.5 overflow-hidden">
+            <div class="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+              <div class="text-sm font-extrabold ui-title">Company Journal</div>
+              <div class="flex items-center gap-1">
+                <button data-jsub="hearths" class="px-2 py-1 rounded-lg text-[11px] font-bold ${journalSub === 'hearths' ? 'ui-accent border' : 'ui-card'}">7 Hearths</button>
+                <button data-jsub="quests" class="px-2 py-1 rounded-lg text-[11px] font-bold ${journalSub === 'quests' ? 'ui-accent border' : 'ui-card'}">Quests</button>
+                <button data-jsub="books" class="px-2 py-1 rounded-lg text-[11px] font-bold ${journalSub === 'books' ? 'ui-accent border' : 'ui-card'}">Books (6/14)</button>
+              </div>
+            </div>
+            <div class="flex-1 min-h-0 flex flex-col">${inner}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMapAndMenu(isMob) {
+      const pin = MAP_PINS.find(p => p.id === selectedPin) || MAP_PINS[0];
+      return `
+        <div class="relative w-full h-full scene-bg flex flex-col justify-between p-2.5 sm:p-3.5" style="background-image:url('${BG.map}');">
+          <div class="flex items-center justify-between gap-2">
+            <div class="ui-panel rounded-xl px-3 py-1.5 text-xs font-extrabold ui-title">Province of Montaillou • World Map</div>
+            <button data-pause="1" class="ui-accent px-2.5 py-1.5 rounded-xl text-xs font-extrabold border">${pauseOpen ? 'Close Menu' : '⚙ Pause / Settings'}</button>
+          </div>
+
+          <!-- Clickable Map Pins -->
+          <div class="relative flex-1 my-1">
+            ${MAP_PINS.map(p => `
+              <button data-pin="${p.id}" style="left:${p.x}%; top:${p.y}%;" class="absolute -translate-x-1/2 -translate-y-1/2 px-2 py-0.5 rounded-full text-[10px] font-extrabold shadow-lg transition ${p.id === selectedPin ? 'ui-accent border scale-110' : 'ui-panel'}">
+                ● ${p.name.split(' ')[0]}
+              </button>
+            `).join('')}
+
+            ${pauseOpen ? `
+              <div class="absolute inset-0 flex items-center justify-center bg-black/55 rounded-xl p-3 z-10">
+                <div class="ui-panel rounded-2xl p-3.5 w-60 space-y-1.5 text-center">
+                  <div class="text-sm font-extrabold ui-title pb-1 border-b border-white/10">Game Menu</div>
+                  <button class="w-full ui-card py-1.5 rounded-xl text-xs font-bold">Resume Adventure</button>
+                  <button class="w-full ui-card py-1.5 rounded-xl text-xs font-bold">Save / Load Chronicle</button>
+                  <button class="w-full ui-card py-1.5 rounded-xl text-xs font-bold">Graphics: High • Grid: Off</button>
+                  <button class="w-full ui-card py-1.5 rounded-xl text-xs font-bold">Audio &amp; Camera Controls</button>
+                  <button data-pause="1" class="w-full ui-accent py-1.5 rounded-xl text-xs font-extrabold border mt-1">Return to Map</button>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- Selected Region Card -->
+          <div class="ui-panel rounded-2xl p-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <strong class="text-xs ui-title truncate">${pin.name}</strong>
+                <span class="text-[10px] ui-muted truncate">• ${pin.status}</span>
+              </div>
+              <div class="text-[11px] ui-muted truncate">${pin.desc}</div>
+            </div>
+            <button class="ui-accent px-2.5 py-1.5 rounded-xl text-xs font-extrabold border shrink-0">Fast Travel</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderScreenContent(isMob) {
+      if (activeScreen === 'party') return renderPartySelect(isMob);
+      if (activeScreen === 'explore') return renderExplore(isMob);
+      if (activeScreen === 'combat') return renderCombat(isMob);
+      if (activeScreen === 'dialogue') return renderDialogue(isMob);
+      if (activeScreen === 'inventory') return renderInventory(isMob);
+      if (activeScreen === 'journal') return renderJournal(isMob);
+      return renderMapAndMenu(isMob);
+    }
+
+    function render() {
+      const vObj = VARIANTS.find(v => v.id === activeVariant) || VARIANTS[1];
+
+      // Variant selector cards
+      document.getElementById('variant-bar').innerHTML = VARIANTS.map(v => {
+        const on = v.id === activeVariant;
+        return `<button data-var="${v.id}" class="text-left p-2.5 rounded-xl border transition ${
+          on ? 'bg-amber-500/15 border-amber-500 ring-1 ring-amber-500/40' : 'bg-[var(--background)] border-[var(--border)] hover:border-amber-500/40'
+        }">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold">${v.name}</span>
+            <span class="flex gap-1">${v.swatch.map(c => `<span class="w-3 h-3 rounded-full border border-white/30" style="background:${c};"></span>`).join('')}</span>
+          </div>
+          <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5 leading-snug">${v.sub}</div>
+        </button>`;
+      }).join('');
+
+      // Viewport buttons
+      document.querySelectorAll('.vp-btn').forEach(b => {
+        const on = b.dataset.vp === activeViewport;
+        b.className = `vp-btn px-2.5 py-1 rounded-lg text-xs font-bold ${b.dataset.vp === 'both' ? 'hidden lg:inline-block ' : ''}${
+          on ? 'bg-amber-500 text-slate-950' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+        }`;
+      });
+
+      // Screen tabs
+      document.getElementById('screen-tabs').innerHTML = SCREENS.map(s => {
+        const on = s.id === activeScreen;
+        return `<button data-scr="${s.id}" class="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition ${
+          on ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
+        }">${s.label}</button>`;
+      }).join('');
+
+      const desktopFrame = `
+        <div class="space-y-1.5 min-w-0">
+          <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)] px-1">
+            <span class="font-bold text-[var(--foreground)]">Desktop Viewport (16:9 Widescreen)</span>
+            <span>${vObj.name}</span>
+          </div>
+          <div class="${vObj.cls} w-full rounded-2xl overflow-hidden border-2 border-[var(--border)] shadow-2xl" style="aspect-ratio: 16 / 9; min-height: 360px;">
+            ${renderScreenContent(false)}
+          </div>
+        </div>
+      `;
+
+      const mobileFrame = `
+        <div class="space-y-1.5 flex flex-col items-center">
+          <div class="flex items-center justify-between w-full max-w-[330px] text-xs text-[var(--muted-foreground)] px-1">
+            <span class="font-bold text-[var(--foreground)]">Mobile Phone (9:19.5)</span>
+            <span>Thumb-First UX</span>
+          </div>
+          <div class="${vObj.cls} w-full max-w-[330px] rounded-[30px] p-2 bg-slate-950 border-[3px] border-slate-700 shadow-2xl">
+            <div class="w-full rounded-[22px] overflow-hidden relative" style="aspect-ratio: 9 / 18.5; height: 590px;">
+              ${renderScreenContent(true)}
+            </div>
+          </div>
+        </div>
+      `;
+
+      const stage = document.getElementById('stage');
+      if (activeViewport === 'both') {
+        stage.innerHTML = `<div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div class="lg:col-span-8">${desktopFrame}</div>
+          <div class="lg:col-span-4">${mobileFrame}</div>
+        </div>`;
+      } else if (activeViewport === 'desktop') {
+        stage.innerHTML = desktopFrame;
+      } else {
+        stage.innerHTML = mobileFrame;
+      }
+
+      // Wire interactive clicks
+      document.querySelectorAll('[data-var]').forEach(b => b.onclick = () => { activeVariant = b.dataset.var; render(); });
+      document.querySelectorAll('[data-scr]').forEach(b => b.onclick = () => { activeScreen = b.dataset.scr; render(); });
+      document.querySelectorAll('.vp-btn').forEach(b => b.onclick = () => { activeViewport = b.dataset.vp; render(); });
+      stage.querySelectorAll('[data-pick]').forEach(b => b.onclick = () => {
+        const id = b.dataset.pick;
+        if (pickedHeroes.has(id)) { if (pickedHeroes.size > 1) pickedHeroes.delete(id); }
+        else if (pickedHeroes.size < 3) pickedHeroes.add(id);
+        render();
+      });
+      stage.querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { selectedAbility = b.dataset.ab; render(); });
+      stage.querySelectorAll('[data-dlgstep]').forEach(b => b.onclick = () => { dlgStep = Number(b.dataset.dlgstep); render(); });
+      stage.querySelectorAll('[data-invhero]').forEach(b => b.onclick = () => { selectedInvHero = Number(b.dataset.invhero); render(); });
+      stage.querySelectorAll('[data-item]').forEach(b => b.onclick = () => { selectedItem = Number(b.dataset.item); render(); });
+      stage.querySelectorAll('[data-jsub]').forEach(b => b.onclick = () => { journalSub = b.dataset.jsub; render(); });
+      stage.querySelectorAll('[data-pin]').forEach(b => b.onclick = () => { selectedPin = b.dataset.pin; render(); });
+      stage.querySelectorAll('[data-pause]').forEach(b => b.onclick = () => { pauseOpen = !pauseOpen; render(); });
+    }
+
+    window.__UI_STUDIO_QA__ = {
+      setVariant: (v) => { activeVariant = v; render(); },
+      setScreen: (s) => { activeScreen = s; render(); },
+      setViewport: (vp) => { activeViewport = vp; render(); },
+      togglePause: () => { pauseOpen = !pauseOpen; render(); },
+      getState: () => ({ activeVariant, activeScreen, activeViewport, screens: SCREENS.length, variants: VARIANTS.length }),
+    };
+
+    render();
+  })();
+  </script>
+</body>
+</html>

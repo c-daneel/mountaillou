@@ -1,0 +1,231 @@
+{
+  "tracks": [
+    {
+      "id": "01_woodsmoke_montaillou",
+      "title": "Woodsmoke Over Montaillou",
+      "category": "village",
+      "option": "Option A",
+      "mode": "D Dorian \u2022 3/4",
+      "bpm": 92,
+      "inspiration": "OSRS \u00d7 Occitan Troubadour",
+      "where": "Montaillou Home Village (Day)",
+      "instruments": [
+        "Medieval Lute",
+        "Occitan Harp",
+        "Wooden Recorder",
+        "Viola da Gamba",
+        "Bowed Rebec"
+      ],
+      "desc": "Cozy mountain village waltz introducing the Montaillou Home Leitmotif\u2014chimney woodsmoke, stone cottages, and wistful warmth.",
+      "duration": 31.3
+    },
+    {
+      "id": "02_thirty_nine_hearths",
+      "title": "The Thirty-Nine Hearths",
+      "category": "village",
+      "option": "Option B",
+      "mode": "A Aeolian \u2022 4/4",
+      "bpm": 76,
+      "inspiration": "Diablo Tristram \u00d7 Pyrenean Folk",
+      "where": "Montaillou Village (Dusk / Mystery)",
+      "instruments": [
+        "12-String Lute-Guitar",
+        "Bowed Rebec",
+        "Abbey Bell",
+        "Viola da Gamba",
+        "Monastic Choir"
+      ],
+      "desc": "Intimate shimmering 12-string arpeggios and melancholic fiddle\u2014cozy village warmth shadowed by secrets under the hilltop ch\u00e2teau.",
+      "duration": 37.89
+    },
+    {
+      "id": "03_market_day_valfoix",
+      "title": "Market Day in Valfoix",
+      "category": "city",
+      "option": "Option A",
+      "mode": "G Mixolydian \u2022 6/8",
+      "bpm": 114,
+      "inspiration": "14th-C Estampie \u00d7 OSRS Town",
+      "where": "Walled City of Valfoix (Square)",
+      "instruments": [
+        "Medieval Lute",
+        "Wooden Recorder",
+        "Medieval Shawm",
+        "Bodhr\u00e1n Frame Drum",
+        "Tambourine"
+      ],
+      "desc": "Festive medieval 6/8 jig for Valfoix's sunlit trade square, Master Guilhem's forge, and bustling market stalls.",
+      "duration": 25.26
+    },
+    {
+      "id": "04_golden_fleece_tavern",
+      "title": "Casks of the Golden Fleece",
+      "category": "city",
+      "option": "Option B",
+      "mode": "D Dorian \u2022 4/4",
+      "bpm": 122,
+      "inspiration": "The Witcher 3 \u00d7 Tavern Dance",
+      "where": "Golden Fleece Tavern & Inn",
+      "instruments": [
+        "Hurdy-Gurdy (Drone + Buzz)",
+        "Bowed Folk Fiddle",
+        "Medieval Lute",
+        "Frame Drum",
+        "Tambourine"
+      ],
+      "desc": "Stomping firelit tavern dance powered by a buzzing hurdy-gurdy wheel and dancing folk fiddle\u2014pure inn energy.",
+      "duration": 31.48
+    },
+    {
+      "id": "05_high_shepherd_passes",
+      "title": "The High Shepherd Passes",
+      "category": "explore",
+      "option": "Option A",
+      "mode": "E Dorian \u2022 4/4",
+      "bpm": 86,
+      "inspiration": "Skyrim \u00d7 OSRS Mountain Journey",
+      "where": "Alpine Passes & Golden Wheat Farms",
+      "instruments": [
+        "Occitan Harp",
+        "Wooden Recorder",
+        "Medieval Lute",
+        "Viola da Gamba",
+        "Monastic Choir"
+      ],
+      "desc": "Sweeping panoramic harp arpeggios and soaring alpine wood-flute across windswept Pyrenean ridges and golden valley farms.",
+      "duration": 33.49
+    },
+    {
+      "id": "06_whispering_pine_road",
+      "title": "Whispering Pine Road",
+      "category": "explore",
+      "option": "Option B",
+      "mode": "D Aeolian \u2022 6/8",
+      "bpm": 98,
+      "inspiration": "Witcher Wilderness \u00d7 Folk Lament",
+      "where": "Whispering Pine Forest & River Road",
+      "instruments": [
+        "Hurdy-Gurdy Drone",
+        "Bowed Rebec",
+        "Medieval Lute",
+        "Frame Drum"
+      ],
+      "desc": "Earthy forest travel theme with a brooding hurdy-gurdy pedal, hoofbeat drum pulse, and haunting fiddle melody.",
+      "duration": 29.39
+    },
+    {
+      "id": "07_roman_silver_vein",
+      "title": "Echoes of the Roman Silver Vein",
+      "category": "dungeon",
+      "option": "Option A",
+      "mode": "E Phrygian \u2022 4/4",
+      "bpm": 68,
+      "inspiration": "Diablo I & II \u00d7 Cavern Horror",
+      "where": "Old Roman Silver Mines & Karst Pools",
+      "instruments": [
+        "12-String Lute-Guitar",
+        "Cavern Bells",
+        "Viola da Gamba",
+        "Hollow Frame Drum",
+        "Bowed Rebec"
+      ],
+      "desc": "Sparse Phrygian 12-string plucks echoing across flooded limestone caverns with distant undead pickaxe drum pulses.",
+      "duration": 35.29
+    },
+    {
+      "id": "08_vespers_sainte_croix",
+      "title": "Vespers of Sainte-Croix",
+      "category": "dungeon",
+      "option": "Option B",
+      "mode": "D Phrygian \u2022 Plainchant",
+      "bpm": 64,
+      "inspiration": "14th-C Organum \u00d7 Gothic Dread",
+      "where": "Sunken Abbey & Weeping River Shrine",
+      "instruments": [
+        "Monastic Choir (Organum)",
+        "Cast-Bronze Abbey Bell",
+        "Occitan Harp",
+        "Viola da Gamba"
+      ],
+      "desc": "Authentic medieval parallel-fifth monastic plainchant, tolling bronze abbey bells, and lonely harp tears in the ruins.",
+      "duration": 37.5
+    },
+    {
+      "id": "09_steel_on_crossroads",
+      "title": "Steel on the Crossroads",
+      "category": "combat",
+      "option": "Option A",
+      "mode": "D Aeolian \u2022 4/4",
+      "bpm": 136,
+      "inspiration": "The Witcher 3 \u00d7 Folk-Battle Fury",
+      "where": "Road Ambush & Outdoor Skirmish",
+      "instruments": [
+        "Hurdy-Gurdy (Buzz)",
+        "Bowed Folk Fiddle",
+        "War Tapan & Frame Drum",
+        "Medieval Lute",
+        "Medieval Shawm"
+      ],
+      "desc": "Fierce, adrenaline-pumping folk-metal medieval battle energy\u2014slashing fiddle riffs over pounding tapan drums and hurdy-gurdy.",
+      "duration": 28.24
+    },
+    {
+      "id": "10_shieldwall_valfoix",
+      "title": "Shieldwall of Valfoix",
+      "category": "combat",
+      "option": "Option B",
+      "mode": "A Aeolian \u2022 3/4",
+      "bpm": 124,
+      "inspiration": "Medieval War March \u00d7 OSRS Tactics",
+      "where": "Tactical Turn-Based Skirmishes",
+      "instruments": [
+        "Medieval Shawm",
+        "Bowed Rebec",
+        "Medieval Lute",
+        "Occitan Harp",
+        "Martial Tabor & Tapan"
+      ],
+      "desc": "Calculated, punchy 3/4 medieval war march built for long turn-based tactical fights without listener fatigue.",
+      "duration": 23.23
+    },
+    {
+      "id": "11_seventh_beacon_burns",
+      "title": "The Seventh Beacon Burns",
+      "category": "boss",
+      "option": "Option A",
+      "mode": "E Phrygian Dominant \u2022 7/8",
+      "bpm": 132,
+      "inspiration": "Witcher Occult \u00d7 Balkan-Medieval",
+      "where": "Watchtower Ridge Boss (Master Corvin)",
+      "instruments": [
+        "Hurdy-Gurdy",
+        "Bowed Rebec",
+        "Monastic Choir",
+        "War Tapan 7/8",
+        "Abbey Bell"
+      ],
+      "desc": "Hypnotic 7/8 asymmetrical occult ritual showdown atop the burning cliffside watchtower.",
+      "duration": 25.45
+    },
+    {
+      "id": "12_hollow_shepherd_requiem",
+      "title": "Requiem of the Hollow Shepherd",
+      "category": "boss",
+      "option": "Option B",
+      "mode": "D Phrygian \u2022 4/4",
+      "bpm": 138,
+      "inspiration": "Diablo \u00d7 Witcher \u00d7 Tragic Choir",
+      "where": "Final Boss (Montaillou Sunken Crypt)",
+      "instruments": [
+        "Full Medieval Ensemble",
+        "Cathedral Choir",
+        "Doom Abbey Bell",
+        "Hurdy-Gurdy",
+        "Bowed Rebec",
+        "War Tapan"
+      ],
+      "desc": "Grand tragic final boss theme weaving a dark Phrygian echo of Montaillou's home melody into roaring choir, bells, and drums.",
+      "duration": 27.83
+    }
+  ]
+}

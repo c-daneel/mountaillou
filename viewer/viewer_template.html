@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Montaillou RPG — 3D Miniature Viewer</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased flex flex-col" style="height: 100dvh; background:#0d1016; color:#f1f5f9;">
+
+  <!-- TOP BAR -->
+  <header class="shrink-0 flex items-center justify-between gap-2 px-3 py-2 border-b border-white/10 z-20" style="background:rgba(15,19,28,0.96);">
+    <div class="min-w-0">
+      <div class="text-xs font-black tracking-wide uppercase truncate" style="color:#f8fafc;">
+        MONTAILLOU <span style="color:#f59e0b;">3D MINIS</span>
+      </div>
+      <div id="hdr-sub" class="text-[11px] truncate" style="color:#94a3b8;">Loading 62 sculpted assets...</div>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btn-view-mode" class="px-2.5 py-1 rounded-lg text-xs font-bold border border-white/15 active:scale-95 transition" style="background:#1e2636; color:#fbbf24;">Lineup</button>
+      <button id="btn-light" class="px-2 py-1 rounded-lg text-xs font-bold border border-white/15 active:scale-95 transition" style="background:#1e2636; color:#e2e8f0;" title="Lighting Preset">🕯️ Warm</button>
+      <button id="btn-auto" class="px-2 py-1 rounded-lg text-xs font-bold border active:scale-95 transition" style="background:#1e2636; border-color:#f59e0b; color:#fbbf24;" title="Toggle Auto-Rotate">⟳</button>
+    </div>
+  </header>
+
+  <!-- FULL-SCREEN 3D WEBGL2 TURNTABLE -->
+  <main class="relative flex-1 min-h-0 w-full overflow-hidden">
+    <canvas id="gl-canvas" class="absolute inset-0 w-full h-full block" style="touch-action:none;"></canvas>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="absolute inset-0 flex flex-col items-center justify-center gap-2 z-20" style="background:rgba(13,16,22,0.88);">
+      <div class="text-sm font-bold" style="color:#fbbf24;">Unpacking 3D Sculpted Miniatures...</div>
+      <div id="loading-sub" class="text-xs" style="color:#94a3b8;">Preparing WebGL2 studio lighting</div>
+    </div>
+
+    <!-- Floating Quick Angle Snap Pills -->
+    <div class="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-1 rounded-full border border-white/15 z-10" style="background:rgba(15,19,28,0.82); backdrop-filter:blur(8px);">
+      <button data-snap="front" class="px-2 py-0.5 rounded-full text-xs font-bold active:scale-95" style="color:#e2e8f0;">Front</button>
+      <button data-snap="left" class="px-2 py-0.5 rounded-full text-xs font-bold active:scale-95" style="color:#e2e8f0;">Left</button>
+      <button data-snap="back" class="px-2 py-0.5 rounded-full text-xs font-bold active:scale-95" style="color:#e2e8f0;">Back</button>
+      <button data-snap="right" class="px-2 py-0.5 rounded-full text-xs font-bold active:scale-95" style="color:#e2e8f0;">Right</button>
+      <button data-snap="top" class="px-2 py-0.5 rounded-full text-xs font-bold active:scale-95" style="color:#fbbf24;">Top</button>
+    </div>
+  </main>
+
+  <!-- BOTTOM CHARACTER SELECTOR DOCK -->
+  <footer class="shrink-0 border-t border-white/10 px-3 pt-2 pb-2.5 space-y-2 z-20" style="background:rgba(15,19,28,0.97);">
+    <!-- Active Mini Details + Category Filter -->
+    <div class="flex items-start justify-between gap-2">
+      <div class="min-w-0">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span id="mini-name" class="text-sm font-black truncate" style="color:#f8fafc;">Oathsworn Knight</span>
+          <span id="mini-role" class="px-1.5 py-0.5 rounded-md text-[11px] font-bold" style="background:#292524; color:#fbbf24; border:1px solid rgba(245,158,11,0.35);">Party • Tank</span>
+        </div>
+        <div id="mini-desc" class="text-xs leading-snug mt-0.5" style="color:#94a3b8;">Weathered steel plate, heraldic surcoat, kite shield &amp; longsword on a stone-turf circular base.</div>
+      </div>
+      <div id="mini-stats" class="shrink-0 text-right text-[11px] font-mono tabular-nums" style="color:#64748b;">—</div>
+    </div>
+
+    <!-- Filter Pills -->
+    <div id="filter-row" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      <button data-cat="all" class="px-2.5 py-1 rounded-full text-xs font-bold shrink-0">All (62)</button>
+      <button data-cat="party" class="px-2.5 py-1 rounded-full text-xs font-bold shrink-0">Party (5)</button>
+      <button data-cat="enemy" class="px-2.5 py-1 rounded-full text-xs font-bold shrink-0">Enemies (14)</button>
+      <button data-cat="npc" class="px-2.5 py-1 rounded-full text-xs font-bold shrink-0">NPCs (11)</button>
+      <button data-cat="terrain" class="px-2.5 py-1 rounded-full text-xs font-bold shrink-0">Terrain (32)</button>
+    </div>
+
+    <!-- Swipeable Miniature Selector Strip -->
+    <div class="flex items-center gap-1.5">
+      <button id="btn-prev" class="shrink-0 w-8 h-11 rounded-xl border border-white/15 text-xs font-black active:scale-95" style="background:#1e2636; color:#e2e8f0;">◀</button>
+      <div id="mini-strip" class="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
+      <button id="btn-next" class="shrink-0 w-8 h-11 rounded-xl border border-white/15 text-xs font-black active:scale-95" style="background:#1e2636; color:#e2e8f0;">▶</button>
+    </div>
+  </footer>
+
+  <script>
+    const PACKED_B64 = "__PACKED_MESH_B64__";
+
+    const CATALOG = [
+      // Party Heroes (5)
+      { id: 'fantasy_knight', name: 'Oathsworn Knight', short: 'Knight', cat: 'party', role: 'Party • Vanguard', accent: '#b91c1c', desc: 'Weathered gunmetal plate with brass rivets, frayed crimson-ochre surcoat, studded kite shield & longsword.' },
+      { id: 'fantasy_mage', name: 'Occitan Arcanist', short: 'Mage', cat: 'party', role: 'Party • Arcanist', accent: '#4f46e5', desc: 'Overhanging indigo hood, ruby throat brooch, braided toggles, hip grimoire & glowing amber lantern staff.' },
+      { id: 'fantasy_ranger', name: 'Mountain Ranger', short: 'Ranger', cat: 'party', role: 'Party • Tracker', accent: '#15803d', desc: 'Layered bearded Pyrenean hunter in shaggy wolf-fur mantle, arrow quivers, hip knife & drawn recurve bow.' },
+      { id: 'fantasy_cleric', name: 'Relic Cleric', short: 'Cleric', cat: 'party', role: 'Party • Penitent', accent: '#ca8a04', desc: 'Tonsured monastic priest with gold-crossed scapular, rosary, 12-spike sunburst reliquary & pierced censer.' },
+      { id: 'fantasy_rogue', name: 'Border Rogue', short: 'Rogue', cat: 'party', role: 'Party • Smuggler', accent: '#475569', desc: 'Folded face-mask, riveted shoulder leather, throwing-knife baldric, braided hip rope & twin curved daggers.' },
+      // Enemies (6)
+      { id: 'enemy_wicker_fiend', name: 'Hollow Shepherd', short: 'Wicker Boss', cat: 'enemy', role: 'Boss • Forest Horror', accent: '#ea580c', desc: 'Towering cracked stag-skull fiend with antler bone charms, briar vines & 3-tier blazing ember core.' },
+      { id: 'enemy_coven_witch', name: 'Black Hearth Witch', short: 'Coven Witch', cat: 'enemy', role: 'Enemy • Occultist', accent: '#9333ea', desc: 'Pointed burgundy cowl, laced corset, potion vials, ritual athame, horned staff & swirling hex orb.' },
+      { id: 'enemy_brigand', name: 'Forest Brigand', short: 'Brigand', cat: 'enemy', role: 'Enemy • Highwayman', accent: '#78716c', desc: 'Hooded roadside bandit in studded leather brigandine wielding a notched bearded hand-axe & buckler.' },
+      { id: 'enemy_dire_wolf', name: 'Pyrenean Dire Wolf', short: 'Dire Wolf', cat: 'enemy', role: 'Enemy • Beast', accent: '#64748b', desc: 'Snarling charcoal-grey mountain wolf with shaggy layered mane, amber eyes & lunging clawed stance.' },
+      { id: 'enemy_skeletal_miner', name: 'Skeletal Miner', short: 'Skel Miner', cat: 'enemy', role: 'Enemy • Undead', accent: '#a8a29e', desc: 'Risen Roman mine skeleton with glowing undead eyes, tattered leather vest & rusted mining pickaxe.' },
+      { id: 'enemy_coven_acolyte', name: 'Coven Acolyte', short: 'Acolyte', cat: 'enemy', role: 'Enemy • Cultist', accent: '#be123c', desc: 'Pointed-hood Black Hearth cultist bearing a curved sacrificial sickle & eerie violet ritual lantern.' },
+      { id: 'enemy_river_wraith', name: 'Weeping River Wraith', short: 'River Wraith', cat: 'enemy', role: 'Enemy • Spectral', accent: '#06b6d4', desc: 'Ethereal shrouded river spirit rising in pale-cyan mist wisps above wet mossy stones with glowing cyan eyes.' },
+      { id: 'enemy_abbey_penitent', name: 'Risen Abbey Penitent', short: 'Penitent', cat: 'enemy', role: 'Enemy • Undead Knight', accent: '#f43f5e', desc: 'Cursed undead abbey monk-knight in rusted half-plate & iron cowl swinging a spiked censer-flail & kite shield.' },
+      { id: 'enemy_coven_warlock', name: 'Black Hearth Warlock', short: 'Warlock', cat: 'enemy', role: 'Boss • Cult Leader', accent: '#a855f7', desc: 'Antler-crowned occult warlock in dark burgundy robes wielding a blazing forked obsidian Hearth staff.' },
+      { id: 'enemy_wild_boar', name: 'Pyrenean Great Boar', short: 'Wild Boar', cat: 'enemy', role: 'Enemy • Charger Beast', accent: '#92400e', desc: 'Bristled dark-russet charging mountain tusker with curving ivory tusks, ridge mane & cloven hooves.' },
+      { id: 'enemy_mountain_bear', name: 'Corrupted Cave Bear', short: 'Cave Bear', cat: 'enemy', role: 'Miniboss • Beast', accent: '#7c2d12', desc: 'Massive rearing Pyrenean mountain bear wrapped in dark briars & violet blight scars mid-roar.' },
+      { id: 'enemy_brigand_archer', name: 'Brigand Crossbowman', short: 'Crossbowman', cat: 'enemy', role: 'Enemy • Ranged', accent: '#4d7c0f', desc: 'Sallet-capped woodland poacher braced with a heavy steel-prod medieval crossbow & bolt quiver.' },
+      { id: 'enemy_crypt_ghoul', name: 'Karst Crypt Ghoul', short: 'Crypt Ghoul', cat: 'enemy', role: 'Enemy • Undead', accent: '#65a30d', desc: 'Hunched pale-ashen subterranean cave crawler with exposed ribs, feral jaw & elongated jagged claws.' },
+      { id: 'enemy_stone_gargoyle', name: 'Awakened Abbey Gargoyle', short: 'Gargoyle', cat: 'enemy', role: 'Elite • Construct', accent: '#64748b', desc: 'Moss-crusted Gothic winged stone demon perched on a broken abbey cornice with glowing violet cracks.' },
+      // Story NPCs, Townsfolk & Wildlife (11)
+      { id: 'npc_villager_man', name: 'Montaillou Shepherd', short: 'Shepherd', cat: 'npc', role: 'Villager • Guide', accent: '#a16207', desc: 'Pyrenean shepherd in slouchy wool cap, toggled vest, cross-body satchel & bell-hung wooden crook.' },
+      { id: 'npc_villager_woman', name: 'Montaillou Herbalist', short: 'Herbalist', cat: 'npc', role: 'Villager • Townswoman', accent: '#be5a3c', desc: 'Occitan townswoman in linen wimple, laced terracotta kirtle, herb shears & bread/lavender wicker basket.' },
+      { id: 'npc_village_priest', name: 'Father Bernard', short: 'Priest', cat: 'npc', role: 'NPC • Village Priest', accent: '#9f1239', desc: 'Charismatic bearded Montaillou priest in wine-crimson mozetta holding the Parish Register & signet ring.' },
+      { id: 'npc_inquisitor', name: 'Valley Inquisitor', short: 'Inquisitor', cat: 'npc', role: 'NPC • Tribunal', accent: '#7f1d1d', desc: 'Austere Valfoix magistrate in crimson biretta & fur-trimmed armored coat with Tribunal Writ & scepter.' },
+      { id: 'npc_blacksmith', name: 'Master Blacksmith', short: 'Blacksmith', cat: 'npc', role: 'NPC • Armorer', accent: '#d97706', desc: 'Broad-shouldered smith in scorched leather apron shouldering a heavy hammer & glowing forged blade.' },
+      { id: 'npc_city_guard', name: 'Valfoix Halberdier', short: 'City Guard', cat: 'npc', role: 'NPC • City Watch', accent: '#38bdf8', desc: 'Steel kettle-helm Occitan city watchman in crimson-gold heraldic surcoat bearing a tall steel halberd.' },
+      { id: 'npc_tavern_keeper', name: 'Valfoix Innkeeper', short: 'Innkeeper', cat: 'npc', role: 'NPC • Merchant', accent: '#eab308', desc: 'Jolly aproned Golden Fleece tavern master raising a frothy oak ale tankard & carrying the bounty ledger.' },
+      { id: 'npc_apothecary', name: 'Valfoix Apothecary', short: 'Apothecary', cat: 'npc', role: 'NPC • Alchemist', accent: '#10b981', desc: 'Spectacled velvet-capped alchemist with potion bandolier holding a glowing emerald elixir & brass mortar.' },
+      { id: 'npc_bard_troubadour', name: 'Occitan Troubadour', short: 'Tavern Bard', cat: 'npc', role: 'NPC • Minstrel', accent: '#f97316', desc: 'Feathered-beret medieval minstrel in saffron-burgundy doublet strumming a pear-shaped medieval lute.' },
+      { id: 'npc_merchant_peddler', name: 'Caravan Peddler', short: 'Peddler', cat: 'npc', role: 'NPC • Road Trader', accent: '#b45309', desc: 'Wide-hatted traveling merchant carrying a packed carpet & lantern backpack, walking staff & coin purse.' },
+      { id: 'npc_sheep_flock', name: 'Pyrenean Sheep Flock', short: 'Sheep Flock', cat: 'npc', role: 'Wildlife • Village', accent: '#e2e8f0', desc: 'Fluffy painted tabletop trio of two cream-wool Pyrenean ewes with neck bell & a grazing lamb.' },
+      // Modular 3D World Terrain (32)
+      { id: 'terrain_cottage', name: 'Montaillou Stone Cottage', short: 'Cottage', cat: 'terrain', role: 'Terrain • 3×3 Village', accent: '#64748b', desc: 'Pyrenean fieldstone & half-timbered cottage with pitched slate roof, hearth chimney & glowing windows.' },
+      { id: 'terrain_watermill', name: 'Countryside Watermill', short: 'Watermill', cat: 'terrain', role: 'Terrain • 3×3 Rural', accent: '#0284c7', desc: 'Timber-and-stone millhouse with spoked wooden waterwheel, sluice trough, millstone & grain sacks.' },
+      { id: 'terrain_city_gate', name: 'Valfoix Gatehouse', short: 'City Gate', cat: 'terrain', role: 'Terrain • 4×2 City', accent: '#b45309', desc: 'Crenellated twin limestone towers, raised iron portcullis, heraldic banners & torchlit arched gateway.' },
+      { id: 'terrain_city_wall', name: 'Valfoix City Rampart', short: 'City Wall', cat: 'terrain', role: 'Terrain • 4×1 Wall', accent: '#94a3b8', desc: 'Modular crenellated Pyrenean limestone city wall with timber parapet walk, crimson banner & wall torch.' },
+      { id: 'terrain_tavern_inn', name: 'Golden Fleece Tavern', short: 'Tavern Inn', cat: 'terrain', role: 'Terrain • 3×3 City', accent: '#f59e0b', desc: 'Cozy 2-story half-timbered Valfoix market inn with hanging signboard, glowing windows & ale barrels.' },
+      { id: 'terrain_stone_well', name: 'Village Stone Well', short: 'Stone Well', cat: 'terrain', role: 'Prop • 1.6×1.6 Hub', accent: '#0ea5e9', desc: 'Round mortared fieldstone village well with pitched slate canopy roof, windlass bucket & cobble plinth.' },
+      { id: 'terrain_chateau_ruin', name: 'Château de Montaillou', short: 'Château Ruin', cat: 'terrain', role: 'Landmark • 4×4 Keep', accent: '#dc2626', desc: 'Crumbling hilltop Pyrenean castle keep & curtain wall concealing the lantern-lit Sunken Crypt entrance.' },
+      { id: 'terrain_abbey_cloister', name: 'Sunken Abbey Cloister', short: 'Sunken Abbey', cat: 'terrain', role: 'Landmark • 4×3 Ruin', accent: '#f43f5e', desc: 'Ruined Gothic limestone abbey facade with broken rose window, bronze bell-cote & mossy cloister arches.' },
+      { id: 'terrain_watchtower', name: 'Cliffside Watchtower', short: 'Watchtower', cat: 'terrain', role: 'Landmark • 2×2 Beacon', accent: '#ec4899', desc: 'Tall Pyrenean limestone signal tower with timber hoarding parapet & blazing occult violet-amber brazier.' },
+      { id: 'terrain_hearth_stone', name: 'Corrupted Hearth-Stone', short: 'Hearth-Stone', cat: 'terrain', role: 'Landmark • 1.5×1.5', accent: '#c026d3', desc: 'Ancient mossy Pyrenean monolith ringed by cairns, deeply carved with glowing crimson-violet occult runes.' },
+      { id: 'terrain_stone_bridge', name: 'Arched Stone Bridge', short: 'Stone Bridge', cat: 'terrain', role: 'Terrain • 4×2 River', accent: '#0ea5e9', desc: 'Walkable medieval arched cobblestone river bridge with voussoir vault, cutwater piers & stone parapets.' },
+      { id: 'terrain_ruined_shrine', name: 'Elevated Ruined Shrine', short: 'Ruined Shrine', cat: 'terrain', role: 'Combat • 3×2 High Ground', accent: '#16a34a', desc: 'Stepped limestone dais with playable elevated platform, broken Gothic arch, cover pillars & vigil candles.' },
+      { id: 'terrain_pine_cluster', name: 'Alpine Pine & Boulders', short: 'Pine Woods', cat: 'terrain', role: 'Nature • 2×2 Forest', accent: '#15803d', desc: 'Trio of tiered Pyrenean alpine pines with drooping bough skirts, mossy limestone boulders & fallen log.' },
+      { id: 'terrain_oak_wheat', name: 'Oak, Wall & Wheat', short: 'Oak & Wheat', cat: 'terrain', role: 'Nature • 2×2 Farmland', accent: '#ca8a04', desc: 'Gnarled golden-hour oak tree beside a stacked dry-stone pasture wall and bundled golden wheat sheaves.' },
+      { id: 'terrain_boulder_outcrop', name: 'Alpine Crag & Sheepfold', short: 'Alpine Crag', cat: 'terrain', role: 'Nature • 3×2 Mountain', accent: '#64748b', desc: 'Stepped Pyrenean limestone crags with mossy ledges, scrub pines & dry-stone mountain sheepfold wall.' },
+      { id: 'terrain_road_signpost', name: 'Crossroads Signpost', short: 'Signpost', cat: 'terrain', role: 'Prop • 1×1 Road', accent: '#92400e', desc: 'Timber crossroads post with 3 angled signboards, hanging glowing amber road lantern, cairn & barrel.' },
+      { id: 'terrain_mine_entrance', name: 'Roman Silver Mine', short: 'Silver Mine', cat: 'terrain', role: 'Dungeon • 3×2 Portal', accent: '#475569', desc: 'Jagged cliff rock portal with oak Roman shoring timbers, glowing iron lanterns, silver ore & pickaxe.' },
+      { id: 'terrain_market_stall', name: 'Valfoix Market Stall', short: 'Market Stall', cat: 'terrain', role: 'City • 2×1.6 Prop', accent: '#dc2626', desc: 'Crimson-and-cream striped medieval market awning piled with apples, golden bread, spice sacks & amphorae.' },
+      { id: 'terrain_city_corner_tower', name: 'Valfoix Bastion Tower', short: 'Corner Tower', cat: 'terrain', role: 'City • 2.4×2.4 Tower', accent: '#94a3b8', desc: 'Cylindrical limestone bastion corner tower with conical slate turret roof, arrow loops & Occitan pennant.' },
+      { id: 'terrain_smithy_forge', name: 'Master Smithy Forge', short: 'Smithy Forge', cat: 'terrain', role: 'City • 2.6×2.2 Craft', accent: '#ea580c', desc: 'Blazing fieldstone forge hearth, bellows, heavy horned iron anvil on oak stump & forged weapon rack.' },
+      { id: 'terrain_bounty_board', name: 'Valfoix Bounty Board', short: 'Bounty Board', cat: 'terrain', role: 'City • 1.5×1 Quest', accent: '#ca8a04', desc: 'Pitched-roof oak noticeboard pinned with wax-sealed parchment contracts beside a glowing iron lantern.' },
+      { id: 'terrain_merchant_wagon', name: 'Overturned Wine Wagon', short: 'Supply Wagon', cat: 'terrain', role: 'Combat • 2.8×1.8 Cover', accent: '#a16207', desc: 'Tilted spoked medieval merchant wagon with torn canvas ribs & spilled wine casks for roadside cover.' },
+      { id: 'terrain_camp_tent', name: 'Adventurer Campfire', short: 'Camp & Tent', cat: 'terrain', role: 'Rest • 2.8×2.4 Hub', accent: '#f97316', desc: 'Pitched canvas A-frame travel tent beside a stone-ringed glowing campfire, stew kettle & firewood.' },
+      { id: 'terrain_hay_cart', name: 'Hay-Wain & Scarecrow', short: 'Hay & Scarecrow', cat: 'terrain', role: 'Farm • 2.6×1.8 Prop', accent: '#eab308', desc: 'Two-wheeled harvest cart heaped with golden straw bales, pitchfork, pasture fence & burlap scarecrow.' },
+      { id: 'terrain_stone_shrine_wayside', name: 'Wayside Lantern Shrine', short: 'Road Shrine', cat: 'terrain', role: 'Road • 1.4×1.4 Landmark', accent: '#fbbf24', desc: 'Moss-covered carved Pyrenean stone roadside tabernacle with arched iron niche & glowing vigil candle.' },
+      { id: 'terrain_loot_chest', name: 'Iron-Bound Loot Chest', short: 'Loot Chest', cat: 'terrain', role: 'Loot • 1.5×1.2 Reward', accent: '#f59e0b', desc: 'Heavy oak-and-iron Diablo-style treasure chest cracked ajar revealing glowing gold coins & satchel.' },
+      { id: 'terrain_abbey_graves', name: 'Abbey Sarcophagus & Graves', short: 'Abbey Graves', cat: 'terrain', role: 'Combat • 2.6×2 Cover', accent: '#64748b', desc: 'Carved limestone medieval knight sarcophagus, tilted Occitan stone crosses & flickering memorial candles.' },
+      { id: 'terrain_mine_cart_crystals', name: 'Ore Cart & Karst Crystals', short: 'Minecart', cat: 'terrain', role: 'Dungeon • 2.6×1.8 Prop', accent: '#06b6d4', desc: 'Wooden iron-banded minecart overflowing with silver ore on rails beside glowing pale-cyan karst crystals.' },
+      { id: 'terrain_crypt_altar', name: 'Black Hearth Ritual Altar', short: 'Crypt Altar', cat: 'terrain', role: 'Boss • 2.6×2 Dais', accent: '#a855f7', desc: 'Crimson-draped dark limestone occult altar with open Parish tome, chalices & twin flaming candelabras.' },
+      { id: 'terrain_autumn_birch', name: 'Autumn Birch & Fallen Log', short: 'Autumn Birch', cat: 'terrain', role: 'Nature • 2.6×2.2 Forest', accent: '#d97706', desc: 'Slender white-barked Pyrenean birches in amber-russet autumn foliage beside a mossy fallen cover log.' },
+      { id: 'terrain_river_rowboat', name: 'Moored Rowboat & Dock', short: 'River Boat', cat: 'terrain', role: 'River • 3×1.8 Bank', accent: '#0284c7', desc: 'Weathered oak pier pilings tied to a clinker-built medieval wooden rowboat with oars, basket & reeds.' },
+      { id: 'terrain_cliff_arch', name: 'Natural Limestone Arch', short: 'Cliff Arch', cat: 'terrain', role: 'Mountain • 3.6×2 Arch', accent: '#78716c', desc: 'Stratified Pyrenean grey-white karst rock arch with walkable passage & perched alpine pine sapling.' },
+    ];
+
+    const LIGHT_PRESETS = [
+      { id: 'warm', label: '🕯️ Warm', bg: [0.075, 0.085, 0.115], key: [1.05, 0.94, 0.80], fill: [0.44, 0.56, 0.78], rim: [1.00, 0.78, 0.48], amb: 1.05 },
+      { id: 'studio', label: '💡 Studio', bg: [0.11, 0.125, 0.155], key: [1.06, 1.04, 1.00], fill: [0.68, 0.76, 0.90], rim: [0.92, 0.96, 1.00], amb: 1.24 },
+      { id: 'crypt', label: '🔥 Crypt', bg: [0.045, 0.045, 0.065], key: [1.15, 0.70, 0.36], fill: [0.36, 0.28, 0.62], rim: [0.95, 0.45, 0.22], amb: 0.78 },
+    ];
+
+    const canvas = document.getElementById('gl-canvas');
+    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+    if (!gl) {
+      document.getElementById('loading-overlay').innerHTML = '<div class="text-sm font-bold text-red-400">WebGL2 is required to view 3D miniatures.</div>';
+      throw new Error('WebGL2 unavailable');
+    }
+
+    function compileShader(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+      return sh;
+    }
+    function createProgram(vs, fs) {
+      const p = gl.createProgram();
+      gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vs));
+      gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+      return p;
+    }
+
+    // Main PBR Miniature Shader (supports matte-satin, metallic steel/brass, emissive lanterns/embers, translucent aura)
+    const meshProg = createProgram(
+      `#version 300 es
+      precision highp float;
+      layout(location = 0) in vec3 aPos;
+      layout(location = 1) in vec3 aNorm;
+      layout(location = 2) in vec4 aColor;
+      uniform mat4 uModel;
+      uniform mat4 uViewProj;
+      uniform mat3 uNormalMat;
+      uniform float uPosScale;
+      out vec3 vWorldPos;
+      out vec3 vNormal;
+      out vec3 vColor;
+      flat out int vMatId;
+      void main() {
+        vec4 wp = uModel * vec4(aPos * uPosScale, 1.0);
+        vWorldPos = wp.xyz;
+        vNormal = normalize(uNormalMat * aNorm);
+        vColor = aColor.rgb / 255.0;
+        vMatId = int(aColor.a + 0.5);
+        gl_Position = uViewProj * wp;
+      }`,
+      `#version 300 es
+      precision highp float;
+      in vec3 vWorldPos;
+      in vec3 vNormal;
+      in vec3 vColor;
+      flat in int vMatId;
+      uniform vec3 uCamPos;
+      uniform vec3 uKeyCol;
+      uniform vec3 uFillCol;
+      uniform vec3 uRimCol;
+      uniform float uAmb;
+      uniform float uTime;
+      uniform float uAlpha;
+      out vec4 fragColor;
+      void main() {
+        vec3 N = normalize(vNormal);
+        vec3 V = normalize(uCamPos - vWorldPos);
+        vec3 LKEY = normalize(vec3(0.58, 0.74, 0.42));
+        vec3 LFILL = normalize(vec3(-0.68, 0.36, 0.62));
+        vec3 LRIM = normalize(vec3(-0.30, 0.56, -0.78));
+        float wrapKey = clamp((dot(N, LKEY) + 0.18) * 0.847, 0.0, 1.0);
+        float wrapFill = clamp((dot(N, LFILL) + 0.25) * 0.8, 0.0, 1.0);
+        float ndlRim = max(dot(N, LRIM), 0.0);
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+        vec3 baseCol = vColor;
+        vec3 col;
+        if (vMatId == 3) {
+          float pulse = 0.94 + 0.06 * sin(uTime * 4.8 + vWorldPos.y * 5.0);
+          col = baseCol * 1.32 * pulse + mix(baseCol, vec3(1.0), 0.45) * fresnel * 0.25;
+        } else if (vMatId == 4) {
+          float pulse = 0.90 + 0.10 * sin(uTime * 4.0 + vWorldPos.y * 6.0);
+          col = baseCol * (0.72 + 0.35 * wrapKey) * pulse + mix(baseCol, vec3(1.0), 0.5) * fresnel * 0.48;
+          fragColor = vec4(col, clamp(0.45 + fresnel * 0.35, 0.25, 0.85));
+          return;
+        } else if (vMatId == 1) {
+          float ndhKey = max(dot(N, normalize(LKEY + V)), 0.0);
+          float ndhFill = max(dot(N, normalize(LFILL + V)), 0.0);
+          float ndhRim = max(dot(N, normalize(LRIM + V)), 0.0);
+          vec3 R = reflect(-V, N);
+          vec3 envRefl = mix(vec3(0.14, 0.13, 0.16), vec3(0.48, 0.54, 0.66), smoothstep(0.1, 0.9, R.y * 0.5 + 0.5));
+          vec3 hemi = mix(vec3(0.18, 0.16, 0.18), vec3(0.42, 0.46, 0.54), N.y * 0.5 + 0.5) * uAmb;
+          vec3 diff = baseCol * (hemi * 0.62 + uKeyCol * wrapKey * 0.82 + uFillCol * wrapFill * 0.26 + uRimCol * ndlRim * 0.30);
+          vec3 metalTint = mix(baseCol, vec3(1.0, 0.98, 0.94), 0.36);
+          vec3 spec = metalTint * pow(ndhKey, 36.0) * 0.92 + uFillCol * pow(ndhFill, 18.0) * 0.22 + uRimCol * pow(ndhRim, 22.0) * 0.34;
+          col = diff + spec + envRefl * mix(baseCol * 1.12, vec3(0.9, 0.94, 1.0), fresnel * 0.5) * 0.42;
+        } else {
+          float ndhKey = max(dot(N, normalize(LKEY + V)), 0.0);
+          vec3 hemi = mix(vec3(0.22, 0.19, 0.19), vec3(0.45, 0.48, 0.55), N.y * 0.5 + 0.5) * uAmb;
+          vec3 diff = baseCol * (hemi * 0.82 + uKeyCol * wrapKey * 0.90 + uFillCol * wrapFill * 0.28 + uRimCol * ndlRim * 0.26);
+          vec3 spec = vec3(1.0, 0.97, 0.92) * pow(ndhKey, 18.0) * 0.07;
+          vec3 rimGlow = uRimCol * fresnel * 0.12;
+          col = diff + spec + rimGlow;
+        }
+        col = col / (vec3(1.0) + max(col - vec3(0.86), vec3(0.0)) * 0.50);
+        fragColor = vec4(col, uAlpha);
+      }`
+    );
+    const mLoc = {
+      uModel: gl.getUniformLocation(meshProg, 'uModel'),
+      uViewProj: gl.getUniformLocation(meshProg, 'uViewProj'),
+      uNormalMat: gl.getUniformLocation(meshProg, 'uNormalMat'),
+      uPosScale: gl.getUniformLocation(meshProg, 'uPosScale'),
+      uCamPos: gl.getUniformLocation(meshProg, 'uCamPos'),
+      uKeyCol: gl.getUniformLocation(meshProg, 'uKeyCol'),
+      uFillCol: gl.getUniformLocation(meshProg, 'uFillCol'),
+      uRimCol: gl.getUniformLocation(meshProg, 'uRimCol'),
+      uAmb: gl.getUniformLocation(meshProg, 'uAmb'),
+      uTime: gl.getUniformLocation(meshProg, 'uTime'),
+      uAlpha: gl.getUniformLocation(meshProg, 'uAlpha'),
+    };
+
+    // Subtle Dark Slate Studio Pedestal Shader
+    const floorProg = createProgram(
+      `#version 300 es
+      precision highp float;
+      layout(location = 0) in vec3 aPos;
+      uniform mat4 uViewProj;
+      uniform vec2 uScale;
+      out vec2 vXZ;
+      void main() {
+        vec3 wp = vec3(aPos.x * uScale.x, 0.0, aPos.z * uScale.y);
+        vXZ = wp.xz;
+        gl_Position = uViewProj * vec4(wp, 1.0);
+      }`,
+      `#version 300 es
+      precision highp float;
+      in vec2 vXZ;
+      uniform vec3 uBg;
+      uniform vec2 uScale;
+      out vec4 fragColor;
+      void main() {
+        vec2 n = vXZ / max(uScale, vec2(0.01));
+        float r = length(n);
+        float fade = 1.0 - smoothstep(0.32, 0.98, r);
+        float grain = sin(vXZ.x * 19.0) * sin(vXZ.y * 17.0) * 0.015;
+        vec3 slate = mix(uBg, uBg * 1.65 + vec3(0.055, 0.06, 0.075) + grain, fade);
+        float ring = smoothstep(0.012, 0.0, abs(r - 0.56)) * 0.08 * fade;
+        fragColor = vec4(slate + ring, 1.0);
+      }`
+    );
+    const fLoc = {
+      uViewProj: gl.getUniformLocation(floorProg, 'uViewProj'),
+      uScale: gl.getUniformLocation(floorProg, 'uScale'),
+      uBg: gl.getUniformLocation(floorProg, 'uBg'),
+    };
+    const floorVao = gl.createVertexArray();
+    gl.bindVertexArray(floorVao);
+    const fBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, fBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,0,-1, 1,0,-1, 1,0,1, -1,0,-1, 1,0,1, -1,0,1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+
+    // Math utilities
+    function mat4Persp(fovy, aspect, near, far) {
+      const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+      return new Float32Array([f / aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+    }
+    function mat4LookAt(ex, ey, ez, tx, ty, tz) {
+      let zx = ex - tx, zy = ey - ty, zz = ez - tz;
+      let rl = 1 / Math.hypot(zx, zy, zz); zx *= rl; zy *= rl; zz *= rl;
+      let xx = zz, xy = 0, xz = -zx;
+      const xl = Math.hypot(xx, xy, xz);
+      if (xl > 1e-6) { xx /= xl; xz /= xl; } else { xx = 1; xz = 0; }
+      const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+      return new Float32Array([
+        xx, yx, zx, 0,
+        xy, yy, zy, 0,
+        xz, yz, zz, 0,
+        -(xx*ex + xy*ey + xz*ez), -(yx*ex + yy*ey + yz*ez), -(zx*ex + zy*ey + zz*ez), 1
+      ]);
+    }
+    function mat4Mul(a, b) {
+      const out = new Float32Array(16);
+      for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+        out[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+      }
+      return out;
+    }
+    function mat4TransRotY(x, y, z, yaw, s = 1) {
+      const c = Math.cos(yaw), sn = Math.sin(yaw);
+      return new Float32Array([c*s,0,-sn*s,0, 0,s,0,0, sn*s,0,c*s,0, x,y,z,1]);
+    }
+    function mat3RotY(yaw) {
+      const c = Math.cos(yaw), sn = Math.sin(yaw);
+      return new Float32Array([c,0,-sn, 0,1,0, sn,0,c]);
+    }
+
+    // Mesh cache & MTH2 GZIP decoder
+    const meshes = new Map();
+    async function loadPackedMeshes() {
+      const binStr = atob(PACKED_B64);
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+      const ds = new DecompressionStream('gzip');
+      const stream = new Blob([bytes]).stream().pipeThrough(ds);
+      const rawBuf = await new Response(stream).arrayBuffer();
+      const dv = new DataView(rawBuf);
+      const magic = dv.getUint32(0, true);
+      if (magic !== 0x3248544d) throw new Error('Invalid mesh pack');
+      const count = dv.getUint32(4, true);
+      const dec = new TextDecoder();
+      let off = 8;
+      for (let i = 0; i < count; i++) {
+        const nameLen = dv.getUint16(off, true); off += 2;
+        const name = dec.decode(new Uint8Array(rawBuf, off, nameLen)); off += nameLen;
+        off = (off + 3) & ~3;
+        const vCount = dv.getUint32(off, true); off += 4;
+        const opIdxCount = dv.getUint32(off, true); off += 4;
+        const trIdxCount = dv.getUint32(off, true); off += 4;
+        const posScale = dv.getFloat32(off, true); off += 4;
+        const minY = dv.getFloat32(off, true); off += 4;
+        const maxY = dv.getFloat32(off, true); off += 4;
+        const maxR = dv.getFloat32(off, true); off += 4;
+
+        const posBytes = vCount * 6;
+        const posI16 = new Int16Array(rawBuf, off, vCount * 3); off = (off + posBytes + 3) & ~3;
+        const normBytes = vCount * 3;
+        const normI8 = new Int8Array(rawBuf, off, vCount * 3); off = (off + normBytes + 3) & ~3;
+        const colBytes = vCount * 4;
+        const colU8 = new Uint8Array(rawBuf, off, vCount * 4); off = (off + colBytes + 3) & ~3;
+        const idxTotal = opIdxCount + trIdxCount;
+        const idxU16 = new Uint16Array(rawBuf, off, idxTotal); off = (off + idxTotal * 2 + 3) & ~3;
+
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+        const pBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pBuf); gl.bufferData(gl.ARRAY_BUFFER, posI16, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.SHORT, false, 0, 0);
+        const nBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, nBuf); gl.bufferData(gl.ARRAY_BUFFER, normI8, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.BYTE, true, 0, 0);
+        const cBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, cBuf); gl.bufferData(gl.ARRAY_BUFFER, colU8, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, 0, 0);
+        const iBuf = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxU16, gl.STATIC_DRAW);
+        gl.bindVertexArray(null);
+
+        meshes.set(name, {
+          vao, vCount, opIdxCount, trIdxCount, trOffsetBytes: opIdxCount * 2,
+          tris: idxTotal / 3, posScale, minY, maxY, maxR,
+        });
+      }
+      document.getElementById('loading-overlay').classList.add('hidden');
+      document.getElementById('hdr-sub').textContent = `${meshes.size} sculpted 3D assets • Drag to orbit, pinch to zoom`;
+      updateUI();
+    }
+
+    // Viewer state
+    let activeCat = 'all';
+    let selectedId = CATALOG[0].id;
+    let lineupMode = false;
+    let lightIdx = 0;
+    let autoRotate = true;
+
+    const cam = {
+      yaw: 0.28, targetYaw: 0.28,
+      pitch: 0.24, targetPitch: 0.24,
+      dist: 3.15, targetDist: 3.15,
+      tx: 0, targetTx: 0,
+      ty: 0.85, targetTy: 0.85,
+      tz: 0, targetTz: 0,
+    };
+
+    function resetCameraForCurrent() {
+      const portrait = canvas.clientHeight > canvas.clientWidth;
+      if (lineupMode) {
+        const list = getLineupItems();
+        const span = Math.max(2.6, list.length * 1.15);
+        cam.targetYaw = 0.0;
+        cam.targetPitch = 0.16;
+        cam.targetDist = span * (portrait ? 2.28 : 0.96);
+        cam.targetTx = 0; cam.targetTy = 0.85; cam.targetTz = 0;
+      } else {
+        const m = meshes.get(selectedId);
+        const item = CATALOG.find(c => c.id === selectedId);
+        const isTerrain = item && item.cat === 'terrain';
+        const h = m ? (m.maxY - m.minY) : 1.75;
+        const r = m ? m.maxR : 0.65;
+        const aspect = Math.max(0.45, (canvas.clientWidth || 390) / Math.max(1, canvas.clientHeight || 580));
+        const tanHalfV = Math.tan((38 * Math.PI / 180) * 0.5);
+        const tanHalfH = tanHalfV * aspect;
+        const distV = (h * (isTerrain ? 0.72 : 0.64)) / tanHalfV;
+        const distH = (r * (isTerrain ? 1.18 : 1.05)) / tanHalfH;
+        cam.targetPitch = isTerrain ? 0.42 : 0.20;
+        cam.targetDist = Math.max(2.35, distV, distH);
+        cam.targetTx = 0; cam.targetTy = h * 0.46; cam.targetTz = 0;
+      }
+    }
+
+    function getFilteredCatalog() {
+      return activeCat === 'all' ? CATALOG : CATALOG.filter(c => c.cat === activeCat);
+    }
+    function getLineupItems() {
+      if (activeCat === 'enemy') return CATALOG.filter(c => c.cat === 'enemy');
+      if (activeCat === 'npc') return CATALOG.filter(c => c.cat === 'npc');
+      return CATALOG.filter(c => c.cat === 'party');
+    }
+
+    function updateUI() {
+      const item = CATALOG.find(c => c.id === selectedId) || CATALOG[0];
+      const m = meshes.get(item.id);
+      document.getElementById('mini-name').textContent = lineupMode
+        ? (activeCat === 'enemy' ? 'Enemies Lineup' : activeCat === 'npc' ? 'Montaillou NPCs Lineup' : '5-Hero Party Lineup')
+        : item.name;
+      document.getElementById('mini-role').textContent = lineupMode ? `${getLineupItems().length} Miniatures` : item.role;
+      document.getElementById('mini-desc').textContent = lineupMode
+        ? 'Side-by-side scale & silhouette review on clean circular plastic bases. Tap any character below to inspect up close.'
+        : item.desc;
+      document.getElementById('mini-stats').textContent = m && !lineupMode
+        ? `${Math.round(m.tris).toLocaleString()} tris\n${m.vCount.toLocaleString()} verts`
+        : `${meshes.size} loaded`;
+
+      const bView = document.getElementById('btn-view-mode');
+      bView.textContent = lineupMode ? 'Single' : 'Lineup';
+      bView.style.borderColor = lineupMode ? '#f59e0b' : 'rgba(255,255,255,0.15)';
+
+      const bLight = document.getElementById('btn-light');
+      bLight.textContent = LIGHT_PRESETS[lightIdx].label;
+
+      const bAuto = document.getElementById('btn-auto');
+      bAuto.style.borderColor = autoRotate ? '#f59e0b' : 'rgba(255,255,255,0.15)';
+      bAuto.style.color = autoRotate ? '#fbbf24' : '#94a3b8';
+
+      document.querySelectorAll('#filter-row button').forEach(btn => {
+        const on = btn.dataset.cat === activeCat;
+        btn.style.background = on ? '#f59e0b' : '#1e2636';
+        btn.style.color = on ? '#0f172a' : '#cbd5e1';
+      });
+
+      const list = getFilteredCatalog();
+      const strip = document.getElementById('mini-strip');
+      strip.innerHTML = list.map(c => {
+        const active = !lineupMode && c.id === selectedId;
+        const subLbl = c.cat === 'party' ? 'Party' : c.cat === 'enemy' ? 'Enemy' : c.cat === 'npc' ? 'NPC' : 'Terrain';
+        return `<button data-id="${c.id}" class="shrink-0 px-2.5 py-1.5 rounded-xl border text-left transition active:scale-95" style="background:${active ? '#273248' : '#161c28'}; border-color:${active ? '#f59e0b' : 'rgba(255,255,255,0.12)'}; border-left:4px solid ${c.accent}; min-width:86px;">
+          <div class="text-xs font-extrabold whitespace-nowrap" style="color:${active ? '#fef3c7' : '#f1f5f9'};">${c.short}</div>
+          <div class="text-[10px] whitespace-nowrap" style="color:#94a3b8;">${subLbl}</div>
+        </button>`;
+      }).join('');
+      strip.querySelectorAll('[data-id]').forEach(btn => {
+        btn.onclick = () => {
+          lineupMode = false;
+          selectedId = btn.dataset.id;
+          resetCameraForCurrent();
+          updateUI();
+        };
+      });
+      const activeBtn = strip.querySelector(`[data-id="${selectedId}"]`);
+      if (activeBtn && !lineupMode) activeBtn.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    }
+
+    // Wire buttons
+    document.getElementById('btn-view-mode').onclick = () => {
+      lineupMode = !lineupMode;
+      autoRotate = !lineupMode;
+      resetCameraForCurrent();
+      updateUI();
+    };
+    document.getElementById('btn-light').onclick = () => {
+      lightIdx = (lightIdx + 1) % LIGHT_PRESETS.length;
+      updateUI();
+    };
+    document.getElementById('btn-auto').onclick = () => {
+      autoRotate = !autoRotate;
+      updateUI();
+    };
+    document.querySelectorAll('#filter-row button').forEach(btn => {
+      btn.onclick = () => {
+        activeCat = btn.dataset.cat;
+        const list = getFilteredCatalog();
+        if (!list.some(c => c.id === selectedId) && list.length) selectedId = list[0].id;
+        resetCameraForCurrent();
+        updateUI();
+      };
+    });
+    document.getElementById('btn-prev').onclick = () => {
+      const list = getFilteredCatalog();
+      const idx = list.findIndex(c => c.id === selectedId);
+      lineupMode = false;
+      selectedId = list[(idx - 1 + list.length) % list.length].id;
+      resetCameraForCurrent();
+      updateUI();
+    };
+    document.getElementById('btn-next').onclick = () => {
+      const list = getFilteredCatalog();
+      const idx = list.findIndex(c => c.id === selectedId);
+      lineupMode = false;
+      selectedId = list[(idx + 1) % list.length].id;
+      resetCameraForCurrent();
+      updateUI();
+    };
+    document.querySelectorAll('[data-snap]').forEach(btn => {
+      btn.onclick = () => {
+        autoRotate = false;
+        const s = btn.dataset.snap;
+        if (s === 'front') { cam.targetYaw = 0; cam.targetPitch = 0.16; }
+        else if (s === 'left') { cam.targetYaw = -Math.PI * 0.5; cam.targetPitch = 0.16; }
+        else if (s === 'back') { cam.targetYaw = Math.PI; cam.targetPitch = 0.16; }
+        else if (s === 'right') { cam.targetYaw = Math.PI * 0.5; cam.targetPitch = 0.16; }
+        else if (s === 'top') { cam.targetPitch = 1.15; }
+        updateUI();
+      };
+    });
+
+    // Touch & Mouse Orbit / Pinch Zoom / Pan
+    const ptrs = new Map();
+    let lastPinch = 0, lastMid = null, dragBtn = 0;
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    canvas.addEventListener('pointerdown', e => {
+      canvas.setPointerCapture(e.pointerId);
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      dragBtn = e.button || 0;
+      if (ptrs.size === 2) {
+        const [a, b] = [...ptrs.values()];
+        lastPinch = Math.hypot(a.x - b.x, a.y - b.y);
+        lastMid = { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
+      }
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!ptrs.has(e.pointerId)) return;
+      const prev = ptrs.get(e.pointerId);
+      ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (ptrs.size === 1) {
+        const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+        if (dragBtn === 1 || dragBtn === 2) {
+          const panS = cam.dist * 0.0018;
+          cam.targetTx -= (Math.cos(cam.yaw) * dx) * panS;
+          cam.targetTz -= (-Math.sin(cam.yaw) * dx) * panS;
+          cam.targetTy = Math.max(0.1, Math.min(3.4, cam.targetTy + dy * panS));
+        } else {
+          if (Math.hypot(dx, dy) > 1.5 && autoRotate) { autoRotate = false; updateUI(); }
+          cam.targetYaw -= dx * 0.010;
+          cam.targetPitch = Math.max(-0.15, Math.min(1.38, cam.targetPitch + dy * 0.008));
+        }
+      } else if (ptrs.size === 2) {
+        const [a, b] = [...ptrs.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        const mid = { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
+        if (lastPinch > 10 && d > 10) {
+          cam.targetDist = Math.max(1.15, Math.min(24.0, cam.targetDist * (lastPinch / d)));
+        }
+        if (lastMid) {
+          const panS = cam.dist * 0.0018;
+          cam.targetTx -= Math.cos(cam.yaw) * (mid.x - lastMid.x) * panS;
+          cam.targetTz -= -Math.sin(cam.yaw) * (mid.x - lastMid.x) * panS;
+          cam.targetTy = Math.max(0.1, Math.min(3.4, cam.targetTy + (mid.y - lastMid.y) * panS));
+        }
+        lastPinch = d; lastMid = mid;
+      }
+    });
+    const endPtr = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) { lastPinch = 0; lastMid = null; } };
+    canvas.addEventListener('pointerup', endPtr);
+    canvas.addEventListener('pointercancel', endPtr);
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      cam.targetDist = Math.max(1.15, Math.min(24.0, cam.targetDist * (1 + Math.sign(e.deltaY) * 0.11)));
+    }, { passive: false });
+
+    function drawMesh(m, x, y, z, yaw, pass, viewProj, ex, ey, ez, lp, time) {
+      const model = mat4TransRotY(x, y, z, yaw, 1.0);
+      const normM = mat3RotY(yaw);
+      gl.uniformMatrix4fv(mLoc.uModel, false, model);
+      gl.uniformMatrix4fv(mLoc.uViewProj, false, viewProj);
+      gl.uniformMatrix3fv(mLoc.uNormalMat, false, normM);
+      gl.uniform1f(mLoc.uPosScale, m.posScale);
+      gl.uniform3f(mLoc.uCamPos, ex, ey, ez);
+      gl.uniform3fv(mLoc.uKeyCol, lp.key);
+      gl.uniform3fv(mLoc.uFillCol, lp.fill);
+      gl.uniform3fv(mLoc.uRimCol, lp.rim);
+      gl.uniform1f(mLoc.uAmb, lp.amb);
+      gl.uniform1f(mLoc.uTime, time);
+      gl.uniform1f(mLoc.uAlpha, 1.0);
+      gl.bindVertexArray(m.vao);
+      if (pass === 0 && m.opIdxCount > 0) {
+        gl.drawElements(gl.TRIANGLES, m.opIdxCount, gl.UNSIGNED_SHORT, 0);
+      } else if (pass === 1 && m.trIdxCount > 0) {
+        gl.drawElements(gl.TRIANGLES, m.trIdxCount, gl.UNSIGNED_SHORT, m.trOffsetBytes);
+      }
+    }
+
+    let lastTs = performance.now();
+    function frame(now) {
+      requestAnimationFrame(frame);
+      const dt = Math.min(0.05, (now - lastTs) * 0.001);
+      lastTs = now;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cw = Math.max(1, Math.round(canvas.clientWidth * dpr));
+      const ch = Math.max(1, Math.round(canvas.clientHeight * dpr));
+      if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+      gl.viewport(0, 0, cw, ch);
+
+      if (autoRotate && !lineupMode) cam.targetYaw += dt * 0.55;
+      const k = Math.min(1, dt * 11);
+      cam.yaw += (cam.targetYaw - cam.yaw) * k;
+      cam.pitch += (cam.targetPitch - cam.pitch) * k;
+      cam.dist += (cam.targetDist - cam.dist) * k;
+      cam.tx += (cam.targetTx - cam.tx) * k;
+      cam.ty += (cam.targetTy - cam.ty) * k;
+      cam.tz += (cam.targetTz - cam.tz) * k;
+
+      const lp = LIGHT_PRESETS[lightIdx];
+      gl.clearColor(lp.bg[0], lp.bg[1], lp.bg[2], 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+
+      const ex = cam.tx + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist;
+      const ey = cam.ty + Math.sin(cam.pitch) * cam.dist;
+      const ez = cam.tz + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist;
+      const proj = mat4Persp(0.62, cw / ch, 0.08, 60.0);
+      const view = mat4LookAt(ex, ey, ez, cam.tx, cam.ty, cam.tz);
+      const vp = mat4Mul(proj, view);
+
+      // 1. Studio Slate Pedestal Floor
+      gl.useProgram(floorProg);
+      gl.uniformMatrix4fv(fLoc.uViewProj, false, vp);
+      const curM = meshes.get(selectedId);
+      const curR = curM ? Math.max(2.4, curM.maxR * 2.2) : 2.4;
+      const fScale = lineupMode ? [6.2, 3.0] : [curR, curR];
+      gl.uniform2f(fLoc.uScale, fScale[0], fScale[1]);
+      gl.uniform3fv(fLoc.uBg, lp.bg);
+      gl.bindVertexArray(floorVao);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+      // 2. Render Miniatures (Opaque Pass -> Translucent Pass)
+      const draws = [];
+      if (lineupMode) {
+        const items = getLineupItems();
+        const spacing = items.length <= 2 ? 1.45 : 1.08;
+        const startX = -((items.length - 1) * spacing) * 0.5;
+        items.forEach((it, idx) => {
+          const m = meshes.get(it.id);
+          if (m) draws.push({ m, x: startX + idx * spacing, y: -m.minY, z: 0, yaw: 0 });
+        });
+      } else {
+        const m = meshes.get(selectedId);
+        if (m) draws.push({ m, x: 0, y: -m.minY, z: 0, yaw: 0 });
+      }
+
+      const t = now * 0.001;
+      gl.useProgram(meshProg);
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+      for (const d of draws) drawMesh(d.m, d.x, d.y, d.z, d.yaw, 0, vp, ex, ey, ez, lp, t);
+
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      for (const d of draws) drawMesh(d.m, d.x, d.y, d.z, d.yaw, 1, vp, ex, ey, ez, lp, t);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+
+    // Read-only QA helper
+    window.__MINI_VIEWER_QA__ = {
+      getState: () => ({
+        loaded: meshes.size,
+        selectedId,
+        lineupMode,
+        light: LIGHT_PRESETS[lightIdx].id,
+        glError: gl.getError(),
+      }),
+      select: (id) => { lineupMode = false; selectedId = id; autoRotate = false; cam.yaw = cam.targetYaw = 0.25; resetCameraForCurrent(); updateUI(); },
+      setLineup: (on) => { lineupMode = !!on; autoRotate = false; resetCameraForCurrent(); updateUI(); },
+    };
+
+    loadPackedMeshes().then(() => {
+      resetCameraForCurrent();
+      requestAnimationFrame(frame);
+    }).catch(err => {
+      document.getElementById('loading-sub').textContent = String(err);
+    });
+  </script>
+</body>
+</html>

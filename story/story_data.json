@@ -1,0 +1,1846 @@
+{
+  "version": "0.3-montaillou-complete-narrative",
+  "generatedAt": "2026-12-25T05:58:00.082Z",
+  "meta": {
+    "title": "Montaillou: The Seven Hearths",
+    "era": "Late Autumn, Year 1321 — High Pyrenean March of Valfoix",
+    "tagline": "Seven ancient boundary stones ring the valley. Someone has turned a ward into a summoning circle—and every thread leads home.",
+    "acts": [
+      {
+        "act": "Act I",
+        "title": "Woodsmoke & Omens",
+        "regions": [
+          "Montaillou Village",
+          "High Shepherd Passes",
+          "Whispering Pine Crossroads",
+          "Walled City of Valfoix"
+        ],
+        "summary": "Your 3-hero company sets out from quiet, stone-walled Montaillou with Father Bernard's warm blessing to answer valley contracts and earn coin in Valfoix. Along the passes and forest road, missing flocks, brazen brigands, and freshly carved silver runes on ancient Hearth-Stones hint that the province's troubles share a single hand.",
+        "turningPoint": "In Valfoix, Gaston's bounty board and Brother Matthieu's Tribunal rumors point to blighted wheat fields, a poisoned river ford, and undead pouring out of the old Roman Silver Mines—while you discover a tarnished silver key beside Hearth-Stone #1 stamped with Montaillou's own three-crook parish mark."
+      },
+      {
+        "act": "Act II",
+        "title": "The Seven Hearths Conspiracy",
+        "regions": [
+          "Golden Wheat Farms & Mill",
+          "Weeping River Shrine",
+          "Old Roman Silver Mines",
+          "Sunken Abbey of Sainte-Croix",
+          "Watchtower Ridge"
+        ],
+        "summary": "Pursuing contracts across the countryside and descending into the flooded Roman Silver Mines, your party uncovers the truth behind the Seven Hearths: they were forged centuries ago to imprison an ancient limestone-and-wicker forest spirit called The Hollow Shepherd. Now a secret Coven of the Black Hearth is inlaying mined silver to invert the stones into a life-draining siphon.",
+        "turningPoint": "Inside the Sunken Abbey of Sainte-Croix, a torn chronicle proves the Seventh Hearth can only be reversed using the Montaillou Parish Seal and the names of every living household (ostal). Atop Watchtower Ridge, the Black Hearth Warlock confirms all seven ley-lines lock directly onto Château de Montaillou."
+      },
+      {
+        "act": "Act III",
+        "title": "The Wolf in the Parish",
+        "regions": [
+          "Montaillou Village (Dusk)",
+          "Hilltop Château de Montaillou",
+          "Montaillou Sunken Crypt"
+        ],
+        "summary": "Returning home beneath a sky laced with seven violet-amber ley-lines, you confront Father Bernard—the beloved priest who struck a desperate pact with The Hollow Shepherd to shield Montaillou from famine and the Valfoix Inquisition's tax-blade, never realizing the ancient spirit intends to swallow the entire valley.",
+        "turningPoint": "Choose whether to share your proof with Inquisitor Matthieu for city guard support or handle the parish quietly to spare Montaillou from Tribunal reprisals; confront Father Bernard to break the seal or fight through his zealots; then descend beneath the ruined château to face The Hollow Shepherd and decide the fate of the Seven Hearths."
+      }
+    ],
+    "endings": [
+      {
+        "id": "ending_rekindle",
+        "title": "The Warm Hearth (Ward Restored)",
+        "tone": "Hopeful & Grounded",
+        "condition": "Defeat The Hollow Shepherd and rekindle the Seventh Hearth with pure hearth-ash.",
+        "outcome": "The seven stones blaze gold once more. Wheat regrows in the western valley, the L'Hers river runs glacier-clear, and Montaillou survives the winter intact—though the villagers never look at their hilltop château quite the same way again."
+      },
+      {
+        "id": "ending_tribunal",
+        "title": "The Silver Peace (Inquisition Accord)",
+        "tone": "Bittersweet Political",
+        "condition": "Share your evidence with Valley Inquisitor Brother Matthieu before the final descent.",
+        "outcome": "Valfoix Halberdiers secure the village square without bloodshed. Matthieu honors his word—sparing Montaillou's innocent families while seizing the Parish Register and sealing the Roman Silver Mines under Tribunal charter."
+      },
+      {
+        "id": "ending_ember",
+        "title": "Bearer of the Black Ember (Dark Pact)",
+        "tone": "Dark Fantasy Ambition",
+        "condition": "Claim The Hollow Shepherd's ember core instead of extinguishing it (Arcanist / Rogue option).",
+        "outcome": "The forest horror falls, yet its dying ember binds to your party's relic. The valley is saved from consumption, but wolves bow as you pass—and whispers in the pines promise your company's story in the Pyrenees has only begun."
+      }
+    ]
+  },
+  "quests": [
+    {
+      "id": "mq_01_mountain_road",
+      "type": "Main Quest • Act I",
+      "title": "Down the Mountain Road",
+      "giver": "Father Bernard (Montaillou Well)",
+      "region": "Montaillou → Pine Crossroads → Valfoix",
+      "summary": "Gather your 3-hero company at the Montaillou well, accept Father Bernard's Parish Pass, clear the brigand ambush at Whispering Pine Crossroads, and reach the Walled Market City of Valfoix.",
+      "objectives": [
+        "Speak with Father Bernard, Pierre the Shepherd, and Beatrice the Herbalist in Montaillou.",
+        "Investigate the commotion at Whispering Pine Crossroads (Hearth-Stone #2).",
+        "Cross the Grand River Bridge and present your Parish Pass at the Valfoix North Gatehouse."
+      ],
+      "rewards": "120 Silver Denarii • Parish Safe-Conduct • Unlocks Valfoix Bounty Board",
+      "moralChoice": "Spare the surrendering Brigand Captain for the name of his mysterious employer (\"The Bell-Ringer\") or hand him over to the Valfoix Halberdiers for double coin."
+    },
+    {
+      "id": "mq_02_shepherd_stone",
+      "type": "Hearth-Stone #1 • Act I",
+      "title": "Wolves of the High Pass",
+      "giver": "Pierre the Shepherd (Montaillou)",
+      "region": "High Shepherd Passes (NW)",
+      "summary": "Pierre's ewes vanished in the alpine fog near the old stone sheepfold. Track the howling pack to the first corrupted Hearth-Stone.",
+      "objectives": [
+        "Follow the wool snags up the NW Shepherd Trail to the abandoned hut.",
+        "Defeat the Alpha Dire Wolf pack guarding Hearth-Stone #1.",
+        "Recover the tarnished Silver Parish Key wedged in the stone's cairn."
+      ],
+      "rewards": "85 Silver • Shepherd's Wool Cloak (+1 DEF vs Cold) • Key Clue #1",
+      "moralChoice": "Keep the silver parish key secret to test Father Bernard's reaction, or ask Beatrice to identify its smith-mark first."
+    },
+    {
+      "id": "mq_03_blighted_mill",
+      "type": "Hearth-Stone #3 • Act II",
+      "title": "Bitter Flour & Black Stalks",
+      "giver": "Gaston the Innkeeper / Miller's Wife",
+      "region": "Golden Wheat Farms & Mill (SW)",
+      "summary": "The southwest valley's autumn harvest is turning black from the roots up, and hooded figures have been crossing the millstream footbridge after sundown.",
+      "objectives": [
+        "Inspect the Countryside Watermill sluice with the Miller's Wife.",
+        "Confront the Harvest Hex Witch & Coven Acolytes at Hearth-Stone #3.",
+        "Collect the smeared Coven Herbal Ledger from the blighted circle."
+      ],
+      "rewards": "140 Silver • Miller's Grindstone Charm (+1 Melee DMG) • Key Clue #3",
+      "moralChoice": "Burn the poisoned grain store immediately (angering the Miller, saving Valfoix bakers) or let Beatrice brew a costly salt-purification wash."
+    },
+    {
+      "id": "mq_04_weeping_ford",
+      "type": "Hearth-Stone #4 • Act II",
+      "title": "Waters That Remember",
+      "giver": "Valfoix Bounty Board",
+      "region": "Weeping River Shrine (West)",
+      "summary": "L'Hers River runs sour with pale violet mist below the arched stone bridge. Travelers who pause at the riverside sanctum hear drowned voices calling their household names.",
+      "objectives": [
+        "Cross the Weeping Ford Arched Bridge and claim the elevated shrine steps.",
+        "Banish the Weeping River Wraiths haunting Hearth-Stone #4.",
+        "Recover the Drowned Penitent's Locket & cleanse the stone's river basin."
+      ],
+      "rewards": "155 Silver • River-Glass Talisman (+2 DEF vs Hex/Magic) • Key Clue #4",
+      "moralChoice": "Grant the last lingering wraith a Cleric burial rite to learn the ancient Ward-Rhyme of the Seven Hearths."
+    },
+    {
+      "id": "mq_05_silver_mines",
+      "type": "Hearth-Stone #5 • Dungeon Act II",
+      "title": "The Roman Vein",
+      "giver": "Master Blacksmith Guilhem (Valfoix)",
+      "region": "Old Roman Silver Mines (Surface + Karst Cavern)",
+      "summary": "Guilhem recognizes the strange stamped silver coins turning up in Valfoix: they come from the long-sealed Roman quarry in the southeast cliffs—now ringing with tireless pickaxes at midnight.",
+      "objectives": [
+        "Clear the Skeletal Silver-Miners guarding Hearth-Stone #5 at the quarry mouth.",
+        "Descend into the flooded Roman Karst Cavern and fight across the underground stone bridge.",
+        "Defeat the Cavern Overseer Warlock and shatter the subterranean Silver-Vein Hearth-Stone."
+      ],
+      "rewards": "240 Silver • Roman Silver-Inlaid Blade (+2 ATK vs Undead) • Key Clue #5",
+      "moralChoice": "Collapse the silver vein after leaving (starving the Coven of funds) or give Guilhem the map so Valfoix can reopen honest mining."
+    },
+    {
+      "id": "mq_06_sunken_abbey",
+      "type": "Hearth-Stone #6 • Act II",
+      "title": "Chronicle of Sainte-Croix",
+      "giver": "Valley Inquisitor Brother Matthieu",
+      "region": "Sunken Abbey of Sainte-Croix (East)",
+      "summary": "Brother Matthieu hires—or pressures—your company to retrieve the abbey's missing pre-Inquisition chronicle from the cliffside ruins before heretics burn it.",
+      "objectives": [
+        "Ascend the eastern cliff road to the ruined Gothic cloister.",
+        "Defeat the Risen Abbey Penitents guarding the broken reliquary and Hearth-Stone #6.",
+        "Recover the Torn Chronicle of Abbot Arnaut revealing the Parish Seal ritual."
+      ],
+      "rewards": "210 Silver • Sanctified Abbey Relic (+1 Heal / Smite) • Key Clue #6",
+      "moralChoice": "Hand the Chronicle straight to Brother Matthieu (winning his trust for Act III) OR keep it hidden to shield Montaillou from the Inquisition."
+    },
+    {
+      "id": "mq_07_beacon_ridge",
+      "type": "Hearth-Stone #7 • Act II Finale",
+      "title": "The Seventh Beacon",
+      "giver": "Triggered after discovering 3+ Hearth-Stones",
+      "region": "Watchtower Ridge (NE)",
+      "summary": "A pillar of eerie violet-amber fire burns nightly atop the northeast signal tower. Every corrupted stone across the province pulses in rhythm with its brazier.",
+      "objectives": [
+        "Storm the Watchtower Ridge crags and defeat the Black Hearth Warlock.",
+        "Extinguish the occult signal brazier and read the Master Convergence Chart.",
+        "Watch all seven ley-lines reveal their true destination: Château de Montaillou."
+      ],
+      "rewards": "260 Silver • Watchtower Spyglass (+1 Ranged Reach) • Unlocks Act III Climax",
+      "moralChoice": "Interrogate the dying Warlock about Father Bernard's bargain before returning down the mountain."
+    },
+    {
+      "id": "mq_08_hollow_shepherd",
+      "type": "Main Quest • Act III Climax",
+      "title": "The Hearth Beneath Home",
+      "giver": "Automatic upon returning to Montaillou",
+      "region": "Montaillou Village → Château → Sunken Crypt",
+      "summary": "Your quiet home village lies at the dead center of a province-wide summoning circle. Confront Father Bernard, unlock the iron grate beneath Château de Montaillou, and end the awakening of The Hollow Shepherd.",
+      "objectives": [
+        "Optional: Present your compiled evidence to Inquisitor Matthieu in Valfoix to secure Halberdier protection for the villagers.",
+        "Confront Father Bernard by the Montaillou Well or Château steps.",
+        "Descend into the Sunken Crypt, seize the elevated choir galleries, and defeat The Hollow Shepherd & the Black Hearth Coven."
+      ],
+      "rewards": "Campaign Finale • Determines Valley Ending (Warm Hearth / Silver Peace / Black Ember)",
+      "moralChoice": "Show Father Bernard proof of the valley's blight to break his resolve (he shatters the Parish Seal, stripping The Hollow Shepherd's Invulnerability!), or strike him down in battle. Finally choose to Rekindle the Ward or Claim the Black Ember."
+    },
+    {
+      "id": "sq_01_herbs_for_winter",
+      "type": "Side Contract",
+      "title": "Frost-Lavender & Ironroot",
+      "giver": "Beatrice the Herbalist (Montaillou)",
+      "region": "High Shepherd Passes & Riverbank",
+      "summary": "Beatrice needs unblighted alpine herbs before the first Pyrenean snow seals the passes—and quietly asks you to check whether anyone else has been harvesting nightshade.",
+      "objectives": [
+        "Gather 3 Alpine Frost-Lavender sprigs near the Shepherd Passes crags.",
+        "Return to Beatrice in Montaillou for free healing draughts & a key handwriting hint."
+      ],
+      "rewards": "3× Herbalist Healing Draught • 60 Silver • Unlocks Beatrice's suspicion of the Rectory",
+      "moralChoice": "Share the extra herbs with Valfoix's Apothecary to unlock discounted potions across the province."
+    },
+    {
+      "id": "sq_02_gastons_cask",
+      "type": "Side Contract",
+      "title": "The Missing Mulled-Wine Wagon",
+      "giver": "Gaston the Innkeeper (Valfoix)",
+      "region": "Whispering Pine Crossroads",
+      "summary": "Brigands hijacked Gaston's autumn vintage shipment along the forest road—including a secret ledger listing half of Valfoix's tavern debts.",
+      "objectives": [
+        "Recover Gaston's sealed tavern ledger from the Brigand Captain at the Crossroads.",
+        "Return it to the Golden Fleece Tavern."
+      ],
+      "rewards": "Free Party Rest at the Golden Fleece forever • 90 Silver • Rumor about the Roman Mines",
+      "moralChoice": "Return the debt ledger unopened (Gaston's lifelong gratitude) or peek inside to learn which Valfoix alderman has been paying off highwaymen."
+    }
+  ],
+  "characters": {
+    "heroes": [
+      {
+        "id": "fantasy_knight",
+        "name": "Ser Alaric of Carcassonne",
+        "role": "Oathsworn Knight • Vanguard",
+        "accent": "#b91c1c",
+        "origin": "Disgraced border knight-errant who swore an oath to protect Montaillou after its villagers pulled him from a winter blizzard three years ago.",
+        "personality": "Stoic, dry-humored, fiercely protective of common folk, deeply uneasy around church tribunals and noble politics.",
+        "dialogueTag": "[Knight — Honor & Steel]",
+        "signatureLine": "\"I've worn iron for two counts and a bishop. I'd rather dent my shield for shepherds who actually share their bread.\"",
+        "secret": "Still carries the snapped half of his former lord's banner under his breastplate—he deserted a brutal tax raid in the lower valley."
+      },
+      {
+        "id": "fantasy_mage",
+        "name": "Mireille of Toulouse",
+        "role": "Occitan Arcanist • Scholar-Caster",
+        "accent": "#4f46e5",
+        "origin": "Runaway university astronomer and natural philosopher who fled Toulouse when her lantern-glass geometry started answering back with real flame.",
+        "personality": "Sharp, insatiably curious, wryly skeptical of superstition until she can measure its ley-angle with brass calipers.",
+        "dialogueTag": "[Arcanist — Ley-Craft & Lore]",
+        "signatureLine": "\"Call it witchcraft if you like, priest. Seven stones placed at equal fifty-one-degree arcs isn't heresy—it's engineering.\"",
+        "secret": "Her hooded lantern burns with a splinter of an eighth, shattered mountain Hearth-Stone she found as a girl."
+      },
+      {
+        "id": "fantasy_ranger",
+        "name": "Benoit the Crag-Walker",
+        "role": "Mountain Ranger • Tracker",
+        "accent": "#15803d",
+        "origin": "Born and raised in the upper passes above Montaillou; knows every wolf trail, smugglers' ledge, and limestone sinkhole in the province.",
+        "personality": "Quiet, observant, speaks to wolves and snowstorms more comfortably than city magistrates; loyal to the bone.",
+        "dialogueTag": "[Ranger — Track & Wilds]",
+        "signatureLine": "\"Wolves don't abandon clean mutton to chew blackened pine bark. Something under these ridges is making the mountain sick.\"",
+        "secret": "Saw hooded figures entering the Château ruin six months ago and said nothing because one of them walked with Father Bernard's limp."
+      },
+      {
+        "id": "fantasy_cleric",
+        "name": "Brother Tomas of Foix",
+        "role": "Relic Cleric • Wandering Penitent",
+        "accent": "#ca8a04",
+        "origin": "Humble mendicant friar carrying a sunburst reliquary and brass censer from village to village, tending the sick where richer abbeys won't climb.",
+        "personality": "Compassionate, quietly stubborn, unafraid of ghosts or inquisitors alike—believes true faith warms a hearth rather than burning neighbors.",
+        "dialogueTag": "[Cleric — Faith & Banish]",
+        "signatureLine": "\"A true shepherd counts his flock by mercy, never by fear. Whatever wears antlers in the dark, it is no servant of the Light.\"",
+        "secret": "Once served as a novice scribe under Valley Inquisitor Matthieu—and walked away when he saw an innocent herbalist condemned."
+      },
+      {
+        "id": "fantasy_rogue",
+        "name": "Corinne \"Ash-Step\"",
+        "role": "Border Rogue • Smuggler & Scout",
+        "accent": "#475569",
+        "origin": "Quick-fingered salt and silver smuggler who ran mountain passes between Foix and Aragon until Coven bandits started muscling in on her routes.",
+        "personality": "Sardonic, pragmatic, counts every coin twice—yet always leaves half her purse on poor widow doorsteps when nobody is looking.",
+        "dialogueTag": "[Rogue — Streetwise & Locks]",
+        "signatureLine": "\"Relax. I'm not here to steal your silver candlesticks—mostly because someone already melted them down for creepy forest runes.\"",
+        "secret": "She accidentally delivered the first crate of stolen Roman silver ingots up the Montaillou road before realizing who signed the receipt."
+      }
+    ],
+    "npcs": [
+      {
+        "id": "npc_village_priest",
+        "name": "Father Bernard Clergue",
+        "role": "Parish Priest of Montaillou • Secret Coven Architect",
+        "location": "Montaillou Village Square",
+        "accent": "#9f1239",
+        "firstImpression": "Warm, articulate, generous shepherd of souls who knows every villager's birthday, lends coin in lean winters, and hands your party your Valfoix safe-conduct pass.",
+        "hiddenTruth": "Terrified that a harsh famine and Brother Matthieu's approaching Tribunal would erase Montaillou forever, Bernard opened a sealed treatise beneath the château and made a pact with the slumbering Hollow Shepherd—believing he could channel the valley's strength into a shield around his parish.",
+        "keyClue": "The tarnished silver key at Hearth-Stone #1 matches his belt ring; his neat Latinate hand matches the Coven Herbal Ledger."
+      },
+      {
+        "id": "npc_villager_man",
+        "name": "Pierre Maury",
+        "role": "Montaillou Mountain Shepherd",
+        "location": "Montaillou Square & High Shepherd Passes",
+        "accent": "#a16207",
+        "firstImpression": "Weathered, talkative old shepherd who knows every pasture trail, folk rhyme, and neighbor's gossip across three valleys.",
+        "hiddenTruth": "Remembers his grandmother's old Occitan lullaby about the \"Seven Warm Stones\" that kept the Stag-in-the-Chalk asleep—the very clue that explains how to reverse the Coven's ritual!",
+        "keyClue": "Gives Quest #2 (High Shepherd Passes) and recalls seeing lanterns on Watchtower Ridge."
+      },
+      {
+        "id": "npc_villager_woman",
+        "name": "Beatrice de Planissoles",
+        "role": "Montaillou Herbalist & Midwife",
+        "location": "Montaillou South Cottage",
+        "accent": "#be5a3c",
+        "firstImpression": "Clever, sharp-eyed village healer with a wicker basket of lavender, rye bread, and dried mountain roots.",
+        "hiddenTruth": "Quietly terrified of the Valfoix Inquisition because jealous neighbors call her poultices \"hearth-craft\"—yet she is the first to notice someone has been stealing deadly nightshade and grave-ash from her drying shed.",
+        "keyClue": "Identifies the blight toxin in the Wheat Farms and confirms the handwriting on the Coven Ledger belongs to Montaillou's own rectory."
+      },
+      {
+        "id": "npc_inquisitor",
+        "name": "Brother Matthieu de Valfoix",
+        "role": "Valley Inquisitor • Tribunal Magistrate",
+        "location": "Valfoix Courthouse Square",
+        "accent": "#7f1d1d",
+        "firstImpression": "Austere, intimidating judge in crimson biretta and fur-trimmed steel cuirass—seems at first like a ruthless zealot hunting Montaillou.",
+        "hiddenTruth": "Actually a deeply weary, forensic-minded investigator who despises witch-panics and wants hard proof of real dark magic before a single innocent villager is arrested. Bring him 3+ concrete clues and he becomes your strongest ally in Act III!",
+        "keyClue": "Assigns the Sunken Abbey chronicle retrieval and can deploy Valfoix Halberdiers to protect Montaillou during the finale."
+      },
+      {
+        "id": "npc_blacksmith",
+        "name": "Master Guilhem the Smith",
+        "role": "Valfoix Master Armorer & Metallurgist",
+        "location": "Valfoix East Smithy",
+        "accent": "#d97706",
+        "firstImpression": "Booming-voiced, soot-streaked dwarf-broad master smith hammering cherry-hot iron blades right beside the square.",
+        "hiddenTruth": "Once worked the southern quarries as a boy—can instantly tell ancient Roman silver ore from ordinary Foix coinage, unlocking the Roman Silver Mines dungeon.",
+        "keyClue": "Upgrades party steel with silver-inlaid edges (bonus damage vs undead & spirits) once you clear the mine."
+      },
+      {
+        "id": "npc_tavern_keeper",
+        "name": "Gaston of the Golden Fleece",
+        "role": "Valfoix Innkeeper & Rumor Broker",
+        "location": "The Golden Fleece Tavern (Valfoix)",
+        "accent": "#eab308",
+        "firstImpression": "Rosy-cheeked, hearty innkeeper pouring frothy spiced ale while keeping the provincial bounty board pinned beside his door.",
+        "hiddenTruth": "Runs a quiet information network of carters, millers, and bridge-keepers; notices that every troubled road leads outward like wheel spokes from Montaillou.",
+        "keyClue": "Central quest hub for Valfoix side contracts, rest/heal station, and valley rumor tracker."
+      },
+      {
+        "id": "npc_city_guard",
+        "name": "Sergeant Arnaud of the Watch",
+        "role": "Valfoix Gatehouse Halberdier Captain",
+        "location": "Valfoix North Gatehouse",
+        "accent": "#38bdf8",
+        "firstImpression": "Vigilant, no-nonsense kettle-helmed watch captain checking passes at the Grand River Bridge.",
+        "hiddenTruth": "Lost two young watchmen to the Weeping River mist last month and respects any adventurer who fights in the mud instead of hiding behind parchment.",
+        "keyClue": "Logs who entered and left Valfoix at night—revealing a cloaked Montaillou cart carrying heavy crates of unmarked silver."
+      }
+    ],
+    "villains": [
+      {
+        "id": "enemy_wicker_fiend",
+        "name": "The Hollow Shepherd",
+        "role": "Act III Final Boss • Ancient Limestone & Wicker Spirit",
+        "location": "Montaillou Sunken Crypt",
+        "accent": "#ea580c",
+        "lore": "Long before stone castles or Latin hymns reached the Pyrenees, mountain herdsmen feared a towering stag-skulled famine spirit woven from dead briars, dry chalk, and stolen hearth-coals. Seven ancient ward-stones bound it beneath the hill where Montaillou was later built. Now, fed by seven reversed Hearth-Stones, it wakes to claim every warm hearth in the valley as its flock.",
+        "tactics": "Begins protected by a Seven-Hearths Ward Shield (shattered if you cleansed 5+ stones OR convinced Father Bernard to break the Parish Seal). Summons ember bursts and knocks heroes off the elevated crypt choir galleries."
+      },
+      {
+        "id": "enemy_coven_warlock",
+        "name": "Master Corvin of the Black Hearth",
+        "role": "Coven Warlock Commander • Watchtower & Crypt",
+        "location": "Watchtower Ridge & Sunken Crypt",
+        "accent": "#a855f7",
+        "lore": "A disgraced cathedral choirmaster turned occult ritualist who wears a tarnished silver mask and antler crown. While Father Bernard fooled himself into thinking the ritual was defensive, Corvin eagerly worships the coming winter of the Hollow Shepherd.",
+        "tactics": "Commands Watchtower Ridge from high ground with long-range Violet Hex Bolts and ritual buffs; retreats to flank The Hollow Shepherd if spared."
+      },
+      {
+        "id": "enemy_coven_witch",
+        "name": "Mother Sybille the Briar-Midwife",
+        "role": "Coven Hex-Matron • Forest & Wheat Blight",
+        "location": "Pine Crossroads, Wheat Farms & Crypt",
+        "accent": "#9333ea",
+        "lore": "A bitter hedge-witch driven out of Valfoix twenty years ago. She oversees the roadside brigands and poisons the harvest fields, weaving nightshade hexes into the millstream and mocking the valley's tidy stone chapels.",
+        "tactics": "Uses cover and hindering brush to cast Hex Debuffs and Cinder AoEs while Brigands screen her approach."
+      }
+    ]
+  },
+  "banter": [
+    {
+      "id": "banter_01",
+      "trigger": "First night on the road after leaving Montaillou",
+      "speakers": [
+        "Ser Alaric (Knight)",
+        "Mireille (Arcanist)"
+      ],
+      "lines": [
+        {
+          "who": "Mireille",
+          "text": "You haven't taken your gauntlets off since we passed the village well, Alaric. Expecting wolves to attack our porridge?"
+        },
+        {
+          "who": "Alaric",
+          "text": "Wolves announce themselves. It's quiet priests with too many keys on their belts that make my shoulders itch."
+        },
+        {
+          "who": "Mireille",
+          "text": "Father Bernard? He blessed our boots and packed us dried figs!"
+        },
+        {
+          "who": "Alaric",
+          "text": "Aye. And did you see how fast his thumb covered the wax seal when I looked at his ledger? Keep your lantern lit tonight."
+        }
+      ]
+    },
+    {
+      "id": "banter_02",
+      "trigger": "Approaching the Walled City of Valfoix",
+      "speakers": [
+        "Benoit (Ranger)",
+        "Corinne (Rogue)"
+      ],
+      "lines": [
+        {
+          "who": "Benoit",
+          "text": "Too many chimneys. Too many bells. A man can't hear a stag breathe within three miles of those walls."
+        },
+        {
+          "who": "Corinne",
+          "text": "Funny—all I hear is hot meat pies, warm beds, and guards who never check the underside of a hay wagon."
+        },
+        {
+          "who": "Benoit",
+          "text": "Just don't pick the Inquisitor's pocket while I'm buying bowstrings."
+        },
+        {
+          "who": "Corinne",
+          "text": "No promises. His velvet purse looks awfully heavy for a man of poverty."
+        }
+      ]
+    },
+    {
+      "id": "banter_03",
+      "trigger": "Descending into the Old Roman Silver Mines",
+      "speakers": [
+        "Brother Tomas (Cleric)",
+        "Mireille (Arcanist)"
+      ],
+      "lines": [
+        {
+          "who": "Tomas",
+          "text": "These Romans died a thousand years ago for an empire turned to dust. It is a cruel blasphemy to force their bones back to the pickaxe."
+        },
+        {
+          "who": "Mireille",
+          "text": "And look at the silver veins—they're conducting the same violet resonance as the Hearth-Stones upstairs. Whoever planned this knew subterranean metallurgy."
+        },
+        {
+          "who": "Tomas",
+          "text": "Hold your lantern high, Mireille. I'll hold the sunburst. Let us grant these poor miners their rest."
+        }
+      ]
+    },
+    {
+      "id": "banter_04",
+      "trigger": "After discovering the Parish Seal connection in Sunken Abbey",
+      "speakers": [
+        "Benoit (Ranger)",
+        "Ser Alaric (Knight)",
+        "Brother Tomas (Cleric)"
+      ],
+      "lines": [
+        {
+          "who": "Benoit",
+          "text": "I saw him. Last spring, up near the château stairs, carrying a covered brazier. I told myself it was just Bernard checking the old roof."
+        },
+        {
+          "who": "Alaric",
+          "text": "You weren't blind, Benoit. Nobody wants to believe the wolf lives in their own parish."
+        },
+        {
+          "who": "Tomas",
+          "text": "Fear drives gentle men into dark bargains. When we face him, let us bring proof—not just cold steel. Perhaps there is still a priest left beneath that hood."
+        }
+      ]
+    }
+  ],
+  "dialogues": [
+    {
+      "id": "dlg_bernard_act1",
+      "npcId": "npc_village_priest",
+      "npcName": "Father Bernard Clergue",
+      "title": "Act I • Blessing at the Montaillou Well",
+      "location": "Montaillou Village Square",
+      "accent": "#9f1239",
+      "startNode": "n1",
+      "nodes": {
+        "n1": {
+          "speaker": "Father Bernard",
+          "mood": "Warm & Fatherly",
+          "text": "\"Ah, there stand our bold travelers—boots oiled, steel sharp, and not a coin among you until Valfoix! Wait—don't step down the mountain road empty-handed. Take this Parish Safe-Conduct. The gate sergeants at Valfoix still respect Montaillou's seal.\"",
+          "choices": [
+            {
+              "label": "\"Thank you, Father. What news comes up from the valley?\"",
+              "next": "n_news"
+            },
+            {
+              "label": "[Arcanist] \"Your seal has a curious geometric border—seven points around a hearth?\"",
+              "tag": "Arcanist",
+              "next": "n_seal"
+            },
+            {
+              "label": "[Rogue] \"That's a heavy ring of silver keys on your belt for one little stone chapel.\"",
+              "tag": "Rogue",
+              "next": "n_keys"
+            },
+            {
+              "label": "\"We've heard talk of wolves and bandits. Is Montaillou safe while we're gone?\"",
+              "next": "n_safe"
+            }
+          ]
+        },
+        "n_news": {
+          "speaker": "Father Bernard",
+          "mood": "Quietly Grave",
+          "text": "\"Only sour rumors, my friends. Blighted wheat down by the watermill, highwaymen bold enough to tax the King's Road, and—worst of all—that hawk of an Inquisitor, Brother Matthieu, sharpening his quills in Valfoix. Keep your heads down in his square. Men like him see heresy in every hearth-fire.\"",
+          "choices": [
+            {
+              "label": "\"We'll keep our eyes open. Why would the Inquisitor look toward Montaillou?\"",
+              "next": "n_inquisitor"
+            },
+            {
+              "label": "\"We'll bring back coin and answers, Father. Farewell.\"",
+              "next": "end_blessing"
+            }
+          ]
+        },
+        "n_seal": {
+          "speaker": "Father Bernard",
+          "mood": "Startled — Recovers Smoothly",
+          "text": "*His thumb brushes swiftly over the brass clasp of the Parish Register.* \"Sharp eyes, Mireille! That old motif predates even my grandfather's rectory. The seven mountain parishes—nothing more. Ancient farmers loved their lucky numbers. Don't go wasting your brilliant mind on mossy boundary stones.\"",
+          "clueUnlocked": "Journal Note: Father Bernard deflected questions about the 7-pointed hearth motif on the Parish Seal.",
+          "choices": [
+            {
+              "label": "\"Funny—seven points is an odd number for six parishes.\"",
+              "next": "n_safe"
+            },
+            {
+              "label": "\"Fair enough. Let's see what Valfoix has to say.\"",
+              "next": "end_blessing"
+            }
+          ]
+        },
+        "n_keys": {
+          "speaker": "Father Bernard",
+          "mood": "Forced Chuckle",
+          "text": "*He pats his hip—one small tarnished silver key clinks softly against the iron ones.* \"Tithe-barn, wine-cellar, bell-tower, and the old rectory chest! A priest in a mountain village ends up keeper of half the parish's locks—and all of its secrets. Careful where those quick fingers wander in Valfoix, Corinne.\"",
+          "clueUnlocked": "Journal Note: Remember the three-crook silver key on Bernard's belt ring.",
+          "choices": [
+            {
+              "label": "\"Relax, Father—I only steal from people who deserve it.\"",
+              "next": "end_blessing"
+            }
+          ]
+        },
+        "n_inquisitor": {
+          "speaker": "Father Bernard",
+          "mood": "Passionate",
+          "text": "\"Because we are small, proud, and high enough in the Pyrenees that Valfoix's tax-collectors hate climbing our hill! Last winter nearly starved three ostals. If the Tribunal takes our silver and brands our midwives witches, Montaillou won't see another spring. I would do... almost anything to keep this village warm.\"",
+          "choices": [
+            {
+              "label": "[Cleric] \"Mercy and courage keep a village warm, Father—not fear.\"",
+              "tag": "Cleric",
+              "next": "end_blessing"
+            },
+            {
+              "label": "\"We'll watch the roads and protect Montaillou.\"",
+              "next": "end_blessing"
+            }
+          ]
+        },
+        "n_safe": {
+          "speaker": "Father Bernard",
+          "mood": "Reassuring",
+          "text": "\"Montaillou has stood beneath its ruined château for three hundred winters, and not a single wolf has dared cross the cobbles of this well. Go earn your renown in the valley—just steer clear of the old château stairs at night. The stonework is rotten.\"",
+          "choices": [
+            {
+              "label": "\"Understood. We'll report back once we reach Valfoix.\"",
+              "next": "end_blessing"
+            }
+          ]
+        },
+        "end_blessing": {
+          "speaker": "Father Bernard",
+          "mood": "Smiling",
+          "text": "\"Go with a warm hearth at your backs, children of Montaillou. May the mountain mist hide you from folly—and bring you home before the first heavy snow.\"",
+          "questUpdate": "Received: Montaillou Parish Safe-Conduct • Active Quest: Down the Mountain Road",
+          "choices": []
+        }
+      }
+    },
+    {
+      "id": "dlg_pierre_shepherd",
+      "npcId": "npc_villager_man",
+      "npcName": "Pierre Maury",
+      "title": "Act I • Missing Flocks & The Seven Warm Stones",
+      "location": "Montaillou Square",
+      "accent": "#a16207",
+      "startNode": "n1",
+      "nodes": {
+        "n1": {
+          "speaker": "Pierre the Shepherd",
+          "mood": "Worried & Leaning on His Crook",
+          "text": "\"Ho there! Before you march off to Valfoix for lordly coin, spare a thought for an old man's ewes. Six of my finest mountain sheep vanished up in the High Shepherd Passes last night—and my dogs wouldn't step within a bowshot of the old standing stone!\"",
+          "choices": [
+            {
+              "label": "\"Standing stone? You mean the moss-covered boulder up by the sheepfold?\"",
+              "next": "n_stone"
+            },
+            {
+              "label": "[Ranger] \"Dire wolves don't drag off six sheep without leaving blood on the trail. What spooked the dogs?\"",
+              "tag": "Ranger",
+              "next": "n_dogs"
+            },
+            {
+              "label": "\"We'll check the High Pass on our way out, Pierre.\"",
+              "next": "end_accept"
+            }
+          ]
+        },
+        "n_stone": {
+          "speaker": "Pierre the Shepherd",
+          "mood": "Hushed & Folklore-Rich",
+          "text": "\"Aye, the Hearth-Stone! My grandmother used to sing a rhyme when the wind howled off the château crag: 'Seven warm stones in limestone ring / Keep the Hollow Stag from awakening.' Always felt warm to the palm in winter, that stone did. Yesterday? Cold as grave-iron, and humming like trapped hornets!\"",
+          "clueUnlocked": "Folklore Clue: The Seven Warm Stones were originally a protective ring keeping \"The Hollow Stag\" asleep.",
+          "choices": [
+            {
+              "label": "\"A humming boundary stone... Did you see anyone else up on the pass?\"",
+              "next": "n_dogs"
+            },
+            {
+              "label": "\"We'll look into it and clear out those wolves.\"",
+              "next": "end_accept"
+            }
+          ]
+        },
+        "n_dogs": {
+          "speaker": "Pierre the Shepherd",
+          "mood": "Uneasy",
+          "text": "\"A smell like scorched silver and crushed nightshade—same stench that drifted down from Watchtower Ridge three nights back! And look, don't tell Father Bernard I said this, but I swore I heard a lantern clink on the pass trail just before the howling started.\"",
+          "choices": [
+            {
+              "label": "\"Keep your flock inside the village wall tonight. We'll handle the pass.\"",
+              "next": "end_accept"
+            }
+          ]
+        },
+        "end_accept": {
+          "speaker": "Pierre the Shepherd",
+          "mood": "Grateful",
+          "text": "\"Bless your boots! If you find my sheep—or whatever drove those grey wolves mad—I've got a woven Pyrenean wool cloak tucked in my ostal with your name on it.\"",
+          "questUpdate": "Quest Accepted: Wolves of the High Pass (Hearth-Stone #1)",
+          "choices": []
+        }
+      }
+    },
+    {
+      "id": "dlg_beatrice_herbalist",
+      "npcId": "npc_villager_woman",
+      "npcName": "Beatrice de Planissoles",
+      "title": "Act I/II • Stolen Nightshade & Familiar Handwriting",
+      "location": "Montaillou South Cottage",
+      "accent": "#be5a3c",
+      "startNode": "n1",
+      "nodes": {
+        "n1": {
+          "speaker": "Beatrice the Herbalist",
+          "mood": "Guarded Yet Sharp",
+          "text": "*She lowers her wicker basket of dried lavender and glances toward the rectory roof.* \"If you're after healing poultices, I've plenty. If you're here to ask why my frost-lavender wilted overnight—some thief broke the latch on my drying shed and took only the bitter nightshade and graveyard yarrow.\"",
+          "choices": [
+            {
+              "label": "\"Who in Montaillou would want poison herbs instead of bread or silver?\"",
+              "next": "n_thief"
+            },
+            {
+              "label": "[Evidence: Show Coven Herbal Ledger from Wheat Farms]",
+              "tag": "Act II Clue",
+              "next": "n_ledger"
+            },
+            {
+              "label": "\"Need help gathering fresh frost-lavender from the mountain passes?\"",
+              "next": "end_side"
+            }
+          ]
+        },
+        "n_thief": {
+          "speaker": "Beatrice the Herbalist",
+          "mood": "Bitter",
+          "text": "\"Someone who knows how to brew a crop-blight—and wants an easy scapegoat if the Valfoix Inquisitor comes sniffing! Half the men in the valley already mutter that midwives talk to the forest. Bring me proof of who's poisoning the fields before they pin it on my door.\"",
+          "choices": [
+            {
+              "label": "[Evidence: Show Coven Herbal Ledger from Wheat Farms]",
+              "tag": "Act II Clue",
+              "next": "n_ledger"
+            },
+            {
+              "label": "\"We won't let anyone blame you, Beatrice. We'll find the real culprit.\"",
+              "next": "end_side"
+            }
+          ]
+        },
+        "n_ledger": {
+          "speaker": "Beatrice the Herbalist",
+          "mood": "Pale with Shock",
+          "text": "*Her fingers tremble as she traces the crisp, slanted Latin script on the smeared parchment.* \"No... no, that isn't a hedge-witch's scrawl. Look at the double-looped 'R' and the three-dot ink flourish under the margin. I've seen that exact hand every Sunday when our births and tithes are written down... That is Father Bernard's hand.\"",
+          "clueUnlocked": "MAJOR PROOF: Beatrice confirms the Coven Herbal Ledger matches Father Bernard's Parish Register handwriting!",
+          "choices": [
+            {
+              "label": "\"Keep this quiet, Beatrice. If Bernard knows we're onto him, you're in danger.\"",
+              "next": "end_proof"
+            }
+          ]
+        },
+        "end_side": {
+          "speaker": "Beatrice the Herbalist",
+          "mood": "Warm",
+          "text": "\"Bring me three unblighted sprigs of alpine frost-lavender from the high crags and I'll brew your company enough healing draughts to survive an army of skeletons.\"",
+          "questUpdate": "Side Contract Accepted: Frost-Lavender & Ironroot",
+          "choices": []
+        },
+        "end_proof": {
+          "speaker": "Beatrice the Herbalist",
+          "mood": "Steely Resolve",
+          "text": "\"My lips are sealed. Take these two purified silver-salt vials—if Bernard truly woke something under that château, you'll need more than prayer to put it back to sleep.\"",
+          "questUpdate": "Evidence Logged: Rectory Handwriting Match (Unlocks Act III Confrontation Branch)",
+          "choices": []
+        }
+      }
+    },
+    {
+      "id": "dlg_guard_arnaud",
+      "npcId": "npc_city_guard",
+      "npcName": "Sergeant Arnaud",
+      "title": "Act I • Halberdier at the Valfoix Gatehouse",
+      "location": "Valfoix North Gatehouse",
+      "accent": "#38bdf8",
+      "startNode": "n1",
+      "nodes": {
+        "n1": {
+          "speaker": "Sergeant Arnaud",
+          "mood": "Alert — Halberd Grounded",
+          "text": "\"Halt on the cobbles! State your business in Valfoix and show your parish pass—no ragged mountain bandits cross my bridge today.\"",
+          "choices": [
+            {
+              "label": "\"We carry Father Bernard's Montaillou Parish Pass. Just cleared brigands off the Crossroads.\"",
+              "next": "n_pass"
+            },
+            {
+              "label": "[Knight] \"Easy, Sergeant. I wore border iron longer than that kettle helm's been polished. What's got the watch jumpy?\"",
+              "tag": "Knight",
+              "next": "n_watch"
+            }
+          ]
+        },
+        "n_pass": {
+          "speaker": "Sergeant Arnaud",
+          "mood": "Approving Grunt",
+          "text": "\"Hmph. Wax is clean, and there's fresh pine sap on your boots—so you really did take the Crossroads road. Welcome to Valfoix, then. Check Gaston's Golden Fleece Tavern if you want honest coin, and mind your manners if you pass Brother Matthieu's courthouse.\"",
+          "choices": [
+            {
+              "label": "\"Have any strange wagons come up from the south or headed toward Montaillou lately?\"",
+              "next": "n_watch"
+            },
+            {
+              "label": "\"Appreciated, Sergeant. Stay sharp on the bridge.\"",
+              "next": "end_enter"
+            }
+          ]
+        },
+        "n_watch": {
+          "speaker": "Sergeant Arnaud",
+          "mood": "Lowers Voice",
+          "text": "\"Between steel-men? Two of my lads went missing near the Weeping River Ford last fortnight—just left their boots and a smear of glowing river-moss behind. And three nights ago, a covered cart flying Montaillou's green sash rolled north past curfew, axle groaning like it carried raw silver bars. Said it was 'church lead for the roof.' Didn't look like lead to me.\"",
+          "clueUnlocked": "Gatehouse Log: A covered cart bearing Montaillou's sash hauled heavy silver north past curfew.",
+          "choices": [
+            {
+              "label": "\"We'll check the river ford—and we'll remember that cart.\"",
+              "next": "end_enter"
+            }
+          ]
+        },
+        "end_enter": {
+          "speaker": "Sergeant Arnaud",
+          "mood": "Salutes with Halberd",
+          "text": "\"Portcullis is raised. Walk straight in—Smithy's on your left, Golden Fleece on your right.\"",
+          "questUpdate": "Valfoix City Gates Unlocked • Gatehouse Cart Clue Recorded",
+          "choices": []
+        }
+      }
+    },
+    {
+      "id": "dlg_gaston_tavern",
+      "npcId": "npc_tavern_keeper",
+      "npcName": "Gaston of the Golden Fleece",
+      "title": "Act I/II • Ales, Rumors & The Bounty Board",
+      "location": "The Golden Fleece Tavern (Valfoix)",
+      "accent": "#eab308",
+      "startNode": "n1",
+      "nodes": {
+        "n1": {
+          "speaker": "Gaston the Innkeeper",
+          "mood": "Jolly & Pouring Ale",
+          "text": "*He thumps a frothy oak tankard onto the bar.* \"Well, bless my cellar keys—fresh faces from Montaillou! Sit, dry your cloaks, and tell me the mountain road didn't swallow my autumn wine wagon along with half the valley's sanity!\"",
+          "choices": [
+            {
+              "label": "\"What contracts are pinned to your bounty board?\"",
+              "next": "n_bounties"
+            },
+            {
+              "label": "\"Tell us about your missing wine wagon.\"",
+              "next": "n_wagon"
+            },
+            {
+              "label": "\"What's the talk around the tavern about the Valley Inquisitor?\"",
+              "next": "n_inquisitor"
+            }
+          ]
+        },
+        "n_bounties": {
+          "speaker": "Gaston the Innkeeper",
+          "mood": "Ticking Fingers",
+          "text": "\"Three big payouts, if you've the stomach for weird work: First, the Miller's Wife swears black blight is eating the southwest wheat fields around the Watermill. Second, the council is paying gold to anyone who banishes the glowing mist at Weeping River Shrine. Third, Master Guilhem next door is roaring about weird stamped silver coins turning up in his forge!\"",
+          "choices": [
+            {
+              "label": "\"We'll take the Wheat Mill and River Shrine contracts.\"",
+              "next": "end_hub"
+            },
+            {
+              "label": "\"Tell us about that missing wine wagon too.\"",
+              "next": "n_wagon"
+            }
+          ]
+        },
+        "n_wagon": {
+          "speaker": "Gaston the Innkeeper",
+          "mood": "Wincing",
+          "text": "\"Brigands jumped my carter at Whispering Pine Crossroads—drank three casks on the spot and ran off with my leather debt ledger! Look, half the aldermen in Valfoix owe me silver in that book. Bring it back unopened and your company sleeps and drinks free at the Golden Fleece for life.\"",
+          "questUpdate": "Side Contract Accepted: The Missing Mulled-Wine Wagon",
+          "choices": [
+            {
+              "label": "\"Consider it done, Gaston.\"",
+              "next": "end_hub"
+            }
+          ]
+        },
+        "n_inquisitor": {
+          "speaker": "Gaston the Innkeeper",
+          "mood": "Surprisingly Thoughtful",
+          "text": "\"Folks shiver when Brother Matthieu's fur cloak sweeps past, sure—looks like he chews iron nails for breakfast. Yet funny thing: two weeks ago, a baker accused an old widow of hexing his oven. Matthieu examined the chimney, pulled out a dead crow, fined the baker for slander, and sent the widow home with a loaf of bread. Hard man, aye—but he hates lies more than witches.\"",
+          "choices": [
+            {
+              "label": "\"Good to know before we step into his courthouse.\"",
+              "next": "end_hub"
+            }
+          ]
+        },
+        "end_hub": {
+          "speaker": "Gaston the Innkeeper",
+          "mood": "Warm Grin",
+          "text": "\"Hearth's always blazing here, friends. Come back anytime you need bandages, spiced cider, or fresh gossip!\"",
+          "choices": []
+        }
+      }
+    },
+    {
+      "id": "dlg_blacksmith_guilhem",
+      "npcId": "npc_blacksmith",
+      "npcName": "Master Guilhem",
+      "title": "Act II • The Antique Roman Silver Coin",
+      "location": "Valfoix East Smithy",
+      "accent": "#d97706",
+      "startNode": "n1",
+      "nodes": {
+        "n1": {
+          "speaker": "Master Guilhem",
+          "mood": "Wiping Soot Off His Brow",
+          "text": "*He rests his heavy cross-peen hammer over his shoulder, holding a glowing cherry-red blade blank in his gloved left hand.* \"Need steel edged, mail riveted, or a dent hammered out of that shield? Speak loud—the bellows roar!\"",
+          "choices": [
+            {
+              "label": "[Show Antique Roman Silver Denarius from Brigands]",
+              "tag": "Quest Clue",
+              "next": "n_coin"
+            },
+            {
+              "label": "\"Can you forge weapons that actually hurt ghosts and undead?\"",
+              "next": "n_silver"
+            }
+          ]
+        },
+        "n_coin": {
+          "speaker": "Master Guilhem",
+          "mood": "Squinting Closely — Drops Tongs",
+          "text": "\"By Saint Eloi's anvil... Where'd you pull this?! That isn't Foix coin—look at the faint bluish lead-sheen in the alloy! That silver only comes from ONE seam in the whole Pyrenees: the collapsed Old Roman Silver Mines southeast of the valley! Nobody's dug there in fifty years—yet someone's been re-stamping fresh ore with this ugly burning-hearth mark!\"",
+          "clueUnlocked": "Location Unlocked: Old Roman Silver Mines (SE Cliffs) — Source of the Coven's cursed silver.",
+          "choices": [
+            {
+              "label": "\"Why would a cult need raw Roman silver?\"",
+              "next": "n_silver"
+            }
+          ]
+        },
+        "n_silver": {
+          "speaker": "Master Guilhem",
+          "mood": "Grimly Practical",
+          "text": "\"Pure mountain silver holds heat, lightning, and old magic better than iron ever could. If they're hammering silver strips into stone menhirs, they're wiring the whole valley like a lightning rod! Clear those skeletal miners out of the southeast shafts and bring me two clean ingots—I'll inlay your company's blades so every wraith and skeleton screams when you swing!\"",
+          "questUpdate": "Quest Accepted: The Roman Vein (Old Roman Silver Mines Dungeon)",
+          "choices": [
+            {
+              "label": "\"Keep the forge hot, Guilhem. We're heading southeast.\"",
+              "next": "end_forge"
+            }
+          ]
+        },
+        "end_forge": {
+          "speaker": "Master Guilhem",
+          "mood": "Booming Laugh",
+          "text": "\"Haha! Now that's the spirit! Watch your shins down in the karst water—and don't let the dead keep what belongs to the living!\"",
+          "choices": []
+        }
+      }
+    },
+    {
+      "id": "dlg_inquisitor_matthieu",
+      "npcId": "npc_inquisitor",
+      "npcName": "Brother Matthieu de Valfoix",
+      "title": "Act II/III • Audience with the Valley Inquisitor",
+      "location": "Valfoix Courthouse Square",
+      "accent": "#7f1d1d",
+      "startNode": "n1",
+      "nodes": {
+        "n1": {
+          "speaker": "Brother Matthieu",
+          "mood": "Cold & Measuring",
+          "text": "*The silver-eyed magistrate taps his flanged iron Rod of Office once against the flagstones.* \"Adventurers from Montaillou. Spare me tavern rumors and peasant panic. I deal in witnesses, ink, and iron fact. Why do you stand before the Tribunal?\"",
+          "choices": [
+            {
+              "label": "\"We're investigating the corrupted Hearth-Stones—and we want to know why you suspect Montaillou.\"",
+              "next": "n_why"
+            },
+            {
+              "label": "[Cleric] \"It's been a long road since Foix, Brother Matthieu. Still measuring mercy on brass scales?\"",
+              "tag": "Cleric",
+              "next": "n_tomas"
+            },
+            {
+              "label": "[Act II/III: Present 3+ Hard Proofs — Parish Key, Ledger & Abbey Chronicle]",
+              "tag": "Alliance Check",
+              "next": "n_alliance"
+            }
+          ]
+        },
+        "n_why": {
+          "speaker": "Brother Matthieu",
+          "mood": "Unflinching",
+          "text": "\"Because five separate disasters—wolves, blighted grain, poisoned water, risen miners, and an unholy signal fire—form a neat geometric ring whose center sits squarely on your mountain village. I do NOT wish to burn innocent shepherds. Retrieve the pre-Inquisition Chronicle from the Sunken Abbey of Sainte-Croix so I can learn what ancient thing sleeps beneath that circle.\"",
+          "questUpdate": "Quest Accepted: Chronicle of Sainte-Croix (Sunken Abbey)",
+          "choices": [
+            {
+              "label": "\"If we bring you hard proof of the true architect, will you spare Montaillou's innocent families?\"",
+              "next": "n_oath"
+            },
+            {
+              "label": "[Act II/III: Present 3+ Hard Proofs]",
+              "tag": "Alliance Check",
+              "next": "n_alliance"
+            }
+          ]
+        },
+        "n_tomas": {
+          "speaker": "Brother Matthieu",
+          "mood": "Momentary Softening",
+          "text": "\"Brother Tomas... You still carry that battered brass censer instead of a bishop's ring. You walked out of my court seven years ago because you believed my quill was too quick. Look at this valley now, Tomas—real darkness walks these roads. Help me cut out the rot cleanly, so the innocent don't pay for the guilty.\"",
+          "choices": [
+            {
+              "label": "\"Give me your oath that Montaillou's villagers won't suffer for one man's sin.\"",
+              "next": "n_oath"
+            }
+          ]
+        },
+        "n_oath": {
+          "speaker": "Brother Matthieu",
+          "mood": "Solemn",
+          "text": "\"You have my seal and my word before God and the Count of Foix. Bring me the name of the hand behind the Seven Hearths, and not a single hearth-fire in Montaillou will be extinguished by my court.\"",
+          "choices": [
+            {
+              "label": "\"We'll hold you to that, Magistrate.\"",
+              "next": "end_neutral"
+            }
+          ]
+        },
+        "n_alliance": {
+          "speaker": "Brother Matthieu",
+          "mood": "Grimly Convinced",
+          "text": "*He spreads the tarnished Parish Key, Beatrice's handwriting match, and Abbot Arnaut's Torn Chronicle across his wrist-board.* \"Father Bernard Clergue... The parish priest himself. And the Seventh Hearth feeds straight beneath Château de Montaillou. Sergeant Arnaud! Muster twelve Halberdiers! We ride north at dusk—my men will keep Montaillou's families safe behind shields while your company descends into that crypt!\"",
+          "questUpdate": "MAJOR ALLIANCE UNLOCKED: Valfoix Halberdiers will protect Montaillou during Act III (Unlocks Silver Peace Ending Option)",
+          "choices": []
+        },
+        "end_neutral": {
+          "speaker": "Brother Matthieu",
+          "mood": "Dismissive Nod",
+          "text": "\"Bring facts, not folklore. The Tribunal awaits.\"",
+          "choices": []
+        }
+      }
+    },
+    {
+      "id": "dlg_bernard_climax",
+      "npcId": "npc_village_priest",
+      "npcName": "Father Bernard Clergue",
+      "title": "Act III Climax • Confrontation Beneath the Château",
+      "location": "Montaillou Château Steps (Seven Ley-Lines Converging)",
+      "accent": "#dc2626",
+      "startNode": "n1",
+      "nodes": {
+        "n1": {
+          "speaker": "Father Bernard",
+          "mood": "Haunted & Exhausted, Holding the Open Parish Register",
+          "text": "*Seven violet-gold arcs of light roar overhead into the ruined château keep behind him. Bernard looks ten years older, soot smudged across his wine-crimson mozetta.* \"You came home too soon... Just one more hour! One more verse from the Register, and Montaillou would never starve, never bend to Valfoix's tax-knives, never freeze again!\"",
+          "choices": [
+            {
+              "label": "\"Look down at the valley, Bernard! Blighted wheat, drowned guards, risen dead—the Shepherd lied to you!\"",
+              "next": "n_truth"
+            },
+            {
+              "label": "[Present Abbey Chronicle + Parish Key + Herbal Ledger] \"Break the Parish Seal now—before it swallows Montaillou whole!\"",
+              "tag": "Persuasion / Proof",
+              "next": "n_redeem"
+            },
+            {
+              "label": "\"Enough lies, priest. Step aside from the crypt grate or draw your steel.\"",
+              "next": "n_fight"
+            }
+          ]
+        },
+        "n_truth": {
+          "speaker": "Father Bernard",
+          "mood": "Desperate Denial Cracking",
+          "text": "\"No! Corvin promised the silver siphon only drew stray warmth from the wild hills—nobody in Montaillou was harmed! Look at our chimneys, still smoking! Wait... why is the frost creeping across the well cobbles? Why is the iron grate glowing red-hot?!\"",
+          "choices": [
+            {
+              "label": "\"Because The Hollow Shepherd isn't a shield—it's a famine spirit! Shatter the Parish Seal and weaken its ward!\"",
+              "next": "n_redeem"
+            },
+            {
+              "label": "[Cleric] \"Confess your sin, Bernard, and save the flock you actually love!\"",
+              "tag": "Cleric",
+              "next": "n_redeem"
+            }
+          ]
+        },
+        "n_redeem": {
+          "speaker": "Father Bernard",
+          "mood": "Tears & Sudden Resolve",
+          "text": "*With a choking sob, Bernard slams his tarnished silver Parish Seal against the stone steps—it cracks cleanly in two with a shriek of violet sparks that shakes the hillside!* \"Forgive me... Pierre, Beatrice, all of you... I have broken the covenant's anchor! Its armor below is cracked! Go—descend into the crypt and kill the thing I woke! I will face Brother Matthieu's judgment in the square when dawn breaks.\"",
+          "questUpdate": "BOSS WEAKENED: The Hollow Shepherd's Seven-Hearths Ward Shield is SHATTERED! • Bernard surrenders peacefully.",
+          "choices": []
+        },
+        "n_fight": {
+          "speaker": "Father Bernard",
+          "mood": "Tragic Fanaticism",
+          "text": "\"Then forgive me, my children—for I will not watch Montaillou die in the snow! Coven Acolytes, hold the steps! The Seventh Hearth shall not fail!\"",
+          "questUpdate": "COMBAT TRIGGERED: Father Bernard & Crypt Zealots defend the Château Grate!",
+          "choices": []
+        }
+      }
+    },
+    {
+      "id": "dlg_hollow_shepherd",
+      "npcId": "enemy_wicker_fiend",
+      "npcName": "The Hollow Shepherd",
+      "title": "Act III Finale • Voice in the Sunken Crypt",
+      "location": "Montaillou Sunken Crypt — Convergence Dais",
+      "accent": "#ea580c",
+      "startNode": "n1",
+      "nodes": {
+        "n1": {
+          "speaker": "The Hollow Shepherd",
+          "mood": "Crackling Hearth-Embers & Bone Chimes",
+          "text": "*A towering lattice of dry briar and bleached stag-antlers rises from the glowing circle, speaking in the overlapping whispers of a hundred winter chimneys.* \"LITTLE COALS... LITTLE STRAY LAMBS... YOUR PRIEST READ EVERY NAME IN HIS BOOK. COME INTO THE WARMTH. WINTER NEVER TOUCHES WHAT ALREADY BURNS.\"",
+          "choices": [
+            {
+              "label": "[Knight] \"Montaillou belongs to the living! Raise shields—we put this nightmare back under the chalk!\"",
+              "tag": "Knight",
+              "next": "end_boss"
+            },
+            {
+              "label": "[Arcanist] \"Your geometry is flawed, spirit. Seven reversed stones can be reversed right back!\"",
+              "tag": "Arcanist",
+              "next": "end_boss"
+            },
+            {
+              "label": "\"Draw steel—for Montaillou and the valley!\"",
+              "next": "end_boss"
+            }
+          ]
+        },
+        "end_boss": {
+          "speaker": "The Hollow Shepherd",
+          "mood": "Blazing Roar",
+          "text": "*Its three-tiered wicker ribcage erupts in blinding ember-gold fire as Risen Penitents and Master Corvin fan out across the catacomb floor.* \"THEN LET THE SEVEN HEARTHS BE YOUR PYRE!\"",
+          "questUpdate": "FINAL BOSS ENCOUNTER BEGINS • Defeat The Hollow Shepherd to choose the fate of the Seven Hearths!",
+          "choices": []
+        }
+      }
+    },
+    {
+      "id": "dlg_millers_wife",
+      "npcId": "npc_villager_woman",
+      "npcName": "Jeanne the Miller's Wife",
+      "title": "Act II • Blighted Harvest at L'Hers Watermill",
+      "location": "Golden Wheat Farms & Countryside Watermill",
+      "accent": "#eab308",
+      "startNode": "n1",
+      "nodes": {
+        "n1": {
+          "speaker": "Jeanne the Miller's Wife",
+          "mood": "Exhausted — Dusting Blackened Flour Off Her Apron",
+          "text": "\"God bless you—are you the company Gaston sent from the Golden Fleece? Look at this flour! Yesterday it was sweet golden Pyrenean wheat; this morning the millstone ground it grey as hearth-ash, and half the southwest field turned black overnight!\"",
+          "choices": [
+            {
+              "label": "\"Did you see anyone near the millstream or the standing stone after dark?\"",
+              "next": "n_culprits"
+            },
+            {
+              "label": "[Arcanist] \"Let me inspect the millstone grit—this isn't ordinary wheat rust.\"",
+              "tag": "Arcanist",
+              "next": "n_arcane"
+            },
+            {
+              "label": "\"What happened to the rest of the harvest in the barn?\"",
+              "next": "n_grain"
+            }
+          ]
+        },
+        "n_culprits": {
+          "speaker": "Jeanne the Miller's Wife",
+          "mood": "Shivering",
+          "text": "\"Three hooded shadows crossed the stone footbridge just after vespers—one tall woman with a crooked briar staff and two iron-masked men carrying oilskin sacks. They dumped bitter-smelling herbs right into our wooden sluice trough, then marched south toward the old boundary stone!\"",
+          "clueUnlocked": "Witness Report: Mother Sybille & Coven Acolytes poisoned the Watermill sluice before heading to Hearth-Stone #3.",
+          "choices": [
+            {
+              "label": "\"We'll drive them off Hearth-Stone #3 and check what they left behind.\"",
+              "next": "end_quest"
+            },
+            {
+              "label": "\"What about the grain already milled in your barn?\"",
+              "next": "n_grain"
+            }
+          ]
+        },
+        "n_arcane": {
+          "speaker": "Jeanne the Miller's Wife",
+          "mood": "Wide-Eyed",
+          "text": "*Mireille rubs a pinch of blackened meal between her fingers—it faintly sparks violet.* \"Crushed nightshade, limestone crypt-ash, and microscopic filings of silver! They didn't just poison your wheat, Jeanne—they turned your millstream into a conduit feeding vitality straight north toward the mountains!\"",
+          "clueUnlocked": "Arcane Analysis: The millstream blight is an active vitality siphon draining northeast toward Montaillou.",
+          "choices": [
+            {
+              "label": "\"Stay indoors with the shutters bolted. We're ending this at Hearth-Stone #3.\"",
+              "next": "end_quest"
+            }
+          ]
+        },
+        "n_grain": {
+          "speaker": "Jeanne the Miller's Wife",
+          "mood": "Pleading",
+          "text": "\"Twenty sacks are stacked in the barn—half Valfoix's winter bread! If we burn it, my family starves; if we sell it tainted, the Consuls will brick our ovens shut. Maybe Beatrice up in Montaillou knows a salt-wash to save it—if you can cleanse the standing stone first!\"",
+          "choices": [
+            {
+              "label": "\"Cleanse the stone first, then we'll decide how to save the grain.\"",
+              "next": "end_quest"
+            }
+          ]
+        },
+        "end_quest": {
+          "speaker": "Jeanne the Miller's Wife",
+          "mood": "Hopeful",
+          "text": "\"My husband's lucky brass grindstone charm is yours if you clear that hex-witch out of our wheat. Watch out for the wild boars—the black stalks have driven them fierce!\"",
+          "questUpdate": "Objective Updated: Confront Mother Sybille & Coven Acolytes at Hearth-Stone #3",
+          "choices": []
+        }
+      }
+    },
+    {
+      "id": "dlg_river_ferryman",
+      "npcId": "npc_villager_man",
+      "npcName": "Old Mathieu the Ferryman",
+      "title": "Act II • Mist Over the Weeping Ford",
+      "location": "Weeping River Dock & Tollhouse",
+      "accent": "#06b6d4",
+      "startNode": "n1",
+      "nodes": {
+        "n1": {
+          "speaker": "Old Mathieu the Ferryman",
+          "mood": "Leaning Over His Moored Rowboat",
+          "text": "\"Don't ask me to pole you across tonight, travelers—the bridge still holds if your boots are brave, though I wouldn't linger over the water. Ever since those hooded cultists hammered silver into the riverside sanctum, L'Hers River has been whispering names.\"",
+          "choices": [
+            {
+              "label": "\"Whispering names? Whose names?\"",
+              "next": "n_names"
+            },
+            {
+              "label": "[Cleric] \"Restless dead cling to desecrated shrines. Who built that sanctum across the bridge?\"",
+              "tag": "Cleric",
+              "next": "n_shrine"
+            },
+            {
+              "label": "\"Sergeant Arnaud said two Valfoix watchmen vanished here. Did you see what took them?\"",
+              "next": "n_guards"
+            }
+          ]
+        },
+        "n_names": {
+          "speaker": "Old Mathieu the Ferryman",
+          "mood": "Haunted",
+          "text": "\"Not Valfoix names—Montaillou names! Clergue, Maury, Planissoles, Belot... Soft as river-foam under the bridge arches, like a priest reading roll call to drowned men. Made the hair on my neck stand straight up.\"",
+          "clueUnlocked": "River Omen: The spectral mist at Weeping Ford whispers Montaillou household (ostal) names.",
+          "choices": [
+            {
+              "label": "\"Who built that ruined stone shrine on the west bank?\"",
+              "next": "n_shrine"
+            },
+            {
+              "label": "\"Stay by your lantern, Mathieu. We'll banish the wraiths across the bridge.\"",
+              "next": "end_ford"
+            }
+          ]
+        },
+        "n_shrine": {
+          "speaker": "Old Mathieu the Ferryman",
+          "mood": "Reverent",
+          "text": "\"Old monks from Sainte-Croix, generations before the abbey crumbled. Brother Eloi used to come down every winter solstice to bless the water and pour clean hearth-ash on the standing stone. He drowned trying to pull a silver spike out of it twenty winters ago—never found his silver locket.\"",
+          "clueUnlocked": "Search Hint: Look for Brother Eloi's silver locket near Hearth-Stone #4.",
+          "choices": [
+            {
+              "label": "\"We'll find Eloi's locket and put the ford to rest.\"",
+              "next": "end_ford"
+            }
+          ]
+        },
+        "n_guards": {
+          "speaker": "Old Mathieu the Ferryman",
+          "mood": "Grim",
+          "text": "\"Pale blue shapes rose right off the water—shrouds wet as pond-weed, eyes like winter starlight. The boys swung iron halberds straight through them like cutting fog! If you cross that bridge, bring blessed fire or Master Guilhem's silvered steel.\"",
+          "choices": [
+            {
+              "label": "\"Good advice. Keep your boat moored until the mist clears.\"",
+              "next": "end_ford"
+            }
+          ]
+        },
+        "end_ford": {
+          "speaker": "Old Mathieu the Ferryman",
+          "mood": "Nods Quietly",
+          "text": "\"May the river run clear again by morning, friends.\"",
+          "questUpdate": "Objective Updated: Cross Weeping Ford Bridge & Cleanse Hearth-Stone #4",
+          "choices": []
+        }
+      }
+    },
+    {
+      "id": "dlg_alpine_shepherd",
+      "npcId": "npc_villager_man",
+      "npcName": "Raimond of the High Pass",
+      "title": "Act I/II • Trapped Below the Wolf Crag",
+      "location": "High Shepherd Passes (Abandoned Hut)",
+      "accent": "#a855f7",
+      "startNode": "n1",
+      "nodes": {
+        "n1": {
+          "speaker": "Raimond the Shepherd",
+          "mood": "Huddled Beside His Campfire",
+          "text": "\"Keep your voices low! Thank Heaven Pierre sent someone with blades! My three surviving ewes are penned behind the hut, and a pack of amber-eyed dire wolves—and something MUCH bigger with briars tangled in its fur—have claimed the old standing stone up the ridge!\"",
+          "choices": [
+            {
+              "label": "\"Something bigger than a dire wolf?\"",
+              "next": "n_bear"
+            },
+            {
+              "label": "[Ranger] \"A cave bear driven down from the snowline... and briars don't grow on healthy fur.\"",
+              "tag": "Ranger",
+              "next": "n_bear"
+            },
+            {
+              "label": "\"Did you see anyone else climb through the natural rock arch?\"",
+              "next": "n_key"
+            }
+          ]
+        },
+        "n_bear": {
+          "speaker": "Raimond the Shepherd",
+          "mood": "Trembling",
+          "text": "\"An enormous Pyrenean cave bear! Glowing violet cracks split its shoulders like lightning in dark bark. Every time that standing stone hums, the beast roars and shakes the scree loose. Don't rush it head-on—use the boulders for cover!\"",
+          "choices": [
+            {
+              "label": "\"Did anyone human visit the stone before the beasts arrived?\"",
+              "next": "n_key"
+            },
+            {
+              "label": "\"Keep the fire bright for your ewes. We'll clear the pass.\"",
+              "next": "end_pass"
+            }
+          ]
+        },
+        "n_key": {
+          "speaker": "Raimond the Shepherd",
+          "mood": "Puzzled",
+          "text": "\"Two nights ago, a cloaked traveler came through the limestone arch from the direction of Montaillou—limping slightly on his left boot, carrying a brass lantern. He knelt by the stone for an hour. When he hurried back east, something small and silver fell off his belt into the cairn stones!\"",
+          "clueUnlocked": "Eyewitness: A cloaked figure from Montaillou dropped a silver key beside Hearth-Stone #1!",
+          "choices": [
+            {
+              "label": "\"We'll search that cairn the moment the wolves are down.\"",
+              "next": "end_pass"
+            }
+          ]
+        },
+        "end_pass": {
+          "speaker": "Raimond the Shepherd",
+          "mood": "Relieved",
+          "text": "\"If you survive that bear, check the iron-bound stash chest behind the upper sheepfold—my uncle hid a pouch of silver and alpine herbs there before the troubles started!\"",
+          "choices": []
+        }
+      }
+    },
+    {
+      "id": "dlg_apothecary",
+      "npcId": "npc_apothecary",
+      "npcName": "Master Anselme the Apothecary",
+      "title": "Act I/II • Elixirs, Blight & Alchemy of Valfoix",
+      "location": "Valfoix SW Quarter (Apothecary Shop)",
+      "accent": "#10b981",
+      "startNode": "n1",
+      "nodes": {
+        "n1": {
+          "speaker": "Master Anselme",
+          "mood": "Adjusting Brass Spectacles — Holding Glowing Emerald Flask",
+          "text": "\"Ah! Adventurers with mud on their greaves and—hmm, sniff, sniff—faint ozone of Pyrenean limestone blight on their cloaks! Step carefully past the mortar; I have emerald healing draughts, antivenom salves, and purified salt-tinctures.\"",
+          "choices": [
+            {
+              "label": "\"Can you tell us what's actually poisoning the crops and river?\"",
+              "next": "n_science"
+            },
+            {
+              "label": "[Side Quest: Offer Extra Frost-Lavender from Beatrice]",
+              "tag": "Herb Trade",
+              "next": "n_herbs"
+            },
+            {
+              "label": "\"Show us your potions and remedies.\"",
+              "next": "end_shop"
+            }
+          ]
+        },
+        "n_science": {
+          "speaker": "Master Anselme",
+          "mood": "Fascinated Yet Concerned",
+          "text": "\"I tested blackened wheat roots and a jar of Weeping Ford water over my alembic. No natural plague produces this! The organic moisture is being literally *pulled* uphill along an unseen mineral current—bound by traces of ultra-pure Roman silver and wild mountain nightshade. Someone is using old alchemical resonance on a provincial scale!\"",
+          "clueUnlocked": "Alchemical Proof: The valley blight is an engineered mineral siphon powered by Roman silver.",
+          "choices": [
+            {
+              "label": "\"Could salt-tincture purify the Miller's stored grain?\"",
+              "next": "n_herbs"
+            },
+            {
+              "label": "\"We'll remember that. Let's stock up on healing draughts.\"",
+              "next": "end_shop"
+            }
+          ]
+        },
+        "n_herbs": {
+          "speaker": "Master Anselme",
+          "mood": "Delighted",
+          "text": "\"Genuine unblighted alpine frost-lavender from Beatrice de Planissoles?! Splendid woman—knows twice as much botany as half the physicians in Toulouse! Here: half-price draughts for your entire company, plus a jar of my Silver-Salt Purifier for the Miller's barn!\"",
+          "questUpdate": "Unlocked: Permanent 50% Apothecary Discount + Silver-Salt Grain Purifier",
+          "choices": []
+        },
+        "end_shop": {
+          "speaker": "Master Anselme",
+          "mood": "Cheerful",
+          "text": "\"Drink before the wound festers, never after! Safe travels across the passes.\"",
+          "choices": []
+        }
+      }
+    },
+    {
+      "id": "dlg_bard_troubadour",
+      "npcId": "npc_bard_troubadour",
+      "npcName": "Jaufre the Occitan Troubadour",
+      "title": "Act I–III • Ballads of the Seven Warm Stones",
+      "location": "Valfoix Market Square (Outside Golden Fleece)",
+      "accent": "#f97316",
+      "startNode": "n1",
+      "nodes": {
+        "n1": {
+          "speaker": "Jaufre the Troubadour",
+          "mood": "Strumming a Bright D-Dorian Chord on His Pear-Shaped Lute",
+          "text": "\"Ho, heroes of high Montaillou! Toss a silver coin or lend an ear—shall I play *Market Day in Valfoix*, a stomping hurdy-gurdy jig from the Golden Fleece, or the oldest song in the Pyrenees?\"",
+          "choices": [
+            {
+              "label": "\"Sing us the oldest song in the Pyrenees—what do the troubadours know about Montaillou?\"",
+              "next": "n_song"
+            },
+            {
+              "label": "\"What gossip are travelers singing across the taverns lately?\"",
+              "next": "n_gossip"
+            },
+            {
+              "label": "\"Keep playing! This square needs good music.\"",
+              "next": "end_play"
+            }
+          ]
+        },
+        "n_song": {
+          "speaker": "Jaufre the Troubadour",
+          "mood": "Drops Into a Soft, Haunting Minor Arpeggio",
+          "text": "\"Before Count Roger ever laid stone on Montaillou's crag, the hill-singers called it *Mons Alionis*—the Hill of the Sleeping Stag. They sang that seven warm hearth-stones pinned the beast's antlers beneath the chalk, and that as long as the village hearths kept burning in kindness, winter could never wear a crown.\"",
+          "clueUnlocked": "Troubadour Lore: Montaillou (\"Hill of the Sleeping Stag\") was built directly atop the Hollow Shepherd's prison.",
+          "choices": [
+            {
+              "label": "\"Any verses about how to put the Stag back to sleep?\"",
+              "next": "n_verse"
+            },
+            {
+              "label": "\"A chilling tale, Jaufre. Thank you.\"",
+              "next": "end_play"
+            }
+          ]
+        },
+        "n_verse": {
+          "speaker": "Jaufre the Troubadour",
+          "mood": "Winks With a Flourish",
+          "text": "\"Aye—the lost refrain! *'Break the silver, speak the name / Feed the seventh stone clean flame / Neither priest nor king may bind / What warm hearts leave far behind.'* Make of that what you will, champions—it rhymes better over spiced wine!\"",
+          "choices": [
+            {
+              "label": "\"We'll remember every word when we face the Seventh Hearth.\"",
+              "next": "end_play"
+            }
+          ]
+        },
+        "n_gossip": {
+          "speaker": "Jaufre the Troubadour",
+          "mood": "Leaning In Conspiratorially",
+          "text": "\"Word from the eastern ridge says a masked choirmaster—Master Corvin, once kicked out of Carcassonne Cathedral for singing backward litanies—was spotted climbing toward Watchtower Ridge with an iron brazier big enough to roast an ox!\"",
+          "clueUnlocked": "Rumor: Disgraced choirmaster Master Corvin commands the Watchtower Ridge signal beacon.",
+          "choices": [
+            {
+              "label": "\"That explains the violet fire on the northeastern cliff. Thanks, Jaufre.\"",
+              "next": "end_play"
+            }
+          ]
+        },
+        "end_play": {
+          "speaker": "Jaufre the Troubadour",
+          "mood": "Bows Low With Feathered Beret",
+          "text": "\"Win me a grand ending up in those mountains, and I'll write a ballad about your company that outlives the Count of Foix himself!\"",
+          "choices": []
+        }
+      }
+    },
+    {
+      "id": "dlg_caravan_peddler",
+      "npcId": "npc_merchant_peddler",
+      "npcName": "Bertran the Caravan Peddler",
+      "title": "Act I/II • Trade & Ambush Warnings on the Switchback",
+      "location": "Switchback Shepherd Hamlet & Valfoix Square",
+      "accent": "#b45309",
+      "startNode": "n1",
+      "nodes": {
+        "n1": {
+          "speaker": "Bertran the Peddler",
+          "mood": "Hefting His Loaded Carpet Backpack & Brass Scales",
+          "text": "\"Whoa there! Friends with real steel—not another highwayman with a crossbow! Care to trade for Aragon spices, oiled bowstrings, or traveler's rations? I barely slipped past the Whispering Pine Crossroads before Captain Reynaud flipped Gaston's wine wagon!\"",
+          "choices": [
+            {
+              "label": "\"Crossbows at the Crossroads? How many bandits are dug in down there?\"",
+              "next": "n_ambush"
+            },
+            {
+              "label": "[Rogue] \"Funny—you're running the same salt-route I used to smuggle. Who's paying Reynaud?\"",
+              "tag": "Rogue",
+              "next": "n_rogue"
+            },
+            {
+              "label": "\"Show us what travel gear you're carrying.\"",
+              "next": "end_trade"
+            }
+          ]
+        },
+        "n_ambush": {
+          "speaker": "Bertran the Peddler",
+          "mood": "Pointing Down the Gorge",
+          "text": "\"Two crossbowmen perched up by the ruined roadside shrine—watch your heads, they've got clear high-ground sightlines over the road! Use the overturned wine wagon for half-cover and flank left through the autumn birches!\"",
+          "clueUnlocked": "Tactical Tip: Flank Whispering Pine Crossroads through the birches and use the overturned wagon for cover.",
+          "choices": [
+            {
+              "label": "\"Smart scouting, Bertran. Stay safe at the hamlet until we clear the road.\"",
+              "next": "end_trade"
+            }
+          ]
+        },
+        "n_rogue": {
+          "speaker": "Bertran the Peddler",
+          "mood": "Grins Knowingingly",
+          "text": "\"Ha! Corinne Ash-Step, still keeping your boots quiet! Listen—Reynaud's boys aren't working for any Foix baron. They paid for my confiscated salt in dull antique Roman silver coins stamped with a little black hearth-flame. And their courier always rides *north* toward Montaillou before dawn.\"",
+          "clueUnlocked": "Smuggler Intel: Brigand couriers ride north toward Montaillou before dawn.",
+          "choices": [
+            {
+              "label": "\"North to Montaillou... We'll get to the bottom of it.\"",
+              "next": "end_trade"
+            }
+          ]
+        },
+        "end_trade": {
+          "speaker": "Bertran the Peddler",
+          "mood": "Clinks Brass Balance Scale",
+          "text": "\"Fair weight and honest coin! Find me in Valfoix Market Square once the roads are safe!\"",
+          "choices": []
+        }
+      }
+    },
+    {
+      "id": "dlg_corvin_watchtower",
+      "npcId": "enemy_coven_warlock",
+      "npcName": "Master Corvin of the Black Hearth",
+      "title": "Act II Finale • Showdown at the Burning Beacon",
+      "location": "Watchtower Ridge (Hearth-Stone #7)",
+      "accent": "#ec4899",
+      "startNode": "n1",
+      "nodes": {
+        "n1": {
+          "speaker": "Master Corvin",
+          "mood": "Silver Mask Gleaming Beneath Antler Crown — Violet Flames Roaring",
+          "text": "*Seven shimmering lines of violet-amber fire arc visibly across the Pyrenean sky from the tower parapet—all converging dead-center on Château de Montaillou far to the west.* \"Look west, little mercenaries! Behold the greatest choral chord ever struck in limestone! Your beloved priest lit the first spark—and tonight the Seventh Beacon completes the harmony!\"",
+          "choices": [
+            {
+              "label": "\"Father Bernard thinks you're building a protective shield for Montaillou! You lied to him!\"",
+              "next": "n_betrayal"
+            },
+            {
+              "label": "[Arcanist] \"Your harmonic inversion is unstable—extinguish this beacon and the whole ley-ring collapses!\"",
+              "tag": "Arcanist",
+              "next": "n_fight"
+            },
+            {
+              "label": "\"Enough speeches, choirmaster. Put out that fire or burn with it!\"",
+              "next": "n_fight"
+            }
+          ]
+        },
+        "n_betrayal": {
+          "speaker": "Master Corvin",
+          "mood": "Cold Echoing Laugh Behind the Silver Mask",
+          "text": "\"Oh, dear tender-hearted Father Bernard! So afraid of tax-collectors and winter frost that he handed us the Montaillou Parish Seal on a velvet pillow! Did he truly think an ancient hunger older than Rome would content itself with warming thirty-nine stone chimneys? The Shepherd comes to claim the ENTIRE province!\"",
+          "clueUnlocked": "FINAL CONFIRMATION: Master Corvin manipulated Father Bernard; all 7 ley-lines converge on Château de Montaillou!",
+          "choices": [
+            {
+              "label": "\"Then we snuff out your Seventh Beacon right here—and ride straight home to Montaillou!\"",
+              "next": "n_fight"
+            }
+          ]
+        },
+        "n_fight": {
+          "speaker": "Master Corvin",
+          "mood": "Raises Forked Obsidian Hearth Staff",
+          "text": "\"Acolytes! Crossbowmen! Hold the parapet! Let their ashes feed the Seventh Hearth!\"",
+          "questUpdate": "BOSS COMBAT: Master Corvin & Watchtower Coven • Unlocks Act III Return to Montaillou!",
+          "choices": []
+        }
+      }
+    }
+  ],
+  "books": [
+    {
+      "id": "book_01_parish_register",
+      "title": "Excerpt: The Montaillou Parish Register (1318–1321)",
+      "format": "Brass-Clasped Leather Codex",
+      "region": "Montaillou Village (Rectory Table)",
+      "accent": "#9f1239",
+      "clueTag": "Foreshadowing • Act I",
+      "body": "Year of Our Lord 1320, Feast of All Souls.\n\nThirty-nine hearths (ostals) keep smoke in Montaillou this autumn. Two winters past we counted forty-four. The frost came three weeks early over the Shepherd Passes, and Valfoix's tithe-cart took every third sack of rye before Martinmas.\n\n[Margin note in sharper, fresher ink:]\n\"Brother Matthieu rides the valley road asking after old mountain customs. He believes our silence is stubbornness. He does not see that starvation kills faster than any Tribunal. Tonight I unlocked the dry-stone cellar beneath the ruined château. The chalk walls are warm—and the oldest book in the vault is written in Occitan older than the church itself.\""
+    },
+    {
+      "id": "book_02_seven_warm_stones",
+      "title": "Grandmother Maury's Shepherd Ballad",
+      "format": "Stitched Woollen Pocket Almanac",
+      "region": "High Shepherd Passes (Abandoned Hut)",
+      "accent": "#a16207",
+      "clueTag": "Lore • Origin of the Seven Hearths",
+      "body": "Sung by the mountain herdsmen of the Ariège when leading flocks down before November snow:\n\n\"Count the seven warm stones, lad,\nEre the winter fog rolls in;\nOne upon the shepherd's crag,\nOne where whispering pines begin.\n\nOne beside the miller's wheel,\nOne above the weeping ford,\nOne where Roman hammers sleep,\nOne beneath the abbey sword.\n\nLast upon the watchman's height,\nSeven flames to hold the ring—\nKeep the Hollow Stag asleep\nUnder Montaillou's dark spring.\""
+    },
+    {
+      "id": "book_03_brigand_orders",
+      "title": "Crumpled Orders from \"The Bell-Ringer\"",
+      "format": "Wax-Sealed Parchment Scrap",
+      "region": "Whispering Pine Crossroads (Brigand Captain)",
+      "accent": "#78716c",
+      "clueTag": "Key Clue #2 • Crossroads Ambush",
+      "body": "To Captain Reynaud of the Pine Road:\n\nEnclosed are twenty silver denarii—spend them sparingly in Valfoix and NEVER show them to Guilhem the Smith. Your fee is simple: turn back travelers, tinkers, and church couriers climbing north toward Montaillou after dusk. Rob their purses if you must, leave their throats intact unless they meddle with the standing stone.\n\nMother Sybille will join your camp at the new moon to refresh the silver inlays. Do not look under her hood, and do not touch the glowing cairn.\n\n— Signed with a wax seal of a cracked bell, \"The Bell-Ringer\""
+    },
+    {
+      "id": "book_04_coven_herbal_ledger",
+      "title": "Smeared Coven Herbal & Sluice Ledger",
+      "format": "Oilskin-Wrapped Notebook",
+      "region": "Golden Wheat Farms & Mill (Hearth-Stone #3)",
+      "accent": "#eab308",
+      "clueTag": "Key Clue #3 • Handwriting Match",
+      "body": "Third Quarter of the Autumn Moon — Millstream Dosage:\n\n• 4 oz dried Pyrenean nightshade (taken from Beatrice's drying shed while she tended the miller's sick child — she will suspect nothing until frost).\n• 2 lb powdered limestone ash from the Château crypt floor.\n• 1 strip pure Roman silver hammered flush into the western Hearth-Stone cleft.\n\nResult: Wheat roots blackened within two leagues; vitality conduit westward reads strong. Note to Sybille: STOP poisoning the village wells! The bargain was to draw spare harvest warmth, NEVER to sicken the folk of Valfoix or Montaillou!\n\n[Note: The crisp double-looped 'R' and three-dot flourish match the Montaillou Parish Register.]"
+    },
+    {
+      "id": "book_05_drowned_locket",
+      "title": "Parchment Inside the Drowned Penitent's Locket",
+      "format": "Water-Stained Silver Locket Note",
+      "region": "Weeping River Shrine (Hearth-Stone #4)",
+      "accent": "#06b6d4",
+      "clueTag": "Key Clue #4 • Reversing the Ward",
+      "body": "If any honest soul fishes this silver case from L'Hers Ford:\n\nI was Brother Eloi of Sainte-Croix before the Abbey fell. Our elders did not fear the seven valley menhirs—they blessed them every winter solstice with clean hearth-ash and salt. Those stones are LOCKS, not altars.\n\nWhoever hammers fresh silver into their grooves reverses the flow: instead of sealing the chalk cavern beneath Montaillou, the seven stones pour the valley's heat and breath straight INTO the Hollow Shepherd's ribs. Scrape the silver free, or pour clean ash upon the seventh stone, before the harvest moon turns red!"
+    },
+    {
+      "id": "book_06_roman_quarry_tablet",
+      "title": "Weathered Imperial Mine Tally (Roman Era)",
+      "format": "Chiseled Slate & Lead Tablet",
+      "region": "Old Roman Silver Mines (Cavern Entrance)",
+      "accent": "#64748b",
+      "clueTag": "World Lore • Ancient Silver Seam",
+      "body": "[Translated from worn Provincial Latin by Mireille]:\n\n\"Third Cohort of Aquitania, Year of the Consulship of Severus. Vein Four yields silver of extraordinary purity, yet the karst pool below hums whenever our iron wedges strike east. Twelve slaves refused to enter Gallery Three after claiming they heard sheep bells ringing beneath solid limestone.\n\nBy order of the Procurator, the eastern bore is bricked shut and sealed with lime. Let the hill-folk keep their seven boundary stones; Rome wants silver, not whatever sleeps under the mountain.\""
+    },
+    {
+      "id": "book_07_miner_confession",
+      "title": "Last Page of a Runaway Acolyte's Diary",
+      "format": "Soot-Stained Rag Paper",
+      "region": "Roman Silver Mines Cavern (Beside Karst Bridge)",
+      "accent": "#a855f7",
+      "clueTag": "Key Clue #5 • Corvin's Betrayal",
+      "body": "Day 14 underground.\n\nMaster Corvin told us we were aiding a holy miracle to save the high villages from the Inquisition. Today he raised six Roman skeletons out of the lime-pit with his antlered staff and set them swinging pickaxes without rest or breath.\n\nI overheard him speaking to Mother Sybille across the glowing pool: \"Let the little parish priest keep his illusions about protecting Montaillou. Once all seven silver veins sing together, the Hollow Shepherd will step out of the chalk and turn the whole county into its immortal winter flock.\"\n\nI am hiding my mask behind the shrine steps and climbing out at dusk. God help us all."
+    },
+    {
+      "id": "book_08_abbey_chronicle",
+      "title": "The Torn Chronicle of Abbot Arnaut (1184)",
+      "format": "Illuminated Vellum Folio",
+      "region": "Sunken Abbey of Sainte-Croix (Reliquary Plinth)",
+      "accent": "#f43f5e",
+      "clueTag": "Key Clue #6 • The Parish Seal Secret",
+      "body": "Chronicle of Sainte-Croix-du-Rocher, Fol. XLII:\n\nWhen Count Roger first built the stone keep atop Montaillou, his masons broke into an ancient subterranean amphitheater of white limestone and stag-bones. Three nights later, every hearth-fire in the valley burned violet, and sheep froze standing in July grass.\n\nSeven wise hermits and our own Abbot consecrated seven boundary menhirs in a circle across the province, sealing the Hollow Shepherd beneath the keep. As final lock, the rite was bound to the living names of Montaillou itself—so long as the village endures in peace, the prison holds.\n\nWARNING: Should the keeper of Montaillou's Parish Seal ever read the household names backward across the Seventh Hearth, the lock becomes a key, and the Shepherd wakes."
+    },
+    {
+      "id": "book_09_watchtower_chart",
+      "title": "Master Corvin's Seven-Hearths Convergence Chart",
+      "format": "Charred Linen Star-Map",
+      "region": "Watchtower Ridge (Top Parapet Brazier)",
+      "accent": "#ec4899",
+      "clueTag": "Key Clue #7 • Pinpoints Château de Montaillou",
+      "body": "[Seven inked compass vectors drawn across a crude map of Valfoix, every single red line intersecting dead-center on a sketch of Montaillou's hilltop château:]\n\nI. Shepherd Pass — BOUND (Silver Inlay Complete)\nII. Pine Crossroads — BOUND (Brigand Screen Active)\nIII. Wheat Mill — BOUND (Blight Siphon Flowing)\nIV. Weeping Ford — BOUND (River Mist Anchored)\nV. Roman Silver Vein — BOUND (Subterranean Conduit Open)\nVI. Sainte-Croix Abbey — BOUND (Penitents Raised)\nVII. Watchtower Beacon — LIT.\n\nCONVERGENCE POINT: Vault beneath Château de Montaillou. Tonight the Bell-Ringer reads the thirty-nine ostals, and the Stag walks."
+    },
+    {
+      "id": "book_10_tribunal_dossier",
+      "title": "Inquisitor Matthieu's Private Case Dossier",
+      "format": "Crimson-Ribboned Tribunal Writ",
+      "region": "Valfoix Courthouse (Readable on Desk)",
+      "accent": "#7f1d1d",
+      "clueTag": "Character Lore • Matthieu's True Nature",
+      "body": "Confidential Memorandum — Brother Matthieu de Valfoix:\n\nItem 1: Dismissed four spiteful accusations against village midwives this month. Superstition wastes Tribunal parchment and ruins honest neighbors.\nItem 2: Confirmed genuine unnatural phenomena at L'Hers Ford and the southern wheat farms. Soil samples smell of roasted sulfur and high-grade silver slag—NOT peasant folk-charms.\nItem 3: The mountain village of Montaillou sits geometrically centered within every reported anomaly. Do NOT dispatch punitive arrest warrants until we learn whether the villagers are perpetrators or bait. Pray those three young mercenaries from Montaillou prove sharper than my own scouts."
+    },
+    {
+      "id": "book_11_valfoix_charter",
+      "title": "Tavern Broadsheet: Laws & Curiosities of Valfoix",
+      "format": "Pinned Market Broadsheet",
+      "region": "Valfoix Golden Fleece Tavern Wall",
+      "accent": "#38bdf8",
+      "clueTag": "Worldbuilding • Everyday 14th-C Life",
+      "body": "BY ORDER OF THE CONSULS OF VALFOIX (AUTUMN 1321):\n\n1. All armed companies crossing the Grand River Bridge must present a valid Parish Safe-Conduct to Sergeant Arnaud.\n2. The toll on Pyrenean wool sacks is reduced by half until the High Shepherd Passes are declared free of dire wolves.\n3. Bakers caught selling blackened millstream flour will have their ovens bricked shut for a fortnight.\n4. Master Guilhem's Smithy offers honest silver-edging for travelers venturing east toward Sainte-Croix or the Old Roman Cliffs.\n5. Gaston of the Golden Fleece reminds patrons that brawling near the bounty board forfeits your ale deposit."
+    },
+    {
+      "id": "book_12_smith_treatise",
+      "title": "Guilhem's Notes on Silver-Inlaid Steel",
+      "format": "Grease-Smudged Forge Sketchbook",
+      "region": "Valfoix Master Smithy (Workbench)",
+      "accent": "#d97706",
+      "clueTag": "Tactical Tip • Fighting Undead & Wraiths",
+      "body": "Every fool knight thinks thicker iron stops a ghost. Iron cuts flesh, aye, and knocks a bandit off a bridge—but a Weeping River Wraith slides right around cold iron like fog around a fencepost.\n\nTake clean Roman mountain silver, draw it thin as lute wire, and hammer it hot into the fuller of a steel blade or the ribs of a mace. Doesn't make the sword heavier—just makes it SING when it strikes bone or mist. Pair that with Brother Tomas's sunlit censer, and even a risen abbey knight won't get back up twice."
+    },
+    {
+      "id": "book_13_hearth_craft",
+      "title": "Treatise on Pyrenean Hearth-Craft & Ley Angles",
+      "format": "Mireille's Annotated Field Notebook",
+      "region": "Starting Party Pack / Montaillou Library",
+      "accent": "#4f46e5",
+      "clueTag": "Magic System Lore",
+      "body": "The Toulouse scholars think magic lives only in dusty Greek geometry. The village grandmothers think it lives in warm bread, salt, and chimney smoke. Both are half-right.\n\nIn the Pyrenees, limestone ridges act like tuning forks for living warmth. Every inhabited house—every ostal—radiates a faint spark of protection when its hearth is tended in kindness. Ancient stone-setters linked seven natural limestone nodes into a harmonic ward. Corrupt one stone with bitter nightshade and conductive silver, and the harmony turns hungry. Cleanse the stones—or break the central anchor—and the false resonance collapses."
+    },
+    {
+      "id": "book_14_bernards_confession",
+      "title": "Unsent Letter Beneath the Château Altar",
+      "format": "Tear-Stained Waxed Letter",
+      "region": "Montaillou Sunken Crypt (Climax Chamber)",
+      "accent": "#dc2626",
+      "clueTag": "Emotional Epilogue • Act III",
+      "body": "To whoever survives to read this in Montaillou:\n\nI never wished harm upon a single valley child. When the winter of 1319 took little Jeannette from the Clergue ostal and the tax-riders laughed at our empty granaries, I prayed until my knees bled—and the only voice that answered came from beneath the ruined château.\n\nIt spoke with the sound of crackling firewood and promised Montaillou would never grow cold again. By the time I saw Corvin raising the dead in the silver mines, the seventh stone was already lit, and the Shepherd whispered my own parish's names back at me like hostages.\n\nIf you have ended what I began, bury my ring under the village well, and tell Pierre and Beatrice that their foolish priest tried—too late—to put out the fire he lit.\n\n— Bernard Clergue"
+    },
+    {
+      "id": "book_15_shepherd_rubbing",
+      "title": "Charcoal Rubbing of Hearth-Stone #1",
+      "format": "Folded Charcoal Stone Rubbing",
+      "region": "High Shepherd Passes (Hearth-Stone #1)",
+      "accent": "#a855f7",
+      "clueTag": "Runic Study • Act I",
+      "body": "[Sketched quickly in campfire charcoal by Mireille after clearing the wolf pack:]\n\nBeneath the fresh chisel-marks where pure silver wire was hammered into the menhir, an older carving survives in worn pre-Roman spirals: a stag's antlers crossed by seven small hearth-flames pointing INWARD.\n\nThe newly hammered silver wire flips every flame outward—turning a containment seal into a siphon. Whoever carved these grooves used a mason's chisel AND a jeweler's punch identical to ecclesiastical seal-work."
+    },
+    {
+      "id": "book_16_millers_harvest_log",
+      "title": "Miller's Autumn Grain & Sluice Tally",
+      "format": "Flour-Dusted Timber Tally Book",
+      "region": "Golden Wheat Farms & Mill (Watermill Porch)",
+      "accent": "#eab308",
+      "clueTag": "Timeline Clue • Act II",
+      "body": "12th October — Waterwheel axle greased; 42 sacks fine golden wheat ground for Valfoix bakers.\n15th October — Strange frost on the south meadow at noon; millpond smelled faintly of crushed nightshade.\n17th October — Spotted a lone priest-like figure watching the footbridge from the oak ridge, though he turned back when our hound barked. Two hours later, three masked strangers dumped ash into the sluice gate.\n18th October — Half the lower terrace wheat blackened to the roots. God preserve our winter bread."
+    },
+    {
+      "id": "book_17_ferryman_tollbook",
+      "title": "Old Mathieu's River Crossing Toll-Book",
+      "format": "Damp Leather Pocket Ledger",
+      "region": "Weeping River Shrine (Ferryman's Tollhouse)",
+      "accent": "#06b6d4",
+      "clueTag": "Worldbuilding & Clue • Act II",
+      "body": "Crossing Tolls — Weeping Ford Arched Bridge (October 1321):\n\n• 9 Oct: 4 wool carts from Montaillou (Paid in Foix pennies — honest weight).\n• 11 Oct: 2 Valfoix Watchmen patrolling west bank — NEVER RETURNED across bridge.\n• 14 Oct: Closed iron-wheeled handcart after sunset, escorted by two silent hooded men. Paid 3 antique Roman silver coins—cold to the touch, stamped with a burning hearth. Refused to open canvas tarp; smelled strongly of wet limestone and incense."
+    },
+    {
+      "id": "book_18_apothecary_compendium",
+      "title": "Master Anselme's Compendium of Pyrenean Herbs",
+      "format": "Stitched Emerald-Bound Herbal",
+      "region": "Valfoix Apothecary Shop (Counter)",
+      "accent": "#10b981",
+      "clueTag": "Alchemy & Crafting Lore",
+      "body": "On Useful Plants of the High Ariège:\n\n1. Alpine Frost-Lavender: Grows only beside limestone crags above the timberline. Boiled with clean spring water, it mends sword-cuts and clears winter fever.\n2. Pyrenean Bitter Nightshade: Strictly poisonous; used by dishonest poachers to stun boars—or by occultists to sour living soil.\n3. White Hearth-Ash & Rock Salt: Simple kitchen staples, yet our ancestors swore a pinch cast upon a corrupted boundary stone breaks minor hexes and clears ghostly river-fog."
+    },
+    {
+      "id": "book_19_troubadour_songbook",
+      "title": "Chansonnier of the County of Foix",
+      "format": "Illuminated Parchment Songbook",
+      "region": "Valfoix Market Square (Beside Jaufre's Bench)",
+      "accent": "#f97316",
+      "clueTag": "Music & Culture Lore",
+      "body": "Repertoire of Jaufre de Mirepoix, Troubadour:\n\n• \"Woodsmoke Over Montaillou\" (D Dorian waltz — beloved by mountain shepherds)\n• \"Market Day in Valfoix\" (G Mixolydian estampie — guaranteed to earn copper coins by the fountain well)\n• \"Casks of the Golden Fleece\" (Fast D Dorian hurdy-gurdy stomp — Gaston pays two free pints per chorus!)\n• \"Lament of Sainte-Croix\" (Forbidden to sing inside the Courthouse; makes Brother Matthieu frown fiercely)\n• \"The Seven Warm Stones\" (Oldest lullaby in the valley — keep the final stanza hushed near Montaillou's château!)."
+    },
+    {
+      "id": "book_20_arnaud_watch_log",
+      "title": "Sergeant Arnaud's North Gatehouse Night Log",
+      "format": "Iron-Clipped Guard Roster",
+      "region": "Valfoix North Gatehouse (Guard Table)",
+      "accent": "#38bdf8",
+      "clueTag": "Key Evidence • Silver Smuggling",
+      "body": "NIGHT WATCH REPORT — VALFOIX NORTH BRIDGE:\n\n16 October, Third Bell After Midnight:\nSingle two-horse covered wagon crossed north toward the Pine Road flying a green-and-ochre Montaillou Parish sash. Driver presented a valid red-wax safe-conduct signed personally by Father Bernard Clergue.\n\nCargo declared: \"Salvaged roofing lead for Montaillou Chapel.\" Note: Wagon wheels sank two inches deeper into the cobbles than timber or lead warrants, and one crate corner leaked pale grey silver-mine dust. Forwarding copy to Brother Matthieu's clerk."
+    },
+    {
+      "id": "book_21_corvin_ritual_notes",
+      "title": "Master Corvin's Watchtower Acoustic Notes",
+      "format": "Silver-Inked Ritual Folio",
+      "region": "Watchtower Ridge (Sentry Camp Tent)",
+      "accent": "#ec4899",
+      "clueTag": "Villain Lore • The Seven-Note Chord",
+      "body": "To wake what sleeps beneath chalk requires neither blood sacrifice nor demon-gates—merely pitch, metal, and memory.\n\nEach of the seven Pyrenean menhirs rings at a distinct modal interval when inlaid with conductive Roman silver. Strike all seven together—one stone per note of the dark Phrygian mode—and the hollow amphitheater beneath Château de Montaillou becomes a vast cathedral resonance chamber.\n\nLet Father Bernard speak the thirty-nine living household names into that chord, and the Hollow Shepherd will stride forth in living ember!"
+    },
+    {
+      "id": "book_22_epilogue_decree",
+      "title": "Charter of the Restored Valley (Chronicle Epilogue)",
+      "format": "Gilded Count of Foix Charter",
+      "region": "Unlocked Upon Completing Act III Finale",
+      "accent": "#f59e0b",
+      "clueTag": "Campaign Epilogue Chronicle",
+      "body": "Recorded in the Annals of Valfoix & Montaillou, Winter 1321:\n\nLet it be remembered that when seven ancient Hearth-Stones burned violet across the Pyrenees and winter's antlered shadow stirred beneath Château de Montaillou, a company of three heroes from the mountain village walked every valley road, unmasked the Black Hearth Coven, and stood unyielding in the Sunken Crypt.\n\nWhether remembered for the Warm Hearth restored, the Silver Peace sworn with Brother Matthieu, or the dread Black Ember claimed in secret—so long as smoke rises over Montaillou's stone roofs, the troubadours of Valfoix will sing their names."
+    }
+  ],
+  "bestiary": [
+    {
+      "id": "enemy_brigand",
+      "name": "Forest Brigand",
+      "tier": "Act I Skirmisher",
+      "regions": "Pine Crossroads, Wheat Farms, Watchtower",
+      "lore": "Desperate deserters and mountain footpads paid in antique Roman silver by an unseen patron called \"The Bell-Ringer.\" Bold in numbers, quick to fold when their captain falls.",
+      "combatNote": "Uses wooden buckler for +1 DEF vs frontal melee; ambushes from roadside pine cover."
+    },
+    {
+      "id": "enemy_dire_wolf",
+      "name": "Pyrenean Dire Wolf",
+      "tier": "Act I–II Beast",
+      "regions": "High Shepherd Passes, Pine Crossroads",
+      "lore": "Enormous grey-maned mountain wolves normally wary of stone villages. The low hum of corrupted Hearth-Stones drives them into amber-eyed frenzy.",
+      "combatNote": "High Move (6 tiles) with Lunge/Charge bite; weak to fire and flanking."
+    },
+    {
+      "id": "enemy_coven_witch",
+      "name": "Black Hearth Witch",
+      "tier": "Act I–III Hex Caster",
+      "regions": "Pine Crossroads, Wheat Farms, Sunken Crypt",
+      "lore": "Rural hedge-casters and bitter outcasts bound to the Black Hearth by blood-oath. They weave nightshade hexes and ember sparks from twisted briar staves.",
+      "combatNote": "Ranged Hex lowers target DEF; prioritize closing distance with Rogue or Ranger."
+    },
+    {
+      "id": "enemy_coven_acolyte",
+      "name": "Black Hearth Acolyte",
+      "tier": "Act II Cultist",
+      "regions": "Wheat Farms, River Shrine, Silver Mines, Watchtower",
+      "lore": "Iron-masked initiates swinging violet-glowing censers and curved sacrificial sickles. Many are runaway apprentices promised winter wealth by the Coven.",
+      "combatNote": "Censer mist grants light cover to adjacent cultists; vulnerable to Radiant Smite."
+    },
+    {
+      "id": "enemy_river_wraith",
+      "name": "Weeping River Wraith",
+      "tier": "Act II Spectral",
+      "regions": "Weeping River Shrine, Roman Silver Mines",
+      "lore": "Restless spirits condensed from L'Hers River mist where drowned relics soak in occult blight. They drift effortlessly over shallow water tiles.",
+      "combatNote": "Ignores water & hindering terrain penalties; resistant to mundane steel unless silver-inlaid or radiant."
+    },
+    {
+      "id": "enemy_skeletal_miner",
+      "name": "Skeletal Silver-Miner",
+      "tier": "Act II Undead",
+      "regions": "Roman Silver Mines, Sunken Abbey",
+      "lore": "Bleached bones of ancient imperial quarrymen reanimated by reversed silver-vein ley energy. Their rusted pickaxes still swing with grim rhythmic precision.",
+      "combatNote": "Armor-piercing pickaxe swing; slow Move (4 tiles) — kite from high ground or smash with Cleric Sunburst."
+    },
+    {
+      "id": "enemy_abbey_penitent",
+      "name": "Risen Abbey Penitent",
+      "tier": "Act II–III Elite Undead",
+      "regions": "Sunken Abbey of Sainte-Croix, Sunken Crypt",
+      "lore": "Former monastic knights interred beneath Sainte-Croix, dragged from stone tombs to swing spiked iron censer-flails in silent obedience.",
+      "combatNote": "High Armor + Kite Shield; use Knight Bash knockback or Rogue armor-piercing Backstab."
+    },
+    {
+      "id": "enemy_coven_warlock",
+      "name": "Black Hearth Warlock",
+      "tier": "Act II–III Commander",
+      "regions": "Watchtower Ridge, Silver Mines, Sunken Crypt",
+      "lore": "Antler-crowned occult hierarchs who direct the seven-stone ley convergence. Their forked obsidian staves channel violet-amber flame straight from the Hearth beneath Montaillou.",
+      "combatNote": "Long-range AoE Cinder Sigil & buffs nearby cultists; interrupt with Cleric Sanctify."
+    },
+    {
+      "id": "enemy_wicker_fiend",
+      "name": "The Hollow Shepherd",
+      "tier": "Act III Final Boss",
+      "regions": "Montaillou Sunken Crypt",
+      "lore": "Ancient Pyrenean famine horror woven from stag-bone, dry briar, and living hearth-embers. Neither demon nor mere beast, it is winter's hunger given antlered form.",
+      "combatNote": "Multi-phase boss: shatter its Seven-Hearths Shield via cleansed stones or Bernard's redemption, then use elevated crypt galleries to dodge Ember Sweeps."
+    }
+  ]
+}

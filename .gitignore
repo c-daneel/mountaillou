@@ -1,0 +1,18 @@
+# Dependencies & build output
+node_modules/
+dist/
+
+# Auto-synced at build/dev time by scripts/sync_public.mjs
+public/
+
+# Local Playwright QA captures & intermediate scratch renders
+qa_*/
+mobile_meshes/
+audio/tracks/*.wav
+
+# Python & OS clutter
+**/__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+*.log
