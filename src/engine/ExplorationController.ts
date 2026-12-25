@@ -278,8 +278,6 @@ export class ExplorationController {
         }
         audioSystem.playSfx('hearth');
         gameStore.cleanseHearth(pick.hearthNumber);
-        // Lightweight ley-line recolor without destroying & re-streaming the entire zone!
-        this.streamer.refreshLeyLines();
       }
       return;
     }

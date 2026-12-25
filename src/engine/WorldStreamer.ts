@@ -96,7 +96,6 @@ export class WorldStreamer {
   private snowMotes: Array<{ baseX: number; baseY: number; baseZ: number; phase: number; speed: number }> = [];
   private readonly animDummy = new THREE.Object3D();
   private hoverTileMesh: THREE.Mesh;
-  private leyLinesGroup = new THREE.Group();
   private instancedPropsGroup = new THREE.Group();
   private propsGroup = new THREE.Group();
   private partyGroup = new THREE.Group();
@@ -119,7 +118,6 @@ export class WorldStreamer {
     this.dracoLoader.preload();
     this.loader.setDRACOLoader(this.dracoLoader);
 
-    this.worldRoot.add(this.leyLinesGroup);
     this.worldRoot.add(this.zoneLightsGroup);
     this.worldRoot.add(this.smokeGroup);
     this.worldRoot.add(this.snowGroup);
@@ -157,7 +155,6 @@ export class WorldStreamer {
       if (this.setTerrainGridVisible) {
         this.setTerrainGridVisible(gameStore.state.settings.showGrid);
       }
-      this.leyLinesGroup.visible = gameStore.state.settings.showLeyLines;
       this.snowGroup.visible = gameStore.state.settings.snowFlurries;
     });
   }
@@ -209,12 +206,6 @@ export class WorldStreamer {
     this.forceStreamNow(leader?.gridX ?? 96, leader?.gridZ ?? 51);
   }
 
-  public refreshLeyLines(): void {
-    this.leyLinesGroup.clear();
-    if (this.activeZone) this.buildLeyLines(this.activeZone);
-    this.leyLinesGroup.visible = gameStore.state.settings.showLeyLines;
-  }
-
   public loadZone(zoneId: ZoneId): void {
     const zone = this.worldData.zones[zoneId];
     if (!zone) return;
@@ -251,7 +242,6 @@ export class WorldStreamer {
     this.pickupMeshes.clear();
     this.flickerLights = [];
     this.hoverTileMesh.visible = false;
-    this.leyLinesGroup.clear();
     this.combatOverlayGroup.clear();
     this.instancedPropsGroup.clear();
     this.instancedBuckets = [];
@@ -363,11 +353,7 @@ export class WorldStreamer {
     this.buildAlpineSnow(zone);
     this.buildInteractivePickups(zone);
 
-    // 3. Seven Hearths Ley-Lines
-    this.buildLeyLines(zone);
-    this.leyLinesGroup.visible = gameStore.state.settings.showLeyLines;
-
-    // 4. Bucket Static Props by (asset, 64x64 Quadrant) for TRUE GPU Instancing + Hardware Frustum Culling!
+    // 3. Bucket Static Props by (asset, 32x32 Quadrant) for TRUE GPU Instancing + Hardware Frustum Culling!
     const bucketMap = new Map<string, InstancedPropBucket>();
     const QUAD = 32;
 
@@ -1237,29 +1223,6 @@ export class WorldStreamer {
       addPt(0xff9e36, 19.8, 3.6, 11.5, 16, 15);
       addPt(0xff5e1a, 14, 2.2, 12.6, 26, 16);
       addPt(0xc048ff, 14, 4.6, 6.2, 24, 18, false);
-    }
-  }
-
-  private buildLeyLines(zone: WorldZoneData): void {
-    if (zone.id !== 'overworld' || !zone.leyLines?.length) return;
-    for (const ley of zone.leyLines) {
-      const from = new THREE.Vector3(ley.from[0], ley.from[1] + 2.2, ley.from[2]);
-      const to = new THREE.Vector3(ley.to[0], ley.to[1] + 2.6, ley.to[2]);
-      const mid = from.clone().lerp(to, 0.5);
-      mid.y += 11;
-      const curve = new THREE.QuadraticBezierCurve3(from, mid, to);
-      const pts = curve.getPoints(24);
-      const geo = new THREE.BufferGeometry().setFromPoints(pts);
-      const isCleansed = gameStore.state.cleansedHearths.includes(ley.id);
-      const mat = new THREE.LineBasicMaterial({
-        color: isCleansed ? 0x38bdf8 : 0xf97316,
-        transparent: true,
-        opacity: 0.65,
-      });
-      const line = new THREE.Line(geo, mat);
-      line.matrixAutoUpdate = false;
-      line.updateMatrix();
-      this.leyLinesGroup.add(line);
     }
   }
 }

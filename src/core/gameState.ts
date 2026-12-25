@@ -29,7 +29,6 @@ export const DEFAULT_SETTINGS: GameSettings = {
   preferredTrackOverride: null,
   lighting: 'golden',
   showGrid: true,
-  showLeyLines: false,
   streetView: false,
   highQualityShadows: true,
   graphicsQuality: 'balanced',

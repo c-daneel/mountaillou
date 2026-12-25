@@ -204,7 +204,6 @@ export interface GameSettings {
   preferredTrackOverride: string | null;
   lighting: LightingPreset;
   showGrid: boolean;
-  showLeyLines: boolean;
   streetView: boolean;
   highQualityShadows: boolean;
   graphicsQuality: GraphicsQuality;

@@ -108,9 +108,6 @@ export class SettingsView {
                   <button class="btn btn-sm ${s.showGrid ? 'btn-primary' : ''}" id="toggle-grid-btn">
                     ${s.showGrid ? '✓' : '○'} Tactical Grid
                   </button>
-                  <button class="btn btn-sm ${s.showLeyLines ? 'btn-primary' : ''}" id="toggle-ley-btn">
-                    ${s.showLeyLines ? '✓' : '○'} Seven Hearths Ley-Lines
-                  </button>
                   <button class="btn btn-sm ${s.snowFlurries ? 'btn-primary' : ''}" id="toggle-snow-btn">
                     ${s.snowFlurries ? '✓' : '○'} Alpine Snow Flurries
                   </button>
@@ -257,7 +254,6 @@ export class SettingsView {
     });
 
     container.querySelector('#toggle-grid-btn')?.addEventListener('click', () => gameStore.updateSettings({ showGrid: !s.showGrid }));
-    container.querySelector('#toggle-ley-btn')?.addEventListener('click', () => gameStore.updateSettings({ showLeyLines: !s.showLeyLines }));
     container.querySelector('#toggle-snow-btn')?.addEventListener('click', () => gameStore.updateSettings({ snowFlurries: !s.snowFlurries }));
     container.querySelector('#toggle-street-btn')?.addEventListener('click', () => gameStore.updateSettings({ streetView: !s.streetView }));
     container.querySelector('#toggle-shadows-btn')?.addEventListener('click', () => gameStore.updateSettings({ highQualityShadows: !s.highQualityShadows }));
