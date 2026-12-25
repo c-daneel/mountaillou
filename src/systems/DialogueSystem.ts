@@ -116,7 +116,7 @@ export class DialogueSystem {
     }
 
     // Record Moral Choice Flags & Exclusive Rewards!
-    this.evaluateMoralChoiceConsequence(cur.tree.id, choice.label);
+    this.evaluateMoralChoiceConsequence(cur.tree.id, choice.label, choice.tag);
 
     eventBus.emit('dialogue:choice', {
       dialogueId: cur.tree.id,
@@ -147,8 +147,9 @@ export class DialogueSystem {
     }
   }
 
-  private evaluateMoralChoiceConsequence(dialogueId: string, choiceLabel: string): void {
+  private evaluateMoralChoiceConsequence(dialogueId: string, choiceLabel: string, choiceTag?: string): void {
     const lower = choiceLabel.toLowerCase();
+    const tagLower = (choiceTag || '').toLowerCase();
     if (dialogueId === 'dlg_inquisitor_matthieu') {
       if (lower.includes('expose') || lower.includes('report') || lower.includes('hand over') || lower.includes('seal')) {
         gameStore.recordMoralChoice('bernard_tribunal', 'exposed_to_matthieu', 'ring_inquisitor_seal');
@@ -162,7 +163,7 @@ export class DialogueSystem {
         gameStore.recordMoralChoice('bernard_fate', 'condemned', 'ring_inquisitor_seal');
       }
     } else if (dialogueId === 'dlg_guard_arnaud' || dialogueId === 'dlg_caravan_peddler') {
-      if (lower.includes('spare') || lower.includes('smuggler') || lower.includes('deal') || lower.includes('rogue')) {
+      if (lower.includes('spare') || lower.includes('smuggle') || lower.includes('deal') || tagLower === 'rogue') {
         gameStore.recordMoralChoice('reynaud_choice', 'spared_reynaud', 'ring_smuggler_band');
         gameStore.addItem('qst_smuggler_key', 1);
       }

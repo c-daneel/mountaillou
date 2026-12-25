@@ -48,10 +48,15 @@ export class DialogueView {
                 ? node.choices
                     .map((ch, idx) => {
                       const matched = dialogueSystem.isChoiceTagMatched(ch);
+                      const cleanLabel = ch.label.replace(/^\[[^\]]+\]\s*/, '');
+                      const badge = ch.tag
+                        ? matched
+                          ? `<span class="badge" style="margin-right:6px">★ ${ch.tag}</span>`
+                          : `<span class="badge" style="margin-right:6px;opacity:0.65">${ch.tag}</span>`
+                        : '';
                       return `
                         <button class="dialogue-choice ${matched ? 'tag-matched' : ''}" data-choice-idx="${idx}">
-                          ${matched && ch.tag ? `<span class="badge" style="margin-right:6px">★ ${ch.tag}</span>` : ''}
-                          ${ch.label}
+                          ${badge}${cleanLabel}
                         </button>
                       `;
                     })

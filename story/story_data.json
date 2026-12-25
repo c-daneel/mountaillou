@@ -496,12 +496,12 @@
               "next": "n_news"
             },
             {
-              "label": "[Arcanist] \"Your seal has a curious geometric border—seven points around a hearth?\"",
+              "label": "\"Your seal has a curious geometric border—seven points around a hearth?\"",
               "tag": "Arcanist",
               "next": "n_seal"
             },
             {
-              "label": "[Rogue] \"That's a heavy ring of silver keys on your belt for one little stone chapel.\"",
+              "label": "\"That's a heavy ring of silver keys on your belt for one little stone chapel.\"",
               "tag": "Rogue",
               "next": "n_keys"
             },
@@ -560,7 +560,7 @@
           "text": "\"Because we are small, proud, and high enough in the Pyrenees that Valfoix's tax-collectors hate climbing our hill! Last winter nearly starved three ostals. If the Tribunal takes our silver and brands our midwives witches, Montaillou won't see another spring. I would do... almost anything to keep this village warm.\"",
           "choices": [
             {
-              "label": "[Cleric] \"Mercy and courage keep a village warm, Father—not fear.\"",
+              "label": "\"Mercy and courage keep a village warm, Father—not fear.\"",
               "tag": "Cleric",
               "next": "end_blessing"
             },
@@ -609,7 +609,7 @@
               "next": "n_stone"
             },
             {
-              "label": "[Ranger] \"Dire wolves don't drag off six sheep without leaving blood on the trail. What spooked the dogs?\"",
+              "label": "\"Dire wolves don't drag off six sheep without leaving blood on the trail. What spooked the dogs?\"",
               "tag": "Ranger",
               "next": "n_dogs"
             },
@@ -674,7 +674,7 @@
               "next": "n_thief"
             },
             {
-              "label": "[Evidence: Show Coven Herbal Ledger from Wheat Farms]",
+              "label": "\"Look at this—we found a Coven Herbal Ledger in the Wheat Farms.\"",
               "tag": "Act II Clue",
               "next": "n_ledger"
             },
@@ -690,7 +690,7 @@
           "text": "\"Someone who knows how to brew a crop-blight—and wants an easy scapegoat if the Valfoix Inquisitor comes sniffing! Half the men in the valley already mutter that midwives talk to the forest. Bring me proof of who's poisoning the fields before they pin it on my door.\"",
           "choices": [
             {
-              "label": "[Evidence: Show Coven Herbal Ledger from Wheat Farms]",
+              "label": "\"Look at this—we found a Coven Herbal Ledger in the Wheat Farms.\"",
               "tag": "Act II Clue",
               "next": "n_ledger"
             },
@@ -747,7 +747,7 @@
               "next": "n_pass"
             },
             {
-              "label": "[Knight] \"Easy, Sergeant. I wore border iron longer than that kettle helm's been polished. What's got the watch jumpy?\"",
+              "label": "\"Easy, Sergeant. I wore border iron longer than that kettle helm's been polished. What's got the watch jumpy?\"",
               "tag": "Knight",
               "next": "n_watch"
             }
@@ -878,7 +878,7 @@
           "text": "*He rests his heavy cross-peen hammer over his shoulder, holding a glowing cherry-red blade blank in his gloved left hand.* \"Need steel edged, mail riveted, or a dent hammered out of that shield? Speak loud—the bellows roar!\"",
           "choices": [
             {
-              "label": "[Show Antique Roman Silver Denarius from Brigands]",
+              "label": "\"We took this antique Roman silver denarius off the crossroads brigands.\"",
               "tag": "Quest Clue",
               "next": "n_coin"
             },
@@ -939,12 +939,12 @@
               "next": "n_why"
             },
             {
-              "label": "[Cleric] \"It's been a long road since Foix, Brother Matthieu. Still measuring mercy on brass scales?\"",
+              "label": "\"It's been a long road since Foix, Brother Matthieu. Still measuring mercy on brass scales?\"",
               "tag": "Cleric",
               "next": "n_tomas"
             },
             {
-              "label": "[Act II/III: Present 3+ Hard Proofs — Parish Key, Ledger & Abbey Chronicle]",
+              "label": "\"We have proof: the Parish Key, the Herbal Ledger, and the Abbey Chronicle.\"",
               "tag": "Alliance Check",
               "next": "n_alliance"
             }
@@ -961,7 +961,7 @@
               "next": "n_oath"
             },
             {
-              "label": "[Act II/III: Present 3+ Hard Proofs]",
+              "label": "\"We brought hard proof of the Coven's work across the province.\"",
               "tag": "Alliance Check",
               "next": "n_alliance"
             }
@@ -1023,7 +1023,7 @@
               "next": "n_truth"
             },
             {
-              "label": "[Present Abbey Chronicle + Parish Key + Herbal Ledger] \"Break the Parish Seal now—before it swallows Montaillou whole!\"",
+              "label": "\"Break the Parish Seal now—before it swallows Montaillou whole!\"",
               "tag": "Persuasion / Proof",
               "next": "n_redeem"
             },
@@ -1043,7 +1043,7 @@
               "next": "n_redeem"
             },
             {
-              "label": "[Cleric] \"Confess your sin, Bernard, and save the flock you actually love!\"",
+              "label": "\"Confess your sin, Bernard, and save the flock you actually love!\"",
               "tag": "Cleric",
               "next": "n_redeem"
             }
@@ -1080,12 +1080,12 @@
           "text": "*A towering lattice of dry briar and bleached stag-antlers rises from the glowing circle, speaking in the overlapping whispers of a hundred winter chimneys.* \"LITTLE COALS... LITTLE STRAY LAMBS... YOUR PRIEST READ EVERY NAME IN HIS BOOK. COME INTO THE WARMTH. WINTER NEVER TOUCHES WHAT ALREADY BURNS.\"",
           "choices": [
             {
-              "label": "[Knight] \"Montaillou belongs to the living! Raise shields—we put this nightmare back under the chalk!\"",
+              "label": "\"Montaillou belongs to the living! Raise shields—we put this nightmare back under the chalk!\"",
               "tag": "Knight",
               "next": "end_boss"
             },
             {
-              "label": "[Arcanist] \"Your geometry is flawed, spirit. Seven reversed stones can be reversed right back!\"",
+              "label": "\"Your geometry is flawed, spirit. Seven reversed stones can be reversed right back!\"",
               "tag": "Arcanist",
               "next": "end_boss"
             },
@@ -1123,7 +1123,7 @@
               "next": "n_culprits"
             },
             {
-              "label": "[Arcanist] \"Let me inspect the millstone grit—this isn't ordinary wheat rust.\"",
+              "label": "\"Let me inspect the millstone grit—this isn't ordinary wheat rust.\"",
               "tag": "Arcanist",
               "next": "n_arcane"
             },
@@ -1200,7 +1200,7 @@
               "next": "n_names"
             },
             {
-              "label": "[Cleric] \"Restless dead cling to desecrated shrines. Who built that sanctum across the bridge?\"",
+              "label": "\"Restless dead cling to desecrated shrines. Who built that sanctum across the bridge?\"",
               "tag": "Cleric",
               "next": "n_shrine"
             },
@@ -1277,7 +1277,7 @@
               "next": "n_bear"
             },
             {
-              "label": "[Ranger] \"A cave bear driven down from the snowline... and briars don't grow on healthy fur.\"",
+              "label": "\"A cave bear driven down from the snowline... and briars don't grow on healthy fur.\"",
               "tag": "Ranger",
               "next": "n_bear"
             },
@@ -1341,7 +1341,7 @@
               "next": "n_science"
             },
             {
-              "label": "[Side Quest: Offer Extra Frost-Lavender from Beatrice]",
+              "label": "\"Beatrice sent fresh Pyrenean Frost-Lavender if you can use it for your cures.\"",
               "tag": "Herb Trade",
               "next": "n_herbs"
             },
@@ -1476,7 +1476,7 @@
               "next": "n_ambush"
             },
             {
-              "label": "[Rogue] \"Funny—you're running the same salt-route I used to smuggle. Who's paying Reynaud?\"",
+              "label": "\"Funny—you're running the same salt-route I used to smuggle. Who's paying Reynaud?\"",
               "tag": "Rogue",
               "next": "n_rogue"
             },
@@ -1537,7 +1537,7 @@
               "next": "n_betrayal"
             },
             {
-              "label": "[Arcanist] \"Your harmonic inversion is unstable—extinguish this beacon and the whole ley-ring collapses!\"",
+              "label": "\"Your harmonic inversion is unstable—extinguish this beacon and the whole ley-ring collapses!\"",
               "tag": "Arcanist",
               "next": "n_fight"
             },
