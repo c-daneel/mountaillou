@@ -259,6 +259,22 @@ for (const bs of BRIDGE_SPECS) {
   }
 }
 
+// Move submerged dry-land props cleanly onto adjacent dry riverbanks (zero lanterns/logs standing in water!)
+const riverShrine = ow.instances[517];
+if (riverShrine && riverShrine.asset === 'terrain_stone_shrine_wayside') {
+  riverShrine.x = 135.2;
+  riverShrine.z = 148.2;
+  riverShrine.y = Number((ow.height[148 * W + 135] ?? 2.4).toFixed(2));
+  console.log(`Moved submerged wayside shrine [517] to dry bridgehead bank (${riverShrine.x}, y=${riverShrine.y}, ${riverShrine.z})`);
+}
+const abbeyLog = ow.instances[479];
+if (abbeyLog && abbeyLog.asset === 'prop_fallen_log_stump') {
+  abbeyLog.x = 155.8;
+  abbeyLog.z = 88.2;
+  abbeyLog.y = Number((ow.height[88 * W + 156] ?? 7.4).toFixed(2));
+  console.log(`Moved submerged abbey fallen log [479] to dry bank (${abbeyLog.x}, y=${abbeyLog.y}, ${abbeyLog.z})`);
+}
+
 // Also clean up old "Crypt Trail" labels on hillside roses/talus so hover doesn't spoil the crypt!
 for (const inst of ow.instances) {
   if (inst.label === 'Crypt Approach West Talus') inst.label = 'Château Hillside West Talus';

@@ -13,9 +13,8 @@ export class ExplorationController {
   private readonly sceneMgr: SceneManager;
   private readonly streamer: WorldStreamer;
 
-  private currentPath: GridPoint[] = [];
-  private pathCursor = 0;
-  private leaderTrail: GridPoint[] = [];
+  private heroPaths: GridPoint[][] = [];
+  private heroCursors: number[] = [];
   private markerMesh: THREE.Mesh;
   private markerLife = 0;
   private walkPhase = 0;
@@ -49,26 +48,14 @@ export class ExplorationController {
     this.sceneMgr.scene.add(this.markerMesh);
 
     eventBus.on('zone:changed', ({ zone, spawnX, spawnZ, regionId }) => {
-      this.currentPath = [];
-      this.leaderTrail = [];
+      this.clearAllPaths();
       this.aggroCooldown = 2.0;
       this.streamer.loadZone(zone);
-      // Ensure all party heroes spawn on guaranteed walkable tiles (never inside walls or props)
       const zData = this.streamer.activeZone;
-      const safeLead = findNearestWalkable(zData, spawnX, spawnZ, 4);
-      const offsets: Array<[number, number]> = [
-        [0, 0],
-        [-1.3, 1.1],
-        [1.3, 1.1],
-      ];
-      gameStore.state.party.forEach((h, i) => {
-        const pt = i === 0 ? safeLead : findNearestWalkable(zData, safeLead.x + offsets[i][0], safeLead.z + offsets[i][1], 3);
-        h.gridX = pt.x;
-        h.gridZ = pt.z;
-      });
+      const placed = this.placePartySafely(zData, spawnX, spawnZ);
       this.streamer.rebuildPartyMiniatures();
-      const y = getZoneHeight(zData, safeLead.x, safeLead.z);
-      this.sceneMgr.focusPoint(safeLead.x, y, safeLead.z, true);
+      const y = getZoneHeight(zData, placed.x, placed.z);
+      this.sceneMgr.focusPoint(placed.x, y, placed.z, true);
       if (regionId) {
         const reg = this.streamer.worldData.regions.find((r) => r.id === regionId);
         if (reg) gameStore.setRegion(reg.id, reg.name);
@@ -76,24 +63,13 @@ export class ExplorationController {
     });
 
     eventBus.on('party:teleported', ({ x, z }) => {
-      this.currentPath = [];
-      this.leaderTrail = [];
+      this.clearAllPaths();
       this.aggroCooldown = 2.0;
       const zData = this.streamer.activeZone;
-      const safeLead = findNearestWalkable(zData, x, z, 4);
-      const offsets: Array<[number, number]> = [
-        [0, 0],
-        [-1.3, 1.1],
-        [1.3, 1.1],
-      ];
-      gameStore.state.party.forEach((h, i) => {
-        const pt = i === 0 ? safeLead : findNearestWalkable(zData, safeLead.x + offsets[i][0], safeLead.z + offsets[i][1], 3);
-        h.gridX = pt.x;
-        h.gridZ = pt.z;
-      });
-      const y = getZoneHeight(zData, safeLead.x, safeLead.z);
-      this.sceneMgr.focusPoint(safeLead.x, y, safeLead.z, false);
-      const reg = this.streamer.findRegionForPoint(safeLead.x, safeLead.z);
+      const placed = this.placePartySafely(zData, x, z);
+      const y = getZoneHeight(zData, placed.x, placed.z);
+      this.sceneMgr.focusPoint(placed.x, y, placed.z, false);
+      const reg = this.streamer.findRegionForPoint(placed.x, placed.z);
       gameStore.setRegion(reg.id, reg.name);
       gameStore.emitChange();
     });
@@ -163,7 +139,9 @@ export class ExplorationController {
   public handleWorldPick(pick: PickedWorldEntity): void {
     if (gameStore.state.mode !== 'exploration') return;
 
-    const leader = gameStore.state.party[0];
+    const party = gameStore.state.party;
+    const leadIdx = Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex));
+    const leader = party[leadIdx] ?? party[0];
     if (!leader) return;
 
     // 0. Physical Interactive World Pickups (Lore Books, Ore, Herbs, Cask, Bounty Board, Crypt Braziers!)
@@ -208,21 +186,12 @@ export class ExplorationController {
     }
 
     if (pick.kind === 'ground') {
-      const path = findPathAStar(
-        this.streamer.activeZone,
-        leader.gridX,
-        leader.gridZ,
-        pick.point.x,
-        pick.point.z
-      );
-      if (path.length > 0) {
-        this.currentPath = path;
-        this.pathCursor = 0;
-        const last = path[path.length - 1];
+      const dest = this.planIndependentPartyPaths(pick.point.x, pick.point.z);
+      if (dest) {
         this.markerMesh.position.set(
-          last.x,
-          getZoneHeight(this.streamer.activeZone, last.x, last.z) + 0.1,
-          last.z
+          dest.x,
+          getZoneHeight(this.streamer.activeZone, dest.x, dest.z) + 0.1,
+          dest.z
         );
         this.markerMesh.visible = true;
         this.markerLife = 1.6;
@@ -398,88 +367,51 @@ export class ExplorationController {
     if (gameStore.state.mode !== 'exploration') return;
 
     const party = gameStore.state.party;
-    const leader = party[0];
-    if (!leader) return;
+    if (party.length === 0) return;
+    const leadIdx = Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex));
+    const leader = party[leadIdx] ?? party[0];
+    const zone = this.streamer.activeZone;
 
-    // Move leader along active A* path
-    if (this.pathCursor < this.currentPath.length) {
-      const target = this.currentPath[this.pathCursor];
-      const dx = target.x - leader.gridX;
-      const dz = target.z - leader.gridZ;
+    let anyMoving = false;
+    let leaderMoving = false;
+    const movingFlags = new Array<boolean>(party.length).fill(false);
+
+    // Step EVERY party member independently along its own validated A* path!
+    for (let i = 0; i < party.length; i++) {
+      const path = this.heroPaths[i];
+      const cursor = this.heroCursors[i] ?? 0;
+      if (!path || cursor >= path.length) continue;
+
+      const hero = party[i];
+      const target = path[cursor];
+      const dx = target.x - hero.gridX;
+      const dz = target.z - hero.gridZ;
       const dist = Math.hypot(dx, dz);
-      const speed = 6.2;
+      const speed = i === leadIdx ? 6.2 : 6.05;
+
+      anyMoving = true;
+      movingFlags[i] = true;
+      if (i === leadIdx) leaderMoving = true;
 
       if (dist <= speed * dt) {
-        leader.gridX = target.x;
-        leader.gridZ = target.z;
-        this.pathCursor++;
-        const lastTr = this.leaderTrail[this.leaderTrail.length - 1];
-        if (!lastTr || Math.hypot(lastTr.x - target.x, lastTr.z - target.z) >= 0.8) {
-          this.leaderTrail.push({ x: target.x, z: target.z });
-          if (this.leaderTrail.length > 16) this.leaderTrail.shift();
-        }
+        hero.gridX = target.x;
+        hero.gridZ = target.z;
+        this.heroCursors[i] = cursor + 1;
       } else {
-        leader.gridX += (dx / dist) * speed * dt;
-        leader.gridZ += (dz / dist) * speed * dt;
-        const leaderMesh = this.streamer.getHeroGroup(0);
-        if (leaderMesh) leaderMesh.rotation.y = Math.atan2(dx, dz);
+        hero.gridX += (dx / dist) * speed * dt;
+        hero.gridZ += (dz / dist) * speed * dt;
+        const heroMesh = this.streamer.getHeroGroup(i);
+        if (heroMesh) heroMesh.rotation.y = Math.atan2(dx, dz);
       }
+    }
 
+    if (anyMoving) {
       this.walkPhase += dt * 12;
 
-      const zone = this.streamer.activeZone;
-      const followOffsets = [
-        { dx: -1.35, dz: 1.15 },
-        { dx: 1.35, dz: 1.15 },
-      ];
-      for (let i = 1; i < party.length; i++) {
-        const comp = party[i];
-        const off = followOffsets[i - 1] ?? { dx: 0, dz: 1.5 };
-        // Choose a guaranteed walkable target: formation offset if clear, else leader's breadcrumb trail!
-        let tx = leader.gridX + off.dx;
-        let tz = leader.gridZ + off.dz;
-        if (!isTileWalkable(zone, tx, tz)) {
-          const trailIdx = Math.max(0, this.leaderTrail.length - 1 - i);
-          const crumb = this.leaderTrail[trailIdx];
-          if (crumb && isTileWalkable(zone, crumb.x, crumb.z)) {
-            tx = crumb.x;
-            tz = crumb.z;
-          } else {
-            tx = leader.gridX;
-            tz = leader.gridZ;
-          }
-        }
-        const cdx = tx - comp.gridX;
-        const cdz = tz - comp.gridZ;
-        const cdist = Math.hypot(cdx, cdz);
-        if (cdist > 0.15) {
-          const step = Math.min(cdist, speed * 0.96 * dt);
-          const nx = comp.gridX + (cdx / cdist) * step;
-          const nz = comp.gridZ + (cdz / cdist) * step;
-          // Never allow companions to clip through solid walls/houses while steering
-          if (isTileWalkable(zone, nx, nz)) {
-            comp.gridX = nx;
-            comp.gridZ = nz;
-          } else if (isTileWalkable(zone, nx, comp.gridZ)) {
-            comp.gridX = nx;
-          } else if (isTileWalkable(zone, comp.gridX, nz)) {
-            comp.gridZ = nz;
-          } else {
-            // Pull gently along leader's safe trail
-            const safe = findNearestWalkable(zone, tx, tz, 2);
-            const sdx = safe.x - comp.gridX;
-            const sdz = safe.z - comp.gridZ;
-            const sd = Math.hypot(sdx, sdz) || 1;
-            comp.gridX += (sdx / sd) * Math.min(sd, step);
-            comp.gridZ += (sdz / sd) * Math.min(sd, step);
-          }
-          const compMesh = this.streamer.getHeroGroup(i);
-          if (compMesh) compMesh.rotation.y = Math.atan2(cdx, cdz);
-        }
+      if (leaderMoving) {
+        const ly = getZoneHeight(zone, leader.gridX, leader.gridZ);
+        this.sceneMgr.focusPoint(leader.gridX, ly, leader.gridZ, false);
       }
-
-      const ly = getZoneHeight(this.streamer.activeZone, leader.gridX, leader.gridZ);
-      this.sceneMgr.focusPoint(leader.gridX, ly, leader.gridZ, false);
 
       const reg = this.streamer.findRegionForPoint(leader.gridX, leader.gridZ);
       if (reg && reg.id !== gameStore.state.currentRegionId) {
@@ -492,7 +424,7 @@ export class ExplorationController {
         const aggroRad = hasRogue ? 2.1 : 3.4;
         const closeHostiles = this.streamer.findNearbyEnemies(leader.gridX, leader.gridZ, aggroRad);
         if (closeHostiles.length > 0) {
-          this.currentPath = [];
+          this.clearAllPaths();
           this.aggroCooldown = 4.0;
           const pack = this.streamer.findNearbyEnemies(leader.gridX, leader.gridZ, 10.0);
           gameStore.notifyToast('⚔️ Ambushed by nearby hostiles!', 'combat');
@@ -507,13 +439,168 @@ export class ExplorationController {
 
     this.streamer.syncPartyPositions(timeSec);
 
-    if (this.pathCursor < this.currentPath.length) {
-      party.forEach((_, idx) => {
+    if (anyMoving) {
+      for (let idx = 0; idx < party.length; idx++) {
+        if (!movingFlags[idx]) continue;
         const g = this.streamer.getHeroGroup(idx);
         if (g) {
           g.position.y += Math.abs(Math.sin(this.walkPhase + idx * 1.1)) * 0.16;
         }
-      });
+      }
     }
+  }
+
+  private clearAllPaths(): void {
+    this.heroPaths = [];
+    this.heroCursors = [];
+  }
+
+  /**
+   * Places the selected hero and companions on distinct, guaranteed-walkable nearby tiles
+   * (never inside water, buildings, walls, or across cliffs).
+   */
+  private placePartySafely(zone: WorldStreamer['activeZone'], anchorX: number, anchorZ: number): GridPoint {
+    const party = gameStore.state.party;
+    const leadIdx = Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex));
+    const safeLead = findNearestWalkable(zone, anchorX, anchorZ, 4);
+    const leadH = getZoneHeight(zone, safeLead.x, safeLead.z);
+    const reserved = new Set<string>([`${safeLead.x},${safeLead.z}`]);
+
+    if (party[leadIdx]) {
+      party[leadIdx].gridX = safeLead.x;
+      party[leadIdx].gridZ = safeLead.z;
+    }
+
+    const slots: Array<[number, number]> = [
+      [-1, 1], [1, 1], [-1, 0], [1, 0], [0, 1], [0, -1], [-1, -1], [1, -1],
+      [-2, 1], [2, 1], [-2, 0], [2, 0], [0, 2], [-1, 2], [1, 2], [0, -2],
+    ];
+
+    for (let i = 0; i < party.length; i++) {
+      if (i === leadIdx) continue;
+      let chosen = safeLead;
+      for (const [dx, dz] of slots) {
+        const tx = safeLead.x + dx;
+        const tz = safeLead.z + dz;
+        const key = `${tx},${tz}`;
+        if (reserved.has(key) || !isTileWalkable(zone, tx, tz)) continue;
+        const th = getZoneHeight(zone, tx, tz);
+        if (Math.abs(th - leadH) > 1.4) continue;
+        // Verify direct local connectivity so a companion isn't placed on the far side of a wall
+        const localCheck = findPathAStar(zone, safeLead.x, safeLead.z, tx, tz, 40);
+        const last = localCheck[localCheck.length - 1];
+        if (last && last.x === tx && last.z === tz) {
+          chosen = { x: tx, z: tz };
+          reserved.add(key);
+          break;
+        }
+      }
+      party[i].gridX = chosen.x;
+      party[i].gridZ = chosen.z;
+    }
+
+    return safeLead;
+  }
+
+  /**
+   * Computes an independent, validated A* path for EVERY party member:
+   * - The selected hero walks to the exact clicked tile.
+   * - Each companion claims a distinct nearby walkable formation tile and computes its OWN A* path
+   *   from its current tile, guaranteeing NO hero ever walks through buildings, walls, or water!
+   */
+  private planIndependentPartyPaths(destX: number, destZ: number): GridPoint | null {
+    const party = gameStore.state.party;
+    if (party.length === 0) return null;
+    const zone = this.streamer.activeZone;
+    const leadIdx = Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex));
+    const leadHero = party[leadIdx] ?? party[0];
+
+    // Ensure leader start tile is valid even if loaded from an older save
+    const leadStart = isTileWalkable(zone, leadHero.gridX, leadHero.gridZ)
+      ? { x: Math.round(leadHero.gridX), z: Math.round(leadHero.gridZ) }
+      : findNearestWalkable(zone, leadHero.gridX, leadHero.gridZ, 3);
+
+    const leadPath = findPathAStar(zone, leadStart.x, leadStart.z, destX, destZ, 1800);
+    if (leadPath.length === 0) return null;
+
+    const leadDest = leadPath[leadPath.length - 1];
+    const leadDestH = getZoneHeight(zone, leadDest.x, leadDest.z);
+
+    // Arrival direction vector so companions naturally form up slightly behind the selected hero
+    const prevPt = leadPath[Math.max(0, leadPath.length - 3)] ?? leadStart;
+    const dirRawX = leadDest.x - prevPt.x;
+    const dirRawZ = leadDest.z - prevPt.z;
+    const dirLen = Math.hypot(dirRawX, dirRawZ) || 1;
+    const fx = dirRawX / dirLen;
+    const fz = dirRawZ / dirLen;
+    // Perpendicular right vector
+    const rx = -fz;
+    const rz = fx;
+
+    const reserved = new Set<string>([`${leadDest.x},${leadDest.z}`]);
+    const nextPaths: GridPoint[][] = new Array(party.length);
+    const nextCursors: number[] = new Array(party.length).fill(0);
+    nextPaths[leadIdx] = leadPath;
+
+    let compSlotNum = 0;
+    for (let i = 0; i < party.length; i++) {
+      if (i === leadIdx) continue;
+      const comp = party[i];
+      const sideSign = compSlotNum % 2 === 0 ? -1 : 1;
+      compSlotNum++;
+
+      const compStart = isTileWalkable(zone, comp.gridX, comp.gridZ)
+        ? { x: Math.round(comp.gridX), z: Math.round(comp.gridZ) }
+        : findNearestWalkable(zone, comp.gridX, comp.gridZ, 3);
+
+      // Build prioritized candidate tiles around leadDest (trailing flank -> rings r=1..3)
+      const idealX = leadDest.x - fx * 1.15 + rx * sideSign * 1.15;
+      const idealZ = leadDest.z - fz * 1.15 + rz * sideSign * 1.15;
+      const candidates: Array<{ x: number; z: number; score: number }> = [];
+      for (let dz = -3; dz <= 3; dz++) {
+        for (let dx = -3; dx <= 3; dx++) {
+          if (dx === 0 && dz === 0) continue;
+          const tx = leadDest.x + dx;
+          const tz = leadDest.z + dz;
+          if (reserved.has(`${tx},${tz}`)) continue;
+          if (!isTileWalkable(zone, tx, tz)) continue;
+          const th = getZoneHeight(zone, tx, tz);
+          if (Math.abs(th - leadDestH) > 1.35) continue;
+          const distIdeal = Math.hypot(tx - idealX, tz - idealZ);
+          const distDest = Math.hypot(dx, dz);
+          candidates.push({ x: tx, z: tz, score: distIdeal + distDest * 0.35 });
+        }
+      }
+      candidates.sort((a, b) => a.score - b.score);
+
+      let chosenPath: GridPoint[] = [];
+      for (const c of candidates.slice(0, 12)) {
+        // Quick reachability sanity check around destination so we never pick a tile across a river/wall
+        const localBridge = findPathAStar(zone, leadDest.x, leadDest.z, c.x, c.z, 45);
+        const lbLast = localBridge[localBridge.length - 1];
+        if (!lbLast || lbLast.x !== c.x || lbLast.z !== c.z) continue;
+
+        const cPath = findPathAStar(zone, compStart.x, compStart.z, c.x, c.z, 1800);
+        const cLast = cPath[cPath.length - 1];
+        if (cPath.length > 0 && cLast && Math.hypot(cLast.x - c.x, cLast.z - c.z) <= 1.5) {
+          chosenPath = cPath;
+          reserved.add(`${cLast.x},${cLast.z}`);
+          break;
+        }
+      }
+
+      // Fallback if companion was very far away: route to leader's start tile and walk the leader's validated path
+      if (chosenPath.length === 0) {
+        const joinPath = findPathAStar(zone, compStart.x, compStart.z, leadStart.x, leadStart.z, 1800);
+        const tailEnd = Math.max(1, leadPath.length - compSlotNum);
+        chosenPath = [...joinPath, ...leadPath.slice(0, tailEnd)];
+      }
+
+      nextPaths[i] = chosenPath;
+    }
+
+    this.heroPaths = nextPaths;
+    this.heroCursors = nextCursors;
+    return leadDest;
   }
 }
