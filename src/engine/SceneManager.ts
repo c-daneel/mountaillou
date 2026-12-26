@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
-import type { GraphicsQuality, LightingPreset } from '../core/types';
+import type { GraphicsQuality, LightingPreset, ToneMappingMode } from '../core/types';
+import { getLightingPresetDef } from '../data/lightingPresets';
 import { isInteriorZone } from './InteriorZones';
+import { setEmissiveGlowBoost, setHeroBrightnessBoost } from './MaterialEnhancer';
 
 export interface CameraState {
   target: THREE.Vector3;
@@ -25,8 +27,12 @@ export class SceneManager {
   private sunLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
   private fillLight: THREE.DirectionalLight;
+  private rimLight: THREE.DirectionalLight;
   private skyMesh: THREE.Mesh;
   private horizonMountains: THREE.Mesh;
+  private sunOffset = new THREE.Vector3(34, 82, 46);
+  private activeLightingZoneMode: 'overworld' | 'interior' | 'crypt' = 'overworld';
+  private lastToneMapping: THREE.ToneMapping = THREE.NeutralToneMapping;
 
   // Ultra-tier Post-Processing is LAZILY imported & allocated ONLY if user selects 'ultra'!
   private composer: { render: () => void; setPixelRatio: (r: number) => void; setSize: (w: number, h: number) => void } | null = null;
@@ -67,8 +73,8 @@ export class SceneManager {
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.98;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     // Exact demand-driven shadow map caching: re-render shadow map ONLY when lights, frustum,
@@ -112,9 +118,13 @@ export class SceneManager {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    this.fillLight = new THREE.DirectionalLight(0x93c5fd, 0.45);
-    this.fillLight.position.set(-70, 50, -60);
+    this.fillLight = new THREE.DirectionalLight(0x99c6f7, 0.72);
+    this.fillLight.position.set(-65, 48, 35);
     this.scene.add(this.fillLight);
+
+    this.rimLight = new THREE.DirectionalLight(0xfff2cc, 0.62);
+    this.rimLight.position.set(-26, 38, -78);
+    this.scene.add(this.rimLight);
 
     // Atmospheric Pyrenean sky dome + misty mountain silhouette ring
     // Rendered AFTER opaque terrain/buildings (renderOrder 998/999 + depthTest) so Early-Z
@@ -136,18 +146,22 @@ export class SceneManager {
     eventBus.on('zone:changed', ({ zone }) => {
       this.lastShadowSnapX = Infinity;
       this.lastShadowSnapZ = Infinity;
+      this.activeLightingZoneMode =
+        zone === 'overworld' ? 'overworld' : isInteriorZone(zone) ? 'interior' : 'crypt';
       this.applyLighting(
-        zone === 'overworld'
+        this.activeLightingZoneMode === 'overworld'
           ? gameStore.state.settings.lighting
-          : isInteriorZone(zone)
-          ? 'interior'
-          : 'crypt'
+          : this.activeLightingZoneMode
       );
       this.shadowDirtyPending = true;
       this.lastShadowUpdateMs = 0;
     });
 
-    eventBus.on('lighting:changed', ({ lighting }) => this.applyLighting(lighting));
+    eventBus.on('lighting:changed', ({ lighting }) => {
+      this.applyLighting(
+        this.activeLightingZoneMode === 'overworld' ? lighting : this.activeLightingZoneMode
+      );
+    });
     eventBus.on('camera:preset', (p) => {
       this.camState.desiredTarget.set(p.x, p.y, p.z);
       this.camState.desiredDist = p.dist;
@@ -377,82 +391,125 @@ export class SceneManager {
     return mesh;
   }
 
+  private mapToneMapping(mode: ToneMappingMode): THREE.ToneMapping {
+    if (mode === 'agx') return THREE.AgXToneMapping;
+    if (mode === 'aces') return THREE.ACESFilmicToneMapping;
+    return THREE.NeutralToneMapping;
+  }
+
+  private computeSunColorFromWarmth(warmth: number): THREE.Color {
+    const t = THREE.MathUtils.clamp(warmth / 100, 0, 1);
+    const cool = new THREE.Color(0xf0f6ff);
+    const neutral = new THREE.Color(0xfff2d8);
+    const amber = new THREE.Color(0xffb454);
+    if (t <= 0.45) {
+      return cool.lerp(neutral, t / 0.45);
+    }
+    return neutral.lerp(amber, (t - 0.45) / 0.55);
+  }
+
   public applyLighting(preset: LightingPreset | 'interior'): void {
     const u = (this.skyMesh.material as THREE.ShaderMaterial).uniforms;
     const mu = (this.horizonMountains.material as THREE.ShaderMaterial).uniforms;
-    if (preset === 'golden') {
-      u.uTop.value.setHex(0x3a628f);
-      u.uMid.value.setHex(0x88aec9);
-      u.uBot.value.setHex(0xdfd3bc);
-      mu.uLowCol.value.setHex(0xc8c5b8);
-      mu.uPeakCol.value.setHex(0x758ca6);
-      this.horizonMountains.visible = true;
-      this.sunLight.color.setHex(0xffd28e);
-      this.sunLight.intensity = 2.38;
-      this.hemiLight.color.setHex(0xdcebff);
-      this.hemiLight.groundColor.setHex(0x362b20);
-      this.hemiLight.intensity = 0.68;
-      this.fillLight.color.setHex(0x8bb8e8);
-      this.fillLight.intensity = 0.28;
-      if (this.bloomPass) this.bloomPass.strength = 0.24;
-      if (this.gtaoPass) this.gtaoPass.blendIntensity = 0.74;
-      (this.scene.fog as THREE.FogExp2).color.setHex(0xc7c3b6);
-      (this.scene.fog as THREE.FogExp2).density = 0.0024;
-      this.scene.background = new THREE.Color(0xc7c3b6);
-    } else if (preset === 'twilight') {
-      u.uTop.value.setHex(0x0d152e);
-      u.uMid.value.setHex(0x2a3357);
-      u.uBot.value.setHex(0x8c5646);
-      mu.uLowCol.value.setHex(0x3b364d);
-      mu.uPeakCol.value.setHex(0x1f2542);
-      this.horizonMountains.visible = true;
-      this.sunLight.color.setHex(0xff9b62);
-      this.sunLight.intensity = 1.48;
-      this.hemiLight.color.setHex(0x818cf8);
-      this.hemiLight.groundColor.setHex(0x201a2c);
-      this.hemiLight.intensity = 0.65;
-      this.fillLight.color.setHex(0x6366f1);
-      this.fillLight.intensity = 0.36;
-      if (this.bloomPass) this.bloomPass.strength = 0.36;
-      if (this.gtaoPass) this.gtaoPass.blendIntensity = 0.78;
-      (this.scene.fog as THREE.FogExp2).color.setHex(0x212136);
-      (this.scene.fog as THREE.FogExp2).density = 0.0048;
-      this.scene.background = new THREE.Color(0x1a1c30);
-    } else if (preset === 'interior') {
+    const custom = gameStore.state.settings.lightingCustom;
+
+    const nextTm = this.mapToneMapping(custom.toneMapping);
+    if (this.renderer.toneMapping !== nextTm || this.lastToneMapping !== nextTm) {
+      this.renderer.toneMapping = nextTm;
+      this.lastToneMapping = nextTm;
+      this.scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        if (!m) return;
+        if (Array.isArray(m)) m.forEach((x) => { x.needsUpdate = true; });
+        else m.needsUpdate = true;
+      });
+    }
+
+    if (preset === 'interior') {
       u.uTop.value.setHex(0x0c0908);
       u.uMid.value.setHex(0x110c0a);
       u.uBot.value.setHex(0x17110d);
       this.horizonMountains.visible = false;
-      this.sunLight.color.setHex(0xffd79e);
-      this.sunLight.intensity = 1.68;
+      this.renderer.toneMappingExposure = THREE.MathUtils.clamp(custom.exposure, 0.7, 1.55);
+      this.sunLight.color.setHex(0xffddb0);
+      this.sunLight.intensity = 1.78 * (custom.sunIntensity / 2.1);
       this.hemiLight.color.setHex(0xffebd0);
-      this.hemiLight.groundColor.setHex(0x3a2a1e);
-      this.hemiLight.intensity = 0.92;
-      this.fillLight.color.setHex(0xffa952);
-      this.fillLight.intensity = 0.52;
+      this.hemiLight.groundColor.setHex(0x4c3a2b);
+      this.hemiLight.intensity = 1.05 * (custom.ambientIntensity / 1.18);
+      this.fillLight.color.setHex(0xffb464);
+      this.fillLight.intensity = 0.58;
+      this.fillLight.position.set(-45, 42, 30);
+      this.rimLight.color.setHex(0xffe6ba);
+      this.rimLight.intensity = Math.max(0.25, custom.rimIntensity * 0.65);
+      this.rimLight.position.set(-22, 34, -55);
+      this.sunOffset.set(28, 66, 36);
       if (this.bloomPass) this.bloomPass.strength = 0.28;
       if (this.gtaoPass) this.gtaoPass.blendIntensity = 0.72;
       (this.scene.fog as THREE.FogExp2).color.setHex(0x100c09);
-      (this.scene.fog as THREE.FogExp2).density = 0.0045;
+      (this.scene.fog as THREE.FogExp2).density = 0.0042 * (custom.fogAmount / 50);
       this.scene.background = new THREE.Color(0x0d0a08);
-    } else {
-      u.uTop.value.setHex(0x050508);
-      u.uMid.value.setHex(0x07060b);
-      u.uBot.value.setHex(0x0a080f);
-      this.horizonMountains.visible = false;
-      this.sunLight.color.setHex(0xffba66);
-      this.sunLight.intensity = 1.42;
-      this.hemiLight.color.setHex(0x8e82ba);
-      this.hemiLight.groundColor.setHex(0x261d2e);
-      this.hemiLight.intensity = 0.78;
-      this.fillLight.color.setHex(0xfb923c);
-      this.fillLight.intensity = 0.58;
-      if (this.bloomPass) this.bloomPass.strength = 0.34;
-      if (this.gtaoPass) this.gtaoPass.blendIntensity = 0.80;
-      (this.scene.fog as THREE.FogExp2).color.setHex(0x08070d);
-      (this.scene.fog as THREE.FogExp2).density = 0.0080;
-      this.scene.background = new THREE.Color(0x07060b);
+      setEmissiveGlowBoost(Math.max(1.45, custom.emissiveGlow));
+      setHeroBrightnessBoost(custom.heroBrightness);
+      this.lastShadowSnapX = Infinity;
+      this.shadowDirtyPending = true;
+      return;
     }
+
+    const def = getLightingPresetDef(preset);
+    const isCryptOverride = this.activeLightingZoneMode === 'crypt' && preset === 'crypt';
+    const sliders = isCryptOverride ? def.sliders : custom;
+
+    u.uTop.value.setHex(def.skyTop);
+    u.uMid.value.setHex(def.skyMid);
+    u.uBot.value.setHex(def.skyBot);
+    mu.uLowCol.value.setHex(def.mountainLow);
+    mu.uPeakCol.value.setHex(def.mountainPeak);
+    this.horizonMountains.visible = !def.hideHorizon;
+
+    // Respect player's exposure, hero pop & emissive glow even in crypt dungeons!
+    this.renderer.toneMappingExposure = THREE.MathUtils.clamp(custom.exposure, 0.65, 1.6);
+
+    this.sunLight.color.copy(this.computeSunColorFromWarmth(sliders.sunWarmth));
+    this.sunLight.intensity = sliders.sunIntensity;
+
+    // Lift ground bounce color dynamically with ambientIntensity so raising Shadow Fill truly opens darks!
+    const bounceT = THREE.MathUtils.clamp((sliders.ambientIntensity - 0.55) / 1.05, 0, 1);
+    const groundCol = new THREE.Color(def.hemiGroundDark).lerp(new THREE.Color(def.hemiGroundLight), bounceT);
+    this.hemiLight.color.setHex(def.hemiSky);
+    this.hemiLight.groundColor.copy(groundCol);
+    this.hemiLight.intensity = sliders.ambientIntensity;
+
+    this.fillLight.color.setHex(def.fillColor);
+    this.fillLight.intensity = sliders.fillIntensity;
+    this.fillLight.position.set(def.fillPos[0], def.fillPos[1], def.fillPos[2]);
+
+    this.rimLight.color.setHex(def.rimColor);
+    this.rimLight.intensity = sliders.rimIntensity;
+    this.rimLight.position.set(def.rimPos[0], def.rimPos[1], def.rimPos[2]);
+
+    // Compute directional sun offset from preset azimuth + user Sun Elevation slider
+    const sunDist = 92;
+    const elevRad = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(sliders.sunElevation, 28, 82));
+    const azRad = THREE.MathUtils.degToRad(def.sunAzimuthDeg);
+    const horiz = sunDist * Math.cos(elevRad);
+    this.sunOffset.set(
+      horiz * Math.sin(azRad),
+      sunDist * Math.sin(elevRad),
+      horiz * Math.cos(azRad)
+    );
+    this.lastShadowSnapX = Infinity;
+    this.shadowDirtyPending = true;
+
+    if (this.bloomPass) this.bloomPass.strength = def.bloomStrength;
+    if (this.gtaoPass) this.gtaoPass.blendIntensity = def.gtaoIntensity;
+
+    const fogFactor = THREE.MathUtils.clamp(sliders.fogAmount / 50, 0, 2.2);
+    (this.scene.fog as THREE.FogExp2).color.setHex(def.fogColor);
+    (this.scene.fog as THREE.FogExp2).density = def.baseFogDensity * fogFactor * 0.55;
+    this.scene.background = new THREE.Color(def.fogColor);
+
+    setEmissiveGlowBoost(isCryptOverride ? Math.max(def.sliders.emissiveGlow, custom.emissiveGlow) : custom.emissiveGlow);
+    setHeroBrightnessBoost(custom.heroBrightness);
   }
 
   public focusPoint(x: number, y: number, z: number, snap = false): void {
@@ -513,7 +570,11 @@ export class SceneManager {
     if (snapX !== this.lastShadowSnapX || snapZ !== this.lastShadowSnapZ || desiredD !== this.lastShadowFrustumD) {
       this.lastShadowSnapX = snapX;
       this.lastShadowSnapZ = snapZ;
-      this.sunLight.position.set(snapX + 48, this.camState.target.y + 68, snapZ + 32);
+      this.sunLight.position.set(
+        snapX + this.sunOffset.x,
+        this.camState.target.y + this.sunOffset.y,
+        snapZ + this.sunOffset.z
+      );
       this.sunLight.target.position.set(snapX, this.camState.target.y, snapZ);
       this.sunLight.target.updateMatrixWorld();
       if (desiredD !== this.lastShadowFrustumD) {

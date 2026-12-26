@@ -1,9 +1,125 @@
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
-import type { GraphicsQuality, LightingPreset, UIThemeId } from '../core/types';
+import type {
+  CustomLightingSettings,
+  GraphicsQuality,
+  LightingPreset,
+  ToneMappingMode,
+  UIThemeId,
+} from '../core/types';
+import { getLightingPresetDef, LIGHTING_PRESET_ORDER, LIGHTING_PRESETS } from '../data/lightingPresets';
 import { audioSystem } from '../systems/AudioSystem';
 
-type SettingsTab = 'display' | 'audio' | 'saves';
+type SettingsTab = 'lighting' | 'display' | 'audio' | 'saves';
+
+interface LightingSliderDef {
+  key: Exclude<keyof CustomLightingSettings, 'toneMapping'>;
+  label: string;
+  hint: string;
+  min: number;
+  max: number;
+  step: number;
+  format: (v: number) => string;
+}
+
+const LIGHTING_SLIDERS: LightingSliderDef[] = [
+  {
+    key: 'exposure',
+    label: 'Brightness (Exposure)',
+    hint: 'Overall image brightness & luminance',
+    min: 0.65,
+    max: 1.6,
+    step: 0.02,
+    format: (v) => `${Math.round(v * 100)}%`,
+  },
+  {
+    key: 'sunIntensity',
+    label: 'Sun Key Strength',
+    hint: 'Direct sunlight intensity & crispness',
+    min: 0.5,
+    max: 3.4,
+    step: 0.05,
+    format: (v) => v.toFixed(2),
+  },
+  {
+    key: 'ambientIntensity',
+    label: 'Shadow Fill (Ambient)',
+    hint: 'Lifts dark shadows on cloaks, roofs & forests',
+    min: 0.3,
+    max: 2.2,
+    step: 0.05,
+    format: (v) => v.toFixed(2),
+  },
+  {
+    key: 'fillIntensity',
+    label: 'Cool Opposite Fill',
+    hint: 'Skylight illuminating the shadow side',
+    min: 0,
+    max: 1.4,
+    step: 0.05,
+    format: (v) => v.toFixed(2),
+  },
+  {
+    key: 'rimIntensity',
+    label: 'Rim Light (Edge Pop)',
+    hint: '3-point studio edge light behind miniatures',
+    min: 0,
+    max: 1.3,
+    step: 0.05,
+    format: (v) => v.toFixed(2),
+  },
+  {
+    key: 'sunWarmth',
+    label: 'Sun Warmth',
+    hint: '0% crisp daylight → 100% golden amber',
+    min: 0,
+    max: 100,
+    step: 1,
+    format: (v) => `${Math.round(v)}%`,
+  },
+  {
+    key: 'sunElevation',
+    label: 'Sun Elevation',
+    hint: 'Low dramatic shadows → high overhead tabletop',
+    min: 32,
+    max: 80,
+    step: 1,
+    format: (v) => `${Math.round(v)}°`,
+  },
+  {
+    key: 'heroBrightness',
+    label: 'Miniature Pop (Heroes)',
+    hint: 'Brightens party, NPCs & enemies off the floor',
+    min: 0.85,
+    max: 1.45,
+    step: 0.02,
+    format: (v) => `${Math.round(v * 100)}%`,
+  },
+  {
+    key: 'emissiveGlow',
+    label: 'Lantern & Window Glow',
+    hint: 'Glow strength on windows, lamps & braziers',
+    min: 0.8,
+    max: 2.6,
+    step: 0.05,
+    format: (v) => `${Math.round(v * 100)}%`,
+  },
+  {
+    key: 'fogAmount',
+    label: 'Atmospheric Mist',
+    hint: 'Distant Pyrenean horizon haze',
+    min: 0,
+    max: 100,
+    step: 2,
+    format: (v) => `${Math.round(v)}%`,
+  },
+];
+
+const TONE_MODES: Array<{ id: ToneMappingMode; label: string }> = [
+  { id: 'neutral', label: 'Neutral (Vivid)' },
+  { id: 'agx', label: 'AgX (Soft)' },
+  { id: 'aces', label: 'ACES (Contrast)' },
+];
 
 const THEMES: Array<{ id: UIThemeId; badge: string; title: string; desc: string; swatch: string }> = [
   {
@@ -30,7 +146,7 @@ const THEMES: Array<{ id: UIThemeId; badge: string; title: string; desc: string;
 ];
 
 const TOGGLE_DEFS = [
-  { key: 'showGrid', id: 'toggle-grid-btn', label: 'Tactical Grid' },
+  { key: 'showGrid', id: 'toggle-grid-btn', label: 'Exploration Tile Grid' },
   { key: 'snowFlurries', id: 'toggle-snow-btn', label: 'Alpine Snow Flurries' },
   { key: 'streetView', id: 'toggle-street-btn', label: 'Street-View Camera' },
   { key: 'highQualityShadows', id: 'toggle-shadows-btn', label: 'Dynamic Shadows' },
@@ -39,7 +155,7 @@ const TOGGLE_DEFS = [
 ] as const;
 
 export class SettingsView {
-  private activeTab: SettingsTab = 'display';
+  private activeTab: SettingsTab = 'lighting';
   private mountedContainer: HTMLElement | null = null;
   private isDraggingSlider = false;
 
@@ -67,22 +183,86 @@ export class SettingsView {
         <div class="panel modal-box" id="settings-modal-root">
           <div class="modal-header">
             <div>
-              <h2 class="font-display" style="font-size:18px;color:var(--accent)">⚙️ Settings & Chronicles</h2>
-              <div style="font-size:11.5px;color:var(--text-muted)">
-                Changes apply immediately and save automatically
+              <h2 class="font-display" style="font-size:17px;color:var(--accent)">⚙️ Settings & Chronicles</h2>
+              <div id="settings-header-sub" style="font-size:11px;color:var(--text-muted)">
+                Live preview — orbit & zoom the world while adjusting lighting
               </div>
             </div>
             <button class="btn btn-sm" id="modal-close-btn">✕ Close</button>
           </div>
 
-          <div style="display:flex;gap:6px;padding:10px 16px;border-bottom:1px solid var(--border-muted);flex-shrink:0">
-            <button class="btn btn-sm" style="flex:1" data-settings-tab="display">🎨 Display</button>
-            <button class="btn btn-sm" style="flex:1" data-settings-tab="audio">🎻 Audio</button>
-            <button class="btn btn-sm" style="flex:1" data-settings-tab="saves">💾 Saves</button>
+          <div class="settings-tab-bar">
+            <button class="btn btn-sm" data-settings-tab="lighting">☀️ Lighting</button>
+            <button class="btn btn-sm" data-settings-tab="display">🎨 Display</button>
+            <button class="btn btn-sm" data-settings-tab="audio">🎻 Audio</button>
+            <button class="btn btn-sm" data-settings-tab="saves">💾 Saves</button>
           </div>
 
           <div class="modal-body" id="settings-scroll-body">
-            <!-- TAB 1: DISPLAY & WORLD -->
+            <!-- TAB 1: LIVE LIGHTING STUDIO -->
+            <div data-settings-pane="lighting" style="display:flex;flex-direction:column;gap:12px">
+              <section>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                    <h3 class="font-display" style="font-size:14px;color:var(--accent)">☀️ Lighting Style</h3>
+                    <span class="badge" id="lighting-active-badge"></span>
+                  </div>
+                  <button class="btn btn-sm" id="btn-lighting-reset" title="Reset sliders to selected preset">↺ Reset</button>
+                </div>
+
+                <div class="lighting-preset-grid">
+                  ${LIGHTING_PRESET_ORDER.map((id) => {
+                    const p = LIGHTING_PRESETS[id];
+                    return `
+                      <button class="btn btn-sm lighting-preset-btn" data-set-lighting="${p.id}">
+                        <span>${p.icon} ${p.label}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+                <div id="lighting-preset-desc" style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.35;min-height:2.7em"></div>
+              </section>
+
+              <section class="card" style="display:flex;flex-direction:column;gap:10px">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+                  <span style="font-size:12px;font-weight:700;color:var(--text-primary)">Tone Mapping</span>
+                  <div style="display:flex;gap:5px;flex-wrap:wrap">
+                    ${TONE_MODES.map(
+                      (tm) => `<button class="btn btn-sm" data-set-tonemap="${tm.id}">${tm.label}</button>`
+                    ).join('')}
+                  </div>
+                </div>
+
+                <div class="lighting-sliders-grid">
+                  ${LIGHTING_SLIDERS.map(
+                    (sl) => `
+                      <label class="lighting-slider-row">
+                        <div class="lighting-slider-head">
+                          <span class="lighting-slider-name">${sl.label}</span>
+                          <strong class="lighting-slider-val" data-light-val="${sl.key}"></strong>
+                        </div>
+                        <input
+                          type="range"
+                          min="${sl.min}"
+                          max="${sl.max}"
+                          step="${sl.step}"
+                          data-light-slider="${sl.key}"
+                          class="lighting-range-input"
+                        />
+                        <span class="lighting-slider-hint">${sl.hint}</span>
+                      </label>
+                    `
+                  ).join('')}
+                </div>
+
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border-muted)">
+                  <button class="btn btn-sm" id="lighting-grid-toggle-btn"></button>
+                  <span style="font-size:10.5px;color:var(--text-muted)">Tactical grid always shows during combat</span>
+                </div>
+              </section>
+            </div>
+
+            <!-- TAB 2: DISPLAY & WORLD -->
             <div data-settings-pane="display" style="display:flex;flex-direction:column;gap:14px">
               <section>
                 <h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🎨 Interface Theme</h3>
@@ -124,15 +304,13 @@ export class SettingsView {
                   </div>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
                     <span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Lighting:</span>
-                    ${(['golden', 'twilight', 'crypt'] as LightingPreset[])
-                      .map(
-                        (p) => `
-                          <button class="btn btn-sm" data-set-lighting="${p}">
-                            ${p === 'golden' ? '☀️ Golden Hour' : p === 'twilight' ? '🌇 Twilight' : '🕯️ Crypt'}
-                          </button>
-                        `
-                      )
+                    ${LIGHTING_PRESET_ORDER.slice(0, 6)
+                      .map((id) => {
+                        const p = LIGHTING_PRESETS[id];
+                        return `<button class="btn btn-sm" data-set-lighting="${p.id}">${p.icon} ${p.label}</button>`;
+                      })
                       .join('')}
+                    <button class="btn btn-sm" id="btn-open-lighting-tab">🎛️ Custom Sliders →</button>
                   </div>
                   <div style="display:flex;gap:8px;flex-wrap:wrap">
                     ${TOGGLE_DEFS.map(
@@ -143,7 +321,7 @@ export class SettingsView {
               </section>
             </div>
 
-            <!-- TAB 2: AUDIO & SOUNDTRACK -->
+            <!-- TAB 3: AUDIO & SOUNDTRACK -->
             <div data-settings-pane="audio" style="display:flex;flex-direction:column;gap:14px">
               <section>
                 <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px">
@@ -193,7 +371,7 @@ export class SettingsView {
               </section>
             </div>
 
-            <!-- TAB 3: SAVES & PARTY -->
+            <!-- TAB 4: SAVES & PARTY -->
             <div data-settings-pane="saves" style="display:flex;flex-direction:column;gap:14px">
               <section>
                 <h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">💾 Chronicle Save Slots (Auto-Save Enabled)</h3>
@@ -220,17 +398,24 @@ export class SettingsView {
     });
 
     // Tab switching
+    const switchTab = (tab: SettingsTab) => {
+      this.activeTab = tab;
+      const body = container.querySelector('#settings-scroll-body') as HTMLElement | null;
+      if (body) body.scrollTop = 0;
+      this.sync(container);
+    };
     container.querySelectorAll<HTMLElement>('[data-settings-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         audioSystem.playSfx('click');
-        this.activeTab = btn.dataset.settingsTab as SettingsTab;
-        const body = container.querySelector('#settings-scroll-body') as HTMLElement | null;
-        if (body) body.scrollTop = 0;
-        this.sync(container);
+        switchTab(btn.dataset.settingsTab as SettingsTab);
       });
     });
+    container.querySelector('#btn-open-lighting-tab')?.addEventListener('click', () => {
+      audioSystem.playSfx('click');
+      switchTab('lighting');
+    });
 
-    // Theme, Quality, Lighting
+    // Theme, Quality, Lighting Presets
     container.querySelectorAll<HTMLElement>('[data-set-theme]').forEach((el) => {
       el.addEventListener('click', () => {
         audioSystem.playSfx('click');
@@ -246,9 +431,50 @@ export class SettingsView {
     container.querySelectorAll<HTMLElement>('[data-set-lighting]').forEach((el) => {
       el.addEventListener('click', () => {
         audioSystem.playSfx('click');
-        gameStore.updateSettings({ lighting: el.dataset.setLighting as LightingPreset });
+        gameStore.selectLightingPreset(el.dataset.setLighting as LightingPreset);
       });
     });
+
+    // Tone mapping pills
+    container.querySelectorAll<HTMLElement>('[data-set-tonemap]').forEach((el) => {
+      el.addEventListener('click', () => {
+        audioSystem.playSfx('click');
+        gameStore.updateCustomLighting({ toneMapping: el.dataset.setTonemap as ToneMappingMode });
+      });
+    });
+
+    // Reset lighting sliders to selected preset
+    container.querySelector('#btn-lighting-reset')?.addEventListener('click', () => {
+      audioSystem.playSfx('click');
+      gameStore.resetLightingToPreset();
+    });
+
+    // Exploration grid quick toggle inside Lighting tab
+    container.querySelector('#lighting-grid-toggle-btn')?.addEventListener('click', () => {
+      audioSystem.playSfx('click');
+      gameStore.updateSettings({ showGrid: !gameStore.state.settings.showGrid });
+    });
+
+    // Explicit real-time custom lighting sliders (60fps silentUi during drag, zero scroll jump!)
+    for (const def of LIGHTING_SLIDERS) {
+      const inp = container.querySelector<HTMLInputElement>(`[data-light-slider="${def.key}"]`);
+      const valEl = container.querySelector<HTMLElement>(`[data-light-val="${def.key}"]`);
+      if (!inp) continue;
+
+      inp.addEventListener('pointerdown', () => {
+        this.isDraggingSlider = true;
+      });
+      inp.addEventListener('input', () => {
+        const v = Number(inp.value);
+        if (valEl) valEl.textContent = def.format(v);
+        gameStore.updateCustomLighting({ [def.key]: v }, { silentUi: true });
+        this.syncLightingHeader(container);
+      });
+      inp.addEventListener('change', () => {
+        this.isDraggingSlider = false;
+        gameStore.emitChange();
+      });
+    }
 
     // Boolean toggles (always read live store state, never stale closure!)
     container.querySelectorAll<HTMLElement>('[data-toggle-key]').forEach((el) => {
@@ -345,6 +571,28 @@ export class SettingsView {
     });
   }
 
+  private syncLightingHeader(container: HTMLElement): void {
+    const s = gameStore.state.settings;
+    const def = getLightingPresetDef(s.lighting);
+    const badge = container.querySelector<HTMLElement>('#lighting-active-badge');
+    if (badge) {
+      badge.textContent = s.lightingCustomized
+        ? `✨ Custom (${def.label})`
+        : `${def.icon} ${def.label}`;
+    }
+    const desc = container.querySelector<HTMLElement>('#lighting-preset-desc');
+    if (desc) {
+      desc.textContent = s.lightingCustomized
+        ? `Custom sliders based on ${def.label}. Click ↺ Reset to restore preset defaults.`
+        : def.shortDesc;
+    }
+    const resetBtn = container.querySelector<HTMLButtonElement>('#btn-lighting-reset');
+    if (resetBtn) {
+      resetBtn.disabled = !s.lightingCustomized;
+      resetBtn.style.opacity = s.lightingCustomized ? '1' : '0.45';
+    }
+  }
+
   private syncAudioButtons(container: HTMLElement): void {
     const s = gameStore.state.settings;
     const autoBtn = container.querySelector('#toggle-automusic-btn');
@@ -361,6 +609,18 @@ export class SettingsView {
 
   private sync(container: HTMLElement): void {
     const s = gameStore.state.settings;
+    const custom = s.lightingCustom;
+
+    // 0. Live Preview Drawer mode when on Lighting tab (unobstructed live 3D world!)
+    const backdrop = container.querySelector<HTMLElement>('#modal-backdrop');
+    const isLive = this.activeTab === 'lighting';
+    backdrop?.classList.toggle('lighting-live-mode', isLive);
+    const headerSub = container.querySelector<HTMLElement>('#settings-header-sub');
+    if (headerSub) {
+      headerSub.textContent = isLive
+        ? 'Live preview — drag the world to orbit/zoom while tweaking'
+        : 'Changes apply immediately and save automatically';
+    }
 
     // 1. Active tab buttons & panes
     container.querySelectorAll<HTMLElement>('[data-settings-tab]').forEach((btn) => {
@@ -370,7 +630,30 @@ export class SettingsView {
       pane.style.display = pane.dataset.settingsPane === this.activeTab ? 'flex' : 'none';
     });
 
-    // 2. Themes
+    // 2. Lighting Presets, Tone Mapping & Custom Sliders
+    this.syncLightingHeader(container);
+    container.querySelectorAll<HTMLElement>('[data-set-lighting]').forEach((el) => {
+      el.classList.toggle('btn-primary', el.dataset.setLighting === s.lighting);
+    });
+    container.querySelectorAll<HTMLElement>('[data-set-tonemap]').forEach((el) => {
+      el.classList.toggle('btn-primary', el.dataset.setTonemap === custom.toneMapping);
+    });
+    for (const def of LIGHTING_SLIDERS) {
+      const val = custom[def.key];
+      const valEl = container.querySelector<HTMLElement>(`[data-light-val="${def.key}"]`);
+      if (valEl) valEl.textContent = def.format(val);
+      if (!this.isDraggingSlider) {
+        const inp = container.querySelector<HTMLInputElement>(`[data-light-slider="${def.key}"]`);
+        if (inp) inp.value = String(val);
+      }
+    }
+    const gridBtn = container.querySelector<HTMLElement>('#lighting-grid-toggle-btn');
+    if (gridBtn) {
+      gridBtn.classList.toggle('btn-primary', s.showGrid);
+      gridBtn.textContent = `${s.showGrid ? '✓' : '○'} Exploration Tile Grid`;
+    }
+
+    // 3. Themes & Quality
     container.querySelectorAll<HTMLElement>('[data-set-theme]').forEach((el) => {
       const active = el.dataset.setTheme === s.theme;
       el.classList.toggle('highlight', active);
@@ -380,13 +663,8 @@ export class SettingsView {
         st.textContent = active ? '✓ Active Theme' : 'Click to Apply';
       }
     });
-
-    // 3. Quality & Lighting
     container.querySelectorAll<HTMLElement>('[data-set-quality]').forEach((el) => {
       el.classList.toggle('btn-primary', el.dataset.setQuality === s.graphicsQuality);
-    });
-    container.querySelectorAll<HTMLElement>('[data-set-lighting]').forEach((el) => {
-      el.classList.toggle('btn-primary', el.dataset.setLighting === s.lighting);
     });
 
     // 4. Boolean Toggles

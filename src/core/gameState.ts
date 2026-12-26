@@ -1,15 +1,18 @@
 import { HERO_CLASSES } from '../data/classes';
 import { BREW_RECIPES, HEARTH_BLESSING_CHOICES, ITEM_REGISTRY } from '../data/items';
+import { clonePresetSliders, getLightingPresetDef } from '../data/lightingPresets';
 import { eventBus } from './eventBus';
 import type {
   ActiveModal,
   CombatVictorySummary,
+  CustomLightingSettings,
   GameMode,
   GameSettings,
   GameState,
   HearthBlessingId,
   HeroClassId,
   HeroState,
+  LightingPreset,
   SaveSlotMeta,
   ShopId,
   UIThemeId,
@@ -28,7 +31,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
   autoRegionMusic: true,
   ambientAudio: true,
   preferredTrackOverride: null,
-  lighting: 'golden',
+  lighting: 'tabletop',
+  lightingCustom: clonePresetSliders('tabletop'),
+  lightingCustomized: false,
   showGrid: true,
   streetView: false,
   highQualityShadows: true,
@@ -37,15 +42,37 @@ export const DEFAULT_SETTINGS: GameSettings = {
   snowFlurries: true,
 };
 
+function normalizeSettings(parsed?: Partial<GameSettings>): GameSettings {
+  if (!parsed) {
+    return { ...DEFAULT_SETTINGS, lightingCustom: clonePresetSliders(DEFAULT_SETTINGS.lighting) };
+  }
+  // Upgrade legacy pre-studio untouched 'golden' default cleanly to the crisp 'tabletop' default
+  const isLegacyUnmigrated = parsed.lightingCustom === undefined && parsed.lighting === 'golden';
+  const lighting: LightingPreset = isLegacyUnmigrated
+    ? 'tabletop'
+    : getLightingPresetDef(parsed.lighting ?? 'tabletop').id;
+  const presetSliders = clonePresetSliders(lighting);
+  const lightingCustom: CustomLightingSettings = parsed.lightingCustom
+    ? { ...presetSliders, ...parsed.lightingCustom }
+    : presetSliders;
+  return {
+    ...DEFAULT_SETTINGS,
+    ...parsed,
+    lighting,
+    lightingCustom,
+    lightingCustomized: Boolean(parsed.lightingCustomized && parsed.lightingCustom),
+  };
+}
+
 function loadPersistedSettings(): GameSettings {
   try {
-    if (typeof localStorage === 'undefined') return { ...DEFAULT_SETTINGS };
+    if (typeof localStorage === 'undefined') return normalizeSettings();
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
+    if (!raw) return normalizeSettings();
     const parsed = JSON.parse(raw) as Partial<GameSettings>;
-    return { ...DEFAULT_SETTINGS, ...parsed };
+    return normalizeSettings(parsed);
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return normalizeSettings();
   }
 }
 
@@ -259,7 +286,7 @@ class GameStateStore {
         ...base,
         ...parsed,
         activeSaveSlot: slot,
-        settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
+        settings: normalizeSettings(parsed.settings),
       };
       // Normalize legacy heroes missing ringId/wellFed
       this.state.party.forEach((h) => {
@@ -579,6 +606,38 @@ class GameStateStore {
     if (index < 0 || index >= this.state.party.length) return;
     this.state.selectedHeroIndex = index;
     this.emitChange();
+  }
+
+  public selectLightingPreset(preset: LightingPreset, opts?: { silentUi?: boolean }): void {
+    const def = getLightingPresetDef(preset);
+    const patch: Partial<GameSettings> = {
+      lighting: def.id,
+      lightingCustom: clonePresetSliders(def.id),
+      lightingCustomized: false,
+    };
+    if (def.suggestGrid !== undefined) {
+      patch.showGrid = def.suggestGrid;
+    }
+    this.updateSettings(patch, opts);
+    // Always notify SceneManager even if preset id didn't change (e.g. resetting from Custom)
+    eventBus.emit('lighting:changed', { lighting: def.id });
+  }
+
+  public updateCustomLighting(patch: Partial<CustomLightingSettings>, opts?: { silentUi?: boolean }): void {
+    const nextCustom: CustomLightingSettings = {
+      ...this.state.settings.lightingCustom,
+      ...patch,
+    };
+    this.updateSettings(
+      { lightingCustom: nextCustom, lightingCustomized: true },
+      opts
+    );
+    eventBus.emit('lighting:changed', { lighting: this.state.settings.lighting });
+  }
+
+  public resetLightingToPreset(): void {
+    const cur = this.state.settings.lighting;
+    this.selectLightingPreset(cur);
   }
 
   public updateSettings(patch: Partial<GameSettings>, opts?: { silentUi?: boolean }): void {

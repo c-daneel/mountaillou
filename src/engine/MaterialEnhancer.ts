@@ -44,16 +44,33 @@ export function getDetailTexture(): THREE.Texture {
 // Retained as no-op for API compatibility (MeshPhongMaterial specular replaces heavy PMREM cubemap!)
 export function setSharedEnvMap(_envTex: THREE.Texture | null): void {}
 
+let currentEmissiveBoost = 1.55;
+let currentHeroBrightness = 1.16;
+
 export function getSharedEmissiveMaterial(): THREE.MeshBasicMaterial {
   if (!sharedEmissiveMat) {
     sharedEmissiveMat = new THREE.MeshBasicMaterial({
       name: 'VCol_emissive_shared',
-      color: new THREE.Color(1.48, 1.48, 1.48),
+      color: new THREE.Color(currentEmissiveBoost, currentEmissiveBoost, currentEmissiveBoost),
       vertexColors: true,
       toneMapped: true,
     });
   }
   return sharedEmissiveMat;
+}
+
+export function setEmissiveGlowBoost(boost: number): void {
+  currentEmissiveBoost = boost;
+  if (sharedEmissiveMat) {
+    sharedEmissiveMat.color.setRGB(boost, boost, boost);
+  }
+}
+
+export function setHeroBrightnessBoost(boost: number): void {
+  currentHeroBrightness = boost;
+  if (sharedEntityMatteMat) {
+    sharedEntityMatteMat.color.setRGB(boost, boost, boost);
+  }
 }
 
 export function shouldAssetCastShadow(assetName: string): boolean {
@@ -251,7 +268,7 @@ function getSharedEntityMatteMaterial(): THREE.MeshLambertMaterial {
   if (!sharedEntityMatteMat) {
     sharedEntityMatteMat = new THREE.MeshLambertMaterial({
       name: 'Entity_Matte_Lambert',
-      color: 0xffffff,
+      color: new THREE.Color(currentHeroBrightness, currentHeroBrightness, currentHeroBrightness),
       vertexColors: true,
     });
     attachFastWeatheringShader(sharedEntityMatteMat, {

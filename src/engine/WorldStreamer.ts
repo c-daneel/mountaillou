@@ -376,9 +376,16 @@ export class WorldStreamer {
 
     eventBus.on('world:settingsChanged', () => {
       if (this.setTerrainGridVisible) {
-        this.setTerrainGridVisible(gameStore.state.settings.showGrid);
+        const show = gameStore.state.mode === 'combat' || gameStore.state.settings.showGrid;
+        this.setTerrainGridVisible(show);
       }
       this.snowGroup.visible = gameStore.state.settings.snowFlurries;
+    });
+
+    eventBus.on('mode:changed', ({ mode }) => {
+      if (this.setTerrainGridVisible) {
+        this.setTerrainGridVisible(mode === 'combat' || gameStore.state.settings.showGrid);
+      }
     });
 
     eventBus.on('crypt:unsealed', () => {

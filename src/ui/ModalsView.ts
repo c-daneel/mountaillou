@@ -527,7 +527,6 @@ export class ModalsView {
       } else {
         eventBus.emit('party:teleported', { x: cfg.spawnX, z: cfg.spawnZ });
       }
-      gameStore.updateSettings({ lighting: cfg.lighting });
       gameStore.notifyToast(`Arrived at ${reg.name}`, 'info');
     };
 

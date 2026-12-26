@@ -1,6 +1,29 @@
 export type UIThemeId = 'obsidian' | 'parchment' | 'minimal';
-export type LightingPreset = 'golden' | 'twilight' | 'crypt';
+export type ToneMappingMode = 'neutral' | 'agx' | 'aces';
+export type LightingPreset =
+  | 'tabletop'
+  | 'alpine'
+  | 'golden'
+  | 'soft'
+  | 'twilight'
+  | 'clean_tabletop'
+  | 'classic'
+  | 'crypt';
 export type GraphicsQuality = 'performance' | 'balanced' | 'ultra';
+
+export interface CustomLightingSettings {
+  toneMapping: ToneMappingMode;
+  exposure: number; // 0.65..1.60 (overall brightness)
+  sunIntensity: number; // 0.50..3.40 (key sun strength)
+  ambientIntensity: number; // 0.30..2.20 (shadow fill / sky bounce)
+  fillIntensity: number; // 0.00..1.40 (cool opposite fill)
+  rimIntensity: number; // 0.00..1.30 (3-point back rim light)
+  sunWarmth: number; // 0..100 (cool daylight -> deep golden)
+  sunElevation: number; // 32..80 degrees (long -> short overhead shadows)
+  heroBrightness: number; // 0.85..1.45 (miniature brightness / pop)
+  emissiveGlow: number; // 0.80..2.60 (lanterns & windows)
+  fogAmount: number; // 0..100 (atmospheric mist)
+}
 export type GameMode = 'party_select' | 'exploration' | 'combat' | 'dialogue';
 export type ActiveModal =
   | 'none'
@@ -203,6 +226,8 @@ export interface GameSettings {
   ambientAudio: boolean;
   preferredTrackOverride: string | null;
   lighting: LightingPreset;
+  lightingCustom: CustomLightingSettings;
+  lightingCustomized: boolean;
   showGrid: boolean;
   streetView: boolean;
   highQualityShadows: boolean;
