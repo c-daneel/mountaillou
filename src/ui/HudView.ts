@@ -83,7 +83,8 @@ export class HudView {
               `
               : ''
           }
-          <button class="btn btn-sm ui-interactive" id="hud-focus-btn" title="Center Camera on Party (Space)">🧭</button>
+          <button class="btn btn-sm ui-interactive" id="hud-map-btn" title="Open World Map (M)" aria-label="Open World Map">🗺️</button>
+          <button class="btn btn-sm ui-interactive" id="hud-focus-btn" title="Center Camera on Party (Space)" aria-label="Center Camera on Party">🧭</button>
           <button class="btn btn-sm ui-interactive" id="hud-save-btn" title="Save Chronicle">💾</button>
           <button class="btn btn-sm ui-interactive" id="hud-mute-btn" title="${
             track ? `Now Playing: ${track.title}` : 'Toggle Music'
@@ -183,6 +184,10 @@ export class HudView {
       gameStore.notifyToast(`Stepped back outside.`, 'info');
     });
     container.querySelector('#hud-region-btn')?.addEventListener('click', () => {
+      audioSystem.playSfx('click');
+      gameStore.setModal('map');
+    });
+    container.querySelector('#hud-map-btn')?.addEventListener('click', () => {
       audioSystem.playSfx('click');
       gameStore.setModal('map');
     });
