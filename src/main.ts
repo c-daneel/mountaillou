@@ -149,7 +149,14 @@ async function bootstrap(): Promise<void> {
     explorationCtrl.update(dt, timeSec);
     combatCtrl.update(dt, timeSec);
 
-    streamer.updateStreaming(sceneMgr.camState.target.x, sceneMgr.camState.target.z, now);
+    streamer.updateStreaming(
+      sceneMgr.camState.target.x,
+      sceneMgr.camState.target.z,
+      now,
+      28,
+      undefined,
+      sceneMgr.camState.dist
+    );
     sceneMgr.update(dt);
     uiMgr.updateCombatNameplates(now);
 

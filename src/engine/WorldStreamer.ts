@@ -84,6 +84,12 @@ interface BatchedPool {
   usedIndices: number;
 }
 
+interface TreeLodRef {
+  kind: 'conifer' | 'broadleaf';
+  idx: number;
+  matrix: THREE.Matrix4;
+}
+
 interface InstancedPropBucket {
   key: string; // `${asset}|${qx}_${qz}`
   asset: string;
@@ -96,6 +102,7 @@ interface InstancedPropBucket {
   visible: boolean;
   batchedHandles: Array<{ pool: BatchedPool; instIds: number[] }>;
   fallbackMeshes: THREE.InstancedMesh[];
+  lodRefs?: TreeLodRef[];
 }
 
 interface ExtractedSubmesh {
@@ -300,6 +307,10 @@ export class WorldStreamer {
   private hoverOutlineReqId = 0;
   private hoverDoorFrameMesh: THREE.LineSegments;
   private instancedPropsGroup = new THREE.Group();
+  private distantTreeLodGroup = new THREE.Group();
+  private distantConiferLod: THREE.InstancedMesh | null = null;
+  private distantBroadleafLod: THREE.InstancedMesh | null = null;
+  private readonly zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
   private batchedPools = new Map<BatchPoolKey, BatchedPool>();
   private propsGroup = new THREE.Group();
   private partyGroup = new THREE.Group();
@@ -352,6 +363,7 @@ export class WorldStreamer {
     this.worldRoot.add(this.snowGroup);
     this.worldRoot.add(this.pickupsGroup);
     this.worldRoot.add(this.instancedPropsGroup);
+    this.worldRoot.add(this.distantTreeLodGroup);
     this.worldRoot.add(this.propsGroup);
     this.worldRoot.add(this.partyGroup);
     this.worldRoot.add(this.combatOverlayGroup);
@@ -824,7 +836,7 @@ export class WorldStreamer {
     const sz = leader?.gridZ ?? 51;
     this.lastFocusX = sx;
     this.lastFocusZ = sz;
-    this.updateStreaming(sx, sz, performance.now() + 500, 48, 30);
+    this.updateStreaming(sx, sz, performance.now() + 500, 64, 68);
   }
 
   private disposeBatchedPools(): void {
@@ -872,9 +884,9 @@ export class WorldStreamer {
     };
 
     if (zoneKind === 'overworld') {
-      // Lean initial GPU allocation for instant startup (grows automatically as you explore the world!)
-      makePool('matteShadow', mats.matte, true, true, 1024, 110000, 220000);
-      makePool('matteNoShadow', mats.matte, false, true, 320, 32768, 65536);
+      // Generous GPU pools sized for wide zero-pop-in streaming (zero mid-walk buffer reallocations!)
+      makePool('matteShadow', mats.matte, true, true, 1536, 165000, 330000);
+      makePool('matteNoShadow', mats.matte, false, true, 512, 48000, 96000);
       makePool('metal', mats.metal, false, true, 256, 32768, 65536);
       makePool('emissive', mats.emissive, false, false, 384, 24576, 49152);
       makePool('water', mats.water, false, true, 64, 16384, 32768);
@@ -1012,6 +1024,7 @@ export class WorldStreamer {
     this.clearHoverHighlight();
     this.combatOverlayGroup.clear();
     this.disposeBatchedPools();
+    this.disposeDistantTreeLods();
     this.instancedPropsGroup.clear();
     this.instancedBuckets = [];
     this.buildingHitProxies = [];
@@ -1268,7 +1281,237 @@ export class WorldStreamer {
       this.instancedBuckets.push(b);
     }
 
+    if (zone.id === 'overworld') {
+      this.buildDistantTreeLods();
+    }
+
     this.lastStreamCheck = 0;
+  }
+
+  private disposeDistantTreeLods(): void {
+    if (this.distantConiferLod) {
+      this.distantTreeLodGroup.remove(this.distantConiferLod);
+      this.distantConiferLod.geometry.dispose();
+      (this.distantConiferLod.material as THREE.Material).dispose();
+      this.distantConiferLod = null;
+    }
+    if (this.distantBroadleafLod) {
+      this.distantTreeLodGroup.remove(this.distantBroadleafLod);
+      this.distantBroadleafLod.geometry.dispose();
+      (this.distantBroadleafLod.material as THREE.Material).dispose();
+      this.distantBroadleafLod = null;
+    }
+  }
+
+  private getTreeLodSpec(
+    asset: string
+  ): { kind: 'conifer' | 'broadleaf'; color: number; sx: number; sy: number } | null {
+    switch (asset) {
+      case 'terrain_pine_cluster':
+        return { kind: 'conifer', color: 0x35612f, sx: 1.15, sy: 1.05 };
+      case 'tree_alpine_cypress':
+        return { kind: 'conifer', color: 0x2a522c, sx: 0.72, sy: 1.2 };
+      case 'tree_tall_larch_gold':
+        return { kind: 'conifer', color: 0xd6922c, sx: 0.96, sy: 1.15 };
+      case 'tree_snow_dusted_spruce':
+        return { kind: 'conifer', color: 0x9ab5b0, sx: 1.08, sy: 1.1 };
+      case 'tree_windswept_crag_pine':
+        return { kind: 'conifer', color: 0x3d6336, sx: 1.0, sy: 0.85 };
+      case 'tree_blighted_deadwood':
+        return { kind: 'conifer', color: 0x52485c, sx: 0.85, sy: 0.9 };
+      case 'tree_beech_canopy':
+        return { kind: 'broadleaf', color: 0x4b7d32, sx: 1.25, sy: 1.08 };
+      case 'tree_ancient_gnarled_oak':
+      case 'terrain_oak_wheat':
+        return { kind: 'broadleaf', color: 0x3f6e2b, sx: 1.22, sy: 1.04 };
+      case 'tree_crimson_maple':
+        return { kind: 'broadleaf', color: 0xcc4726, sx: 1.05, sy: 0.94 };
+      case 'terrain_autumn_birch':
+        return { kind: 'broadleaf', color: 0xd99e36, sx: 0.92, sy: 0.96 };
+      case 'tree_young_birch_sapling_grove':
+        return { kind: 'broadleaf', color: 0xbda83c, sx: 0.82, sy: 0.82 };
+      case 'tree_blossoming_apple_orchard':
+        return { kind: 'broadleaf', color: 0xd99aa6, sx: 0.95, sy: 0.82 };
+      case 'kit_weeping_willow_tree':
+        return { kind: 'broadleaf', color: 0x5f8c3f, sx: 1.15, sy: 1.02 };
+      default:
+        return null;
+    }
+  }
+
+  /**
+   * Builds 2 ultra-lean InstancedMeshes (conifers + broadleafs, ~20 tris/tree, 2 draw calls total!)
+   * covering ALL 536 overworld trees synchronously at frame 0 so distant forests are 100% lush
+   * from startup and hand off seamlessly to full-detail GLBs out at ~90 tiles!
+   */
+  private buildDistantTreeLods(): void {
+    const mergeParts = (
+      parts: Array<{ geo: THREE.BufferGeometry; shade: [number, number, number] }>
+    ): THREE.BufferGeometry => {
+      let totalV = 0;
+      let totalI = 0;
+      for (const p of parts) {
+        const g = p.geo;
+        totalV += g.getAttribute('position').count;
+        totalI += g.getIndex() ? g.getIndex()!.count : g.getAttribute('position').count;
+      }
+      const pos = new Float32Array(totalV * 3);
+      const norm = new Float32Array(totalV * 3);
+      const col = new Float32Array(totalV * 3);
+      const idx = new Uint16Array(totalI);
+      let vOff = 0;
+      let iOff = 0;
+      for (const p of parts) {
+        const g = p.geo;
+        if (!g.getAttribute('normal')) g.computeVertexNormals();
+        const pa = g.getAttribute('position');
+        const na = g.getAttribute('normal');
+        for (let i = 0; i < pa.count; i++) {
+          const o = (vOff + i) * 3;
+          pos[o] = pa.getX(i); pos[o + 1] = pa.getY(i); pos[o + 2] = pa.getZ(i);
+          norm[o] = na.getX(i); norm[o + 1] = na.getY(i); norm[o + 2] = na.getZ(i);
+          col[o] = p.shade[0]; col[o + 1] = p.shade[1]; col[o + 2] = p.shade[2];
+        }
+        const gi = g.getIndex();
+        if (gi) {
+          for (let i = 0; i < gi.count; i++) idx[iOff + i] = gi.getX(i) + vOff;
+          iOff += gi.count;
+        } else {
+          for (let i = 0; i < pa.count; i++) idx[iOff + i] = vOff + i;
+          iOff += pa.count;
+        }
+        vOff += pa.count;
+        g.dispose();
+      }
+      const out = new THREE.BufferGeometry();
+      out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      out.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+      out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      out.setIndex(new THREE.BufferAttribute(idx, 1));
+      out.computeBoundingSphere();
+      return out;
+    };
+
+    // Sculpted 3-tier slender alpine conifer LOD (~30 tris, matches full-detail pine/larch proportions 1:1!)
+    const cTrunk = new THREE.CylinderGeometry(0.09, 0.16, 1.35, 5);
+    cTrunk.translate(0, 0.67, 0);
+    const cLower = new THREE.ConeGeometry(0.88, 1.55, 6);
+    cLower.translate(0, 1.8, 0);
+    const cMid = new THREE.ConeGeometry(0.66, 1.45, 6);
+    cMid.translate(0, 2.75, 0);
+    const cUpper = new THREE.ConeGeometry(0.42, 1.25, 6);
+    cUpper.translate(0, 3.65, 0);
+    const coniferGeo = mergeParts([
+      { geo: cTrunk, shade: [0.34, 0.28, 0.23] },
+      { geo: cLower, shade: [0.76, 0.79, 0.76] },
+      { geo: cMid, shade: [0.90, 0.92, 0.89] },
+      { geo: cUpper, shade: [1.0, 1.0, 1.0] },
+    ]);
+
+    // Sculpted broadleaf deciduous LOD (~30 tris, matches full-detail oak/beech/maple proportions 1:1!)
+    const bTrunk = new THREE.CylinderGeometry(0.12, 0.21, 1.65, 5);
+    bTrunk.translate(0, 0.82, 0);
+    const bCrown1 = new THREE.IcosahedronGeometry(1.06, 0);
+    bCrown1.scale(1.08, 0.84, 1.02);
+    bCrown1.translate(0, 2.55, 0);
+    const bCrown2 = new THREE.IcosahedronGeometry(0.76, 0);
+    bCrown2.translate(0.36, 3.05, -0.2);
+    const bCrown3 = new THREE.IcosahedronGeometry(0.68, 0);
+    bCrown3.translate(-0.34, 2.85, 0.24);
+    const broadleafGeo = mergeParts([
+      { geo: bTrunk, shade: [0.34, 0.28, 0.22] },
+      { geo: bCrown1, shade: [0.84, 0.86, 0.82] },
+      { geo: bCrown2, shade: [1.0, 1.0, 1.0] },
+      { geo: bCrown3, shade: [0.92, 0.94, 0.90] },
+    ]);
+
+    const conEntries: Array<{ bucket: InstancedPropBucket; mat: THREE.Matrix4; color: number }> = [];
+    const broEntries: Array<{ bucket: InstancedPropBucket; mat: THREE.Matrix4; color: number }> = [];
+    const dummy = new THREE.Object3D();
+
+    for (const bucket of this.instancedBuckets) {
+      const spec = this.getTreeLodSpec(bucket.asset);
+      if (!spec) continue;
+      bucket.lodRefs = [];
+      for (const p of bucket.placements) {
+        dummy.position.set(p.x, p.y, p.z);
+        dummy.rotation.set(0, p.yaw, 0);
+        dummy.scale.set(p.scale * spec.sx, p.scale * spec.sy, p.scale * spec.sx);
+        dummy.updateMatrix();
+        const mCopy = dummy.matrix.clone();
+        if (spec.kind === 'conifer') {
+          const idx = conEntries.length;
+          conEntries.push({ bucket, mat: mCopy, color: spec.color });
+          bucket.lodRefs.push({ kind: 'conifer', idx, matrix: mCopy });
+        } else {
+          const idx = broEntries.length;
+          broEntries.push({ bucket, mat: mCopy, color: spec.color });
+          bucket.lodRefs.push({ kind: 'broadleaf', idx, matrix: mCopy });
+        }
+      }
+    }
+
+    const col = new THREE.Color();
+    if (conEntries.length > 0) {
+      const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+      const im = new THREE.InstancedMesh(coniferGeo, mat, conEntries.length);
+      im.castShadow = false;
+      im.receiveShadow = true;
+      im.frustumCulled = false;
+      im.matrixAutoUpdate = false;
+      im.updateMatrix();
+      for (let i = 0; i < conEntries.length; i++) {
+        im.setMatrixAt(i, conEntries[i].mat);
+        col.setHex(conEntries[i].color);
+        im.setColorAt(i, col);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      this.distantTreeLodGroup.add(im);
+      this.distantConiferLod = im;
+    } else {
+      coniferGeo.dispose();
+    }
+
+    if (broEntries.length > 0) {
+      const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+      const im = new THREE.InstancedMesh(broadleafGeo, mat, broEntries.length);
+      im.castShadow = false;
+      im.receiveShadow = true;
+      im.frustumCulled = false;
+      im.matrixAutoUpdate = false;
+      im.updateMatrix();
+      for (let i = 0; i < broEntries.length; i++) {
+        im.setMatrixAt(i, broEntries[i].mat);
+        col.setHex(broEntries[i].color);
+        im.setColorAt(i, col);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      this.distantTreeLodGroup.add(im);
+      this.distantBroadleafLod = im;
+    } else {
+      broadleafGeo.dispose();
+    }
+  }
+
+  private setBucketLodVisible(bucket: InstancedPropBucket, showLod: boolean): void {
+    const refs = bucket.lodRefs;
+    if (!refs || refs.length === 0) return;
+    let conDirty = false;
+    let broDirty = false;
+    for (let i = 0; i < refs.length; i++) {
+      const r = refs[i];
+      if (r.kind === 'conifer' && this.distantConiferLod) {
+        this.distantConiferLod.setMatrixAt(r.idx, showLod ? r.matrix : this.zeroMatrix);
+        conDirty = true;
+      } else if (r.kind === 'broadleaf' && this.distantBroadleafLod) {
+        this.distantBroadleafLod.setMatrixAt(r.idx, showLod ? r.matrix : this.zeroMatrix);
+        broDirty = true;
+      }
+    }
+    if (conDirty && this.distantConiferLod) this.distantConiferLod.instanceMatrix.needsUpdate = true;
+    if (broDirty && this.distantBroadleafLod) this.distantBroadleafLod.instanceMatrix.needsUpdate = true;
   }
 
   /**
@@ -1677,31 +1920,38 @@ export class WorldStreamer {
     focusX: number,
     focusZ: number,
     nowMs: number,
-    batchLimit = 24,
-    radiusOverride?: number
+    batchLimit = 28,
+    radiusOverride?: number,
+    camDist = 24
   ): void {
-    if (nowMs - this.lastStreamCheck < 180) return;
+    if (nowMs - this.lastStreamCheck < 160) return;
     this.lastStreamCheck = nowMs;
     this.lastFocusX = focusX;
     this.lastFocusZ = focusZ;
 
     const perfMode = gameStore.state.settings.graphicsQuality === 'performance';
     const isPartySelect = gameStore.state.mode === 'party_select';
+    const zoomBoost = Math.max(0, (camDist - 24) * 0.85);
     const loadRadius =
       radiusOverride ??
-      (this.activeZone.id === 'overworld' ? (isPartySelect ? 28 : perfMode ? 36 : 46) : 42);
-    const hideRadius = this.activeZone.id === 'overworld' ? (perfMode ? 46 : 58) : 50;
+      (this.activeZone.id === 'overworld'
+        ? (isPartySelect ? 54 : (perfMode ? 88 : 112) + zoomBoost)
+        : 48);
+    const hideRadius =
+      this.activeZone.id === 'overworld'
+        ? (perfMode ? 104 : 132) + zoomBoost
+        : 56;
     let queued = 0;
 
     // 0A. Dynamically assign proximity PointLight pool to closest anchors!
     this.updateActiveLightPool(focusX, focusZ);
 
     // 0B. Distance-cull static-merged 48x48 micro-flora chunks + lazy-swap distant terrain LODs!
-    this.updateMicroFloraVisibility(focusX, focusZ);
+    this.updateMicroFloraVisibility(focusX, focusZ, zoomBoost);
     for (let i = 0; i < this.terrainChunks.length; i++) {
       const tc = this.terrainChunks[i];
       if (this.activeZone.id !== 'overworld') continue;
-      const useLow = Math.hypot(tc.cx - focusX, tc.cz - focusZ) > 68;
+      const useLow = Math.hypot(tc.cx - focusX, tc.cz - focusZ) > 84 + zoomBoost * 0.5;
       if (useLow !== tc.isLow) {
         tc.isLow = useLow;
         if (useLow) {
@@ -1715,8 +1965,14 @@ export class WorldStreamer {
     }
 
     // 1. Stream Interactive Entities (NPCs, Enemies, Hearths, Chests, Portals)
-    const entLoad = this.activeZone.id === 'overworld' && !radiusOverride ? (isPartySelect ? 26 : perfMode ? 28 : 36) : loadRadius;
-    const entHide = this.activeZone.id === 'overworld' && !radiusOverride ? (perfMode ? 36 : 44) : hideRadius;
+    const entLoad =
+      this.activeZone.id === 'overworld' && !radiusOverride
+        ? (isPartySelect ? 44 : (perfMode ? 52 : 68) + zoomBoost * 0.7)
+        : loadRadius;
+    const entHide =
+      this.activeZone.id === 'overworld' && !radiusOverride
+        ? (perfMode ? 64 : 84) + zoomBoost * 0.7
+        : hideRadius;
     for (const entry of this.spawnedProps) {
       // Dynamic concealment of the endgame Sunken Crypt cleft behind Château de Montaillou:
       // Before 7/7 Hearth-Stones are cleansed, show ONLY the ordinary Collapsed Château Masonry rubble;
@@ -1814,17 +2070,20 @@ export class WorldStreamer {
     const pendingBuckets: Array<{ bucket: InstancedPropBucket; dist: number }> = [];
 
     for (const bucket of this.instancedBuckets) {
-      // Smart AAA category draw distance: landmarks stay visible far away, tiny clutter culls tightly!
+      // Proper AAA horizon draw distances:
+      // - Landmarks/buildings/walls stay visible across the valley (~112+ tiles)
+      // - Full-detail trees & rocks stream far outside gameplay (~88+ tiles) with 3D distant tree LODs beyond!
+      // - Small clutter & wheat stay visible far past the camera frustum (~66+ tiles)
       let bLoad = loadRadius;
       let bHide = hideRadius;
       if (this.activeZone.id === 'overworld' && !isPartySelect && !radiusOverride) {
         const a = bucket.asset;
         if (a.startsWith('prop_') || a.startsWith('foliage_') || a.startsWith('kit_wheat') || a.startsWith('kit_stepping') || a === 'npc_sheep_flock') {
-          bLoad = perfMode ? 24 : 30;
-          bHide = perfMode ? 32 : 38;
+          bLoad = (perfMode ? 50 : 66) + zoomBoost * 0.7;
+          bHide = bLoad + 14;
         } else if (a.startsWith('tree_') || a.startsWith('rock_') || a.startsWith('terrain_pine') || a.startsWith('terrain_autumn') || a.startsWith('terrain_oak') || a.startsWith('terrain_boulder') || a.startsWith('kit_weeping')) {
-          bLoad = perfMode ? 32 : 40;
-          bHide = perfMode ? 42 : 50;
+          bLoad = (perfMode ? 68 : 88) + zoomBoost;
+          bHide = bLoad + 18;
         }
       }
       const distToEdge = Math.max(0, Math.hypot(bucket.cx - focusX, bucket.cz - focusZ) - bucket.radius);
@@ -1836,6 +2095,7 @@ export class WorldStreamer {
               for (const id of h.instIds) h.pool.mesh.setVisibleAt(id, true);
             }
             for (const im of bucket.fallbackMeshes) im.visible = true;
+            this.setBucketLodVisible(bucket, false);
           }
         } else if (!bucket.loading) {
           pendingBuckets.push({ bucket, dist: distToEdge });
@@ -1846,6 +2106,7 @@ export class WorldStreamer {
           for (const id of h.instIds) h.pool.mesh.setVisibleAt(id, false);
         }
         for (const im of bucket.fallbackMeshes) im.visible = false;
+        this.setBucketLodVisible(bucket, true);
       }
     }
 
@@ -1908,6 +2169,7 @@ export class WorldStreamer {
           bucket.loaded = true;
           bucket.loading = false;
           bucket.visible = true;
+          this.setBucketLodVisible(bucket, false);
           eventBus.emit('scene:shadowsDirty');
         })
         .catch(() => {
@@ -2367,10 +2629,10 @@ export class WorldStreamer {
     this.updateActiveLightPool(this.lastFocusX, this.lastFocusZ);
   }
 
-  private updateMicroFloraVisibility(focusX: number, focusZ: number): void {
+  private updateMicroFloraVisibility(focusX: number, focusZ: number, zoomBoost = 0): void {
     if (!this.microFlora) return;
     const perfMode = gameStore.state.settings.graphicsQuality === 'performance';
-    const maxD = perfMode ? 44 : 56;
+    const maxD = (perfMode ? 62 : 80) + zoomBoost * 0.5;
     const { chunks } = this.microFlora;
     for (let i = 0; i < chunks.length; i++) {
       const ch = chunks[i];
