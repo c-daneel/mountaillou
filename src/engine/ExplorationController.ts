@@ -9,12 +9,20 @@ import { findNearestWalkable, findPathAStar, getZoneHeight, isTileWalkable, type
 import type { SceneManager } from './SceneManager';
 import type { PickedWorldEntity, WorldStreamer } from './WorldStreamer';
 
+interface PendingInteraction {
+  pick: PickedWorldEntity;
+  targetX: number;
+  targetZ: number;
+  interactRadius: number;
+}
+
 export class ExplorationController {
   private readonly sceneMgr: SceneManager;
   private readonly streamer: WorldStreamer;
 
   private heroPaths: GridPoint[][] = [];
   private heroCursors: number[] = [];
+  private pendingInteraction: PendingInteraction | null = null;
   private markerMesh: THREE.Mesh;
   private markerLife = 0;
   private walkPhase = 0;
@@ -49,6 +57,7 @@ export class ExplorationController {
 
     eventBus.on('zone:changed', ({ zone, spawnX, spawnZ, regionId }) => {
       this.clearAllPaths();
+      this.pendingInteraction = null;
       this.aggroCooldown = 2.0;
       this.streamer.loadZone(zone);
       const zData = this.streamer.activeZone;
@@ -64,6 +73,7 @@ export class ExplorationController {
 
     eventBus.on('party:teleported', ({ x, z }) => {
       this.clearAllPaths();
+      this.pendingInteraction = null;
       this.aggroCooldown = 2.0;
       const zData = this.streamer.activeZone;
       const placed = this.placePartySafely(zData, x, z);
@@ -144,6 +154,88 @@ export class ExplorationController {
     const leader = party[leadIdx] ?? party[0];
     if (!leader) return;
 
+    if (pick.kind === 'ground') {
+      this.pendingInteraction = null;
+      const dest = this.planIndependentPartyPaths(pick.point.x, pick.point.z);
+      if (dest) {
+        this.markerMesh.position.set(
+          dest.x,
+          getZoneHeight(this.streamer.activeZone, dest.x, dest.z) + 0.1,
+          dest.z
+        );
+        this.markerMesh.visible = true;
+        this.markerLife = 1.6;
+        audioSystem.playSfx('click');
+      }
+      return;
+    }
+
+    // For ALL world interactions (items, books, herbs, NPCs, chests, hearths, portals, enemies):
+    // Walk the party up to the target first before interacting!
+    const targetInfo = this.getInteractionTarget(pick);
+    if (!targetInfo) {
+      this.executeInteraction(pick);
+      return;
+    }
+
+    const { tx, tz, interactRadius } = targetInfo;
+    const dist = Math.hypot(leader.gridX - tx, leader.gridZ - tz);
+    if (dist <= interactRadius) {
+      this.pendingInteraction = null;
+      this.clearAllPaths();
+      const leadMesh = this.streamer.getHeroGroup(leadIdx);
+      if (leadMesh && dist > 0.15) {
+        leadMesh.rotation.y = Math.atan2(tx - leader.gridX, tz - leader.gridZ);
+      }
+      this.executeInteraction(pick);
+      return;
+    }
+
+    // Queue interaction and walk the party cleanly to a nearby walkable approach tile first!
+    const approach = findNearestWalkable(this.streamer.activeZone, tx, tz, 4);
+    const dest = this.planIndependentPartyPaths(approach.x, approach.z);
+    if (dest) {
+      this.pendingInteraction = { pick, targetX: tx, targetZ: tz, interactRadius };
+      this.markerMesh.position.set(
+        dest.x,
+        getZoneHeight(this.streamer.activeZone, dest.x, dest.z) + 0.1,
+        dest.z
+      );
+      this.markerMesh.visible = true;
+      this.markerLife = 1.6;
+      audioSystem.playSfx('click');
+    } else {
+      gameStore.notifyToast('Cannot find a walkable path there.', 'info');
+    }
+  }
+
+  private getInteractionTarget(
+    pick: PickedWorldEntity
+  ): { tx: number; tz: number; interactRadius: number } | null {
+    if (pick.kind === 'pickup' && pick.pickup) {
+      return { tx: pick.pickup.x, tz: pick.pickup.z, interactRadius: 2.6 };
+    }
+    if (pick.kind === 'npc' && pick.instance) {
+      return { tx: pick.instance.x, tz: pick.instance.z, interactRadius: 2.8 };
+    }
+    if (pick.kind === 'chest' && pick.instance) {
+      return { tx: pick.instance.x, tz: pick.instance.z, interactRadius: 2.8 };
+    }
+    if (pick.kind === 'hearth' && pick.instance) {
+      return { tx: pick.instance.x, tz: pick.instance.z, interactRadius: 3.4 };
+    }
+    if (pick.kind === 'portal') {
+      const tx = pick.instance ? pick.instance.x : pick.point.x;
+      const tz = pick.instance ? pick.instance.z : pick.point.z;
+      return { tx, tz, interactRadius: 4.2 };
+    }
+    if (pick.kind === 'enemy' && pick.instance) {
+      return { tx: pick.instance.x, tz: pick.instance.z, interactRadius: 4.5 };
+    }
+    return null;
+  }
+
+  private executeInteraction(pick: PickedWorldEntity): void {
     // 0. Physical Interactive World Pickups (Lore Books, Ore, Herbs, Cask, Bounty Board, Crypt Braziers!)
     if (pick.kind === 'pickup' && pick.pickup) {
       const pk = pick.pickup;
@@ -181,21 +273,6 @@ export class ExplorationController {
         const it = ITEM_REGISTRY[pk.itemId];
         gameStore.notifyToast(`Collected ${qty}× ${it?.name ?? pk.label}!`, 'quest');
         eventBus.emit('pickup:collected', { pickupId: pk.id, kind: pk.kind, regionId: pk.region });
-      }
-      return;
-    }
-
-    if (pick.kind === 'ground') {
-      const dest = this.planIndependentPartyPaths(pick.point.x, pick.point.z);
-      if (dest) {
-        this.markerMesh.position.set(
-          dest.x,
-          getZoneHeight(this.streamer.activeZone, dest.x, dest.z) + 0.1,
-          dest.z
-        );
-        this.markerMesh.visible = true;
-        this.markerLife = 1.6;
-        audioSystem.playSfx('click');
       }
       return;
     }
@@ -425,6 +502,7 @@ export class ExplorationController {
         const closeHostiles = this.streamer.findNearbyEnemies(leader.gridX, leader.gridZ, aggroRad);
         if (closeHostiles.length > 0) {
           this.clearAllPaths();
+          this.pendingInteraction = null;
           this.aggroCooldown = 4.0;
           const pack = this.streamer.findNearbyEnemies(leader.gridX, leader.gridZ, 10.0);
           gameStore.notifyToast('⚔️ Ambushed by nearby hostiles!', 'combat');
@@ -433,7 +511,29 @@ export class ExplorationController {
             enemyInstanceIndices: pack.slice(0, 4),
             regionId: gameStore.state.currentRegionId,
           });
+          return;
         }
+      }
+    }
+
+    // Complete queued interaction once the selected hero walks within reach!
+    if (this.pendingInteraction) {
+      const pi = this.pendingInteraction;
+      const d = Math.hypot(leader.gridX - pi.targetX, leader.gridZ - pi.targetZ);
+      const leadPath = this.heroPaths[leadIdx];
+      const leadDone = !leadPath || (this.heroCursors[leadIdx] ?? 0) >= leadPath.length;
+      if (d <= pi.interactRadius || (leadDone && d <= pi.interactRadius + 1.6)) {
+        this.pendingInteraction = null;
+        this.clearAllPaths();
+        this.markerMesh.visible = false;
+        const leadMesh = this.streamer.getHeroGroup(leadIdx);
+        if (leadMesh && d > 0.15) {
+          leadMesh.rotation.y = Math.atan2(pi.targetX - leader.gridX, pi.targetZ - leader.gridZ);
+        }
+        this.executeInteraction(pi.pick);
+      } else if (leadDone) {
+        // Reached closest possible tile, still out of range -> cancel cleanly
+        this.pendingInteraction = null;
       }
     }
 

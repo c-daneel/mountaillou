@@ -113,8 +113,10 @@ try {
     const g = window.__MONT_GAME__;
     const ow = g.streamer.worldData.zones.overworld;
     const cryptIdx = ow.instances.findIndex((i) => i.asset === 'kit_cliff_crypt_grate');
+    // Before 7/7 Hearths: walk up to back-cleft and verify portal is hidden & blocked!
+    g.store.setZone('overworld', 83, 22, 'montaillou');
+    g.streamer.forceStreamNow(83, 22);
     const cryptEntry = g.streamer.getPropEntry(cryptIdx);
-    // Before 7/7 Hearths: portal MUST be hidden and blocked!
     g.explorationCtrl.handleWorldPick({ kind: 'portal', point: { x: 85, y: 14, z: 21 }, portalTargetZone: 'dungeon_crypt' });
     const blockedBefore = g.store.state.zone === 'overworld';
     const hiddenBefore = cryptEntry ? !cryptEntry.group.visible : false;
@@ -122,7 +124,7 @@ try {
     // Now cleanse all 7 Hearth-Stones -> Crypt unseals!
     for (let h = 1; h <= 7; h++) g.store.cleanseHearth(h);
     g.store.closeModal();
-    g.streamer.forceStreamNow(85, 21);
+    g.streamer.forceStreamNow(83, 22);
     const unlockedAfter = g.store.isCryptUnlocked();
     const visibleAfter = cryptEntry ? cryptEntry.group.visible : false;
 
