@@ -40,6 +40,132 @@ SAFE_REDUCIBLE_PARTS = (
 )
 
 
+def inset_mesh_islands(obj, inset=0.014, keep_ground_z=True):
+    """Shrinks each disconnected box/solid island inward by `inset` meters along its local AABB faces
+    so dark mortar/backing cores sit cleanly inside stone joints with ZERO coplanar Z-fighting."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.verts.ensure_lookup_table()
+    visited = set()
+    moved = 0
+    for v in bm.verts:
+        if v.index in visited:
+            continue
+        stack = [v]
+        island = []
+        visited.add(v.index)
+        while stack:
+            cur = stack.pop()
+            island.append(cur)
+            for e in cur.link_edges:
+                nb = e.other_vert(cur)
+                if nb.index not in visited:
+                    visited.add(nb.index)
+                    stack.append(nb)
+        if not island:
+            continue
+        xs = [p.co.x for p in island]
+        ys = [p.co.y for p in island]
+        zs = [p.co.z for p in island]
+        x0, x1 = min(xs), max(xs)
+        y0, y1 = min(ys), max(ys)
+        z0, z1 = min(zs), max(zs)
+        dx, dy, dz = x1 - x0, y1 - y0, z1 - z0
+        eps = 0.005
+        for p in island:
+            if dx > inset * 2.5:
+                if abs(p.co.x - x0) < eps:
+                    p.co.x += inset; moved += 1
+                elif abs(p.co.x - x1) < eps:
+                    p.co.x -= inset; moved += 1
+            if dy > inset * 2.5:
+                if abs(p.co.y - y0) < eps:
+                    p.co.y += inset; moved += 1
+                elif abs(p.co.y - y1) < eps:
+                    p.co.y -= inset; moved += 1
+            if dz > inset * 2.5:
+                if abs(p.co.z - z1) < eps:
+                    p.co.z -= inset; moved += 1
+                elif abs(p.co.z - z0) < eps and not (keep_ground_z and z0 <= 0.02):
+                    p.co.z += inset; moved += 1
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+    return moved
+
+
+def offset_mesh_islands_outward(obj, amount=0.007):
+    """Expands each disconnected island slightly outward along its local AABB faces (e.g. iron hoops/beams)."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.verts.ensure_lookup_table()
+    visited = set()
+    for v in bm.verts:
+        if v.index in visited:
+            continue
+        stack = [v]
+        island = []
+        visited.add(v.index)
+        while stack:
+            cur = stack.pop()
+            island.append(cur)
+            for e in cur.link_edges:
+                nb = e.other_vert(cur)
+                if nb.index not in visited:
+                    visited.add(nb.index)
+                    stack.append(nb)
+        if not island:
+            continue
+        cx = sum(p.co.x for p in island) / len(island)
+        cy = sum(p.co.y for p in island) / len(island)
+        cz = sum(p.co.z for p in island) / len(island)
+        for p in island:
+            vx, vy, vz = p.co.x - cx, p.co.y - cy, p.co.z - cz
+            ln = (vx * vx + vy * vy + vz * vz) ** 0.5
+            if ln > 1e-5:
+                p.co.x += (vx / ln) * amount
+                p.co.y += (vy / ln) * amount
+                p.co.z += (vz / ln) * amount
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+
+
+def fix_stair_coplanar_zfighting(fname: str, mesh_objs):
+    """Eliminates coplanar mortar/core vs stone/wood Z-fighting on staircase models."""
+    by_name = {o.name: o for o in mesh_objs}
+    if fname == "kit_stone_staircase_wide.glb":
+        if "StairW_Mortar" in by_name:
+            inset_mesh_islands(by_name["StairW_Mortar"], inset=0.014, keep_ground_z=True)
+    elif fname == "prop_stone_retaining_steps.glb":
+        if "SRS_MortarCore" in by_name:
+            inset_mesh_islands(by_name["SRS_MortarCore"], inset=0.015, keep_ground_z=True)
+        for apron in ("SRS_LowerApronL", "SRS_LowerApronR"):
+            if apron in by_name:
+                inset_mesh_islands(by_name[apron], inset=0.010, keep_ground_z=True)
+        # Subtle micro-relief between StoneA / StoneB / StoneC so adjacent blocks never coplanar-fight
+        if "SRS_StoneB" in by_name:
+            inset_mesh_islands(by_name["SRS_StoneB"], inset=0.003, keep_ground_z=True)
+        if "SRS_StoneC" in by_name:
+            inset_mesh_islands(by_name["SRS_StoneC"], inset=0.006, keep_ground_z=True)
+    elif fname == "dng_crypt_gallery_stairs.glb":
+        if "GS_Dark" in by_name:
+            inset_mesh_islands(by_name["GS_Dark"], inset=0.015, keep_ground_z=True)
+        if "GS_Wax" in by_name:
+            for v in by_name["GS_Wax"].data.vertices:
+                v.co.z += 0.004
+            by_name["GS_Wax"].data.update()
+    elif fname == "kit_city_wall_stairs.glb":
+        if "StairWall_StoneDark" in by_name:
+            inset_mesh_islands(by_name["StairWall_StoneDark"], inset=0.012, keep_ground_z=True)
+        if "StairWall_Limestone" in by_name:
+            inset_mesh_islands(by_name["StairWall_Limestone"], inset=0.004, keep_ground_z=True)
+        if "StairWall_OakBeam" in by_name:
+            offset_mesh_islands_outward(by_name["StairWall_OakBeam"], amount=0.005)
+        if "StairWall_Iron" in by_name:
+            offset_mesh_islands_outward(by_name["StairWall_Iron"], amount=0.006)
+
+
 def is_organic_asset(fname: str) -> bool:
     return fname.startswith((
         "tree_", "foliage_", "rock_", "terrain_pine", "terrain_oak",
@@ -692,6 +818,8 @@ for fname in my_files:
             bpy.context.view_layer.objects.active = mesh_objs[0]
             bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
             bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+        fix_stair_coplanar_zfighting(fname, mesh_objs)
 
         cur_total_tris = 0
         for o in mesh_objs:
