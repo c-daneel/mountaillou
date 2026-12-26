@@ -625,7 +625,13 @@ export class ModalsView {
       }
     }
 
-    // Draw Overworld Region Labels
+    // Draw Live Party Position Marker BEFORE region labels and offset slightly upward when overlapping a label
+    const leader = gameStore.state.party[0];
+    const hasPlayer = Boolean(leader && gameStore.state.zone === 'overworld');
+    const plx = hasPlayer ? (leader.gridX / 192) * 384 : -999;
+    const plz = hasPlayer ? (leader.gridZ / 192) * 384 : -999;
+
+    // Draw Overworld Region Labels (push label slightly below player dot if within overlap range)
     const shortLabels: Record<string, string> = {
       montaillou: 'Montaillou',
       hamlet_switchback: 'Switchback',
@@ -645,20 +651,27 @@ export class ModalsView {
       const rz = (r.cam.z / 192) * 384;
       const label = shortLabels[r.id] || r.name.split(' ')[0];
       const w = Math.max(54, label.length * 6.2 + 10);
-      ctx.fillStyle = 'rgba(12,10,18,0.78)';
-      ctx.fillRect(rx - w / 2, rz + 6, w, 13);
+      let labelTop = rz + 7;
+      // Avoid overlapping the yellow "Your Company" circle when the party stands on this region
+      if (hasPlayer && Math.abs(plx - rx) < w / 2 + 8 && plz >= labelTop - 8 && plz <= labelTop + 20) {
+        labelTop = plz + 10;
+      }
+      labelTop = Math.min(368, Math.max(4, labelTop));
+      ctx.fillStyle = 'rgba(12,10,18,0.84)';
+      ctx.fillRect(rx - w / 2, labelTop, w, 13);
       ctx.fillStyle = '#f8fafc';
-      ctx.fillText(label, rx, rz + 16);
+      ctx.fillText(label, rx, labelTop + 10);
     }
 
-    // Draw Live Party Position Marker
-    const leader = gameStore.state.party[0];
-    if (leader && gameStore.state.zone === 'overworld') {
-      const lx = (leader.gridX / 192) * 384;
-      const lz = (leader.gridZ / 192) * 384;
+    if (hasPlayer) {
+      // Halo + crisp gold pin so "Your Company" always stands out without covering any text
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.28)';
+      ctx.beginPath();
+      ctx.arc(plx, plz, 10, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = '#facc15';
       ctx.beginPath();
-      ctx.arc(lx, lz, 6.5, 0, Math.PI * 2);
+      ctx.arc(plx, plz, 6, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 2;

@@ -14,6 +14,7 @@ import { getEnemyDef } from '../data/enemies';
 import { ITEM_REGISTRY } from '../data/items';
 import { audioSystem } from '../systems/AudioSystem';
 import { STATUS_META, statusSystem } from '../systems/StatusSystem';
+import { shortUnitName } from '../ui/nameFormat';
 import { checkLineOfSight, getZoneHeight, isTileWalkable } from './Pathfinding';
 import type { SceneManager } from './SceneManager';
 import type { WorldStreamer } from './WorldStreamer';
@@ -2290,7 +2291,7 @@ export class CombatController {
       const band = hero ? getHeroBand(u.hp, u.maxHp, hero.classId) : undefined;
       out.push({
         uid: u.uid,
-        name: u.name.split(' ')[0],
+        name: shortUnitName(u.name, u.isHero),
         isHero: u.isHero,
         hp: u.hp,
         maxHp: u.maxHp,

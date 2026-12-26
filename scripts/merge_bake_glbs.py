@@ -24,6 +24,7 @@ PROTECTED_PLANAR_KEYWORDS = (
     "roof", "shingle", "terra", "slate", "tile", "ridge", "gable", "siding", "beam", "timber", "oak", "brick",
     "foundation", "terrace", "retaining", "buttress", "portal", "mortar", "coping", "limestone", "ashlar", "plank",
     "column", "pillar", "balustrade", "cornice", "lintel", "mullion", "railing", "clock",
+    "abbc_stone", "cliffbody", "tunnelvoid",
 )
 
 # Explicitly reducible 3D volumetric organic/ornamental subparts (NEVER architectural boxes/roofs/walls!)
@@ -654,6 +655,21 @@ for fname in my_files:
                 if o.name in ("SF_ShallowWater", "SF_RiverBed"):
                     bpy.data.objects.remove(o, do_unlink=True)
 
+        if fname == "kit_blight_briar_patch.glb":
+            # Remove sharp-cornered 4x4 black cardboard slab (terrain already paints organic violet blight underneath)
+            # and seat briars, stalks, crust & glowing fissures flush onto z=0 so nothing hovers.
+            for o in list(bpy.context.scene.objects):
+                if o.name == "BB_ScorchedBed":
+                    bpy.data.objects.remove(o, do_unlink=True)
+                elif o.type == "MESH":
+                    o.location.z -= 0.045
+
+        if fname == "dng_mine_cavern_wall_adit.glb":
+            # Tuck dark tunnel void plane slightly inward so it can never protrude through the reverse cliff face.
+            for o in bpy.context.scene.objects:
+                if o.type == "MESH" and o.name == "MAdit_TunnelVoid":
+                    o.location.y -= 0.24
+
         if fname == "kit_mill_waterfall_weir.glb":
             for o in bpy.context.scene.objects:
                 if o.type == "MESH" and o.name == "MW_WaterJade" and len(o.data.color_attributes) > 0:
@@ -730,16 +746,20 @@ for fname in my_files:
                 budget = 1550
             elif fname in ("tree_alpine_cypress.glb", "tree_tall_larch_gold.glb", "tree_windswept_crag_pine.glb"):
                 budget = 1100
+            elif fname == "kit_weeping_willow_tree.glb":
+                budget = 1650
+            elif fname == "terrain_oak_wheat.glb":
+                budget = 1500
             elif fname.startswith(("tree_", "terrain_autumn", "terrain_oak", "kit_weeping")):
-                budget = 920
+                budget = 960
             elif fname == "npc_sheep_flock.glb":
                 budget = 1350
             elif fname.startswith("kit_wheat"):
-                budget = 920
+                budget = 2800
             elif fname.startswith(("rock_", "terrain_boulder")):
-                budget = 420
+                budget = 1100
             else:
-                budget = 380
+                budget = 950
             if cur_total_tris > budget:
                 ratio = max(0.05, min(0.82, budget / float(cur_total_tris)))
                 for o in mesh_objs:
@@ -748,8 +768,32 @@ for fname in my_files:
                         nl = o.name.lower()
                         is_bark = "bark" in nl or "trunk" in nl
                         # Conifer trunks get leaner ratio while upper foliage tiers get 3-band height-split crown protection!
-                        r_eff = min(ratio, 0.14) if (is_conifer and is_bark) else (max(ratio, 0.055) if is_conifer else ratio)
-                        decimate_object_safe(o, r_eff, min_tris=18, protect_upper_crown=(is_conifer and not is_bark))
+                        if is_conifer and is_bark:
+                            r_eff = min(ratio, 0.14)
+                        elif is_conifer:
+                            r_eff = max(ratio, 0.055)
+                        elif is_bark and fname in ("kit_weeping_willow_tree.glb", "terrain_oak_wheat.glb"):
+                            r_eff = max(ratio, 0.30)
+                        else:
+                            r_eff = ratio
+                        min_t = 220 if (fname.startswith("kit_wheat") and ("wheat" in nl)) else 18
+                        decimate_object_safe(o, r_eff, min_tris=min_t, protect_upper_crown=(is_conifer and not is_bark))
+            # Ground-seat check for trees: if decimation lifted root verts above z=0, seat back flush at z=0
+            if fname in ("kit_weeping_willow_tree.glb", "terrain_oak_wheat.glb"):
+                from mathutils import Vector
+                min_z = min(
+                    (o.matrix_world @ Vector(c)).z
+                    for o in mesh_objs
+                    for c in o.bound_box
+                )
+                if min_z > 0.005:
+                    for o in mesh_objs:
+                        o.location.z -= min_z
+                    bpy.ops.object.select_all(action="DESELECT")
+                    for o in mesh_objs:
+                        o.select_set(True)
+                    bpy.context.view_layer.objects.active = mesh_objs[0]
+                    bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
         else:
             unbeveled_objs = set()
             for o in mesh_objs:
@@ -770,10 +814,13 @@ for fname in my_files:
                 budget = 4200
             elif fname.startswith(("kit_city_wall", "kit_retaining_wall", "kit_stone_staircase", "prop_stone_wall_hedge")):
                 budget = 1350
+            elif fname == "kit_abbey_cloister_arcade.glb":
+                # Single unique landmark in Sunken Abbey: keep ivy/vine & cloister herbs intact without stretched triangles
+                budget = 16000
             elif fname.startswith(("bldg_", "terrain_tavern", "terrain_cottage", "terrain_watermill", "terrain_smithy", "terrain_chateau", "kit_abbey", "terrain_watchtower")):
                 budget = 3100
             elif fname.startswith("dng_"):
-                budget = 2600
+                budget = 3600
             elif fname == "terrain_stone_bridge.glb":
                 budget = 2100
             elif fname.startswith(("prop_", "terrain_camp", "terrain_abbey_graves", "terrain_merchant_wagon", "terrain_stone_shrine", "terrain_mine_cart", "terrain_hearth")):

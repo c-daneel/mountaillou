@@ -10,11 +10,10 @@ import type { WorldStreamer } from '../engine/WorldStreamer';
 import { audioSystem } from '../systems/AudioSystem';
 import { questSystem } from '../systems/QuestSystem';
 import { statusSystem } from '../systems/StatusSystem';
+import { shortItemName, shortUnitName } from './nameFormat';
 
 function shortHeroName(fullName: string): string {
-  const parts = fullName.split(' ');
-  if ((parts[0] === 'Ser' || parts[0] === 'Brother') && parts[1]) return parts[1];
-  return parts[0];
+  return shortUnitName(fullName, true);
 }
 
 export class HudView {
@@ -117,9 +116,9 @@ export class HudView {
                     <i class="hp-notch" style="left:33.3%"></i>
                     <i class="hp-notch" style="left:66.6%"></i>
                   </div>
-                  <div style="display:flex;justify-content:space-between;align-items:center;font-size:10px;color:var(--text-secondary)">
+                  <div class="party-chip-meta">
                     <span>${h.hp}/${h.maxHp}</span>
-                    <span style="color:${band.badgeColor};font-weight:700">${band.label}</span>
+                    <span class="party-chip-vigor" style="color:${band.badgeColor};font-weight:700">${band.label}</span>
                   </div>
                 </div>
               `;
@@ -281,7 +280,7 @@ export class HudView {
               ${enemiesAlive
                 .map(
                   (e) =>
-                    `${e.name.split(' ')[0]} ${e.hp}/${e.maxHp}${
+                    `${shortUnitName(e.name, false)} ${e.hp}/${e.maxHp}${
                       e.statuses.length ? ' ' + statusSystem.renderBadgesHtml(e.statuses) : ''
                     }`
                 )
@@ -319,8 +318,8 @@ export class HudView {
 
         <div class="panel combat-bar ui-interactive">
           <!-- Hero Selector Pills w/ 3-Band Resolve Badge & Statuses -->
-          <div style="display:flex;gap:5px;width:100%;flex-wrap:wrap;justify-content:space-between;align-items:center">
-            <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <div class="combat-hero-header">
+            <div class="combat-hero-strip">
               ${combat.units
                 .filter((u) => u.isHero)
                 .map((u) => {
@@ -330,12 +329,13 @@ export class HudView {
                   const uBand = getHeroBand(u.hp, u.maxHp, hero?.classId);
                   return `
                     <button
-                      class="btn btn-sm ${isSel ? 'btn-primary' : ''}"
+                      class="btn btn-sm combat-hero-pill ${isSel ? 'btn-primary' : ''}"
                       data-combat-hero="${u.heroIndex}"
                       ${u.hp <= 0 ? 'disabled' : ''}
                     >
-                      ${shortHeroName(u.name)} (${u.hp}/${u.maxHp})
-                      <span style="font-size:9.5px;padding:1px 6px;border-radius:99px;background:rgba(12,10,18,0.86);color:${uBand.badgeColor};font-weight:700">${uBand.label}</span>
+                      <span class="combat-hero-pill-name">${shortHeroName(u.name)}</span>
+                      <span class="combat-hero-pill-hp">(${u.hp}/${u.maxHp})</span>
+                      <span class="combat-hero-band" style="color:${uBand.badgeColor}">${uBand.label}</span>
                       ${statusSystem.renderBadgesHtml(u.statuses)}${done ? ' ✓' : ''}
                     </button>
                   `;
@@ -344,7 +344,7 @@ export class HudView {
             </div>
             ${
               activeUnit && band
-                ? `<span style="font-size:11px;color:var(--text-secondary)">
+                ? `<span class="combat-turn-status">
                     <strong style="color:${band.badgeColor}">${band.label}</strong> •
                     ${activeUnit.hasMoved ? 'Moved ✓' : 'Move Ready'} • ${
                     activeUnit.hasActed ? 'Acted ✓' : 'Action Ready'
@@ -405,9 +405,9 @@ export class HudView {
                 .map((c) => {
                   const it = ITEM_REGISTRY[c.itemId];
                   if (!it) return '';
-                  return `<button class="btn btn-sm" data-combat-item="${it.id}" title="${it.description}" ${
+                  return `<button class="btn btn-sm" data-combat-item="${it.id}" title="${it.name}: ${it.description}" ${
                     combat.turn !== 'party' ? 'disabled' : ''
-                  }>${it.icon} ${it.name.split(' ')[0]} ×${c.qty}</button>`;
+                  }>${it.icon} ${shortItemName(it.id, it.name)} ×${c.qty}</button>`;
                 })
                 .join('')}
               ${throwables
@@ -416,9 +416,9 @@ export class HudView {
                   const it = ITEM_REGISTRY[t.itemId];
                   if (!it) return '';
                   const sel = combat.selectedThrowableId === it.id;
-                  return `<button class="btn btn-sm ${sel ? 'btn-primary' : ''}" data-combat-throw="${it.id}" title="${it.description}" ${
+                  return `<button class="btn btn-sm ${sel ? 'btn-primary' : ''}" data-combat-throw="${it.id}" title="${it.name}: ${it.description}" ${
                     !activeUnit || activeUnit.hasActed || combat.turn !== 'party' ? 'disabled' : ''
-                  }>${it.icon} ${it.name.split(' ')[0]} ×${t.qty}</button>`;
+                  }>${it.icon} ${shortItemName(it.id, it.name)} ×${t.qty}</button>`;
                 })
                 .join('')}
             </div>
