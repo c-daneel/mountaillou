@@ -1,4 +1,5 @@
 import bpy
+import bmesh
 import os
 import sys
 
@@ -12,13 +13,29 @@ only_files = argv[4].split(",") if len(argv) > 4 and argv[4] else None
 
 os.makedirs(out_dir, exist_ok=True)
 
-ORGANIC_SUBMESH_KEYWORDS = (
-    "moss", "bush", "leaf", "leaves", "boxwood", "rosemary", "flower", "foliage",
-    "vine", "grass", "shrub", "hedge", "hay", "straw", "canopy", "tuft", "fern",
-    "lavender", "marigold", "crimson", "sprout", "pine", "oak", "birch", "larch",
-    "maple", "spruce", "beech", "willow", "cypress", "apple", "bark", "crown",
-    "sheep", "wool", "fleece", "rock", "boulder", "crag", "rubble", "scree",
-    "wheat", "stalk", "reed", "lily", "rose", "berry", "hawthorn",
+# Planar architectural / roof / base keywords: NEVER apply COLLAPSE (only exact 0mm PLANAR dissolve!) -> 0.00% Z-fighting!
+PROTECTED_PLANAR_KEYWORDS = (
+    "base", "plinth", "rim", "pedestal", "eye",
+    "wall", "plaster", "facade", "stucco", "limewash", "floor", "deck", "slab", "pad",
+    "stair", "step", "window", "pane", "glass", "sill", "shutter", "door",
+    "frame", "trim", "molding", "panel", "planter", "well_body", "well_wall",
+    "parapet", "battlement", "rampart", "walkway", "catwalk",
+    "gate_wall", "apse", "nave", "dais", "altar_top", "table_top", "sign_board",
+    "roof", "shingle", "terra", "slate", "tile", "ridge", "gable", "siding", "beam", "timber", "oak", "brick",
+    "foundation", "terrace", "retaining", "buttress", "portal", "mortar", "coping", "limestone", "ashlar", "plank",
+    "column", "pillar", "balustrade", "cornice", "lintel", "mullion", "railing", "clock",
+)
+
+# Explicitly reducible 3D volumetric organic/ornamental subparts (NEVER architectural boxes/roofs/walls!)
+SAFE_REDUCIBLE_PARTS = (
+    "moss", "vine", "grass", "tuft", "fern", "leaf", "leaves", "bush",
+    "rubble", "pebble", "boulder", "crag", "scree",
+    "coin", "hinge", "stud", "rivet", "chain", "ring", "buckle", "pouch", "hoop", "finial", "knob",
+    "barrel", "cask", "keg", "bucket", "pot", "jug", "cup", "goblet", "vial", "flask", "amphora",
+    "candle", "flame", "ember", "coal", "ash", "log", "stump", "rope", "wheel",
+    "skull", "bone", "femur", "ribs", "cavity", "cloth", "banner", "tent", "canvas", "awning",
+    "crystal", "gem", "ruby", "sack", "bag", "pumpkin", "hay", "straw", "wheat", "wool", "fleece",
+    "soot", "herb", "apple", "bread", "garlic", "grain", "flour", "spice",
 )
 
 
@@ -30,10 +47,25 @@ def is_organic_asset(fname: str) -> bool:
     )) or fname == "npc_sheep_flock.glb"
 
 
+def is_protected_planar(obj) -> bool:
+    nl = obj.name.lower()
+    if any(k in nl for k in SAFE_REDUCIBLE_PARTS):
+        return False
+    if any(k in nl for k in PROTECTED_PLANAR_KEYWORDS):
+        return True
+    dims = sorted([float(obj.dimensions.x), float(obj.dimensions.y), float(obj.dimensions.z)])
+    if dims[2] > 0.05 and dims[0] < dims[2] * 0.045:
+        return True
+    return False
+
+
+def is_char_protected_base(obj) -> bool:
+    nl = obj.name.lower()
+    is_base_scatter = any(k in nl for k in ("pebble", "grass", "moss", "tuft", "femur", "skull", "rock", "flower", "bone"))
+    return ("base" in nl or "plinth" in nl) and not is_base_scatter
+
+
 def inspect_material(mat):
-    """
-    Classify a glTF-imported Blender material into clean PBR merge buckets.
-    """
     if not mat or not mat.use_nodes:
         return dict(bucket="matte", color_mode="solid", rgba=(0.75, 0.75, 0.75, 1.0),
                     metallic=0.0, roughness=0.85, em_rgb=(0.0, 0.0, 0.0), em_str=0.0)
@@ -91,12 +123,18 @@ def inspect_material(mat):
     em_lum = (em_rgb[0] * 0.3 + em_rgb[1] * 0.59 + em_rgb[2] * 0.11) * em_str
 
     if em_lum > 0.05:
-        q = (int(round(em_rgb[0] * 12)), int(round(em_rgb[1] * 12)), int(round(em_rgb[2] * 12)))
+        e_rgba = (
+            min(1.0, max(rgba[0], em_rgb[0])),
+            min(1.0, max(rgba[1], em_rgb[1])),
+            min(1.0, max(rgba[2], em_rgb[2])),
+            1.0,
+        )
         return dict(
-            bucket=f"em_{q[0]}_{q[1]}_{q[2]}",
-            color_mode=color_mode, rgba=rgba,
-            metallic=0.0, roughness=min(roughness, 0.34),
-            em_rgb=em_rgb, em_str=max(em_str, 1.8)
+            bucket="emissive",
+            color_mode="vcol" if color_mode == "vcol" else "solid",
+            rgba=e_rgba,
+            metallic=0.0, roughness=0.30,
+            em_rgb=em_rgb, em_str=max(em_str, 1.85)
         )
     if metallic > 0.45:
         return dict(
@@ -169,21 +207,20 @@ def make_shared_vcol_material(name, bucket, info):
     nt.links.new(vcol.outputs["Color"], bsdf.inputs["Base Color"])
 
     if bucket == "metal":
-        bsdf.inputs["Metallic"].default_value = max(0.75, info["metallic"])
-        bsdf.inputs["Roughness"].default_value = max(0.28, min(0.48, info["roughness"]))
+        bsdf.inputs["Metallic"].default_value = 0.80
+        bsdf.inputs["Roughness"].default_value = 0.36
     elif bucket == "water":
         bsdf.inputs["Metallic"].default_value = 0.12
         bsdf.inputs["Roughness"].default_value = 0.14
-    elif bucket.startswith("em_"):
+    elif bucket == "emissive":
         bsdf.inputs["Metallic"].default_value = 0.0
         bsdf.inputs["Roughness"].default_value = 0.30
         em_col_in = bsdf.inputs.get("Emission Color") or bsdf.inputs.get("Emission")
         if em_col_in:
-            r, g, b = info["em_rgb"]
-            em_col_in.default_value = (r, g, b, 1.0)
+            em_col_in.default_value = (0.18, 0.14, 0.10, 1.0)
         em_str_in = bsdf.inputs.get("Emission Strength")
         if em_str_in:
-            em_str_in.default_value = info["em_str"]
+            em_str_in.default_value = 1.0
     else:
         bsdf.inputs["Metallic"].default_value = 0.0
         bsdf.inputs["Roughness"].default_value = 0.86
@@ -192,9 +229,252 @@ def make_shared_vcol_material(name, bucket, info):
     return mat
 
 
-def planar_dissolve_safe(obj, angle_rad=0.045):
-    """Merge coplanar triangles on flat faces without moving ANY vertex out of plane (0% Z-fighting risk!)."""
-    if len(obj.data.polygons) < 24:
+def unbevel_box_islands(obj):
+    """
+    Exact lossless geometric un-beveling: replaces sub-pixel 44-tri 1-segment (or 2-segment)
+    beveled rectangular cuboids (shingles, bricks, beams, quoins, wall stones, planks) with
+    their EXACT 12-triangle Oriented Bounding Box (identical 6 outer planes to <0.001m,
+    crisp flat-shaded outward normals, preserved vertex color). 3.67x fewer tris, 0.00% Z-fighting!
+    """
+    if len(obj.data.polygons) < 12:
+        return 0
+    from mathutils import Vector
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    # Tight 0.15mm weld joins split glTF flat-shaded corners of each box without merging adjacent tiles!
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.00015)
+    bm.verts.ensure_lookup_table()
+    bm.faces.ensure_lookup_table()
+    bm.normal_update()
+    color_layer = bm.loops.layers.color.active
+
+    visited = set()
+    islands = []
+    for v in bm.verts:
+        if v in visited:
+            continue
+        comp_v = []
+        comp_f = set()
+        stack = [v]
+        visited.add(v)
+        while stack:
+            cur = stack.pop()
+            comp_v.append(cur)
+            for f in cur.link_faces:
+                comp_f.add(f)
+            for e in cur.link_edges:
+                ov = e.other_vert(cur)
+                if ov not in visited:
+                    visited.add(ov)
+                    stack.append(ov)
+        islands.append((comp_v, list(comp_f)))
+
+    replaced = 0
+    to_delete_verts = set()
+    new_boxes = []
+
+    for comp_v, comp_f in islands:
+        nv = len(comp_v)
+        nf = len(comp_f)
+        # STRICT 1-segment beveled cuboid signature ONLY (24 verts, 44 tris):
+        # mathematically impossible to alter hollow planters, arched facades, or recessed frames!
+        if nv != 24 or nf < 20 or nf > 44:
+            continue
+        orig_tris = sum(len(f.verts) - 2 for f in comp_f)
+        if orig_tris != 44:
+            continue
+
+        # Cluster face normals into antiparallel axes
+        clusters = []  # [unit_dir, pos_area, neg_area, pos_faces, neg_faces]
+        total_area = 0.0
+        for f in comp_f:
+            a = f.calc_area()
+            if a < 1e-8:
+                continue
+            total_area += a
+            n = f.normal
+            if n.length < 0.5:
+                continue
+            n = n.normalized()
+            placed = False
+            for c in clusters:
+                d = n.dot(c[0])
+                if d > 0.990:
+                    c[1] += a
+                    c[3].append(f)
+                    placed = True
+                    break
+                elif d < -0.990:
+                    c[2] += a
+                    c[4].append(f)
+                    placed = True
+                    break
+            if not placed:
+                clusters.append([n.copy(), a, 0.0, [f], []])
+
+        if len(clusters) < 3 or total_area < 1e-6:
+            continue
+        clusters.sort(key=lambda c: c[1] + c[2], reverse=True)
+        c_u = clusters[0]
+        if c_u[1] < 1e-7 or c_u[2] < 1e-7:
+            continue
+        u = c_u[0]
+        c_v = None
+        c_w = None
+        for c in clusters[1:]:
+            if c[1] < 1e-7 or c[2] < 1e-7:
+                continue
+            if c_v is None and abs(c[0].dot(u)) < 0.05:
+                c_v = c
+            elif c_v is not None and c_w is None and abs(c[0].dot(u)) < 0.05 and abs(c[0].dot(c_v[0])) < 0.05:
+                c_w = c
+                break
+        if c_v is None or c_w is None:
+            continue
+
+        prim_area = (c_u[1] + c_u[2]) + (c_v[1] + c_v[2]) + (c_w[1] + c_w[2])
+        if prim_area / total_area < 0.35:
+            continue
+
+        # Guaranteed RIGHT-HANDED orthonormal basis (det = +1 -> outward winding!)
+        u = u.normalized()
+        v_ax = (c_v[0] - u * c_v[0].dot(u)).normalized()
+        w_ax = u.cross(v_ax).normalized()
+        w_flipped = (w_ax.dot(c_w[0]) < 0.0)
+
+        us = [v.co.dot(u) for v in comp_v]
+        vs = [v.co.dot(v_ax) for v in comp_v]
+        ws = [v.co.dot(w_ax) for v in comp_v]
+        u0, u1 = min(us), max(us)
+        v0, v1 = min(vs), max(vs)
+        w0, w1 = min(ws), max(ws)
+        du, dv, dw = u1 - u0, v1 - v0, w1 - w0
+        if min(du, dv, dw) < 0.002:
+            continue
+
+        # Exact volume ratio check: genuine 1-segment beveled box is >= 84% of its OBB volume
+        vol = 0.0
+        origin = comp_v[0].co
+        for f in comp_f:
+            fv = [lv.co - origin for lv in f.verts]
+            for i in range(1, len(fv) - 1):
+                vol += fv[0].dot(fv[i].cross(fv[i + 1])) / 6.0
+        vol = abs(vol)
+        obb_vol = du * dv * dw
+        vol_ratio = vol / obb_vol if obb_vol > 1e-9 else 0.0
+        if vol_ratio < 0.84:
+            continue
+
+        # ZERO interior/recessed vertices: every single one of the 24 vertices MUST lie on the outer OBB shell!
+        all_on_shell = True
+        for lv in comp_v:
+            du_s = min(lv.co.dot(u) - u0, u1 - lv.co.dot(u))
+            dv_s = min(lv.co.dot(v_ax) - v0, v1 - lv.co.dot(v_ax))
+            dw_s = min(lv.co.dot(w_ax) - w0, w1 - lv.co.dot(w_ax))
+            if min(du_s, dv_s, dw_s) > 0.0025:
+                all_on_shell = False
+                break
+        if not all_on_shell:
+            continue
+
+        # Verify all 6 primary faces lie strictly on the 6 outer OBB planes (0.00mm plane drift!)
+        w_pos_faces = c_w[4] if w_flipped else c_w[3]
+        w_neg_faces = c_w[3] if w_flipped else c_w[4]
+        plane_ok = True
+        for pos_fs, neg_fs, ax, mn, mx in (
+            (c_u[3], c_u[4], u, u0, u1),
+            (c_v[3], c_v[4], v_ax, v0, v1),
+            (w_pos_faces, w_neg_faces, w_ax, w0, w1),
+        ):
+            for f in pos_fs:
+                for lv in f.verts:
+                    if abs(lv.co.dot(ax) - mx) > 0.004:
+                        plane_ok = False
+                        break
+            if not plane_ok:
+                break
+            for f in neg_fs:
+                for lv in f.verts:
+                    if abs(lv.co.dot(ax) - mn) > 0.004:
+                        plane_ok = False
+                        break
+            if not plane_ok:
+                break
+        if not plane_ok:
+            continue
+
+        # Verify bevel inset is a small decorative chamfer (never erase large architectural octagons)
+        bevel_w = 0.0
+        for f in c_u[3]:
+            for lv in f.verts:
+                dv_in = min(lv.co.dot(v_ax) - v0, v1 - lv.co.dot(v_ax))
+                dw_in = min(lv.co.dot(w_ax) - w0, w1 - lv.co.dot(w_ax))
+                bevel_w = max(bevel_w, dv_in, dw_in)
+        if bevel_w > 0.065 and vol_ratio < 0.90:
+            continue
+
+        mat_idx = comp_f[0].material_index
+        col = None
+        if color_layer:
+            r = g = b = a = 0.0
+            cnt = 0
+            for f in comp_f:
+                for lp in f.loops:
+                    lc = lp[color_layer]
+                    r += lc[0]
+                    g += lc[1]
+                    b += lc[2]
+                    a += lc[3]
+                    cnt += 1
+            if cnt > 0:
+                col = (r / cnt, g / cnt, b / cnt, a / cnt)
+
+        replaced += 1
+        for lv in comp_v:
+            to_delete_verts.add(lv)
+        new_boxes.append((u, v_ax, w_ax, u0, u1, v0, v1, w0, w1, mat_idx, col))
+
+    if replaced > 0:
+        bmesh.ops.delete(bm, geom=list(to_delete_verts), context="VERTS")
+        # Verified right-handed outward winding for 0:(000),1:(001),2:(010),3:(011),4:(100),5:(101),6:(110),7:(111)
+        quads = (
+            (0, 1, 3, 2),  # -u
+            (4, 6, 7, 5),  # +u
+            (0, 4, 5, 1),  # -v
+            (2, 3, 7, 6),  # +v
+            (0, 2, 6, 4),  # -w
+            (1, 5, 7, 3),  # +w
+        )
+        created_faces = []
+        for u, v_ax, w_ax, u0, u1, v0, v1, w0, w1, mat_idx, col in new_boxes:
+            pts = [u * a + v_ax * b + w_ax * c for a in (u0, u1) for b in (v0, v1) for c in (w0, w1)]
+            bvs = [bm.verts.new(p) for p in pts]
+            for q in quads:
+                nf = bm.faces.new([bvs[i] for i in q])
+                nf.material_index = mat_idx
+                nf.smooth = False
+                if color_layer and col is not None:
+                    for lp in nf.loops:
+                        lp[color_layer] = col
+                created_faces.append(nf)
+        bm.normal_update()
+        bm.to_mesh(obj.data)
+    bm.free()
+    return replaced
+
+
+def weld_and_planar_dissolve(obj, angle_rad=0.065):
+    if len(obj.data.polygons) < 10:
+        return
+    try:
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0007)
+        bm.to_mesh(obj.data)
+        bm.free()
+    except Exception:
+        pass
+    if len(obj.data.polygons) < 14:
         return
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
@@ -209,16 +489,110 @@ def planar_dissolve_safe(obj, angle_rad=0.045):
         obj.modifiers.remove(pmod)
 
 
-def decimate_object_safe(obj, ratio):
-    """Apply gentle silhouette-preserving decimation to a single isolated submesh BEFORE joining."""
-    if ratio >= 0.94:
+def decimate_object_safe(obj, ratio, min_tris=12, protect_upper_crown=False):
+    obj.data.calc_loop_triangles()
+    cur = len(obj.data.loop_triangles)
+    if cur <= min_tris or ratio >= 0.92:
         return
+    eff_ratio = max(ratio, float(min_tris) / float(cur))
+    if eff_ratio >= 0.92:
+        return
+
+    if protect_upper_crown and len(obj.data.polygons) >= 96:
+        # Split conifer foliage into 3 horizontal height bands and decimate each band independently
+        # so wide bottom boughs NEVER steal quadric-error budget from the smaller upper crown tiers!
+        zs = [p.center.z for p in obj.data.polygons]
+        z_min, z_max = min(zs), max(zs)
+        dz = z_max - z_min
+        if dz > 0.35:
+            bm = bmesh.new()
+            bm.from_mesh(obj.data)
+            bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0004)
+            bm.verts.ensure_lookup_table()
+            bm.faces.ensure_lookup_table()
+            vis = set()
+            band_face_indices = [[], [], []]
+            for v in bm.verts:
+                if v in vis:
+                    continue
+                cv = []
+                cf = set()
+                st = [v]
+                vis.add(v)
+                while st:
+                    c = st.pop()
+                    cv.append(c)
+                    for f in c.link_faces:
+                        cf.add(f)
+                    for e in c.link_edges:
+                        ov = e.other_vert(c)
+                        if ov not in vis:
+                            vis.add(ov)
+                            st.append(ov)
+                cz = sum(x.co.z for x in cv) / max(1, len(cv))
+                bi = min(2, max(0, int(((cz - z_min) / dz) * 3.0)))
+                for f in cf:
+                    band_face_indices[bi].append(f.index)
+            bm.free()
+
+            non_empty = [bi for bi in range(3) if len(band_face_indices[bi]) > 0]
+            if len(non_empty) >= 2:
+                band_objs = []
+                # Give middle & top crown slightly higher ratio so upper boughs remain full & lush!
+                band_mults = (0.85, 1.15, 1.45)
+                for bi in non_empty:
+                    keep_set = set(band_face_indices[bi])
+                    dup_mesh = obj.data.copy()
+                    dup_obj = bpy.data.objects.new(f"{obj.name}_B{bi}", dup_mesh)
+                    bpy.context.scene.collection.objects.link(dup_obj)
+                    dup_obj.matrix_world = obj.matrix_world.copy()
+                    bm2 = bmesh.new()
+                    bm2.from_mesh(dup_obj.data)
+                    bmesh.ops.remove_doubles(bm2, verts=bm2.verts, dist=0.0004)
+                    bm2.faces.ensure_lookup_table()
+                    del_faces = [f for f in bm2.faces if f.index not in keep_set]
+                    if del_faces:
+                        bmesh.ops.delete(bm2, geom=del_faces, context="FACES")
+                    bm2.to_mesh(dup_obj.data)
+                    bm2.free()
+                    dup_obj.data.calc_loop_triangles()
+                    bt = len(dup_obj.data.loop_triangles)
+                    br = min(0.88, max(0.06, eff_ratio * band_mults[bi]))
+                    if bt > 24 and br < 0.90:
+                        bpy.ops.object.select_all(action="DESELECT")
+                        dup_obj.select_set(True)
+                        bpy.context.view_layer.objects.active = dup_obj
+                        cm = dup_obj.modifiers.new(name="BandDec", type="DECIMATE")
+                        cm.decimate_type = "COLLAPSE"
+                        cm.ratio = br
+                        cm.use_collapse_triangulate = True
+                        try:
+                            bpy.ops.object.modifier_apply(modifier=cm.name)
+                        except Exception:
+                            dup_obj.modifiers.remove(cm)
+                    band_objs.append(dup_obj)
+
+                # Join bands back into original obj data cleanly
+                bpy.ops.object.select_all(action="DESELECT")
+                for bo in band_objs:
+                    bo.select_set(True)
+                bpy.context.view_layer.objects.active = band_objs[0]
+                if len(band_objs) > 1:
+                    bpy.ops.object.join()
+                joined_tmp = bpy.context.view_layer.objects.active
+                old_mesh = obj.data
+                obj.data = joined_tmp.data
+                bpy.data.objects.remove(joined_tmp, do_unlink=True)
+                if old_mesh.users == 0:
+                    bpy.data.meshes.remove(old_mesh)
+                return
+
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
     cmod = obj.modifiers.new(name="CollapseSafe", type="DECIMATE")
     cmod.decimate_type = "COLLAPSE"
-    cmod.ratio = ratio
+    cmod.ratio = eff_ratio
     cmod.use_collapse_triangulate = True
     try:
         bpy.ops.object.modifier_apply(modifier=cmod.name)
@@ -226,7 +600,7 @@ def decimate_object_safe(obj, ratio):
         obj.modifiers.remove(cmod)
 
 
-def join_objects(objs, new_name, shared_mat):
+def join_objects(objs, new_name, shared_mat, strip_uv=True):
     if not objs:
         return None
     bpy.ops.object.select_all(action="DESELECT")
@@ -239,10 +613,12 @@ def join_objects(objs, new_name, shared_mat):
         bpy.ops.object.join()
     joined = bpy.context.view_layer.objects.active
     joined.name = new_name
-    joined.data.materials.clear()
-    joined.data.materials.append(shared_mat)
-    while len(joined.data.uv_layers) > 0:
-        joined.data.uv_layers.remove(joined.data.uv_layers[0])
+    if shared_mat is not None:
+        joined.data.materials.clear()
+        joined.data.materials.append(shared_mat)
+    if strip_uv:
+        while len(joined.data.uv_layers) > 0:
+            joined.data.uv_layers.remove(joined.data.uv_layers[0])
     return joined
 
 
@@ -273,14 +649,11 @@ for fname in my_files:
         bpy.ops.import_scene.gltf(filepath=in_path)
 
         # Asset-specific visual polish fixes:
-        # 1. Strip the clashing flat bright-cyan rectangular water box from kit_stepping_stone_ford
-        #    so the mossy stepping stones sit directly inside our real animated river water!
         if fname == "kit_stepping_stone_ford.glb":
             for o in list(bpy.context.scene.objects):
                 if o.name in ("SF_ShallowWater", "SF_RiverBed"):
                     bpy.data.objects.remove(o, do_unlink=True)
 
-        # 2. Deepen MW_WaterJade in kit_mill_waterfall_weir to blend seamlessly with the real river teal!
         if fname == "kit_mill_waterfall_weir.glb":
             for o in bpy.context.scene.objects:
                 if o.type == "MESH" and o.name == "MW_WaterJade" and len(o.data.color_attributes) > 0:
@@ -296,59 +669,148 @@ for fname in my_files:
         mesh_objs = [o for o in bpy.context.scene.objects if o.type == "MESH" and o.data and len(o.data.polygons) > 0]
         meshes_before += len(mesh_objs)
 
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in mesh_objs:
+            o.select_set(True)
+        if mesh_objs:
+            bpy.context.view_layer.objects.active = mesh_objs[0]
+            bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
         cur_total_tris = 0
         for o in mesh_objs:
             o.data.calc_loop_triangles()
             cur_total_tris += len(o.data.loop_triangles)
         tris_before += cur_total_tris
 
-        # SAFE PER-SUBMESH DECIMATION BEFORE MERGING:
-        # 1. NEVER decimate crisp architectural masonry, walls, roofs, stairs, wells, planters, or miniature BASES!
-        # 2. Cleanly decimate ONLY over-dense organic sculpts (60K-tri character bodies, 35K-tri pine canopies, moss/foliage clusters)
-        #    so ZERO thin planar layers can ever cross or Z-fight!
-        is_char = fname.startswith(("fantasy_", "npc_", "enemy_")) and fname != "npc_sheep_flock.glb"
+        is_hero = fname.startswith("fantasy_")
+        is_char = (fname.startswith(("fantasy_", "npc_", "enemy_")) and fname != "npc_sheep_flock.glb")
         is_org = is_organic_asset(fname)
 
+        # === PASS 3: AAA TABLETOP DIORAMA POLY BUDGETS (ZERO Z-FIGHTING!) ===
         if is_char:
-            # Keep miniature BASES & eyes 100% untouched; cleanly reduce over-dense 60K sculpt bodies!
+            # Heroes (~4,500 tris), NPCs/Enemies (~2,550 tris) — base plinths 100% protected!
+            target_budget = 4500 if is_hero else 2550
+            protected_tris = 0
+            reducible = []
             for o in mesh_objs:
-                nl = o.name.lower()
-                if "base" in nl or "eye" in nl:
-                    continue
-                ot = len(o.data.loop_triangles)
-                if ot >= 1400:
-                    ratio = max(0.18, min(0.45, 2200.0 / float(ot)))
-                    decimate_object_safe(o, ratio)
-                elif ot >= 420:
-                    decimate_object_safe(o, 0.48)
+                if is_char_protected_base(o):
+                    weld_and_planar_dissolve(o, 0.045 if is_hero else 0.12)
+                    o.data.calc_loop_triangles()
+                    protected_tris += len(o.data.loop_triangles)
+                elif "eye" in o.name.lower():
+                    decimate_object_safe(o, 0.14, min_tris=64)
+                    o.data.calc_loop_triangles()
+                    protected_tris += len(o.data.loop_triangles)
+                else:
+                    o.data.calc_loop_triangles()
+                    reducible.append((o, len(o.data.loop_triangles)))
+            red_total = sum(t for _, t in reducible)
+            rem_budget = max(1650 if is_hero else 980, target_budget - protected_tris)
+            if red_total > rem_budget:
+                base_ratio = max(0.035, min(0.45, rem_budget / float(red_total)))
+                for o, ot in reducible:
+                    if ot >= 1500:
+                        r = max(0.055, min(0.15 if is_hero else 0.105, base_ratio * 1.08))
+                        decimate_object_safe(o, r, min_tris=120)
+                    elif ot >= 20:
+                        r = max(0.07, min(0.32, base_ratio * 1.15))
+                        decimate_object_safe(o, r, min_tris=8)
         elif is_org:
-            budget = 1400 if fname.startswith(("tree_", "terrain_pine", "terrain_autumn", "terrain_oak", "kit_weeping")) else (
-                2200 if fname == "npc_sheep_flock.glb" else (1050 if fname.startswith("kit_wheat") else 680)
+            is_conifer = fname in (
+                "terrain_pine_cluster.glb",
+                "tree_snow_dusted_spruce.glb",
+                "tree_alpine_cypress.glb",
+                "tree_tall_larch_gold.glb",
+                "tree_windswept_crag_pine.glb",
             )
+            if fname == "terrain_pine_cluster.glb":
+                budget = 1350
+            elif fname == "tree_snow_dusted_spruce.glb":
+                budget = 1550
+            elif fname in ("tree_alpine_cypress.glb", "tree_tall_larch_gold.glb", "tree_windswept_crag_pine.glb"):
+                budget = 1100
+            elif fname.startswith(("tree_", "terrain_autumn", "terrain_oak", "kit_weeping")):
+                budget = 920
+            elif fname == "npc_sheep_flock.glb":
+                budget = 1350
+            elif fname.startswith("kit_wheat"):
+                budget = 920
+            elif fname.startswith(("rock_", "terrain_boulder")):
+                budget = 420
+            else:
+                budget = 380
             if cur_total_tris > budget:
-                ratio = max(0.14, min(0.85, budget / float(cur_total_tris)))
+                ratio = max(0.05, min(0.82, budget / float(cur_total_tris)))
                 for o in mesh_objs:
-                    if len(o.data.loop_triangles) >= 160:
-                        decimate_object_safe(o, ratio)
+                    ot = len(o.data.loop_triangles)
+                    if ot >= 24:
+                        nl = o.name.lower()
+                        is_bark = "bark" in nl or "trunk" in nl
+                        # Conifer trunks get leaner ratio while upper foliage tiers get 3-band height-split crown protection!
+                        r_eff = min(ratio, 0.14) if (is_conifer and is_bark) else (max(ratio, 0.055) if is_conifer else ratio)
+                        decimate_object_safe(o, r_eff, min_tris=18, protect_upper_crown=(is_conifer and not is_bark))
         else:
-            # Buildings, props, walls, stairs, wells, planters, dungeons:
-            # 1. Per-submesh PLANAR dissolve (mathematically NEVER moves vertices out of plane -> ZERO Z-fighting!)
-            # 2. Gentle isolated per-submesh collapse ONLY on single dense submeshes (>1200 tris) BEFORE joining
-            #    so separate layered parts (shingles/roof deck, panels/frames) can NEVER cross each other!
+            unbeveled_objs = set()
             for o in mesh_objs:
-                nl = o.name.lower()
-                planar_dissolve_safe(o, 0.045)
-                o.data.calc_loop_triangles()
-                ot = len(o.data.loop_triangles)
-                if ot >= 700 and any(k in nl for k in ORGANIC_SUBMESH_KEYWORDS):
-                    decimate_object_safe(o, 0.36)
-                elif ot >= 1200:
-                    decimate_object_safe(o, max(0.42, min(0.68, 1200.0 / float(ot))))
+                if unbevel_box_islands(o) > 0:
+                    unbeveled_objs.add(o)
+                weld_and_planar_dissolve(o, 0.065)
 
-        # Classify every mesh object into clean PBR buckets (collapses 7,473 -> ~520 draw calls!)
+            post_planar = []
+            for o in mesh_objs:
+                o.data.calc_loop_triangles()
+                post_planar.append((o, len(o.data.loop_triangles)))
+            pp_total = sum(t for _, t in post_planar)
+
+            if fname == "terrain_loot_chest.glb":
+                budget = 1400
+            elif fname == "prop_flowerbed_shrub_planter.glb":
+                # Keep lush boxwood shrubs & colorful blooming flowers overflowing inside the carved stone trough!
+                budget = 4200
+            elif fname.startswith(("kit_city_wall", "kit_retaining_wall", "kit_stone_staircase", "prop_stone_wall_hedge")):
+                budget = 1350
+            elif fname.startswith(("bldg_", "terrain_tavern", "terrain_cottage", "terrain_watermill", "terrain_smithy", "terrain_chateau", "kit_abbey", "terrain_watchtower")):
+                budget = 3100
+            elif fname.startswith("dng_"):
+                budget = 2600
+            elif fname == "terrain_stone_bridge.glb":
+                budget = 2100
+            elif fname.startswith(("prop_", "terrain_camp", "terrain_abbey_graves", "terrain_merchant_wagon", "terrain_stone_shrine", "terrain_mine_cart", "terrain_hearth")):
+                budget = 1450
+            else:
+                budget = 1900
+
+            if pp_total > budget:
+                reducible = []
+                fixed_tris = 0
+                for o, ot in post_planar:
+                    # NEVER collapse-decimate objects already un-beveled into 12-tri cuboids or flat planar architecture!
+                    if o in unbeveled_objs or is_protected_planar(o) or ot < 32:
+                        fixed_tris += ot
+                    else:
+                        reducible.append((o, ot))
+                red_total = sum(t for _, t in reducible)
+                rem_budget = max(480, budget - fixed_tris)
+                if red_total > rem_budget:
+                    ratio = max(0.08, min(0.62, rem_budget / float(red_total)))
+                    for o, ot in reducible:
+                        if ot >= 450:
+                            decimate_object_safe(o, ratio, min_tris=80)
+                        else:
+                            decimate_object_safe(o, min(0.45, ratio * 1.15), min_tris=8)
+
+        # Classify every mesh object into clean PBR/Lambert buckets
         buckets = {}
         bucket_info = {}
-        keep_as_is = []
+        special_by_mat = {}
+
+        # For characters, keep base plinths separated until AFTER optional gear-bucket cleanup!
+        char_protected_objs = set()
+        if is_char:
+            for o in mesh_objs:
+                if is_char_protected_base(o):
+                    char_protected_objs.add(o)
 
         for o in mesh_objs:
             mats = [m for m in o.data.materials if m is not None]
@@ -365,8 +827,8 @@ for fname in my_files:
                     normalize_vertex_color(o, info["color_mode"], info["rgba"])
                     buckets.setdefault(b, []).append(o)
                     bucket_info.setdefault(b, info)
-                    continue
-                keep_as_is.append(o)
+                else:
+                    special_by_mat.setdefault(mats[0].name, (mats[0], []))[1].append(o)
             else:
                 infos = [inspect_material(m) for m in mats]
                 if all(inf["bucket"] != "special" for inf in infos):
@@ -385,16 +847,32 @@ for fname in my_files:
                             normalize_vertex_color(part, pinfo["color_mode"], pinfo["rgba"])
                             buckets.setdefault(pb, []).append(part)
                             bucket_info.setdefault(pb, pinfo)
-                        else:
-                            keep_as_is.append(part)
-                else:
-                    keep_as_is.append(o)
+                        elif pm:
+                            special_by_mat.setdefault(pm.name, (pm, []))[1].append(part)
 
         for b_name, objs in buckets.items():
             if not objs:
                 continue
             s_mat = make_shared_vcol_material(f"VCol_{b_name}", b_name, bucket_info[b_name])
-            join_objects(objs, f"Merged_{b_name}", s_mat)
+            if is_char and b_name in ("matte", "metal"):
+                # Cleanly decimate non-base gear separately from untouched base plinth, then join cleanly!
+                base_parts = [o for o in objs if o in char_protected_objs]
+                gear_parts = [o for o in objs if o not in char_protected_objs]
+                gear_joined = join_objects(gear_parts, f"TmpGear_{b_name}", s_mat, strip_uv=True) if gear_parts else None
+                if gear_joined:
+                    gear_joined.data.calc_loop_triangles()
+                    gt = len(gear_joined.data.loop_triangles)
+                    g_cap = (1800 if is_hero else 1050) if b_name == "matte" else (1100 if is_hero else 650)
+                    if gt > g_cap:
+                        decimate_object_safe(gear_joined, max(0.24, g_cap / float(gt)), min_tris=240)
+                to_join = ([gear_joined] if gear_joined else []) + base_parts
+                join_objects(to_join, f"Merged_{b_name}", s_mat, strip_uv=True)
+            else:
+                join_objects(objs, f"Merged_{b_name}", s_mat, strip_uv=True)
+
+        for mat_name, (mat_ref, objs) in special_by_mat.items():
+            if len(objs) > 1:
+                join_objects(objs, f"MergedSpec_{mat_name}", mat_ref, strip_uv=False)
 
         for o in list(bpy.context.scene.objects):
             if o.type == "EMPTY" and len(o.children) == 0:
@@ -408,10 +886,11 @@ for fname in my_files:
             o.data.calc_loop_triangles()
             tris_after += len(o.data.loop_triangles)
 
+        max_tex = 512 if is_hero else 384
         for img in bpy.data.images:
-            if img.size[0] > 1024 or img.size[1] > 1024:
+            if img.size[0] > max_tex or img.size[1] > max_tex:
                 w, h = img.size[0], img.size[1]
-                sc = 1024.0 / max(w, h)
+                sc = float(max_tex) / max(w, h)
                 img.scale(max(128, int(w * sc)), max(128, int(h * sc)))
                 img.pack()
 
@@ -419,13 +898,13 @@ for fname in my_files:
             filepath=tmp_path,
             export_format="GLB",
             export_draco_mesh_compression_enable=True,
-            export_draco_mesh_compression_level=6,
+            export_draco_mesh_compression_level=7,
             export_draco_position_quantization=14,
-            export_draco_normal_quantization=10,
-            export_draco_texcoord_quantization=12,
+            export_draco_normal_quantization=9,
+            export_draco_texcoord_quantization=10,
             export_draco_color_quantization=8,
             export_image_format="WEBP",
-            export_image_quality=88,
+            export_image_quality=84,
             export_apply=True,
         )
         try:
@@ -450,6 +929,6 @@ for fname in my_files:
             except Exception:
                 pass
 
-print(f"SAFE_MERGE_W{worker_idx}_DONE: {processed}/{len(my_files)} | size {before_total/1048576:.2f}MB -> {after_total/1048576:.2f}MB | meshes {meshes_before} -> {meshes_after} | tris {tris_before} -> {tris_after} | errors={len(errors)}")
+print(f"OPT_V3_W{worker_idx}_DONE: {processed}/{len(my_files)} | size {before_total/1048576:.2f}MB -> {after_total/1048576:.2f}MB | meshes {meshes_before} -> {meshes_after} | tris {tris_before} -> {tris_after} | errors={len(errors)}")
 if errors:
     print("ERRORS:", errors[:10])

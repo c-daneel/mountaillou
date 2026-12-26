@@ -1,4 +1,6 @@
 import type { SoundtrackManifest, StoryData, WorldData } from './types';
+import { getDetailTexture } from '../engine/MaterialEnhancer';
+import { getBiomeAtlasTexture } from '../engine/TabletopTerrain';
 
 export interface LoadedGameData {
   world: WorldData;
@@ -10,6 +12,10 @@ let cachedData: LoadedGameData | null = null;
 
 export async function loadAllGameData(): Promise<LoadedGameData> {
   if (cachedData) return cachedData;
+
+  // Kick off browser-native off-main-thread PNG decoding for pre-baked terrain/detail atlases in parallel with JSON!
+  getBiomeAtlasTexture();
+  getDetailTexture();
 
   const [worldRes, storyRes, soundRes] = await Promise.all([
     fetch('./data/world_data.json'),

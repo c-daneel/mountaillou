@@ -2208,8 +2208,8 @@ export class CombatController {
   }
 
   private clearHazardsAndSummons(): void {
-    this.hazardGroup.clear();
-    this.statusCueGroup.clear();
+    this.disposeGroupChildren(this.hazardGroup);
+    this.disposeGroupChildren(this.statusCueGroup);
     this.clearSummons();
   }
 
@@ -2354,12 +2354,23 @@ export class CombatController {
     const grp = this.streamer.getCombatOverlayGroup();
     while (grp.children.length > 0) {
       const c = grp.children[0] as THREE.Mesh;
-      c.geometry?.dispose();
-      (c.material as THREE.Material)?.dispose();
+      if (c.userData?.disposeGeo) c.geometry?.dispose();
+      if (c.userData?.disposeMat) (c.material as THREE.Material)?.dispose();
       grp.remove(c);
     }
     this.highlights = [];
   }
+
+  private sharedTileGeo = new THREE.PlaneGeometry(0.88, 0.88).rotateX(-Math.PI / 2);
+  private sharedTileMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.48,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+  });
 
   public rebuildOverlays(): void {
     this.clearOverlays();
@@ -2370,29 +2381,39 @@ export class CombatController {
 
     const zone = this.streamer.activeZone;
     const grp = this.streamer.getCombatOverlayGroup();
-    const addTileMesh = (x: number, z: number, color: number, opacity: number, yOff = 0.05) => {
-      const h0 = getZoneHeight(zone, x, z);
-      const hMax = Math.max(
-        h0,
-        getZoneHeight(zone, x - 0.44, z - 0.44),
-        getZoneHeight(zone, x + 0.44, z - 0.44),
-        getZoneHeight(zone, x - 0.44, z + 0.44),
-        getZoneHeight(zone, x + 0.44, z + 0.44)
-      );
-      const tile = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.88, 0.88).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({
-          color,
-          transparent: true,
-          opacity,
-          depthWrite: false,
-          polygonOffset: true,
-          polygonOffsetFactor: -4,
-          polygonOffsetUnits: -4,
-        })
-      );
-      tile.position.set(x, hMax + yOff, z);
-      grp.add(tile);
+    const pendingTiles: Array<{ x: number; z: number; color: number; yOff: number }> = [];
+    const addTileMesh = (x: number, z: number, color: number, _opacity: number, yOff = 0.05) => {
+      pendingTiles.push({ x, z, color, yOff });
+    };
+
+    const flushTiles = () => {
+      if (pendingTiles.length === 0) return;
+      // Single InstancedMesh draw call for ALL combat highlight tiles (150 draw calls -> 1 draw call!)
+      const im = new THREE.InstancedMesh(this.sharedTileGeo, this.sharedTileMat, pendingTiles.length);
+      const dummy = new THREE.Object3D();
+      const col = new THREE.Color();
+      for (let i = 0; i < pendingTiles.length; i++) {
+        const pt = pendingTiles[i];
+        const h0 = getZoneHeight(zone, pt.x, pt.z);
+        const hMax = Math.max(
+          h0,
+          getZoneHeight(zone, pt.x - 0.44, pt.z - 0.44),
+          getZoneHeight(zone, pt.x + 0.44, pt.z - 0.44),
+          getZoneHeight(zone, pt.x - 0.44, pt.z + 0.44),
+          getZoneHeight(zone, pt.x + 0.44, pt.z + 0.44)
+        );
+        dummy.position.set(pt.x, hMax + pt.yOff, pt.z);
+        dummy.updateMatrix();
+        im.setMatrixAt(i, dummy.matrix);
+        col.setHex(pt.color);
+        im.setColorAt(i, col);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      im.computeBoundingSphere();
+      im.matrixAutoUpdate = false;
+      im.updateMatrix();
+      grp.add(im);
     };
 
     // 0. Always draw active Boss / Boar / Bear crimson Telegraph danger tiles!
@@ -2403,16 +2424,25 @@ export class CombatController {
       }
     }
 
-    if (combat.turn !== 'party') return;
+    if (combat.turn !== 'party') {
+      flushTiles();
+      return;
+    }
 
     const activeUnit = combat.units.find(
       (u) => u.isHero && u.heroIndex === combat.activeHeroIndex && u.hp > 0
     );
-    if (!activeUnit) return;
+    if (!activeUnit) {
+      flushTiles();
+      return;
+    }
 
     const hero = gameStore.state.party[combat.activeHeroIndex];
     const ability = this.getAbility(hero, combat.selectedAbilityId);
-    if (!ability) return;
+    if (!ability) {
+      flushTiles();
+      return;
+    }
 
     const enemies = combat.units.filter((u) => !u.isHero && u.hp > 0);
     const occupied = new Set<string>(
@@ -2427,6 +2457,7 @@ export class CombatController {
           addTileMesh(e.gridX, e.gridZ, 0xf97316, 0.65, 0.12);
         }
       }
+      flushTiles();
       return;
     }
 
@@ -2441,6 +2472,7 @@ export class CombatController {
           addTileMesh(x, z, 0xf59e0b, 0.34, 0.1);
         }
       }
+      flushTiles();
       return;
     }
 
@@ -2518,11 +2550,22 @@ export class CombatController {
         }
       }
     }
+    flushTiles();
+  }
+
+  private disposeGroupChildren(group: THREE.Group): void {
+    while (group.children.length > 0) {
+      const c = group.children[0] as THREE.Mesh;
+      c.geometry?.dispose();
+      if (Array.isArray(c.material)) c.material.forEach((m) => m.dispose());
+      else (c.material as THREE.Material | undefined)?.dispose();
+      group.remove(c);
+    }
   }
 
   private rebuildHazardsAndStatusCues(): void {
-    this.hazardGroup.clear();
-    this.statusCueGroup.clear();
+    this.disposeGroupChildren(this.hazardGroup);
+    this.disposeGroupChildren(this.statusCueGroup);
     const combat = gameStore.state.combat;
     if (!combat || !combat.active) return;
     const zone = this.streamer.activeZone;

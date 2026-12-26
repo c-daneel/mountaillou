@@ -36,6 +36,7 @@ export class UIManager {
   private autosaveTimer = 0;
   private banterTimer = 0;
   private lastNameplateMs = 0;
+  private nameplateEls = new Map<string, { el: HTMLDivElement; sig: string }>();
 
   constructor(
     root: HTMLElement,
@@ -152,45 +153,76 @@ export class UIManager {
 
   /**
    * Projects live floating HP / Status / Enemy Intent badges over miniatures during COMBAT ONLY
-   * (stays cleanly hidden during exploration!).
+   * using persistent GPU-composited translate3d DOM nodes (zero innerHTML teardown / layout thrash!).
    */
   public updateCombatNameplates(nowMs: number): void {
     if (gameStore.state.mode !== 'combat' || !gameStore.state.combat?.active) {
-      if (this.nameplateLayer.childElementCount > 0) this.nameplateLayer.innerHTML = '';
+      if (this.nameplateEls.size > 0) {
+        this.nameplateLayer.innerHTML = '';
+        this.nameplateEls.clear();
+      }
       return;
     }
-    if (nowMs - this.lastNameplateMs < 90) return;
+    if (nowMs - this.lastNameplateMs < 50) return;
     this.lastNameplateMs = nowMs;
 
     const badges = this.combatCtrl.getUnitScreenBadges();
-    this.nameplateLayer.innerHTML = badges
-      .filter((b) => b.visible)
-      .map((b) => {
-        const pct = Math.max(0, Math.min(100, Math.round((b.hp / b.maxHp) * 100)));
-        const barCol = b.isHero ? b.bandColor || '#10b981' : '#ef4444';
-        return `
-          <div class="combat-unit-plate ${b.isHero ? 'plate-hero' : 'plate-enemy'}" style="left:${Math.round(b.screenX)}px;top:${Math.round(b.screenY)}px">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:10px;font-weight:700">
-              <span>${b.name}</span>
-              <span>${b.hp}/${b.maxHp}</span>
-            </div>
-            <div class="hp-bar-track hp-bar-banded" style="height:4px;margin-top:2px">
-              <div class="hp-bar-fill" style="width:${pct}%;background:${barCol}"></div>
-              <i class="hp-notch" style="left:33.3%"></i>
-              <i class="hp-notch" style="left:66.6%"></i>
-            </div>
-            ${
-              b.intentText || b.statusesHtml
-                ? `<div style="font-size:9.5px;margin-top:2px;display:flex;gap:4px;justify-content:space-between;white-space:nowrap">
-                    ${b.intentText ? `<span style="color:#fca5a5">${b.intentText}</span>` : ''}
-                    ${b.statusesHtml ? `<span>${b.statusesHtml}</span>` : ''}
-                  </div>`
-                : ''
-            }
+    const seen = new Set<string>();
+    for (const b of badges) {
+      seen.add(b.uid);
+      let entry = this.nameplateEls.get(b.uid);
+      const pct = Math.max(0, Math.min(100, Math.round((b.hp / b.maxHp) * 100)));
+      const barCol = b.isHero ? b.bandColor || '#10b981' : '#ef4444';
+      const sig = `${b.hp}|${b.maxHp}|${barCol}|${b.intentText || ''}|${b.statusesHtml || ''}`;
+
+      if (!entry) {
+        const el = document.createElement('div');
+        el.className = `combat-unit-plate ${b.isHero ? 'plate-hero' : 'plate-enemy'}`;
+        el.style.left = '0px';
+        el.style.top = '0px';
+        el.style.willChange = 'transform';
+        this.nameplateLayer.appendChild(el);
+        entry = { el, sig: '' };
+        this.nameplateEls.set(b.uid, entry);
+      }
+
+      if (entry.sig !== sig) {
+        entry.sig = sig;
+        entry.el.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:10px;font-weight:700">
+            <span>${b.name}</span>
+            <span>${b.hp}/${b.maxHp}</span>
           </div>
+          <div class="hp-bar-track hp-bar-banded" style="height:4px;margin-top:2px">
+            <div class="hp-bar-fill" style="width:${pct}%;background:${barCol}"></div>
+            <i class="hp-notch" style="left:33.3%"></i>
+            <i class="hp-notch" style="left:66.6%"></i>
+          </div>
+          ${
+            b.intentText || b.statusesHtml
+              ? `<div style="font-size:9.5px;margin-top:2px;display:flex;gap:4px;justify-content:space-between;white-space:nowrap">
+                  ${b.intentText ? `<span style="color:#fca5a5">${b.intentText}</span>` : ''}
+                  ${b.statusesHtml ? `<span>${b.statusesHtml}</span>` : ''}
+                </div>`
+              : ''
+          }
         `;
-      })
-      .join('');
+      }
+
+      if (b.visible) {
+        entry.el.style.display = 'block';
+        entry.el.style.transform = `translate3d(${Math.round(b.screenX)}px,${Math.round(b.screenY)}px,0) translate(-50%,-100%)`;
+      } else {
+        entry.el.style.display = 'none';
+      }
+    }
+
+    for (const [uid, entry] of this.nameplateEls) {
+      if (!seen.has(uid)) {
+        entry.el.remove();
+        this.nameplateEls.delete(uid);
+      }
+    }
   }
 
   public render(): void {

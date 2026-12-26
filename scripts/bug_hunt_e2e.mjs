@@ -30,7 +30,10 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.glb': 'model/gltf-binary',
+  '.wasm': 'application/wasm',
   '.mp3': 'audio/mpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
 };
 
 function startServer(dir) {

@@ -34,13 +34,21 @@ async function bootstrap(): Promise<void> {
 
   const sceneMgr = new SceneManager(canvas);
   const streamer = new WorldStreamer(sceneMgr.scene);
-  streamer.init(data.world);
+  streamer.worldData = data.world;
 
   const explorationCtrl = new ExplorationController(sceneMgr, streamer);
   const combatCtrl = new CombatController(sceneMgr, streamer);
 
+  let worldInited = false;
+  const ensureWorldInit = () => {
+    if (worldInited) return;
+    worldInited = true;
+    streamer.init(data.world);
+  };
+  eventBus.on('zone:changed', () => ensureWorldInit());
+
   sceneMgr.onTapWorld = (ndcX, ndcY) => {
-    if (gameStore.state.activeModal !== 'none') return;
+    if (!worldInited || gameStore.state.activeModal !== 'none') return;
     const pick = streamer.pickAtNDC(ndcX, ndcY, sceneMgr.camera);
     if (!pick) return;
     if (gameStore.state.mode === 'exploration') {
@@ -62,7 +70,7 @@ async function bootstrap(): Promise<void> {
   const uiMgr = new UIManager(uiRoot, combatCtrl, explorationCtrl, streamer, sceneMgr);
 
   sceneMgr.onHoverWorld = (ndcX, ndcY) => {
-    if (gameStore.state.activeModal !== 'none' || gameStore.state.mode === 'party_select') {
+    if (!worldInited || gameStore.state.activeModal !== 'none' || gameStore.state.mode === 'party_select') {
       streamer.setHoverTile(null, null);
       uiMgr.setHoverTooltip(null, 0, 0);
       return;
@@ -132,7 +140,12 @@ async function bootstrap(): Promise<void> {
 
     requestAnimationFrame(loop);
   };
-  requestAnimationFrame(loop);
+  // Yield 1 macrotask so the browser paints the interactive Party Select UI BEFORE terrain/shader warmup!
+  window.setTimeout(() => {
+    ensureWorldInit();
+    lastNow = performance.now();
+    requestAnimationFrame(loop);
+  }, 16);
 }
 
 bootstrap().catch((err) => {

@@ -6,14 +6,16 @@ export interface GridPoint {
   z: number;
 }
 
-// Cache bridge deck tiles per zone so stone bridges cleanly override river channel tileType === 8!
-const bridgeTileCache = new WeakMap<WorldZoneData, Set<string>>();
-const pillarTileCache = new WeakMap<WorldZoneData, Set<string>>();
+// Flat zero-allocation O(1) Uint8Array bitmasks per zone (replaces string-allocating Set<`${x},${z}`>!)
+const bridgeMaskCache = new WeakMap<WorldZoneData, Uint8Array>();
+const pillarMaskCache = new WeakMap<WorldZoneData, Uint8Array>();
 
-function getBridgeTiles(zone: WorldZoneData): Set<string> {
-  let set = bridgeTileCache.get(zone);
-  if (set) return set;
-  set = new Set<string>();
+function getBridgeMask(zone: WorldZoneData): Uint8Array {
+  let mask = bridgeMaskCache.get(zone);
+  if (mask) return mask;
+  const W = zone.width;
+  const D = zone.depth;
+  mask = new Uint8Array(W * D);
   for (const inst of zone.instances) {
     const a = inst.asset.toLowerCase();
     const l = (inst.label || '').toLowerCase();
@@ -21,21 +23,28 @@ function getBridgeTiles(zone: WorldZoneData): Set<string> {
       const rx = Math.round(inst.x);
       const rz = Math.round(inst.z);
       const rad = Math.max(3, Math.round((inst.scale || 1) * 3.2));
-      for (let dz = -rad; dz <= rad; dz++) {
-        for (let dx = -rad; dx <= rad; dx++) {
-          set.add(`${rx + dx},${rz + dz}`);
+      const zMin = Math.max(0, rz - rad);
+      const zMax = Math.min(D - 1, rz + rad);
+      const xMin = Math.max(0, rx - rad);
+      const xMax = Math.min(W - 1, rx + rad);
+      for (let z = zMin; z <= zMax; z++) {
+        const row = z * W;
+        for (let x = xMin; x <= xMax; x++) {
+          mask[row + x] = 1;
         }
       }
     }
   }
-  bridgeTileCache.set(zone, set);
-  return set;
+  bridgeMaskCache.set(zone, mask);
+  return mask;
 }
 
-function getPillarTiles(zone: WorldZoneData): Set<string> {
-  let set = pillarTileCache.get(zone);
-  if (set) return set;
-  set = new Set<string>();
+function getPillarMask(zone: WorldZoneData): Uint8Array {
+  let mask = pillarMaskCache.get(zone);
+  if (mask) return mask;
+  const W = zone.width;
+  const D = zone.depth;
+  mask = new Uint8Array(W * D);
   for (const inst of zone.instances) {
     const a = inst.asset.toLowerCase();
     if (
@@ -48,19 +57,25 @@ function getPillarTiles(zone: WorldZoneData): Set<string> {
     ) {
       const rx = Math.round(inst.x);
       const rz = Math.round(inst.z);
-      set.add(`${rx},${rz}`);
+      if (rx >= 0 && rx < W && rz >= 0 && rz < D) {
+        mask[rz * W + rx] = 1;
+      }
     }
   }
-  pillarTileCache.set(zone, set);
-  return set;
+  pillarMaskCache.set(zone, mask);
+  return mask;
 }
 
 export function getZoneHeight(zone: WorldZoneData, x: number, z: number): number {
-  const rx = Math.round(x);
-  const rz = Math.round(z);
   const baseH = getTerrainHeightExact(zone, x, z);
-  if (zone.id === 'overworld' && getBridgeTiles(zone).has(`${rx},${rz}`)) {
-    return Math.max(baseH, zone.waterLevel + 0.55);
+  if (zone.id === 'overworld') {
+    const rx = Math.round(x);
+    const rz = Math.round(z);
+    if (rx >= 0 && rx < zone.width && rz >= 0 && rz < zone.depth) {
+      if (getBridgeMask(zone)[rz * zone.width + rx]) {
+        return Math.max(baseH, zone.waterLevel + 0.55);
+      }
+    }
   }
   return baseH;
 }
@@ -72,20 +87,57 @@ export function getZoneTileType(zone: WorldZoneData, x: number, z: number): numb
 }
 
 export function isTileWalkable(zone: WorldZoneData, gx: number, gz: number): boolean {
-  if (gx < 1 || gz < 1 || gx >= zone.width - 1 || gz >= zone.depth - 1) return false;
+  const W = zone.width;
+  const D = zone.depth;
+  if (gx < 1 || gz < 1 || gx >= W - 1 || gz >= D - 1) return false;
   const rx = Math.round(gx);
   const rz = Math.round(gz);
+  const idx = rz * W + rx;
 
   // Bridge decks always override river channel unwalkability!
-  if (getBridgeTiles(zone).has(`${rx},${rz}`)) return true;
+  if (getBridgeMask(zone)[idx]) return true;
 
-  const h = zone.height[rz * zone.width + rx];
-  const tt = zone.tileType[rz * zone.width + rx];
+  const h = zone.height[idx];
+  const tt = zone.tileType[idx];
   if (tt === 8) return false;
   if (zone.id === 'overworld' && (h < zone.waterLevel - 0.15 || h > 19.5)) return false;
   if (zone.id !== 'overworld' && (tt === 12 || tt === 13 || tt === 15 || h > 2.2)) return false;
   return true;
 }
+
+// Reusable scratch arrays for zero-GC A* pathfinding
+let aStarCap = 0;
+let aStarG = new Float32Array(0);
+let aStarPrev = new Int32Array(0);
+let aStarStamp = new Uint32Array(0);
+let aStarClosed = new Uint32Array(0);
+let aStarRunId = 1;
+
+function ensureAStarBuffers(size: number): void {
+  if (aStarCap < size) {
+    aStarCap = size;
+    aStarG = new Float32Array(size);
+    aStarPrev = new Int32Array(size);
+    aStarStamp = new Uint32Array(size);
+    aStarClosed = new Uint32Array(size);
+    aStarRunId = 1;
+  } else if (++aStarRunId >= 0xfffffffe) {
+    aStarStamp.fill(0);
+    aStarClosed.fill(0);
+    aStarRunId = 1;
+  }
+}
+
+const DIRS: ReadonlyArray<readonly [number, number, number]> = [
+  [1, 0, 1],
+  [-1, 0, 1],
+  [0, 1, 1],
+  [0, -1, 1],
+  [1, 1, 1.414],
+  [-1, 1, 1.414],
+  [1, -1, 1.414],
+  [-1, -1, 1.414],
+];
 
 export function findPathAStar(
   zone: WorldZoneData,
@@ -96,10 +148,12 @@ export function findPathAStar(
   maxSteps = 900,
   blockedKeys?: Set<string>
 ): GridPoint[] {
-  const sx = Math.max(1, Math.min(zone.width - 2, Math.round(startX)));
-  const sz = Math.max(1, Math.min(zone.depth - 2, Math.round(startZ)));
-  let gx = Math.max(1, Math.min(zone.width - 2, Math.round(goalX)));
-  let gz = Math.max(1, Math.min(zone.depth - 2, Math.round(goalZ)));
+  const W = zone.width;
+  const D = zone.depth;
+  const sx = Math.max(1, Math.min(W - 2, Math.round(startX)));
+  const sz = Math.max(1, Math.min(D - 2, Math.round(startZ)));
+  let gx = Math.max(1, Math.min(W - 2, Math.round(goalX)));
+  let gz = Math.max(1, Math.min(D - 2, Math.round(goalZ)));
 
   if (!isTileWalkable(zone, gx, gz)) {
     let found = false;
@@ -119,83 +173,121 @@ export function findPathAStar(
 
   if (sx === gx && sz === gz) return [{ x: gx, z: gz }];
 
-  const key = (x: number, z: number) => `${x},${z}`;
-  const open: Array<{ x: number; z: number; g: number; f: number }> = [
-    { x: sx, z: sz, g: 0, f: Math.hypot(gx - sx, gz - sz) },
-  ];
-  const gScore = new Map<string, number>([[key(sx, sz), 0]]);
-  const cameFrom = new Map<string, GridPoint>();
-  const closed = new Set<string>();
+  ensureAStarBuffers(W * D);
+  const runId = aStarRunId;
+  const startIdx = sz * W + sx;
+  const goalIdx = gz * W + gx;
 
-  const dirs = [
-    [1, 0, 1],
-    [-1, 0, 1],
-    [0, 1, 1],
-    [0, -1, 1],
-    [1, 1, 1.41],
-    [-1, 1, 1.41],
-    [1, -1, 1.41],
-    [-1, -1, 1.41],
-  ];
+  aStarStamp[startIdx] = runId;
+  aStarG[startIdx] = 0;
+  aStarPrev[startIdx] = -1;
+
+  // Binary min-heap storing packed node indices & f-scores (zero object allocations!)
+  const heapIdx: number[] = [startIdx];
+  const heapF: number[] = [Math.hypot(gx - sx, gz - sz)];
+
+  const heapPush = (idx: number, f: number) => {
+    let pos = heapIdx.length;
+    heapIdx.push(idx);
+    heapF.push(f);
+    while (pos > 0) {
+      const parent = (pos - 1) >> 1;
+      if (heapF[parent] <= f) break;
+      heapIdx[pos] = heapIdx[parent];
+      heapF[pos] = heapF[parent];
+      pos = parent;
+    }
+    heapIdx[pos] = idx;
+    heapF[pos] = f;
+  };
+
+  const heapPop = (): number => {
+    const top = heapIdx[0];
+    const lastIdx = heapIdx.pop()!;
+    const lastF = heapF.pop()!;
+    const len = heapIdx.length;
+    if (len > 0) {
+      let pos = 0;
+      while (true) {
+        const l = (pos << 1) + 1;
+        const r = l + 1;
+        let smallest = pos;
+        if (l < len && heapF[l] < lastF) smallest = l;
+        if (r < len && heapF[r] < (smallest === pos ? lastF : heapF[l])) smallest = r;
+        if (smallest === pos) break;
+        heapIdx[pos] = heapIdx[smallest];
+        heapF[pos] = heapF[smallest];
+        pos = smallest;
+      }
+      heapIdx[pos] = lastIdx;
+      heapF[pos] = lastF;
+    }
+    return top;
+  };
 
   let iter = 0;
-  let bestFallback = { x: sx, z: sz, dist: Math.hypot(gx - sx, gz - sz) };
+  let bestFallbackIdx = startIdx;
+  let bestFallbackDist = Math.hypot(gx - sx, gz - sz);
 
-  while (open.length > 0 && iter++ < maxSteps) {
-    let bestIdx = 0;
-    for (let i = 1; i < open.length; i++) {
-      if (open[i].f < open[bestIdx].f) bestIdx = i;
-    }
-    const cur = open.splice(bestIdx, 1)[0];
-    const ck = key(cur.x, cur.z);
-    if (closed.has(ck)) continue;
-    closed.add(ck);
+  while (heapIdx.length > 0 && iter++ < maxSteps) {
+    const curIdx = heapPop();
+    if (aStarClosed[curIdx] === runId) continue;
+    aStarClosed[curIdx] = runId;
 
-    const dToGoal = Math.hypot(gx - cur.x, gz - cur.z);
-    if (dToGoal < bestFallback.dist) {
-      bestFallback = { x: cur.x, z: cur.z, dist: dToGoal };
-    }
+    const cx = curIdx % W;
+    const cz = (curIdx - cx) / W;
 
-    if (cur.x === gx && cur.z === gz) {
-      return reconstruct(cameFrom, cur.x, cur.z);
+    const dToGoal = Math.hypot(gx - cx, gz - cz);
+    if (dToGoal < bestFallbackDist) {
+      bestFallbackDist = dToGoal;
+      bestFallbackIdx = curIdx;
     }
 
-    const curH = getZoneHeight(zone, cur.x, cur.z);
+    if (curIdx === goalIdx) {
+      return reconstructIdx(curIdx, W);
+    }
 
-    for (const [dx, dz, cost] of dirs) {
-      const nx = cur.x + dx;
-      const nz = cur.z + dz;
-      const nk = key(nx, nz);
-      if (closed.has(nk)) continue;
+    const curG = aStarG[curIdx];
+    const curH = getZoneHeight(zone, cx, cz);
+
+    for (let d = 0; d < 8; d++) {
+      const dir = DIRS[d];
+      const nx = cx + dir[0];
+      const nz = cz + dir[1];
+      if (nx < 1 || nz < 1 || nx >= W - 1 || nz >= D - 1) continue;
+      const nIdx = nz * W + nx;
+      if (aStarClosed[nIdx] === runId) continue;
       if (!isTileWalkable(zone, nx, nz)) continue;
-      if (blockedKeys?.has(nk) && !(nx === gx && nz === gz)) continue;
+      if (blockedKeys && blockedKeys.has(`${nx},${nz}`) && nIdx !== goalIdx) continue;
 
       const nextH = getZoneHeight(zone, nx, nz);
       const slope = Math.abs(nextH - curH);
       if (slope > 1.75) continue;
 
-      const ng = cur.g + cost + slope * 0.35;
-      if (ng < (gScore.get(nk) ?? Infinity)) {
-        gScore.set(nk, ng);
-        cameFrom.set(nk, { x: cur.x, z: cur.z });
-        open.push({ x: nx, z: nz, g: ng, f: ng + Math.hypot(gx - nx, gz - nz) });
+      const ng = curG + dir[2] + slope * 0.35;
+      if (aStarStamp[nIdx] !== runId || ng < aStarG[nIdx]) {
+        aStarStamp[nIdx] = runId;
+        aStarG[nIdx] = ng;
+        aStarPrev[nIdx] = curIdx;
+        heapPush(nIdx, ng + Math.hypot(gx - nx, gz - nz));
       }
     }
   }
 
-  if (bestFallback.x !== sx || bestFallback.z !== sz) {
-    return reconstruct(cameFrom, bestFallback.x, bestFallback.z);
+  if (bestFallbackIdx !== startIdx) {
+    return reconstructIdx(bestFallbackIdx, W);
   }
   return [];
 }
 
-function reconstruct(cameFrom: Map<string, GridPoint>, x: number, z: number): GridPoint[] {
-  const path: GridPoint[] = [{ x, z }];
-  let curKey = `${x},${z}`;
-  while (cameFrom.has(curKey)) {
-    const prev = cameFrom.get(curKey)!;
-    path.push(prev);
-    curKey = `${prev.x},${prev.z}`;
+function reconstructIdx(endIdx: number, W: number): GridPoint[] {
+  const path: GridPoint[] = [];
+  let cur = endIdx;
+  while (cur >= 0) {
+    const x = cur % W;
+    const z = (cur - x) / W;
+    path.push({ x, z });
+    cur = aStarPrev[cur];
   }
   path.reverse();
   path.shift();
@@ -217,8 +309,10 @@ export function checkLineOfSight(
   const steps = Math.ceil(dist * 2);
   const startH = getZoneHeight(zone, ax, az) + 1.1;
   const endH = getZoneHeight(zone, bx, bz) + 1.1;
-  const pillars = getPillarTiles(zone);
-  const smokeTiles = hazards.filter((h) => h.kind === 'smoke');
+  const W = zone.width;
+  const D = zone.depth;
+  const pillars = getPillarMask(zone);
+  const smokeTiles = hazards.length > 0 ? hazards.filter((h) => h.kind === 'smoke') : [];
 
   let hindered = false;
   for (let i = 1; i < steps; i++) {
@@ -233,8 +327,8 @@ export function checkLineOfSight(
 
     // Hard LoS blockers: walls, terrain ridges, dungeon pillars/columns, and Smoke Clouds!
     if (tt === 15 || terrainH > rayH + 0.85) return 'blocked';
-    if (pillars.has(`${rx},${rz}`)) return 'blocked';
-    if (smokeTiles.some((s) => Math.hypot(s.x - px, s.z - pz) <= 1.05)) return 'blocked';
+    if (rx >= 0 && rx < W && rz >= 0 && rz < D && pillars[rz * W + rx]) return 'blocked';
+    if (smokeTiles.length > 0 && smokeTiles.some((s) => Math.hypot(s.x - px, s.z - pz) <= 1.05)) return 'blocked';
 
     if (tt === 6 || tt === 8 || terrainH > rayH - 0.15) hindered = true;
   }

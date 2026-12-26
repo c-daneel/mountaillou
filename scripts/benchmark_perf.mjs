@@ -32,6 +32,8 @@ const MIME = {
   '.glb': 'model/gltf-binary',
   '.wasm': 'application/wasm',
   '.mp3': 'audio/mpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
 };
 
 let bytesServed = 0;

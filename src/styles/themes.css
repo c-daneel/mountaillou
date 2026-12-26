@@ -7,7 +7,7 @@
 :root,
 html[data-theme="obsidian"] {
   --theme-name: "Obsidian & Hearth Ember";
-  --bg-panel: rgba(16, 15, 22, 0.88);
+  --bg-panel: rgba(16, 15, 22, 0.94);
   --bg-panel-solid: #14131c;
   --bg-card: rgba(26, 24, 34, 0.92);
   --bg-card-hover: rgba(42, 36, 52, 0.96);
@@ -44,7 +44,7 @@ html[data-theme="obsidian"] {
 /* Variant A — Illuminated Parchment & Brass */
 html[data-theme="parchment"] {
   --theme-name: "Illuminated Parchment & Brass";
-  --bg-panel: rgba(243, 232, 208, 0.94);
+  --bg-panel: rgba(243, 232, 208, 0.96);
   --bg-panel-solid: #efe2c4;
   --bg-card: rgba(250, 242, 224, 0.96);
   --bg-card-hover: rgba(236, 220, 186, 0.98);
@@ -81,7 +81,7 @@ html[data-theme="parchment"] {
 /* Variant C — Minimalist Floating HUD */
 html[data-theme="minimal"] {
   --theme-name: "Minimalist Floating HUD";
-  --bg-panel: rgba(14, 18, 24, 0.68);
+  --bg-panel: rgba(14, 18, 24, 0.88);
   --bg-panel-solid: #11161d;
   --bg-card: rgba(22, 28, 38, 0.72);
   --bg-card-hover: rgba(34, 44, 58, 0.84);
