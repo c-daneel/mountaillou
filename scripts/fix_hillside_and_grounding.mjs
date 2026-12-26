@@ -69,7 +69,26 @@ const updates = [
   [500, { x: 155.2, z: 41.0, yaw: 0.18, scale: 1.15 }],
   // [142] Shepherd Passes East Trail Limestone Arch: align along NW-SE contour so both pillars sit level!
   [142, { x: 56.0, z: 39.0, yaw: 0.65, scale: 1.12 }],
+  // [186] Chapel Sniper Crossbowman: step cleanly out of the bottom stairs of Watch-Chapel Knoll!
+  [186, { x: 89.2, z: 86.0, yaw: 0.61, scale: 1.00 }],
+  // [315, 318, 323, 326] Keep Valfoix City Wall Stairs in their exact modular wall slots (zero wall gaps!),
+  // and nudge adjacent courtyard cottages [351] & [384] slightly inward so stair railings clear roofs cleanly!
+  [315, { x: 87.8, z: 132.0, yaw: 3.14, scale: 1.00 }],
+  [318, { x: 104.2, z: 132.0, yaw: 3.14, scale: 1.00 }],
+  [323, { x: 87.8, z: 166.0, yaw: 0.00, scale: 1.00 }],
+  [326, { x: 104.2, z: 166.0, yaw: 0.00, scale: 1.00 }],
+  [351, { x: 91.2, z: 137.4, yaw: 0.10, scale: 1.00 }],
+  [384, { x: 90.0, z: 159.4, yaw: 3.05, scale: 1.00 }],
 ];
+
+// Tuck the cobble terrain slope at z=44 cleanly UNDERNEATH Montaillou Upper Terrace Staircase [31] (x=96, z=44.4)
+// so the ground NEVER pokes up through the top stone steps!
+for (const [gx, hVal] of [[94, 7.35], [95, 7.00], [96, 6.95], [97, 7.00], [98, 7.35]]) {
+  ow.height[44 * W + gx] = hVal;
+}
+if (ow.instances[31] && ow.instances[31].asset === 'kit_stone_staircase_wide') {
+  ow.instances[31].y = 6.62;
+}
 
 for (const [idx, patch] of updates) {
   const inst = ow.instances[idx];
