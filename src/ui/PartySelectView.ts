@@ -85,6 +85,13 @@ export class PartySelectView {
             </div>
           </div>
         </div>
+
+        <img
+          class="ps-studio-logo"
+          src="./textures/ichthyosaur_studios_logo.png"
+          alt="Ichthyosaur Studios"
+          draggable="false"
+        />
       </div>
     `;
 
