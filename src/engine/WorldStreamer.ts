@@ -1020,32 +1020,78 @@ export class WorldStreamer {
       inst.asset === 'kit_stepping_stone_ford' ||
       inst.asset === 'foliage_river_reeds_lilies';
     let snappedY = keepExplicitY ? inst.y : getTerrainHeightExact(zone, inst.x, inst.z);
-    if (
-      !keepExplicitY &&
-      (inst.asset.startsWith('tree_') ||
-        inst.asset.startsWith('foliage_') ||
-        inst.asset.startsWith('rock_') ||
-        inst.asset === 'terrain_pine_cluster' ||
-        inst.asset === 'terrain_autumn_birch' ||
-        inst.asset === 'terrain_oak_wheat' ||
-        inst.asset === 'kit_weeping_willow_tree' ||
-        inst.asset === 'terrain_boulder_outcrop' ||
-        inst.asset === 'prop_wildflower_bush_cluster')
+    if (keepExplicitY) return snappedY;
+
+    const a = inst.asset;
+    const sc = inst.scale || 1;
+    let sr = 0;
+    let sinkExtra = 0;
+    let maxSink = 0;
+
+    if (a === 'terrain_cliff_arch') {
+      sr = 1.95 * sc;
+      sinkExtra = 0.18;
+      maxSink = 2.6;
+    } else if (a === 'kit_cliff_crypt_grate') {
+      sr = 1.85 * sc;
+      sinkExtra = 0.14;
+      maxSink = 1.8;
+    } else if (a === 'kit_retaining_wall_curved') {
+      sr = 2.0 * sc;
+      sinkExtra = 0.14;
+      maxSink = 1.8;
+    } else if (a === 'terrain_boulder_outcrop' || a.startsWith('rock_')) {
+      sr = 1.55 * sc;
+      sinkExtra = 0.15;
+      maxSink = 2.4;
+    } else if (a === 'prop_fallen_log_stump') {
+      sr = 1.15 * sc;
+      sinkExtra = 0.10;
+      maxSink = 1.4;
+    } else if (a === 'prop_laundry_garden_patch' || a === 'kit_wheat_field_patch') {
+      sr = 1.85 * sc;
+      sinkExtra = 0.08;
+      maxSink = 1.1;
+    } else if (a.startsWith('foliage_') || a === 'prop_wildflower_bush_cluster') {
+      sr = 0.72 * sc;
+      sinkExtra = 0.08;
+      maxSink = 0.95;
+    } else if (
+      a.startsWith('tree_') ||
+      a === 'terrain_pine_cluster' ||
+      a === 'terrain_autumn_birch' ||
+      a === 'terrain_oak_wheat' ||
+      a === 'kit_weeping_willow_tree'
     ) {
-      const sr =
-        inst.asset === 'terrain_boulder_outcrop' || inst.asset.startsWith('rock_')
-          ? 1.05
-          : inst.asset.startsWith('foliage_')
-          ? 0.55
-          : 0.72;
+      sr = 0.80 * sc;
+      sinkExtra = 0.10;
+      maxSink = 1.15;
+    } else if (
+      a.startsWith('prop_') ||
+      a === 'terrain_stone_shrine_wayside' ||
+      a === 'terrain_camp_tent' ||
+      a === 'terrain_standing_stone'
+    ) {
+      sr = 0.95 * sc;
+      sinkExtra = 0.06;
+      maxSink = 0.65;
+    }
+
+    if (sr > 0) {
+      const d = sr * 0.7071;
       const minN = Math.min(
         getTerrainHeightExact(zone, inst.x - sr, inst.z),
         getTerrainHeightExact(zone, inst.x + sr, inst.z),
         getTerrainHeightExact(zone, inst.x, inst.z - sr),
-        getTerrainHeightExact(zone, inst.x, inst.z + sr)
+        getTerrainHeightExact(zone, inst.x, inst.z + sr),
+        getTerrainHeightExact(zone, inst.x - d, inst.z - d),
+        getTerrainHeightExact(zone, inst.x + d, inst.z - d),
+        getTerrainHeightExact(zone, inst.x - d, inst.z + d),
+        getTerrainHeightExact(zone, inst.x + d, inst.z + d)
       );
       const drop = Math.max(0, snappedY - minN);
-      snappedY -= Math.min(0.68, drop * 0.72);
+      const sink = Math.min(maxSink, drop + (drop > 0.08 ? sinkExtra : 0));
+      snappedY -= sink;
     }
     return snappedY;
   }

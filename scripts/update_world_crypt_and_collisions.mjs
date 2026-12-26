@@ -269,10 +269,10 @@ if (riverShrine && riverShrine.asset === 'terrain_stone_shrine_wayside') {
 }
 const abbeyLog = ow.instances[479];
 if (abbeyLog && abbeyLog.asset === 'prop_fallen_log_stump') {
-  abbeyLog.x = 155.8;
-  abbeyLog.z = 88.2;
-  abbeyLog.y = Number((ow.height[88 * W + 156] ?? 7.4).toFixed(2));
-  console.log(`Moved submerged abbey fallen log [479] to dry bank (${abbeyLog.x}, y=${abbeyLog.y}, ${abbeyLog.z})`);
+  abbeyLog.x = 164.2;
+  abbeyLog.z = 82.8;
+  abbeyLog.y = Number((ow.height[83 * W + 164] ?? 7.4).toFixed(2));
+  console.log(`Moved submerged abbey fallen log [479] to open flat meadow (${abbeyLog.x}, y=${abbeyLog.y}, ${abbeyLog.z})`);
 }
 
 // Also clean up old "Crypt Trail" labels on hillside roses/talus so hover doesn't spoil the crypt!
