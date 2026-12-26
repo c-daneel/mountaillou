@@ -71,7 +71,8 @@ async function bootstrap(): Promise<void> {
 
   sceneMgr.onHoverWorld = (ndcX, ndcY) => {
     if (!worldInited || gameStore.state.activeModal !== 'none' || gameStore.state.mode === 'party_select') {
-      streamer.setHoverTile(null, null);
+      streamer.clearHoverHighlight();
+      canvas.style.cursor = 'default';
       uiMgr.setHoverTooltip(null, 0, 0);
       return;
     }
@@ -80,7 +81,8 @@ async function bootstrap(): Promise<void> {
     lastHoverMs = now;
     const pick = streamer.pickAtNDC(ndcX, ndcY, sceneMgr.camera);
     if (pick) {
-      streamer.setHoverTile(pick.point.x, pick.point.z);
+      streamer.setHoverPick(pick);
+      canvas.style.cursor = pick.kind === 'ground' ? 'default' : 'pointer';
       if (pick.kind === 'pickup' && pick.pickup) {
         const iconMap = { book: '📖', ore: '⛏️', herb: '🌿', cask: '🛢️', bounty: '📋', brazier: '🔥' };
         uiMgr.setHoverTooltip(`${iconMap[pick.pickup.kind]} ${pick.pickup.label} — Click to Interact`, lastMouseX, lastMouseY);
@@ -109,10 +111,17 @@ async function bootstrap(): Promise<void> {
         uiMgr.setHoverTooltip(null, 0, 0);
       }
     } else {
-      streamer.setHoverTile(null, null);
+      streamer.clearHoverHighlight();
+      canvas.style.cursor = 'default';
       uiMgr.setHoverTooltip(null, 0, 0);
     }
   };
+
+  canvas.addEventListener('pointerleave', () => {
+    streamer.clearHoverHighlight();
+    canvas.style.cursor = 'default';
+    uiMgr.setHoverTooltip(null, 0, 0);
+  });
 
   (window as unknown as Record<string, unknown>).__MONT_GAME__ = {
     store: gameStore,

@@ -292,6 +292,13 @@ export class WorldStreamer {
   private readonly batchDummy = new THREE.Object3D();
   private readonly batchFinalMat = new THREE.Matrix4();
   private hoverTileMesh: THREE.Mesh;
+  private hoverOutlineMesh: THREE.Mesh;
+  private hoverOutlineMat: THREE.ShaderMaterial;
+  private hoverOutlineCache = new Map<string, THREE.BufferGeometry>();
+  private hoverOutlineKey: string | null = null;
+  private hoverOutlineFollowObj: THREE.Object3D | null = null;
+  private hoverOutlineReqId = 0;
+  private hoverDoorFrameMesh: THREE.LineSegments;
   private instancedPropsGroup = new THREE.Group();
   private batchedPools = new Map<BatchPoolKey, BatchedPool>();
   private propsGroup = new THREE.Group();
@@ -372,6 +379,48 @@ export class WorldStreamer {
     this.hoverTileMesh = hoverFill;
     this.worldRoot.add(this.hoverTileMesh);
 
+    // Smooth-normal inverted-hull 3D hover outline (1 single draw call ONLY while hovering an object/person/building/item!)
+    this.hoverOutlineMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      uniforms: {
+        uColor: { value: new THREE.Color(0xfbbf24) },
+        uOpacity: { value: 0.92 },
+        uOutlineWidth: { value: 0.048 },
+      },
+      vertexShader: `
+        uniform float uOutlineWidth;
+        void main() {
+          vec3 n = length(normal) > 1e-4 ? normalize(normal) : vec3(0.0, 1.0, 0.0);
+          vec3 extruded = position + n * uOutlineWidth;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(extruded, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        void main() {
+          gl_FragColor = vec4(uColor, uOpacity);
+        }
+      `,
+    });
+    this.hoverOutlineMesh = new THREE.Mesh(new THREE.BufferGeometry(), this.hoverOutlineMat);
+    this.hoverOutlineMesh.visible = false;
+    this.hoverOutlineMesh.frustumCulled = false;
+    this.hoverOutlineMesh.renderOrder = 25;
+    this.worldRoot.add(this.hoverOutlineMesh);
+
+    // Subtle doorway outline frame for interior exit portals (which have no solid doorway mesh)
+    this.hoverDoorFrameMesh = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(2.1, 2.2, 0.45)),
+      new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.95 })
+    );
+    this.hoverDoorFrameMesh.visible = false;
+    this.hoverDoorFrameMesh.renderOrder = 26;
+    this.worldRoot.add(this.hoverDoorFrameMesh);
+
     this.scene.add(this.worldRoot);
 
     eventBus.on('world:settingsChanged', () => {
@@ -432,6 +481,325 @@ export class WorldStreamer {
     const h = this.getBaseClearedY(this.activeZone, rx, rz, 0.45);
     this.hoverTileMesh.position.set(rx, h + 0.03, rz);
     this.hoverTileMesh.visible = true;
+  }
+
+  public clearHoverHighlight(): void {
+    this.hoverTileMesh.visible = false;
+    this.hoverOutlineMesh.visible = false;
+    this.hoverDoorFrameMesh.visible = false;
+    this.hoverOutlineKey = null;
+    this.hoverOutlineFollowObj = null;
+    this.hoverOutlineReqId++;
+  }
+
+  /**
+   * Highlights the hovered target:
+   * - Walkable ground -> crisp ground tile highlight
+   * - Interactive object / building / person / item -> hides ground tile and outlines the 3D object itself!
+   */
+  public setHoverPick(pick: PickedWorldEntity | null): void {
+    if (!pick || !this.activeZone) {
+      this.clearHoverHighlight();
+      return;
+    }
+
+    if (pick.kind === 'ground') {
+      this.hoverOutlineMesh.visible = false;
+      this.hoverDoorFrameMesh.visible = false;
+      this.hoverOutlineKey = null;
+      this.hoverOutlineFollowObj = null;
+      this.hoverOutlineReqId++;
+      this.setHoverTile(pick.point.x, pick.point.z);
+      return;
+    }
+
+    // Hovering an interactive object/building/person/item -> hide ground tile square!
+    this.hoverTileMesh.visible = false;
+    this.hoverDoorFrameMesh.visible = false;
+
+    // Color & thickness tuned by interaction type
+    let outlineColor = 0xfbbf24;
+    let outlineWidth = 0.048;
+    if (pick.kind === 'enemy') {
+      outlineColor = 0xf87171; // Crimson red: engage combat
+      outlineWidth = 0.046;
+    } else if (pick.kind === 'npc') {
+      outlineColor = 0xfbbf24; // Warm gold: speak / trade
+      outlineWidth = 0.042;
+    } else if (pick.kind === 'portal') {
+      outlineColor = 0x38bdf8; // Sky cyan: enter building / portal
+      outlineWidth = 0.068;
+    } else if (pick.kind === 'hearth') {
+      outlineColor = 0xfb923c; // Hearth ember orange: cleanse
+      outlineWidth = 0.056;
+    } else if (pick.kind === 'chest') {
+      outlineColor = 0xfde047; // Treasure gold: loot
+      outlineWidth = 0.048;
+    } else if (pick.kind === 'pickup' && pick.pickup) {
+      const pk = pick.pickup.kind;
+      outlineColor =
+        pk === 'book'
+          ? 0xfde047
+          : pk === 'herb'
+          ? 0x34d399
+          : pk === 'ore'
+          ? 0x38bdf8
+          : 0xfbbf24;
+      outlineWidth = pk === 'bounty' ? 0.052 : 0.036;
+    }
+
+    this.hoverOutlineMat.uniforms.uColor.value.setHex(outlineColor);
+    this.hoverOutlineMat.uniforms.uOutlineWidth.value = outlineWidth;
+
+    // Case 1: World Pickup (book, herb, ore, cask, brazier, or bounty board)
+    if (pick.kind === 'pickup' && pick.pickup) {
+      const def = pick.pickup;
+      if (def.kind === 'bounty') {
+        const boardInst = this.activeZone.instances.find((i) => i.asset === 'terrain_bounty_board');
+        if (boardInst) {
+          const bKey = `asset:terrain_bounty_board`;
+          const snappedY = this.computeSnappedY(this.activeZone, boardInst);
+          this.applyStaticAssetOutline(
+            bKey,
+            'terrain_bounty_board',
+            boardInst.x,
+            snappedY,
+            boardInst.z,
+            boardInst.yaw || 0,
+            boardInst.scale || 1
+          );
+          return;
+        }
+      }
+      const entry = this.pickupMeshes.get(def.id);
+      if (entry && entry.group.visible) {
+        const meshObj = entry.group.children[0];
+        if (meshObj) {
+          const cacheKey = `pickup:${def.kind}`;
+          this.applyLiveObjectOutline(cacheKey, meshObj);
+          return;
+        }
+      }
+      this.hoverOutlineMesh.visible = false;
+      return;
+    }
+
+    // Case 2: Spawned Interactive Prop (NPC, Enemy, Hearth, Chest, Dungeon/Crypt Portal, Interior Exit)
+    if (pick.instanceIndex !== undefined) {
+      const sp = this.spawnedProps.find((p) => p.index === pick.instanceIndex);
+      if (sp && sp.group.visible) {
+        // Interior doorway exit marker has no solid mesh -> highlight glowing doorway frame!
+        if (sp.kind === 'portal' && sp.inst.y < -5) {
+          this.hoverOutlineMesh.visible = false;
+          this.hoverOutlineFollowObj = null;
+          this.hoverDoorFrameMesh.position.set(sp.inst.x, 1.1, sp.inst.z);
+          this.hoverDoorFrameMesh.visible = true;
+          return;
+        }
+        if (sp.loaded) {
+          const cacheKey = `asset:${sp.inst.asset}`;
+          this.applyLiveObjectOutline(cacheKey, sp.group);
+          return;
+        }
+      }
+
+      // Case 3: Batched Enterable Overworld Building (use building proxy transform + cached GLB template!)
+      const bProxy = this.buildingHitProxies.find((bp) => bp.userData?.instanceIndex === pick.instanceIndex);
+      if (bProxy && pick.instance) {
+        const cacheKey = `asset:${pick.instance.asset}`;
+        this.applyStaticAssetOutline(
+          cacheKey,
+          pick.instance.asset,
+          bProxy.position.x,
+          bProxy.position.y,
+          bProxy.position.z,
+          bProxy.rotation.y,
+          bProxy.scale.x
+        );
+        return;
+      }
+    }
+
+    this.hoverOutlineMesh.visible = false;
+  }
+
+  private buildSmoothOutlineGeometry(root: THREE.Object3D): THREE.BufferGeometry {
+    root.updateMatrixWorld(true);
+    const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const relMat = new THREE.Matrix4();
+    const posChunks: number[] = [];
+    const idxChunks: number[] = [];
+    let vertOffset = 0;
+    const vTmp = new THREE.Vector3();
+
+    root.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.visible || !mesh.geometry) return;
+      const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      if (!mat || (!Array.isArray(mat) && mat.visible === false)) return;
+      if (mesh === this.hoverOutlineMesh) return;
+
+      const geo = mesh.geometry;
+      const posAttr = geo.getAttribute('position');
+      if (!posAttr || posAttr.count === 0) return;
+
+      relMat.multiplyMatrices(invRoot, mesh.matrixWorld);
+      for (let i = 0; i < posAttr.count; i++) {
+        vTmp.fromBufferAttribute(posAttr, i).applyMatrix4(relMat);
+        posChunks.push(vTmp.x, vTmp.y, vTmp.z);
+      }
+
+      const index = geo.getIndex();
+      if (index) {
+        for (let i = 0; i < index.count; i++) {
+          idxChunks.push(index.getX(i) + vertOffset);
+        }
+      } else {
+        for (let i = 0; i < posAttr.count; i++) {
+          idxChunks.push(i + vertOffset);
+        }
+      }
+      vertOffset += posAttr.count;
+    });
+
+    const out = new THREE.BufferGeometry();
+    if (vertOffset === 0) return out;
+
+    const posArr = new Float32Array(posChunks);
+    const normArr = new Float32Array(posArr.length);
+
+    // Average face normals across coincident vertex positions (1mm quantization) so sharp 90-deg edges stay watertight!
+    const smoothSums = new Map<string, [number, number, number]>();
+    const vertKeys = new Array<string>(vertOffset);
+    for (let i = 0; i < vertOffset; i++) {
+      const o = i * 3;
+      const k = `${Math.round(posArr[o] * 1000)},${Math.round(posArr[o + 1] * 1000)},${Math.round(posArr[o + 2] * 1000)}`;
+      vertKeys[i] = k;
+      if (!smoothSums.has(k)) smoothSums.set(k, [0, 0, 0]);
+    }
+
+    const pA = new THREE.Vector3();
+    const pB = new THREE.Vector3();
+    const pC = new THREE.Vector3();
+    const ab = new THREE.Vector3();
+    const ac = new THREE.Vector3();
+    const fn = new THREE.Vector3();
+
+    for (let i = 0; i + 2 < idxChunks.length; i += 3) {
+      const ia = idxChunks[i];
+      const ib = idxChunks[i + 1];
+      const ic = idxChunks[i + 2];
+      pA.set(posArr[ia * 3], posArr[ia * 3 + 1], posArr[ia * 3 + 2]);
+      pB.set(posArr[ib * 3], posArr[ib * 3 + 1], posArr[ib * 3 + 2]);
+      pC.set(posArr[ic * 3], posArr[ic * 3 + 1], posArr[ic * 3 + 2]);
+      ab.subVectors(pB, pA);
+      ac.subVectors(pC, pA);
+      fn.crossVectors(ab, ac);
+      if (fn.lengthSq() < 1e-12) continue;
+      fn.normalize();
+      const sA = smoothSums.get(vertKeys[ia])!;
+      sA[0] += fn.x; sA[1] += fn.y; sA[2] += fn.z;
+      const sB = smoothSums.get(vertKeys[ib])!;
+      sB[0] += fn.x; sB[1] += fn.y; sB[2] += fn.z;
+      const sC = smoothSums.get(vertKeys[ic])!;
+      sC[0] += fn.x; sC[1] += fn.y; sC[2] += fn.z;
+    }
+
+    for (let i = 0; i < vertOffset; i++) {
+      const s = smoothSums.get(vertKeys[i])!;
+      const len = Math.hypot(s[0], s[1], s[2]);
+      const o = i * 3;
+      if (len > 1e-5) {
+        normArr[o] = s[0] / len;
+        normArr[o + 1] = s[1] / len;
+        normArr[o + 2] = s[2] / len;
+      } else {
+        normArr[o] = 0;
+        normArr[o + 1] = 1;
+        normArr[o + 2] = 0;
+      }
+    }
+
+    out.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+    out.setIndex(vertOffset > 65535 ? new THREE.Uint32BufferAttribute(idxChunks, 1) : new THREE.Uint16BufferAttribute(idxChunks, 1));
+    out.computeBoundingSphere();
+    return out;
+  }
+
+  private applyLiveObjectOutline(cacheKey: string, targetObj: THREE.Object3D): void {
+    this.hoverOutlineReqId++;
+    let geo = this.hoverOutlineCache.get(cacheKey);
+    if (!geo) {
+      geo = this.buildSmoothOutlineGeometry(targetObj);
+      this.hoverOutlineCache.set(cacheKey, geo);
+    }
+    if (this.hoverOutlineMesh.geometry !== geo) {
+      this.hoverOutlineMesh.geometry = geo;
+    }
+    this.hoverOutlineKey = cacheKey;
+    this.hoverOutlineFollowObj = targetObj;
+    this.syncHoverOutlineTransform();
+    this.hoverOutlineMesh.visible = true;
+  }
+
+  private applyStaticAssetOutline(
+    cacheKey: string,
+    assetName: string,
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    scale: number
+  ): void {
+    const reqId = ++this.hoverOutlineReqId;
+    this.hoverOutlineFollowObj = null;
+
+    const showGeo = (geo: THREE.BufferGeometry) => {
+      if (reqId !== this.hoverOutlineReqId) return;
+      if (this.hoverOutlineMesh.geometry !== geo) {
+        this.hoverOutlineMesh.geometry = geo;
+      }
+      this.hoverOutlineKey = cacheKey;
+      this.hoverOutlineMesh.position.set(x, y, z);
+      this.hoverOutlineMesh.rotation.set(0, yaw, 0);
+      this.hoverOutlineMesh.scale.set(scale, scale, scale);
+      this.hoverOutlineMesh.updateMatrixWorld(true);
+      this.hoverOutlineMesh.visible = true;
+    };
+
+    const cached = this.hoverOutlineCache.get(cacheKey);
+    if (cached) {
+      showGeo(cached);
+      return;
+    }
+
+    this.loadModelTemplate(assetName)
+      .then((tpl) => {
+        let geo = this.hoverOutlineCache.get(cacheKey);
+        if (!geo) {
+          geo = this.buildSmoothOutlineGeometry(tpl);
+          this.hoverOutlineCache.set(cacheKey, geo);
+        }
+        showGeo(geo);
+      })
+      .catch(() => {
+        if (reqId === this.hoverOutlineReqId) this.hoverOutlineMesh.visible = false;
+      });
+  }
+
+  private syncHoverOutlineTransform(): void {
+    const target = this.hoverOutlineFollowObj;
+    if (!target || !target.visible) {
+      if (target && !target.visible) this.hoverOutlineMesh.visible = false;
+      return;
+    }
+    target.updateMatrixWorld(true);
+    target.matrixWorld.decompose(
+      this.hoverOutlineMesh.position,
+      this.hoverOutlineMesh.quaternion,
+      this.hoverOutlineMesh.scale
+    );
   }
 
   public getCombatOverlayGroup(): THREE.Group {
@@ -641,7 +1009,7 @@ export class WorldStreamer {
     this.snowMotes = [];
     this.pickupsGroup.clear();
     this.pickupMeshes.clear();
-    this.hoverTileMesh.visible = false;
+    this.clearHoverHighlight();
     this.combatOverlayGroup.clear();
     this.disposeBatchedPools();
     this.instancedPropsGroup.clear();
@@ -1247,6 +1615,14 @@ export class WorldStreamer {
           sp.group.scale.set(1, breathe, 1);
         }
       }
+    }
+
+    // Keep live 3D hover outline glued to bobbing books / breathing NPCs & softly pulsing
+    if (this.hoverOutlineMesh.visible) {
+      if (this.hoverOutlineFollowObj) {
+        this.syncHoverOutlineTransform();
+      }
+      this.hoverOutlineMat.uniforms.uOpacity.value = 0.84 + Math.sin(timeSec * 5.2) * 0.14;
     }
 
     const party = gameStore.state.party;
