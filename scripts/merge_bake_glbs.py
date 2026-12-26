@@ -819,6 +819,10 @@ for fname in my_files:
                 budget = 16000
             elif fname.startswith(("bldg_", "terrain_tavern", "terrain_cottage", "terrain_watermill", "terrain_smithy", "terrain_chateau", "kit_abbey", "terrain_watchtower")):
                 budget = 3100
+            elif fname.startswith("int_"):
+                # Bespoke cutaway building interior dioramas (only 1 loaded at a time!):
+                # Keep 100% lossless sculpted furniture, barrels, bottles, wool bales & candles (only lossless un-bevel + planar dissolve + Draco!)
+                budget = 25000
             elif fname.startswith("dng_"):
                 budget = 3600
             elif fname == "terrain_stone_bridge.glb":

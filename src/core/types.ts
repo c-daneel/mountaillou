@@ -14,7 +14,7 @@ export type ActiveModal =
   | 'combat_victory'
   | 'victory';
 export type HeroClassId = 'knight' | 'mage' | 'ranger' | 'cleric' | 'rogue';
-export type ZoneId = 'overworld' | 'dungeon_mines' | 'dungeon_crypt';
+export type ZoneId = 'overworld' | 'dungeon_mines' | 'dungeon_crypt' | (string & {});
 export type VitalityBand = 'stalwart' | 'bloodied' | 'last_stand';
 export type StatusEffectId =
   | 'burning'

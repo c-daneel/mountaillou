@@ -98,7 +98,13 @@ async function bootstrap(): Promise<void> {
       } else if (pick.kind === 'chest' && pick.instance) {
         uiMgr.setHoverTooltip(`📦 ${pick.instance.label || 'Strongbox'} — Click to Loot`, lastMouseX, lastMouseY);
       } else if (pick.kind === 'portal' && pick.instance) {
-        uiMgr.setHoverTooltip(`🚪 ${pick.instance.label || 'Dungeon Portal'} — Click to Enter`, lastMouseX, lastMouseY);
+        if (pick.instance.label === 'Collapsed Château Masonry') {
+          uiMgr.setHoverTooltip('🪨 Collapsed Château Masonry — Click to Inspect', lastMouseX, lastMouseY);
+        } else if (pick.portalTargetZone === 'overworld') {
+          uiMgr.setHoverTooltip(`🚪 ${pick.instance.label || 'Exit Outside'} — Click to Exit`, lastMouseX, lastMouseY);
+        } else {
+          uiMgr.setHoverTooltip(`🚪 ${pick.instance.label || 'Building'} — Click to Enter`, lastMouseX, lastMouseY);
+        }
       } else {
         uiMgr.setHoverTooltip(null, 0, 0);
       }

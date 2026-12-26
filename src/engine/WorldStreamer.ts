@@ -13,6 +13,14 @@ import {
 } from './MaterialEnhancer';
 import { getZoneHeight } from './Pathfinding';
 import {
+  buildInteriorZoneData,
+  getInteriorIdForBuilding,
+  getInteriorMeta,
+  isEnterableBuildingAsset,
+  isInteriorZone,
+  MOVED_INDOOR_NPC_LABELS,
+} from './InteriorZones';
+import {
   buildBatchedMicroFlora,
   buildTabletopTerrainChunks,
   getTerrainHeightExact,
@@ -308,6 +316,9 @@ export class WorldStreamer {
   private readonly hitProxyMat = new THREE.MeshBasicMaterial({ visible: false });
   private readonly entityHitGeo = new THREE.CylinderGeometry(0.62, 0.62, 1.85, 8);
   private readonly pickupHitGeo = new THREE.CylinderGeometry(0.55, 0.55, 1.05, 8);
+  private readonly buildingHitGeo = new THREE.BoxGeometry(3.2, 2.8, 3.2);
+  private buildingHitProxies: THREE.Mesh[] = [];
+  private interiorFloorPickMesh: THREE.Mesh | null = null;
   private readonly cachedPickupGeos = new Map<string, THREE.BufferGeometry>();
   private readonly sharedPickupMat = new THREE.MeshLambertMaterial({
     color: 0xffffff,
@@ -326,6 +337,7 @@ export class WorldStreamer {
 
     this.entityHitGeo.translate(0, 0.92, 0);
     this.pickupHitGeo.translate(0, 0.48, 0);
+    this.buildingHitGeo.translate(0, 1.4, 0);
 
     this.worldRoot.add(this.zoneLightsGroup);
     this.worldRoot.add(this.smokeGroup);
@@ -389,6 +401,7 @@ export class WorldStreamer {
   }
 
   private getBaseClearedY(zone: WorldZoneData, x: number, z: number, r = 0.48): number {
+    if (isInteriorZone(zone.id)) return 0.018;
     const c = getZoneHeight(zone, x, z);
     const n1 = getZoneHeight(zone, x - r, z);
     const n2 = getZoneHeight(zone, x + r, z);
@@ -446,7 +459,7 @@ export class WorldStreamer {
     this.batchedPools.clear();
   }
 
-  private initBatchedPools(isOverworld: boolean): void {
+  private initBatchedPools(zoneKind: 'overworld' | 'dungeon' | 'interior'): void {
     this.disposeBatchedPools();
     const mats = getBatchedWorldMaterials();
 
@@ -465,6 +478,7 @@ export class WorldStreamer {
       bm.perObjectFrustumCulled = true;
       bm.sortObjects = true; // Front-to-back opaque sorting maximizes GPU Early-Z rejection!
       bm.frustumCulled = false; // Individual instances are frustum-culled via perObjectFrustumCulled
+      bm.visible = false; // Keep hidden until at least 1 geometry+instance initializes its GPU attributes!
       bm.matrixAutoUpdate = false;
       bm.updateMatrix();
       this.instancedPropsGroup.add(bm);
@@ -481,13 +495,20 @@ export class WorldStreamer {
       });
     };
 
-    if (isOverworld) {
+    if (zoneKind === 'overworld') {
       // Lean initial GPU allocation for instant startup (grows automatically as you explore the world!)
       makePool('matteShadow', mats.matte, true, true, 1024, 110000, 220000);
       makePool('matteNoShadow', mats.matte, false, true, 320, 32768, 65536);
       makePool('metal', mats.metal, false, true, 256, 32768, 65536);
       makePool('emissive', mats.emissive, false, false, 384, 24576, 49152);
       makePool('water', mats.water, false, true, 64, 16384, 32768);
+    } else if (zoneKind === 'interior') {
+      // Compact Uint16-indexed GPU pools sized for bespoke single-room interior dioramas (4x faster upload!)
+      makePool('matteShadow', mats.matte, true, true, 32, 32768, 65536);
+      makePool('matteNoShadow', mats.matte, false, true, 16, 8192, 16384);
+      makePool('metal', mats.metal, false, true, 16, 16384, 32768);
+      makePool('emissive', mats.emissive, false, false, 16, 8192, 16384);
+      makePool('water', mats.water, false, true, 8, 4096, 8192);
     } else {
       makePool('matteShadow', mats.matte, true, true, 320, 131072, 262144);
       makePool('matteNoShadow', mats.matte, false, true, 128, 32768, 65536);
@@ -548,13 +569,15 @@ export class WorldStreamer {
       ids[i] = id;
     }
     pool.usedInstances += count;
+    if (pool.usedInstances > 0) pool.mesh.visible = true;
     return ids;
   }
 
   public loadZone(zoneId: ZoneId): void {
-    const zone = this.worldData.zones[zoneId];
+    const zone = this.worldData.zones[zoneId] ?? buildInteriorZoneData(zoneId, this.worldData);
     if (!zone) return;
     this.activeZone = zone;
+    const isInt = isInteriorZone(zoneId);
 
     if (this.microFloraTimer) {
       window.clearTimeout(this.microFloraTimer);
@@ -615,18 +638,36 @@ export class WorldStreamer {
     this.disposeBatchedPools();
     this.instancedPropsGroup.clear();
     this.instancedBuckets = [];
+    this.buildingHitProxies = [];
+    if (this.interiorFloorPickMesh) {
+      this.worldRoot.remove(this.interiorFloorPickMesh);
+      this.interiorFloorPickMesh.geometry.dispose();
+      this.interiorFloorPickMesh = null;
+    }
     this.propsGroup.clear();
     this.spawnedProps = [];
     this.lastHeroCoords = [];
 
-    // 1. Sculpted 3D Tabletop Terrain Chunks w/ Lazy Distance LOD (static-merged micro-flora deferred 180ms!)
-    const built = buildTabletopTerrainChunks(zone, gameStore.state.settings.showGrid, this.lastFocusX, this.lastFocusZ);
-    this.terrainGroup = built.group;
-    this.terrainMeshes = built.terrainMeshes;
-    this.terrainChunks = built.terrainChunks;
-    this.terrainMaterial = built.material;
-    this.setTerrainGridVisible = built.setGridVisible;
-    this.worldRoot.add(this.terrainGroup);
+    // 1. Sculpted 3D Tabletop Terrain Chunks (skipped inside bespoke interior dioramas so floor planks have 0 Z-fighting!)
+    if (isInt) {
+      const floorPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(10.0, 8.8).rotateX(-Math.PI / 2),
+        this.hitProxyMat
+      );
+      floorPlane.position.set(7.0, 0.0, 7.0);
+      floorPlane.updateMatrixWorld(true);
+      this.interiorFloorPickMesh = floorPlane;
+      this.worldRoot.add(floorPlane);
+      this.terrainMeshes = [floorPlane];
+    } else {
+      const built = buildTabletopTerrainChunks(zone, gameStore.state.settings.showGrid, this.lastFocusX, this.lastFocusZ);
+      this.terrainGroup = built.group;
+      this.terrainMeshes = built.terrainMeshes;
+      this.terrainChunks = built.terrainChunks;
+      this.terrainMaterial = built.material;
+      this.setTerrainGridVisible = built.setGridVisible;
+      this.worldRoot.add(this.terrainGroup);
+    }
 
     if (zone.id === 'overworld') {
       const zoneRef = zone;
@@ -652,7 +693,7 @@ export class WorldStreamer {
     this.buildInteractivePickups(zone);
 
     // 3. Initialize Single-Draw BatchedMesh Pools + Bucket Static Props by (asset, 32x32 Quadrant)
-    this.initBatchedPools(zone.id === 'overworld');
+    this.initBatchedPools(zone.id === 'overworld' ? 'overworld' : isInt ? 'interior' : 'dungeon');
 
     const bucketMap = new Map<string, InstancedPropBucket>();
     const QUAD = 32;
@@ -686,6 +727,10 @@ export class WorldStreamer {
 
     zone.instances.forEach((inst, idx) => {
       if (inst.asset.startsWith('fantasy_')) return;
+      // Iconic townsfolk & shopkeepers who now live inside their buildings do not duplicate outdoors!
+      if (zone.id === 'overworld' && inst.asset.startsWith('npc_') && inst.label && MOVED_INDOOR_NPC_LABELS.has(inst.label)) {
+        return;
+      }
       const defeatedKey = `${zone.id}:${idx}`;
       if (inst.asset.startsWith('enemy_') && gameStore.state.defeatedEnemyKeys.includes(defeatedKey)) {
         return;
@@ -722,17 +767,37 @@ export class WorldStreamer {
           yaw: inst.yaw,
           scale: inst.scale || 1,
         });
+
+        // Register a 0-draw-call invisible hit proxy for every enterable overworld building!
+        if (zone.id === 'overworld' && isEnterableBuildingAsset(inst.asset)) {
+          const proxy = new THREE.Mesh(this.buildingHitGeo, this.hitProxyMat);
+          proxy.position.set(inst.x, snappedY, inst.z);
+          proxy.rotation.y = inst.yaw || 0;
+          const sc = inst.scale || 1;
+          proxy.scale.set(sc, sc, sc);
+          proxy.userData = {
+            entityKind: 'portal',
+            instanceIndex: idx,
+            instance: inst,
+            portalTargetZone: getInteriorIdForBuilding(idx),
+          };
+          proxy.updateMatrixWorld(true);
+          this.instancedPropsGroup.add(proxy);
+          this.buildingHitProxies.push(proxy);
+        }
         return;
       }
 
-      const entityY =
-        kind === 'npc' || kind === 'enemy'
-          ? (inst.asset === 'npc_city_guard' && (inst.label || '').includes('Rampart')
-              ? snappedY
-              : this.getBaseClearedY(zone, inst.x, inst.z, 0.48))
-          : snappedY;
+      const isInteriorDoor = isInt && kind === 'portal' && inst.y < -5;
+      const entityY = isInteriorDoor
+        ? 0.0
+        : kind === 'npc' || kind === 'enemy'
+        ? (inst.asset === 'npc_city_guard' && (inst.label || '').includes('Rampart')
+            ? snappedY
+            : this.getBaseClearedY(zone, inst.x, inst.z, 0.48))
+        : snappedY;
       const holder = new THREE.Group();
-      holder.position.set(inst.x, entityY, inst.z);
+      holder.position.set(inst.x, isInteriorDoor ? 0.0 : entityY, inst.z);
       holder.rotation.y = inst.yaw;
       holder.userData = { entityKind: kind, instanceIndex: idx, instance: inst };
 
@@ -749,7 +814,7 @@ export class WorldStreamer {
         group: holder,
         hitProxy,
         baseY: entityY,
-        loaded: false,
+        loaded: isInteriorDoor, // Interior doorway needs no 3D prop mesh—only its warm threshold ring + hit proxy!
         loading: false,
         kind,
       };
@@ -758,10 +823,10 @@ export class WorldStreamer {
       if (inst.label !== 'Collapsed Château Masonry') {
         pendingRings.push({
           x: inst.x,
-          y: entityY + 0.025,
+          y: entityY + 0.035,
           z: inst.z,
-          scale: 1.0,
-          color: ringColors[kind] ?? 0xfacc15,
+          scale: isInteriorDoor ? 1.15 : 1.0,
+          color: isInteriorDoor ? 0xf59e0b : ringColors[kind] ?? 0xfacc15,
           isPickup: false,
           entity: spEntry,
         });
@@ -1456,6 +1521,35 @@ export class WorldStreamer {
       }
     }
 
+    // 2b. Enterable Overworld Buildings (0-draw-call invisible box proxies, checked after NPCs/entities!)
+    if (this.buildingHitProxies.length > 0) {
+      this.pickProxyBuf.length = 0;
+      const cx = camera.position.x;
+      const cz = camera.position.z;
+      for (let i = 0; i < this.buildingHitProxies.length; i++) {
+        const bp = this.buildingHitProxies[i];
+        if (Math.hypot(bp.position.x - cx, bp.position.z - cz) <= 55) {
+          this.pickProxyBuf.push(bp);
+        }
+      }
+      if (this.pickProxyBuf.length > 0) {
+        const bHits = this.raycaster.intersectObjects(this.pickProxyBuf, false);
+        if (bHits.length > 0) {
+          const hit = bHits[0];
+          const ud = hit.object.userData;
+          if (ud?.portalTargetZone) {
+            return {
+              kind: 'portal',
+              point: hit.point,
+              instanceIndex: ud.instanceIndex as number,
+              instance: ud.instance as WorldInstance,
+              portalTargetZone: ud.portalTargetZone as ZoneId,
+            };
+          }
+        }
+      }
+    }
+
     // 3. Nearby-Chunk-Only Terrain Raycast (never tests off-screen distant terrain chunks or micro-flora!)
     if (this.terrainMeshes.length > 0) {
       this.terrainPickBuf.length = 0;
@@ -1812,6 +1906,13 @@ export class WorldStreamer {
       addAnchor(0xff9e36, 19.8, 3.6, 11.5, 16, 15);
       addAnchor(0xff5e1a, 14, 2.2, 12.6, 26, 16);
       addAnchor(0xc048ff, 14, 4.6, 6.2, 24, 18, false);
+    } else if (isInteriorZone(zone.id)) {
+      const meta = getInteriorMeta(zone.id, this.worldData);
+      if (meta) {
+        for (const l of meta.lights) {
+          addAnchor(l.hex, l.x, l.y, l.z, l.intensity, l.dist, l.flicker ?? true);
+        }
+      }
     }
 
     const poolSize = zone.id === 'overworld' ? 2 : Math.min(4, this.lightAnchors.length);

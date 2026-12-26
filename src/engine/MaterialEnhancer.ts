@@ -136,7 +136,8 @@ function attachFastWeatheringShader(
         #endif
         vec4 montWp = modelMatrix * montLocalPos;
         vMontDetUV = (montWp.xz + vec2(montWp.y * 0.65, -montWp.y * 0.45)) * 0.32;
-        float montUp = normalize(mat3(modelMatrix) * montLocalNorm).y;
+        vec3 montWorldNorm = mat3(modelMatrix) * montLocalNorm;
+        float montUp = (dot(montWorldNorm, montWorldNorm) > 1e-6 ? normalize(montWorldNorm).y : 1.0);
         vMontMossUp = uMossStr > 0.001 ? smoothstep(0.58, 0.92, montUp) * uMossStr : 0.0;
         vMontShade = uFoliageRich * mix(1.0 - uContactAO, 1.0, smoothstep(-0.05, 0.52, transformed.y));`
       );

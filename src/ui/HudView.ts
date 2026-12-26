@@ -6,6 +6,7 @@ import { ITEM_REGISTRY } from '../data/items';
 import { getRegionConfig } from '../data/regions';
 import type { CombatController } from '../engine/CombatController';
 import type { ExplorationController } from '../engine/ExplorationController';
+import { getInteriorMeta, isInteriorZone } from '../engine/InteriorZones';
 import type { WorldStreamer } from '../engine/WorldStreamer';
 import { audioSystem } from '../systems/AudioSystem';
 import { questSystem } from '../systems/QuestSystem';
@@ -40,6 +41,8 @@ export class HudView {
     const data = getCachedGameData();
     const region = data?.world.regions.find((r) => r.id === state.currentRegionId);
     const regionCfg = getRegionConfig(state.currentRegionId);
+    const interiorMeta =
+      data && isInteriorZone(state.zone) ? getInteriorMeta(state.zone, data.world) : null;
     const activeQuestId = Object.keys(state.questProgress).find(
       (id) => state.questProgress[id].status === 'active'
     );
@@ -55,13 +58,18 @@ export class HudView {
       <!-- TOP HUD -->
       <div class="hud-top">
         <div class="panel region-pill ui-interactive" id="hud-region-btn" title="Open World Map (M)">
-          <div class="region-name font-display">${region?.name ?? 'Montaillou'}</div>
+          <div class="region-name font-display">${interiorMeta ? interiorMeta.name : region?.name ?? 'Montaillou'}</div>
           <div class="region-meta">
-            ${regionCfg.dangerLevel} • Hearths ${state.cleansedHearths.length}/7 • 💰 ${state.gold}g
+            ${interiorMeta ? `Inside • ${region?.name ?? interiorMeta.parentRegion}` : regionCfg.dangerLevel} • Hearths ${state.cleansedHearths.length}/7 • 💰 ${state.gold}g
           </div>
         </div>
 
         <div class="hud-top-right">
+          ${
+            interiorMeta
+              ? `<button class="btn btn-sm btn-primary ui-interactive" id="hud-exit-interior-btn" title="Step back outside">🚪 Exit</button>`
+              : ''
+          }
           ${
             activeQuest
               ? `
@@ -168,6 +176,12 @@ export class HudView {
     `;
 
     // Bind Exploration Handlers
+    container.querySelector('#hud-exit-interior-btn')?.addEventListener('click', () => {
+      if (!interiorMeta) return;
+      audioSystem.playSfx('click');
+      gameStore.setZone('overworld', interiorMeta.exitX, interiorMeta.exitZ, interiorMeta.parentRegion);
+      gameStore.notifyToast(`Stepped back outside.`, 'info');
+    });
     container.querySelector('#hud-region-btn')?.addEventListener('click', () => {
       audioSystem.playSfx('click');
       gameStore.setModal('map');

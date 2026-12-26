@@ -5,6 +5,7 @@ import { gameStore } from '../core/gameState';
 import { ITEM_REGISTRY, REGION_CHEST_LOOT } from '../data/items';
 import { audioSystem } from '../systems/AudioSystem';
 import { dialogueSystem } from '../systems/DialogueSystem';
+import { getInteriorMeta, isInteriorZone } from './InteriorZones';
 import { findNearestWalkable, findPathAStar, getZoneHeight, isTileWalkable, type GridPoint } from './Pathfinding';
 import type { SceneManager } from './SceneManager';
 import type { PickedWorldEntity, WorldStreamer } from './WorldStreamer';
@@ -63,8 +64,16 @@ export class ExplorationController {
       const zData = this.streamer.activeZone;
       const placed = this.placePartySafely(zData, spawnX, spawnZ);
       this.streamer.rebuildPartyMiniatures();
-      const y = getZoneHeight(zData, placed.x, placed.z);
-      this.sceneMgr.focusPoint(placed.x, y, placed.z, true);
+      if (isInteriorZone(zone)) {
+        const isMobile = window.innerWidth < 768;
+        this.sceneMgr.camState.desiredDist = isMobile ? 16.2 : 13.4;
+        this.sceneMgr.camState.desiredYaw = 0;
+        this.sceneMgr.camState.desiredPitch = 0.62;
+        this.sceneMgr.focusPoint(7.0, 0.7, 7.3, true);
+      } else {
+        const y = getZoneHeight(zData, placed.x, placed.z);
+        this.sceneMgr.focusPoint(placed.x, y, placed.z, true);
+      }
       if (regionId) {
         const reg = this.streamer.worldData.regions.find((r) => r.id === regionId);
         if (reg) gameStore.setRegion(reg.id, reg.name);
@@ -225,6 +234,13 @@ export class ExplorationController {
       return { tx: pick.instance.x, tz: pick.instance.z, interactRadius: 3.4 };
     }
     if (pick.kind === 'portal') {
+      if (pick.portalTargetZone && isInteriorZone(pick.portalTargetZone) && pick.instance) {
+        // Walk up to the building's front doorway rather than the back wall!
+        const yaw = pick.instance.yaw || 0;
+        const doorX = pick.instance.x + Math.sin(yaw) * 2.4;
+        const doorZ = pick.instance.z + Math.cos(yaw) * 2.4;
+        return { tx: doorX, tz: doorZ, interactRadius: 3.4 };
+      }
       const tx = pick.instance ? pick.instance.x : pick.point.x;
       const tz = pick.instance ? pick.instance.z : pick.point.z;
       return { tx, tz, interactRadius: 4.2 };
@@ -384,7 +400,12 @@ export class ExplorationController {
     }
 
     if (pick.kind === 'portal' && pick.portalTargetZone) {
-      if (pick.portalTargetZone === 'dungeon_mines') {
+      if (isInteriorZone(pick.portalTargetZone)) {
+        const meta = getInteriorMeta(pick.portalTargetZone, this.streamer.worldData);
+        audioSystem.playSfx('click');
+        gameStore.setZone(pick.portalTargetZone, 7, 9, meta?.parentRegion ?? gameStore.state.currentRegionId);
+        gameStore.notifyToast(`🚪 Entered ${meta?.name ?? 'Building'}.`, 'info');
+      } else if (pick.portalTargetZone === 'dungeon_mines') {
         audioSystem.playSfx('magic');
         gameStore.setZone('dungeon_mines', 14, 22, 'dungeon_mines');
         gameStore.notifyToast('Descended into the Roman Silver Mines Cavern.', 'info');
@@ -402,12 +423,21 @@ export class ExplorationController {
         gameStore.setZone('dungeon_crypt', 14, 22, 'dungeon_crypt');
         gameStore.notifyToast('Entered the Montaillou Sunken Crypt!', 'combat');
       } else {
-        audioSystem.playSfx('magic');
-        const backRegion = gameStore.state.zone === 'dungeon_mines' ? 'silver_mines' : 'montaillou';
-        const sx = backRegion === 'silver_mines' ? 152 : 82;
-        const sz = backRegion === 'silver_mines' ? 152 : 22.5;
-        gameStore.setZone('overworld', sx, sz, backRegion);
-        gameStore.notifyToast('Returned to the Pyrenean surface.', 'info');
+        audioSystem.playSfx('click');
+        if (isInteriorZone(gameStore.state.zone)) {
+          const meta = getInteriorMeta(gameStore.state.zone, this.streamer.worldData);
+          const sx = meta ? meta.exitX : 96;
+          const sz = meta ? meta.exitZ : 51;
+          const reg = meta ? meta.parentRegion : 'montaillou';
+          gameStore.setZone('overworld', sx, sz, reg);
+          gameStore.notifyToast(`Stepped back outside into ${reg.replace(/_/g, ' ')}.`, 'info');
+        } else {
+          const backRegion = gameStore.state.zone === 'dungeon_mines' ? 'silver_mines' : 'montaillou';
+          const sx = backRegion === 'silver_mines' ? 152 : 82;
+          const sz = backRegion === 'silver_mines' ? 152 : 22.5;
+          gameStore.setZone('overworld', sx, sz, backRegion);
+          gameStore.notifyToast('Returned to the Pyrenean surface.', 'info');
+        }
       }
     }
   }

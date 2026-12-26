@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
 import type { GraphicsQuality, LightingPreset } from '../core/types';
+import { isInteriorZone } from './InteriorZones';
 
 export interface CameraState {
   target: THREE.Vector3;
@@ -131,7 +132,13 @@ export class SceneManager {
     eventBus.on('zone:changed', ({ zone }) => {
       this.lastShadowSnapX = Infinity;
       this.lastShadowSnapZ = Infinity;
-      this.applyLighting(zone === 'overworld' ? gameStore.state.settings.lighting : 'crypt');
+      this.applyLighting(
+        zone === 'overworld'
+          ? gameStore.state.settings.lighting
+          : isInteriorZone(zone)
+          ? 'interior'
+          : 'crypt'
+      );
       this.shadowDirtyPending = true;
       this.lastShadowUpdateMs = 0;
     });
@@ -362,7 +369,7 @@ export class SceneManager {
     return mesh;
   }
 
-  public applyLighting(preset: LightingPreset): void {
+  public applyLighting(preset: LightingPreset | 'interior'): void {
     const u = (this.skyMesh.material as THREE.ShaderMaterial).uniforms;
     const mu = (this.horizonMountains.material as THREE.ShaderMaterial).uniforms;
     if (preset === 'golden') {
@@ -403,6 +410,23 @@ export class SceneManager {
       (this.scene.fog as THREE.FogExp2).color.setHex(0x212136);
       (this.scene.fog as THREE.FogExp2).density = 0.0048;
       this.scene.background = new THREE.Color(0x1a1c30);
+    } else if (preset === 'interior') {
+      u.uTop.value.setHex(0x0c0908);
+      u.uMid.value.setHex(0x110c0a);
+      u.uBot.value.setHex(0x17110d);
+      this.horizonMountains.visible = false;
+      this.sunLight.color.setHex(0xffd79e);
+      this.sunLight.intensity = 1.68;
+      this.hemiLight.color.setHex(0xffebd0);
+      this.hemiLight.groundColor.setHex(0x3a2a1e);
+      this.hemiLight.intensity = 0.92;
+      this.fillLight.color.setHex(0xffa952);
+      this.fillLight.intensity = 0.52;
+      if (this.bloomPass) this.bloomPass.strength = 0.28;
+      if (this.gtaoPass) this.gtaoPass.blendIntensity = 0.72;
+      (this.scene.fog as THREE.FogExp2).color.setHex(0x100c09);
+      (this.scene.fog as THREE.FogExp2).density = 0.0045;
+      this.scene.background = new THREE.Color(0x0d0a08);
     } else {
       u.uTop.value.setHex(0x050508);
       u.uMid.value.setHex(0x07060b);
