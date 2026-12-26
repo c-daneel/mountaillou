@@ -390,6 +390,43 @@ body,
   gap: 3px;
 }
 
+.combat-top-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.combat-turn-label {
+  font-size: 14px;
+  color: var(--accent);
+}
+
+.combat-top-actions {
+  display: flex;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.mobile-only-inline {
+  display: none;
+}
+
+.mobile-combat-tabs,
+.mobile-active-hero-line,
+.mobile-foes-drawer {
+  display: none;
+}
+
+.combat-actions-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
 .combat-legend {
   display: flex;
   flex-wrap: wrap;
@@ -615,20 +652,20 @@ body,
   background: var(--accent-soft);
 }
 
-/* Toast Banner */
+/* Toast Banner (positioned cleanly below top region bar, tap to dismiss) */
 .toast-banner {
   position: fixed;
-  top: max(64px, calc(env(safe-area-inset-top) + 56px));
+  top: max(72px, calc(env(safe-area-inset-top) + 64px));
   left: 50%;
   transform: translateX(-50%);
-  padding: 8px 16px;
+  padding: 7px 14px;
   border-radius: var(--radius-pill);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   z-index: 60;
-  max-width: calc(100vw - 24px);
+  max-width: min(520px, calc(100vw - 24px));
   text-align: center;
-  pointer-events: none;
+  cursor: pointer;
   border: 1px solid var(--accent);
 }
 
@@ -756,18 +793,131 @@ body,
   }
 
   .combat-banner {
-    padding: 6px 10px;
+    padding: 5px 9px;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .combat-top-row {
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+
+  .combat-turn-label {
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  .desktop-only-inline {
+    display: none !important;
+  }
+
+  .mobile-only-inline {
+    display: inline-flex !important;
+  }
+
+  .combat-foes-toggle {
+    margin-left: auto;
+    padding: 3px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .combat-legend {
+    display: none;
+  }
+
+  .combat-legend.mob-expanded {
+    display: flex;
+    gap: 6px;
+    font-size: 10px;
+    margin-top: 3px;
+  }
+
+  .mobile-foes-drawer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
+    padding-top: 4px;
+    border-top: 1px solid var(--border-muted);
+  }
+
+  .mobile-foe-chip {
+    font-size: 10.5px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    color: var(--text-primary);
   }
 
   .combat-bottom {
     left: 6px;
     right: 6px;
-    gap: 5px;
+    gap: 4px;
+  }
+
+  .combat-log-strip {
+    padding: 4px 10px;
+    font-size: 11px;
+  }
+
+  .combat-bottom.board-peek .combat-log-strip,
+  .combat-bottom.board-peek .mobile-active-hero-line,
+  .combat-bottom.board-peek .mob-pane-skills,
+  .combat-bottom.board-peek .mob-pane-items,
+  .combat-bottom.board-peek .mob-pane-party {
+    display: none !important;
   }
 
   .combat-bar {
-    padding: 7px 8px;
+    padding: 6px 7px;
     gap: 6px;
+  }
+
+  .mobile-combat-tabs {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    width: 100%;
+  }
+
+  .mobile-tab-pills,
+  .mobile-tab-right {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .mobile-combat-tabs .btn-sm {
+    padding: 5px 7px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .mobile-active-hero-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    font-size: 10.5px;
+    color: var(--text-secondary);
+    padding: 0 2px;
+  }
+
+  /* Show ONLY the active mobile combat tab pane to keep 65%+ of the 3D board visible! */
+  .combat-bar[data-mob-tab="skills"] .mob-pane-items,
+  .combat-bar[data-mob-tab="skills"] .mob-pane-party,
+  .combat-bar[data-mob-tab="items"] .mob-pane-skills,
+  .combat-bar[data-mob-tab="items"] .mob-pane-party,
+  .combat-bar[data-mob-tab="items"] .mobile-active-hero-line,
+  .combat-bar[data-mob-tab="party"] .mob-pane-skills,
+  .combat-bar[data-mob-tab="party"] .mob-pane-items,
+  .combat-bar[data-mob-tab="party"] .mobile-active-hero-line {
+    display: none !important;
   }
 
   .combat-hero-strip {
@@ -778,7 +928,7 @@ body,
   }
 
   .combat-hero-pill {
-    padding: 5px 4px;
+    padding: 6px 4px;
     font-size: 11px;
     justify-content: center;
     gap: 3px;
@@ -797,9 +947,9 @@ body,
   }
 
   .ability-btn {
-    flex: 1 1 calc(33% - 6px);
+    flex: 1 1 calc(50% - 6px);
     min-width: 0;
-    padding: 6px 6px;
+    padding: 6px 7px;
   }
 
   .combat-controls-row {
@@ -810,8 +960,14 @@ body,
 
   .combat-controls-row .btn {
     flex: 1;
-    padding: 8px 8px;
-    font-size: 12px;
+    padding: 7px 8px;
+    font-size: 11.5px;
+  }
+
+  .combat-unit-plate {
+    min-width: 68px;
+    padding: 2px 5px;
+    font-size: 9px;
   }
 }
 
@@ -849,14 +1005,46 @@ body,
 .banter-ribbon {
   position: fixed;
   left: 50%;
-  bottom: 96px;
+  bottom: max(76px, calc(env(safe-area-inset-bottom) + 68px));
   transform: translateX(-50%);
-  max-width: min(620px, calc(100vw - 28px));
-  padding: 8px 14px;
+  width: min(560px, calc(100vw - 20px));
+  padding: 9px 12px;
+  font-size: 12.5px;
+  z-index: 42;
+  pointer-events: auto;
+  cursor: pointer;
+  text-align: left;
+  border: 1px solid var(--border-subtle);
+}
+
+.banter-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  margin-bottom: 3px;
+}
+
+.banter-close-btn {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 11px;
+  cursor: pointer;
+  line-height: 1.3;
+}
+
+.banter-body {
   font-size: 13px;
-  z-index: 25;
-  pointer-events: none;
-  text-align: center;
+  line-height: 1.35;
+  color: var(--text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .world-hover-tooltip {
@@ -928,14 +1116,13 @@ body,
   z-index: 20;
 }
 
-/* Subtle Auto-Save Indicator */
+/* Subtle Auto-Save Indicator (tucked cleanly below top-right icon buttons, never covers Region title!) */
 .autosave-pill {
   position: fixed;
-  top: max(12px, env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 4px 12px;
-  font-size: 11.5px;
+  top: max(50px, calc(env(safe-area-inset-top) + 44px));
+  right: 12px;
+  padding: 3px 10px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--accent);
   z-index: 55;

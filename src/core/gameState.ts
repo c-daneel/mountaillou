@@ -786,6 +786,10 @@ class GameStateStore {
     this.emitChange();
   }
 
+  public isCryptUnlocked(): boolean {
+    return this.state.cleansedHearths.length >= 7;
+  }
+
   public cleanseHearth(hearthNumber: number): void {
     if (this.state.cleansedHearths.includes(hearthNumber)) return;
     this.state.cleansedHearths.push(hearthNumber);
@@ -794,10 +798,18 @@ class GameStateStore {
     if (hearthNumber === 4 || hearthNumber === 7) {
       this.addItem('mat_black_hearth_ember', 1);
     }
-    this.notifyToast(
-      `🔥 Hearth-Stone #${hearthNumber} Cleansed! (${this.state.cleansedHearths.length}/7)`,
-      'quest'
-    );
+    if (this.state.cleansedHearths.length >= 7) {
+      this.notifyToast(
+        '🔥 All 7 Hearth-Stones cleansed! The ley-lines converge behind Château de Montaillou — the hidden Sunken Crypt has unsealed!',
+        'quest'
+      );
+      eventBus.emit('crypt:unsealed');
+    } else {
+      this.notifyToast(
+        `🔥 Hearth-Stone #${hearthNumber} Cleansed! (${this.state.cleansedHearths.length}/7)`,
+        'quest'
+      );
+    }
     eventBus.emit('hearth:cleansed', { hearthNumber });
     // Open Permanent Hearth Blessing modal (Pick 1 of 2!)
     if (HEARTH_BLESSING_CHOICES[hearthNumber]) {

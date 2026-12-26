@@ -15,7 +15,7 @@ import { ITEM_REGISTRY } from '../data/items';
 import { audioSystem } from '../systems/AudioSystem';
 import { STATUS_META, statusSystem } from '../systems/StatusSystem';
 import { shortUnitName } from '../ui/nameFormat';
-import { checkLineOfSight, getZoneHeight, isTileWalkable } from './Pathfinding';
+import { checkLineOfSight, findNearestWalkable, getZoneHeight, isTileWalkable } from './Pathfinding';
 import type { SceneManager } from './SceneManager';
 import type { WorldStreamer } from './WorldStreamer';
 
@@ -259,14 +259,15 @@ export class CombatController {
       units
         .filter((u) => u.isHero)
         .forEach((hu, i) => {
-          const tx = Math.max(2, Math.min(zone.width - 3, firstEnemy.gridX + offsets[i][0]));
-          const tz = Math.max(2, Math.min(zone.depth - 3, firstEnemy.gridZ + offsets[i][1]));
-          hu.gridX = tx;
-          hu.gridZ = tz;
+          const rawX = Math.max(2, Math.min(zone.width - 3, firstEnemy.gridX + offsets[i][0]));
+          const rawZ = Math.max(2, Math.min(zone.depth - 3, firstEnemy.gridZ + offsets[i][1]));
+          const safe = findNearestWalkable(zone, rawX, rawZ, 4);
+          hu.gridX = safe.x;
+          hu.gridZ = safe.z;
           const hState = gameStore.state.party[hu.heroIndex!];
           if (hState) {
-            hState.gridX = tx;
-            hState.gridZ = tz;
+            hState.gridX = safe.x;
+            hState.gridZ = safe.z;
           }
         });
     }
@@ -304,6 +305,11 @@ export class CombatController {
     const midX = (units[0].gridX + firstEnemy.gridX) * 0.5;
     const midZ = (units[0].gridZ + firstEnemy.gridZ) * 0.5;
     const midY = getZoneHeight(zone, midX, midZ);
+    const isNarrowMobile = window.innerWidth < 768;
+    if (isNarrowMobile) {
+      // Zoom out slightly on portrait mobile so the whole tactical arena fits cleanly between the slim top bar & compact bottom tray
+      this.sceneMgr.camState.desiredDist = Math.max(this.sceneMgr.camState.desiredDist, 20.5);
+    }
     this.sceneMgr.focusPoint(midX, midY, midZ, false);
     this.rebuildOverlays();
     gameStore.emitChange();

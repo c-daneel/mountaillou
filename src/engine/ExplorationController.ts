@@ -5,7 +5,7 @@ import { gameStore } from '../core/gameState';
 import { ITEM_REGISTRY, REGION_CHEST_LOOT } from '../data/items';
 import { audioSystem } from '../systems/AudioSystem';
 import { dialogueSystem } from '../systems/DialogueSystem';
-import { findPathAStar, getZoneHeight, type GridPoint } from './Pathfinding';
+import { findNearestWalkable, findPathAStar, getZoneHeight, isTileWalkable, type GridPoint } from './Pathfinding';
 import type { SceneManager } from './SceneManager';
 import type { PickedWorldEntity, WorldStreamer } from './WorldStreamer';
 
@@ -15,6 +15,7 @@ export class ExplorationController {
 
   private currentPath: GridPoint[] = [];
   private pathCursor = 0;
+  private leaderTrail: GridPoint[] = [];
   private markerMesh: THREE.Mesh;
   private markerLife = 0;
   private walkPhase = 0;
@@ -49,11 +50,25 @@ export class ExplorationController {
 
     eventBus.on('zone:changed', ({ zone, spawnX, spawnZ, regionId }) => {
       this.currentPath = [];
+      this.leaderTrail = [];
       this.aggroCooldown = 2.0;
       this.streamer.loadZone(zone);
+      // Ensure all party heroes spawn on guaranteed walkable tiles (never inside walls or props)
+      const zData = this.streamer.activeZone;
+      const safeLead = findNearestWalkable(zData, spawnX, spawnZ, 4);
+      const offsets: Array<[number, number]> = [
+        [0, 0],
+        [-1.3, 1.1],
+        [1.3, 1.1],
+      ];
+      gameStore.state.party.forEach((h, i) => {
+        const pt = i === 0 ? safeLead : findNearestWalkable(zData, safeLead.x + offsets[i][0], safeLead.z + offsets[i][1], 3);
+        h.gridX = pt.x;
+        h.gridZ = pt.z;
+      });
       this.streamer.rebuildPartyMiniatures();
-      const y = getZoneHeight(this.streamer.activeZone, spawnX, spawnZ);
-      this.sceneMgr.focusPoint(spawnX, y, spawnZ, true);
+      const y = getZoneHeight(zData, safeLead.x, safeLead.z);
+      this.sceneMgr.focusPoint(safeLead.x, y, safeLead.z, true);
       if (regionId) {
         const reg = this.streamer.worldData.regions.find((r) => r.id === regionId);
         if (reg) gameStore.setRegion(reg.id, reg.name);
@@ -62,19 +77,23 @@ export class ExplorationController {
 
     eventBus.on('party:teleported', ({ x, z }) => {
       this.currentPath = [];
+      this.leaderTrail = [];
       this.aggroCooldown = 2.0;
+      const zData = this.streamer.activeZone;
+      const safeLead = findNearestWalkable(zData, x, z, 4);
       const offsets: Array<[number, number]> = [
         [0, 0],
         [-1.3, 1.1],
         [1.3, 1.1],
       ];
       gameStore.state.party.forEach((h, i) => {
-        h.gridX = x + (offsets[i]?.[0] ?? 0);
-        h.gridZ = z + (offsets[i]?.[1] ?? 0);
+        const pt = i === 0 ? safeLead : findNearestWalkable(zData, safeLead.x + offsets[i][0], safeLead.z + offsets[i][1], 3);
+        h.gridX = pt.x;
+        h.gridZ = pt.z;
       });
-      const y = getZoneHeight(this.streamer.activeZone, x, z);
-      this.sceneMgr.focusPoint(x, y, z, false);
-      const reg = this.streamer.findRegionForPoint(x, z);
+      const y = getZoneHeight(zData, safeLead.x, safeLead.z);
+      this.sceneMgr.focusPoint(safeLead.x, y, safeLead.z, false);
+      const reg = this.streamer.findRegionForPoint(safeLead.x, safeLead.z);
       gameStore.setRegion(reg.id, reg.name);
       gameStore.emitChange();
     });
@@ -127,8 +146,17 @@ export class ExplorationController {
     });
     if (match && match.lines.length > 0) {
       gameStore.state.seenBanterIds.push(match.id);
-      const summaryLine = match.lines.slice(0, 2).map((l) => `${l.speaker}: "${l.text}"`).join('  —  ');
-      eventBus.emit('banter:show', { speaker: match.title, text: summaryLine });
+      type RawBanterLine = { who?: string; speaker?: string; text: string };
+      const lines = match.lines as unknown as RawBanterLine[];
+      const first = lines[0];
+      const second = lines[1];
+      const who1 = first.who ?? first.speaker ?? 'Companion';
+      const who2 = second ? second.who ?? second.speaker ?? 'Companion' : '';
+      const header = match.title || match.trigger || 'Party Banter';
+      const formatted = second
+        ? `${who1}: "${first.text}"  —  ${who2}: "${second.text}"`
+        : `${who1}: "${first.text}"`;
+      eventBus.emit('banter:show', { speaker: header, text: formatted });
     }
   }
 
@@ -310,17 +338,28 @@ export class ExplorationController {
     }
 
     if (pick.kind === 'portal' && pick.portalTargetZone) {
-      audioSystem.playSfx('magic');
       if (pick.portalTargetZone === 'dungeon_mines') {
+        audioSystem.playSfx('magic');
         gameStore.setZone('dungeon_mines', 14, 22, 'dungeon_mines');
         gameStore.notifyToast('Descended into the Roman Silver Mines Cavern.', 'info');
       } else if (pick.portalTargetZone === 'dungeon_crypt') {
+        if (!gameStore.isCryptUnlocked()) {
+          audioSystem.playSfx('click');
+          const count = gameStore.state.cleansedHearths.length;
+          gameStore.notifyToast(
+            `Collapsed dry-stone rubble chokes a cleft behind the Château. Cleanse all 7 Hearth-Stones to break its seal (${count}/7).`,
+            'clue'
+          );
+          return;
+        }
+        audioSystem.playSfx('magic');
         gameStore.setZone('dungeon_crypt', 14, 22, 'dungeon_crypt');
         gameStore.notifyToast('Entered the Montaillou Sunken Crypt!', 'combat');
       } else {
+        audioSystem.playSfx('magic');
         const backRegion = gameStore.state.zone === 'dungeon_mines' ? 'silver_mines' : 'montaillou';
-        const sx = backRegion === 'silver_mines' ? 152 : 96;
-        const sz = backRegion === 'silver_mines' ? 152 : 34;
+        const sx = backRegion === 'silver_mines' ? 152 : 82;
+        const sz = backRegion === 'silver_mines' ? 152 : 22.5;
         gameStore.setZone('overworld', sx, sz, backRegion);
         gameStore.notifyToast('Returned to the Pyrenean surface.', 'info');
       }
@@ -374,6 +413,11 @@ export class ExplorationController {
         leader.gridX = target.x;
         leader.gridZ = target.z;
         this.pathCursor++;
+        const lastTr = this.leaderTrail[this.leaderTrail.length - 1];
+        if (!lastTr || Math.hypot(lastTr.x - target.x, lastTr.z - target.z) >= 0.8) {
+          this.leaderTrail.push({ x: target.x, z: target.z });
+          if (this.leaderTrail.length > 16) this.leaderTrail.shift();
+        }
       } else {
         leader.gridX += (dx / dist) * speed * dt;
         leader.gridZ += (dz / dist) * speed * dt;
@@ -383,6 +427,7 @@ export class ExplorationController {
 
       this.walkPhase += dt * 12;
 
+      const zone = this.streamer.activeZone;
       const followOffsets = [
         { dx: -1.35, dz: 1.15 },
         { dx: 1.35, dz: 1.15 },
@@ -390,15 +435,44 @@ export class ExplorationController {
       for (let i = 1; i < party.length; i++) {
         const comp = party[i];
         const off = followOffsets[i - 1] ?? { dx: 0, dz: 1.5 };
-        const tx = leader.gridX + off.dx;
-        const tz = leader.gridZ + off.dz;
+        // Choose a guaranteed walkable target: formation offset if clear, else leader's breadcrumb trail!
+        let tx = leader.gridX + off.dx;
+        let tz = leader.gridZ + off.dz;
+        if (!isTileWalkable(zone, tx, tz)) {
+          const trailIdx = Math.max(0, this.leaderTrail.length - 1 - i);
+          const crumb = this.leaderTrail[trailIdx];
+          if (crumb && isTileWalkable(zone, crumb.x, crumb.z)) {
+            tx = crumb.x;
+            tz = crumb.z;
+          } else {
+            tx = leader.gridX;
+            tz = leader.gridZ;
+          }
+        }
         const cdx = tx - comp.gridX;
         const cdz = tz - comp.gridZ;
         const cdist = Math.hypot(cdx, cdz);
         if (cdist > 0.15) {
           const step = Math.min(cdist, speed * 0.96 * dt);
-          comp.gridX += (cdx / cdist) * step;
-          comp.gridZ += (cdz / cdist) * step;
+          const nx = comp.gridX + (cdx / cdist) * step;
+          const nz = comp.gridZ + (cdz / cdist) * step;
+          // Never allow companions to clip through solid walls/houses while steering
+          if (isTileWalkable(zone, nx, nz)) {
+            comp.gridX = nx;
+            comp.gridZ = nz;
+          } else if (isTileWalkable(zone, nx, comp.gridZ)) {
+            comp.gridX = nx;
+          } else if (isTileWalkable(zone, comp.gridX, nz)) {
+            comp.gridZ = nz;
+          } else {
+            // Pull gently along leader's safe trail
+            const safe = findNearestWalkable(zone, tx, tz, 2);
+            const sdx = safe.x - comp.gridX;
+            const sdz = safe.z - comp.gridZ;
+            const sd = Math.hypot(sdx, sdz) || 1;
+            comp.gridX += (sdx / sd) * Math.min(sd, step);
+            comp.gridZ += (sdz / sd) * Math.min(sd, step);
+          }
           const compMesh = this.streamer.getHeroGroup(i);
           if (compMesh) compMesh.rotation.y = Math.atan2(cdx, cdz);
         }

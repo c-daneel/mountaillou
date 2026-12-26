@@ -8,34 +8,82 @@ export interface GridPoint {
 
 // Flat zero-allocation O(1) Uint8Array bitmasks per zone (replaces string-allocating Set<`${x},${z}`>!)
 const bridgeMaskCache = new WeakMap<WorldZoneData, Uint8Array>();
+const bridgeHeightCache = new WeakMap<WorldZoneData, Float32Array>();
+const obstacleMaskCache = new WeakMap<WorldZoneData, Uint8Array>();
 const pillarMaskCache = new WeakMap<WorldZoneData, Uint8Array>();
 
-function getBridgeMask(zone: WorldZoneData): Uint8Array {
-  let mask = bridgeMaskCache.get(zone);
-  if (mask) return mask;
+interface BridgeSurface {
+  mask: Uint8Array;
+  heights: Float32Array;
+}
+
+function getBridgeSurface(zone: WorldZoneData): BridgeSurface {
+  const existingMask = bridgeMaskCache.get(zone);
+  const existingHeights = bridgeHeightCache.get(zone);
+  if (existingMask && existingHeights) return { mask: existingMask, heights: existingHeights };
+
   const W = zone.width;
   const D = zone.depth;
-  mask = new Uint8Array(W * D);
+  const mask = new Uint8Array(W * D);
+  const heights = new Float32Array(W * D);
+  heights.fill(-999);
+
   for (const inst of zone.instances) {
     const a = inst.asset.toLowerCase();
     const l = (inst.label || '').toLowerCase();
     if (a.includes('bridge') || a.includes('ford') || l.includes('bridge')) {
-      const rx = Math.round(inst.x);
-      const rz = Math.round(inst.z);
-      const rad = Math.max(3, Math.round((inst.scale || 1) * 3.2));
-      const zMin = Math.max(0, rz - rad);
-      const zMax = Math.min(D - 1, rz + rad);
-      const xMin = Math.max(0, rx - rad);
-      const xMax = Math.min(W - 1, rx + rad);
+      const sc = inst.scale || 1;
+      const yaw = inst.yaw || 0;
+      const cosInv = Math.cos(-yaw);
+      const sinInv = Math.sin(-yaw);
+      const isFord = a.includes('ford');
+      const halfLen = (isFord ? 2.15 : 2.35) * sc;
+      const halfW = (isFord ? 1.15 : 1.25) * sc;
+      const rad = Math.ceil(Math.hypot(halfLen, halfW) + 1);
+      const zMin = Math.max(0, Math.floor(inst.z - rad));
+      const zMax = Math.min(D - 1, Math.ceil(inst.z + rad));
+      const xMin = Math.max(0, Math.floor(inst.x - rad));
+      const xMax = Math.min(W - 1, Math.ceil(inst.x + rad));
       for (let z = zMin; z <= zMax; z++) {
         const row = z * W;
         for (let x = xMin; x <= xMax; x++) {
-          mask[row + x] = 1;
+          const dx = x - inst.x;
+          const dz = z - inst.z;
+          const lx = dx * cosInv - dz * sinInv;
+          const lz = dx * sinInv + dz * cosInv;
+          if (Math.abs(lx) <= halfLen && Math.abs(lz) <= halfW) {
+            mask[row + x] = 1;
+            const u = Math.min(1, Math.abs(lx) / Math.max(0.1, 2.0 * sc));
+            // Exact arch deck curve of terrain_stone_bridge.glb (ends = 0.31*sc, crown = 0.61*sc)
+            const deckY = isFord ? inst.y + 0.36 * sc : inst.y + (0.61 - 0.30 * u * u) * sc;
+            if (deckY > heights[row + x]) heights[row + x] = deckY;
+          }
         }
       }
     }
   }
   bridgeMaskCache.set(zone, mask);
+  bridgeHeightCache.set(zone, heights);
+  return { mask, heights };
+}
+
+function getBridgeMask(zone: WorldZoneData): Uint8Array {
+  return getBridgeSurface(zone).mask;
+}
+
+function getObstacleMask(zone: WorldZoneData): Uint8Array {
+  let mask = obstacleMaskCache.get(zone);
+  if (mask) return mask;
+  const W = zone.width;
+  const D = zone.depth;
+  mask = new Uint8Array(W * D);
+  if (zone.blockedTiles) {
+    for (let i = 0; i < zone.blockedTiles.length; i++) {
+      const idx = zone.blockedTiles[i];
+      if (idx >= 0 && idx < mask.length) mask[idx] = 1;
+    }
+  }
+  obstacleMaskCache.set(zone, mask);
   return mask;
 }
 
@@ -68,13 +116,15 @@ function getPillarMask(zone: WorldZoneData): Uint8Array {
 
 export function getZoneHeight(zone: WorldZoneData, x: number, z: number): number {
   const baseH = getTerrainHeightExact(zone, x, z);
-  if (zone.id === 'overworld') {
-    const rx = Math.round(x);
-    const rz = Math.round(z);
-    if (rx >= 0 && rx < zone.width && rz >= 0 && rz < zone.depth) {
-      if (getBridgeMask(zone)[rz * zone.width + rx]) {
-        return Math.max(baseH, zone.waterLevel + 0.55);
-      }
+  const rx = Math.round(x);
+  const rz = Math.round(z);
+  if (rx >= 0 && rx < zone.width && rz >= 0 && rz < zone.depth) {
+    const surf = getBridgeSurface(zone);
+    const idx = rz * zone.width + rx;
+    if (surf.mask[idx]) {
+      const deckH = surf.heights[idx];
+      if (deckH > -900) return Math.max(baseH, deckH);
+      return Math.max(baseH, zone.waterLevel + 0.55);
     }
   }
   return baseH;
@@ -94,6 +144,9 @@ export function isTileWalkable(zone: WorldZoneData, gx: number, gz: number): boo
   const rz = Math.round(gz);
   const idx = rz * W + rx;
 
+  // Solid 3D buildings, walls, fences, boulders, stalls, wells, and tree trunks block movement!
+  if (getObstacleMask(zone)[idx]) return false;
+
   // Bridge decks always override river channel unwalkability!
   if (getBridgeMask(zone)[idx]) return true;
 
@@ -103,6 +156,32 @@ export function isTileWalkable(zone: WorldZoneData, gx: number, gz: number): boo
   if (zone.id === 'overworld' && (h < zone.waterLevel - 0.15 || h > 19.5)) return false;
   if (zone.id !== 'overworld' && (tt === 12 || tt === 13 || tt === 15 || h > 2.2)) return false;
   return true;
+}
+
+export function findNearestWalkable(zone: WorldZoneData, x: number, z: number, maxRadius = 4): GridPoint {
+  const rx = Math.max(1, Math.min(zone.width - 2, Math.round(x)));
+  const rz = Math.max(1, Math.min(zone.depth - 2, Math.round(z)));
+  if (isTileWalkable(zone, rx, rz)) return { x: rx, z: rz };
+  for (let r = 1; r <= maxRadius; r++) {
+    let best: GridPoint | null = null;
+    let bestD = Infinity;
+    for (let dz = -r; dz <= r; dz++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
+        const tx = rx + dx;
+        const tz = rz + dz;
+        if (isTileWalkable(zone, tx, tz)) {
+          const d = Math.hypot(tx - x, tz - z);
+          if (d < bestD) {
+            bestD = d;
+            best = { x: tx, z: tz };
+          }
+        }
+      }
+    }
+    if (best) return best;
+  }
+  return { x: rx, z: rz };
 }
 
 // Reusable scratch arrays for zero-GC A* pathfinding
@@ -258,6 +337,12 @@ export function findPathAStar(
       const nIdx = nz * W + nx;
       if (aStarClosed[nIdx] === runId) continue;
       if (!isTileWalkable(zone, nx, nz)) continue;
+      // Prevent diagonal corner-cutting through solid buildings, walls, or boulders!
+      if (dir[0] !== 0 && dir[1] !== 0) {
+        if (!isTileWalkable(zone, cx + dir[0], cz) || !isTileWalkable(zone, cx, cz + dir[1])) {
+          continue;
+        }
+      }
       if (blockedKeys && blockedKeys.has(`${nx},${nz}`) && nIdx !== goalIdx) continue;
 
       const nextH = getZoneHeight(zone, nx, nz);

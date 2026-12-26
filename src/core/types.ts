@@ -239,6 +239,7 @@ export interface WorldZoneData {
   waterLevel: number;
   height: number[];
   tileType: number[];
+  blockedTiles?: number[];
   instances: WorldInstance[];
   leyLines?: WorldLeyLine[];
 }

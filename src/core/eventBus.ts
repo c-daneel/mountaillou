@@ -15,6 +15,7 @@ export interface GameEvents {
   'dialogue:choice': { dialogueId: string; nodeId: string; choiceLabel: string; tag?: string };
   'shop:open': { shopId: ShopId };
   'hearth:cleansed': { hearthNumber: number };
+  'crypt:unsealed': void;
   'pickup:collected': { pickupId: string; kind: 'book' | 'ore' | 'herb' | 'cask' | 'bounty'; regionId: string };
   'brazier:lit': void;
   'combat:start': { enemyInstanceIndices: number[]; regionId: string };

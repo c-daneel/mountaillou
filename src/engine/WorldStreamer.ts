@@ -367,14 +367,33 @@ export class WorldStreamer {
       }
       this.snowGroup.visible = gameStore.state.settings.snowFlurries;
     });
+
+    eventBus.on('crypt:unsealed', () => {
+      if (this.activeZone?.id === 'overworld') {
+        const hasCryptLight = this.lightAnchors.some((a) => a.hex === 0xc048ff);
+        if (!hasCryptLight) {
+          this.lightAnchors.push({
+            hex: 0xc048ff,
+            x: 85.0,
+            y: 16.2,
+            z: 21.0,
+            baseIntensity: 18,
+            dist: 15,
+            flicker: false,
+            phase: 1.4,
+          });
+        }
+        this.forceStreamNow(this.lastFocusX, this.lastFocusZ);
+      }
+    });
   }
 
   private getBaseClearedY(zone: WorldZoneData, x: number, z: number, r = 0.48): number {
-    const c = getTerrainHeightExact(zone, x, z);
-    const n1 = getTerrainHeightExact(zone, x - r, z);
-    const n2 = getTerrainHeightExact(zone, x + r, z);
-    const n3 = getTerrainHeightExact(zone, x, z - r);
-    const n4 = getTerrainHeightExact(zone, x, z + r);
+    const c = getZoneHeight(zone, x, z);
+    const n1 = getZoneHeight(zone, x - r, z);
+    const n2 = getZoneHeight(zone, x + r, z);
+    const n3 = getZoneHeight(zone, x, z - r);
+    const n4 = getZoneHeight(zone, x, z + r);
     return Math.max(c, n1, n2, n3, n4) + 0.018;
   }
 
@@ -735,15 +754,18 @@ export class WorldStreamer {
         kind,
       };
       this.spawnedProps.push(spEntry);
-      pendingRings.push({
-        x: inst.x,
-        y: entityY + 0.025,
-        z: inst.z,
-        scale: 1.0,
-        color: ringColors[kind] ?? 0xfacc15,
-        isPickup: false,
-        entity: spEntry,
-      });
+      // Do NOT render a glowing ground beacon ring under the disguised Collapsed Château Masonry boulders!
+      if (inst.label !== 'Collapsed Château Masonry') {
+        pendingRings.push({
+          x: inst.x,
+          y: entityY + 0.025,
+          z: inst.z,
+          scale: 1.0,
+          color: ringColors[kind] ?? 0xfacc15,
+          isPickup: false,
+          entity: spEntry,
+        });
+      }
     });
 
     // Build ONE single InstancedMesh for ALL entity & pickup ground rings across the zone!
@@ -1188,6 +1210,17 @@ export class WorldStreamer {
     const entLoad = this.activeZone.id === 'overworld' && !radiusOverride ? (isPartySelect ? 26 : perfMode ? 28 : 36) : loadRadius;
     const entHide = this.activeZone.id === 'overworld' && !radiusOverride ? (perfMode ? 36 : 44) : hideRadius;
     for (const entry of this.spawnedProps) {
+      // Dynamic concealment of the endgame Sunken Crypt cleft behind Château de Montaillou:
+      // Before 7/7 Hearth-Stones are cleansed, show ONLY the ordinary Collapsed Château Masonry rubble;
+      // once all 7 Hearth-Stones converge, hide the rubble and reveal the glowing Sunken Crypt grate!
+      if (entry.inst.asset === 'kit_cliff_crypt_grate' && !gameStore.isCryptUnlocked()) {
+        entry.group.visible = false;
+        continue;
+      }
+      if (entry.inst.label === 'Collapsed Château Masonry' && gameStore.isCryptUnlocked()) {
+        entry.group.visible = false;
+        continue;
+      }
       if (
         entry.kind === 'enemy' &&
         gameStore.state.defeatedEnemyKeys.includes(`${this.activeZone.id}:${entry.index}`)
@@ -1481,6 +1514,7 @@ export class WorldStreamer {
       inst.asset === 'terrain_mine_entrance' ||
       inst.asset === 'kit_cliff_crypt_grate' ||
       inst.asset === 'dng_crypt_south_gate_wall' ||
+      inst.label === 'Collapsed Château Masonry' ||
       (inst.asset === 'terrain_chateau_ruin' && (inst.label || '').toLowerCase().includes('crypt')) ||
       (inst.label || '').toLowerCase().includes('dungeon portal') ||
       (inst.label || '').toLowerCase().includes('exit')
@@ -1502,7 +1536,13 @@ export class WorldStreamer {
     const lbl = (inst.label || '').toLowerCase();
     if (this.activeZone.id !== 'overworld') return 'overworld';
     if (inst.asset === 'terrain_mine_entrance' || lbl.includes('mine')) return 'dungeon_mines';
-    if (inst.asset === 'kit_cliff_crypt_grate' || lbl.includes('crypt')) return 'dungeon_crypt';
+    if (
+      inst.asset === 'kit_cliff_crypt_grate' ||
+      inst.label === 'Collapsed Château Masonry' ||
+      lbl.includes('crypt')
+    ) {
+      return 'dungeon_crypt';
+    }
     return undefined;
   }
 
@@ -1752,7 +1792,10 @@ export class WorldStreamer {
 
     if (zone.id === 'overworld') {
       addAnchor(0xffb454, 96, 10.2, 48.5, 18, 22);
-      addAnchor(0xc048ff, 96, 13.8, 32.8, 18, 14, false);
+      // Only illuminate the hidden NW Château Crypt cleft with violet light AFTER all 7 Hearths unseal it!
+      if (gameStore.isCryptUnlocked()) {
+        addAnchor(0xc048ff, 85.0, 16.2, 21.0, 18, 15, false);
+      }
       addAnchor(0xffb454, 96, 4.2, 149.2, 22, 28);
       addAnchor(0xff8430, 107.5, 3.2, 139.5, 16, 16);
     } else if (zone.id === 'dungeon_mines') {

@@ -18,6 +18,9 @@ function shortHeroName(fullName: string): string {
 
 export class HudView {
   private mobileMenuOpen = false;
+  private mobileCombatTab: 'skills' | 'items' | 'party' = 'skills';
+  private mobileBoardPeek = false;
+  private mobileFoesOpen = false;
   private combatCtrl: CombatController;
   private explorationCtrl: ExplorationController;
   private streamer: WorldStreamer;
@@ -267,16 +270,20 @@ export class HudView {
       (e) => ITEM_REGISTRY[e.itemId]?.slot === 'throwable' && e.qty > 0
     );
     const shoveActive = this.combatCtrl.isShoveMode();
+    const activeHeroShort = activeUnit ? shortHeroName(activeUnit.name) : '';
 
     container.innerHTML = `
       <div class="combat-top">
         <div class="panel combat-banner ui-interactive">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <span class="badge">Round ${combat.round}</span>
-            <strong class="font-display" style="font-size:14px;color:var(--accent)">
-              ${combat.turn === 'party' ? 'Your Party Turn' : 'Enemy Turn…'}
+          <div class="combat-top-row">
+            <span class="badge">R${combat.round}</span>
+            <strong class="font-display combat-turn-label">
+              ${combat.turn === 'party' ? 'Your Turn' : 'Enemy Turn…'}
             </strong>
-            <span style="font-size:11.5px;color:var(--text-secondary)">
+            <button class="btn btn-sm mobile-only-inline combat-foes-toggle" id="mob-foes-toggle">
+              💀 ${enemiesAlive.length} ${enemiesAlive.length === 1 ? 'Foe' : 'Foes'} ${this.mobileFoesOpen ? '▴' : '▾'}
+            </button>
+            <span class="desktop-only-inline" style="font-size:11.5px;color:var(--text-secondary)">
               ${enemiesAlive
                 .map(
                   (e) =>
@@ -289,36 +296,77 @@ export class HudView {
           </div>
           ${
             combat.telegraphs.length > 0
-              ? `<div style="margin-top:4px;font-size:11.5px;font-weight:700;color:#fca5a5">
-                  ⚠️ TELEGRAPH: ${combat.telegraphs
-                    .map((t) => `${t.casterName} charging ${t.abilityName} — move off crimson tiles or Stagger!`)
+              ? `<div style="margin-top:4px;font-size:11px;font-weight:700;color:#fca5a5">
+                  ⚠️ ${combat.telegraphs
+                    .map((t) => `${shortUnitName(t.casterName, false)}: ${t.abilityName} — move off red tiles!`)
                     .join(' • ')}
                 </div>`
-              : `<div class="combat-legend">
-                  <span><i class="dot" style="background:#10b981"></i>Clear Combo</span>
+              : `<div class="combat-legend ${this.mobileFoesOpen ? 'mob-expanded' : ''}">
+                  <span><i class="dot" style="background:#10b981"></i>Combo</span>
                   <span><i class="dot" style="background:#f59e0b"></i>Hindered</span>
                   <span><i class="dot" style="background:#38bdf8"></i>Move</span>
-                  <span><i class="dot" style="background:#ef4444"></i>Target/Danger</span>
+                  <span><i class="dot" style="background:#ef4444"></i>Target</span>
                 </div>`
+          }
+          ${
+            this.mobileFoesOpen
+              ? `<div class="mobile-foes-drawer">
+                  ${enemiesAlive
+                    .map(
+                      (e) =>
+                        `<span class="mobile-foe-chip">${shortUnitName(e.name, false)} <strong>${e.hp}/${e.maxHp}</strong>${
+                          e.statuses.length ? ' ' + statusSystem.renderBadgesHtml(e.statuses) : ''
+                        }</span>`
+                    )
+                    .join('')}
+                </div>`
+              : ''
           }
         </div>
 
-        <div style="display:flex;gap:5px">
-          <button class="btn btn-sm ui-interactive" id="combat-hide-cd-btn" title="Toggle Hiding Cooldown Skills">
+        <div class="combat-top-actions">
+          <button class="btn btn-sm ui-interactive desktop-only-inline" id="combat-hide-cd-btn" title="Toggle Hiding Cooldown Skills">
             ${hideCd ? `👁️ Show All (${rechargingCount} ⏳)` : '⏳ Active Only'}
           </button>
-          <button class="btn btn-sm ui-interactive" id="combat-settings-btn">⚙️</button>
+          <button class="btn btn-sm ui-interactive" id="combat-settings-btn" title="Settings">⚙️</button>
         </div>
       </div>
 
-      <div class="combat-bottom">
+      <div class="combat-bottom ${this.mobileBoardPeek ? 'board-peek' : ''}">
         <div class="panel combat-log-strip ui-interactive">
           ${combat.log[0] ?? 'Tap a highlighted tile to move or an enemy to strike.'}
         </div>
 
-        <div class="panel combat-bar ui-interactive">
-          <!-- Hero Selector Pills w/ 3-Band Resolve Badge & Statuses -->
-          <div class="combat-hero-header">
+        <div class="panel combat-bar ui-interactive" data-mob-tab="${this.mobileCombatTab}">
+          <!-- MOBILE Compact Tab Header + One-Tap View Board Collapse + Always-Accessible End Turn -->
+          <div class="mobile-combat-tabs">
+            <div class="mobile-tab-pills">
+              <button class="btn btn-sm ${!this.mobileBoardPeek && this.mobileCombatTab === 'skills' ? 'btn-primary' : ''}" data-mob-tab-btn="skills">⚔️ Skills</button>
+              <button class="btn btn-sm ${!this.mobileBoardPeek && this.mobileCombatTab === 'items' ? 'btn-primary' : ''}" data-mob-tab-btn="items">🎒 Items</button>
+              <button class="btn btn-sm ${!this.mobileBoardPeek && this.mobileCombatTab === 'party' ? 'btn-primary' : ''}" data-mob-tab-btn="party">👥 Party</button>
+            </div>
+            <div class="mobile-tab-right">
+              <button class="btn btn-sm ${this.mobileBoardPeek ? 'btn-primary' : ''}" id="mob-board-peek-btn" title="Collapse tray to view the 3D battlefield">
+                ${this.mobileBoardPeek ? '⚔️ Actions' : '👁️ Board'}
+              </button>
+              <button class="btn btn-sm btn-primary" id="mob-end-turn-btn" ${combat.turn !== 'party' ? 'disabled' : ''}>
+                End →
+              </button>
+            </div>
+          </div>
+
+          <!-- Active Hero Compact Line (visible on Mobile Skills tab so you always know who is acting) -->
+          ${
+            activeUnit && band
+              ? `<div class="mobile-active-hero-line">
+                  <span><strong>${activeHeroShort}</strong> (${activeUnit.hp}/${activeUnit.maxHp}) • <span style="color:${band.badgeColor};font-weight:700">${band.label}</span></span>
+                  <span>${activeUnit.hasMoved ? 'Moved ✓' : 'Move Ready'} • ${activeUnit.hasActed ? 'Acted ✓' : 'Action Ready'}</span>
+                </div>`
+              : ''
+          }
+
+          <!-- Hero Selector Pills w/ 3-Band Resolve Badge & Statuses (Desktop always; Mobile under Party tab) -->
+          <div class="combat-hero-header mob-pane-party">
             <div class="combat-hero-strip">
               ${combat.units
                 .filter((u) => u.isHero)
@@ -354,8 +402,8 @@ export class HudView {
             }
           </div>
 
-          <!-- 4 Dynamic Resolve Band Abilities Row -->
-          <div class="ability-row">
+          <!-- 4 Dynamic Resolve Band Abilities Row (Desktop always; Mobile under Skills tab) -->
+          <div class="ability-row mob-pane-skills">
             ${visibleAbilities
               .map((ab, idx) => {
                 const cd = activeHero.cooldowns[ab.id] ?? 0;
@@ -384,8 +432,8 @@ export class HudView {
               .join('')}
           </div>
 
-          <!-- Universal Tabletop Actions (Shove / Guard / Braziers / Quick Satchel & Throwables) + Turn Controls -->
-          <div style="display:flex;justify-content:space-between;align-items:center;width:100%;gap:6px;flex-wrap:wrap">
+          <!-- Universal Tabletop Actions & Satchel (Desktop always; Mobile under Items tab) -->
+          <div class="combat-actions-footer mob-pane-items">
             <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
               <button class="btn btn-sm ${shoveActive ? 'btn-primary' : ''}" id="combat-shove-btn" ${
                 !activeUnit || activeUnit.hasActed || combat.turn !== 'party' ? 'disabled' : ''
@@ -421,11 +469,14 @@ export class HudView {
                   }>${it.icon} ${shortItemName(it.id, it.name)} ×${t.qty}</button>`;
                 })
                 .join('')}
+              <button class="btn btn-sm mobile-only-inline" id="mob-hide-cd-btn">
+                ${hideCd ? `👁️ All (${rechargingCount})` : '⏳ Active Only'}
+              </button>
             </div>
 
             <div class="combat-controls-row" style="display:flex;gap:6px">
               <button class="btn btn-sm btn-danger" id="combat-retreat-btn">Retreat</button>
-              <button class="btn btn-sm btn-primary" id="combat-end-turn-btn" ${
+              <button class="btn btn-sm btn-primary desktop-only-inline" id="combat-end-turn-btn" ${
                 combat.turn !== 'party' ? 'disabled' : ''
               }>
                 End Turn →
@@ -435,6 +486,33 @@ export class HudView {
         </div>
       </div>
     `;
+
+    container.querySelector('#mob-foes-toggle')?.addEventListener('click', () => {
+      audioSystem.playSfx('click');
+      this.mobileFoesOpen = !this.mobileFoesOpen;
+      this.renderCombat(container);
+    });
+    container.querySelector('#mob-board-peek-btn')?.addEventListener('click', () => {
+      audioSystem.playSfx('click');
+      this.mobileBoardPeek = !this.mobileBoardPeek;
+      this.renderCombat(container);
+    });
+    container.querySelectorAll<HTMLElement>('[data-mob-tab-btn]').forEach((el) => {
+      el.addEventListener('click', () => {
+        audioSystem.playSfx('click');
+        const nextTab = el.dataset.mobTabBtn as 'skills' | 'items' | 'party';
+        this.mobileCombatTab = nextTab;
+        this.mobileBoardPeek = false;
+        this.renderCombat(container);
+      });
+    });
+    container.querySelector('#mob-end-turn-btn')?.addEventListener('click', () => {
+      audioSystem.playSfx('click');
+      eventBus.emit('combat:endTurn');
+    });
+    container.querySelector('#mob-hide-cd-btn')?.addEventListener('click', () => {
+      gameStore.updateSettings({ hideCooldownAbilities: !hideCd });
+    });
 
     container.querySelector('#combat-settings-btn')?.addEventListener('click', () => {
       gameStore.setModal('settings');

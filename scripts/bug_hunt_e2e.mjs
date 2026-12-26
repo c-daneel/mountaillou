@@ -108,33 +108,44 @@ try {
   });
   assert('all_16_dialogues_clean', dlgSweep.ok === 16 && dlgSweep.bad.length === 0, dlgSweep);
 
-  // 3. Test Bridge Walkability A* Pathfinding across L'Hers River bridge (96, 117.5)!
-  const bridgeCheck = await page.evaluate(() => {
+  // 3 & 4. Test Hidden Crypt Concealment -> 7/7 Hearth Unlock -> Entering Sunken Crypt!
+  const cryptGateCheck = await page.evaluate(() => {
     const g = window.__MONT_GAME__;
-    // Check portal classification for Crypt Grate in overworld!
     const ow = g.streamer.worldData.zones.overworld;
     const cryptIdx = ow.instances.findIndex((i) => i.asset === 'kit_cliff_crypt_grate');
     const cryptEntry = g.streamer.getPropEntry(cryptIdx);
-    return {
-      cryptGrateKind: cryptEntry?.kind,
-      cryptGrateFound: cryptIdx >= 0,
-    };
-  });
-  assert('crypt_grate_is_portal', bridgeCheck.cryptGrateKind === 'portal', bridgeCheck);
+    // Before 7/7 Hearths: portal MUST be hidden and blocked!
+    g.explorationCtrl.handleWorldPick({ kind: 'portal', point: { x: 85, y: 14, z: 21 }, portalTargetZone: 'dungeon_crypt' });
+    const blockedBefore = g.store.state.zone === 'overworld';
+    const hiddenBefore = cryptEntry ? !cryptEntry.group.visible : false;
 
-  // 4. Test entering Crypt via portal pick, checking exit gate portal, checking Convergence Obelisk hearthNumber=99!
-  const cryptPortalCheck = await page.evaluate(() => {
-    const g = window.__MONT_GAME__;
-    g.explorationCtrl.handleWorldPick({ kind: 'portal', point: { x: 96, y: 12, z: 33 }, portalTargetZone: 'dungeon_crypt' });
+    // Now cleanse all 7 Hearth-Stones -> Crypt unseals!
+    for (let h = 1; h <= 7; h++) g.store.cleanseHearth(h);
+    g.store.closeModal();
+    g.streamer.forceStreamNow(85, 21);
+    const unlockedAfter = g.store.isCryptUnlocked();
+    const visibleAfter = cryptEntry ? cryptEntry.group.visible : false;
+
+    g.explorationCtrl.handleWorldPick({ kind: 'portal', point: { x: 85, y: 14, z: 21 }, portalTargetZone: 'dungeon_crypt' });
     const inCrypt = g.store.state.zone === 'dungeon_crypt';
     const cryptZone = g.streamer.activeZone;
     const gateIdx = cryptZone.instances.findIndex((i) => i.asset === 'dng_crypt_south_gate_wall');
     const gateEntry = g.streamer.getPropEntry(gateIdx);
     const obIdx = cryptZone.instances.findIndex((i) => i.asset === 'terrain_hearth_stone');
     const obEntry = g.streamer.getPropEntry(obIdx);
-    return { inCrypt, gateKind: gateEntry?.kind, obKind: obEntry?.kind };
+    return {
+      cryptGrateKind: cryptEntry?.kind,
+      blockedBefore,
+      hiddenBefore,
+      unlockedAfter,
+      visibleAfter,
+      inCrypt,
+      gateKind: gateEntry?.kind,
+      obKind: obEntry?.kind,
+    };
   });
-  assert('dungeon_crypt_portals_and_obelisk', cryptPortalCheck.inCrypt && cryptPortalCheck.gateKind === 'portal' && cryptPortalCheck.obKind === 'hearth', cryptPortalCheck);
+  assert('crypt_hidden_until_7_hearths', cryptGateCheck.cryptGrateKind === 'portal' && cryptGateCheck.blockedBefore && cryptGateCheck.hiddenBefore && cryptGateCheck.unlockedAfter && cryptGateCheck.visibleAfter, cryptGateCheck);
+  assert('dungeon_crypt_portals_and_obelisk', cryptGateCheck.inCrypt && cryptGateCheck.gateKind === 'portal' && cryptGateCheck.obKind === 'hearth', cryptGateCheck);
 
   // 5. Test Save/Load across zones (Save in Crypt Slot 2, travel to Overworld, Load Slot 2 -> MUST switch back to dungeon_crypt!)
   const saveLoadCrossZone = await page.evaluate(() => {

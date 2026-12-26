@@ -168,6 +168,12 @@ export class UIManager {
 
     const badges = this.combatCtrl.getUnitScreenBadges();
     const seen = new Set<string>();
+    // Compute live HUD safe bounds so floating nameplates NEVER overlap top/bottom combat panels!
+    const topEl = this.primaryLayer.querySelector('.combat-top') as HTMLElement | null;
+    const botEl = this.primaryLayer.querySelector('.combat-bottom') as HTMLElement | null;
+    const minSafeY = topEl ? topEl.getBoundingClientRect().bottom + 26 : 56;
+    const maxSafeY = botEl ? botEl.getBoundingClientRect().top - 6 : window.innerHeight - 120;
+
     for (const b of badges) {
       seen.add(b.uid);
       let entry = this.nameplateEls.get(b.uid);
@@ -209,7 +215,8 @@ export class UIManager {
         `;
       }
 
-      if (b.visible) {
+      const inSafeViewport = b.visible && b.screenY >= minSafeY && b.screenY <= maxSafeY;
+      if (inSafeViewport) {
         entry.el.style.display = 'block';
         entry.el.style.transform = `translate3d(${Math.round(b.screenX)}px,${Math.round(b.screenY)}px,0) translate(-50%,-100%)`;
       } else {
@@ -285,16 +292,30 @@ export class UIManager {
 
   private showBanter(speaker: string, text: string): void {
     if (this.banterTimer) window.clearTimeout(this.banterTimer);
+    const title = speaker && speaker !== 'undefined' ? speaker : 'Party Banter';
+    const body = (text || '').replace(/\bundefined:\s*/g, '');
     this.banterLayer.innerHTML = `
-      <div class="panel banter-ribbon">
-        <strong style="color:var(--accent)">🔥 ${speaker}:</strong>
-        <span class="font-story" style="font-size:15px"> ${text}</span>
+      <div class="panel banter-ribbon ui-interactive" id="banter-dismiss-box" title="Tap to dismiss">
+        <div class="banter-header">
+          <strong style="color:var(--accent)">🔥 ${title}</strong>
+          <button class="banter-close-btn" id="banter-close-btn" aria-label="Close">✕</button>
+        </div>
+        <div class="font-story banter-body">${body}</div>
       </div>
     `;
-    this.banterTimer = window.setTimeout(() => {
+    const dismiss = () => {
+      if (this.banterTimer) {
+        window.clearTimeout(this.banterTimer);
+        this.banterTimer = 0;
+      }
       this.banterLayer.innerHTML = '';
-      this.banterTimer = 0;
-    }, 6200);
+    };
+    this.banterLayer.querySelector('#banter-close-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      dismiss();
+    });
+    this.banterLayer.querySelector('#banter-dismiss-box')?.addEventListener('click', dismiss);
+    this.banterTimer = window.setTimeout(dismiss, 6200);
   }
 
   private flashAutosave(): void {
@@ -308,10 +329,15 @@ export class UIManager {
 
   private showToast(text: string): void {
     if (this.toastTimer) window.clearTimeout(this.toastTimer);
-    this.toastLayer.innerHTML = `<div class="panel toast-banner">${text}</div>`;
-    this.toastTimer = window.setTimeout(() => {
+    this.toastLayer.innerHTML = `<div class="panel toast-banner ui-interactive" id="toast-dismiss-pill" title="Tap to dismiss">${text}</div>`;
+    const dismiss = () => {
+      if (this.toastTimer) {
+        window.clearTimeout(this.toastTimer);
+        this.toastTimer = 0;
+      }
       this.toastLayer.innerHTML = '';
-      this.toastTimer = 0;
-    }, 3200);
+    };
+    this.toastLayer.querySelector('#toast-dismiss-pill')?.addEventListener('click', dismiss);
+    this.toastTimer = window.setTimeout(dismiss, 3600);
   }
 }

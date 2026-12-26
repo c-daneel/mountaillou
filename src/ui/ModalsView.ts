@@ -598,18 +598,23 @@ export class ModalsView {
 
     // Draw Seven Hearths Ley-Lines & Stone Beacons
     if (ow.leyLines) {
+      const cryptOpen = gameStore.isCryptUnlocked();
       for (const ley of ow.leyLines) {
         const clean = gameStore.state.cleansedHearths.includes(ley.id);
         const fx = (ley.from[0] / 192) * 384;
         const fz = (ley.from[2] / 192) * 384;
         const tx = (ley.to[0] / 192) * 384;
         const tz = (ley.to[2] / 192) * 384;
-        ctx.strokeStyle = clean ? 'rgba(56,189,248,0.75)' : 'rgba(249,115,22,0.72)';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(fx, fz);
-        ctx.lineTo(tx, tz);
-        ctx.stroke();
+
+        // Do NOT spoil the Act III Château convergence on the World Map until all 7 Hearth-Stones are cleansed!
+        if (cryptOpen) {
+          ctx.strokeStyle = 'rgba(56,189,248,0.82)';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(fx, fz);
+          ctx.lineTo(tx, tz);
+          ctx.stroke();
+        }
 
         ctx.fillStyle = clean ? '#38bdf8' : '#f97316';
         ctx.beginPath();
@@ -621,6 +626,22 @@ export class ModalsView {
         ctx.fill();
         ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      if (cryptOpen) {
+        // Highlight the newly unsealed back-cleft Crypt behind Château de Montaillou
+        const cx = (85 / 192) * 384;
+        const cz = (21 / 192) * 384;
+        ctx.fillStyle = 'rgba(192, 72, 255, 0.35)';
+        ctx.beginPath();
+        ctx.arc(cx, cz, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#c084fc';
+        ctx.beginPath();
+        ctx.arc(cx, cz, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.5;
         ctx.stroke();
       }
     }

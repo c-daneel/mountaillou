@@ -24,7 +24,7 @@ PROTECTED_PLANAR_KEYWORDS = (
     "roof", "shingle", "terra", "slate", "tile", "ridge", "gable", "siding", "beam", "timber", "oak", "brick",
     "foundation", "terrace", "retaining", "buttress", "portal", "mortar", "coping", "limestone", "ashlar", "plank",
     "column", "pillar", "balustrade", "cornice", "lintel", "mullion", "railing", "clock",
-    "abbc_stone", "cliffbody", "tunnelvoid",
+    "abbc_stone", "cliffbody", "tunnelvoid", "br_cobble", "br_deck", "br_road", "br_arch",
 )
 
 # Explicitly reducible 3D volumetric organic/ornamental subparts (NEVER architectural boxes/roofs/walls!)
@@ -822,7 +822,7 @@ for fname in my_files:
             elif fname.startswith("dng_"):
                 budget = 3600
             elif fname == "terrain_stone_bridge.glb":
-                budget = 2100
+                budget = 5500
             elif fname.startswith(("prop_", "terrain_camp", "terrain_abbey_graves", "terrain_merchant_wagon", "terrain_stone_shrine", "terrain_mine_cart", "terrain_hearth")):
                 budget = 1450
             else:
