@@ -40,6 +40,9 @@ export class SceneManager {
   private lastShadowFrustumD = 34;
   private shadowDirtyPending = true;
   private lastShadowUpdateMs = 0;
+  private shakeTime = 0;
+  private shakeDuration = 0.18;
+  private shakeIntensity = 0;
 
   private isPointerDown = false;
   private dragMode: 'orbit' | 'pan' | 'none' = 'none';
@@ -459,6 +462,12 @@ export class SceneManager {
     }
   }
 
+  public triggerCameraShake(intensity = 0.14, duration = 0.18): void {
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+    this.shakeDuration = Math.max(0.08, duration);
+    this.shakeTime = this.shakeDuration;
+  }
+
   public update(dt: number): void {
     const smooth = Math.min(1, dt * 8.5);
     this.camState.target.lerp(this.camState.desiredTarget, smooth);
@@ -468,14 +477,25 @@ export class SceneManager {
 
     const cp = Math.cos(this.camState.pitch);
     const sp = Math.sin(this.camState.pitch);
-    const cx = this.camState.target.x + Math.sin(this.camState.yaw) * cp * this.camState.dist;
-    const cy = this.camState.target.y + sp * this.camState.dist + 1.2;
+    let shakeX = 0;
+    let shakeY = 0;
+    if (this.shakeTime > 0) {
+      this.shakeTime = Math.max(0, this.shakeTime - dt);
+      const decay = this.shakeTime / this.shakeDuration;
+      const mag = this.shakeIntensity * decay;
+      shakeX = Math.sin(this.shakeTime * 78) * mag;
+      shakeY = Math.cos(this.shakeTime * 64) * mag * 0.7;
+      if (this.shakeTime === 0) this.shakeIntensity = 0;
+    }
+
+    const cx = this.camState.target.x + Math.sin(this.camState.yaw) * cp * this.camState.dist + shakeX;
+    const cy = this.camState.target.y + sp * this.camState.dist + 1.2 + shakeY;
     const cz = this.camState.target.z + Math.cos(this.camState.yaw) * cp * this.camState.dist;
 
     this.camera.position.set(cx, cy, cz);
     this.camera.lookAt(
-      this.camState.target.x,
-      this.camState.target.y + 0.9,
+      this.camState.target.x + shakeX * 0.4,
+      this.camState.target.y + 0.9 + shakeY * 0.4,
       this.camState.target.z
     );
 

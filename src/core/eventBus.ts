@@ -23,6 +23,7 @@ export interface GameEvents {
   'combat:selectAbility': { abilityId: string };
   'combat:endTurn': void;
   'combat:popup': { worldX: number; worldY: number; worldZ: number; text: string; tone: 'damage' | 'crit' | 'heal' | 'status' };
+  'combat:callout': { text: string; tone?: 'hero' | 'enemy' | 'heal' | 'turn' };
   'audio:playTrack': { trackId: string; manual?: boolean };
   'audio:contextChanged': void;
   'camera:focusHero': void;

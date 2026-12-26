@@ -290,6 +290,58 @@ export class HudView {
     );
     const shoveActive = this.combatCtrl.isShoveMode();
     const activeHeroShort = activeUnit ? shortHeroName(activeUnit.name) : '';
+    const selAbility = allAbilities.find((a) => a.id === combat.selectedAbilityId) ?? allAbilities[0];
+    const targetSummary = this.combatCtrl.getCombatTargetSummary();
+    const aliveHeroes = combat.units.filter((u) => u.isHero && u.hp > 0);
+    const allHeroesActed = aliveHeroes.length > 0 && aliveHeroes.every((u) => u.hasActed);
+
+    let promptBanner = combat.log[0] ?? 'Tap a highlighted tile to move or an enemy to strike.';
+    let promptTone: 'action' | 'move' | 'done' | 'enemy' = 'move';
+    if (combat.turn !== 'party') {
+      promptBanner = targetSummary.actingEnemyName
+        ? `🔴 Enemy Turn — ${shortUnitName(targetSummary.actingEnemyName, false)} is acting…`
+        : '🔴 Enemy Turn — watch foes act…';
+      promptTone = 'enemy';
+    } else if (activeUnit) {
+      if (activeUnit.hasActed) {
+        const readyOthers = aliveHeroes.filter((u) => !u.hasActed && u.uid !== activeUnit.uid);
+        if (readyOthers.length > 0) {
+          promptBanner = `✓ ${activeHeroShort} acted! Tap ${readyOthers.map((u) => shortHeroName(u.name)).join(' / ')}${
+            !activeUnit.hasMoved ? ' or reposition' : ''
+          }.`;
+        } else {
+          promptBanner = `✓ Whole party has acted — tap End Turn →`;
+        }
+        promptTone = 'done';
+      } else if (shoveActive) {
+        promptBanner =
+          targetSummary.attackTargets > 0
+            ? `🤲 Tap an orange-ringed adjacent foe to Shove!`
+            : `🤲 No adjacent foe to Shove — move closer or pick a skill.`;
+        promptTone = targetSummary.attackTargets > 0 ? 'action' : 'move';
+      } else if (combat.selectedThrowableId) {
+        const it = ITEM_REGISTRY[combat.selectedThrowableId];
+        promptBanner = `🎯 Tap any amber tile within 5 spaces to hurl ${it?.name ?? 'item'}!`;
+        promptTone = 'action';
+      } else if (selAbility && (selAbility.kind === 'heal' || selAbility.kind === 'buff')) {
+        promptBanner = `💚 Tap a green-ringed ally to cast ${selAbility.name}!`;
+        promptTone = 'action';
+      } else if (targetSummary.attackTargets > 0) {
+        promptBanner = `🎯 ${targetSummary.attackTargets} ${
+          targetSummary.attackTargets === 1 ? 'foe' : 'foes'
+        } in range — tap a red-ringed foe to strike with ${selAbility?.name ?? 'Attack'}!`;
+        promptTone = 'action';
+      } else if (targetSummary.comboTiles > 0) {
+        promptBanner = `⚡ Tap a green tile to move & auto-strike with ${selAbility?.name ?? 'Combo'}!`;
+        promptTone = 'action';
+      } else if (!activeUnit.hasMoved && targetSummary.moveTiles > 0) {
+        promptBanner = `👟 Out of range (${selAbility?.range ?? 1} tiles) — tap a blue tile to move closer!`;
+        promptTone = 'move';
+      } else {
+        promptBanner = `⚠️ No target in range — switch skill, Guard, or End Turn →`;
+        promptTone = 'done';
+      }
+    }
 
     container.innerHTML = `
       <div class="combat-top">
@@ -352,8 +404,8 @@ export class HudView {
       </div>
 
       <div class="combat-bottom ${this.mobileBoardPeek ? 'board-peek' : ''}">
-        <div class="panel combat-log-strip ui-interactive">
-          ${combat.log[0] ?? 'Tap a highlighted tile to move or an enemy to strike.'}
+        <div class="panel combat-log-strip combat-prompt-${promptTone} ui-interactive">
+          ${promptBanner}
         </div>
 
         <div class="panel combat-bar ui-interactive" data-mob-tab="${this.mobileCombatTab}">
@@ -368,8 +420,8 @@ export class HudView {
               <button class="btn btn-sm ${this.mobileBoardPeek ? 'btn-primary' : ''}" id="mob-board-peek-btn" title="Collapse tray to view the 3D battlefield">
                 ${this.mobileBoardPeek ? '⚔️ Actions' : '👁️ Board'}
               </button>
-              <button class="btn btn-sm btn-primary" id="mob-end-turn-btn" ${combat.turn !== 'party' ? 'disabled' : ''}>
-                End →
+              <button class="btn btn-sm btn-primary ${allHeroesActed && combat.turn === 'party' ? 'end-turn-ready' : ''}" id="mob-end-turn-btn" ${combat.turn !== 'party' ? 'disabled' : ''}>
+                ${allHeroesActed ? 'End ✓ →' : 'End →'}
               </button>
             </div>
           </div>
@@ -379,31 +431,34 @@ export class HudView {
             activeUnit && band
               ? `<div class="mobile-active-hero-line">
                   <span><strong>${activeHeroShort}</strong> (${activeUnit.hp}/${activeUnit.maxHp}) • <span style="color:${band.badgeColor};font-weight:700">${band.label}</span></span>
-                  <span>${activeUnit.hasMoved ? 'Moved ✓' : 'Move Ready'} • ${activeUnit.hasActed ? 'Acted ✓' : 'Action Ready'}</span>
+                  <span class="action-pips">
+                    <span class="action-pip ${activeUnit.hasMoved ? 'spent' : 'ready-move'}">${activeUnit.hasMoved ? '👟✓' : '👟 Move'}</span>
+                    <span class="action-pip ${activeUnit.hasActed ? 'spent' : 'ready-act'}">${activeUnit.hasActed ? '⚔️✓' : '⚔️ Attack'}</span>
+                  </span>
                 </div>`
               : ''
           }
 
-          <!-- Hero Selector Pills w/ 3-Band Resolve Badge & Statuses (Desktop always; Mobile under Party tab) -->
+          <!-- Hero Selector Pills w/ 3-Band Resolve Badge & Action Pips (Desktop always; Mobile under Party tab) -->
           <div class="combat-hero-header mob-pane-party">
             <div class="combat-hero-strip">
               ${combat.units
                 .filter((u) => u.isHero)
                 .map((u) => {
                   const isSel = u.heroIndex === combat.activeHeroIndex;
-                  const done = u.hasMoved && u.hasActed;
                   const hero = u.heroIndex !== undefined ? gameStore.state.party[u.heroIndex] : undefined;
                   const uBand = getHeroBand(u.hp, u.maxHp, hero?.classId);
                   return `
                     <button
-                      class="btn btn-sm combat-hero-pill ${isSel ? 'btn-primary' : ''}"
+                      class="btn btn-sm combat-hero-pill ${isSel ? 'btn-primary' : ''} ${u.hasActed && !isSel ? 'hero-acted' : ''}"
                       data-combat-hero="${u.heroIndex}"
                       ${u.hp <= 0 ? 'disabled' : ''}
                     >
                       <span class="combat-hero-pill-name">${shortHeroName(u.name)}</span>
                       <span class="combat-hero-pill-hp">(${u.hp}/${u.maxHp})</span>
                       <span class="combat-hero-band" style="color:${uBand.badgeColor}">${uBand.label}</span>
-                      ${statusSystem.renderBadgesHtml(u.statuses)}${done ? ' ✓' : ''}
+                      ${statusSystem.renderBadgesHtml(u.statuses)}
+                      <span class="hero-pill-pip" title="${u.hasActed ? 'Already attacked this round' : 'Attack ready'}">${u.hasActed ? '✓' : '⚔️'}</span>
                     </button>
                   `;
                 })
@@ -411,11 +466,10 @@ export class HudView {
             </div>
             ${
               activeUnit && band
-                ? `<span class="combat-turn-status">
-                    <strong style="color:${band.badgeColor}">${band.label}</strong> •
-                    ${activeUnit.hasMoved ? 'Moved ✓' : 'Move Ready'} • ${
-                    activeUnit.hasActed ? 'Acted ✓' : 'Action Ready'
-                  }
+                ? `<span class="combat-turn-status action-pips">
+                    <strong style="color:${band.badgeColor}">${band.label}</strong>
+                    <span class="action-pip ${activeUnit.hasMoved ? 'spent' : 'ready-move'}">${activeUnit.hasMoved ? '👟 Moved ✓' : '👟 Move Ready'}</span>
+                    <span class="action-pip ${activeUnit.hasActed ? 'spent' : 'ready-act'}">${activeUnit.hasActed ? '⚔️ Attacked ✓' : '⚔️ Attack Ready'}</span>
                   </span>`
                 : ''
             }
@@ -495,10 +549,10 @@ export class HudView {
 
             <div class="combat-controls-row" style="display:flex;gap:6px">
               <button class="btn btn-sm btn-danger" id="combat-retreat-btn">Retreat</button>
-              <button class="btn btn-sm btn-primary desktop-only-inline" id="combat-end-turn-btn" ${
+              <button class="btn btn-sm btn-primary desktop-only-inline ${allHeroesActed && combat.turn === 'party' ? 'end-turn-ready' : ''}" id="combat-end-turn-btn" ${
                 combat.turn !== 'party' ? 'disabled' : ''
               }>
-                End Turn →
+                ${allHeroesActed ? 'End Turn ✓ →' : 'End Turn →'}
               </button>
             </div>
           </div>

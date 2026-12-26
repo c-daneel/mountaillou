@@ -32,18 +32,35 @@ interface ActiveVfx {
   end: THREE.Vector3;
   age: number;
   duration: number;
-  kind: 'projectile' | 'ring';
+  kind: 'projectile' | 'ring' | 'slash' | 'spark';
+  arcHeight?: number;
+  velocity?: THREE.Vector3;
+  color?: number;
+  trailAccum?: number;
+  onImpact?: () => void;
+  impactFired?: boolean;
 }
 
 interface MiniAnim {
   obj: THREE.Object3D;
-  kind: 'lunge' | 'slide' | 'topple' | 'flash';
+  heroIndex?: number;
+  kind: 'hop_walk' | 'melee_lunge' | 'cast_recoil' | 'cast_rise' | 'hit_flinch' | 'topple';
   startPos: THREE.Vector3;
   endPos: THREE.Vector3;
+  baseRotY: number;
+  targetYaw?: number;
   age: number;
   duration: number;
+  hops?: number;
+  impactFired?: boolean;
+  onImpact?: () => void;
   onDone?: () => void;
 }
+
+type EnemyTurnStep =
+  | { kind: 'telegraph'; tele: BossTelegraph }
+  | { kind: 'enemy'; uid: string }
+  | { kind: 'finish_round' };
 
 export interface CombatScreenBadge {
   uid: string;
@@ -65,12 +82,18 @@ export class CombatController {
   private readonly streamer: WorldStreamer;
   private highlights: HighlightedTile[] = [];
   private enemyTurnDueMs = 0;
+  private enemyTurnQueue: EnemyTurnStep[] = [];
+  private actingEnemyUid: string | null = null;
+  private autoAdvanceTimer = 0;
   private vfxList: ActiveVfx[] = [];
   private animList: MiniAnim[] = [];
   private vfxGroup = new THREE.Group();
   private hazardGroup = new THREE.Group();
   private summonGroup = new THREE.Group();
   private statusCueGroup = new THREE.Group();
+  private beaconGroup = new THREE.Group();
+  private activeBeaconMesh: THREE.Group | null = null;
+  private targetReticleMeshes: THREE.Mesh[] = [];
   private summonMeshes = new Map<string, THREE.Group>();
   private shoveMode = false;
 
@@ -81,10 +104,12 @@ export class CombatController {
     this.hazardGroup.name = 'CombatHazardGroup';
     this.summonGroup.name = 'CombatSummonGroup';
     this.statusCueGroup.name = 'CombatStatusCueGroup';
+    this.beaconGroup.name = 'CombatBeaconGroup';
     this.sceneMgr.scene.add(this.vfxGroup);
     this.sceneMgr.scene.add(this.hazardGroup);
     this.sceneMgr.scene.add(this.summonGroup);
     this.sceneMgr.scene.add(this.statusCueGroup);
+    this.sceneMgr.scene.add(this.beaconGroup);
 
     eventBus.on('combat:start', ({ enemyInstanceIndices, regionId }) => {
       this.startCombat(enemyInstanceIndices, regionId);
@@ -106,6 +131,31 @@ export class CombatController {
 
   public isShoveMode(): boolean {
     return this.shoveMode;
+  }
+
+  public getCombatTargetSummary(): {
+    attackTargets: number;
+    comboTiles: number;
+    moveTiles: number;
+    healTargets: number;
+    actingEnemyName: string | null;
+  } {
+    let attackTargets = 0;
+    let comboTiles = 0;
+    let moveTiles = 0;
+    let healTargets = 0;
+    for (const h of this.highlights) {
+      if (h.kind === 'attack_target' || h.kind === 'shove_target') attackTargets++;
+      else if (h.kind === 'combo_clear' && h.targetUid) healTargets++;
+      else if (h.kind === 'combo_clear' || h.kind === 'combo_hindered') comboTiles++;
+      else if (h.kind === 'move' || h.kind === 'throw_target') moveTiles++;
+    }
+    const combat = gameStore.state.combat;
+    const actingEnemy =
+      this.actingEnemyUid && combat
+        ? combat.units.find((u) => u.uid === this.actingEnemyUid)?.name ?? null
+        : null;
+    return { attackTargets, comboTiles, moveTiles, healTargets, actingEnemyName: actingEnemy };
   }
 
   public toggleShoveMode(): void {
@@ -136,11 +186,14 @@ export class CombatController {
     statusSystem.apply(unit, 'guarded', 2, 1);
     unit.hasActed = true;
     const y = getZoneHeight(this.streamer.activeZone, unit.gridX, unit.gridZ);
-    this.spawnRingVfx(unit.gridX, y + 0.16, unit.gridZ, 0x60a5fa, 1.25);
+    this.triggerCastRiseAnim(unit);
+    this.spawnRingVfx(unit.gridX, y + 0.16, unit.gridZ, 0x60a5fa, 1.35);
+    this.spawnSparksVfx(unit.gridX, y + 0.8, unit.gridZ, 0x93c5fd, 8);
     this.emitPopup(unit.gridX, y + 1.5, unit.gridZ, '🛡️ GUARDED', 'status');
+    this.emitCallout(`🛡️ ${shortUnitName(unit.name, true)} braces in Guard stance (-50% dmg)`, 'heal');
     audioSystem.playSfx('heal');
     combat.log.unshift(`🛡️ ${unit.name} braces in Guard stance (-50% incoming dmg & +3 DEF).`);
-    this.autoAdvanceIfDone();
+    this.scheduleAutoAdvance();
     this.rebuildOverlays();
     gameStore.emitChange();
   }
@@ -301,6 +354,9 @@ export class CombatController {
     }
 
     this.refreshEnemyIntents();
+    this.enemyTurnQueue = [];
+    this.actingEnemyUid = null;
+    this.autoAdvanceTimer = 0;
     gameStore.setMode('combat');
     const midX = (units[0].gridX + firstEnemy.gridX) * 0.5;
     const midZ = (units[0].gridZ + firstEnemy.gridZ) * 0.5;
@@ -312,6 +368,7 @@ export class CombatController {
     }
     this.sceneMgr.focusPoint(midX, midY, midZ, false);
     this.rebuildOverlays();
+    this.emitCallout(`⚔️ Round 1 — Your Turn!`, 'turn');
     gameStore.emitChange();
   }
 
@@ -320,6 +377,7 @@ export class CombatController {
     if (!combat || combat.turn !== 'party') return;
     const unit = combat.units.find((u) => u.isHero && u.heroIndex === heroIndex && u.hp > 0);
     if (!unit) return;
+    this.autoAdvanceTimer = 0;
     this.shoveMode = false;
     combat.selectedThrowableId = null;
     combat.activeHeroIndex = heroIndex;
@@ -527,11 +585,14 @@ export class CombatController {
         combat.log.unshift(`🩸 ${activeUnit.name} bleeds for ${bleedDmg} dmg while moving.`);
       }
 
+      const oldX = activeUnit.gridX;
+      const oldZ = activeUnit.gridZ;
       activeUnit.gridX = tile.x;
       activeUnit.gridZ = tile.z;
       activeUnit.hasMoved = true;
       hero.gridX = tile.x;
       hero.gridZ = tile.z;
+      this.triggerHopWalkAnim(activeUnit, oldX, oldZ, tile.x, tile.z);
       audioSystem.playSfx('click');
       combat.log.unshift(`${activeUnit.name} repositions to (${tile.x}, ${tile.z}).`);
 
@@ -554,7 +615,7 @@ export class CombatController {
         }
       }
 
-      this.autoAdvanceIfDone();
+      this.scheduleAutoAdvance();
       this.rebuildOverlays();
       this.checkCombatVictory();
       gameStore.emitChange();
@@ -569,28 +630,33 @@ export class CombatController {
     this.shoveMode = false;
     attacker.hasActed = true;
 
-    this.triggerLungeAnim(attacker, target.gridX, target.gridZ);
+    const ty = getZoneHeight(zone, target.gridX, target.gridZ);
+    this.triggerMeleeLungeAnim(attacker, target.gridX, target.gridZ, () => {
+      this.spawnSlashArcVfx(target.gridX, ty + 0.85, target.gridZ, attacker.gridX, attacker.gridZ, 0xfbbf24);
+      this.spawnSparksVfx(target.gridX, ty + 0.8, target.gridZ, 0xfbbf24, 7);
+      this.triggerHitFlinch(target, attacker.gridX, attacker.gridZ);
+    });
     const pushed = this.pushUnitAwayFrom(target, attacker.gridX, attacker.gridZ, 1);
 
     // Ring of Soot & Sparks passive: Shove deals 4 fire dmg + Burning!
     if (gameStore.heroHasPassive(hero, 'shove_burn')) {
       target.hp = Math.max(0, target.hp - 4);
       statusSystem.apply(target, 'burning', 2, 4);
-      const ty = getZoneHeight(zone, target.gridX, target.gridZ);
       this.spawnRingVfx(target.gridX, ty + 0.2, target.gridZ, 0xf97316, 1.3);
       this.emitPopup(target.gridX, ty + 1.6, target.gridZ, '🔥 SHOVE -4!', 'damage');
+      this.emitCallout(`🔥 ${shortUnitName(attacker.name, true)} shoves ${shortUnitName(target.name, false)} (-4 Fire!)`, 'hero');
       audioSystem.playSfx('fire');
       combat.log.unshift(`💍 Ring of Soot & Sparks! ${attacker.name} shoves ${target.name} (-4 Fire & 🔥 Burning)!`);
       if (target.hp <= 0) this.markEnemySlain(target);
     } else {
-      const ty = getZoneHeight(zone, target.gridX, target.gridZ);
       this.emitPopup(target.gridX, ty + 1.5, target.gridZ, pushed ? '🤲 SHOVED!' : 'BLOCKED', 'status');
+      this.emitCallout(`🤲 ${shortUnitName(attacker.name, true)} shoves ${shortUnitName(target.name, false)}!`, 'hero');
       audioSystem.playSfx('sword');
       combat.log.unshift(`🤲 ${attacker.name} shoves ${target.name} ${pushed ? 'back 1 tile' : 'against terrain'}!`);
     }
 
     this.applyHazardStepEffects(target);
-    this.autoAdvanceIfDone();
+    this.scheduleAutoAdvance();
     this.rebuildOverlays();
     this.checkCombatVictory();
     gameStore.emitChange();
@@ -613,8 +679,13 @@ export class CombatController {
 
     const colorMap = { oil: 0x78350f, holy_water: 0x38bdf8, frost_salt: 0x7dd3fc, ash_chalk: 0x94a3b8 };
     const col = colorMap[item.throwKind ?? 'oil'];
-    this.spawnProjectileVfx(ax, ay, az, tx, ty + 0.6, tz, col);
-    this.spawnRingVfx(tx, ty, tz, col, 2.2);
+    this.triggerCastRecoilAnim(attacker, tx, tz);
+    this.spawnProjectileVfx(ax, ay, az, tx, ty + 0.6, tz, col, 'orb', () => {
+      this.spawnRingVfx(tx, ty, tz, col, 2.3);
+      this.spawnSparksVfx(tx, ty + 0.5, tz, col, 10);
+      this.sceneMgr.triggerCameraShake(0.11, 0.16);
+    });
+    this.emitCallout(`${item.icon} ${shortUnitName(attacker.name, true)} hurls ${item.name}!`, 'hero');
 
     if (item.throwKind === 'oil') {
       this.spawnHazardPatch('oil', tx, tz, 1, 3, true, 2);
@@ -728,6 +799,7 @@ export class CombatController {
     if (ability.kind === 'heal' || ability.kind === 'buff') {
       const benedictionMult = gameStore.hasBlessing('benediction') ? 1.25 : 1.0;
       const penitentBonus = gameStore.heroHasPassive(hero, 'monstrance_echo') ? 2 : 0;
+      this.triggerCastRiseAnim(attacker);
 
       if (ability.reviveAllies) {
         // Miracle of the Warm Hearth: revive fallen + heal ALL allies + Guarded!
@@ -741,9 +813,11 @@ export class CombatController {
           statusSystem.apply(ally, 'guarded', 2, 1);
           this.syncUnitBandStats(ally);
           const hy = getZoneHeight(zone, ally.gridX, ally.gridZ);
-          this.spawnRingVfx(ally.gridX, hy + 0.18, ally.gridZ, 0xfacc15, 1.6);
+          this.spawnRingVfx(ally.gridX, hy + 0.18, ally.gridZ, 0xfacc15, 1.7);
+          this.spawnSparksVfx(ally.gridX, hy + 0.9, ally.gridZ, 0xfde047, 9);
           this.emitPopup(ally.gridX, hy + 1.55, ally.gridZ, wasDown ? `🌅 REVIVED +${amt}` : `+${amt} HP`, 'heal');
         }
+        this.emitCallout(`🌅 ${shortUnitName(attacker.name, true)} casts ${ability.name}!`, 'heal');
         combat.log.unshift(`🌅 ${attacker.name} invokes Miracle of the Warm Hearth — company restored & Guarded!`);
       } else {
         const healTarget = target.isHero ? target : attacker;
@@ -764,8 +838,13 @@ export class CombatController {
         }
         this.syncUnitBandStats(healTarget);
         const hy = getZoneHeight(zone, healTarget.gridX, healTarget.gridZ);
-        this.spawnRingVfx(healTarget.gridX, hy + 0.16, healTarget.gridZ, 0x10b981, 1.35);
+        this.spawnRingVfx(healTarget.gridX, hy + 0.16, healTarget.gridZ, 0x10b981, 1.45);
+        this.spawnSparksVfx(healTarget.gridX, hy + 0.85, healTarget.gridZ, 0x6ee7b7, 8);
         this.emitPopup(healTarget.gridX, hy + 1.45, healTarget.gridZ, `+${amt} HP`, 'heal');
+        this.emitCallout(
+          `💚 ${shortUnitName(attacker.name, true)} → ${ability.name} (+${amt} HP on ${shortUnitName(healTarget.name, true)})`,
+          'heal'
+        );
         combat.log.unshift(
           `💚 ${attacker.name} casts ${ability.name} on ${healTarget.name} (+${amt} HP${
             ability.riposte ? ', Riposte ×2' : ability.taunt ? ', Taunting' : ''
@@ -784,7 +863,7 @@ export class CombatController {
       }
       this.applyMireilleLeyResonance(hero, attacker);
       audioSystem.playSfx(ability.sfx ?? 'heal');
-      this.autoAdvanceIfDone();
+      this.scheduleAutoAdvance();
       this.rebuildOverlays();
       gameStore.emitChange();
       return;
@@ -823,13 +902,48 @@ export class CombatController {
       ability.id === 'mage_flare' ||
       ability.id === 'mage_starfall';
 
-    // Spawn 3D VFX & Lunge Animation
+    // Spawn 3D Tabletop Attack Choreography + Synchronized Impact VFX!
+    const isPhysicalRanged = hero.classId === 'ranger' || hero.classId === 'rogue';
+    const boltCol = isFireOrRadiant
+      ? 0xf97316
+      : ability.sfx === 'frost'
+      ? 0x38bdf8
+      : ability.sfx === 'bell'
+      ? 0xfde047
+      : 0xf1f5f9;
+    const hitGroundY = getZoneHeight(zone, tx, tz);
+    const pendingImpactEffects: Array<() => void> = [];
+    const fireAllImpacts = () => {
+      for (const fn of pendingImpactEffects) fn();
+    };
+
     if (ability.kind === 'melee' || ability.kind === 'combo_charge') {
-      this.triggerLungeAnim(attacker, tx, tz);
-      this.spawnRingVfx(tx, getZoneHeight(zone, tx, tz) + 0.18, tz, 0xef4444, 1.0);
+      const slashCol = isFireOrRadiant ? 0xfb923c : hero.classId === 'rogue' ? 0xc084fc : 0xfef08a;
+      this.triggerMeleeLungeAnim(attacker, tx, tz, () => {
+        this.spawnSlashArcVfx(tx, hitGroundY + 0.9, tz, ax, az, slashCol);
+        this.spawnRingVfx(tx, hitGroundY + 0.16, tz, 0xef4444, 1.15);
+        this.spawnSparksVfx(tx, hitGroundY + 0.85, tz, slashCol, 9);
+        this.sceneMgr.triggerCameraShake(0.11, 0.16);
+        fireAllImpacts();
+      });
     } else if (ability.kind === 'ranged' || ability.kind === 'combo_strafe') {
-      const boltCol = isFireOrRadiant ? 0xf97316 : ability.sfx === 'frost' ? 0x38bdf8 : 0xe2e8f0;
-      this.spawnProjectileVfx(ax, ay, az, tx, ty, tz, boltCol);
+      this.triggerCastRecoilAnim(attacker, tx, tz);
+      this.spawnProjectileVfx(
+        ax,
+        ay,
+        az,
+        tx,
+        ty,
+        tz,
+        boltCol,
+        isPhysicalRanged ? 'arrow' : 'orb',
+        () => {
+          this.spawnRingVfx(tx, hitGroundY + 0.18, tz, boltCol, 1.25);
+          this.spawnSparksVfx(tx, hitGroundY + 0.85, tz, boltCol, 10);
+          this.sceneMgr.triggerCameraShake(0.09, 0.14);
+          fireAllImpacts();
+        }
+      );
     } else if (ability.kind === 'aoe') {
       const ringCol =
         ability.groundHazard === 'ice'
@@ -842,7 +956,13 @@ export class CombatController {
       const rad =
         (ability.aoeRadius ?? 2.3) +
         (ability.id === 'cleric_sanctify' && gameStore.heroHasPassive(hero, 'monstrance_echo') ? 1.0 : 0);
-      this.spawnRingVfx(tx, getZoneHeight(zone, tx, tz) + 0.18, tz, ringCol, rad);
+      this.triggerCastRecoilAnim(attacker, tx, tz);
+      this.spawnProjectileVfx(ax, ay, az, tx, hitGroundY + 0.4, tz, ringCol, 'orb', () => {
+        this.spawnRingVfx(tx, hitGroundY + 0.18, tz, ringCol, rad);
+        this.spawnSparksVfx(tx, hitGroundY + 0.6, tz, ringCol, 14);
+        this.sceneMgr.triggerCameraShake(0.14, 0.20);
+        fireAllImpacts();
+      });
     }
 
     // Spawn any ground hazards attached to this ability
@@ -888,6 +1008,9 @@ export class CombatController {
     }
 
     let scoredKill = false;
+    let totalDmgSummary = 0;
+    let hitCountSummary = 0;
+    let lastVictimName = '';
     const bannerBuff = combat.hazards.some(
       (h) => h.kind === 'banner' && Math.hypot(h.x - attacker.gridX, h.z - attacker.gridZ) <= 3.2
     )
@@ -1014,7 +1137,9 @@ export class CombatController {
       }
 
       victim.hp = Math.max(0, victim.hp - dmg);
-      this.triggerHitFlash(victim);
+      totalDmgSummary += dmg;
+      hitCountSummary += 1;
+      lastVictimName = shortUnitName(victim.name, false);
 
       // Bailiff's Shadow-Dirks: hitting Bleeding target refunds 1t on Shadow Lunge
       if (statusSystem.has(victim, 'bleeding') && gameStore.heroHasPassive(hero, 'bleed_refund_lunge')) {
@@ -1035,7 +1160,14 @@ export class CombatController {
           : isCrit
           ? `CRIT -${dmg}!`
           : `-${dmg}`;
-      this.emitPopup(victim.gridX, vy + 1.5, victim.gridZ, label, isCrit || comboNotes.length > 0 ? 'crit' : 'damage');
+      const vxSnap = victim.gridX;
+      const vzSnap = victim.gridZ;
+      const tone = isCrit || comboNotes.length > 0 ? 'crit' : 'damage';
+      pendingImpactEffects.push(() => {
+        this.triggerHitFlinch(victim, ax, az);
+        this.emitPopup(vxSnap, vy + 1.5, vzSnap, label, tone);
+        if (isCrit) this.sceneMgr.triggerCameraShake(0.16, 0.22);
+      });
 
       if (ability.markQuarry && victim.hp > 0) {
         victim.quarryMarkedTurns = 2;
@@ -1107,6 +1239,13 @@ export class CombatController {
       }
     }
 
+    if (hitCountSummary > 0) {
+      const targetDesc = hitCountSummary === 1 ? lastVictimName : `${hitCountSummary} foes`;
+      this.emitCallout(
+        `${ability.icon} ${shortUnitName(attacker.name, true)} → ${ability.name} (${targetDesc}: -${totalDmgSummary} DMG${scoredKill ? ' 💀' : ''})`,
+        'hero'
+      );
+    }
     audioSystem.playSfx(ability.sfx ?? (ability.kind === 'ranged' ? 'magic' : 'sword'));
 
     // Cutpurse's Coup de Grâce: Reset cooldown & grant Free Move on kill!
@@ -1126,7 +1265,7 @@ export class CombatController {
     if (!ability.freeAction) attacker.hasActed = true;
     this.applyMireilleLeyResonance(hero, attacker);
     combat.log = combat.log.slice(0, 18);
-    this.autoAdvanceIfDone();
+    this.scheduleAutoAdvance();
     this.rebuildOverlays();
     this.checkCombatVictory();
     gameStore.emitChange();
@@ -1192,19 +1331,35 @@ export class CombatController {
     }
   }
 
+  private scheduleAutoAdvance(): void {
+    const combat = gameStore.state.combat;
+    if (!combat || combat.turn !== 'party') return;
+    const cur = combat.units.find((u) => u.isHero && u.heroIndex === combat.activeHeroIndex);
+    if (!cur || !cur.hasActed) return;
+    // Wait a crisp 0.55s beat so you WATCH your attack land before smoothly stepping to the next ready hero!
+    const nextReady = combat.units.find(
+      (u) => u.isHero && u.hp > 0 && !u.hasActed && u.heroIndex !== combat.activeHeroIndex
+    );
+    if (nextReady) {
+      this.autoAdvanceTimer = 0.55;
+    }
+  }
+
   private autoAdvanceIfDone(): void {
     const combat = gameStore.state.combat;
     if (!combat || combat.turn !== 'party') return;
     const cur = combat.units.find((u) => u.isHero && u.heroIndex === combat.activeHeroIndex);
-    if (!cur || !cur.hasMoved || !cur.hasActed) return;
+    if (!cur || !cur.hasActed) return;
     const nextReady = combat.units.find(
-      (u) => u.isHero && u.hp > 0 && (!u.hasMoved || !u.hasActed) && u.heroIndex !== combat.activeHeroIndex
+      (u) => u.isHero && u.hp > 0 && !u.hasActed && u.heroIndex !== combat.activeHeroIndex
     );
     if (nextReady?.heroIndex !== undefined) {
       combat.activeHeroIndex = nextReady.heroIndex;
       gameStore.selectHero(nextReady.heroIndex);
       const hero = gameStore.state.party[nextReady.heroIndex];
       combat.selectedAbilityId = getActiveHeroAbilities(hero)[0].id;
+      this.rebuildOverlays();
+      gameStore.emitChange();
     }
   }
 
@@ -1212,17 +1367,37 @@ export class CombatController {
     const combat = gameStore.state.combat;
     if (!combat || !combat.active || combat.turn !== 'party') return;
     this.shoveMode = false;
+    this.autoAdvanceTimer = 0;
     combat.selectedThrowableId = null;
     combat.turn = 'enemy';
     this.clearOverlays();
-    this.enemyTurnDueMs = performance.now() + 450;
+
+    // Build sequential enemy turn queue: telegraphs -> each living enemy one by one -> finish round!
+    this.enemyTurnQueue = [];
+    for (const tele of combat.telegraphs) {
+      this.enemyTurnQueue.push({ kind: 'telegraph', tele });
+    }
+    combat.telegraphs = [];
+    for (const e of combat.units) {
+      if (!e.isHero && e.hp > 0) {
+        this.enemyTurnQueue.push({ kind: 'enemy', uid: e.uid });
+      }
+    }
+    this.enemyTurnQueue.push({ kind: 'finish_round' });
+    this.actingEnemyUid = null;
+    this.enemyTurnDueMs = performance.now() + 340;
+    this.emitCallout(`🔴 Enemy Turn — Round ${combat.round}`, 'turn');
     combat.log.unshift(`--- Enemy Turn (Round ${combat.round}) ---`);
     gameStore.emitChange();
   }
 
   public retreatFromCombat(): void {
     if (!gameStore.state.combat) return;
+    this.enemyTurnQueue = [];
+    this.actingEnemyUid = null;
+    this.autoAdvanceTimer = 0;
     this.clearOverlays();
+    this.clearBeacons();
     this.clearHazardsAndSummons();
     gameStore.state.combat = null;
     gameStore.setMode('exploration');
@@ -1230,44 +1405,165 @@ export class CombatController {
   }
 
   public update(dt: number, timeSec: number): void {
-    // 1. Active 3D Combat VFX
+    // 1. Active 3D Combat VFX (Projectiles w/ wake trails, Slash Arcs, Impact Sparks, Shockwave Rings)
     for (let i = this.vfxList.length - 1; i >= 0; i--) {
       const fx = this.vfxList[i];
       fx.age += dt;
       const t = Math.min(1, fx.age / fx.duration);
       if (fx.kind === 'projectile') {
+        const arc = fx.arcHeight ?? 0.65;
+        const prevPos = fx.mesh.position.clone();
         fx.mesh.position.lerpVectors(fx.start, fx.end, t);
-        fx.mesh.position.y += Math.sin(t * Math.PI) * 0.65;
+        fx.mesh.position.y += Math.sin(t * Math.PI) * arc;
+        // Orient arrow/bolt cleanly along its live velocity vector!
+        const dir = fx.mesh.position.clone().sub(prevPos);
+        if (dir.lengthSq() > 1e-6) {
+          fx.mesh.lookAt(fx.mesh.position.clone().add(dir));
+        }
+        // Subtle glowing wake sparks along flight path
+        fx.trailAccum = (fx.trailAccum ?? 0) + dt;
+        if (fx.trailAccum >= 0.045 && t < 0.92) {
+          fx.trailAccum = 0;
+          this.spawnWakeMote(fx.mesh.position, fx.color ?? 0xf97316);
+        }
+        if (t >= 1 && !fx.impactFired) {
+          fx.impactFired = true;
+          fx.onImpact?.();
+        }
+      } else if (fx.kind === 'slash') {
+        // Sweeping tabletop melee weapon arc!
+        const ease = 1 - (1 - t) * (1 - t);
+        fx.mesh.scale.setScalar(0.65 + ease * 0.72);
+        fx.mesh.rotation.y += dt * 7.5;
+        const mat = (fx.mesh as THREE.Mesh).material as THREE.MeshBasicMaterial;
+        if (mat) mat.opacity = Math.max(0, 0.92 * (1 - t));
+      } else if (fx.kind === 'spark') {
+        if (fx.velocity) {
+          fx.mesh.position.addScaledVector(fx.velocity, dt);
+          fx.velocity.y -= 9.5 * dt;
+        }
+        const sc = Math.max(0.05, 1 - t);
+        fx.mesh.scale.setScalar(sc);
+        const mat = (fx.mesh as THREE.Mesh).material as THREE.MeshBasicMaterial;
+        if (mat) mat.opacity = Math.max(0, 0.95 * (1 - t));
       } else {
-        const sc = 0.3 + t * 1.15;
+        const sc = 0.3 + t * 1.25;
         fx.mesh.scale.set(sc, sc, sc);
         const mat = (fx.mesh as THREE.Mesh).material as THREE.MeshBasicMaterial;
-        if (mat) mat.opacity = Math.max(0, 0.72 * (1 - t));
+        if (mat) mat.opacity = Math.max(0, 0.78 * (1 - t));
       }
       if (t >= 1) {
         this.vfxGroup.remove(fx.mesh);
+        fx.mesh.traverse((c) => {
+          const m = c as THREE.Mesh;
+          if (m.isMesh) {
+            m.geometry?.dispose();
+            if (Array.isArray(m.material)) m.material.forEach((mm) => mm.dispose());
+            else (m.material as THREE.Material)?.dispose();
+          }
+        });
         this.vfxList.splice(i, 1);
       }
     }
 
-    // 2. Miniature Lunge / Slide / Topple Animations
+    // 2. HeroClix-Style Tabletop Miniature Animations (Hop-Walk, Melee Windup-Lunge, Cast Recoil, Flinch, KO Topple)
     for (let i = this.animList.length - 1; i >= 0; i--) {
       const a = this.animList[i];
       a.age += dt;
       const t = Math.min(1, a.age / a.duration);
-      if (a.kind === 'lunge') {
-        const k = t < 0.5 ? t * 2 : (1 - t) * 2;
-        a.obj.position.lerpVectors(a.startPos, a.endPos, k);
-      } else if (a.kind === 'slide') {
+
+      if (a.kind === 'hop_walk') {
+        const hops = a.hops ?? 2;
         a.obj.position.lerpVectors(a.startPos, a.endPos, t);
+        const hopWave = Math.abs(Math.sin(t * Math.PI * hops));
+        a.obj.position.y += hopWave * 0.24;
+        if (a.targetYaw !== undefined) a.obj.rotation.y = a.targetYaw;
+        a.obj.rotation.x = 0.14 * Math.sin(t * Math.PI);
+        a.obj.rotation.z = Math.sin(t * Math.PI * hops * 2) * 0.08 * (1 - t * 0.3);
+      } else if (a.kind === 'melee_lunge') {
+        // 3-beat tabletop choreography: Windup (0..0.28) -> Slam Lunge (0.28..0.56) -> Spring Recover (0.56..1.0)
+        const yaw = a.targetYaw ?? a.baseRotY;
+        if (t < 0.28) {
+          const u = t / 0.28;
+          a.obj.position.copy(a.startPos);
+          a.obj.rotation.x = -0.26 * u;
+          a.obj.rotation.y = yaw - 0.30 * u;
+          a.obj.rotation.z = 0;
+        } else if (t < 0.58) {
+          const u = (t - 0.28) / 0.30;
+          const ease = u * (2 - u);
+          a.obj.position.lerpVectors(a.startPos, a.endPos, ease);
+          a.obj.position.y += Math.sin(u * Math.PI) * 0.28;
+          a.obj.rotation.x = -0.26 + 0.60 * ease;
+          a.obj.rotation.y = yaw - 0.30 + 0.66 * ease;
+          if (t >= 0.48 && !a.impactFired) {
+            a.impactFired = true;
+            a.onImpact?.();
+          }
+        } else {
+          if (!a.impactFired) {
+            a.impactFired = true;
+            a.onImpact?.();
+          }
+          const u = (t - 0.58) / 0.42;
+          const ease = u * (2 - u);
+          a.obj.position.lerpVectors(a.endPos, a.startPos, ease);
+          a.obj.position.y += Math.sin(u * Math.PI) * 0.10;
+          a.obj.rotation.x = 0.34 * (1 - ease);
+          a.obj.rotation.y = yaw + 0.36 * (1 - ease);
+          a.obj.rotation.z = 0;
+        }
+      } else if (a.kind === 'cast_recoil') {
+        const yaw = a.targetYaw ?? a.baseRotY;
+        a.obj.rotation.y = yaw;
+        if (t < 0.30) {
+          const u = t / 0.30;
+          a.obj.rotation.x = 0.12 * u;
+        } else if (t < 0.65) {
+          const u = (t - 0.30) / 0.35;
+          a.obj.rotation.x = 0.12 - 0.36 * u;
+          a.obj.position.y = a.startPos.y + Math.sin(u * Math.PI) * 0.08;
+        } else {
+          const u = (t - 0.65) / 0.35;
+          a.obj.rotation.x = -0.24 * (1 - u);
+          a.obj.position.y = a.startPos.y;
+        }
+      } else if (a.kind === 'cast_rise') {
+        const rise = Math.sin(t * Math.PI);
+        a.obj.position.set(a.startPos.x, a.startPos.y + rise * 0.24, a.startPos.z);
+        a.obj.rotation.x = -0.16 * rise;
+      } else if (a.kind === 'hit_flinch') {
+        const kick = Math.sin(t * Math.PI);
+        a.obj.position.lerpVectors(a.startPos, a.endPos, kick);
+        a.obj.position.y += kick * 0.14;
+        a.obj.rotation.x = -0.34 * kick;
+        a.obj.rotation.z = 0.16 * kick;
       } else if (a.kind === 'topple') {
-        a.obj.rotation.z = t * (Math.PI * 0.48);
-        a.obj.scale.setScalar(Math.max(0.05, 1 - t * 0.85));
+        const ease = t * t;
+        a.obj.rotation.x = -ease * 1.38;
+        a.obj.position.y = a.startPos.y + Math.sin(t * Math.PI) * 0.12;
+        if (t > 0.65) {
+          const fade = (t - 0.65) / 0.35;
+          a.obj.scale.setScalar(Math.max(0.05, 1 - fade * 0.85));
+        }
       }
+
       if (t >= 1) {
         if (a.kind === 'topple') {
-          a.obj.rotation.z = 0;
+          a.obj.rotation.set(0, a.baseRotY, 0);
           a.obj.scale.setScalar(1);
+        } else if (a.kind === 'hop_walk') {
+          a.obj.position.copy(a.endPos);
+          a.obj.rotation.x = 0;
+          a.obj.rotation.z = 0;
+        } else {
+          a.obj.position.copy(a.startPos);
+          a.obj.rotation.x = 0;
+          a.obj.rotation.z = 0;
+          if (a.targetYaw !== undefined) a.obj.rotation.y = a.targetYaw;
+        }
+        if (a.heroIndex !== undefined) {
+          this.streamer.setHeroAnimLock(a.heroIndex, false, a.endPos.x, a.endPos.z);
         }
         a.onDone?.();
         this.animList.splice(i, 1);
@@ -1277,6 +1573,23 @@ export class CombatController {
     const combat = gameStore.state.combat;
     if (!combat || !combat.active) return;
 
+    // 3. Animate 3D Active-Hero / Acting-Enemy Beacon & Pulsing Target Reticles!
+    if (this.activeBeaconMesh) {
+      const pulse = 1.0 + Math.sin(timeSec * 5.2) * 0.08;
+      const ring = this.activeBeaconMesh.children[0];
+      const arrow = this.activeBeaconMesh.children[1];
+      if (ring) ring.scale.set(pulse, pulse, 1);
+      if (arrow) {
+        arrow.position.y = 2.05 + Math.sin(timeSec * 4.5) * 0.14;
+        arrow.rotation.y = timeSec * 2.2;
+      }
+    }
+    for (let i = 0; i < this.targetReticleMeshes.length; i++) {
+      const rt = this.targetReticleMeshes[i];
+      const sc = 1.0 + Math.sin(timeSec * 6.5 + i * 0.9) * 0.09;
+      rt.scale.set(sc, sc, 1);
+    }
+
     // Gentle hover on summons & floating status cues
     this.statusCueGroup.children.forEach((c, idx) => {
       c.position.y += Math.sin(timeSec * 4 + idx) * 0.002;
@@ -1284,360 +1597,442 @@ export class CombatController {
 
     this.streamer.syncPartyPositions(timeSec);
 
-    if (combat.turn === 'enemy') {
+    // Delayed auto-advance after player attack finishes landing
+    if (combat.turn === 'party' && this.autoAdvanceTimer > 0) {
+      this.autoAdvanceTimer -= dt;
+      if (this.autoAdvanceTimer <= 0) {
+        this.autoAdvanceTimer = 0;
+        this.autoAdvanceIfDone();
+      }
+    }
+
+    // Sequential Paced Enemy Turn Queue!
+    if (combat.turn === 'enemy' && this.enemyTurnQueue.length > 0) {
       if (performance.now() >= this.enemyTurnDueMs) {
-        this.executeEnemyTurn();
+        this.stepEnemyTurnQueue();
       }
     }
   }
 
-  private executeEnemyTurn(): void {
+  private stepEnemyTurnQueue(): void {
     const combat = gameStore.state.combat;
-    if (!combat) return;
-    const zone = this.streamer.activeZone;
-    const heroes = combat.units.filter((u) => u.isHero && u.hp > 0);
-    const enemies = combat.units.filter((u) => !u.isHero && u.hp > 0);
+    if (!combat || !combat.active || combat.turn !== 'enemy') return;
+    const step = this.enemyTurnQueue.shift();
+    if (!step) return;
 
-    // 1. Resolve Active Boss / Miniboss / Boar Telegraphs from previous round!
-    if (combat.telegraphs.length > 0) {
-      for (const tele of combat.telegraphs) {
-        const caster = combat.units.find((u) => u.uid === tele.casterUid && u.hp > 0);
-        if (!caster || statusSystem.has(caster, 'staggered')) continue;
-        let hitAny = false;
-        const mid = tele.tiles[Math.floor(tele.tiles.length / 2)];
-        if (mid) {
-          this.spawnRingVfx(mid.x, getZoneHeight(zone, mid.x, mid.z) + 0.2, mid.z, 0xdc2626, 2.8);
-        }
-        for (const h of heroes) {
-          if (h.hp <= 0) continue;
-          const inDanger = tele.tiles.some((pt) => Math.hypot(pt.x - h.gridX, pt.z - h.gridZ) <= 0.85);
-          if (!inDanger) continue;
-          // Requiem of Ash checks Pillar LoS so hiding behind crypt pillars saves you!
-          if (tele.requiresLoS && tele.originX !== undefined && tele.originZ !== undefined) {
-            const los = checkLineOfSight(zone, tele.originX, tele.originZ, h.gridX, h.gridZ, combat.hazards);
-            if (los === 'blocked') {
-              combat.log.unshift(`🏛️ ${h.name} shelters behind a crypt pillar from ${tele.abilityName}!`);
-              this.emitPopup(h.gridX, getZoneHeight(zone, h.gridX, h.gridZ) + 1.6, h.gridZ, '🏛️ SHELTERED!', 'status');
-              continue;
-            }
-          }
-          hitAny = true;
-          const raw = tele.damageMin + Math.floor(Math.random() * (tele.damageMax - tele.damageMin + 1));
-          const mit = Math.max(0, Math.floor((h.defense + statusSystem.getDefenseDelta(h) - 10) * 0.42));
-          const dmg = Math.max(4, raw - mit);
-          this.damageHeroUnit(h, dmg, `${tele.casterName}'s ${tele.abilityName}`, true);
-          if (tele.statusEffect && h.hp > 0) {
-            statusSystem.apply(h, tele.statusEffect, 2, 3, this.getHeroImmunities(h));
-          }
-          if (tele.knockback && h.hp > 0) {
-            this.pushUnitAwayFrom(h, caster.gridX, caster.gridZ, tele.knockback);
-          }
-        }
-        if (!hitAny) {
-          combat.log.unshift(`🛡️ Your party evaded ${tele.casterName}'s ${tele.abilityName}!`);
-        }
-        audioSystem.playSfx('fire');
-      }
-      combat.telegraphs = [];
+    if (step.kind === 'telegraph') {
+      const didDetonate = this.executeTelegraphStep(step.tele);
+      this.enemyTurnDueMs = performance.now() + (didDetonate ? 560 : 80);
+      gameStore.emitChange();
+      return;
     }
 
-    // 2. Execute each living enemy's unique signature AI!
-    for (const enemy of [...enemies]) {
-      if (enemy.hp <= 0) continue;
-
-      // Tick DoT statuses (Burning)
-      const ticks = statusSystem.tickTurnStatuses(enemy);
-      for (const tk of ticks) {
-        this.emitPopup(enemy.gridX, getZoneHeight(zone, enemy.gridX, enemy.gridZ) + 1.5, enemy.gridZ, `🔥 -${tk.damage}`, 'status');
+    if (step.kind === 'enemy') {
+      const enemy = combat.units.find((u) => u.uid === step.uid && !u.isHero && u.hp > 0);
+      if (!enemy) {
+        this.enemyTurnDueMs = performance.now() + 40;
+        return;
       }
-      if (enemy.hp <= 0) {
-        this.markEnemySlain(enemy);
-        continue;
-      }
+      this.actingEnemyUid = enemy.uid;
+      this.rebuildBeacons();
+      const didAct = this.executeSingleEnemyStep(enemy);
+      this.checkCombatVictory();
+      if (!gameStore.state.combat) return;
+      this.enemyTurnDueMs = performance.now() + (didAct ? 680 : 280);
+      gameStore.emitChange();
+      return;
+    }
 
-      if (statusSystem.has(enemy, 'staggered')) {
-        combat.log.unshift(`⚡ ${enemy.name} is Staggered and loses its action!`);
-        continue;
-      }
+    if (step.kind === 'finish_round') {
+      this.actingEnemyUid = null;
+      this.finishEnemyTurnRound();
+    }
+  }
 
-      // Spectral Sheep-Wisp marches toward Hollow Shepherd to heal him!
-      if (enemy.summonKind === 'sheep_wisp') {
-        const shepherd = combat.units.find((u) => u.asset === 'enemy_wicker_fiend' && u.hp > 0);
-        if (shepherd) {
-          const d = Math.hypot(shepherd.gridX - enemy.gridX, shepherd.gridZ - enemy.gridZ);
-          if (d <= 2.2) {
-            shepherd.hp = Math.min(shepherd.maxHp, shepherd.hp + 12);
-            enemy.hp = 0;
-            this.markEnemySlain(enemy);
-            combat.log.unshift(`🐑 Spectral Sheep-Wisp merges into the Hollow Shepherd (+12 HP)!`);
-            continue;
-          } else {
-            this.stepEnemyToward(enemy, shepherd.gridX, shepherd.gridZ, 3, true);
-            continue;
-          }
-        }
-      }
+  private executeTelegraphStep(tele: BossTelegraph): boolean {
+    const combat = gameStore.state.combat;
+    if (!combat) return false;
+    const zone = this.streamer.activeZone;
+    const heroes = combat.units.filter((u) => u.isHero && u.hp > 0);
+    const caster = combat.units.find((u) => u.uid === tele.casterUid && u.hp > 0);
+    if (!caster || statusSystem.has(caster, 'staggered')) return false;
 
-      const livingHeroes = combat.units.filter((u) => u.isHero && u.hp > 0);
-      if (livingHeroes.length === 0) break;
-
-      // Respect Alaric's Taunt if active!
-      const taunter = livingHeroes.find((h) => (h.tauntTurns ?? 0) > 0);
-      let target = taunter ?? livingHeroes[0];
-      if (!taunter) {
-        let bestD = Infinity;
-        for (const h of livingHeroes) {
-          const d = Math.hypot(h.gridX - enemy.gridX, h.gridZ - enemy.gridZ);
-          if (d < bestD) {
-            bestD = d;
-            target = h;
-          }
-        }
-      }
-      const bestD = Math.hypot(target.gridX - enemy.gridX, target.gridZ - enemy.gridZ);
-      const hpRatio = enemy.hp / enemy.maxHp;
-
-      // === SIGNATURE BOSS & MINIBOSS PHASE MECHANICS ===
-
-      // 13. MASTER CORVIN (3-Band Watchtower Boss)
-      if (enemy.asset === 'enemy_coven_warlock') {
-        if (hpRatio <= 0.66 && !enemy.phase2Triggered) {
-          enemy.phase2Triggered = true;
-          this.spawnCombatSummon('acolyte', enemy.gridX - 2, enemy.gridZ + 1, 'Beacon Torch-Acolyte');
-          this.spawnCombatSummon('acolyte', enemy.gridX + 2, enemy.gridZ + 1, 'Beacon Torch-Acolyte');
-          audioSystem.playSfx('telegraph');
-          combat.log.unshift(`🔥 BAND II: Master Corvin ignites the Seventh Beacon — 2 Torch-Acolytes summoned!`);
-        }
-        if (combat.round % 2 === 1 && bestD <= 10.5) {
-          // Telegraphed Acoustic Resonance Beam (line or cross in Band III!)
-          const tiles = this.buildLineTiles(enemy.gridX, enemy.gridZ, target.gridX, target.gridZ, 8);
-          if (hpRatio <= 0.33) {
-            // Overcharged Cross-Beam in Band III!
-            for (let k = -2; k <= 2; k++) {
-              tiles.push({ x: target.gridX + k, z: target.gridZ });
-              tiles.push({ x: target.gridX, z: target.gridZ + k });
-            }
-          }
-          combat.telegraphs.push({
-            casterUid: enemy.uid,
-            casterName: enemy.name,
-            abilityName: hpRatio <= 0.33 ? 'Overcharged Resonance Cross-Beam' : 'Acoustic Resonance Beam',
-            tiles,
-            damageMin: enemy.damageMin + 5,
-            damageMax: enemy.damageMax + 7,
-            statusEffect: 'burning',
-          });
-          audioSystem.playSfx('telegraph');
-          combat.log.unshift(`⚠️ ${enemy.name} charges Acoustic Resonance Beam! Step off crimson tiles or Stagger!`);
+    let hitAny = false;
+    const mid = tele.tiles[Math.floor(tele.tiles.length / 2)];
+    if (mid) {
+      const my = getZoneHeight(zone, mid.x, mid.z);
+      this.spawnRingVfx(mid.x, my + 0.2, mid.z, 0xdc2626, 3.0);
+      this.spawnSparksVfx(mid.x, my + 0.7, mid.z, 0xf97316, 16);
+      this.sceneMgr.triggerCameraShake(0.18, 0.24);
+    }
+    this.emitCallout(`💥 ${shortUnitName(tele.casterName, false)} unleashes ${tele.abilityName}!`, 'enemy');
+    for (const h of heroes) {
+      if (h.hp <= 0) continue;
+      const inDanger = tele.tiles.some((pt) => Math.hypot(pt.x - h.gridX, pt.z - h.gridZ) <= 0.85);
+      if (!inDanger) continue;
+      if (tele.requiresLoS && tele.originX !== undefined && tele.originZ !== undefined) {
+        const los = checkLineOfSight(zone, tele.originX, tele.originZ, h.gridX, h.gridZ, combat.hazards);
+        if (los === 'blocked') {
+          combat.log.unshift(`🏛️ ${h.name} shelters behind a crypt pillar from ${tele.abilityName}!`);
+          this.emitPopup(h.gridX, getZoneHeight(zone, h.gridX, h.gridZ) + 1.6, h.gridZ, '🏛️ SHELTERED!', 'status');
           continue;
         }
       }
+      hitAny = true;
+      const raw = tele.damageMin + Math.floor(Math.random() * (tele.damageMax - tele.damageMin + 1));
+      const mit = Math.max(0, Math.floor((h.defense + statusSystem.getDefenseDelta(h) - 10) * 0.42));
+      const dmg = Math.max(4, raw - mit);
+      this.damageHeroUnit(h, dmg, `${tele.casterName}'s ${tele.abilityName}`, true, caster.gridX, caster.gridZ);
+      if (tele.statusEffect && h.hp > 0) {
+        statusSystem.apply(h, tele.statusEffect, 2, 3, this.getHeroImmunities(h));
+      }
+      if (tele.knockback && h.hp > 0) {
+        this.pushUnitAwayFrom(h, caster.gridX, caster.gridZ, tele.knockback);
+      }
+    }
+    if (!hitAny) {
+      combat.log.unshift(`🛡️ Your party evaded ${tele.casterName}'s ${tele.abilityName}!`);
+    }
+    audioSystem.playSfx('fire');
+    return true;
+  }
 
-      // 14. THE HOLLOW SHEPHERD (3-Band Final Boss)
-      if (enemy.asset === 'enemy_wicker_fiend') {
-        if (hpRatio <= 0.66 && !enemy.phase2Triggered) {
-          enemy.phase2Triggered = true;
-          this.spawnCombatSummon('sheep_wisp', enemy.gridX - 4, enemy.gridZ + 3, 'Spectral Sheep-Wisp');
-          this.spawnCombatSummon('sheep_wisp', enemy.gridX + 4, enemy.gridZ + 3, 'Spectral Sheep-Wisp');
-          this.spawnCombatSummon('sheep_wisp', enemy.gridX, enemy.gridZ - 4, 'Spectral Sheep-Wisp');
-          audioSystem.playSfx('telegraph');
-          combat.log.unshift(`🐑 BAND II — Call of the Thirty-Nine! Intercept the 3 Sheep-Wisps before they heal him!`);
+  private executeSingleEnemyStep(enemy: CombatUnit): boolean {
+    const combat = gameStore.state.combat;
+    if (!combat || enemy.hp <= 0) return false;
+    const zone = this.streamer.activeZone;
+
+    // Tick DoT statuses (Burning)
+    const ticks = statusSystem.tickTurnStatuses(enemy);
+    for (const tk of ticks) {
+      this.emitPopup(enemy.gridX, getZoneHeight(zone, enemy.gridX, enemy.gridZ) + 1.5, enemy.gridZ, `🔥 -${tk.damage}`, 'status');
+    }
+    if (enemy.hp <= 0) {
+      this.markEnemySlain(enemy);
+      return true;
+    }
+
+    if (statusSystem.has(enemy, 'staggered')) {
+      this.emitCallout(`⚡ ${shortUnitName(enemy.name, false)} is Staggered!`, 'enemy');
+      combat.log.unshift(`⚡ ${enemy.name} is Staggered and loses its action!`);
+      return false;
+    }
+
+    // Spectral Sheep-Wisp marches toward Hollow Shepherd to heal him!
+    if (enemy.summonKind === 'sheep_wisp') {
+      const shepherd = combat.units.find((u) => u.asset === 'enemy_wicker_fiend' && u.hp > 0);
+      if (shepherd) {
+        const d = Math.hypot(shepherd.gridX - enemy.gridX, shepherd.gridZ - enemy.gridZ);
+        if (d <= 2.2) {
+          shepherd.hp = Math.min(shepherd.maxHp, shepherd.hp + 12);
+          enemy.hp = 0;
+          this.markEnemySlain(enemy);
+          this.emitCallout(`🐑 Sheep-Wisp heals Hollow Shepherd (+12 HP)!`, 'enemy');
+          combat.log.unshift(`🐑 Spectral Sheep-Wisp merges into the Hollow Shepherd (+12 HP)!`);
+          return true;
+        } else {
+          this.stepEnemyToward(enemy, shepherd.gridX, shepherd.gridZ, 3, true);
+          return false;
         }
-        if (hpRatio <= 0.33 && combat.round % 2 === 1) {
-          // Telegraphed Requiem of Ash (room-wide ring, shelter behind crypt pillars!)
-          const tiles: Array<{ x: number; z: number }> = [];
-          for (let dz = -4; dz <= 4; dz++) {
-            for (let dx = -4; dx <= 4; dx++) {
-              if (Math.hypot(dx, dz) <= 4.3 && isTileWalkable(zone, enemy.gridX + dx, enemy.gridZ + dz)) {
-                tiles.push({ x: enemy.gridX + dx, z: enemy.gridZ + dz });
-              }
-            }
+      }
+    }
+
+    const livingHeroes = combat.units.filter((u) => u.isHero && u.hp > 0);
+    if (livingHeroes.length === 0) return false;
+
+    const taunter = livingHeroes.find((h) => (h.tauntTurns ?? 0) > 0);
+    let target = taunter ?? livingHeroes[0];
+    if (!taunter) {
+      let bestD = Infinity;
+      for (const h of livingHeroes) {
+        const d = Math.hypot(h.gridX - enemy.gridX, h.gridZ - enemy.gridZ);
+        if (d < bestD) {
+          bestD = d;
+          target = h;
+        }
+      }
+    }
+    const bestD = Math.hypot(target.gridX - enemy.gridX, target.gridZ - enemy.gridZ);
+    const hpRatio = enemy.hp / enemy.maxHp;
+
+    // 13. MASTER CORVIN (3-Band Watchtower Boss)
+    if (enemy.asset === 'enemy_coven_warlock') {
+      if (hpRatio <= 0.66 && !enemy.phase2Triggered) {
+        enemy.phase2Triggered = true;
+        this.spawnCombatSummon('acolyte', enemy.gridX - 2, enemy.gridZ + 1, 'Beacon Torch-Acolyte');
+        this.spawnCombatSummon('acolyte', enemy.gridX + 2, enemy.gridZ + 1, 'Beacon Torch-Acolyte');
+        audioSystem.playSfx('telegraph');
+        this.emitCallout(`🔥 Master Corvin summons 2 Torch-Acolytes!`, 'enemy');
+        combat.log.unshift(`🔥 BAND II: Master Corvin ignites the Seventh Beacon — 2 Torch-Acolytes summoned!`);
+      }
+      if (combat.round % 2 === 1 && bestD <= 10.5) {
+        const tiles = this.buildLineTiles(enemy.gridX, enemy.gridZ, target.gridX, target.gridZ, 8);
+        if (hpRatio <= 0.33) {
+          for (let k = -2; k <= 2; k++) {
+            tiles.push({ x: target.gridX + k, z: target.gridZ });
+            tiles.push({ x: target.gridX, z: target.gridZ + k });
           }
-          combat.telegraphs.push({
-            casterUid: enemy.uid,
-            casterName: enemy.name,
-            abilityName: 'Requiem of Ash (Hide Behind Pillars!)',
-            tiles,
-            damageMin: 18,
-            damageMax: 26,
-            statusEffect: 'hexed',
-            requiresLoS: true,
-            originX: enemy.gridX,
-            originZ: enemy.gridZ,
-          });
-          audioSystem.playSfx('telegraph');
-          combat.log.unshift(`⚠️ BAND III: Hollow Shepherd channels REQUIEM OF ASH! Shelter behind Crypt Pillars!`);
-          continue;
         }
-        if (combat.round === 1) {
-          combat.braziersLit = false;
-          this.pullUnitToward(target, enemy.gridX, enemy.gridZ, 3);
-          combat.log.unshift(`🌑 Hearth-Snuff Darkness! Crypt braziers extinguished & ${target.name} yanked by Crook!`);
-          continue;
-        }
-      }
-
-      // 3. CORRUPTED CAVE BEAR (Miniboss): Enraged <50% + Crag-Shaker Slam Telegraph
-      if (enemy.asset === 'enemy_mountain_bear') {
-        if (hpRatio <= 0.5 && !enemy.enragedTriggered) {
-          enemy.enragedTriggered = true;
-          enemy.moveRange += 2;
-          enemy.damageMin += 4;
-          enemy.damageMax += 4;
-          combat.log.unshift(`🐻 ENRAGED ROAR! ${enemy.name} surges (+2 Move, +4 Dmg)!`);
-        }
-        if (combat.round % 2 === 1 && bestD <= 7.5) {
-          const tiles = this.buildSquareTiles(target.gridX, target.gridZ, 1);
-          combat.telegraphs.push({
-            casterUid: enemy.uid,
-            casterName: enemy.name,
-            abilityName: 'Crag-Shaker Slam',
-            tiles,
-            damageMin: enemy.damageMin + 4,
-            damageMax: enemy.damageMax + 6,
-            statusEffect: 'bleeding',
-            knockback: 1,
-          });
-          audioSystem.playSfx('telegraph');
-          combat.log.unshift(`⚠️ ${enemy.name} rears up for Crag-Shaker Slam! Clear the crimson tiles!`);
-          continue;
-        }
-      }
-
-      // 2. TUSKED MOUNTAIN BOAR: Telegraphed Tusker Gore-Charge
-      if (enemy.asset === 'enemy_wild_boar' && combat.round % 2 === 1 && bestD <= 5.5) {
-        const tiles = this.buildLineTiles(enemy.gridX, enemy.gridZ, target.gridX, target.gridZ, 4);
         combat.telegraphs.push({
           casterUid: enemy.uid,
           casterName: enemy.name,
-          abilityName: 'Tusker Gore-Charge',
+          abilityName: hpRatio <= 0.33 ? 'Overcharged Resonance Cross-Beam' : 'Acoustic Resonance Beam',
           tiles,
-          damageMin: enemy.damageMin + 3,
-          damageMax: enemy.damageMax + 5,
-          statusEffect: 'staggered',
-          knockback: 1,
+          damageMin: enemy.damageMin + 5,
+          damageMax: enemy.damageMax + 7,
+          statusEffect: 'burning',
         });
+        this.triggerCastRiseAnim(enemy);
         audioSystem.playSfx('telegraph');
-        combat.log.unshift(`🐗 ${enemy.name} paws the earth — Tusker Gore-Charge telegraphed!`);
-        continue;
-      }
-
-      // 12. CLOISTER STONE GARGOYLE (Miniboss): Petrified Shell regen + Perch Dive onto backline!
-      if (enemy.asset === 'enemy_stone_gargoyle') {
-        if (enemy.petrifiedShell) {
-          enemy.hp = Math.min(enemy.maxHp, enemy.hp + 8);
-          enemy.petrifiedShell = false;
-          combat.log.unshift(`🗿 ${enemy.name} mends +8 HP inside its Petrified Shell!`);
-        } else if (combat.round % 2 === 0) {
-          enemy.petrifiedShell = true;
-          combat.log.unshift(`🗿 ${enemy.name} hardens into Petrified Shell (70% resist — Stagger to break!)`);
-          continue;
-        } else if (livingHeroes.length > 1) {
-          // Perch Dive onto lowest-DEF backline hero!
-          const backline = [...livingHeroes].sort((a, b) => a.defense - b.defense)[0];
-          target = backline;
-          this.stepEnemyToward(enemy, target.gridX, target.gridZ, 6, true);
-        }
-      }
-
-      // 5. BRIGAND CROSSBOWMAN: Smart kite backward if hero is adjacent!
-      if (enemy.asset === 'enemy_brigand_archer' && bestD <= 2.4 && !statusSystem.has(enemy, 'rooted')) {
-        const awayX = enemy.gridX + Math.sign(enemy.gridX - target.gridX) * 2;
-        const awayZ = enemy.gridZ + Math.sign(enemy.gridZ - target.gridZ) * 2;
-        this.stepEnemyToward(enemy, awayX, awayZ, 2, false);
-      } else if (bestD > enemy.attackRange && !statusSystem.has(enemy, 'rooted')) {
-        const ignoreTerrain = enemy.asset === 'enemy_river_wraith' || enemy.asset === 'enemy_crypt_ghoul';
-        const effMove = Math.max(1, enemy.moveRange + statusSystem.getMovePenalty(enemy));
-        const step = Math.min(effMove, Math.max(0, bestD - Math.max(1.4, enemy.attackRange - 0.5)));
-        this.stepEnemyToward(enemy, target.gridX, target.gridZ, step, ignoreTerrain);
-      }
-
-      // === EXECUTE ENEMY ATTACK ===
-      const newDist = Math.hypot(target.gridX - enemy.gridX, target.gridZ - enemy.gridZ);
-      if (newDist <= enemy.attackRange + 0.65) {
-        let raw =
-          enemy.damageMin + Math.floor(Math.random() * (enemy.damageMax - enemy.damageMin + 1));
-
-        // 1. Dire Wolf: Pack Stalker (+2 dmg per adjacent wolf)
-        if (enemy.asset === 'enemy_dire_wolf') {
-          const pack = combat.units.some(
-            (o) => o.uid !== enemy.uid && o.asset === 'enemy_dire_wolf' && o.hp > 0 && Math.hypot(o.gridX - target.gridX, o.gridZ - target.gridZ) <= 2.2
-          );
-          if (pack) raw += 2;
-        }
-        // Dark Crypt penalty if braziers are snuffed
-        if (!combat.braziersLit) raw += 3;
-
-        raw = Math.round(raw * statusSystem.getOutgoingDamageMultiplier(enemy));
-        const armorPierce = enemy.asset === 'enemy_skeletal_miner' ? 4 : 0;
-        const effDef = Math.max(8, target.defense + statusSystem.getDefenseDelta(target) - armorPierce);
-        const mitigation = Math.max(0, Math.floor((effDef - 10) * 0.45));
-        const dmg = Math.max(2, raw - mitigation);
-
-        if (enemy.attackRange > 2.5) {
-          this.spawnProjectileVfx(
-            enemy.gridX,
-            getZoneHeight(zone, enemy.gridX, enemy.gridZ) + 1.1,
-            enemy.gridZ,
-            target.gridX,
-            getZoneHeight(zone, target.gridX, target.gridZ) + 1.0,
-            target.gridZ,
-            0xa855f7
-          );
-        } else {
-          this.triggerLungeAnim(enemy, target.gridX, target.gridZ);
-        }
-
-        const dealt = this.damageHeroUnit(target, dmg, enemy.name, enemy.asset.includes('coven'));
-        const imm = this.getHeroImmunities(target);
-
-        // Signature on-hit riders for all remaining enemies!
-        if (enemy.asset === 'enemy_dire_wolf') statusSystem.apply(target, 'bleeding', 2, 3, imm);
-        if (enemy.asset === 'enemy_brigand') this.pullUnitToward(target, enemy.gridX, enemy.gridZ, 1);
-        if (enemy.asset === 'enemy_brigand_archer') statusSystem.apply(target, 'chilled', 2, 2, imm);
-        if (enemy.asset === 'enemy_coven_acolyte') {
-          this.spawnHazardPatch('fire', target.gridX, target.gridZ, 0, 2, false, 4);
-          statusSystem.apply(target, 'burning', 2, 4, imm);
-        }
-        if (enemy.asset === 'enemy_coven_witch') {
-          statusSystem.apply(target, 'hexed', 2, 1, imm);
-          statusSystem.apply(target, 'rooted', 1, 1, imm);
-          // Spreading Hex jumps to adjacent heroes!
-          for (const adj of livingHeroes) {
-            if (adj.uid !== target.uid && Math.hypot(adj.gridX - target.gridX, adj.gridZ - target.gridZ) <= 2.0) {
-              statusSystem.apply(adj, 'hexed', 2, 1, this.getHeroImmunities(adj));
-            }
-          }
-        }
-        if (enemy.asset === 'enemy_river_wraith') statusSystem.apply(target, 'chilled', 2, 2, imm);
-        if (enemy.asset === 'enemy_crypt_ghoul') {
-          statusSystem.apply(target, 'bleeding', 2, 3, imm);
-          enemy.hp = Math.min(enemy.maxHp, enemy.hp + Math.max(2, Math.round(dealt * 0.5)));
-        }
-        if (enemy.asset === 'enemy_abbey_penitent' && !gameStore.hasBlessing('unshaken')) {
-          const hS = gameStore.state.party[target.heroIndex!];
-          if (hS) {
-            for (const k of Object.keys(hS.cooldowns)) {
-              if (hS.cooldowns[k] > 0) hS.cooldowns[k] += 1;
-            }
-            combat.log.unshift(`🔔 Dirge Toll drains ${target.name}'s active cooldowns (+1t)!`);
-          }
-        }
-
-        // Alaric's Iron Riposte counter-attack!
-        if (enemy.attackRange <= 2.5 && (target.riposteCharges ?? 0) > 0 && target.hp > 0) {
-          target.riposteCharges = (target.riposteCharges ?? 1) - 1;
-          const counterDmg = 9 + Math.floor(Math.random() * 5);
-          enemy.hp = Math.max(0, enemy.hp - counterDmg);
-          this.triggerHitFlash(enemy);
-          this.emitPopup(enemy.gridX, getZoneHeight(zone, enemy.gridX, enemy.gridZ) + 1.6, enemy.gridZ, `⚔️ RIPOSTE -${counterDmg}!`, 'crit');
-          combat.log.unshift(`⚔️ ${target.name} counters ${enemy.name} with Iron Riposte for ${counterDmg} dmg!`);
-          if (enemy.hp <= 0) this.markEnemySlain(enemy);
-        }
-
-        audioSystem.playSfx('sword');
+        this.emitCallout(`⚠️ ${shortUnitName(enemy.name, false)} charges Resonance Beam!`, 'enemy');
+        combat.log.unshift(`⚠️ ${enemy.name} charges Acoustic Resonance Beam! Step off crimson tiles or Stagger!`);
+        return true;
       }
     }
+
+    // 14. THE HOLLOW SHEPHERD (3-Band Final Boss)
+    if (enemy.asset === 'enemy_wicker_fiend') {
+      if (hpRatio <= 0.66 && !enemy.phase2Triggered) {
+        enemy.phase2Triggered = true;
+        this.spawnCombatSummon('sheep_wisp', enemy.gridX - 4, enemy.gridZ + 3, 'Spectral Sheep-Wisp');
+        this.spawnCombatSummon('sheep_wisp', enemy.gridX + 4, enemy.gridZ + 3, 'Spectral Sheep-Wisp');
+        this.spawnCombatSummon('sheep_wisp', enemy.gridX, enemy.gridZ - 4, 'Spectral Sheep-Wisp');
+        audioSystem.playSfx('telegraph');
+        this.emitCallout(`🐑 Hollow Shepherd summons 3 Spectral Sheep-Wisps!`, 'enemy');
+        combat.log.unshift(`🐑 BAND II — Call of the Thirty-Nine! Intercept the 3 Sheep-Wisps before they heal him!`);
+      }
+      if (hpRatio <= 0.33 && combat.round % 2 === 1) {
+        const tiles: Array<{ x: number; z: number }> = [];
+        for (let dz = -4; dz <= 4; dz++) {
+          for (let dx = -4; dx <= 4; dx++) {
+            if (Math.hypot(dx, dz) <= 4.3 && isTileWalkable(zone, enemy.gridX + dx, enemy.gridZ + dz)) {
+              tiles.push({ x: enemy.gridX + dx, z: enemy.gridZ + dz });
+            }
+          }
+        }
+        combat.telegraphs.push({
+          casterUid: enemy.uid,
+          casterName: enemy.name,
+          abilityName: 'Requiem of Ash (Hide Behind Pillars!)',
+          tiles,
+          damageMin: 18,
+          damageMax: 26,
+          statusEffect: 'hexed',
+          requiresLoS: true,
+          originX: enemy.gridX,
+          originZ: enemy.gridZ,
+        });
+        this.triggerCastRiseAnim(enemy);
+        audioSystem.playSfx('telegraph');
+        this.emitCallout(`⚠️ Hollow Shepherd channels REQUIEM OF ASH!`, 'enemy');
+        combat.log.unshift(`⚠️ BAND III: Hollow Shepherd channels REQUIEM OF ASH! Shelter behind Crypt Pillars!`);
+        return true;
+      }
+      if (combat.round === 1) {
+        combat.braziersLit = false;
+        this.triggerCastRiseAnim(enemy);
+        this.pullUnitToward(target, enemy.gridX, enemy.gridZ, 3);
+        this.emitCallout(`🌑 Hollow Shepherd snuffs the Crypt Braziers!`, 'enemy');
+        combat.log.unshift(`🌑 Hearth-Snuff Darkness! Crypt braziers extinguished & ${target.name} yanked by Crook!`);
+        return true;
+      }
+    }
+
+    // 3. CORRUPTED CAVE BEAR (Miniboss)
+    if (enemy.asset === 'enemy_mountain_bear') {
+      if (hpRatio <= 0.5 && !enemy.enragedTriggered) {
+        enemy.enragedTriggered = true;
+        enemy.moveRange += 2;
+        enemy.damageMin += 4;
+        enemy.damageMax += 4;
+        combat.log.unshift(`🐻 ENRAGED ROAR! ${enemy.name} surges (+2 Move, +4 Dmg)!`);
+      }
+      if (combat.round % 2 === 1 && bestD <= 7.5) {
+        const tiles = this.buildSquareTiles(target.gridX, target.gridZ, 1);
+        combat.telegraphs.push({
+          casterUid: enemy.uid,
+          casterName: enemy.name,
+          abilityName: 'Crag-Shaker Slam',
+          tiles,
+          damageMin: enemy.damageMin + 4,
+          damageMax: enemy.damageMax + 6,
+          statusEffect: 'bleeding',
+          knockback: 1,
+        });
+        this.triggerCastRiseAnim(enemy);
+        audioSystem.playSfx('telegraph');
+        this.emitCallout(`⚠️ ${shortUnitName(enemy.name, false)} prepares Crag-Shaker Slam!`, 'enemy');
+        combat.log.unshift(`⚠️ ${enemy.name} rears up for Crag-Shaker Slam! Clear the crimson tiles!`);
+        return true;
+      }
+    }
+
+    // 2. TUSKED MOUNTAIN BOAR
+    if (enemy.asset === 'enemy_wild_boar' && combat.round % 2 === 1 && bestD <= 5.5) {
+      const tiles = this.buildLineTiles(enemy.gridX, enemy.gridZ, target.gridX, target.gridZ, 4);
+      combat.telegraphs.push({
+        casterUid: enemy.uid,
+        casterName: enemy.name,
+        abilityName: 'Tusker Gore-Charge',
+        tiles,
+        damageMin: enemy.damageMin + 3,
+        damageMax: enemy.damageMax + 5,
+        statusEffect: 'staggered',
+        knockback: 1,
+      });
+      this.triggerCastRiseAnim(enemy);
+      audioSystem.playSfx('telegraph');
+      this.emitCallout(`🐗 ${shortUnitName(enemy.name, false)} telegraphs Gore-Charge!`, 'enemy');
+      combat.log.unshift(`🐗 ${enemy.name} paws the earth — Tusker Gore-Charge telegraphed!`);
+      return true;
+    }
+
+    // 12. CLOISTER STONE GARGOYLE
+    if (enemy.asset === 'enemy_stone_gargoyle') {
+      if (enemy.petrifiedShell) {
+        enemy.hp = Math.min(enemy.maxHp, enemy.hp + 8);
+        enemy.petrifiedShell = false;
+        this.emitCallout(`🗿 ${shortUnitName(enemy.name, false)} mends +8 HP!`, 'enemy');
+        combat.log.unshift(`🗿 ${enemy.name} mends +8 HP inside its Petrified Shell!`);
+      } else if (combat.round % 2 === 0) {
+        enemy.petrifiedShell = true;
+        this.triggerCastRiseAnim(enemy);
+        this.emitCallout(`🗿 ${shortUnitName(enemy.name, false)} hardens into Stone Shell!`, 'enemy');
+        combat.log.unshift(`🗿 ${enemy.name} hardens into Petrified Shell (70% resist — Stagger to break!)`);
+        return true;
+      } else if (livingHeroes.length > 1) {
+        const backline = [...livingHeroes].sort((a, b) => a.defense - b.defense)[0];
+        target = backline;
+        this.stepEnemyToward(enemy, target.gridX, target.gridZ, 6, true);
+      }
+    }
+
+    // 5. BRIGAND CROSSBOWMAN kite / general chase
+    if (enemy.asset === 'enemy_brigand_archer' && bestD <= 2.4 && !statusSystem.has(enemy, 'rooted')) {
+      const awayX = enemy.gridX + Math.sign(enemy.gridX - target.gridX) * 2;
+      const awayZ = enemy.gridZ + Math.sign(enemy.gridZ - target.gridZ) * 2;
+      this.stepEnemyToward(enemy, awayX, awayZ, 2, false);
+    } else if (bestD > enemy.attackRange && !statusSystem.has(enemy, 'rooted')) {
+      const ignoreTerrain = enemy.asset === 'enemy_river_wraith' || enemy.asset === 'enemy_crypt_ghoul';
+      const effMove = Math.max(1, enemy.moveRange + statusSystem.getMovePenalty(enemy));
+      const step = Math.min(effMove, Math.max(0, bestD - Math.max(1.4, enemy.attackRange - 0.5)));
+      this.stepEnemyToward(enemy, target.gridX, target.gridZ, step, ignoreTerrain);
+    }
+
+    // === EXECUTE ENEMY ATTACK ===
+    const newDist = Math.hypot(target.gridX - enemy.gridX, target.gridZ - enemy.gridZ);
+    if (newDist <= enemy.attackRange + 0.65) {
+      let raw = enemy.damageMin + Math.floor(Math.random() * (enemy.damageMax - enemy.damageMin + 1));
+      if (enemy.asset === 'enemy_dire_wolf') {
+        const pack = combat.units.some(
+          (o) => o.uid !== enemy.uid && o.asset === 'enemy_dire_wolf' && o.hp > 0 && Math.hypot(o.gridX - target.gridX, o.gridZ - target.gridZ) <= 2.2
+        );
+        if (pack) raw += 2;
+      }
+      if (!combat.braziersLit) raw += 3;
+
+      raw = Math.round(raw * statusSystem.getOutgoingDamageMultiplier(enemy));
+      const armorPierce = enemy.asset === 'enemy_skeletal_miner' ? 4 : 0;
+      const effDef = Math.max(8, target.defense + statusSystem.getDefenseDelta(target) - armorPierce);
+      const mitigation = Math.max(0, Math.floor((effDef - 10) * 0.45));
+      const dmg = Math.max(2, raw - mitigation);
+
+      const dealt = this.damageHeroUnit(target, dmg, enemy.name, enemy.asset.includes('coven'), enemy.gridX, enemy.gridZ, true);
+      const tx = target.gridX;
+      const tz = target.gridZ;
+      const ty = getZoneHeight(zone, tx, tz);
+      const isRangedEnemy = enemy.attackRange > 2.5;
+      const isArrowEnemy = enemy.asset === 'enemy_brigand_archer';
+      const projCol = isArrowEnemy ? 0xe2e8f0 : enemy.asset.includes('acolyte') ? 0xf97316 : 0xc084fc;
+
+      const onHitVisual = () => {
+        this.triggerHitFlinch(target, enemy.gridX, enemy.gridZ);
+        if (!isRangedEnemy) {
+          this.spawnSlashArcVfx(tx, ty + 0.9, tz, enemy.gridX, enemy.gridZ, 0xef4444);
+        } else {
+          this.spawnRingVfx(tx, ty + 0.18, tz, projCol, 1.15);
+        }
+        this.spawnSparksVfx(tx, ty + 0.85, tz, isRangedEnemy ? projCol : 0xfca5a5, 8);
+        this.sceneMgr.triggerCameraShake(0.10, 0.15);
+        this.emitPopup(tx, ty + 1.5, tz, `-${dealt}`, 'damage');
+        audioSystem.playSfx(isArrowEnemy ? 'bow' : isRangedEnemy ? 'magic' : 'sword');
+      };
+
+      if (isRangedEnemy) {
+        this.triggerCastRecoilAnim(enemy, tx, tz);
+        this.spawnProjectileVfx(
+          enemy.gridX,
+          getZoneHeight(zone, enemy.gridX, enemy.gridZ) + 1.1,
+          enemy.gridZ,
+          tx,
+          ty + 1.0,
+          tz,
+          projCol,
+          isArrowEnemy ? 'arrow' : 'orb',
+          onHitVisual
+        );
+      } else {
+        this.triggerMeleeLungeAnim(enemy, tx, tz, onHitVisual);
+      }
+
+      this.emitCallout(
+        `${isArrowEnemy ? '🏹' : isRangedEnemy ? '🔮' : '⚔️'} ${shortUnitName(enemy.name, false)} hits ${shortUnitName(target.name, true)} (-${dealt} DMG)`,
+        'enemy'
+      );
+
+      const imm = this.getHeroImmunities(target);
+      if (enemy.asset === 'enemy_dire_wolf') statusSystem.apply(target, 'bleeding', 2, 3, imm);
+      if (enemy.asset === 'enemy_brigand') this.pullUnitToward(target, enemy.gridX, enemy.gridZ, 1);
+      if (enemy.asset === 'enemy_brigand_archer') statusSystem.apply(target, 'chilled', 2, 2, imm);
+      if (enemy.asset === 'enemy_coven_acolyte') {
+        this.spawnHazardPatch('fire', target.gridX, target.gridZ, 0, 2, false, 4);
+        statusSystem.apply(target, 'burning', 2, 4, imm);
+      }
+      if (enemy.asset === 'enemy_coven_witch') {
+        statusSystem.apply(target, 'hexed', 2, 1, imm);
+        statusSystem.apply(target, 'rooted', 1, 1, imm);
+        for (const adj of livingHeroes) {
+          if (adj.uid !== target.uid && Math.hypot(adj.gridX - target.gridX, adj.gridZ - target.gridZ) <= 2.0) {
+            statusSystem.apply(adj, 'hexed', 2, 1, this.getHeroImmunities(adj));
+          }
+        }
+      }
+      if (enemy.asset === 'enemy_river_wraith') statusSystem.apply(target, 'chilled', 2, 2, imm);
+      if (enemy.asset === 'enemy_crypt_ghoul') {
+        statusSystem.apply(target, 'bleeding', 2, 3, imm);
+        enemy.hp = Math.min(enemy.maxHp, enemy.hp + Math.max(2, Math.round(dealt * 0.5)));
+      }
+      if (enemy.asset === 'enemy_abbey_penitent' && !gameStore.hasBlessing('unshaken')) {
+        const hS = gameStore.state.party[target.heroIndex!];
+        if (hS) {
+          for (const k of Object.keys(hS.cooldowns)) {
+            if (hS.cooldowns[k] > 0) hS.cooldowns[k] += 1;
+          }
+          combat.log.unshift(`🔔 Dirge Toll drains ${target.name}'s active cooldowns (+1t)!`);
+        }
+      }
+
+      // Alaric's Iron Riposte counter-attack!
+      if (!isRangedEnemy && (target.riposteCharges ?? 0) > 0 && target.hp > 0) {
+        target.riposteCharges = (target.riposteCharges ?? 1) - 1;
+        const counterDmg = 9 + Math.floor(Math.random() * 5);
+        enemy.hp = Math.max(0, enemy.hp - counterDmg);
+        this.triggerHitFlinch(enemy, target.gridX, target.gridZ);
+        this.emitPopup(enemy.gridX, getZoneHeight(zone, enemy.gridX, enemy.gridZ) + 1.6, enemy.gridZ, `⚔️ RIPOSTE -${counterDmg}!`, 'crit');
+        combat.log.unshift(`⚔️ ${target.name} counters ${enemy.name} with Iron Riposte for ${counterDmg} dmg!`);
+        if (enemy.hp <= 0) this.markEnemySlain(enemy);
+      }
+      return true;
+    }
+
+    this.emitCallout(`🐾 ${shortUnitName(enemy.name, false)} closes in…`, 'enemy');
+    return true;
+  }
+
+  private finishEnemyTurnRound(): void {
+    const combat = gameStore.state.combat;
+    if (!combat) return;
+    const zone = this.streamer.activeZone;
 
     this.checkCombatVictory();
     if (!gameStore.state.combat) return;
@@ -1654,7 +2049,6 @@ export class CombatController {
       if (h.tauntTurns && h.tauntTurns > 0) h.tauntTurns -= 1;
       if (h.wineBuffTurns && h.wineBuffTurns > 0) h.wineBuffTurns -= 1;
 
-      // Seventh Flame blessing (+3 HP/round) or Ring of Warm Ash (+2 HP/round while Bloodied/Last Stand)
       if (h.hp > 0 && hState) {
         let regen = gameStore.hasBlessing('warm_hearth_aura') ? 3 : 0;
         if (gameStore.heroHasPassive(hState, 'warm_ash_regen') && h.hp / h.maxHp <= 0.66) regen += 2;
@@ -1666,17 +2060,17 @@ export class CombatController {
       }
     }
 
-    // Decay ground hazards
     combat.hazards.forEach((hz) => (hz.turns -= 1));
     combat.hazards = combat.hazards.filter((hz) => hz.turns > 0);
-    // Decay Quarry Mark
     combat.units.forEach((u) => {
       if (u.quarryMarkedTurns && u.quarryMarkedTurns > 0) u.quarryMarkedTurns -= 1;
     });
 
     const anyAlive = combat.units.some((u) => u.isHero && u.hp > 0);
     if (!anyAlive) {
+      this.enemyTurnQueue = [];
       this.clearOverlays();
+      this.clearBeacons();
       this.clearHazardsAndSummons();
       gameStore.state.combat = null;
       gameStore.restAtCamp();
@@ -1716,6 +2110,7 @@ export class CombatController {
     this.refreshEnemyIntents();
     combat.log = combat.log.slice(0, 18);
     this.rebuildOverlays();
+    this.emitCallout(`⚔️ Round ${combat.round} — Your Turn!`, 'turn');
     gameStore.emitChange();
   }
 
@@ -1728,7 +2123,15 @@ export class CombatController {
     return imm;
   }
 
-  private damageHeroUnit(target: CombatUnit, rawDmg: number, sourceName: string, isFireOrRadiant = false): number {
+  private damageHeroUnit(
+    target: CombatUnit,
+    rawDmg: number,
+    sourceName: string,
+    isFireOrRadiant = false,
+    fromX?: number,
+    fromZ?: number,
+    deferVisualPopup = false
+  ): number {
     const combat = gameStore.state.combat;
     if (!combat) return 0;
     let dmg = rawDmg;
@@ -1763,7 +2166,9 @@ export class CombatController {
 
     target.hp = Math.max(0, target.hp - finalDamage);
     if (hState) hState.hp = target.hp;
-    this.triggerHitFlash(target);
+    if (!deferVisualPopup) {
+      this.triggerHitFlinch(target, fromX ?? target.gridX, fromZ ?? target.gridZ - 1);
+    }
 
     // Abbey Martyr's Rosary passive: first time dropping below 25% HP, auto-Guard + heal 12 HP!
     if (
@@ -1783,13 +2188,15 @@ export class CombatController {
     const newBandInfo = getHeroBand(target.hp, target.maxHp, hState?.classId);
     this.syncUnitBandStats(target);
     const ty = getZoneHeight(this.streamer.activeZone, target.gridX, target.gridZ);
-    this.emitPopup(
-      target.gridX,
-      ty + 1.45,
-      target.gridZ,
-      guardedProc ? `🛡️ -${finalDamage}` : `-${finalDamage}`,
-      'damage'
-    );
+    if (!deferVisualPopup) {
+      this.emitPopup(
+        target.gridX,
+        ty + 1.45,
+        target.gridZ,
+        guardedProc ? `🛡️ -${finalDamage}` : `-${finalDamage}`,
+        'damage'
+      );
+    }
     combat.log.unshift(`🩸 ${sourceName} hits ${target.name} for ${finalDamage} dmg${guardedProc ? ' (Guarded!)' : ''}!`);
 
     if (target.hp > 0 && newBandInfo.band !== prevBand) {
@@ -1861,7 +2268,11 @@ export class CombatController {
       }
     }
 
+    this.enemyTurnQueue = [];
+    this.actingEnemyUid = null;
+    this.autoAdvanceTimer = 0;
     this.clearOverlays();
+    this.clearBeacons();
     this.clearHazardsAndSummons();
     gameStore.state.combat = null;
     const levelUps = gameStore.grantXpAndGold(xp, gold);
@@ -2037,20 +2448,14 @@ export class CombatController {
   }
 
   private syncUnitPositionWithSlide(unit: CombatUnit, oldX: number, oldZ: number): void {
-    const zone = this.streamer.activeZone;
     if (unit.isHero && unit.heroIndex !== undefined) {
       const h = gameStore.state.party[unit.heroIndex];
       if (h) {
         h.gridX = unit.gridX;
         h.gridZ = unit.gridZ;
       }
-      return;
     }
-    const obj = this.getUnitObject3D(unit);
-    if (!obj) return;
-    const startPos = new THREE.Vector3(oldX, getZoneHeight(zone, oldX, oldZ), oldZ);
-    const endPos = new THREE.Vector3(unit.gridX, getZoneHeight(zone, unit.gridX, unit.gridZ), unit.gridZ);
-    this.animList.push({ obj, kind: 'slide', startPos, endPos, age: 0, duration: 0.24 });
+    this.triggerHopWalkAnim(unit, oldX, oldZ, unit.gridX, unit.gridZ);
   }
 
   private getUnitObject3D(unit: CombatUnit): THREE.Object3D | undefined {
@@ -2060,40 +2465,155 @@ export class CombatController {
     return undefined;
   }
 
-  private triggerLungeAnim(unit: CombatUnit, tx: number, tz: number): void {
+  private cancelUnitAnims(obj: THREE.Object3D): void {
+    for (let i = this.animList.length - 1; i >= 0; i--) {
+      if (this.animList[i].obj === obj) {
+        const a = this.animList[i];
+        if (a.kind === 'melee_lunge' && !a.impactFired) {
+          a.impactFired = true;
+          a.onImpact?.();
+        }
+        if (a.heroIndex !== undefined) {
+          this.streamer.setHeroAnimLock(a.heroIndex, false, a.endPos.x, a.endPos.z);
+        }
+        this.animList.splice(i, 1);
+      }
+    }
+  }
+
+  private triggerHopWalkAnim(unit: CombatUnit, oldX: number, oldZ: number, newX: number, newZ: number): void {
     const obj = this.getUnitObject3D(unit);
     if (!obj) return;
-    const startPos = obj.position.clone();
-    const dir = new THREE.Vector3(tx - startPos.x, 0, tz - startPos.z).normalize().multiplyScalar(0.45);
+    const zone = this.streamer.activeZone;
+    this.cancelUnitAnims(obj);
+    const startPos = new THREE.Vector3(oldX, getZoneHeight(zone, oldX, oldZ), oldZ);
+    const endPos = new THREE.Vector3(newX, getZoneHeight(zone, newX, newZ), newZ);
+    const dist = Math.hypot(newX - oldX, newZ - oldZ);
+    const targetYaw = dist > 0.05 ? Math.atan2(newX - oldX, newZ - oldZ) : obj.rotation.y;
+    const hops = Math.max(1, Math.min(4, Math.round(dist)));
+    const duration = Math.max(0.24, Math.min(0.46, 0.18 + dist * 0.06));
+    if (unit.isHero && unit.heroIndex !== undefined) {
+      this.streamer.setHeroAnimLock(unit.heroIndex, true);
+    }
     this.animList.push({
       obj,
-      kind: 'lunge',
+      heroIndex: unit.isHero ? unit.heroIndex : undefined,
+      kind: 'hop_walk',
       startPos,
-      endPos: startPos.clone().add(dir),
+      endPos,
+      baseRotY: obj.rotation.y,
+      targetYaw,
+      hops,
       age: 0,
-      duration: 0.22,
+      duration,
+    });
+  }
+
+  private triggerMeleeLungeAnim(unit: CombatUnit, tx: number, tz: number, onImpact?: () => void): void {
+    const obj = this.getUnitObject3D(unit);
+    if (!obj) {
+      onImpact?.();
+      return;
+    }
+    const zone = this.streamer.activeZone;
+    this.cancelUnitAnims(obj);
+    const startPos = new THREE.Vector3(unit.gridX, getZoneHeight(zone, unit.gridX, unit.gridZ), unit.gridZ);
+    const dx = tx - startPos.x;
+    const dz = tz - startPos.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const step = Math.min(0.82, len * 0.58);
+    const endPos = new THREE.Vector3(startPos.x + (dx / len) * step, startPos.y, startPos.z + (dz / len) * step);
+    const targetYaw = Math.atan2(dx, dz);
+    if (unit.isHero && unit.heroIndex !== undefined) {
+      this.streamer.setHeroAnimLock(unit.heroIndex, true);
+    }
+    this.animList.push({
+      obj,
+      heroIndex: unit.isHero ? unit.heroIndex : undefined,
+      kind: 'melee_lunge',
+      startPos,
+      endPos,
+      baseRotY: obj.rotation.y,
+      targetYaw,
+      age: 0,
+      duration: 0.44,
+      onImpact,
+    });
+  }
+
+  private triggerCastRecoilAnim(unit: CombatUnit, tx: number, tz: number): void {
+    const obj = this.getUnitObject3D(unit);
+    if (!obj) return;
+    const zone = this.streamer.activeZone;
+    this.cancelUnitAnims(obj);
+    const startPos = new THREE.Vector3(unit.gridX, getZoneHeight(zone, unit.gridX, unit.gridZ), unit.gridZ);
+    const targetYaw = Math.atan2(tx - startPos.x, tz - startPos.z);
+    if (unit.isHero && unit.heroIndex !== undefined) {
+      this.streamer.setHeroAnimLock(unit.heroIndex, true);
+    }
+    this.animList.push({
+      obj,
+      heroIndex: unit.isHero ? unit.heroIndex : undefined,
+      kind: 'cast_recoil',
+      startPos,
+      endPos: startPos.clone(),
+      baseRotY: obj.rotation.y,
+      targetYaw,
+      age: 0,
+      duration: 0.34,
+    });
+  }
+
+  private triggerCastRiseAnim(unit: CombatUnit): void {
+    const obj = this.getUnitObject3D(unit);
+    if (!obj) return;
+    const zone = this.streamer.activeZone;
+    this.cancelUnitAnims(obj);
+    const startPos = new THREE.Vector3(unit.gridX, getZoneHeight(zone, unit.gridX, unit.gridZ), unit.gridZ);
+    if (unit.isHero && unit.heroIndex !== undefined) {
+      this.streamer.setHeroAnimLock(unit.heroIndex, true);
+    }
+    this.animList.push({
+      obj,
+      heroIndex: unit.isHero ? unit.heroIndex : undefined,
+      kind: 'cast_rise',
+      startPos,
+      endPos: startPos.clone(),
+      baseRotY: obj.rotation.y,
+      age: 0,
+      duration: 0.36,
+    });
+  }
+
+  private triggerHitFlinch(unit: CombatUnit, fromX: number, fromZ: number): void {
+    const obj = this.getUnitObject3D(unit);
+    const zone = this.streamer.activeZone;
+    const uy = getZoneHeight(zone, unit.gridX, unit.gridZ);
+    // Crisp white/crimson tabletop impact ring (zero shared-material mutation!)
+    this.spawnRingVfx(unit.gridX, uy + 0.16, unit.gridZ, 0xfef08a, 0.95);
+    if (!obj || unit.hp <= 0) return;
+    const startPos = new THREE.Vector3(unit.gridX, uy, unit.gridZ);
+    const dx = unit.gridX - fromX;
+    const dz = unit.gridZ - fromZ;
+    const len = Math.hypot(dx, dz) || 1;
+    const endPos = new THREE.Vector3(startPos.x + (dx / len) * 0.24, startPos.y, startPos.z + (dz / len) * 0.24);
+    if (unit.isHero && unit.heroIndex !== undefined) {
+      this.streamer.setHeroAnimLock(unit.heroIndex, true);
+    }
+    this.animList.push({
+      obj,
+      heroIndex: unit.isHero ? unit.heroIndex : undefined,
+      kind: 'hit_flinch',
+      startPos,
+      endPos,
+      baseRotY: obj.rotation.y,
+      age: 0,
+      duration: 0.28,
     });
   }
 
   private triggerHitFlash(unit: CombatUnit): void {
-    const obj = this.getUnitObject3D(unit);
-    if (!obj) return;
-    const originals: Array<{ mat: THREE.MeshStandardMaterial; hex: number; intensity: number }> = [];
-    obj.traverse((child) => {
-      const m = child as THREE.Mesh;
-      if (m.isMesh && m.material && (m.material as THREE.MeshStandardMaterial).emissive) {
-        const std = m.material as THREE.MeshStandardMaterial;
-        originals.push({ mat: std, hex: std.emissive.getHex(), intensity: std.emissiveIntensity });
-        std.emissive.setHex(0xef4444);
-        std.emissiveIntensity = 0.85;
-      }
-    });
-    window.setTimeout(() => {
-      for (const o of originals) {
-        o.mat.emissive.setHex(o.hex);
-        o.mat.emissiveIntensity = o.intensity;
-      }
-    }, 170);
+    this.triggerHitFlinch(unit, unit.gridX, unit.gridZ - 1);
   }
 
   private triggerToppleAnim(obj: THREE.Object3D, onDone: () => void): void {
@@ -2102,8 +2622,9 @@ export class CombatController {
       kind: 'topple',
       startPos: obj.position.clone(),
       endPos: obj.position.clone(),
+      baseRotY: obj.rotation.y,
       age: 0,
-      duration: 0.35,
+      duration: 0.42,
       onDone,
     });
   }
@@ -2313,27 +2834,128 @@ export class CombatController {
     return out;
   }
 
-  private spawnProjectileVfx(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, color: number): void {
-    const orb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.16, 8, 8),
-      new THREE.MeshBasicMaterial({ color })
-    );
-    orb.position.set(x0, y0, z0);
-    this.vfxGroup.add(orb);
+  private spawnProjectileVfx(
+    x0: number,
+    y0: number,
+    z0: number,
+    x1: number,
+    y1: number,
+    z1: number,
+    color: number,
+    style: 'arrow' | 'orb' = 'orb',
+    onImpact?: () => void
+  ): void {
+    const grp = new THREE.Group();
+    if (style === 'arrow') {
+      // Sleek oriented tabletop arrow/crossbow bolt with glowing tip & feather tail
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.032, 0.032, 0.72, 6).rotateX(Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })
+      );
+      const tip = new THREE.Mesh(
+        new THREE.ConeGeometry(0.085, 0.22, 6).rotateX(Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color })
+      );
+      tip.position.z = 0.42;
+      const tail = new THREE.Mesh(
+        new THREE.ConeGeometry(0.075, 0.24, 5).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.85 })
+      );
+      tail.position.z = -0.38;
+      grp.add(shaft, tip, tail);
+    } else {
+      // Bright tabletop magic bolt core + glowing outer halo
+      const core = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18, 10, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      const halo = new THREE.Mesh(
+        new THREE.SphereGeometry(0.30, 10, 8),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.65, depthWrite: false })
+      );
+      grp.add(core, halo);
+    }
+
+    grp.position.set(x0, y0, z0);
+    grp.lookAt(x1, y1, z1);
+    this.vfxGroup.add(grp);
+    const dist = Math.hypot(x1 - x0, z1 - z0);
     this.vfxList.push({
-      mesh: orb,
+      mesh: grp,
       start: new THREE.Vector3(x0, y0, z0),
       end: new THREE.Vector3(x1, y1, z1),
       age: 0,
-      duration: 0.28,
+      duration: Math.max(0.24, Math.min(0.42, 0.16 + dist * 0.032)),
       kind: 'projectile',
+      arcHeight: style === 'arrow' ? Math.min(1.15, 0.35 + dist * 0.10) : Math.min(0.85, 0.25 + dist * 0.06),
+      color,
+      onImpact,
     });
+  }
+
+  private spawnWakeMote(pos: THREE.Vector3, color: number): void {
+    const mote = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.085, 0),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.78, depthWrite: false })
+    );
+    mote.position.copy(pos);
+    this.vfxGroup.add(mote);
+    this.vfxList.push({
+      mesh: mote,
+      start: pos.clone(),
+      end: pos.clone(),
+      age: 0,
+      duration: 0.20,
+      kind: 'spark',
+      velocity: new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.3, (Math.random() - 0.5) * 0.4),
+    });
+  }
+
+  private spawnSlashArcVfx(tx: number, ty: number, tz: number, fromX: number, fromZ: number, color: number): void {
+    const slash = new THREE.Mesh(
+      new THREE.TorusGeometry(0.76, 0.085, 6, 18, Math.PI * 0.85).rotateX(Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false })
+    );
+    slash.position.set(tx, ty, tz);
+    slash.rotation.y = Math.atan2(tx - fromX, tz - fromZ) - 0.8;
+    slash.rotation.z = 0.28;
+    this.vfxGroup.add(slash);
+    this.vfxList.push({
+      mesh: slash,
+      start: slash.position.clone(),
+      end: slash.position.clone(),
+      age: 0,
+      duration: 0.24,
+      kind: 'slash',
+    });
+  }
+
+  private spawnSparksVfx(x: number, y: number, z: number, color: number, count = 8): void {
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2 + Math.random() * 0.5;
+      const spd = 2.0 + Math.random() * 2.2;
+      const spark = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.085, 0),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false })
+      );
+      spark.position.set(x, y, z);
+      this.vfxGroup.add(spark);
+      this.vfxList.push({
+        mesh: spark,
+        start: spark.position.clone(),
+        end: spark.position.clone(),
+        age: 0,
+        duration: 0.28 + Math.random() * 0.14,
+        kind: 'spark',
+        velocity: new THREE.Vector3(Math.cos(ang) * spd, 2.2 + Math.random() * 2.1, Math.sin(ang) * spd),
+      });
+    }
   }
 
   private spawnRingVfx(x: number, y: number, z: number, color: number, radius: number): void {
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(radius * 0.45, radius * 0.68, 24).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.72, depthWrite: false })
+      new THREE.RingGeometry(radius * 0.45, radius * 0.72, 24).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.80, depthWrite: false })
     );
     ring.position.set(x, y, z);
     this.vfxGroup.add(ring);
@@ -2355,6 +2977,90 @@ export class CombatController {
     tone: 'damage' | 'crit' | 'heal' | 'status'
   ): void {
     eventBus.emit('combat:popup', { worldX, worldY, worldZ, text, tone });
+  }
+
+  private emitCallout(text: string, tone: 'hero' | 'enemy' | 'heal' | 'turn' = 'hero'): void {
+    eventBus.emit('combat:callout', { text, tone });
+  }
+
+  private clearBeacons(): void {
+    this.disposeGroupChildren(this.beaconGroup);
+    this.activeBeaconMesh = null;
+    this.targetReticleMeshes = [];
+  }
+
+  private rebuildBeacons(): void {
+    this.clearBeacons();
+    const combat = gameStore.state.combat;
+    if (!combat || !combat.active) return;
+    const zone = this.streamer.activeZone;
+
+    // 1. Active Hero (gold pulsing halo + bobbing diamond pointer) OR Acting Enemy (crimson beacon)
+    const focusUnit =
+      combat.turn === 'party'
+        ? combat.units.find((u) => u.isHero && u.heroIndex === combat.activeHeroIndex && u.hp > 0)
+        : this.actingEnemyUid
+        ? combat.units.find((u) => u.uid === this.actingEnemyUid && u.hp > 0)
+        : undefined;
+
+    if (focusUnit) {
+      const grp = new THREE.Group();
+      const fy = getZoneHeight(zone, focusUnit.gridX, focusUnit.gridZ);
+      const col = combat.turn === 'party' ? 0xfbbf24 : 0xef4444;
+      const halo = new THREE.Mesh(
+        new THREE.RingGeometry(0.66, 0.86, 28).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({
+          color: col,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.90,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -5,
+          polygonOffsetUnits: -5,
+        })
+      );
+      halo.position.y = 0.05;
+      const diamond = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.18, 0),
+        new THREE.MeshBasicMaterial({ color: col })
+      );
+      diamond.scale.set(0.8, 1.35, 0.8);
+      diamond.position.y = 2.05;
+      grp.add(halo, diamond);
+      grp.position.set(focusUnit.gridX, fy, focusUnit.gridZ);
+      this.beaconGroup.add(grp);
+      this.activeBeaconMesh = grp;
+    }
+
+    // 2. Pulsing 3D Target Reticles around EVERY attackable enemy or healable ally!
+    if (combat.turn === 'party') {
+      for (const h of this.highlights) {
+        if ((h.kind !== 'attack_target' && h.kind !== 'shove_target' && !(h.kind === 'combo_clear' && h.targetUid)) || !h.targetUid) {
+          continue;
+        }
+        const tgt = combat.units.find((u) => u.uid === h.targetUid && u.hp > 0);
+        if (!tgt) continue;
+        const ty = getZoneHeight(zone, tgt.gridX, tgt.gridZ);
+        const col = h.kind === 'combo_clear' ? 0x22c55e : h.kind === 'shove_target' ? 0xf97316 : 0xef4444;
+        const reticle = new THREE.Mesh(
+          new THREE.RingGeometry(0.62, 0.84, 24).rotateX(-Math.PI / 2),
+          new THREE.MeshBasicMaterial({
+            color: col,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.92,
+            depthWrite: false,
+            polygonOffset: true,
+            polygonOffsetFactor: -5,
+            polygonOffsetUnits: -5,
+          })
+        );
+        reticle.position.set(tgt.gridX, ty + 0.06, tgt.gridZ);
+        this.beaconGroup.add(reticle);
+        this.targetReticleMeshes.push(reticle);
+      }
+    }
   }
 
   public clearOverlays(): void {
@@ -2394,6 +3100,7 @@ export class CombatController {
     };
 
     const flushTiles = () => {
+      this.rebuildBeacons();
       if (pendingTiles.length === 0) return;
       // Single InstancedMesh draw call for ALL combat highlight tiles (150 draw calls -> 1 draw call!)
       const im = new THREE.InstancedMesh(this.sharedTileGeo, this.sharedTileMat, pendingTiles.length);

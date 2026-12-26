@@ -24,6 +24,7 @@ export class UIManager {
   private readonly autosaveBadge: HTMLDivElement;
   private readonly banterLayer: HTMLDivElement;
   private readonly popupLayer: HTMLDivElement;
+  private readonly calloutLayer: HTMLDivElement;
   private readonly tooltipEl: HTMLDivElement;
 
   private readonly partySelectView = new PartySelectView();
@@ -33,6 +34,7 @@ export class UIManager {
   private readonly settingsView = new SettingsView();
 
   private toastTimer = 0;
+  private calloutTimer = 0;
   private autosaveTimer = 0;
   private banterTimer = 0;
   private lastNameplateMs = 0;
@@ -63,6 +65,7 @@ export class UIManager {
     this.banterLayer = document.createElement('div');
     this.popupLayer = document.createElement('div');
     this.popupLayer.className = 'combat-popup-layer';
+    this.calloutLayer = document.createElement('div');
     this.tooltipEl = document.createElement('div');
     this.tooltipEl.className = 'panel world-hover-tooltip';
     this.tooltipEl.style.display = 'none';
@@ -70,6 +73,7 @@ export class UIManager {
     this.root.appendChild(this.nameplateLayer);
     this.root.appendChild(this.primaryLayer);
     this.root.appendChild(this.popupLayer);
+    this.root.appendChild(this.calloutLayer);
     this.root.appendChild(this.banterLayer);
     this.root.appendChild(this.modalLayer);
     this.root.appendChild(this.toastLayer);
@@ -82,6 +86,9 @@ export class UIManager {
     eventBus.on('banter:show', ({ speaker, text }) => this.showBanter(speaker, text));
     eventBus.on('combat:popup', ({ worldX, worldY, worldZ, text, tone }) => {
       this.spawnCombatPopup(worldX, worldY, worldZ, text, tone);
+    });
+    eventBus.on('combat:callout', ({ text, tone }) => {
+      this.showCombatCallout(text, tone ?? 'hero');
     });
 
     // Global Desktop RPG Keyboard Shortcuts (1–4 skills, Tab switch hero, Space/Enter, I/B/J/M, Esc)
@@ -238,6 +245,7 @@ export class UIManager {
 
     if (mode !== 'combat') {
       this.nameplateLayer.innerHTML = '';
+      this.calloutLayer.innerHTML = '';
     }
 
     if (mode === 'party_select') {
@@ -340,6 +348,15 @@ export class UIManager {
       this.autosaveBadge.style.display = 'none';
       this.autosaveTimer = 0;
     }, 1800);
+  }
+
+  private showCombatCallout(text: string, tone: 'hero' | 'enemy' | 'heal' | 'turn'): void {
+    if (this.calloutTimer) window.clearTimeout(this.calloutTimer);
+    this.calloutLayer.innerHTML = `<div class="panel combat-callout-pill callout-${tone}">${text}</div>`;
+    this.calloutTimer = window.setTimeout(() => {
+      this.calloutLayer.innerHTML = '';
+      this.calloutTimer = 0;
+    }, 2600);
   }
 
   private showToast(text: string): void {

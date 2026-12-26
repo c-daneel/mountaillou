@@ -303,6 +303,7 @@ export class WorldStreamer {
   private heroMeshes: THREE.Group[] = [];
   private heroRings: THREE.Mesh[] = [];
   private lastHeroCoords: Array<{ x: number; z: number }> = [];
+  private heroAnimLocks = new Set<number>();
   private lastFocusX = 96;
   private lastFocusZ = 51;
   private raycaster = new THREE.Raycaster();
@@ -1137,6 +1138,17 @@ export class WorldStreamer {
     });
   }
 
+  public setHeroAnimLock(heroIndex: number, locked: boolean, finalX?: number, finalZ?: number): void {
+    if (locked) {
+      this.heroAnimLocks.add(heroIndex);
+    } else {
+      this.heroAnimLocks.delete(heroIndex);
+      if (finalX !== undefined && finalZ !== undefined) {
+        this.lastHeroCoords[heroIndex] = { x: finalX, z: finalZ };
+      }
+    }
+  }
+
   public syncPartyPositions(timeSec: number): void {
     if (!this.activeZone) return;
     if (this.waterUniforms) {
@@ -1236,17 +1248,19 @@ export class WorldStreamer {
       const hero = party[idx];
       const holder = this.heroMeshes[idx];
       if (!holder) continue;
-      const last = this.lastHeroCoords[idx];
-      if (!last || Math.abs(last.x - hero.gridX) > 0.005 || Math.abs(last.z - hero.gridZ) > 0.005) {
-        const targetY = this.getBaseClearedY(this.activeZone, hero.gridX, hero.gridZ, 0.48);
-        holder.position.set(hero.gridX, targetY, hero.gridZ);
-        if (last) {
-          last.x = hero.gridX;
-          last.z = hero.gridZ;
-        } else {
-          this.lastHeroCoords[idx] = { x: hero.gridX, z: hero.gridZ };
+      if (!this.heroAnimLocks.has(idx)) {
+        const last = this.lastHeroCoords[idx];
+        if (!last || Math.abs(last.x - hero.gridX) > 0.005 || Math.abs(last.z - hero.gridZ) > 0.005) {
+          const targetY = this.getBaseClearedY(this.activeZone, hero.gridX, hero.gridZ, 0.48);
+          holder.position.set(hero.gridX, targetY, hero.gridZ);
+          if (last) {
+            last.x = hero.gridX;
+            last.z = hero.gridZ;
+          } else {
+            this.lastHeroCoords[idx] = { x: hero.gridX, z: hero.gridZ };
+          }
+          eventBus.emit('scene:shadowsDirty');
         }
-        eventBus.emit('scene:shadowsDirty');
       }
 
       const ring = this.heroRings[idx];
