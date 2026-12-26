@@ -34,6 +34,7 @@ export class SceneManager {
   private bloomPass: { setSize: (w: number, h: number) => void; strength: number } | null = null;
   private ultraLoading = false;
   private currentQuality: GraphicsQuality = 'balanced';
+  private lastStreetView = false;
   private lastShadowSnapX = Infinity;
   private lastShadowSnapZ = Infinity;
   private lastShadowFrustumD = 34;
@@ -152,12 +153,16 @@ export class SceneManager {
     });
     eventBus.on('world:settingsChanged', () => {
       this.applyGraphicsQuality(gameStore.state.settings.graphicsQuality);
-      if (gameStore.state.settings.streetView) {
-        this.camState.desiredDist = Math.min(this.camState.desiredDist, 9.5);
-        this.camState.desiredPitch = 0.24;
-      } else if (this.camState.desiredPitch < 0.3) {
-        this.camState.desiredDist = Math.max(this.camState.desiredDist, 22);
-        this.camState.desiredPitch = 0.48;
+      const sv = gameStore.state.settings.streetView;
+      if (sv !== this.lastStreetView) {
+        this.lastStreetView = sv;
+        if (sv) {
+          this.camState.desiredDist = Math.min(this.camState.desiredDist, 9.5);
+          this.camState.desiredPitch = 0.24;
+        } else if (this.camState.desiredPitch < 0.3) {
+          this.camState.desiredDist = Math.max(this.camState.desiredDist, 22);
+          this.camState.desiredPitch = 0.48;
+        }
       }
     });
   }

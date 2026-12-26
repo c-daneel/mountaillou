@@ -36,6 +36,7 @@ export class UIManager {
   private autosaveTimer = 0;
   private banterTimer = 0;
   private lastNameplateMs = 0;
+  private lastRenderedModal: string = 'none';
   private nameplateEls = new Map<string, { el: HTMLDivElement; sig: string }>();
 
   constructor(
@@ -249,6 +250,14 @@ export class UIManager {
       this.dialogueView.render(this.primaryLayer);
     }
 
+    const sameModal = activeModal === this.lastRenderedModal;
+    const prevScrollEl = sameModal ? (this.modalLayer.querySelector('.modal-body') as HTMLElement | null) : null;
+    const savedScrollTop = prevScrollEl ? prevScrollEl.scrollTop : 0;
+
+    if (activeModal !== 'settings') {
+      this.settingsView.unmount();
+    }
+
     if (activeModal === 'none') {
       this.modalLayer.innerHTML = '';
     } else if (activeModal === 'settings') {
@@ -268,6 +277,12 @@ export class UIManager {
     } else if (activeModal === 'victory') {
       this.modalsView.renderVictory(this.modalLayer);
     }
+
+    if (sameModal && activeModal !== 'settings' && savedScrollTop > 0) {
+      const nextScrollEl = this.modalLayer.querySelector('.modal-body') as HTMLElement | null;
+      if (nextScrollEl) nextScrollEl.scrollTop = savedScrollTop;
+    }
+    this.lastRenderedModal = activeModal;
   }
 
   private spawnCombatPopup(

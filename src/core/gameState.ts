@@ -18,6 +18,7 @@ import type {
 
 const SAVE_PREFIX = 'montaillou_chronicle_slot_';
 const LEGACY_SAVE_KEY = 'montaillou_chronicle_save_v1';
+const SETTINGS_KEY = 'montaillou_settings_v1';
 
 export const DEFAULT_SETTINGS: GameSettings = {
   theme: 'obsidian', // Variant B default per user preference
@@ -35,6 +36,18 @@ export const DEFAULT_SETTINGS: GameSettings = {
   hideCooldownAbilities: false,
   snowFlurries: true,
 };
+
+function loadPersistedSettings(): GameSettings {
+  try {
+    if (typeof localStorage === 'undefined') return { ...DEFAULT_SETTINGS };
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<GameSettings>;
+    return { ...DEFAULT_SETTINGS, ...parsed };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
 
 export function createHeroFromClass(classId: HeroClassId, spawnX: number, spawnZ: number): HeroState {
   const def = HERO_CLASSES[classId];
@@ -119,7 +132,7 @@ export function createInitialState(selectedClasses: HeroClassId[] = ['knight', '
     activeSaveSlot: 1,
     combatVictorySummary: null,
     combat: null,
-    settings: { ...DEFAULT_SETTINGS },
+    settings: loadPersistedSettings(),
     toastMessage: null,
   };
 }
@@ -568,20 +581,43 @@ class GameStateStore {
     this.emitChange();
   }
 
-  public updateSettings(patch: Partial<GameSettings>): void {
-    const prevTheme = this.state.settings.theme;
-    const prevLighting = this.state.settings.lighting;
-    this.state.settings = { ...this.state.settings, ...patch };
-    if (patch.theme && patch.theme !== prevTheme) {
+  public updateSettings(patch: Partial<GameSettings>, opts?: { silentUi?: boolean }): void {
+    const prev = this.state.settings;
+    const next: GameSettings = { ...prev, ...patch };
+    this.state.settings = next;
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage quota errors
+    }
+
+    if (patch.theme !== undefined && patch.theme !== prev.theme) {
       this.applyTheme(patch.theme);
       eventBus.emit('theme:changed', { theme: patch.theme });
     }
-    if (patch.lighting && patch.lighting !== prevLighting) {
+    if (patch.lighting !== undefined && patch.lighting !== prev.lighting) {
       eventBus.emit('lighting:changed', { lighting: patch.lighting });
     }
-    this.emitChange();
-    eventBus.emit('world:settingsChanged');
-    eventBus.emit('audio:contextChanged');
+
+    const worldChanged =
+      (patch.graphicsQuality !== undefined && patch.graphicsQuality !== prev.graphicsQuality) ||
+      (patch.showGrid !== undefined && patch.showGrid !== prev.showGrid) ||
+      (patch.snowFlurries !== undefined && patch.snowFlurries !== prev.snowFlurries) ||
+      (patch.streetView !== undefined && patch.streetView !== prev.streetView) ||
+      (patch.highQualityShadows !== undefined && patch.highQualityShadows !== prev.highQualityShadows);
+
+    const audioChanged =
+      (patch.musicVolume !== undefined && patch.musicVolume !== prev.musicVolume) ||
+      (patch.sfxVolume !== undefined && patch.sfxVolume !== prev.sfxVolume) ||
+      (patch.musicMuted !== undefined && patch.musicMuted !== prev.musicMuted) ||
+      (patch.ambientAudio !== undefined && patch.ambientAudio !== prev.ambientAudio) ||
+      (patch.autoRegionMusic !== undefined && patch.autoRegionMusic !== prev.autoRegionMusic) ||
+      (patch.preferredTrackOverride !== undefined && patch.preferredTrackOverride !== prev.preferredTrackOverride) ||
+      (patch.lighting !== undefined && patch.lighting !== prev.lighting);
+
+    if (worldChanged) eventBus.emit('world:settingsChanged');
+    if (audioChanged) eventBus.emit('audio:contextChanged');
+    if (!opts?.silentUi) this.emitChange();
   }
 
   public applyTheme(theme: UIThemeId): void {

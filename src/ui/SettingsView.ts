@@ -3,6 +3,8 @@ import { gameStore } from '../core/gameState';
 import type { GraphicsQuality, LightingPreset, UIThemeId } from '../core/types';
 import { audioSystem } from '../systems/AudioSystem';
 
+type SettingsTab = 'display' | 'audio' | 'saves';
+
 const THEMES: Array<{ id: UIThemeId; badge: string; title: string; desc: string; swatch: string }> = [
   {
     id: 'obsidian',
@@ -27,225 +29,220 @@ const THEMES: Array<{ id: UIThemeId; badge: string; title: string; desc: string;
   },
 ];
 
+const TOGGLE_DEFS = [
+  { key: 'showGrid', id: 'toggle-grid-btn', label: 'Tactical Grid' },
+  { key: 'snowFlurries', id: 'toggle-snow-btn', label: 'Alpine Snow Flurries' },
+  { key: 'streetView', id: 'toggle-street-btn', label: 'Street-View Camera' },
+  { key: 'highQualityShadows', id: 'toggle-shadows-btn', label: 'Dynamic Shadows' },
+  { key: 'hideCooldownAbilities', id: 'toggle-hide-cd-btn', label: 'Hide Skills on Cooldown' },
+  { key: 'ambientAudio', id: 'toggle-ambient-btn', label: 'Ambient Soundscapes' },
+] as const;
+
 export class SettingsView {
+  private activeTab: SettingsTab = 'display';
+  private mountedContainer: HTMLElement | null = null;
+  private isDraggingSlider = false;
+
+  public unmount(): void {
+    this.mountedContainer = null;
+    this.isDraggingSlider = false;
+  }
+
   public render(container: HTMLElement): void {
-    const s = gameStore.state.settings;
+    // Persistent DOM mount: never destroy elements or jump scrollTop while Settings stays open!
+    if (this.mountedContainer === container && container.querySelector('#settings-modal-root')) {
+      this.sync(container);
+      return;
+    }
+    this.mount(container);
+    this.sync(container);
+  }
+
+  private mount(container: HTMLElement): void {
+    this.mountedContainer = container;
     const tracks = audioSystem.getTracks();
-    const activeTrack = audioSystem.getCurrentTrack();
-    const slots = gameStore.listSaveSlots();
 
     container.innerHTML = `
       <div class="modal-backdrop" id="modal-backdrop">
-        <div class="panel modal-box">
+        <div class="panel modal-box" id="settings-modal-root">
           <div class="modal-header">
             <div>
-              <h2 class="font-display" style="font-size:18px;color:var(--accent)">⚙️ Settings, Soundtrack & Chronicles</h2>
+              <h2 class="font-display" style="font-size:18px;color:var(--accent)">⚙️ Settings & Chronicles</h2>
               <div style="font-size:11.5px;color:var(--text-muted)">
-                Swap UI theme live, manage 3 Chronicle save slots, export/import JSON, or audition all 12 medieval tracks
+                Changes apply immediately and save automatically
               </div>
             </div>
             <button class="btn btn-sm" id="modal-close-btn">✕ Close</button>
           </div>
 
-          <div class="modal-body">
-            <!-- 1. UI Theme Switcher -->
-            <section>
-              <h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🎨 Interface Theme</h3>
-              <div class="grid-3">
-                ${THEMES.map(
-                  (t) => `
-                    <button
-                      class="card ${s.theme === t.id ? 'highlight' : ''}"
-                      data-set-theme="${t.id}"
-                      style="text-align:left;cursor:pointer;color:var(--text-primary)"
-                    >
-                      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
-                        <span class="badge">${t.badge}</span>
-                        <span style="width:18px;height:18px;border-radius:50%;background:${t.swatch};border:1px solid var(--border-strong);flex-shrink:0"></span>
-                      </div>
-                      <div style="font-size:13px;font-weight:700">${t.title}</div>
-                      <div style="font-size:11px;color:var(--text-secondary);margin-top:3px;line-height:1.35">${t.desc}</div>
-                      <div style="font-size:11px;font-weight:700;margin-top:6px;color:${
-                        s.theme === t.id ? 'var(--accent)' : 'var(--text-muted)'
-                      }">
-                        ${s.theme === t.id ? '✓ Active Theme' : 'Click to Apply'}
-                      </div>
-                    </button>
-                  `
-                ).join('')}
-              </div>
-            </section>
+          <div style="display:flex;gap:6px;padding:10px 16px;border-bottom:1px solid var(--border-muted);flex-shrink:0">
+            <button class="btn btn-sm" style="flex:1" data-settings-tab="display">🎨 Display</button>
+            <button class="btn btn-sm" style="flex:1" data-settings-tab="audio">🎻 Audio</button>
+            <button class="btn btn-sm" style="flex:1" data-settings-tab="saves">💾 Saves</button>
+          </div>
 
-            <!-- 2. World Atmosphere, Combat & Display -->
-            <section>
-              <h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🌄 World, Visuals & Combat</h3>
-              <div class="card" style="display:flex;flex-direction:column;gap:10px">
-                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-                  <span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Graphics:</span>
-                  ${(['performance', 'balanced', 'ultra'] as GraphicsQuality[])
-                    .map(
-                      (q) => `
-                        <button class="btn btn-sm ${s.graphicsQuality === q ? 'btn-primary' : ''}" data-set-quality="${q}">
-                          ${q === 'performance' ? '⚡ Performance' : q === 'balanced' ? '⚖️ Balanced' : '✨ Ultra (GTAO + Bloom)'}
-                        </button>
-                      `
-                    )
-                    .join('')}
-                </div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-                  <span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Lighting:</span>
-                  ${(['golden', 'twilight', 'crypt'] as LightingPreset[])
-                    .map(
-                      (p) => `
-                        <button class="btn btn-sm ${s.lighting === p ? 'btn-primary' : ''}" data-set-lighting="${p}">
-                          ${p === 'golden' ? '☀️ Golden Hour' : p === 'twilight' ? '🌇 Twilight' : '🕯️ Crypt'}
-                        </button>
-                      `
-                    )
-                    .join('')}
-                </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap">
-                  <button class="btn btn-sm ${s.showGrid ? 'btn-primary' : ''}" id="toggle-grid-btn">
-                    ${s.showGrid ? '✓' : '○'} Tactical Grid
-                  </button>
-                  <button class="btn btn-sm ${s.snowFlurries ? 'btn-primary' : ''}" id="toggle-snow-btn">
-                    ${s.snowFlurries ? '✓' : '○'} Alpine Snow Flurries
-                  </button>
-                  <button class="btn btn-sm ${s.streetView ? 'btn-primary' : ''}" id="toggle-street-btn">
-                    ${s.streetView ? '✓' : '○'} Street-View Camera
-                  </button>
-                  <button class="btn btn-sm ${s.highQualityShadows ? 'btn-primary' : ''}" id="toggle-shadows-btn">
-                    ${s.highQualityShadows ? '✓' : '○'} Dynamic Shadows
-                  </button>
-                  <button class="btn btn-sm ${s.hideCooldownAbilities ? 'btn-primary' : ''}" id="toggle-hide-cd-btn">
-                    ${s.hideCooldownAbilities ? '✓' : '○'} Hide Skills on Cooldown
-                  </button>
-                  <button class="btn btn-sm ${s.ambientAudio ? 'btn-primary' : ''}" id="toggle-ambient-btn">
-                    ${s.ambientAudio ? '✓' : '○'} Ambient Soundscapes
-                  </button>
-                </div>
-              </div>
-            </section>
-
-            <!-- 3. 3-Slot Chronicle Save Manager + Export/Import JSON -->
-            <section>
-              <h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">💾 Chronicle Save Slots (Auto-Save Enabled)</h3>
-              <div class="grid-3">
-                ${slots
-                  .map(
-                    (sl) => `
-                      <div class="card ${gameStore.state.activeSaveSlot === sl.slot ? 'highlight' : ''}" style="display:flex;flex-direction:column;gap:5px">
-                        <div style="display:flex;justify-content:space-between;align-items:center">
-                          <strong style="font-size:13px">Slot ${sl.slot}${sl.slot === 1 ? ' (Auto)' : ' (Manual)'}</strong>
-                          <span class="badge">${sl.exists ? sl.savedAt : 'Empty'}</span>
-                        </div>
-                        ${
-                          sl.exists
-                            ? `<div style="font-size:11px;color:var(--text-secondary)">
-                                ${sl.partyNames} (Lv${sl.avgLevel})<br/>
-                                ${sl.regionName} • Hearths ${sl.hearths}/7 • ${sl.gold}g
-                              </div>`
-                            : `<div style="font-size:11px;color:var(--text-muted)">No chronicle recorded yet.</div>`
-                        }
-                        <div style="display:flex;gap:5px;margin-top:auto;padding-top:4px;flex-wrap:wrap">
-                          <button class="btn btn-sm btn-primary" data-save-slot="${sl.slot}">💾 Save</button>
-                          <button class="btn btn-sm" data-load-slot="${sl.slot}" ${sl.exists ? '' : 'disabled'}>📖 Load</button>
-                          ${sl.exists ? `<button class="btn btn-sm btn-danger" data-del-slot="${sl.slot}">🗑️</button>` : ''}
-                        </div>
-                      </div>
-                    `
-                  )
-                  .join('')}
-              </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-                <button class="btn btn-sm" id="btn-export-json">📤 Export Save JSON</button>
-                <button class="btn btn-sm" id="btn-import-json">📥 Import Save JSON</button>
-                <button class="btn btn-sm btn-danger" id="btn-party-select">🛡️ Return to Party Select</button>
-              </div>
-            </section>
-
-            <!-- 4. 12-Track Medieval Soundtrack Mixer -->
-            <section>
-              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px">
-                <h3 class="font-display" style="font-size:14px;color:var(--accent)">
-                  🎻 Medieval Soundtrack (${tracks.length} Tracks Included)
-                </h3>
-                <div style="display:flex;gap:6px;flex-wrap:wrap">
-                  <button class="btn btn-sm ${s.autoRegionMusic ? 'btn-primary' : ''}" id="toggle-automusic-btn">
-                    ${s.autoRegionMusic ? '✓ Auto-Region Music' : 'Manual Track Lock'}
-                  </button>
-                  <button class="btn btn-sm" id="toggle-mute-btn">
-                    ${s.musicMuted ? '🔇 Unmute' : '🔊 Mute'}
-                  </button>
-                </div>
-              </div>
-
-              <div class="card" style="display:flex;flex-direction:column;gap:10px;margin-bottom:10px">
-                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">
-                  <label style="font-size:12px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
-                    Music Volume: ${Math.round(s.musicVolume * 100)}%
-                    <input type="range" min="0" max="100" value="${Math.round(s.musicVolume * 100)}" id="slider-music-vol" />
-                  </label>
-                  <label style="font-size:12px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
-                    SFX Volume: ${Math.round(s.sfxVolume * 100)}%
-                    <input type="range" min="0" max="100" value="${Math.round(s.sfxVolume * 100)}" id="slider-sfx-vol" />
-                  </label>
-                </div>
-                ${
-                  activeTrack
-                    ? `<div style="font-size:12px;color:var(--text-secondary)">
-                        Now Active: <strong style="color:var(--accent)">${activeTrack.title}</strong> (${activeTrack.mode}) — ${activeTrack.where}
-                      </div>`
-                    : ''
-                }
-              </div>
-
-              <div class="grid-2">
-                ${tracks
-                  .map((tr) => {
-                    const isPlaying = activeTrack?.id === tr.id;
-                    return `
+          <div class="modal-body" id="settings-scroll-body">
+            <!-- TAB 1: DISPLAY & WORLD -->
+            <div data-settings-pane="display" style="display:flex;flex-direction:column;gap:14px">
+              <section>
+                <h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🎨 Interface Theme</h3>
+                <div class="grid-3">
+                  ${THEMES.map(
+                    (t) => `
                       <button
-                        class="card ${isPlaying ? 'highlight' : ''}"
-                        data-play-track="${tr.id}"
-                        style="text-align:left;cursor:pointer;color:var(--text-primary);display:flex;flex-direction:column;gap:3px"
+                        class="card"
+                        data-set-theme="${t.id}"
+                        style="text-align:left;cursor:pointer;color:var(--text-primary)"
                       >
-                        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-                          <strong style="font-size:12.5px">${isPlaying ? '▶ ' : ''}${tr.title}</strong>
-                          <span class="badge" style="text-transform:capitalize">${tr.category}</span>
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px">
+                          <span class="badge">${t.badge}</span>
+                          <span style="width:18px;height:18px;border-radius:50%;background:${t.swatch};border:1px solid var(--border-strong);flex-shrink:0"></span>
                         </div>
-                        <div style="font-size:11px;color:var(--text-secondary)">${tr.where}</div>
-                        <div style="font-size:10.5px;color:var(--text-muted)">${tr.instruments.slice(0, 3).join(' • ')}</div>
+                        <div style="font-size:13px;font-weight:700">${t.title}</div>
+                        <div style="font-size:11px;color:var(--text-secondary);margin-top:3px;line-height:1.35">${t.desc}</div>
+                        <div data-theme-status="${t.id}" style="font-size:11px;font-weight:700;margin-top:6px"></div>
                       </button>
-                    `;
-                  })
-                  .join('')}
-              </div>
-            </section>
+                    `
+                  ).join('')}
+                </div>
+              </section>
+
+              <section>
+                <h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🌄 World, Visuals & Combat</h3>
+                <div class="card" style="display:flex;flex-direction:column;gap:10px">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                    <span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Graphics:</span>
+                    ${(['performance', 'balanced', 'ultra'] as GraphicsQuality[])
+                      .map(
+                        (q) => `
+                          <button class="btn btn-sm" data-set-quality="${q}">
+                            ${q === 'performance' ? '⚡ Performance' : q === 'balanced' ? '⚖️ Balanced' : '✨ Ultra (GTAO + Bloom)'}
+                          </button>
+                        `
+                      )
+                      .join('')}
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                    <span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Lighting:</span>
+                    ${(['golden', 'twilight', 'crypt'] as LightingPreset[])
+                      .map(
+                        (p) => `
+                          <button class="btn btn-sm" data-set-lighting="${p}">
+                            ${p === 'golden' ? '☀️ Golden Hour' : p === 'twilight' ? '🌇 Twilight' : '🕯️ Crypt'}
+                          </button>
+                        `
+                      )
+                      .join('')}
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    ${TOGGLE_DEFS.map(
+                      (t) => `<button class="btn btn-sm" id="${t.id}" data-toggle-key="${t.key}"></button>`
+                    ).join('')}
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <!-- TAB 2: AUDIO & SOUNDTRACK -->
+            <div data-settings-pane="audio" style="display:flex;flex-direction:column;gap:14px">
+              <section>
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+                  <h3 class="font-display" style="font-size:14px;color:var(--accent)">
+                    🎻 Medieval Soundtrack (${tracks.length} Tracks)
+                  </h3>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <button class="btn btn-sm" id="toggle-automusic-btn"></button>
+                    <button class="btn btn-sm" id="toggle-mute-btn"></button>
+                  </div>
+                </div>
+
+                <div class="card" style="display:flex;flex-direction:column;gap:12px;margin-bottom:10px">
+                  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px">
+                    <label style="font-size:12px;color:var(--text-secondary);display:flex;flex-direction:column;gap:6px">
+                      <span>Music Volume: <strong id="music-vol-pct" style="color:var(--accent)"></strong></span>
+                      <input type="range" min="0" max="100" id="slider-music-vol" style="width:100%;accent-color:var(--accent);cursor:pointer" />
+                    </label>
+                    <label style="font-size:12px;color:var(--text-secondary);display:flex;flex-direction:column;gap:6px">
+                      <span>SFX Volume: <strong id="sfx-vol-pct" style="color:var(--accent)"></strong></span>
+                      <input type="range" min="0" max="100" id="slider-sfx-vol" style="width:100%;accent-color:var(--accent);cursor:pointer" />
+                    </label>
+                  </div>
+                  <div id="active-track-banner" style="font-size:12px;color:var(--text-secondary)"></div>
+                </div>
+
+                <div class="grid-2" id="settings-track-list">
+                  ${tracks
+                    .map(
+                      (tr) => `
+                        <button
+                          class="card"
+                          data-play-track="${tr.id}"
+                          style="text-align:left;cursor:pointer;color:var(--text-primary);display:flex;flex-direction:column;gap:3px"
+                        >
+                          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                            <strong style="font-size:12.5px" data-track-title="${tr.id}">${tr.title}</strong>
+                            <span class="badge" style="text-transform:capitalize">${tr.category}</span>
+                          </div>
+                          <div style="font-size:11px;color:var(--text-secondary)">${tr.where}</div>
+                          <div style="font-size:10.5px;color:var(--text-muted)">${tr.instruments.slice(0, 3).join(' • ')}</div>
+                        </button>
+                      `
+                    )
+                    .join('')}
+                </div>
+              </section>
+            </div>
+
+            <!-- TAB 3: SAVES & PARTY -->
+            <div data-settings-pane="saves" style="display:flex;flex-direction:column;gap:14px">
+              <section>
+                <h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">💾 Chronicle Save Slots (Auto-Save Enabled)</h3>
+                <div class="grid-3" id="settings-save-slots"></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+                  <button class="btn btn-sm" id="btn-export-json">📤 Export Save JSON</button>
+                  <button class="btn btn-sm" id="btn-import-json">📥 Import Save JSON</button>
+                  <button class="btn btn-sm btn-danger" id="btn-party-select">🛡️ Return to Party Select</button>
+                </div>
+              </section>
+            </div>
           </div>
         </div>
       </div>
     `;
 
-    container.querySelector('#modal-close-btn')?.addEventListener('click', () => gameStore.closeModal());
+    // Close handlers
+    container.querySelector('#modal-close-btn')?.addEventListener('click', () => {
+      audioSystem.playSfx('click');
+      gameStore.closeModal();
+    });
     container.querySelector('#modal-backdrop')?.addEventListener('click', (e) => {
       if ((e.target as HTMLElement).id === 'modal-backdrop') gameStore.closeModal();
     });
 
+    // Tab switching
+    container.querySelectorAll<HTMLElement>('[data-settings-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audioSystem.playSfx('click');
+        this.activeTab = btn.dataset.settingsTab as SettingsTab;
+        const body = container.querySelector('#settings-scroll-body') as HTMLElement | null;
+        if (body) body.scrollTop = 0;
+        this.sync(container);
+      });
+    });
+
+    // Theme, Quality, Lighting
     container.querySelectorAll<HTMLElement>('[data-set-theme]').forEach((el) => {
       el.addEventListener('click', () => {
         audioSystem.playSfx('click');
         gameStore.updateSettings({ theme: el.dataset.setTheme as UIThemeId });
       });
     });
-
     container.querySelectorAll<HTMLElement>('[data-set-quality]').forEach((el) => {
       el.addEventListener('click', () => {
         audioSystem.playSfx('click');
         gameStore.updateSettings({ graphicsQuality: el.dataset.setQuality as GraphicsQuality });
       });
     });
-
     container.querySelectorAll<HTMLElement>('[data-set-lighting]').forEach((el) => {
       el.addEventListener('click', () => {
         audioSystem.playSfx('click');
@@ -253,52 +250,67 @@ export class SettingsView {
       });
     });
 
-    container.querySelector('#toggle-grid-btn')?.addEventListener('click', () => gameStore.updateSettings({ showGrid: !s.showGrid }));
-    container.querySelector('#toggle-snow-btn')?.addEventListener('click', () => gameStore.updateSettings({ snowFlurries: !s.snowFlurries }));
-    container.querySelector('#toggle-street-btn')?.addEventListener('click', () => gameStore.updateSettings({ streetView: !s.streetView }));
-    container.querySelector('#toggle-shadows-btn')?.addEventListener('click', () => gameStore.updateSettings({ highQualityShadows: !s.highQualityShadows }));
-    container.querySelector('#toggle-hide-cd-btn')?.addEventListener('click', () => gameStore.updateSettings({ hideCooldownAbilities: !s.hideCooldownAbilities }));
-    container.querySelector('#toggle-ambient-btn')?.addEventListener('click', () => gameStore.updateSettings({ ambientAudio: !s.ambientAudio }));
-    container.querySelector('#toggle-automusic-btn')?.addEventListener('click', () => gameStore.updateSettings({ autoRegionMusic: !s.autoRegionMusic }));
-    container.querySelector('#toggle-mute-btn')?.addEventListener('click', () => gameStore.updateSettings({ musicMuted: !s.musicMuted }));
-
-    container.querySelector<HTMLInputElement>('#slider-music-vol')?.addEventListener('input', (e) => {
-      gameStore.updateSettings({ musicVolume: Number((e.target as HTMLInputElement).value) / 100, musicMuted: false });
-    });
-    container.querySelector<HTMLInputElement>('#slider-sfx-vol')?.addEventListener('input', (e) => {
-      gameStore.updateSettings({ sfxVolume: Number((e.target as HTMLInputElement).value) / 100 });
+    // Boolean toggles (always read live store state, never stale closure!)
+    container.querySelectorAll<HTMLElement>('[data-toggle-key]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const key = el.dataset.toggleKey as (typeof TOGGLE_DEFS)[number]['key'];
+        audioSystem.playSfx('click');
+        gameStore.updateSettings({ [key]: !gameStore.state.settings[key] });
+      });
     });
 
+    container.querySelector('#toggle-automusic-btn')?.addEventListener('click', () => {
+      audioSystem.playSfx('click');
+      gameStore.updateSettings({ autoRegionMusic: !gameStore.state.settings.autoRegionMusic });
+    });
+    container.querySelector('#toggle-mute-btn')?.addEventListener('click', () => {
+      gameStore.updateSettings({ musicMuted: !gameStore.state.settings.musicMuted });
+    });
+
+    // Smooth continuous volume sliders (silentUi during drag so DOM/HUD never churns mid-slide!)
+    const musicSlider = container.querySelector<HTMLInputElement>('#slider-music-vol');
+    const sfxSlider = container.querySelector<HTMLInputElement>('#slider-sfx-vol');
+    const musicPct = container.querySelector<HTMLElement>('#music-vol-pct');
+    const sfxPct = container.querySelector<HTMLElement>('#sfx-vol-pct');
+
+    musicSlider?.addEventListener('pointerdown', () => { this.isDraggingSlider = true; });
+    musicSlider?.addEventListener('input', () => {
+      const val = Number(musicSlider.value);
+      if (musicPct) musicPct.textContent = `${val}%`;
+      gameStore.updateSettings({ musicVolume: val / 100, musicMuted: val === 0 }, { silentUi: true });
+      this.syncAudioButtons(container);
+    });
+    musicSlider?.addEventListener('change', () => {
+      this.isDraggingSlider = false;
+      gameStore.emitChange();
+    });
+
+    sfxSlider?.addEventListener('pointerdown', () => { this.isDraggingSlider = true; });
+    sfxSlider?.addEventListener('input', () => {
+      const val = Number(sfxSlider.value);
+      if (sfxPct) sfxPct.textContent = `${val}%`;
+      gameStore.updateSettings({ sfxVolume: val / 100 }, { silentUi: true });
+    });
+    sfxSlider?.addEventListener('change', () => {
+      this.isDraggingSlider = false;
+      audioSystem.playSfx('click');
+      gameStore.emitChange();
+    });
+
+    // Soundtrack selection (emit playTrack BEFORE syncing so active track updates immediately!)
     container.querySelectorAll<HTMLElement>('[data-play-track]').forEach((el) => {
       el.addEventListener('click', () => {
         const trackId = el.dataset.playTrack!;
-        gameStore.updateSettings({ autoRegionMusic: false, preferredTrackOverride: trackId, musicMuted: false });
+        gameStore.updateSettings(
+          { autoRegionMusic: false, preferredTrackOverride: trackId, musicMuted: false },
+          { silentUi: true }
+        );
         eventBus.emit('audio:playTrack', { trackId, manual: true });
+        this.sync(container);
       });
     });
 
-    container.querySelectorAll<HTMLElement>('[data-save-slot]').forEach((el) => {
-      el.addEventListener('click', () => {
-        audioSystem.playSfx('hearth');
-        gameStore.save(Number(el.dataset.saveSlot));
-        this.render(container);
-      });
-    });
-    container.querySelectorAll<HTMLElement>('[data-load-slot]').forEach((el) => {
-      el.addEventListener('click', () => {
-        if (gameStore.load(Number(el.dataset.loadSlot))) {
-          gameStore.closeModal();
-          gameStore.setMode('exploration');
-        }
-      });
-    });
-    container.querySelectorAll<HTMLElement>('[data-del-slot]').forEach((el) => {
-      el.addEventListener('click', () => {
-        gameStore.deleteSaveSlot(Number(el.dataset.delSlot));
-        this.render(container);
-      });
-    });
-
+    // Export / Import / Party Select
     container.querySelector('#btn-export-json')?.addEventListener('click', () => {
       const json = gameStore.exportSaveJson();
       const blob = new Blob([json], { type: 'application/json' });
@@ -327,8 +339,146 @@ export class SettingsView {
     });
 
     container.querySelector('#btn-party-select')?.addEventListener('click', () => {
+      audioSystem.playSfx('click');
       gameStore.closeModal();
       gameStore.setMode('party_select');
     });
+  }
+
+  private syncAudioButtons(container: HTMLElement): void {
+    const s = gameStore.state.settings;
+    const autoBtn = container.querySelector('#toggle-automusic-btn');
+    if (autoBtn) {
+      autoBtn.classList.toggle('btn-primary', s.autoRegionMusic);
+      autoBtn.textContent = s.autoRegionMusic ? '✓ Auto-Region Music' : 'Manual Track Lock';
+    }
+    const muteBtn = container.querySelector('#toggle-mute-btn');
+    if (muteBtn) {
+      muteBtn.classList.toggle('btn-danger', s.musicMuted);
+      muteBtn.textContent = s.musicMuted ? '🔇 Unmute Music' : '🔊 Mute Music';
+    }
+  }
+
+  private sync(container: HTMLElement): void {
+    const s = gameStore.state.settings;
+
+    // 1. Active tab buttons & panes
+    container.querySelectorAll<HTMLElement>('[data-settings-tab]').forEach((btn) => {
+      btn.classList.toggle('btn-primary', btn.dataset.settingsTab === this.activeTab);
+    });
+    container.querySelectorAll<HTMLElement>('[data-settings-pane]').forEach((pane) => {
+      pane.style.display = pane.dataset.settingsPane === this.activeTab ? 'flex' : 'none';
+    });
+
+    // 2. Themes
+    container.querySelectorAll<HTMLElement>('[data-set-theme]').forEach((el) => {
+      const active = el.dataset.setTheme === s.theme;
+      el.classList.toggle('highlight', active);
+      const st = el.querySelector<HTMLElement>(`[data-theme-status="${el.dataset.setTheme}"]`);
+      if (st) {
+        st.style.color = active ? 'var(--accent)' : 'var(--text-muted)';
+        st.textContent = active ? '✓ Active Theme' : 'Click to Apply';
+      }
+    });
+
+    // 3. Quality & Lighting
+    container.querySelectorAll<HTMLElement>('[data-set-quality]').forEach((el) => {
+      el.classList.toggle('btn-primary', el.dataset.setQuality === s.graphicsQuality);
+    });
+    container.querySelectorAll<HTMLElement>('[data-set-lighting]').forEach((el) => {
+      el.classList.toggle('btn-primary', el.dataset.setLighting === s.lighting);
+    });
+
+    // 4. Boolean Toggles
+    for (const t of TOGGLE_DEFS) {
+      const el = container.querySelector(`#${t.id}`);
+      if (!el) continue;
+      const on = Boolean(s[t.key]);
+      el.classList.toggle('btn-primary', on);
+      el.textContent = `${on ? '✓' : '○'} ${t.label}`;
+    }
+
+    // 5. Audio Sliders, Mute & Track Highlights (never overwrite slider mid-drag!)
+    this.syncAudioButtons(container);
+    const musicVal = Math.round(s.musicVolume * 100);
+    const sfxVal = Math.round(s.sfxVolume * 100);
+    const musicPct = container.querySelector<HTMLElement>('#music-vol-pct');
+    const sfxPct = container.querySelector<HTMLElement>('#sfx-vol-pct');
+    if (musicPct) musicPct.textContent = `${musicVal}%`;
+    if (sfxPct) sfxPct.textContent = `${sfxVal}%`;
+    if (!this.isDraggingSlider) {
+      const ms = container.querySelector<HTMLInputElement>('#slider-music-vol');
+      const ss = container.querySelector<HTMLInputElement>('#slider-sfx-vol');
+      if (ms) ms.value = String(musicVal);
+      if (ss) ss.value = String(sfxVal);
+    }
+
+    const activeTrack = audioSystem.getCurrentTrack();
+    const banner = container.querySelector<HTMLElement>('#active-track-banner');
+    if (banner) {
+      banner.innerHTML = activeTrack
+        ? `Now Active: <strong style="color:var(--accent)">${activeTrack.title}</strong> (${activeTrack.mode}) — ${activeTrack.where}`
+        : `Select any track below to audition, or enable Auto-Region Music.`;
+    }
+    for (const tr of audioSystem.getTracks()) {
+      const card = container.querySelector<HTMLElement>(`[data-play-track="${tr.id}"]`);
+      const titleEl = container.querySelector<HTMLElement>(`[data-track-title="${tr.id}"]`);
+      const isPlaying = activeTrack?.id === tr.id;
+      card?.classList.toggle('highlight', isPlaying);
+      if (titleEl) titleEl.textContent = `${isPlaying ? '▶ ' : ''}${tr.title}`;
+    }
+
+    // 6. Save Slots (only re-render the lightweight 3-card slot container)
+    const slotsWrap = container.querySelector<HTMLElement>('#settings-save-slots');
+    if (slotsWrap) {
+      const slots = gameStore.listSaveSlots();
+      slotsWrap.innerHTML = slots
+        .map(
+          (sl) => `
+            <div class="card ${gameStore.state.activeSaveSlot === sl.slot ? 'highlight' : ''}" style="display:flex;flex-direction:column;gap:5px">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <strong style="font-size:13px">Slot ${sl.slot}${sl.slot === 1 ? ' (Auto)' : ' (Manual)'}</strong>
+                <span class="badge">${sl.exists ? sl.savedAt : 'Empty'}</span>
+              </div>
+              ${
+                sl.exists
+                  ? `<div style="font-size:11px;color:var(--text-secondary)">
+                      ${sl.partyNames} (Lv${sl.avgLevel})<br/>
+                      ${sl.regionName} • Hearths ${sl.hearths}/7 • ${sl.gold}g
+                    </div>`
+                  : `<div style="font-size:11px;color:var(--text-muted)">No chronicle recorded yet.</div>`
+              }
+              <div style="display:flex;gap:5px;margin-top:auto;padding-top:4px;flex-wrap:wrap">
+                <button class="btn btn-sm btn-primary" data-save-slot="${sl.slot}">💾 Save</button>
+                <button class="btn btn-sm" data-load-slot="${sl.slot}" ${sl.exists ? '' : 'disabled'}>📖 Load</button>
+                ${sl.exists ? `<button class="btn btn-sm btn-danger" data-del-slot="${sl.slot}">🗑️</button>` : ''}
+              </div>
+            </div>
+          `
+        )
+        .join('');
+
+      slotsWrap.querySelectorAll<HTMLElement>('[data-save-slot]').forEach((el) => {
+        el.addEventListener('click', () => {
+          audioSystem.playSfx('hearth');
+          gameStore.save(Number(el.dataset.saveSlot));
+          this.sync(container);
+        });
+      });
+      slotsWrap.querySelectorAll<HTMLElement>('[data-load-slot]').forEach((el) => {
+        el.addEventListener('click', () => {
+          if (gameStore.load(Number(el.dataset.loadSlot))) {
+            gameStore.closeModal();
+            gameStore.setMode('exploration');
+          }
+        });
+      });
+      slotsWrap.querySelectorAll<HTMLElement>('[data-del-slot]').forEach((el) => {
+        el.addEventListener('click', () => {
+          gameStore.deleteSaveSlot(Number(el.dataset.delSlot));
+          this.sync(container);
+        });
+      });
+    }
   }
 }
