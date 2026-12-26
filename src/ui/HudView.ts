@@ -396,6 +396,7 @@ export class HudView {
         </div>
 
         <div class="combat-top-actions">
+          <button class="btn btn-sm ui-interactive" id="combat-focus-btn" title="Center Camera on Active Hero">🧭</button>
           <button class="btn btn-sm ui-interactive desktop-only-inline" id="combat-hide-cd-btn" title="Toggle Hiding Cooldown Skills">
             ${hideCd ? `👁️ Show All (${rechargingCount} ⏳)` : '⏳ Active Only'}
           </button>
@@ -426,14 +427,26 @@ export class HudView {
             </div>
           </div>
 
-          <!-- Active Hero Compact Line (visible on Mobile Skills tab so you always know who is acting) -->
+          <!-- Always-Visible Compact Mobile Hero Switcher + Active Action Pips (1-tap switch & camera focus!) -->
           ${
             activeUnit && band
               ? `<div class="mobile-active-hero-line">
-                  <span><strong>${activeHeroShort}</strong> (${activeUnit.hp}/${activeUnit.maxHp}) • <span style="color:${band.badgeColor};font-weight:700">${band.label}</span></span>
+                  <div class="mobile-quick-heroes">
+                    ${combat.units
+                      .filter((u) => u.isHero)
+                      .map((u) => {
+                        const isSel = u.heroIndex === combat.activeHeroIndex;
+                        return `<button class="btn btn-sm mobile-quick-hero-btn ${isSel ? 'btn-primary' : ''} ${
+                          u.hasActed && !isSel ? 'hero-acted' : ''
+                        }" data-combat-hero="${u.heroIndex}" ${u.hp <= 0 ? 'disabled' : ''}>
+                          ${shortHeroName(u.name)} ${u.hasActed ? '✓' : '⚔️'}
+                        </button>`;
+                      })
+                      .join('')}
+                  </div>
                   <span class="action-pips">
                     <span class="action-pip ${activeUnit.hasMoved ? 'spent' : 'ready-move'}">${activeUnit.hasMoved ? '👟✓' : '👟 Move'}</span>
-                    <span class="action-pip ${activeUnit.hasActed ? 'spent' : 'ready-act'}">${activeUnit.hasActed ? '⚔️✓' : '⚔️ Attack'}</span>
+                    <span class="action-pip ${activeUnit.hasActed ? 'spent' : 'ready-act'}">${activeUnit.hasActed ? '⚔️✓' : '⚔️ Atk'}</span>
                   </span>
                 </div>`
               : ''
@@ -587,6 +600,10 @@ export class HudView {
       gameStore.updateSettings({ hideCooldownAbilities: !hideCd });
     });
 
+    container.querySelector('#combat-focus-btn')?.addEventListener('click', () => {
+      audioSystem.playSfx('click');
+      this.combatCtrl.focusActiveHero(false);
+    });
     container.querySelector('#combat-settings-btn')?.addEventListener('click', () => {
       gameStore.setModal('settings');
     });

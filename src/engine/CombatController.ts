@@ -368,8 +368,41 @@ export class CombatController {
     }
     this.sceneMgr.focusPoint(midX, midY, midZ, false);
     this.rebuildOverlays();
+    this.focusActiveHero(false);
     this.emitCallout(`⚔️ Round 1 — Your Turn!`, 'turn');
     gameStore.emitChange();
+  }
+
+  public focusActiveHero(snap = false): void {
+    const combat = gameStore.state.combat;
+    if (!combat || !combat.active) return;
+    const unit = combat.units.find((u) => u.isHero && u.heroIndex === combat.activeHeroIndex && u.hp > 0);
+    if (!unit) return;
+    const zone = this.streamer.activeZone;
+    // Frame 78% on active hero + 22% toward nearest enemy (clamped <= 2.4 tiles from hero)
+    // so the active hero AND their blue move tiles are ALWAYS centered in view on mobile & desktop!
+    let fx = unit.gridX;
+    let fz = unit.gridZ;
+    const enemies = combat.units.filter((u) => !u.isHero && u.hp > 0);
+    if (enemies.length > 0) {
+      let nearest = enemies[0];
+      let bestD = Infinity;
+      for (const e of enemies) {
+        const d = Math.hypot(e.gridX - unit.gridX, e.gridZ - unit.gridZ);
+        if (d < bestD) {
+          bestD = d;
+          nearest = e;
+        }
+      }
+      const dx = nearest.gridX - unit.gridX;
+      const dz = nearest.gridZ - unit.gridZ;
+      const len = Math.hypot(dx, dz) || 1;
+      const nudge = Math.min(2.2, len * 0.22);
+      fx += (dx / len) * nudge;
+      fz += (dz / len) * nudge;
+    }
+    const fy = getZoneHeight(zone, fx, fz);
+    this.sceneMgr.focusPoint(fx, fy, fz, snap);
   }
 
   public selectActiveHero(heroIndex: number): void {
@@ -386,6 +419,7 @@ export class CombatController {
     const abilities = getActiveHeroAbilities(hero);
     combat.selectedAbilityId = abilities[0].id;
     this.rebuildOverlays();
+    this.focusActiveHero(false);
     gameStore.emitChange();
   }
 
@@ -540,20 +574,57 @@ export class CombatController {
       return;
     }
 
-    // 1B. Direct click on an ally hero for heals/buffs
-    if ((ability.kind === 'heal' || ability.kind === 'buff') && !activeUnit.hasActed) {
-      const clickedAlly = combat.units.find(
-        (u) => u.isHero && u.hp > 0 && Math.hypot(u.gridX - gx, u.gridZ - gz) <= 1.15
-      );
-      if (clickedAlly) {
+    // 1B. Direct click on an ally hero: heal/buff if casting support skill, OTHERWISE select that hero on the board!
+    const clickedAlly = combat.units.find(
+      (u) => u.isHero && u.hp > 0 && Math.hypot(u.gridX - gx, u.gridZ - gz) <= 1.15
+    );
+    if (clickedAlly) {
+      if ((ability.kind === 'heal' || ability.kind === 'buff') && !activeUnit.hasActed) {
         this.tryExecuteAbilityOnTarget(activeUnit, ability, clickedAlly);
+        return;
+      }
+      if (clickedAlly.heroIndex !== undefined) {
+        audioSystem.playSfx('click');
+        this.selectActiveHero(clickedAlly.heroIndex);
         return;
       }
     }
 
     // 2. Clicking a highlighted tile (move, combo move+attack, or attack target)
-    const tile = this.highlights.find((t) => t.x === gx && t.z === gz && t.kind !== 'telegraph');
-    if (!tile) return;
+    let tile = this.highlights.find((t) => t.x === gx && t.z === gz && t.kind !== 'telegraph');
+
+    // 2B. Smart fallback: if player tapped walkable ground OUTSIDE the blue ring while Move is ready,
+    // step to the closest highlighted move/combo tile in that direction instead of silently ignoring the tap!
+    if (!tile && !activeUnit.hasMoved && !statusSystem.has(activeUnit, 'rooted')) {
+      const moveTiles = this.highlights.filter(
+        (t) => t.kind === 'move' || t.kind === 'combo_clear' || t.kind === 'combo_hindered'
+      );
+      if (moveTiles.length > 0) {
+        let best = moveTiles[0];
+        let bestDist = Infinity;
+        for (const mt of moveTiles) {
+          const d = Math.hypot(mt.x - gx, mt.z - gz);
+          if (d < bestDist) {
+            bestDist = d;
+            best = mt;
+          }
+        }
+        // Only smart-step if the best tile actually brings the hero closer to where they tapped
+        const curDist = Math.hypot(activeUnit.gridX - gx, activeUnit.gridZ - gz);
+        if (bestDist < curDist - 0.35) {
+          tile = best;
+        }
+      }
+    }
+
+    if (!tile) {
+      if (activeUnit.hasMoved && activeUnit.hasActed) {
+        gameStore.notifyToast(`${shortUnitName(activeUnit.name, true)} already moved & attacked — tap another hero or End Turn.`, 'info');
+      } else if (activeUnit.hasMoved) {
+        gameStore.notifyToast(`${shortUnitName(activeUnit.name, true)} already moved this turn — tap a red-ringed foe to attack!`, 'info');
+      }
+      return;
+    }
 
     if (tile.kind === 'attack_target' && tile.targetUid && !activeUnit.hasActed) {
       const target = combat.units.find((u) => u.uid === tile.targetUid && u.hp > 0);
@@ -773,7 +844,15 @@ export class CombatController {
     const effRange = this.getEffectiveRange(attacker, ability, target);
     const dist = Math.hypot(target.gridX - attacker.gridX, target.gridZ - attacker.gridZ);
     if (dist > effRange + 0.45) {
-      gameStore.notifyToast(`Target out of range (${effRange.toFixed(1)} tiles). Move closer first.`, 'combat');
+      if (!attacker.hasMoved) {
+        this.focusActiveHero(false);
+        gameStore.notifyToast(
+          `${shortUnitName(attacker.name, true)} is out of range (${effRange.toFixed(1)} tiles) — tap a blue tile to move closer!`,
+          'combat'
+        );
+      } else {
+        gameStore.notifyToast(`Target out of range (${effRange.toFixed(1)} tiles).`, 'combat');
+      }
       return;
     }
 
@@ -1359,6 +1438,7 @@ export class CombatController {
       const hero = gameStore.state.party[nextReady.heroIndex];
       combat.selectedAbilityId = getActiveHeroAbilities(hero)[0].id;
       this.rebuildOverlays();
+      this.focusActiveHero(false);
       gameStore.emitChange();
     }
   }
@@ -2110,6 +2190,7 @@ export class CombatController {
     this.refreshEnemyIntents();
     combat.log = combat.log.slice(0, 18);
     this.rebuildOverlays();
+    this.focusActiveHero(false);
     this.emitCallout(`⚔️ Round ${combat.round} — Your Turn!`, 'turn');
     gameStore.emitChange();
   }
@@ -3078,7 +3159,7 @@ export class CombatController {
   private sharedTileMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     transparent: true,
-    opacity: 0.48,
+    opacity: 0.60,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -4,
