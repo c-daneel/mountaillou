@@ -204,6 +204,22 @@ export function getInteriorMeta(zoneId: ZoneId, worldData: WorldData): InteriorM
 }
 
 /**
+ * Solid furniture footprints inside each cutaway interior diorama GLB (x in 5..9, z in 6..10),
+ * measured directly from the 3D vertices so heroes never walk through pews, tables, counters, or millstones!
+ */
+const INTERIOR_FURNITURE_BLOCKS: Record<string, Array<[number, number]>> = {
+  int_farmhouse_kitchen: [[5, 6], [5, 8]],
+  int_golden_fleece_tavern: [[5, 7], [5, 8], [5, 9]],
+  int_parish_rectory: [[5, 6], [5, 7], [5, 8], [5, 9], [9, 7], [9, 9]],
+  int_peasant_ostal: [[5, 6], [5, 7], [5, 8]],
+  int_tribunal_courthouse: [[9, 6], [9, 7], [9, 8]],
+  int_valfoix_apothecary: [[9, 6]],
+  int_village_bakery: [[9, 6], [9, 10]],
+  int_watch_barracks_toll: [[5, 6], [5, 8], [5, 9], [9, 7]],
+  int_watermill_interior: [[5, 6], [6, 6]],
+};
+
+/**
  * Generates a lightweight, walkable 14x14 cutaway tabletop interior WorldZoneData on the fly
  * (zero JSON bloat, 100% compatible with Pathfinding, WorldStreamer, Dialogue, Shops & Save/Load!).
  */
@@ -215,7 +231,7 @@ export function buildInteriorZoneData(zoneId: ZoneId, worldData: WorldData): Wor
   const D = 14;
   const height = new Array<number>(W * D).fill(0);
   const tileType = new Array<number>(W * D).fill(12); // outer void unwalkable
-  const blockedTiles: number[] = [];
+  const blockedSet = new Set<number>();
 
   // Room interior centered at (7, 7):
   // Open walkable center: x in [5..9], z in [6..10], plus south doorway x in [6..8], z = 11!
@@ -227,10 +243,18 @@ export function buildInteriorZoneData(zoneId: ZoneId, worldData: WorldData): Wor
       if (inFloor || inDoor) {
         tileType[idx] = 4; // warm stone/plank interior floor
       } else {
-        blockedTiles.push(idx);
+        blockedSet.add(idx);
       }
     }
   }
+
+  // Block solid interior furniture (pews, tables, counters, shelves, millstones) without ever blocking NPCs or doorway
+  const npcTiles = new Set(meta.npcs.map((n) => `${Math.round(n.x)},${Math.round(n.z)}`));
+  for (const [fx, fz] of INTERIOR_FURNITURE_BLOCKS[meta.modelAsset] ?? []) {
+    if (npcTiles.has(`${fx},${fz}`)) continue;
+    blockedSet.add(fz * W + fx);
+  }
+  const blockedTiles = [...blockedSet];
 
   const instances: WorldInstance[] = [
     // 1. Handcrafted cutaway interior room diorama centered at (7, 0, 7)

@@ -299,36 +299,36 @@ if (wRidge) {
   wRidge.z = 33.2;
 }
 
-// 3. Classify every asset for exact collision rasterization
+// 3. Classify every asset for exact collision rasterization (ALL 148 static assets accounted for!)
 const WALKABLE_ASSETS = new Set([
   'kit_stone_staircase_wide',
   'terrain_stone_bridge',
   'kit_stepping_stone_ford',
-  'kit_city_wall_catwalk',
   'dng_crypt_ritual_floor_dais',
   'prop_mine_rail_track',
   'dng_mine_rail_curve_switch',
   'kit_wheat_field_patch',
   'kit_blight_briar_patch',
-  'kit_standing_stone_ring',
   'dng_mine_wooden_pier',
   'foliage_sunlit_meadow_wildflowers',
   'foliage_woodland_fern_moss_cluster',
   'foliage_lavender_herb_patch',
   'foliage_river_reeds_lilies',
-  'prop_wildflower_bush_cluster',
   'prop_dungeon_rubble_bones',
-  'prop_stone_milestone_cairn',
-  'dng_crypt_south_gate_wall', // portal exit
+  'dng_crypt_south_gate_wall', // portal exit archway
 ]);
 
 // Pass-through archways/gateways: ONLY block the two side piers, NEVER the center walk corridor!
 const GATEWAY_ARCH_ASSETS = new Set([
   'kit_valfoix_gatehouse',
   'kit_montaillou_village_gate',
+  'terrain_city_gate',
+  'kit_toll_gatehouse_arch',
+  'kit_palisade_wall_gate',
   'terrain_archway',
   'terrain_cliff_arch',
   'dng_mine_timber_arch',
+  'dng_mine_roman_colonnade',
   'prop_mine_timber_support',
 ]);
 
@@ -343,7 +343,7 @@ function getCollisionMode(asset) {
   }
   if (GATEWAY_ARCH_ASSETS.has(asset)) return 'arch_piers';
   if (asset === 'kit_abbey_cloister_arcade') return 'cloister_walls';
-  if (asset === 'dng_mine_roman_colonnade') return 'arch_piers';
+  if (asset === 'kit_standing_stone_ring') return 'stone_ring';
   if (
     asset.startsWith('tree_') ||
     asset === 'terrain_pine_cluster' ||
@@ -354,6 +354,15 @@ function getCollisionMode(asset) {
     return 'trunk';
   }
   return 'obb';
+}
+
+// Exact Three.js rotation.y = +yaw world-to-local inverse transform:
+// Forward: dx = lx*cos(yaw) + lz*sin(yaw), dz = -lx*sin(yaw) + lz*cos(yaw)
+// Inverse: lx = dx*cos(yaw) - dz*sin(yaw), lz =  dx*sin(yaw) + dz*cos(yaw)
+function worldToLocalXZ(dx, dz, yaw) {
+  const c = Math.cos(yaw || 0);
+  const s = Math.sin(yaw || 0);
+  return [dx * c - dz * s, dx * s + dz * c];
 }
 
 function isBaseTerrainWalkable(zone, gx, gz, bridgeMask) {
@@ -378,15 +387,12 @@ function buildBridgeMask(zone) {
     if (a.includes('bridge') || a.includes('ford') || l.includes('bridge')) {
       const sc = inst.scale || 1;
       const yaw = inst.yaw || 0;
-      const cosInv = Math.cos(-yaw), sinInv = Math.sin(-yaw);
       const halfLen = 2.35 * sc;
       const halfW = 1.25 * sc;
       const rad = Math.ceil(Math.hypot(halfLen, halfW) + 1);
       for (let z = Math.max(0, Math.floor(inst.z - rad)); z <= Math.min(Dz - 1, Math.ceil(inst.z + rad)); z++) {
         for (let x = Math.max(0, Math.floor(inst.x - rad)); x <= Math.min(Wz - 1, Math.ceil(inst.x + rad)); x++) {
-          const dx = x - inst.x, dz = z - inst.z;
-          const lx = dx * cosInv - dz * sinInv;
-          const lz = dx * sinInv + dz * cosInv;
+          const [lx, lz] = worldToLocalXZ(x - inst.x, z - inst.z, yaw);
           if (Math.abs(lx) <= halfLen && Math.abs(lz) <= halfW) {
             mask[z * Wz + x] = 1;
           }
@@ -397,8 +403,19 @@ function buildBridgeMask(zone) {
   return mask;
 }
 
-// Known pickups from WorldStreamer.ts so we guarantee none are buried inside a blocked tile
-const PICKUP_COORDS = {
+// Ground-level walkable pickups ONLY (books & herbs — NOT solid bounty boards, casks, ore veins, or braziers!)
+const WALKABLE_PICKUP_COORDS = {
+  overworld: [
+    [94, 48], [38, 38], [31, 31], [87, 96], [24, 161], [44, 152], [26, 89], [33, 92],
+    [154, 150], [158, 104], [162, 32], [157, 38], [96, 141], [89, 144], [106, 142],
+    [100, 150], [96, 136], [37, 35], [76, 68], [52, 146], [95, 97],
+  ],
+  dungeon_mines: [[9, 22]],
+  dungeon_crypt: [],
+};
+
+// All pickups (for reachability check within interactRadius=2.6!)
+const ALL_PICKUP_COORDS = {
   overworld: [
     [94, 48], [38, 38], [31, 31], [87, 96], [24, 161], [44, 152], [26, 89], [33, 92],
     [154, 150], [158, 104], [162, 32], [157, 38], [96, 141], [89, 144], [106, 142],
@@ -414,7 +431,7 @@ function buildZoneBlockedTiles(zone) {
   const mask = new Uint8Array(Wz * Dz);
   const bridgeMask = buildBridgeMask(zone);
 
-  // Also track walkable staircase/bridge corridor override so nearby walls don't spill onto stairs!
+  // Track walkable staircase inner steps & bridge deck corridors so neighboring walls don't spill onto stairs/bridges
   const corridorClear = new Uint8Array(Wz * Dz);
   for (const inst of zone.instances) {
     if (
@@ -424,17 +441,14 @@ function buildZoneBlockedTiles(zone) {
     ) {
       const b = boundsMap.get(inst.asset) || { minX: -1.5, maxX: 1.5, minZ: -1.5, maxZ: 1.5 };
       const sc = inst.scale || 1;
-      const cosY = Math.cos(-(inst.yaw || 0));
-      const sinY = Math.sin(-(inst.yaw || 0));
-      const hw = Math.max(Math.abs(b.minX), Math.abs(b.maxX)) * sc + 0.5;
-      const hd = Math.max(Math.abs(b.minZ), Math.abs(b.maxZ)) * sc + 0.8;
-      const r = Math.ceil(Math.hypot(hw, hd));
+      const isStair = inst.asset === 'kit_stone_staircase_wide';
+      const hw = isStair ? 0.92 * sc : Math.max(Math.abs(b.minX), Math.abs(b.maxX)) * sc + 0.5;
+      const hd = isStair ? 1.85 * sc : Math.max(Math.abs(b.minZ), Math.abs(b.maxZ)) * sc + 0.7;
+      const r = Math.ceil(Math.hypot(hw, hd) + 1);
       for (let gz = Math.max(1, Math.floor(inst.z - r)); gz <= Math.min(Dz - 2, Math.ceil(inst.z + r)); gz++) {
         for (let gx = Math.max(1, Math.floor(inst.x - r)); gx <= Math.min(Wz - 2, Math.ceil(inst.x + r)); gx++) {
-          const dx = gx - inst.x, dz = gz - inst.z;
-          const lx = dx * cosY - dz * sinY;
-          const lz = dx * sinY + dz * cosY;
-          if (Math.abs(lx) <= hw * 0.85 && Math.abs(lz) <= hd) {
+          const [lx, lz] = worldToLocalXZ(gx - inst.x, gz - inst.z, inst.yaw || 0);
+          if (Math.abs(lx) <= hw && Math.abs(lz) <= hd) {
             corridorClear[gz * Wz + gx] = 1;
           }
         }
@@ -445,17 +459,16 @@ function buildZoneBlockedTiles(zone) {
   for (const inst of zone.instances) {
     const mode = getCollisionMode(inst.asset);
     if (mode === 'none') continue;
-    // Skip disguise boulder overlap with relocated crypt (both cover the same cliff tile)
     const b = boundsMap.get(inst.asset) || { minX: -0.6, maxX: 0.6, minY: 0, maxY: 1, minZ: -0.6, maxZ: 0.6 };
     const sc = inst.scale || 1;
     const yaw = inst.yaw || 0;
-    const cosInv = Math.cos(-yaw);
-    const sinInv = Math.sin(-yaw);
 
     if (mode === 'trunk') {
-      const rad = Math.min(0.82, Math.max(0.45, Math.min(b.maxX - b.minX, b.maxZ - b.minZ) * sc * 0.2));
-      for (let gz = Math.max(1, Math.floor(inst.z - 1)); gz <= Math.min(Dz - 2, Math.ceil(inst.z + 1)); gz++) {
-        for (let gx = Math.max(1, Math.floor(inst.x - 1)); gx <= Math.min(Wz - 2, Math.ceil(inst.x + 1)); gx++) {
+      // Guaranteed >= 0.76m so NO tree trunk can ever fall between integer grid points (max corner dist = 0.707m)!
+      const rad = Math.max(0.76, Math.min(1.02, Math.min(b.maxX - b.minX, b.maxZ - b.minZ) * sc * 0.28));
+      const r = Math.ceil(rad + 1);
+      for (let gz = Math.max(1, Math.floor(inst.z - r)); gz <= Math.min(Dz - 2, Math.ceil(inst.z + r)); gz++) {
+        for (let gx = Math.max(1, Math.floor(inst.x - r)); gx <= Math.min(Wz - 2, Math.ceil(inst.x + r)); gx++) {
           if (Math.hypot(gx - inst.x, gz - inst.z) <= rad) {
             mask[gz * Wz + gx] = 1;
           }
@@ -465,19 +478,19 @@ function buildZoneBlockedTiles(zone) {
     }
 
     if (mode === 'arch_piers') {
-      // Block ONLY the left & right side piers (outer 28% on each side of local X), keep middle opening 100% walkable!
-      const lx0 = b.minX * sc, lx1 = b.maxX * sc;
-      const lz0 = b.minZ * sc, lz1 = b.maxZ * sc;
+      // Block ONLY the left & right side piers, keep middle arch corridor 100% walkable!
+      const isColonnade = inst.asset === 'dng_mine_roman_colonnade';
+      const pad = isColonnade ? 0.06 : 0.22;
+      const lx0 = b.minX * sc - pad, lx1 = b.maxX * sc + pad;
+      const lz0 = b.minZ * sc - pad, lz1 = b.maxZ * sc + pad;
       const spanX = lx1 - lx0;
-      const pierW = Math.max(0.65, spanX * 0.26);
+      const pierW = isColonnade ? 0.65 : Math.max(0.85, spanX * 0.28);
       const r = Math.ceil(Math.hypot(Math.max(Math.abs(lx0), Math.abs(lx1)), Math.max(Math.abs(lz0), Math.abs(lz1))) + 1);
       for (let gz = Math.max(1, Math.floor(inst.z - r)); gz <= Math.min(Dz - 2, Math.ceil(inst.z + r)); gz++) {
         for (let gx = Math.max(1, Math.floor(inst.x - r)); gx <= Math.min(Wz - 2, Math.ceil(inst.x + r)); gx++) {
-          const dx = gx - inst.x, dz = gz - inst.z;
-          const lx = dx * cosInv - dz * sinInv;
-          const lz = dx * sinInv + dz * cosInv;
-          if (lz >= lz0 + 0.15 && lz <= lz1 - 0.15) {
-            if ((lx >= lx0 + 0.15 && lx <= lx0 + pierW) || (lx <= lx1 - 0.15 && lx >= lx1 - pierW)) {
+          const [lx, lz] = worldToLocalXZ(gx - inst.x, gz - inst.z, yaw);
+          if (lz >= lz0 && lz <= lz1) {
+            if ((lx >= lx0 && lx <= lx0 + pierW) || (lx <= lx1 && lx >= lx1 - pierW)) {
               mask[gz * Wz + gx] = 1;
             }
           }
@@ -486,41 +499,73 @@ function buildZoneBlockedTiles(zone) {
       continue;
     }
 
+    if (mode === 'stone_ring') {
+      // Block the outer standing stone monolith ring, keeping center & front entry open for Hearth-Stone interaction!
+      const rIn = 1.55 * sc;
+      const rOut = 2.65 * sc;
+      const r = Math.ceil(rOut + 1);
+      for (let gz = Math.max(1, Math.floor(inst.z - r)); gz <= Math.min(Dz - 2, Math.ceil(inst.z + r)); gz++) {
+        for (let gx = Math.max(1, Math.floor(inst.x - r)); gx <= Math.min(Wz - 2, Math.ceil(inst.x + r)); gx++) {
+          const [lx, lz] = worldToLocalXZ(gx - inst.x, gz - inst.z, yaw);
+          const dist = Math.hypot(lx, lz);
+          const inFrontGap = lz > 0.6 * sc && Math.abs(lx) < 1.25 * sc;
+          if (dist >= rIn && dist <= rOut && !inFrontGap) {
+            mask[gz * Wz + gx] = 1;
+          }
+        }
+      }
+      continue;
+    }
+
     if (mode === 'cloister_walls') {
-      // Sunken Abbey Cloister Arcade: block only the outer 0.9m rim along north/east/south walls, keep courtyard open
-      const lx0 = b.minX * sc, lx1 = b.maxX * sc;
-      const lz0 = b.minZ * sc, lz1 = b.maxZ * sc;
+      // Sunken Abbey Cloister Arcade: block outer stone walls with hero padding, keep inner courtyard open
+      const lx0 = b.minX * sc - 0.2, lx1 = b.maxX * sc + 0.2;
+      const lz0 = b.minZ * sc - 0.2, lz1 = b.maxZ * sc + 0.2;
       const r = Math.ceil(Math.hypot(Math.max(Math.abs(lx0), Math.abs(lx1)), Math.max(Math.abs(lz0), Math.abs(lz1))) + 1);
       for (let gz = Math.max(1, Math.floor(inst.z - r)); gz <= Math.min(Dz - 2, Math.ceil(inst.z + r)); gz++) {
         for (let gx = Math.max(1, Math.floor(inst.x - r)); gx <= Math.min(Wz - 2, Math.ceil(inst.x + r)); gx++) {
-          const dx = gx - inst.x, dz = gz - inst.z;
-          const lx = dx * cosInv - dz * sinInv;
-          const lz = dx * sinInv + dz * cosInv;
+          const [lx, lz] = worldToLocalXZ(gx - inst.x, gz - inst.z, yaw);
           const inBox = lx >= lx0 && lx <= lx1 && lz >= lz0 && lz <= lz1;
-          const onOuterRim = inBox && (lx >= lx1 - 0.95 || lz <= lz0 + 0.95);
+          const onOuterRim = inBox && (lx >= lx1 - 1.15 || lz <= lz0 + 1.15);
           if (onOuterRim) mask[gz * Wz + gx] = 1;
         }
       }
       continue;
     }
 
-    // Standard SOLID_OBB: exact rotated bounding box with smart padding/inset by category
+    // Standard SOLID_OBB: exact rotated bounding box EXPANDED by hero base clearance radius!
     const isBuilding = inst.asset.startsWith('bldg_') || [
-      'terrain_cottage', 'terrain_tavern', 'terrain_smithy', 'terrain_watermill',
+      'terrain_cottage', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_watermill',
       'terrain_chateau_ruin', 'terrain_watchtower', 'kit_mill_waterfall_weir',
+      'kit_watch_chapel_knoll', 'kit_abbey_rose_window_wall',
     ].includes(inst.asset);
-    const isWall = inst.asset.includes('wall') || inst.asset.includes('fence') || inst.asset.includes('palisade') || inst.asset.startsWith('dng_');
-    const isRock = inst.asset.startsWith('rock_') || inst.asset.includes('boulder') || inst.asset.includes('cliff') || inst.asset.includes('cave');
+    const isWall =
+      inst.asset.includes('wall') ||
+      inst.asset.includes('fence') ||
+      inst.asset.includes('palisade') ||
+      inst.asset.includes('barricade') ||
+      inst.asset.includes('parapet') ||
+      inst.asset.includes('hedge') ||
+      inst.asset.startsWith('dng_');
+    const isRock =
+      inst.asset.startsWith('rock_') ||
+      inst.asset.includes('boulder') ||
+      inst.asset.includes('cliff') ||
+      inst.asset.includes('cave');
 
-    // Buildings: expand slightly (+0.08m) so heroes never clip into exterior walls, eaves, or porch stairs!
-    // Thin walls/fences: ensure at least 0.56m half-thickness so a wall straddling z=44.5 ALWAYS blocks tiles cleanly!
-    const inset = isWall ? 0.0 : isBuilding ? -0.08 : isRock ? 0.24 : 0.12;
-    let lx0 = b.minX * sc + inset;
-    let lx1 = b.maxX * sc - inset;
-    let lz0 = b.minZ * sc + inset;
-    let lz1 = b.maxZ * sc - inset;
+    // Positive outward padding = hero base clearance so characters NEVER clip into benches, carts, stalls, walls, or houses!
+    // In compact underground dungeons, use tighter padding (0.12m) so narrow mine galleries stay navigable.
+    const isDungeon = zone.id !== 'overworld';
+    const pad = isDungeon
+      ? (isWall ? 0.14 : 0.10)
+      : (isWall ? 0.24 : isBuilding ? 0.24 : isRock ? 0.14 : 0.28);
+    let lx0 = b.minX * sc - pad;
+    let lx1 = b.maxX * sc + pad;
+    let lz0 = b.minZ * sc - pad;
+    let lz1 = b.maxZ * sc + pad;
 
-    const minHalf = isWall ? 0.56 : 0.42;
+    // Guarantee minHalf >= 0.64m so NO slim prop/fence/signpost straddling .5 can slip between integer tile centers!
+    const minHalf = isDungeon ? 0.56 : (isWall ? 0.68 : 0.64);
     if (lx1 - lx0 < minHalf * 2) {
       const mx = (b.minX + b.maxX) * 0.5 * sc;
       lx0 = mx - minHalf;
@@ -533,46 +578,52 @@ function buildZoneBlockedTiles(zone) {
     }
 
     const r = Math.ceil(Math.hypot(Math.max(Math.abs(lx0), Math.abs(lx1)), Math.max(Math.abs(lz0), Math.abs(lz1))) + 1);
+    let hits = 0;
     for (let gz = Math.max(1, Math.floor(inst.z - r)); gz <= Math.min(Dz - 2, Math.ceil(inst.z + r)); gz++) {
       for (let gx = Math.max(1, Math.floor(inst.x - r)); gx <= Math.min(Wz - 2, Math.ceil(inst.x + r)); gx++) {
-        const dx = gx - inst.x, dz = gz - inst.z;
-        const lx = dx * cosInv - dz * sinInv;
-        const lz = dx * sinInv + dz * cosInv;
+        const [lx, lz] = worldToLocalXZ(gx - inst.x, gz - inst.z, yaw);
         if (lx >= lx0 && lx <= lx1 && lz >= lz0 && lz <= lz1) {
           mask[gz * Wz + gx] = 1;
+          hits++;
         }
       }
     }
+    if (hits === 0) {
+      const rx = Math.max(1, Math.min(Wz - 2, Math.round(inst.x)));
+      const rz = Math.max(1, Math.min(Dz - 2, Math.round(inst.z)));
+      mask[rz * Wz + rx] = 1;
+    }
   }
 
-  // Clear staircases / bridges so neighboring retaining walls never block stairs or bridge approaches
+  // Clear staircases / bridges so neighboring retaining walls never block stair treads or bridge decks
   for (let i = 0; i < mask.length; i++) {
     if (corridorClear[i]) mask[i] = 0;
   }
 
-  // Guarantee tile directly under every NPC, enemy, hero spawn, and pickup is unblocked
+  // Guarantee tile directly under hero spawn, key corridors, walkable floor pickups, NPCs & enemies is unblocked
   const mustClearPts = [];
   if (zone.id === 'overworld') {
     mustClearPts.push([96, 51], [95, 52], [97, 52], [96, 48], [96, 44], [96, 42], [96, 38]);
     // Hidden Château back-cleft trail waypoints (from upper terrace through west cliff arch to back cleft (83, 22))
     mustClearPts.push(
-      [94, 38], [92, 38], [90, 37], [88, 36], [87, 35], [86, 34], [85, 33],
+      [94, 39], [92, 38], [90, 37], [88, 36], [87, 35], [86, 34], [85, 33],
       [84, 32], [83, 31], [82, 30], [82, 29], [82, 28], [82, 27], [82, 26],
       [82, 25], [82, 24], [83, 23], [83, 22], [84, 22]
     );
-    // All overworld region fast-travel points
-    for (const r of world.regions.filter((rg) => rg.zone === 'overworld')) {
-      mustClearPts.push([Math.round(r.cam.x), Math.round(r.cam.z)]);
-    }
   } else {
     mustClearPts.push([14, 22], [13, 22], [15, 22], [14, 21], [14, 17], [14, 14]);
   }
-  for (const [px, pz] of PICKUP_COORDS[zone.id] || []) {
+  for (const [px, pz] of WALKABLE_PICKUP_COORDS[zone.id] || []) {
     mustClearPts.push([Math.round(px), Math.round(pz)]);
   }
   for (const inst of zone.instances) {
     if (inst.asset.startsWith('npc_') || inst.asset.startsWith('enemy_') || inst.asset.startsWith('fantasy_')) {
-      mustClearPts.push([Math.round(inst.x), Math.round(inst.z)]);
+      const rx = Math.max(1, Math.min(Wz - 2, Math.round(inst.x)));
+      const rz = Math.max(1, Math.min(Dz - 2, Math.round(inst.z)));
+      const groundH = zone.height[rz * Wz + rx] ?? 0;
+      // Never punch walkable holes through city walls for elevated wall-top sentry guards!
+      if (inst.y > groundH + 1.2) continue;
+      mustClearPts.push([rx, rz]);
     }
   }
 
@@ -580,6 +631,40 @@ function buildZoneBlockedTiles(zone) {
     if (cx >= 1 && cz >= 1 && cx < Wz - 1 && cz < Dz - 1) {
       mask[cz * Wz + cx] = 0;
     }
+  }
+
+  // STRICT PENETRATION AUDIT: verify ZERO walkable tiles sit inside the raw 3D bounding box of ANY solid prop/bench/cart/stall/wall!
+  let zeroTileSolidCount = 0;
+  let propPenetrationCount = 0;
+  const penetrationSamples = [];
+  for (let idxInst = 0; idxInst < zone.instances.length; idxInst++) {
+    const inst = zone.instances[idxInst];
+    const mode = getCollisionMode(inst.asset);
+    if (mode !== 'obb') continue;
+    const b = boundsMap.get(inst.asset);
+    if (!b) continue;
+    const sc = inst.scale || 1;
+    const yaw = inst.yaw || 0;
+    const lx0 = b.minX * sc, lx1 = b.maxX * sc;
+    const lz0 = b.minZ * sc, lz1 = b.maxZ * sc;
+    const r = Math.ceil(Math.hypot(Math.max(Math.abs(lx0), Math.abs(lx1)), Math.max(Math.abs(lz0), Math.abs(lz1))) + 1);
+    let blockedHere = 0;
+    for (let gz = Math.max(1, Math.floor(inst.z - r)); gz <= Math.min(Dz - 2, Math.ceil(inst.z + r)); gz++) {
+      for (let gx = Math.max(1, Math.floor(inst.x - r)); gx <= Math.min(Wz - 2, Math.ceil(inst.x + r)); gx++) {
+        const [lx, lz] = worldToLocalXZ(gx - inst.x, gz - inst.z, yaw);
+        if (lx >= lx0 - 0.1 && lx <= lx1 + 0.1 && lz >= lz0 - 0.1 && lz <= lz1 + 0.1) {
+          if (mask[gz * Wz + gx]) {
+            blockedHere++;
+          } else if (!corridorClear[gz * Wz + gx]) {
+            propPenetrationCount++;
+            if (penetrationSamples.length < 12) {
+              penetrationSamples.push(`${inst.asset}[${idxInst}]@(${inst.x},${inst.z}) penetrated at (${gx},${gz})`);
+            }
+          }
+        }
+      }
+    }
+    if (blockedHere === 0) zeroTileSolidCount++;
   }
 
   // BFS reachability verification from zone spawn!
@@ -607,26 +692,36 @@ function buildZoneBlockedTiles(zone) {
     }
   }
 
-  // Check reachability of key targets (within radius 2)
+  // Check reachability of ALL regions, NPCs, Hearths, pickups, chests, and enterable building doorways!
   const checkPoints = [];
   if (zone.id === 'overworld') {
     for (const r of world.regions.filter((rg) => rg.zone === 'overworld')) {
-      checkPoints.push({ name: `Region:${r.id}`, x: Math.round(r.cam.x), z: Math.round(r.cam.z) });
+      checkPoints.push({ name: `Region:${r.id}`, x: Math.round(r.cam.x), z: Math.round(r.cam.z), rad: 3 });
     }
-    checkPoints.push({ name: 'HiddenCryptApproach', x: 83, z: 22 });
-    checkPoints.push({ name: 'SilverMinePortal', x: 165, z: 156 });
+    checkPoints.push({ name: 'HiddenCryptApproach', x: 83, z: 22, rad: 2 });
+    checkPoints.push({ name: 'SilverMinePortal', x: 165, z: 156, rad: 3 });
+  }
+  for (const [px, pz] of ALL_PICKUP_COORDS[zone.id] || []) {
+    checkPoints.push({ name: `Pickup(${px},${pz})`, x: Math.round(px), z: Math.round(pz), rad: 2 });
   }
   for (const inst of zone.instances) {
-    if (inst.asset === 'terrain_hearth_stone' || (inst.asset.startsWith('npc_') && inst.asset !== 'npc_sheep_flock')) {
-      checkPoints.push({ name: inst.label || inst.asset, x: Math.round(inst.x), z: Math.round(inst.z) });
+    if (inst.asset === 'terrain_hearth_stone' || inst.asset === 'terrain_loot_chest') {
+      checkPoints.push({ name: inst.label || inst.asset, x: Math.round(inst.x), z: Math.round(inst.z), rad: 3 });
+    } else if (inst.asset.startsWith('npc_') && inst.asset !== 'npc_sheep_flock') {
+      checkPoints.push({ name: inst.label || inst.asset, x: Math.round(inst.x), z: Math.round(inst.z), rad: 2 });
+    } else if (inst.asset.startsWith('bldg_') || ['terrain_cottage','terrain_tavern_inn','terrain_smithy_forge','terrain_watermill','terrain_watchtower'].includes(inst.asset)) {
+      const doorX = inst.x + Math.sin(inst.yaw || 0) * 2.8;
+      const doorZ = inst.z + Math.cos(inst.yaw || 0) * 2.8;
+      checkPoints.push({ name: `Door:${inst.label || inst.asset}`, x: Math.round(doorX), z: Math.round(doorZ), rad: 3 });
     }
   }
 
   const unreachable = [];
   for (const pt of checkPoints) {
+    const rad = pt.rad || 2;
     let ok = false;
-    for (let dz = -2; dz <= 2 && !ok; dz++) {
-      for (let dx = -2; dx <= 2 && !ok; dx++) {
+    for (let dz = -rad; dz <= rad && !ok; dz++) {
+      for (let dx = -rad; dx <= rad && !ok; dx++) {
         const tx = pt.x + dx, tz = pt.z + dz;
         if (tx >= 0 && tz >= 0 && tx < Wz && tz < Dz && visited[tz * Wz + tx]) ok = true;
       }
@@ -639,8 +734,11 @@ function buildZoneBlockedTiles(zone) {
   zone.blockedTiles = blockedList;
 
   console.log(
-    `ZONE ${zone.id}: blockedTiles=${blockedList.length} / ${Wz * Dz} (${((blockedList.length / (Wz * Dz)) * 100).toFixed(1)}%) | reachableTiles=${q.length} | unreachableTargets=${unreachable.length}`
+    `ZONE ${zone.id}: blockedTiles=${blockedList.length} / ${Wz * Dz} (${((blockedList.length / (Wz * Dz)) * 100).toFixed(1)}%) | reachableTiles=${q.length} | zeroTileSolids=${zeroTileSolidCount} | propPenetrations=${propPenetrationCount} | unreachableTargets=${unreachable.length}`
   );
+  if (penetrationSamples.length > 0) {
+    console.log('  PENETRATION_SAMPLES:', penetrationSamples);
+  }
   if (unreachable.length > 0) {
     console.log('  UNREACHABLE:', unreachable);
   }

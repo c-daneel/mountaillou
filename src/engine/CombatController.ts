@@ -15,7 +15,7 @@ import { ITEM_REGISTRY } from '../data/items';
 import { audioSystem } from '../systems/AudioSystem';
 import { STATUS_META, statusSystem } from '../systems/StatusSystem';
 import { shortUnitName } from '../ui/nameFormat';
-import { checkLineOfSight, findNearestWalkable, getZoneHeight, isTileWalkable } from './Pathfinding';
+import { checkLineOfSight, findNearestWalkable, findPathAStar, getZoneHeight, isTileWalkable } from './Pathfinding';
 import type { SceneManager } from './SceneManager';
 import type { WorldStreamer } from './WorldStreamer';
 
@@ -47,6 +47,7 @@ interface MiniAnim {
   kind: 'hop_walk' | 'melee_lunge' | 'cast_recoil' | 'cast_rise' | 'hit_flinch' | 'topple';
   startPos: THREE.Vector3;
   endPos: THREE.Vector3;
+  waypoints?: THREE.Vector3[];
   baseRotY: number;
   targetYaw?: number;
   age: number;
@@ -1554,10 +1555,25 @@ export class CombatController {
 
       if (a.kind === 'hop_walk') {
         const hops = a.hops ?? 2;
-        a.obj.position.lerpVectors(a.startPos, a.endPos, t);
+        if (a.waypoints && a.waypoints.length >= 2) {
+          const segs = a.waypoints.length - 1;
+          const f = t * segs;
+          const idx = Math.min(segs - 1, Math.floor(f));
+          const segT = f - idx;
+          const p0 = a.waypoints[idx];
+          const p1 = a.waypoints[idx + 1];
+          a.obj.position.lerpVectors(p0, p1, segT);
+          const sdx = p1.x - p0.x;
+          const sdz = p1.z - p0.z;
+          if (sdx * sdx + sdz * sdz > 0.001) {
+            a.obj.rotation.y = Math.atan2(sdx, sdz);
+          }
+        } else {
+          a.obj.position.lerpVectors(a.startPos, a.endPos, t);
+          if (a.targetYaw !== undefined) a.obj.rotation.y = a.targetYaw;
+        }
         const hopWave = Math.abs(Math.sin(t * Math.PI * hops));
         a.obj.position.y += hopWave * 0.24;
-        if (a.targetYaw !== undefined) a.obj.rotation.y = a.targetYaw;
         a.obj.rotation.x = 0.14 * Math.sin(t * Math.PI);
         a.obj.rotation.z = Math.sin(t * Math.PI * hops * 2) * 0.08 * (1 - t * 0.3);
       } else if (a.kind === 'melee_lunge') {
@@ -2569,10 +2585,20 @@ export class CombatController {
     this.cancelUnitAnims(obj);
     const startPos = new THREE.Vector3(oldX, getZoneHeight(zone, oldX, oldZ), oldZ);
     const endPos = new THREE.Vector3(newX, getZoneHeight(zone, newX, newZ), newZ);
-    const dist = Math.hypot(newX - oldX, newZ - oldZ);
+    const astarPts = findPathAStar(zone, oldX, oldZ, newX, newZ, 120);
+    const waypoints: THREE.Vector3[] = [startPos];
+    if (astarPts.length > 0) {
+      for (const pt of astarPts) {
+        waypoints.push(new THREE.Vector3(pt.x, getZoneHeight(zone, pt.x, pt.z), pt.z));
+      }
+      waypoints[waypoints.length - 1].copy(endPos);
+    } else {
+      waypoints.push(endPos);
+    }
+    const dist = Math.max(Math.hypot(newX - oldX, newZ - oldZ), waypoints.length - 1);
     const targetYaw = dist > 0.05 ? Math.atan2(newX - oldX, newZ - oldZ) : obj.rotation.y;
-    const hops = Math.max(1, Math.min(4, Math.round(dist)));
-    const duration = Math.max(0.24, Math.min(0.46, 0.18 + dist * 0.06));
+    const hops = Math.max(1, Math.min(5, Math.round(dist)));
+    const duration = Math.max(0.24, Math.min(0.52, 0.18 + dist * 0.06));
     if (unit.isHero && unit.heroIndex !== undefined) {
       this.streamer.setHeroAnimLock(unit.heroIndex, true);
     }
@@ -2582,6 +2608,7 @@ export class CombatController {
       kind: 'hop_walk',
       startPos,
       endPos,
+      waypoints,
       baseRotY: obj.rotation.y,
       targetYaw,
       hops,
@@ -3279,16 +3306,42 @@ export class CombatController {
       const cx = Math.round(activeUnit.gridX);
       const cz = Math.round(activeUnit.gridZ);
 
-      for (let dz = -maxSteps; dz <= maxSteps; dz++) {
-        for (let dx = -maxSteps; dx <= maxSteps; dx++) {
-          const dist = Math.hypot(dx, dz);
-          if (dist < 0.5 || dist > maxSteps + 0.25) continue;
-          const x = cx + dx;
-          const z = cz + dz;
-          if (!isTileWalkable(zone, x, z)) continue;
-          if (occupied.has(`${x},${z}`)) continue;
-          if (Math.abs(getZoneHeight(zone, x, z) - getZoneHeight(zone, cx, cz)) > 3.2) continue;
+      // Exact obstacle-respecting BFS/Dijkstra flood-fill so blue tiles NEVER appear across walls, carts, or stalls!
+      const distMap = new Map<string, number>([[`${cx},${cz}`, 0]]);
+      const queue: Array<{ x: number; z: number; cost: number }> = [{ x: cx, z: cz, cost: 0 }];
+      const stepDirs: ReadonlyArray<readonly [number, number, number]> = [
+        [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+        [1, 1, 1.414], [-1, 1, 1.414], [1, -1, 1.414], [-1, -1, 1.414],
+      ];
+      const reachableTiles: Array<{ x: number; z: number }> = [];
+      for (let head = 0; head < queue.length; head++) {
+        const cur = queue[head];
+        const curH = getZoneHeight(zone, cur.x, cur.z);
+        for (const [dx, dz, stepCost] of stepDirs) {
+          const nx = cur.x + dx;
+          const nz = cur.z + dz;
+          const nCost = cur.cost + stepCost;
+          if (nCost > maxSteps + 0.35) continue;
+          if (!isTileWalkable(zone, nx, nz)) continue;
+          if (dx !== 0 && dz !== 0 && (!isTileWalkable(zone, cur.x + dx, cur.z) || !isTileWalkable(zone, cur.x, cur.z + dz))) {
+            continue;
+          }
+          if (Math.abs(getZoneHeight(zone, nx, nz) - curH) > 1.75) continue;
+          const k = `${nx},${nz}`;
+          const prevCost = distMap.get(k);
+          if (prevCost !== undefined && prevCost <= nCost) continue;
+          distMap.set(k, nCost);
+          queue.push({ x: nx, z: nz, cost: nCost });
+        }
+      }
+      for (const [k, cost] of distMap.entries()) {
+        if (cost < 0.5) continue;
+        if (occupied.has(k)) continue;
+        const [xStr, zStr] = k.split(',');
+        reachableTiles.push({ x: Number(xStr), z: Number(zStr) });
+      }
 
+      for (const { x, z } of reachableTiles) {
           let kind: HighlightedTile['kind'] = 'move';
           if (isCombo && !activeUnit.hasActed) {
             let bestLos: 'none' | 'hindered' | 'clear' = 'none';
@@ -3315,7 +3368,6 @@ export class CombatController {
           this.highlights.push({ x, z, kind });
           const color = kind === 'combo_clear' ? 0x10b981 : kind === 'combo_hindered' ? 0xf59e0b : 0x38bdf8;
           addTileMesh(x, z, color, kind === 'move' ? 0.35 : 0.54);
-        }
       }
     }
 

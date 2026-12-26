@@ -34,8 +34,8 @@ function getBridgeSurface(zone: WorldZoneData): BridgeSurface {
     if (a.includes('bridge') || a.includes('ford') || l.includes('bridge')) {
       const sc = inst.scale || 1;
       const yaw = inst.yaw || 0;
-      const cosInv = Math.cos(-yaw);
-      const sinInv = Math.sin(-yaw);
+      const cosY = Math.cos(yaw);
+      const sinY = Math.sin(yaw);
       const isFord = a.includes('ford');
       const halfLen = (isFord ? 2.15 : 2.35) * sc;
       const halfW = (isFord ? 1.15 : 1.25) * sc;
@@ -49,8 +49,8 @@ function getBridgeSurface(zone: WorldZoneData): BridgeSurface {
         for (let x = xMin; x <= xMax; x++) {
           const dx = x - inst.x;
           const dz = z - inst.z;
-          const lx = dx * cosInv - dz * sinInv;
-          const lz = dx * sinInv + dz * cosInv;
+          const lx = dx * cosY - dz * sinY;
+          const lz = dx * sinY + dz * cosY;
           if (Math.abs(lx) <= halfLen && Math.abs(lz) <= halfW) {
             mask[row + x] = 1;
             const u = Math.min(1, Math.abs(lx) / Math.max(0.1, 2.0 * sc));
