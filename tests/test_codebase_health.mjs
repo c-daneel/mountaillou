@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -146,6 +147,35 @@ check('All soundtrack_manifest.json audio tracks exist on disk', () => {
   }
   assert.deepEqual(missing, [], `Missing soundtrack MP3s in public/: ${missing.join(', ')}`);
   console.log(`         Verified ${manifest.tracks.length} soundtrack MP3 tracks`);
+});
+
+// 8. Clean CI asset sync & git-tracking parity lock (prevents world=404 or missing dist assets on GitHub Pages)
+check('sync_public.mjs copies all 3 data JSONs and every non-draco public/ asset is git-tracked', () => {
+  const syncSrc = fs.readFileSync(path.join(ROOT, 'scripts/sync_public.mjs'), 'utf8');
+  for (const required of ['world_data.json', 'story_data.json', 'soundtrack_manifest.json']) {
+    assert.ok(syncSrc.includes(required), `scripts/sync_public.mjs must explicitly sync ${required}`);
+    const pubFile = path.join(ROOT, 'public/data', required);
+    assert.ok(fs.existsSync(pubFile) && fs.statSync(pubFile).size > 100, `Missing or empty ${pubFile}`);
+  }
+  const tracked = new Set(
+    execSync('git ls-files', { cwd: ROOT, encoding: 'utf8' })
+      .trim()
+      .split(/\r?\n/)
+      .map((s) => s.replace(/\\/g, '/'))
+  );
+  const pubFiles = walk(path.join(ROOT, 'public')).map((f) => path.relative(path.join(ROOT, 'public'), f).replace(/\\/g, '/'));
+  const untrackedSources = [];
+  for (const rel of pubFiles) {
+    if (rel.startsWith('draco/')) continue;
+    let srcRel = rel;
+    if (rel === 'data/world_data.json') srcRel = 'world/world_data.json';
+    else if (rel === 'data/story_data.json') srcRel = 'story/story_data.json';
+    else if (rel === 'data/soundtrack_manifest.json') srcRel = 'audio/tracks/soundtrack_manifest.json';
+    else if (rel.startsWith('audio/')) srcRel = `audio/mp3/${rel.slice('audio/'.length)}`;
+    if (!tracked.has(srcRel)) untrackedSources.push(`${rel} -> ${srcRel}`);
+  }
+  assert.deepEqual(untrackedSources, [], `public/ files whose source is NOT git-tracked (will 404 on CI): ${untrackedSources.join(', ')}`);
+  console.log(`         Verified all ${pubFiles.length} public/ assets have git-tracked/CI sources`);
 });
 
 console.log(`  Summary: ${passed} codebase health checks passed.`);

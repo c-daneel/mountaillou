@@ -143,18 +143,26 @@ try {
     const saved = await page.evaluate(() => window.__MONT_GAME__.store.save(3, true));
     assert.equal(saved, true);
 
-    // Click open cobblestone road right in front of the party to walk
-    const beforePos = await page.evaluate(() => {
-      const h = window.__MONT_GAME__.store.state.party[0];
-      return { x: h.gridX, z: h.gridZ };
+    // Project an open cobblestone point 3.5m in front of the leader into screen pixels and click it
+    const walkTarget = await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const h = g.store.state.party[0];
+      const gx = h.gridX, gz = h.gridZ + 3.5;
+      const gy = g.streamer.activeZone ? g.streamer.activeZone.height[Math.round(gz) * g.streamer.activeZone.width + Math.round(gx)] : 0;
+      const p = g.sceneMgr.camera.position.clone().set(gx, gy, gz).project(g.sceneMgr.camera);
+      return {
+        x: h.gridX, z: h.gridZ,
+        sx: Math.round((p.x * 0.5 + 0.5) * window.innerWidth),
+        sy: Math.round((-p.y * 0.5 + 0.5) * window.innerHeight),
+      };
     });
-    await page.mouse.click(650, 640);
+    await page.mouse.click(walkTarget.sx, walkTarget.sy);
     await page.waitForTimeout(2000);
     const afterPos = await page.evaluate(() => {
       const h = window.__MONT_GAME__.store.state.party[0];
       return { x: h.gridX, z: h.gridZ };
     });
-    assert.ok(Math.hypot(afterPos.x - beforePos.x, afterPos.z - beforePos.z) > 0.2, 'Party leader did not move on ground click');
+    assert.ok(Math.hypot(afterPos.x - walkTarget.x, afterPos.z - walkTarget.z) > 0.2, 'Party leader did not move on ground click');
 
     // Enter a Montaillou building interior -> verify Exit button -> click Exit back to overworld
     const intInfo = await page.evaluate(() => {

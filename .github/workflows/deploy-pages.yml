@@ -33,6 +33,10 @@ jobs:
       - name: Build production bundle
         run: |
           npm run build
+          test -s dist/data/world_data.json
+          test -s dist/data/story_data.json
+          test -s dist/data/soundtrack_manifest.json
+          npm test
           touch dist/.nojekyll
 
       - name: Configure GitHub Pages

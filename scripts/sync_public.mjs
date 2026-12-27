@@ -61,10 +61,11 @@ const dracoSrc = path.join(root, 'node_modules', 'three', 'examples', 'jsm', 'li
 const dracoDst = path.join(pub, 'draco');
 const dracoRes = syncDir(dracoSrc, dracoDst, null);
 
-// 3. Sync story & soundtrack data JSONs
+// 3. Sync world, story & soundtrack data JSONs
 ensureDir(path.join(pub, 'data'));
 let dataCopied = 0;
 const otherData = [
+  [path.join(root, 'world', 'world_data.json'), path.join(pub, 'data', 'world_data.json')],
   [path.join(root, 'story', 'story_data.json'), path.join(pub, 'data', 'story_data.json')],
   [path.join(root, 'audio', 'tracks', 'soundtrack_manifest.json'), path.join(pub, 'data', 'soundtrack_manifest.json')],
 ];
@@ -73,5 +74,5 @@ for (const [src, dst] of otherData) {
 }
 
 console.log(
-  `SYNC_PUBLIC_OK: models=${modelsRes.total} (+${modelsRes.copied}) | chars=${charsRes.total + charTexRes.total} (+${charsRes.copied + charTexRes.copied}) | textures=${texRes.total} (+${texRes.copied}) | items=${itemTexRes.total} (+${itemTexRes.copied}) | portraits=${portraitTexRes.total} (+${portraitTexRes.copied}) | audio=${audioRes.total} (+${audioRes.copied}) | draco=${dracoRes.total} (+${dracoRes.copied}) | data=2 (+${dataCopied})`
+  `SYNC_PUBLIC_OK: models=${modelsRes.total} (+${modelsRes.copied}) | chars=${charsRes.total + charTexRes.total} (+${charsRes.copied + charTexRes.copied}) | textures=${texRes.total} (+${texRes.copied}) | items=${itemTexRes.total} (+${itemTexRes.copied}) | portraits=${portraitTexRes.total} (+${portraitTexRes.copied}) | audio=${audioRes.total} (+${audioRes.copied}) | draco=${dracoRes.total} (+${dracoRes.copied}) | data=${otherData.length} (+${dataCopied})`
 );
