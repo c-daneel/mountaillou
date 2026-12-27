@@ -292,6 +292,15 @@ function paintRoadDisc(
   }
 }
 
+const BRIDGE_CORRIDOR_EXEMPT = new Set([
+  'terrain_stone_bridge',
+  'terrain_river_rowboat',
+  'kit_river_cascade_falls',
+  'kit_mill_waterfall_weir',
+  'foliage_river_reeds_lilies',
+  'prop_wooden_dock_pier',
+]);
+
 function placeInst(
   ctx: GeneratorContext,
   asset: string,
@@ -311,6 +320,47 @@ function placeInst(
     tag?: string;
   }
 ): WorldInstance {
+  const fp = getModelFootprint(asset, scale);
+  if (ctx.bridges.length > 0 && !BRIDGE_CORRIDOR_EXEMPT.has(asset)) {
+    const rad = opts?.occRadius ?? Math.max(fp.hx, fp.hz);
+    const inBridgeCorridor = (px: number, pz: number): boolean => {
+      for (let i = 0; i < ctx.bridges.length; i++) {
+        const b = ctx.bridges[i];
+        const dx = px - b.x;
+        const dz = pz - b.z;
+        const cosY = Math.cos(b.yaw);
+        const sinY = Math.sin(b.yaw);
+        const lx = dx * cosY - dz * sinY;
+        const lz = dx * sinY + dz * cosY;
+        if (Math.abs(lx) < b.halfLen + rad + 2.8 && Math.abs(lz) < b.halfW + rad + 1.8) {
+          return true;
+        }
+      }
+      return false;
+    };
+    if (inBridgeCorridor(x, z)) {
+      let found = false;
+      for (let r = 1.5; r <= 14 && !found; r += 1.25) {
+        for (let k = 0; k < 16; k++) {
+          const ang = (k / 16) * Math.PI * 2;
+          const nx = x + Math.cos(ang) * r;
+          const nz = z + Math.sin(ang) * r;
+          if (nx < 6 || nx > ctx.W - 6 || nz < 6 || nz > ctx.D - 6) continue;
+          if (inBridgeCorridor(nx, nz)) continue;
+          const ix = Math.round(nx);
+          const iz = Math.round(nz);
+          if (ctx.tileType[iz * ctx.W + ix] === 8) continue;
+          if (ctx.rivers.waterDist(nx, nz) < rad + 1.25) continue;
+          if (!opts?.skipOcc && ctx.occ.overlaps(nx, nz, Math.min(rad, 1.0), 0.1)) continue;
+          x = nx;
+          z = nz;
+          found = true;
+          break;
+        }
+      }
+    }
+  }
+
   const y = opts?.yOverride !== undefined ? opts.yOverride : getH(ctx, x, z);
   const inst: WorldInstance = {
     asset,
@@ -324,7 +374,6 @@ function placeInst(
   if (label) inst.label = label;
   ctx.instances.push(inst);
 
-  const fp = getModelFootprint(asset, scale);
   if (!opts?.skipOcc) {
     const rad = opts?.occRadius ?? Math.max(fp.hx, fp.hz) + (opts?.occPad ?? 0.25);
     ctx.occ.addCircle(x, z, rad, opts?.tag ?? asset);
@@ -649,7 +698,7 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   const cx = site.x;
   const cz = site.z;
   const hLow = clamp(Math.round(site.h * 2) / 2, 7.0, 10.2);
-  const hMid = hLow + 1.68; // Matches kit_stone_staircase_wide height (1.75m) cleanly!
+  const hMid = hLow + 1.72; // Matches kit_stone_staircase_wide height (1.75m) cleanly!
   const hCrag = hLow + 4.35; // Elevated rocky plateau for ruined Château de Montaillou!
 
   // 1. Sculpt 3 authentic stepped Pyrenean terraces with a CRISP architectural retaining drop at z = cz - 0.85!
@@ -661,19 +710,20 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   //    so the full dressed stone retaining wall stands proud (ZERO buried stonework!)
   for (let dx = -14; dx <= 14; dx++) {
     const x = Math.round(cx + dx);
-    if (Math.abs(dx) <= 1) continue; // central staircase lane gets smooth stair ramp below
+    if (Math.abs(dx) <= 1) continue; // central staircase lane recessed cleanly below stone treads
     for (let dz = 0; dz <= 3; dz++) ctx.height[Math.round(cz + dz) * ctx.W + x] = hLow;
     for (let dz = -5; dz <= -2; dz++) ctx.height[Math.round(cz + dz) * ctx.W + x] = hMid;
-    ctx.height[Math.round(cz - 1) * ctx.W + x] = lerp(hMid, hLow, 0.42);
+    ctx.height[Math.round(cz - 1) * ctx.W + x] = lerp(hMid, hLow, 0.55);
   }
-  //    Smooth ramp directly underneath the wide central staircase so steps never clip or float!
-  for (let dz = -2; dz <= 2; dz++) {
-    const z = Math.round(cz + dz);
-    const t = clamp((dz - -1.8) / 3.4, 0, 1);
-    const rampH = lerp(hMid, hLow, t);
-    for (let dx = -2; dx <= 2; dx++) {
-      ctx.height[z * ctx.W + Math.round(cx + dx)] = rampH;
-    }
+  //    Recess terrain cleanly UNDER kit_stone_staircase_wide (z in [cz - 1.73 .. cz + 1.53]) so dirt/grass
+  //    NEVER pokes through the bottom treads or cheek balustrades; ZonePhysics WalkSurface carries characters!
+  for (let dx = -1; dx <= 1; dx++) {
+    const x = Math.round(cx + dx);
+    ctx.height[Math.round(cz + 2) * ctx.W + x] = hLow;
+    ctx.height[Math.round(cz + 1) * ctx.W + x] = hLow;
+    ctx.height[Math.round(cz + 0) * ctx.W + x] = hLow;
+    ctx.height[Math.round(cz - 1) * ctx.W + x] = lerp(hLow, hMid, 0.42);
+    ctx.height[Math.round(cz - 2) * ctx.W + x] = hMid;
   }
   //    Upper Château Crag (north hilltop peak)
   flattenDisc(ctx.height, ctx.W, ctx.D, cx - 1, cz - 20.5, hCrag, 8.5, 8.0, ctx.rivers);
@@ -725,10 +775,10 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     const curveZ = cz - 3.6 - Math.cos((dx / 13) * Math.PI * 0.5) * 0.9 + 0.5;
     paintRoadDisc(ctx, x, curveZ, 1.85, 4, true);
   }
-  // Stairs link
+  // Stairs link (protect center tread line ONLY, never unblocking balustrade side walls!)
   for (let z = cz - 3.5; z <= cz + 3.0; z += 0.8) {
-    paintRoadDisc(ctx, cx, z, 1.8, 4, true);
-    markWalkProtected(ctx, cx, z, 1);
+    paintRoadDisc(ctx, cx, z, 1.5, 4, true);
+    markWalkProtected(ctx, cx, z, 0);
   }
 
   // 3. Retaining Wall & Wide Stone Staircase cleanly separating Lower & Middle terraces
@@ -1220,9 +1270,9 @@ function buildRoadAndBridgeNetwork(ctx: GeneratorContext, sites: Record<string, 
         const midOffset = (dPos - dNeg) * 0.5;
         const bcx = s.x + nx * midOffset;
         const bcz = s.z + nz * midOffset;
-        const bridgeScale = clamp((span + 1.4) / 4.2, 1.65, 2.55);
+        const bridgeScale = clamp((span + 1.6) / 4.2, 1.65, 3.25);
         const halfLen = 2.2 * bridgeScale;
-        const reach = Math.max(halfLen + 0.5, span * 0.5 + 0.4);
+        const reach = Math.max(halfLen + 0.4, span * 0.5 + 0.4);
         const endA: [number, number] = [bcx - nx * reach, bcz - nz * reach];
         const endB: [number, number] = [bcx + nx * reach, bcz + nz * reach];
 
@@ -1237,7 +1287,8 @@ function buildRoadAndBridgeNetwork(ctx: GeneratorContext, sites: Record<string, 
 
         // yaw = atan2(-nz, nx) maps local +X to (nx, nz)!
         const yaw = Math.atan2(-nz, nx);
-        const bridgeY = bankY - 0.28 * bridgeScale;
+        // terrain_stone_bridge.glb end deck sits at local Y = +0.29..0.31; extended piers plunge down to Y = -1.55!
+        const bridgeY = bankY - 0.30 * bridgeScale;
 
         bridge = {
           x: bcx,
@@ -1504,10 +1555,10 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
   // Farm props, Hearth-Stone #3 (Blighted Field), NPCs, Enemies & Books!
   const hearthX = cx - 4.5;
   const hearthZ = cz + 1.2;
-  paintTileDisc(ctx, hearthX, hearthZ, 3.4, 10, true);
   const h3 = placeInst(ctx, 'terrain_hearth_stone', hearthX, hearthZ, 0.4, 1.14, 'wheat_farms', 'Hearth-Stone #3 (Blighted Field)', { occRadius: 1.5 });
+  paintTileDisc(ctx, h3.x, h3.z, 3.4, 10, true);
   ctx.hearthCoords.set(3, [h3.x, h3.y + 1.8, h3.z]);
-  markWalkProtected(ctx, hearthX + 1.8, hearthZ + 1.4, 1);
+  markWalkProtected(ctx, h3.x + 1.8, h3.z + 1.4, 1);
 
   placeSafeDry(ctx, 'prop_haystack_pitchfork', cx + 3.8, cz - 1.2, 0.4, 0.96, 'wheat_farms', undefined, { occRadius: 1.2, minWater: 2.6 });
   placeSafeDry(ctx, 'terrain_hay_cart', cx + 4.4, cz + 2.8, -0.6, 0.96, 'wheat_farms', undefined, { occRadius: 1.4, minWater: 2.6 });
@@ -1811,8 +1862,8 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     placeInst(ctx, 'bldg_ferryman_tollhouse', s.x + 4.8, s.z + 4.6, -0.85, 0.92, 'river_shrine', "Ferryman's Tollhouse", { registerDoorway: true });
     const h4X = s.x - 2.4;
     const h4Z = s.z + 2.6;
-    paintTileDisc(ctx, h4X, h4Z, 2.9, 10, true);
     const h4 = placeInst(ctx, 'terrain_hearth_stone', h4X, h4Z, 0.5, 1.14, 'river_shrine', 'Hearth-Stone #4 (Tainted Ford)', { occRadius: 1.4 });
+    paintTileDisc(ctx, h4.x, h4.z, 2.9, 10, true);
     ctx.hearthCoords.set(4, [h4.x, h4.y + 1.8, h4.z]);
     placeInst(ctx, 'terrain_loot_chest', s.x - 4.8, s.z - 0.6, 0.8, 1.0, 'river_shrine', 'River Sanctum Relic Chest', { occRadius: 0.9 });
 
@@ -1880,8 +1931,8 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
 
     const h6X = s.x + 1.8;
     const h6Z = s.z + 4.4;
-    paintTileDisc(ctx, h6X, h6Z, 3.0, 10, true);
     const h6 = placeInst(ctx, 'terrain_hearth_stone', h6X, h6Z, -0.8, 1.15, 'sunken_abbey', 'Hearth-Stone #6 (Cloister Relic)', { occRadius: 1.4 });
+    paintTileDisc(ctx, h6.x, h6.z, 3.0, 10, true);
     ctx.hearthCoords.set(6, [h6.x, h6.y + 1.8, h6.z]);
     placeBlightedSnagNear(ctx, h6X, h6Z, 5.0, 2.0, 'sunken_abbey', 'Abbey Hearth Blighted Snag');
     placeInst(ctx, 'terrain_loot_chest', s.x + 2.8, s.z - 2.6, -1.2, 1.0, 'sunken_abbey', "Abbot's Reliquary Chest", { occRadius: 0.9 });
@@ -1982,19 +2033,25 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
     const h = getH(ctx, x, z);
     if (h < WATER_LEVEL + 0.45 || h > 19.2) return false;
 
-    // Center + 4 perimeter points must ALL be dry & off roads!
+    // Center + 8 perimeter points must ALL be dry & off roads!
     const wd = ctx.rivers.waterDist(x, z);
-    if (wd < r + minWaterPad) return false;
+    if (wd < r + minWaterPad + 0.4) return false;
     const rd = ctx.roadDist[iz * W + ix];
-    if (rd < r + minRoadPad) return false;
+    if (rd < r + minRoadPad + 0.55) return false;
 
     let minH = h;
     let maxH = h;
-    const dirs: Array<[number, number]> = [[r, 0], [-r, 0], [0, r], [0, -r]];
+    const dDiag = r * 0.75;
+    const dirs: Array<[number, number]> = [
+      [r, 0], [-r, 0], [0, r], [0, -r],
+      [dDiag, dDiag], [-dDiag, dDiag], [dDiag, -dDiag], [-dDiag, -dDiag],
+    ];
     for (const [dx, dz] of dirs) {
       const px = clamp(x + dx, 1, W - 2);
       const pz = clamp(z + dz, 1, D - 2);
-      if (ctx.rivers.waterDist(px, pz) < 1.1) return false;
+      if (ctx.rivers.waterDist(px, pz) < 1.5) return false;
+      const prd = ctx.roadDist[Math.round(pz) * W + Math.round(px)];
+      if (prd < 1.35) return false;
       const ptt = ctx.tileType[Math.round(pz) * W + Math.round(px)];
       if (ptt === 8 || ptt === 4 || ptt === 5 || ptt === 6 || ptt === 3) return false;
       const ph = getH(ctx, px, pz);
@@ -2289,6 +2346,29 @@ export function generateProceduralOverworld(
 
   // Stage 8: All remaining 6 Story POIs, Hearths, NPCs, Enemies & Pickups
   buildRemainingPois(ctx, sites);
+
+  // Stage 8B: Re-seat every stone bridge & its approach pads flush against final post-POI terrain
+  // so no POI flattenDisc can ever create a vertical step at a bridge abutment!
+  for (const b of ctx.bridges) {
+    const cosY = Math.cos(b.yaw);
+    const sinY = Math.sin(b.yaw);
+    const endAX = b.x - cosY * (b.halfLen + 0.6);
+    const endAZ = b.z + sinY * (b.halfLen + 0.6);
+    const endBX = b.x + cosY * (b.halfLen + 0.6);
+    const endBZ = b.z - sinY * (b.halfLen + 0.6);
+    const hA = getH(ctx, endAX, endAZ);
+    const hB = getH(ctx, endBX, endBZ);
+    const finalBankY = Math.max(WATER_LEVEL + 1.05, (hA + hB) * 0.5);
+    b.bankY = finalBankY;
+    flattenDisc(ctx.height, ctx.W, ctx.D, endAX, endAZ, finalBankY, 2.6, 4.8, ctx.rivers);
+    flattenDisc(ctx.height, ctx.W, ctx.D, endBX, endBZ, finalBankY, 2.6, 4.8, ctx.rivers);
+    const bInst = ctx.instances.find(
+      (inst) => inst.asset === 'terrain_stone_bridge' && Math.hypot(inst.x - b.x, inst.z - b.z) < 0.25
+    );
+    if (bInst) {
+      bInst.y = +(finalBankY - 0.30 * b.scale).toFixed(2);
+    }
+  }
 
   // Refresh roadDist after mill lane & Montaillou trails so wilderness scatter respects 100% of roads!
   ctx.roadDist = computeDistanceField(ctx.roadMask, ctx.W, ctx.D);

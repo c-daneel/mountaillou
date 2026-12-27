@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { preloadCharacterAssets } from '../char/charAssets';
+import type { CharacterActorHandle } from '../char/characterActor';
+import { createCharacterActor } from '../char/characterPresets';
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
 import type { WorldData, WorldInstance, WorldRegionData, WorldZoneData, ZoneId } from '../core/types';
+import { getZonePhysics, type WalkSurfaceInstance } from '../world/WorldPhysics';
 import { characterAnimator } from './CharacterAnimator';
 import { heroEquipmentVisuals } from './HeroEquipmentVisuals';
 import {
@@ -331,6 +334,8 @@ export class WorldStreamer {
   private heroRings: THREE.Mesh[] = [];
   private lastHeroCoords: Array<{ x: number; z: number }> = [];
   private heroAnimLocks = new Set<number>();
+  private partyRebuildGen = 0;
+  private walkSurfaceProxies: THREE.Mesh[] = [];
   private lastFocusX = 182;
   private lastFocusZ = 58;
   private raycaster = new THREE.Raycaster();
@@ -341,7 +346,7 @@ export class WorldStreamer {
   private lastAmbientAnimMs = 0;
 
   // Shared invisible hit-proxy geometries/material for instant O(1) hover & click raycasting!
-  private readonly hitProxyMat = new THREE.MeshBasicMaterial({ visible: false });
+  private readonly hitProxyMat = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
   private readonly entityHitGeo = new THREE.CylinderGeometry(0.62, 0.62, 1.85, 8);
   private readonly pickupHitGeo = new THREE.CylinderGeometry(0.55, 0.55, 1.05, 8);
   private readonly buildingHitGeo = new THREE.BoxGeometry(3.2, 2.8, 3.2);
@@ -1062,6 +1067,11 @@ export class WorldStreamer {
     this.instancedPropsGroup.clear();
     this.instancedBuckets = [];
     this.buildingHitProxies = [];
+    for (const wp of this.walkSurfaceProxies) {
+      this.worldRoot.remove(wp);
+      wp.geometry.dispose();
+    }
+    this.walkSurfaceProxies = [];
     if (this.interiorFloorPickMesh) {
       this.worldRoot.remove(this.interiorFloorPickMesh);
       this.interiorFloorPickMesh.geometry.dispose();
@@ -1091,6 +1101,10 @@ export class WorldStreamer {
       this.terrainMaterial = built.material;
       this.setTerrainGridVisible = built.setGridVisible;
       this.worldRoot.add(this.terrainGroup);
+
+      // Build invisible low-poly click proxies for bridges, staircases, and docks so raycasts hit
+      // the walkable deck surface rather than the underwater riverbed or recessed dirt beneath!
+      this.buildWalkSurfaceProxies(zone);
     }
 
     if (zone.id === 'overworld') {
@@ -1220,7 +1234,7 @@ export class WorldStreamer {
             ? snappedY
             : isInt
             ? 0.0
-            : getTerrainHeightExact(zone, inst.x, inst.z))
+            : getZoneHeight(zone, inst.x, inst.z))
         : snappedY;
       const holder = new THREE.Group();
       holder.position.set(inst.x, isInteriorDoor ? 0.0 : entityY, inst.z);
@@ -1764,6 +1778,7 @@ export class WorldStreamer {
   }
 
   public rebuildPartyMiniatures(): void {
+    const gen = ++this.partyRebuildGen;
     characterAnimator.clearByPrefix('hero_');
     for (const vr of this.heroVisualRoots) {
       if (vr) heroEquipmentVisuals.disposeHero(vr);
@@ -1779,7 +1794,7 @@ export class WorldStreamer {
       const y = this.activeZone
         ? isInteriorZone(this.activeZone.id)
           ? 0.0
-          : getTerrainHeightExact(this.activeZone, hero.gridX, hero.gridZ)
+          : getZoneHeight(this.activeZone, hero.gridX, hero.gridZ)
         : 7.5;
       holder.position.set(hero.gridX, y, hero.gridZ);
 
@@ -1807,19 +1822,20 @@ export class WorldStreamer {
       this.heroVisualRoots.push(null);
       this.lastHeroCoords.push({ x: hero.gridX, z: hero.gridZ });
 
-      this.loadAnimatedClone(hero.modelAsset).then(({ root: mesh, animations }) => {
-        mesh.scale.setScalar(1.0);
-        holder.add(mesh);
-        this.heroVisualRoots[idx] = mesh;
-        characterAnimator.register(`hero_${idx}`, mesh, animations, {
-          randomPhase: true,
+      preloadCharacterAssets().then((bundle) => {
+        if (gen !== this.partyRebuildGen) return;
+        const liveHero = gameStore.state.party[idx] ?? hero;
+        const actor = createCharacterActor(bundle, liveHero.modelAsset, liveHero, gameStore.state.temperedLevels);
+        holder.add(actor.root);
+        this.heroVisualRoots[idx] = actor.root;
+        characterAnimator.registerActor(`hero_${idx}`, actor, {
           worldAnchor: holder,
           inCombat: gameStore.state.mode === 'combat',
         });
-        const liveHero = gameStore.state.party[idx] ?? hero;
-        heroEquipmentVisuals.syncHero(mesh, liveHero, gameStore.state.temperedLevels, () => {
-          eventBus.emit('scene:shadowsDirty');
-        });
+        const wTier = gameStore.state.temperedLevels[liveHero.weaponId] ?? 0;
+        const aTier = gameStore.state.temperedLevels[liveHero.armorId] ?? 0;
+        const initSig = `${liveHero.classId}|w:${liveHero.weaponId}:${wTier}|a:${liveHero.armorId}:${aTier}|rel:${liveHero.relicId ?? ''}|rng:${liveHero.ringId ?? ''}`;
+        heroEquipmentVisuals.registerHeroActor(actor.root, actor, initSig);
         eventBus.emit('scene:shadowsDirty');
       });
     });
@@ -1964,7 +1980,7 @@ export class WorldStreamer {
         if (!last || Math.abs(last.x - hero.gridX) > 0.005 || Math.abs(last.z - hero.gridZ) > 0.005) {
           const targetY = isInteriorZone(this.activeZone.id)
             ? 0.0
-            : getTerrainHeightExact(this.activeZone, hero.gridX, hero.gridZ);
+            : getZoneHeight(this.activeZone, hero.gridX, hero.gridZ);
           holder.position.set(hero.gridX, targetY, hero.gridZ);
           if (last) {
             last.x = hero.gridX;
@@ -2096,10 +2112,17 @@ export class WorldStreamer {
           const isAnimatedEnt =
             entry.kind === 'npc' || entry.kind === 'enemy' || entry.kind === 'wildlife';
           if (isAnimatedEnt) {
-            this.loadAnimatedClone(entry.inst.asset)
-              .then(({ root: clone, animations }) => {
-                clone.scale.setScalar(entry.inst.scale || 1);
-                entry.group.add(clone);
+            const zoneRefEnt = this.activeZone;
+            preloadCharacterAssets()
+              .then((bundle) => {
+                if (this.activeZone !== zoneRefEnt) {
+                  entry.loading = false;
+                  return;
+                }
+                const actor = createCharacterActor(bundle, entry.inst.asset);
+                const s = entry.inst.scale || 1;
+                if (Math.abs(s - 1) > 0.01) actor.root.scale.multiplyScalar(s);
+                entry.group.add(actor.root);
                 entry.loaded = true;
                 entry.loading = false;
                 const engagedInCombat =
@@ -2109,8 +2132,7 @@ export class WorldStreamer {
                       (u) => !u.isHero && u.worldInstanceIndex === entry.index
                     )
                   );
-                characterAnimator.register(`ent_${entry.index}`, clone, animations, {
-                  randomPhase: true,
+                characterAnimator.registerActor(`ent_${entry.index}`, actor, {
                   worldAnchor: entry.group,
                   inCombat: engagedInCombat,
                 });
@@ -2379,8 +2401,8 @@ export class WorldStreamer {
       }
     }
 
-    // 3. Nearby-Chunk-Only Terrain Raycast (never tests off-screen distant terrain chunks or micro-flora!)
-    if (this.terrainMeshes.length > 0) {
+    // 3. Nearby-Chunk-Only Terrain + Walkable Surface (bridges, stairs, docks) Raycast
+    if (this.terrainMeshes.length > 0 || this.walkSurfaceProxies.length > 0) {
       this.terrainPickBuf.length = 0;
       const cx = camera.position.x;
       const cz = camera.position.z;
@@ -2389,6 +2411,12 @@ export class WorldStreamer {
         const bs = m.geometry.boundingSphere;
         if (!bs || Math.hypot(bs.center.x - cx, bs.center.z - cz) <= 105 + bs.radius) {
           this.terrainPickBuf.push(m);
+        }
+      }
+      for (let i = 0; i < this.walkSurfaceProxies.length; i++) {
+        const wp = this.walkSurfaceProxies[i];
+        if (Math.hypot(wp.position.x - cx, wp.position.z - cz) <= 110) {
+          this.terrainPickBuf.push(wp);
         }
       }
       const groundHits = this.raycaster.intersectObjects(this.terrainPickBuf, false);
@@ -2495,17 +2523,78 @@ export class WorldStreamer {
     return this.loadModelTemplate(assetName).then((template) => template.scene.clone(true));
   }
 
-  public loadAnimatedClone(assetName: string): Promise<{ root: THREE.Group; animations: THREE.AnimationClip[] }> {
-    return this.loadModelTemplate(assetName).then((template) => {
-      const cloned = SkeletonUtils.clone(template.scene) as THREE.Group;
-      // Disable frustum culling on SkinnedMeshes so animated limbs never pop during lunges/deaths!
-      cloned.traverse((c) => {
-        if ((c as THREE.SkinnedMesh).isSkinnedMesh) {
-          c.frustumCulled = false;
+  public spawnCharacterActor(assetName: string): Promise<CharacterActorHandle> {
+    return preloadCharacterAssets().then((bundle) => createCharacterActor(bundle, assetName));
+  }
+
+  private buildWalkSurfaceProxies(zone: WorldZoneData): void {
+    const phys = getZonePhysics(zone);
+    for (const ws of phys.walkSurfaces) {
+      const geo = this.createWalkSurfaceProxyGeometry(ws);
+      if (!geo) continue;
+      const mesh = new THREE.Mesh(geo, this.hitProxyMat);
+      mesh.position.set(ws.x, ws.y, ws.z);
+      mesh.rotation.y = ws.yaw;
+      mesh.updateMatrixWorld(true);
+      this.worldRoot.add(mesh);
+      this.walkSurfaceProxies.push(mesh);
+    }
+  }
+
+  private createWalkSurfaceProxyGeometry(ws: WalkSurfaceInstance): THREE.BufferGeometry | null {
+    const spec = ws.spec;
+    const sc = ws.scale;
+    const x0 = spec.x0 * sc;
+    const x1 = spec.x1 * sc;
+    const z0 = spec.z0 * sc;
+    const z1 = spec.z1 * sc;
+    const pos: number[] = [];
+    const idx: number[] = [];
+
+    if (spec.type === 'arch_bridge') {
+      const segs = 8;
+      const halfLen = Math.max(0.1, (x1 - x0) * 0.5);
+      const midX = (x0 + x1) * 0.5;
+      for (let i = 0; i <= segs; i++) {
+        const lx = x0 + (x1 - x0) * (i / segs);
+        const u = Math.min(1, Math.abs(lx - midX) / Math.max(0.1, halfLen * 0.96));
+        const ly = (spec.endY + (spec.crownY - spec.endY) * (1 - u * u)) * sc + 0.04;
+        pos.push(lx, ly, z0, lx, ly, z1);
+        if (i < segs) {
+          const b = i * 2;
+          idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
         }
-      });
-      return { root: cloned, animations: template.animations };
-    });
+      }
+    } else if (spec.type === 'stair_ramp') {
+      if (spec.axis === 'z') {
+        const lo = spec.lowPos * sc;
+        const hi = spec.highPos * sc;
+        const yAt = (lz: number) => {
+          const t = Math.max(0, Math.min(1, (lz - lo) / (hi - lo || 1e-5)));
+          return (spec.yLow + (spec.yHigh - spec.yLow) * t) * sc + 0.04;
+        };
+        pos.push(x0, yAt(z0), z0, x1, yAt(z0), z0, x0, yAt(z1), z1, x1, yAt(z1), z1);
+      } else {
+        const lo = spec.lowPos * sc;
+        const hi = spec.highPos * sc;
+        const yAt = (lx: number) => {
+          const t = Math.max(0, Math.min(1, (lx - lo) / (hi - lo || 1e-5)));
+          return (spec.yLow + (spec.yHigh - spec.yLow) * t) * sc + 0.04;
+        };
+        pos.push(x0, yAt(x0), z0, x1, yAt(x1), z0, x0, yAt(x0), z1, x1, yAt(x1), z1);
+      }
+      idx.push(0, 2, 1, 1, 2, 3);
+    } else {
+      const ly = spec.deckY * sc + 0.04;
+      pos.push(x0, ly, z0, x1, ly, z0, x0, ly, z1, x1, ly, z1);
+      idx.push(0, 2, 1, 1, 2, 3);
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    geo.computeBoundingSphere();
+    return geo;
   }
 
   private loadAssetSubmeshes(assetName: string): Promise<ExtractedSubmesh[]> {

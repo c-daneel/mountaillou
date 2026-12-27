@@ -3275,12 +3275,11 @@ export class CombatController {
     grp.add(summonRing);
 
     if (kind === 'acolyte') {
-      // Load the real rigged & animated Coven Acolyte GLB!
-      this.streamer.loadAnimatedClone('enemy_coven_acolyte').then(({ root: clone, animations }) => {
-        clone.scale.setScalar(0.95);
-        grp.add(clone);
-        characterAnimator.register(`sum_${uid}`, clone, animations, {
-          randomPhase: true,
+      // Spawn live neutral-pose rigged Coven Acolyte actor
+      this.streamer.spawnCharacterActor('enemy_coven_acolyte').then((actor) => {
+        actor.root.scale.multiplyScalar(0.95);
+        grp.add(actor.root);
+        characterAnimator.registerActor(`sum_${uid}`, actor, {
           worldAnchor: grp,
           inCombat: true,
         });

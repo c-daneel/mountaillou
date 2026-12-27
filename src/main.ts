@@ -1,6 +1,7 @@
 import './styles/themes.css';
 import './styles/app.css';
 
+import { preloadCharacterAssets } from './char/charAssets';
 import { getCachedGameData, loadAllGameData } from './core/dataLoader';
 import { eventBus } from './core/eventBus';
 import { gameStore } from './core/gameState';
@@ -30,7 +31,7 @@ async function bootstrap(): Promise<void> {
     </div>
   `;
 
-  const data = await loadAllGameData();
+  const [data] = await Promise.all([loadAllGameData(), preloadCharacterAssets()]);
 
   // Sync initial party spawn & camera cleanly onto the loaded procedural world's Montaillou spawn!
   const montCfg = getRegionConfig('montaillou');
@@ -186,7 +187,13 @@ async function bootstrap(): Promise<void> {
 
     explorationCtrl.update(dt, timeSec);
     combatCtrl.update(dt, timeSec);
-    characterAnimator.update(dt, sceneMgr.camState.target.x, sceneMgr.camState.target.z);
+    characterAnimator.update(
+      dt,
+      sceneMgr.camState.target.x,
+      sceneMgr.camState.target.z,
+      timeSec,
+      (x, z) => (streamer.activeZone ? getZoneHeight(streamer.activeZone, x, z) : 0)
+    );
     heroEquipmentVisuals.update(timeSec);
 
     streamer.updateStreaming(

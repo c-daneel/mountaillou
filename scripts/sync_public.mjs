@@ -25,7 +25,11 @@ function copyIfNewer(src, dst) {
 function syncDir(srcDir, dstDir, extFilter) {
   ensureDir(dstDir);
   if (!fs.existsSync(srcDir)) return { total: 0, copied: 0 };
-  const files = fs.readdirSync(srcDir).filter((f) => !extFilter || f.endsWith(extFilter));
+  const files = fs.readdirSync(srcDir).filter((f) => {
+    const full = path.join(srcDir, f);
+    if (!fs.statSync(full).isFile()) return false;
+    return !extFilter || f.endsWith(extFilter);
+  });
   let copied = 0;
   for (const f of files) {
     if (copyIfNewer(path.join(srcDir, f), path.join(dstDir, f))) copied++;
@@ -33,38 +37,33 @@ function syncDir(srcDir, dstDir, extFilter) {
   return { total: files.length, copied };
 }
 
-// 1. Sync Draco-compressed GLBs, modular 3D equipment gear GLBs, pre-baked procedural textures, item icons, hero portraits & 12 medieval MP3 tracks
-const modelsRes = syncDir(path.join(root, 'models'), path.join(pub, 'models'), '.glb');
-const gearRes = syncDir(path.join(root, 'models', 'gear'), path.join(pub, 'models', 'gear'), '.glb');
+// Clean any legacy character/gear GLBs from public/models
+const pubModels = path.join(pub, 'models');
+ensureDir(pubModels);
+for (const f of fs.readdirSync(pubModels)) {
+  if (f.startsWith('fantasy_') || f.startsWith('enemy_') || f.startsWith('npc_')) {
+    fs.rmSync(path.join(pubModels, f), { force: true });
+  }
+}
+fs.rmSync(path.join(pubModels, 'gear'), { recursive: true, force: true });
+
+// 1. Sync static world GLBs, clean neutral-pose character bundle, textures, portraits & audio
+const modelsRes = syncDir(path.join(root, 'models'), pubModels, '.glb');
+const charsRes = syncDir(path.join(root, 'chars'), path.join(pub, 'chars'), null);
+const charTexRes = syncDir(path.join(root, 'chars', 'tex'), path.join(pub, 'chars', 'tex'), null);
 const texRes = syncDir(path.join(root, 'textures'), path.join(pub, 'textures'), '.png');
 const itemTexRes = syncDir(path.join(root, 'textures', 'items'), path.join(pub, 'textures', 'items'), '.png');
 const portraitTexRes = syncDir(path.join(root, 'textures', 'portraits'), path.join(pub, 'textures', 'portraits'), '.png');
 const audioRes = syncDir(path.join(root, 'audio', 'mp3'), path.join(pub, 'audio'), '.mp3');
 
-// 2. Sync self-hosted Three.js Draco WASM decoders (zero external CDN dependency!)
+// 2. Sync self-hosted Three.js Draco WASM decoders
 const dracoSrc = path.join(root, 'node_modules', 'three', 'examples', 'jsm', 'libs', 'draco', 'gltf');
 const dracoDst = path.join(pub, 'draco');
 const dracoRes = syncDir(dracoSrc, dracoDst, null);
 
-// 3. Sync data JSONs (rounding world_data.json floats to 2 decimals slashes download & parse size!)
+// 3. Sync story & soundtrack data JSONs
 ensureDir(path.join(pub, 'data'));
 let dataCopied = 0;
-
-const worldSrc = path.join(root, 'world', 'world_data.json');
-const worldDst = path.join(pub, 'data', 'world_data.json');
-if (fs.existsSync(worldSrc)) {
-  const needCompact =
-    !fs.existsSync(worldDst) || fs.statSync(worldSrc).mtimeMs > fs.statSync(worldDst).mtimeMs;
-  if (needCompact) {
-    const raw = JSON.parse(fs.readFileSync(worldSrc, 'utf8'));
-    const compact = JSON.stringify(raw, (_k, v) =>
-      typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v
-    );
-    fs.writeFileSync(worldDst, compact, 'utf8');
-    dataCopied++;
-  }
-}
-
 const otherData = [
   [path.join(root, 'story', 'story_data.json'), path.join(pub, 'data', 'story_data.json')],
   [path.join(root, 'audio', 'tracks', 'soundtrack_manifest.json'), path.join(pub, 'data', 'soundtrack_manifest.json')],
@@ -74,5 +73,5 @@ for (const [src, dst] of otherData) {
 }
 
 console.log(
-  `SYNC_PUBLIC_OK: models=${modelsRes.total} (+${modelsRes.copied}) | gear=${gearRes.total} (+${gearRes.copied}) | textures=${texRes.total} (+${texRes.copied}) | items=${itemTexRes.total} (+${itemTexRes.copied}) | portraits=${portraitTexRes.total} (+${portraitTexRes.copied}) | audio=${audioRes.total} (+${audioRes.copied}) | draco=${dracoRes.total} (+${dracoRes.copied}) | data=3 (+${dataCopied})`
+  `SYNC_PUBLIC_OK: models=${modelsRes.total} (+${modelsRes.copied}) | chars=${charsRes.total + charTexRes.total} (+${charsRes.copied + charTexRes.copied}) | textures=${texRes.total} (+${texRes.copied}) | items=${itemTexRes.total} (+${itemTexRes.copied}) | portraits=${portraitTexRes.total} (+${portraitTexRes.copied}) | audio=${audioRes.total} (+${audioRes.copied}) | draco=${dracoRes.total} (+${dracoRes.copied}) | data=2 (+${dataCopied})`
 );
