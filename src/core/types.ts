@@ -113,6 +113,13 @@ export interface AbilityDef {
   markQuarry?: boolean;
   pierceLine?: boolean;
   dispel?: boolean;
+  tacticalTarget?: 'ally' | 'enemy';
+  atkMod?: number;
+  defMod?: number;
+  moveMod?: number;
+  modTurns?: number;
+  selfSmoke?: boolean;
+  interruptTelegraph?: boolean;
   sfx?: 'sword' | 'bow' | 'fire' | 'frost' | 'bell' | 'smoke' | 'trap' | 'heal' | 'magic';
 }
 
@@ -140,6 +147,7 @@ export interface HeroClassDef {
   passiveDesc: string;
   bands: Record<VitalityBand, ResolveBandSpec>;
   abilities: AbilityDef[]; // High Vigor (Stalwart) 4 abilities
+  freeAbility: AbilityDef; // Signature HeroClix-style FREE Tactical Power (1/round, always available!)
   bloodiedAbility: AbilityDef; // Signature Bloodied skill
   lastStandAbility: AbilityDef; // Signature Last Stand Ultimate
   startingWeapon: string;
@@ -424,6 +432,11 @@ export interface CombatUnit {
   gridZ: number;
   hasMoved: boolean;
   hasActed: boolean;
+  hasUsedFreeAction?: boolean;
+  tacticalAtkMod?: number;
+  tacticalDefMod?: number;
+  tacticalMoveMod?: number;
+  tacticalModTurns?: number;
   statuses: ActiveStatus[];
   isBoss?: boolean;
   def?: EnemyDef;
@@ -453,6 +466,9 @@ export interface CombatState {
   selectedAbilityId: string;
   selectedThrowableId: string | null;
   selectedTargetUid: string | null;
+  comboPendingTarget?: boolean;
+  comboPendingHindered?: boolean;
+  autoEndingTurn?: boolean;
   units: CombatUnit[];
   telegraphs: BossTelegraph[];
   hazards: GroundHazard[];

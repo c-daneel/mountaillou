@@ -47,6 +47,9 @@ export class PartySelectView {
                   <div style="font-size:11px;color:var(--text-secondary);line-height:1.35;margin-top:2px">
                     ${h.abilities.map((a) => `${a.icon} ${a.name}`).join(' · ')}
                   </div>
+                  <div style="font-size:10.5px;color:#6ee7b7;margin-top:2px">
+                    ⚡ FREE: ${h.freeAbility.name}
+                  </div>
                   <div style="margin-top:auto;padding-top:6px;font-size:11px;font-weight:700;color:${
                     isSel ? 'var(--accent)' : 'var(--text-muted)'
                   }">

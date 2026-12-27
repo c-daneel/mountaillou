@@ -72,6 +72,7 @@ async function bootstrap(): Promise<void> {
   sceneMgr.onHoverWorld = (ndcX, ndcY) => {
     if (!worldInited || gameStore.state.activeModal !== 'none' || gameStore.state.mode === 'party_select') {
       streamer.clearHoverHighlight();
+      combatCtrl.clearHoverPreview();
       canvas.style.cursor = 'default';
       uiMgr.setHoverTooltip(null, 0, 0);
       return;
@@ -80,6 +81,11 @@ async function bootstrap(): Promise<void> {
     if (now - lastHoverMs < 40) return;
     lastHoverMs = now;
     const pick = streamer.pickAtNDC(ndcX, ndcY, sceneMgr.camera);
+    if (gameStore.state.mode === 'combat') {
+      combatCtrl.handleWorldHover(pick);
+    } else {
+      combatCtrl.clearHoverPreview();
+    }
     if (pick) {
       streamer.setHoverPick(pick);
       canvas.style.cursor = pick.kind === 'ground' ? 'default' : 'pointer';
@@ -119,6 +125,7 @@ async function bootstrap(): Promise<void> {
 
   canvas.addEventListener('pointerleave', () => {
     streamer.clearHoverHighlight();
+    combatCtrl.clearHoverPreview();
     canvas.style.cursor = 'default';
     uiMgr.setHoverTooltip(null, 0, 0);
   });

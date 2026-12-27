@@ -61,6 +61,106 @@ export function getActiveHeroAbilities(hero: Pick<HeroState, 'classId' | 'hp' | 
   return def.bands[info.band].abilities;
 }
 
+export function getHeroFreeAbility(hero: Pick<HeroState, 'classId'>): AbilityDef {
+  return HERO_CLASSES[hero.classId].freeAbility;
+}
+
+// === SIGNATURE FREE TACTICAL POWERS (1/Round, Never Costs Main Action — HeroClix Perplex/Outwit/Smoke Inspired!) ===
+const ALARIC_FREE_OATH: AbilityDef = {
+  id: 'knight_free_oath',
+  name: 'Oath of Challenge',
+  icon: '🛡️',
+  kind: 'buff',
+  tacticalTarget: 'ally',
+  range: 5.5,
+  damageMin: 0,
+  damageMax: 0,
+  cooldown: 1,
+  freeAction: true,
+  atkMod: 2,
+  defMod: 2,
+  modTurns: 2,
+  taunt: true,
+  sfx: 'bell',
+  description: 'FREE ACTION: Grant an ally (or self) +2 ATK & +2 DEF for 2 turns while Alaric Taunts enemies!',
+};
+
+const MIREILLE_FREE_SHATTER: AbilityDef = {
+  id: 'mage_free_shatter',
+  name: 'Shatter Ward',
+  icon: '🔮',
+  kind: 'ranged',
+  tacticalTarget: 'enemy',
+  range: 7.5,
+  damageMin: 0,
+  damageMax: 0,
+  cooldown: 1,
+  freeAction: true,
+  dispel: true,
+  interruptTelegraph: true,
+  defMod: -3,
+  modTurns: 2,
+  sfx: 'magic',
+  description: 'FREE ACTION: Strip enemy Wards/Shells/Guard, interrupt Telegraphs & inflict -3 DEF for 2 turns!',
+};
+
+const BENOIT_FREE_MARK: AbilityDef = {
+  id: 'ranger_mark',
+  name: 'Mark of the Quarry',
+  icon: '🎯',
+  kind: 'ranged',
+  tacticalTarget: 'enemy',
+  range: 9.5,
+  damageMin: 2,
+  damageMax: 4,
+  cooldown: 0,
+  freeAction: true,
+  markQuarry: true,
+  defMod: -1,
+  modTurns: 2,
+  sfx: 'bow',
+  description: 'FREE ACTION: Mark a foe so ALL party hits deal +3 bonus dmg & ignore cover for 2 turns!',
+};
+
+const TOMAS_FREE_VALOR: AbilityDef = {
+  id: 'cleric_free_valor',
+  name: 'Word of Valor',
+  icon: '✨',
+  kind: 'buff',
+  tacticalTarget: 'ally',
+  range: 6.5,
+  damageMin: 0,
+  damageMax: 0,
+  healAmount: 5,
+  cooldown: 1,
+  freeAction: true,
+  cleanse: true,
+  atkMod: 3,
+  moveMod: 1,
+  modTurns: 2,
+  sfx: 'heal',
+  description: 'FREE ACTION: Cleanse an ally, restore +5 HP, and bless them with +3 ATK & +1 Move!',
+};
+
+const CORINNE_FREE_FLASH: AbilityDef = {
+  id: 'rogue_free_flash',
+  name: 'Alchemical Flash',
+  icon: '💨',
+  kind: 'ranged',
+  tacticalTarget: 'enemy',
+  range: 5.5,
+  damageMin: 3,
+  damageMax: 4,
+  cooldown: 1,
+  freeAction: true,
+  atkMod: -3,
+  defMod: -2,
+  modTurns: 2,
+  selfSmoke: true,
+  sfx: 'smoke',
+  description: 'FREE ACTION: Blind foe (-3 ATK, -2 DEF, 3–4 dmg) & drop a Smoke Veil at your feet for +5 Stealth Flank!',
+};
+
 // === SHARED ABILITY DEFINITIONS BY CLASS ===
 const ALARIC_CLEAVE: AbilityDef = {
   id: 'knight_strike',
@@ -317,19 +417,20 @@ const BENOIT_STRAFE: AbilityDef = {
   sfx: 'bow',
   description: 'Combo Move + Shot: Emerald tiles show clear LoS stops, Amber tiles show hindered cover.',
 };
-const BENOIT_MARK: AbilityDef = {
-  id: 'ranger_mark',
-  name: 'Mark of the Quarry',
-  icon: '🎯',
+const BENOIT_PINNING: AbilityDef = {
+  id: 'ranger_pin',
+  name: 'Pinning Shot',
+  icon: '📌',
   kind: 'ranged',
-  range: 9,
-  damageMin: 3,
-  damageMax: 5,
+  range: 8,
+  damageMin: 7,
+  damageMax: 11,
   cooldown: 2,
-  freeAction: true,
-  markQuarry: true,
+  statusEffect: 'rooted',
+  statusTurns: 1,
+  statusPotency: 1,
   sfx: 'bow',
-  description: 'FREE ACTION: Mark a foe so ALL party attacks deal +3 bonus damage for 2 turns!',
+  description: 'Skewer a foe’s boots to the earth — deals piercing damage and Roots them in place for 1 turn!',
 };
 const BENOIT_VOLLEY: AbilityDef = {
   id: 'ranger_volley',
@@ -599,6 +700,7 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDef> = {
     startingWeapon: 'wpn_foix_broadsword',
     startingArmor: 'arm_fluted_cuirass',
     abilities: [ALARIC_CLEAVE, ALARIC_CHARGE, ALARIC_BASTION, ALARIC_POMMEL],
+    freeAbility: ALARIC_FREE_OATH,
     bloodiedAbility: ALARIC_RIPOSTE,
     lastStandAbility: ALARIC_BANNER,
     bands: {
@@ -640,6 +742,7 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDef> = {
     startingWeapon: 'wpn_lantern_staff',
     startingArmor: 'arm_indigo_mantle',
     abilities: [MIREILLE_BOLT, MIREILLE_NOVA, MIREILLE_FROST, MIREILLE_WARD],
+    freeAbility: MIREILLE_FREE_SHATTER,
     bloodiedAbility: MIREILLE_GALE,
     lastStandAbility: MIREILLE_STARFALL,
     bands: {
@@ -680,7 +783,8 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDef> = {
     passiveDesc: 'Shooting from higher elevation grants +3 damage and +2 tile range.',
     startingWeapon: 'wpn_yew_longbow',
     startingArmor: 'arm_wolf_fur_jerkin',
-    abilities: [BENOIT_ARROW, BENOIT_STRAFE, BENOIT_MARK, BENOIT_VOLLEY],
+    abilities: [BENOIT_ARROW, BENOIT_STRAFE, BENOIT_PINNING, BENOIT_VOLLEY],
+    freeAbility: BENOIT_FREE_MARK,
     bloodiedAbility: BENOIT_SNARE,
     lastStandAbility: BENOIT_HEARTSEEKER,
     bands: {
@@ -688,7 +792,7 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDef> = {
         moveDelta: 0,
         atkDelta: 0,
         defDelta: 0,
-        abilities: [BENOIT_ARROW, BENOIT_STRAFE, BENOIT_MARK, BENOIT_VOLLEY],
+        abilities: [BENOIT_ARROW, BENOIT_STRAFE, BENOIT_PINNING, BENOIT_VOLLEY],
       },
       bloodied: {
         moveDelta: 0,
@@ -722,6 +826,7 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDef> = {
     startingWeapon: 'wpn_sun_monstrance',
     startingArmor: 'arm_abbey_vestments',
     abilities: [TOMAS_CENSER, TOMAS_BENEDICTION, TOMAS_DAWN, TOMAS_BELL],
+    freeAbility: TOMAS_FREE_VALOR,
     bloodiedAbility: TOMAS_CHAIN,
     lastStandAbility: TOMAS_MIRACLE,
     bands: {
@@ -763,6 +868,7 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDef> = {
     startingWeapon: 'wpn_twin_dirks',
     startingArmor: 'arm_shadow_leathers',
     abilities: [CORINNE_DIRKS, CORINNE_LUNGE, CORINNE_BODKIN, CORINNE_CALTROPS],
+    freeAbility: CORINNE_FREE_FLASH,
     bloodiedAbility: CORINNE_SMOKE,
     lastStandAbility: CORINNE_COUP,
     bands: {

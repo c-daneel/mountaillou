@@ -9,7 +9,7 @@ import type {
   GroundHazardKind,
   StatusEffectId,
 } from '../core/types';
-import { getActiveHeroAbilities, getHeroBand, HERO_CLASSES } from '../data/classes';
+import { getActiveHeroAbilities, getHeroBand, getHeroFreeAbility, HERO_CLASSES } from '../data/classes';
 import { getEnemyDef } from '../data/enemies';
 import { ITEM_REGISTRY } from '../data/items';
 import { audioSystem } from '../systems/AudioSystem';
@@ -86,6 +86,8 @@ export class CombatController {
   private enemyTurnQueue: EnemyTurnStep[] = [];
   private actingEnemyUid: string | null = null;
   private autoAdvanceTimer = 0;
+  private autoEndTimer = 0;
+  private comboMoving = false;
   private vfxList: ActiveVfx[] = [];
   private animList: MiniAnim[] = [];
   private vfxGroup = new THREE.Group();
@@ -93,6 +95,9 @@ export class CombatController {
   private summonGroup = new THREE.Group();
   private statusCueGroup = new THREE.Group();
   private beaconGroup = new THREE.Group();
+  private hoverPreviewGroup = new THREE.Group();
+  private lastHoverKey = '';
+  private tilePreviewTargets = new Map<string, Array<{ targetUid: string; hindered: boolean }>>();
   private activeBeaconMesh: THREE.Group | null = null;
   private targetReticleMeshes: THREE.Mesh[] = [];
   private summonMeshes = new Map<string, THREE.Group>();
@@ -106,21 +111,27 @@ export class CombatController {
     this.summonGroup.name = 'CombatSummonGroup';
     this.statusCueGroup.name = 'CombatStatusCueGroup';
     this.beaconGroup.name = 'CombatBeaconGroup';
+    this.hoverPreviewGroup.name = 'CombatHoverPreviewGroup';
     this.sceneMgr.scene.add(this.vfxGroup);
     this.sceneMgr.scene.add(this.hazardGroup);
     this.sceneMgr.scene.add(this.summonGroup);
     this.sceneMgr.scene.add(this.statusCueGroup);
     this.sceneMgr.scene.add(this.beaconGroup);
+    this.sceneMgr.scene.add(this.hoverPreviewGroup);
 
     eventBus.on('combat:start', ({ enemyInstanceIndices, regionId }) => {
       this.startCombat(enemyInstanceIndices, regionId);
     });
 
     eventBus.on('combat:selectAbility', ({ abilityId }) => {
-      if (!gameStore.state.combat) return;
+      const combat = gameStore.state.combat;
+      if (!combat || this.comboMoving) return;
+      if (combat.comboPendingTarget) return;
+      this.cancelAutoTimers();
       this.shoveMode = false;
-      gameStore.state.combat.selectedThrowableId = null;
-      gameStore.state.combat.selectedAbilityId = abilityId;
+      combat.selectedThrowableId = null;
+      combat.selectedAbilityId = abilityId;
+      this.clearHoverPreview();
       this.rebuildOverlays();
       gameStore.emitChange();
     });
@@ -128,6 +139,25 @@ export class CombatController {
     eventBus.on('combat:endTurn', () => {
       this.endPartyTurn();
     });
+  }
+
+  private cancelAutoTimers(): void {
+    this.autoAdvanceTimer = 0;
+    this.autoEndTimer = 0;
+    if (gameStore.state.combat) {
+      gameStore.state.combat.autoEndingTurn = false;
+    }
+  }
+
+  public skipComboAttack(): void {
+    const combat = gameStore.state.combat;
+    if (!combat || !combat.comboPendingTarget) return;
+    combat.comboPendingTarget = false;
+    combat.comboPendingHindered = false;
+    this.clearHoverPreview();
+    this.scheduleAutoAdvanceOrEnd();
+    this.rebuildOverlays();
+    gameStore.emitChange();
   }
 
   public isShoveMode(): boolean {
@@ -161,29 +191,34 @@ export class CombatController {
 
   public toggleShoveMode(): void {
     const combat = gameStore.state.combat;
-    if (!combat || combat.turn !== 'party') return;
+    if (!combat || combat.turn !== 'party' || this.comboMoving || combat.comboPendingTarget) return;
+    this.cancelAutoTimers();
     this.shoveMode = !this.shoveMode;
     if (this.shoveMode) combat.selectedThrowableId = null;
     audioSystem.playSfx('click');
+    this.clearHoverPreview();
     this.rebuildOverlays();
     gameStore.emitChange();
   }
 
   public selectThrowable(itemId: string | null): void {
     const combat = gameStore.state.combat;
-    if (!combat || combat.turn !== 'party') return;
+    if (!combat || combat.turn !== 'party' || this.comboMoving || combat.comboPendingTarget) return;
+    this.cancelAutoTimers();
     this.shoveMode = false;
     combat.selectedThrowableId = combat.selectedThrowableId === itemId ? null : itemId;
     audioSystem.playSfx('click');
+    this.clearHoverPreview();
     this.rebuildOverlays();
     gameStore.emitChange();
   }
 
   public executeGuardAction(): void {
     const combat = gameStore.state.combat;
-    if (!combat || combat.turn !== 'party') return;
+    if (!combat || combat.turn !== 'party' || this.comboMoving || combat.comboPendingTarget) return;
     const unit = combat.units.find((u) => u.isHero && u.heroIndex === combat.activeHeroIndex && u.hp > 0);
     if (!unit || unit.hasActed) return;
+    this.cancelAutoTimers();
     statusSystem.apply(unit, 'guarded', 2, 1);
     unit.hasActed = true;
     const y = getZoneHeight(this.streamer.activeZone, unit.gridX, unit.gridZ);
@@ -194,16 +229,18 @@ export class CombatController {
     this.emitCallout(`🛡️ ${shortUnitName(unit.name, true)} braces in Guard stance (-50% dmg)`, 'heal');
     audioSystem.playSfx('heal');
     combat.log.unshift(`🛡️ ${unit.name} braces in Guard stance (-50% incoming dmg & +3 DEF).`);
-    this.scheduleAutoAdvance();
+    this.clearHoverPreview();
+    this.scheduleAutoAdvanceOrEnd();
     this.rebuildOverlays();
     gameStore.emitChange();
   }
 
   public relightCryptBraziers(): void {
     const combat = gameStore.state.combat;
-    if (!combat || combat.turn !== 'party' || combat.braziersLit) return;
+    if (!combat || combat.turn !== 'party' || combat.braziersLit || this.comboMoving || combat.comboPendingTarget) return;
     const unit = combat.units.find((u) => u.isHero && u.heroIndex === combat.activeHeroIndex && u.hp > 0);
     if (!unit || unit.hasActed) return;
+    this.cancelAutoTimers();
     combat.braziersLit = true;
     unit.hasActed = true;
     audioSystem.playSfx('hearth');
@@ -212,7 +249,8 @@ export class CombatController {
     this.emitPopup(unit.gridX, y + 1.6, unit.gridZ, '🔥 BRAZIERS LIT!', 'heal');
     combat.log.unshift(`🔥 ${unit.name} relights the Crypt Braziers, banishing Hearth-Snuff Darkness!`);
     eventBus.emit('brazier:lit');
-    this.autoAdvanceIfDone();
+    this.clearHoverPreview();
+    this.scheduleAutoAdvanceOrEnd();
     this.rebuildOverlays();
     gameStore.emitChange();
   }
@@ -258,6 +296,11 @@ export class CombatController {
         gridZ: Math.round(hero.gridZ),
         hasMoved: false,
         hasActed: false,
+        hasUsedFreeAction: false,
+        tacticalAtkMod: 0,
+        tacticalDefMod: 0,
+        tacticalMoveMod: 0,
+        tacticalModTurns: 0,
         statuses: [],
         wineBuffTurns: hasEmberCrown ? 2 : 0,
         astrolabeUsed: false,
@@ -337,6 +380,9 @@ export class CombatController {
       selectedAbilityId: firstAbilities[0].id,
       selectedThrowableId: null,
       selectedTargetUid: null,
+      comboPendingTarget: false,
+      comboPendingHindered: false,
+      autoEndingTurn: false,
       units,
       telegraphs: [],
       hazards: [],
@@ -358,6 +404,9 @@ export class CombatController {
     this.enemyTurnQueue = [];
     this.actingEnemyUid = null;
     this.autoAdvanceTimer = 0;
+    this.autoEndTimer = 0;
+    this.comboMoving = false;
+    this.clearHoverPreview();
     gameStore.setMode('combat');
     const midX = (units[0].gridX + firstEnemy.gridX) * 0.5;
     const midZ = (units[0].gridZ + firstEnemy.gridZ) * 0.5;
@@ -408,10 +457,10 @@ export class CombatController {
 
   public selectActiveHero(heroIndex: number): void {
     const combat = gameStore.state.combat;
-    if (!combat || combat.turn !== 'party') return;
+    if (!combat || combat.turn !== 'party' || this.comboMoving || combat.comboPendingTarget) return;
     const unit = combat.units.find((u) => u.isHero && u.heroIndex === heroIndex && u.hp > 0);
     if (!unit) return;
-    this.autoAdvanceTimer = 0;
+    this.cancelAutoTimers();
     this.shoveMode = false;
     combat.selectedThrowableId = null;
     combat.activeHeroIndex = heroIndex;
@@ -419,6 +468,7 @@ export class CombatController {
     const hero = gameStore.state.party[heroIndex];
     const abilities = getActiveHeroAbilities(hero);
     combat.selectedAbilityId = abilities[0].id;
+    this.clearHoverPreview();
     this.rebuildOverlays();
     this.focusActiveHero(false);
     gameStore.emitChange();
@@ -480,7 +530,7 @@ export class CombatController {
     instanceIndex?: number;
   }): void {
     const combat = gameStore.state.combat;
-    if (!combat || !combat.active || combat.turn !== 'party') return;
+    if (!combat || !combat.active || combat.turn !== 'party' || this.comboMoving) return;
 
     const activeUnit = combat.units.find(
       (u) => u.isHero && u.heroIndex === combat.activeHeroIndex && u.hp > 0
@@ -493,6 +543,33 @@ export class CombatController {
 
     const gx = Math.round(pick.point.x);
     const gz = Math.round(pick.point.z);
+    const isFree = Boolean(ability.freeAction);
+    const canCastCurrent = isFree ? !activeUnit.hasUsedFreeAction : !activeUnit.hasActed;
+    const isAllySkill =
+      ability.tacticalTarget === 'ally' || ability.kind === 'heal' || ability.kind === 'buff';
+
+    // 0. Pending Combo Strike Target Lock (player moved with Charge/Strafe/Lunge into 2+ foes — pick which foe!)
+    if (combat.comboPendingTarget) {
+      const clickedEnemy =
+        (pick.kind === 'enemy' && pick.instanceIndex !== undefined
+          ? combat.units.find((u) => !u.isHero && u.worldInstanceIndex === pick.instanceIndex && u.hp > 0)
+          : undefined) ??
+        combat.units.find((u) => !u.isHero && u.hp > 0 && Math.hypot(u.gridX - gx, u.gridZ - gz) <= 1.2);
+      const validTile = clickedEnemy
+        ? this.highlights.find((h) => h.kind === 'attack_target' && h.targetUid === clickedEnemy.uid)
+        : undefined;
+      if (clickedEnemy && validTile) {
+        const hindered = Boolean(combat.comboPendingHindered);
+        combat.comboPendingTarget = false;
+        combat.comboPendingHindered = false;
+        this.clearHoverPreview();
+        this.tryExecuteAbilityOnTarget(activeUnit, ability, clickedEnemy, hindered);
+        gameStore.emitChange();
+        return;
+      }
+      gameStore.notifyToast('Tap a gold-ringed foe to finish your strike, or tap Skip Strike.', 'info');
+      return;
+    }
 
     // 0A. Universal Shove mode
     if (this.shoveMode && !activeUnit.hasActed) {
@@ -500,6 +577,7 @@ export class CombatController {
         (u) => !u.isHero && u.hp > 0 && Math.hypot(u.gridX - gx, u.gridZ - gz) <= 1.2
       );
       if (target && Math.hypot(target.gridX - activeUnit.gridX, target.gridZ - activeUnit.gridZ) <= 2.1) {
+        this.cancelAutoTimers();
         this.executeShoveOn(activeUnit, target);
         return;
       }
@@ -509,6 +587,7 @@ export class CombatController {
     if (combat.selectedThrowableId && !activeUnit.hasActed) {
       const dist = Math.hypot(gx - activeUnit.gridX, gz - activeUnit.gridZ);
       if (dist <= 5.4) {
+        this.cancelAutoTimers();
         this.executeThrowableAt(activeUnit, combat.selectedThrowableId, gx, gz);
         return;
       } else {
@@ -518,21 +597,25 @@ export class CombatController {
     }
 
     // 0C. Ground-target placement for Traps & ALL AoE spells (Leyline Nova, Volley, Starfall, Smoke, Frost, Banner!)
-    if (
-      (ability.kind === 'trap' || ability.kind === 'aoe') &&
-      !activeUnit.hasActed
-    ) {
+    if ((ability.kind === 'trap' || ability.kind === 'aoe') && canCastCurrent) {
       const dist = Math.hypot(gx - activeUnit.gridX, gz - activeUnit.gridZ);
       const enemyAtTile = combat.units.find(
         (u) => !u.isHero && u.hp > 0 && Math.hypot(u.gridX - gx, u.gridZ - gz) <= 1.15
       );
-      if (!enemyAtTile && dist <= ability.range + 0.45 && isTileWalkable(this.streamer.activeZone, gx, gz)) {
+      if (
+        (ability.kind === 'trap' || !enemyAtTile) &&
+        dist <= ability.range + 0.45 &&
+        isTileWalkable(this.streamer.activeZone, gx, gz)
+      ) {
         const hasNearbyTarget =
           ability.kind === 'trap' ||
           Boolean(ability.groundHazard) ||
           ability.id === 'cleric_sanctify' ||
-          combat.units.some((u) => !u.isHero && u.hp > 0 && Math.hypot(u.gridX - gx, u.gridZ - gz) <= (ability.aoeRadius ?? 2.5));
+          combat.units.some(
+            (u) => !u.isHero && u.hp > 0 && Math.hypot(u.gridX - gx, u.gridZ - gz) <= (ability.aoeRadius ?? 2.5)
+          );
         if (hasNearbyTarget) {
+          this.cancelAutoTimers();
           const dummyTarget: CombatUnit = {
             uid: 'ground_pt',
             isHero: false,
@@ -551,50 +634,73 @@ export class CombatController {
             hasActed: true,
             statuses: [],
           };
+          this.clearHoverPreview();
           this.tryExecuteAbilityOnTarget(activeUnit, ability, dummyTarget);
           return;
         }
       }
     }
 
-    // 1. Direct click on an enemy miniature or summon (within 1.15 tiles for effortless targeting)
+    // 1. Direct click on an ally or enemy miniature (exact tile <= 0.65 so adjacent move tiles are NEVER stolen!)
+    const findUnitAtTile = (list: CombatUnit[], maxDist = 0.65): CombatUnit | undefined => {
+      let best: CombatUnit | undefined;
+      let bestDist = Infinity;
+      for (const u of list) {
+        const d = Math.hypot(u.gridX - pick.point.x, u.gridZ - pick.point.z);
+        if (d <= maxDist && d < bestDist) {
+          bestDist = d;
+          best = u;
+        }
+      }
+      return best;
+    };
+
     const clickedEnemy =
       (pick.kind === 'enemy' && pick.instanceIndex !== undefined
         ? combat.units.find((u) => !u.isHero && u.worldInstanceIndex === pick.instanceIndex && u.hp > 0)
-        : undefined) ??
-      combat.units.find((u) => !u.isHero && u.hp > 0 && Math.hypot(u.gridX - gx, u.gridZ - gz) <= 1.15);
+        : undefined) ?? findUnitAtTile(combat.units.filter((u) => !u.isHero && u.hp > 0), 0.72);
 
-    if (clickedEnemy && !activeUnit.hasActed) {
+    const clickedAlly = findUnitAtTile(
+      combat.units.filter((u) => u.isHero && (u.hp > 0 || Boolean(ability.reviveAllies))),
+      0.72
+    );
+
+    if (isAllySkill && canCastCurrent && clickedAlly) {
+      this.cancelAutoTimers();
+      this.clearHoverPreview();
+      this.tryExecuteAbilityOnTarget(activeUnit, ability, clickedAlly);
+      return;
+    }
+
+    if (!isAllySkill && canCastCurrent && clickedEnemy) {
       combat.selectedTargetUid = clickedEnemy.uid;
-      if (ability.kind === 'heal' || ability.kind === 'buff') {
-        this.tryExecuteAbilityOnTarget(activeUnit, ability, activeUnit);
-      } else {
-        this.tryExecuteAbilityOnTarget(activeUnit, ability, clickedEnemy);
-      }
+      this.cancelAutoTimers();
+      this.clearHoverPreview();
+      this.tryExecuteAbilityOnTarget(activeUnit, ability, clickedEnemy);
       gameStore.emitChange();
       return;
     }
 
-    // 1B. Direct click on an ally hero: heal/buff if casting support skill, OTHERWISE select that hero on the board!
-    const clickedAlly = combat.units.find(
-      (u) => u.isHero && u.hp > 0 && Math.hypot(u.gridX - gx, u.gridZ - gz) <= 1.15
-    );
-    if (clickedAlly) {
-      if ((ability.kind === 'heal' || ability.kind === 'buff') && !activeUnit.hasActed) {
-        this.tryExecuteAbilityOnTarget(activeUnit, ability, clickedAlly);
-        return;
-      }
-      if (clickedAlly.heroIndex !== undefined) {
-        audioSystem.playSfx('click');
-        this.selectActiveHero(clickedAlly.heroIndex);
-        return;
-      }
+    if (
+      clickedAlly &&
+      clickedAlly.hp > 0 &&
+      clickedAlly.heroIndex !== undefined &&
+      clickedAlly.heroIndex !== combat.activeHeroIndex
+    ) {
+      audioSystem.playSfx('click');
+      this.selectActiveHero(clickedAlly.heroIndex);
+      return;
+    }
+
+    if (isAllySkill && canCastCurrent && clickedEnemy) {
+      gameStore.notifyToast(`Tap a green-ringed ally (or yourself) to cast ${ability.name}!`, 'info');
+      return;
     }
 
     // 2. Clicking a highlighted tile (move, combo move+attack, or attack target)
     let tile = this.highlights.find((t) => t.x === gx && t.z === gz && t.kind !== 'telegraph');
 
-    // 2B. Smart fallback: if player tapped walkable ground OUTSIDE the blue ring while Move is ready,
+    // 2B. Smart fallback: if player tapped walkable ground OUTSIDE the move ring while Move is ready,
     // step to the closest highlighted move/combo tile in that direction instead of silently ignoring the tap!
     if (!tile && !activeUnit.hasMoved && !statusSystem.has(activeUnit, 'rooted')) {
       const moveTiles = this.highlights.filter(
@@ -610,7 +716,6 @@ export class CombatController {
             best = mt;
           }
         }
-        // Only smart-step if the best tile actually brings the hero closer to where they tapped
         const curDist = Math.hypot(activeUnit.gridX - gx, activeUnit.gridZ - gz);
         if (bestDist < curDist - 0.35) {
           tile = best;
@@ -620,22 +725,36 @@ export class CombatController {
 
     if (!tile) {
       if (activeUnit.hasMoved && activeUnit.hasActed) {
-        gameStore.notifyToast(`${shortUnitName(activeUnit.name, true)} already moved & attacked — tap another hero or End Turn.`, 'info');
+        gameStore.notifyToast(
+          `${shortUnitName(activeUnit.name, true)} already moved & attacked — tap another hero or End Turn.`,
+          'info'
+        );
       } else if (activeUnit.hasMoved) {
-        gameStore.notifyToast(`${shortUnitName(activeUnit.name, true)} already moved this turn — tap a red-ringed foe to attack!`, 'info');
+        gameStore.notifyToast(
+          `${shortUnitName(activeUnit.name, true)} already moved this turn — tap a red-ringed foe to attack!`,
+          'info'
+        );
       }
       return;
     }
 
-    if (tile.kind === 'attack_target' && tile.targetUid && !activeUnit.hasActed) {
+    if (tile.kind === 'attack_target' && tile.targetUid && canCastCurrent) {
       const target = combat.units.find((u) => u.uid === tile.targetUid && u.hp > 0);
-      if (target) this.tryExecuteAbilityOnTarget(activeUnit, ability, target);
+      if (target) {
+        this.cancelAutoTimers();
+        this.clearHoverPreview();
+        this.tryExecuteAbilityOnTarget(activeUnit, ability, target);
+      }
       return;
     }
 
-    if (tile.kind === 'combo_clear' && tile.targetUid && (ability.kind === 'heal' || ability.kind === 'buff') && !activeUnit.hasActed) {
+    if (tile.kind === 'combo_clear' && tile.targetUid && isAllySkill && canCastCurrent) {
       const ally = combat.units.find((u) => u.uid === tile.targetUid && u.hp > 0);
-      if (ally) this.tryExecuteAbilityOnTarget(activeUnit, ability, ally);
+      if (ally) {
+        this.cancelAutoTimers();
+        this.clearHoverPreview();
+        this.tryExecuteAbilityOnTarget(activeUnit, ability, ally);
+      }
       return;
     }
 
@@ -648,6 +767,9 @@ export class CombatController {
         return;
       }
 
+      this.cancelAutoTimers();
+      this.clearHoverPreview();
+
       // Bleeding triggers on move!
       const bleedDmg = statusSystem.triggerBleedOnAction(activeUnit);
       if (bleedDmg > 0) {
@@ -659,35 +781,72 @@ export class CombatController {
 
       const oldX = activeUnit.gridX;
       const oldZ = activeUnit.gridZ;
-      activeUnit.gridX = tile.x;
-      activeUnit.gridZ = tile.z;
+      const destX = tile.x;
+      const destZ = tile.z;
+      activeUnit.gridX = destX;
+      activeUnit.gridZ = destZ;
       activeUnit.hasMoved = true;
-      hero.gridX = tile.x;
-      hero.gridZ = tile.z;
-      this.triggerHopWalkAnim(activeUnit, oldX, oldZ, tile.x, tile.z);
+      hero.gridX = destX;
+      hero.gridZ = destZ;
       audioSystem.playSfx('click');
-      combat.log.unshift(`${activeUnit.name} repositions to (${tile.x}, ${tile.z}).`);
+      combat.log.unshift(`${activeUnit.name} repositions to (${destX}, ${destZ}).`);
 
-      this.applyHazardStepEffects(activeUnit);
+      const isComboSkill = ability.kind === 'combo_charge' || ability.kind === 'combo_strafe';
+      const isComboHitTile = tile.kind === 'combo_clear' || tile.kind === 'combo_hindered';
 
-      // Combo tile auto-strike (Shield Charge / Strafe Shot / Shadow Lunge / Coup de Grâce)
-      if (
-        (tile.kind === 'combo_clear' || tile.kind === 'combo_hindered') &&
-        !activeUnit.hasActed &&
-        ability.kind !== 'heal' &&
-        ability.kind !== 'buff'
-      ) {
-        const enemies = combat.units.filter((u) => !u.isHero && u.hp > 0);
-        const effRange = this.getEffectiveRange(activeUnit, ability, enemies[0]);
-        const bestTarget = enemies.find(
-          (e) => Math.hypot(e.gridX - tile.x, e.gridZ - tile.z) <= effRange + 0.35
-        );
-        if (bestTarget) {
-          this.tryExecuteAbilityOnTarget(activeUnit, ability, bestTarget, tile.kind === 'combo_hindered');
-        }
+      if (isComboSkill && isComboHitTile && !activeUnit.hasActed) {
+        // Smooth HeroClix-style chained choreography: hop-walk to destination FIRST, THEN strike on landing!
+        this.comboMoving = true;
+        this.clearOverlays();
+        const zone = this.streamer.activeZone;
+        const onArrive = () => {
+          this.comboMoving = false;
+          if (!gameStore.state.combat?.active) return;
+          this.applyHazardStepEffects(activeUnit);
+          if (activeUnit.hp <= 0) {
+            this.scheduleAutoAdvanceOrEnd();
+            this.rebuildOverlays();
+            this.checkCombatVictory();
+            gameStore.emitChange();
+            return;
+          }
+          const enemies = combat.units.filter((u) => !u.isHero && u.hp > 0);
+          const validTargets = enemies.filter((e) => {
+            const effR = this.getEffectiveRangeFrom(activeUnit, ability, destX, destZ, e);
+            if (Math.hypot(e.gridX - destX, e.gridZ - destZ) > effR + 0.45) return false;
+            if (ability.kind === 'combo_charge') return true;
+            return checkLineOfSight(zone, destX, destZ, e.gridX, e.gridZ, combat.hazards) !== 'blocked';
+          });
+          if (validTargets.length === 1) {
+            const t = validTargets[0];
+            const los =
+              ability.kind === 'combo_charge'
+                ? 'clear'
+                : checkLineOfSight(zone, destX, destZ, t.gridX, t.gridZ, combat.hazards);
+            this.tryExecuteAbilityOnTarget(activeUnit, ability, t, los === 'hindered');
+          } else if (validTargets.length > 1) {
+            combat.comboPendingTarget = true;
+            combat.comboPendingHindered = tile.kind === 'combo_hindered';
+            this.emitCallout(`⚡ ${shortUnitName(activeUnit.name, true)} ready — pick your strike target!`, 'hero');
+            this.rebuildOverlays();
+            gameStore.emitChange();
+          } else {
+            this.scheduleAutoAdvanceOrEnd();
+            this.rebuildOverlays();
+            this.checkCombatVictory();
+            gameStore.emitChange();
+          }
+        };
+        const animStarted = this.triggerHopWalkAnim(activeUnit, oldX, oldZ, destX, destZ, onArrive);
+        if (!animStarted) onArrive();
+        gameStore.emitChange();
+        return;
       }
 
-      this.scheduleAutoAdvance();
+      // Standard move (non-combo skill, or combo moved to a blue reposition tile)
+      this.triggerHopWalkAnim(activeUnit, oldX, oldZ, destX, destZ);
+      this.applyHazardStepEffects(activeUnit);
+      this.scheduleAutoAdvanceOrEnd();
       this.rebuildOverlays();
       this.checkCombatVictory();
       gameStore.emitChange();
@@ -728,7 +887,8 @@ export class CombatController {
     }
 
     this.applyHazardStepEffects(target);
-    this.scheduleAutoAdvance();
+    this.clearHoverPreview();
+    this.scheduleAutoAdvanceOrEnd();
     this.rebuildOverlays();
     this.checkCombatVictory();
     gameStore.emitChange();
@@ -795,13 +955,20 @@ export class CombatController {
       combat.log.unshift(`💨 ${attacker.name} throws Smuggler's Ash-Chalk Bomb — LoS blocked!`);
     }
 
-    this.autoAdvanceIfDone();
+    this.clearHoverPreview();
+    this.scheduleAutoAdvanceOrEnd();
     this.rebuildOverlays();
     this.checkCombatVictory();
     gameStore.emitChange();
   }
 
-  private getEffectiveRange(attacker: CombatUnit, ability: AbilityDef, target?: CombatUnit): number {
+  private getEffectiveRangeFrom(
+    attacker: CombatUnit,
+    ability: AbilityDef,
+    fromX: number,
+    fromZ: number,
+    target?: CombatUnit
+  ): number {
     const hero = attacker.heroIndex !== undefined ? gameStore.state.party[attacker.heroIndex] : undefined;
     let range = ability.range;
     if (hero) {
@@ -812,7 +979,7 @@ export class CombatController {
       // Benoit Passive: Alpine Vantage (+2 range from higher ground)
       if (hero.classId === 'ranger' && target) {
         const zone = this.streamer.activeZone;
-        if (getZoneHeight(zone, attacker.gridX, attacker.gridZ) - getZoneHeight(zone, target.gridX, target.gridZ) > 0.65) {
+        if (getZoneHeight(zone, fromX, fromZ) - getZoneHeight(zone, target.gridX, target.gridZ) > 0.65) {
           range += 2;
         }
       }
@@ -822,6 +989,10 @@ export class CombatController {
       }
     }
     return range;
+  }
+
+  private getEffectiveRange(attacker: CombatUnit, ability: AbilityDef, target?: CombatUnit): number {
+    return this.getEffectiveRangeFrom(attacker, ability, attacker.gridX, attacker.gridZ, target);
   }
 
   public tryExecuteAbilityOnTarget(
@@ -842,18 +1013,173 @@ export class CombatController {
       return;
     }
 
+    if (ability.freeAction && attacker.hasUsedFreeAction) {
+      gameStore.notifyToast(`${shortUnitName(attacker.name, true)} already used a Free Power this round.`, 'info');
+      return;
+    }
+
     const effRange = this.getEffectiveRange(attacker, ability, target);
     const dist = Math.hypot(target.gridX - attacker.gridX, target.gridZ - attacker.gridZ);
     if (dist > effRange + 0.45) {
       if (!attacker.hasMoved) {
         this.focusActiveHero(false);
         gameStore.notifyToast(
-          `${shortUnitName(attacker.name, true)} is out of range (${effRange.toFixed(1)} tiles) — tap a blue tile to move closer!`,
+          `${shortUnitName(attacker.name, true)} is out of range (${effRange.toFixed(1)} tiles) — tap a green or blue tile to move closer!`,
           'combat'
         );
       } else {
         gameStore.notifyToast(`Target out of range (${effRange.toFixed(1)} tiles).`, 'combat');
       }
+      return;
+    }
+
+    // === SIGNATURE FREE TACTICAL POWERS (Perplex / Outwit / Smoke / Mark — Never Spends Main Action!) ===
+    if (ability.freeAction) {
+      const ax = attacker.gridX;
+      const az = attacker.gridZ;
+      const ay = getZoneHeight(zone, ax, az) + 1.1;
+      const tx = target.gridX;
+      const tz = target.gridZ;
+      const ty = getZoneHeight(zone, tx, tz);
+      const isEnemyFree = ability.tacticalTarget === 'enemy' || (!target.isHero && ability.kind !== 'buff' && ability.kind !== 'heal');
+
+      if (isEnemyFree) {
+        const los = checkLineOfSight(zone, ax, az, tx, tz, combat.hazards);
+        if (los === 'blocked') {
+          gameStore.notifyToast('Line of sight is blocked by terrain, pillars, or smoke!', 'combat');
+          return;
+        }
+      }
+
+      const modTurns = ability.modTurns ?? 2;
+      const notes: string[] = [];
+
+      if (isEnemyFree) {
+        this.triggerCastRecoilAnim(attacker, tx, tz);
+        const col = ability.dispel ? 0xa855f7 : ability.selfSmoke ? 0x94a3b8 : 0x22c55e;
+        this.spawnProjectileVfx(ax, ay, az, tx, ty + 0.9, tz, col, ability.markQuarry ? 'arrow' : 'orb', () => {
+          this.spawnRingVfx(tx, ty + 0.18, tz, col, 1.45);
+          this.spawnSparksVfx(tx, ty + 0.85, tz, col, 10);
+          this.triggerHitFlinch(target, ax, az);
+        });
+
+        if (ability.dispel) {
+          if (target.harmonicWard) {
+            target.harmonicWard = false;
+            notes.push('WARD STRIPPED');
+          }
+          if (target.petrifiedShell) {
+            target.petrifiedShell = false;
+            notes.push('SHELL CRACKED');
+          }
+          if (statusSystem.has(target, 'guarded')) {
+            statusSystem.remove(target, 'guarded');
+            notes.push('GUARD BROKEN');
+          }
+        }
+        if (ability.interruptTelegraph) {
+          const hadTele = combat.telegraphs.some((t) => t.casterUid === target.uid);
+          if (hadTele) {
+            combat.telegraphs = combat.telegraphs.filter((t) => t.casterUid !== target.uid);
+            notes.push('INTERRUPTED');
+          }
+        }
+        if (ability.markQuarry) {
+          target.quarryMarkedTurns = modTurns;
+          notes.push('MARKED +3 DMG');
+        }
+        if (ability.atkMod) {
+          target.tacticalAtkMod = (target.tacticalAtkMod ?? 0) + ability.atkMod;
+          target.tacticalModTurns = Math.max(target.tacticalModTurns ?? 0, modTurns);
+          notes.push(`${ability.atkMod} ATK`);
+        }
+        if (ability.defMod) {
+          target.tacticalDefMod = (target.tacticalDefMod ?? 0) + ability.defMod;
+          target.tacticalModTurns = Math.max(target.tacticalModTurns ?? 0, modTurns);
+          notes.push(`${ability.defMod} DEF`);
+        }
+        if (ability.selfSmoke) {
+          this.spawnHazardPatch('smoke', ax, az, 0, 2, true, 1);
+          notes.push('SMOKE VEIL');
+        }
+        if (ability.damageMax > 0) {
+          const chip = ability.damageMin + Math.floor(Math.random() * (ability.damageMax - ability.damageMin + 1));
+          target.hp = Math.max(0, target.hp - chip);
+          notes.unshift(`-${chip}`);
+          if (target.hp <= 0) this.markEnemySlain(target);
+        }
+        const badge = notes.length > 0 ? `⚡ ${notes.slice(0, 2).join(' • ')}` : `⚡ ${ability.name}`;
+        this.emitPopup(tx, ty + 1.65, tz, badge, 'status');
+        this.emitCallout(
+          `⚡ FREE ${ability.icon} ${shortUnitName(attacker.name, true)} → ${ability.name} on ${shortUnitName(target.name, false)} (${notes.join(', ')})`,
+          'hero'
+        );
+        combat.log.unshift(
+          `⚡ [FREE] ${attacker.name} casts ${ability.name} on ${target.name} (${notes.join(', ')}).`
+        );
+      } else {
+        const allyTarget = target.isHero ? target : attacker;
+        const hy = getZoneHeight(zone, allyTarget.gridX, allyTarget.gridZ);
+        this.triggerCastRiseAnim(attacker);
+        this.spawnRingVfx(allyTarget.gridX, hy + 0.18, allyTarget.gridZ, 0x34d399, 1.55);
+        this.spawnSparksVfx(allyTarget.gridX, hy + 0.9, allyTarget.gridZ, 0xa7f3d0, 10);
+
+        if (ability.healAmount) {
+          const amt = Math.round(ability.healAmount * (gameStore.hasBlessing('benediction') ? 1.25 : 1));
+          allyTarget.hp = Math.min(allyTarget.maxHp, allyTarget.hp + amt);
+          const hs = gameStore.state.party[allyTarget.heroIndex!];
+          if (hs) hs.hp = allyTarget.hp;
+          notes.push(`+${amt} HP`);
+        }
+        if (ability.cleanse) {
+          statusSystem.cleanseNegative(allyTarget);
+          notes.push('CLEANSED');
+        }
+        if (ability.atkMod) {
+          allyTarget.tacticalAtkMod = (allyTarget.tacticalAtkMod ?? 0) + ability.atkMod;
+          allyTarget.tacticalModTurns = Math.max(allyTarget.tacticalModTurns ?? 0, modTurns);
+          notes.push(`+${ability.atkMod} ATK`);
+        }
+        if (ability.defMod) {
+          allyTarget.tacticalDefMod = (allyTarget.tacticalDefMod ?? 0) + ability.defMod;
+          allyTarget.tacticalModTurns = Math.max(allyTarget.tacticalModTurns ?? 0, modTurns);
+          notes.push(`+${ability.defMod} DEF`);
+        }
+        if (ability.moveMod) {
+          allyTarget.tacticalMoveMod = (allyTarget.tacticalMoveMod ?? 0) + ability.moveMod;
+          allyTarget.tacticalModTurns = Math.max(allyTarget.tacticalModTurns ?? 0, modTurns);
+          notes.push(`+${ability.moveMod} MOVE`);
+        }
+        if (ability.taunt) {
+          attacker.tauntTurns = Math.max(attacker.tauntTurns ?? 0, modTurns);
+          notes.push('TAUNT');
+        }
+        this.syncUnitBandStats(allyTarget);
+        this.emitPopup(allyTarget.gridX, hy + 1.65, allyTarget.gridZ, `⚡ ${notes.slice(0, 2).join(' ')}`, 'heal');
+        this.emitCallout(
+          `⚡ FREE ${ability.icon} ${shortUnitName(attacker.name, true)} → ${ability.name} on ${shortUnitName(allyTarget.name, true)} (${notes.join(', ')})`,
+          'heal'
+        );
+        combat.log.unshift(
+          `⚡ [FREE] ${attacker.name} casts ${ability.name} on ${allyTarget.name} (${notes.join(', ')}).`
+        );
+      }
+
+      attacker.hasUsedFreeAction = true;
+      if (ability.cooldown > 0) {
+        hero.cooldowns[ability.id] = ability.cooldown;
+      }
+      // Seamlessly switch back to hero's primary attack skill so next click strikes right away!
+      combat.selectedAbilityId = getActiveHeroAbilities(hero)[0].id;
+      audioSystem.playSfx(ability.sfx ?? 'magic');
+      this.refreshEnemyIntents();
+      combat.log = combat.log.slice(0, 18);
+      this.clearHoverPreview();
+      this.rebuildOverlays();
+      this.checkCombatVictory();
+      // If hero already spent their main action earlier, advance cleanly now
+      if (attacker.hasActed) this.scheduleAutoAdvanceOrEnd();
+      gameStore.emitChange();
       return;
     }
 
@@ -943,30 +1269,46 @@ export class CombatController {
       }
       this.applyMireilleLeyResonance(hero, attacker);
       audioSystem.playSfx(ability.sfx ?? 'heal');
-      this.scheduleAutoAdvance();
+      this.scheduleAutoAdvanceOrEnd();
       this.rebuildOverlays();
       gameStore.emitChange();
       return;
     }
 
     // === TRAP / GROUND HAZARD PLACEMENT ===
-    if (ability.kind === 'trap' && target.uid === 'ground_pt') {
+    if (ability.kind === 'trap') {
       const hazKind = ability.groundHazard ?? 'snare';
+      const trapCol = hazKind === 'caltrops' ? 0xe11d48 : 0x94a3b8;
+      const trapGroundY = getZoneHeight(zone, tx, tz);
+      this.triggerCastRecoilAnim(attacker, tx, tz);
+      this.spawnProjectileVfx(ax, ay, az, tx, trapGroundY + 0.3, tz, trapCol, 'orb', () => {
+        this.spawnRingVfx(tx, trapGroundY + 0.16, tz, trapCol, 1.5);
+        this.spawnSparksVfx(tx, trapGroundY + 0.5, tz, trapCol, 8);
+      });
       this.spawnHazardPatch(hazKind, tx, tz, hazKind === 'caltrops' ? 1 : 0, 3, true, ability.damageMin);
       audioSystem.playSfx(ability.sfx ?? 'trap');
+      this.emitCallout(`${ability.icon} ${shortUnitName(attacker.name, true)} deploys ${ability.name}!`, 'hero');
       combat.log.unshift(`${ability.icon} ${attacker.name} deploys ${ability.name} at (${tx}, ${tz})!`);
+      // If deployed directly beneath a living enemy, trigger it right away!
+      const enemyUnderTrap = combat.units.find(
+        (u) => !u.isHero && u.hp > 0 && Math.hypot(u.gridX - tx, u.gridZ - tz) <= (hazKind === 'caltrops' ? 1.45 : 0.85)
+      );
+      if (enemyUnderTrap) {
+        this.applyHazardStepEffects(enemyUnderTrap);
+      }
       if (!ability.freeAction) attacker.hasActed = true;
       if (ability.cooldown > 0 && !useAstrolabe) hero.cooldowns[ability.id] = ability.cooldown;
       else if (useAstrolabe) attacker.astrolabeUsed = true;
-      this.autoAdvanceIfDone();
+      this.scheduleAutoAdvanceOrEnd();
       this.rebuildOverlays();
+      this.checkCombatVictory();
       gameStore.emitChange();
       return;
     }
 
     // === LINE OF SIGHT CHECK ===
     const los = checkLineOfSight(zone, ax, az, tx, tz, combat.hazards);
-    if (ability.kind !== 'melee' && ability.kind !== 'combo_charge' && ability.kind !== 'trap' && los === 'blocked') {
+    if (ability.kind !== 'melee' && ability.kind !== 'combo_charge' && los === 'blocked') {
       gameStore.notifyToast('Line of sight is blocked by terrain, pillars, or smoke!', 'combat');
       return;
     }
@@ -1149,9 +1491,13 @@ export class CombatController {
         comboBonus += 4;
         victim.undyingGritUsed = true;
       }
-      // Mark of the Quarry (+3 party damage)
+      // Mark of the Quarry (+3 party damage & ignores cover)
       if ((victim.quarryMarkedTurns ?? 0) > 0) {
         comboBonus += 3;
+      }
+      // Free Power Tactical DEF shred (e.g. Shatter Ward -3 DEF, Alchemical Flash -2 DEF)
+      if ((victim.tacticalDefMod ?? 0) < 0) {
+        comboBonus += Math.abs(victim.tacticalDefMod!);
       }
       // Hearth Blessings bonuses!
       if (gameStore.hasBlessing('hunters_blood') && victim.def?.tier === 'beast') comboBonus += 3;
@@ -1165,11 +1511,14 @@ export class CombatController {
       if (gameStore.hasBlessing('silver_tempered')) comboBonus += 2;
 
       const isCrit = forceCrit || Math.random() < (band.band === 'last_stand' ? 0.30 : 0.14);
+      const effCoverPen = (victim.quarryMarkedTurns ?? 0) > 0 ? 0 : coverPenalty;
+      const tacticalAtk = attacker.tacticalAtkMod ?? 0;
       let rawDmg =
         roll +
         Math.floor((hero.attackBonus + band.atkDelta + bannerBuff + wineBuff) * 0.65) +
+        tacticalAtk +
         highGround +
-        coverPenalty +
+        effCoverPen +
         comboBonus;
 
       rawDmg = Math.round(rawDmg * statusSystem.getOutgoingDamageMultiplier(attacker));
@@ -1345,7 +1694,7 @@ export class CombatController {
     if (!ability.freeAction) attacker.hasActed = true;
     this.applyMireilleLeyResonance(hero, attacker);
     combat.log = combat.log.slice(0, 18);
-    this.scheduleAutoAdvance();
+    this.scheduleAutoAdvanceOrEnd();
     this.rebuildOverlays();
     this.checkCombatVictory();
     gameStore.emitChange();
@@ -1411,36 +1760,111 @@ export class CombatController {
     }
   }
 
-  private scheduleAutoAdvance(): void {
+  public isHeroTurnExhausted(unit: CombatUnit): boolean {
     const combat = gameStore.state.combat;
-    if (!combat || combat.turn !== 'party') return;
+    if (!combat || !unit.isHero || unit.hp <= 0) return true;
+    if (combat.comboPendingTarget && unit.heroIndex === combat.activeHeroIndex) return false;
+    if (unit.hasActed) return true;
+    if (!unit.hasMoved) return false;
+
+    // Hero already moved (hasMoved=true, hasActed=false): stay on them ONLY if they have an attackable enemy
+    // with any ready skill OR an injured ally (<85% HP) reachable with any ready heal skill!
+    const hero = unit.heroIndex !== undefined ? gameStore.state.party[unit.heroIndex] : undefined;
+    if (!hero) return true;
+    const zone = this.streamer.activeZone;
+    const enemies = combat.units.filter((u) => !u.isHero && u.hp > 0);
+    const allies = combat.units.filter((u) => u.isHero && u.hp > 0);
+    const abilities = getActiveHeroAbilities(hero);
+
+    for (const ab of abilities) {
+      if ((hero.cooldowns[ab.id] ?? 0) > 0) continue;
+      if (ab.kind === 'heal') {
+        if (allies.some((a) => a.hp / a.maxHp < 0.85 && Math.hypot(a.gridX - unit.gridX, a.gridZ - unit.gridZ) <= ab.range + 0.45)) {
+          return false;
+        }
+      } else if (ab.kind === 'buff') {
+        continue;
+      } else {
+        for (const e of enemies) {
+          const effR = this.getEffectiveRange(unit, ab, e);
+          if (Math.hypot(e.gridX - unit.gridX, e.gridZ - unit.gridZ) <= effR + 0.45) {
+            const los =
+              ab.kind === 'melee' || ab.kind === 'combo_charge' || ab.kind === 'trap'
+                ? 'clear'
+                : checkLineOfSight(zone, unit.gridX, unit.gridZ, e.gridX, e.gridZ, combat.hazards);
+            if (los !== 'blocked') return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  private findNextReadyHero(afterHeroIndex: number): CombatUnit | undefined {
+    const combat = gameStore.state.combat;
+    if (!combat) return undefined;
+    const heroes = combat.units.filter((u) => u.isHero && u.hp > 0);
+    if (heroes.length === 0) return undefined;
+    const curPos = heroes.findIndex((u) => u.heroIndex === afterHeroIndex);
+    const start = curPos >= 0 ? (curPos + 1) % heroes.length : 0;
+    for (let i = 0; i < heroes.length; i++) {
+      const cand = heroes[(start + i) % heroes.length];
+      if (cand.heroIndex !== afterHeroIndex && !this.isHeroTurnExhausted(cand)) {
+        return cand;
+      }
+    }
+    return undefined;
+  }
+
+  private scheduleAutoAdvanceOrEnd(): void {
+    const combat = gameStore.state.combat;
+    if (!combat || !combat.active || combat.turn !== 'party') return;
+    if (this.comboMoving || combat.comboPendingTarget) return;
+    // Never auto-advance if victory is already achieved
+    const aliveRealEnemies = combat.units.filter((u) => !u.isHero && u.hp > 0 && !u.isSummon);
+    if (aliveRealEnemies.length === 0) return;
+
     const cur = combat.units.find((u) => u.isHero && u.heroIndex === combat.activeHeroIndex);
-    if (!cur || !cur.hasActed) return;
-    // Wait a crisp 0.55s beat so you WATCH your attack land before smoothly stepping to the next ready hero!
-    const nextReady = combat.units.find(
-      (u) => u.isHero && u.hp > 0 && !u.hasActed && u.heroIndex !== combat.activeHeroIndex
-    );
+    if (!cur || !this.isHeroTurnExhausted(cur)) return;
+
+    const nextReady = this.findNextReadyHero(combat.activeHeroIndex);
     if (nextReady) {
-      this.autoAdvanceTimer = 0.55;
+      this.autoEndTimer = 0;
+      combat.autoEndingTurn = false;
+      this.autoAdvanceTimer = 0.52;
+      return;
+    }
+
+    // ALL living party members have exhausted their moves/actions -> auto-end turn just like HeroClix!
+    const allExhausted = combat.units
+      .filter((u) => u.isHero && u.hp > 0)
+      .every((u) => this.isHeroTurnExhausted(u));
+    if (allExhausted) {
+      this.autoAdvanceTimer = 0;
+      this.autoEndTimer = 0.72;
+      combat.autoEndingTurn = true;
+      this.emitCallout(`✓ Party turn complete — Enemy Turn…`, 'turn');
     }
   }
 
   private autoAdvanceIfDone(): void {
     const combat = gameStore.state.combat;
-    if (!combat || combat.turn !== 'party') return;
+    if (!combat || !combat.active || combat.turn !== 'party') return;
+    if (this.comboMoving || combat.comboPendingTarget) return;
     const cur = combat.units.find((u) => u.isHero && u.heroIndex === combat.activeHeroIndex);
-    if (!cur || !cur.hasActed) return;
-    const nextReady = combat.units.find(
-      (u) => u.isHero && u.hp > 0 && !u.hasActed && u.heroIndex !== combat.activeHeroIndex
-    );
+    if (!cur || !this.isHeroTurnExhausted(cur)) return;
+    const nextReady = this.findNextReadyHero(combat.activeHeroIndex);
     if (nextReady?.heroIndex !== undefined) {
       combat.activeHeroIndex = nextReady.heroIndex;
       gameStore.selectHero(nextReady.heroIndex);
       const hero = gameStore.state.party[nextReady.heroIndex];
       combat.selectedAbilityId = getActiveHeroAbilities(hero)[0].id;
+      this.clearHoverPreview();
       this.rebuildOverlays();
       this.focusActiveHero(false);
       gameStore.emitChange();
+    } else {
+      this.scheduleAutoAdvanceOrEnd();
     }
   }
 
@@ -1448,7 +1872,11 @@ export class CombatController {
     const combat = gameStore.state.combat;
     if (!combat || !combat.active || combat.turn !== 'party') return;
     this.shoveMode = false;
-    this.autoAdvanceTimer = 0;
+    this.comboMoving = false;
+    combat.comboPendingTarget = false;
+    combat.comboPendingHindered = false;
+    this.cancelAutoTimers();
+    this.clearHoverPreview();
     combat.selectedThrowableId = null;
     combat.turn = 'enemy';
     this.clearOverlays();
@@ -1476,7 +1904,9 @@ export class CombatController {
     if (!gameStore.state.combat) return;
     this.enemyTurnQueue = [];
     this.actingEnemyUid = null;
-    this.autoAdvanceTimer = 0;
+    this.comboMoving = false;
+    this.cancelAutoTimers();
+    this.clearHoverPreview();
     this.clearOverlays();
     this.clearBeacons();
     this.clearHazardsAndSummons();
@@ -1645,6 +2075,7 @@ export class CombatController {
       }
 
       if (t >= 1) {
+        this.animList.splice(i, 1);
         if (a.kind === 'topple') {
           a.obj.rotation.set(0, a.baseRotY, 0);
           a.obj.scale.setScalar(1);
@@ -1662,7 +2093,6 @@ export class CombatController {
           this.streamer.setHeroAnimLock(a.heroIndex, false, a.endPos.x, a.endPos.z);
         }
         a.onDone?.();
-        this.animList.splice(i, 1);
       }
     }
 
@@ -1693,12 +2123,21 @@ export class CombatController {
 
     this.streamer.syncPartyPositions(timeSec);
 
-    // Delayed auto-advance after player attack finishes landing
-    if (combat.turn === 'party' && this.autoAdvanceTimer > 0) {
-      this.autoAdvanceTimer -= dt;
-      if (this.autoAdvanceTimer <= 0) {
-        this.autoAdvanceTimer = 0;
-        this.autoAdvanceIfDone();
+    // Delayed auto-advance / auto-end turn after player actions finish landing!
+    if (combat.turn === 'party' && !this.comboMoving && !combat.comboPendingTarget) {
+      if (this.autoAdvanceTimer > 0) {
+        this.autoAdvanceTimer -= dt;
+        if (this.autoAdvanceTimer <= 0) {
+          this.autoAdvanceTimer = 0;
+          this.autoAdvanceIfDone();
+        }
+      } else if (this.autoEndTimer > 0) {
+        this.autoEndTimer -= dt;
+        if (this.autoEndTimer <= 0) {
+          this.autoEndTimer = 0;
+          combat.autoEndingTurn = false;
+          this.endPartyTurn();
+        }
       }
     }
 
@@ -2026,6 +2465,7 @@ export class CombatController {
         if (pack) raw += 2;
       }
       if (!combat.braziersLit) raw += 3;
+      if (enemy.tacticalAtkMod) raw = Math.max(2, raw + enemy.tacticalAtkMod);
 
       raw = Math.round(raw * statusSystem.getOutgoingDamageMultiplier(enemy));
       const armorPierce = enemy.asset === 'enemy_skeletal_miner' ? 4 : 0;
@@ -2160,6 +2600,14 @@ export class CombatController {
     combat.hazards = combat.hazards.filter((hz) => hz.turns > 0);
     combat.units.forEach((u) => {
       if (u.quarryMarkedTurns && u.quarryMarkedTurns > 0) u.quarryMarkedTurns -= 1;
+      if (u.tacticalModTurns && u.tacticalModTurns > 0) {
+        u.tacticalModTurns -= 1;
+        if (u.tacticalModTurns <= 0) {
+          u.tacticalAtkMod = 0;
+          u.tacticalDefMod = 0;
+          u.tacticalMoveMod = 0;
+        }
+      }
     });
 
     const anyAlive = combat.units.some((u) => u.isHero && u.hp > 0);
@@ -2179,10 +2627,16 @@ export class CombatController {
     // 4. Start next party round & tick cooldowns
     combat.round += 1;
     combat.turn = 'party';
+    combat.comboPendingTarget = false;
+    combat.comboPendingHindered = false;
+    combat.autoEndingTurn = false;
+    this.autoAdvanceTimer = 0;
+    this.autoEndTimer = 0;
     combat.units.forEach((u) => {
       if (u.isHero) {
         u.hasMoved = false;
         u.hasActed = false;
+        u.hasUsedFreeAction = false;
         this.syncUnitBandStats(u);
       }
     });
@@ -2316,12 +2770,15 @@ export class CombatController {
     )
       ? 2
       : 0;
-    unit.moveRange = Math.max(2, h.moveRange + band.moveDelta + slowPen + wineMove);
-    unit.defense = h.defense + band.defDelta + bannerDef;
+    const tacticalMove = unit.tacticalMoveMod ?? 0;
+    const tacticalDef = unit.tacticalDefMod ?? 0;
+    unit.moveRange = Math.max(2, h.moveRange + band.moveDelta + slowPen + wineMove + tacticalMove);
+    unit.defense = Math.max(8, h.defense + band.defDelta + bannerDef + tacticalDef);
     const combat = gameStore.state.combat;
     if (combat && combat.activeHeroIndex === unit.heroIndex) {
       const curAbs = getActiveHeroAbilities(h);
-      if (!curAbs.some((a) => a.id === combat.selectedAbilityId)) {
+      const freeAb = getHeroFreeAbility(h);
+      if (!curAbs.some((a) => a.id === combat.selectedAbilityId) && freeAb.id !== combat.selectedAbilityId) {
         combat.selectedAbilityId = curAbs[0].id;
       }
     }
@@ -2367,7 +2824,9 @@ export class CombatController {
 
     this.enemyTurnQueue = [];
     this.actingEnemyUid = null;
-    this.autoAdvanceTimer = 0;
+    this.comboMoving = false;
+    this.cancelAutoTimers();
+    this.clearHoverPreview();
     this.clearOverlays();
     this.clearBeacons();
     this.clearHazardsAndSummons();
@@ -2396,6 +2855,8 @@ export class CombatController {
     hero: { classId: keyof typeof HERO_CLASSES; hp: number; maxHp: number },
     abilityId: string
   ): AbilityDef | undefined {
+    const freeAb = getHeroFreeAbility(hero);
+    if (freeAb.id === abilityId) return freeAb;
     const list = getActiveHeroAbilities(hero);
     return list.find((a) => a.id === abilityId) ?? list[0];
   }
@@ -2418,7 +2879,7 @@ export class CombatController {
       for (let dx = -radius; dx <= radius; dx++) {
         const x = cx + dx;
         const z = cz + dz;
-        if (!isTileWalkable(zone, x, z)) continue;
+        if (radius > 0 && !isTileWalkable(zone, x, z)) continue;
         combat.hazards = combat.hazards.filter((h) => !(h.x === x && h.z === z && h.kind === kind));
         combat.hazards.push({
           id: `${kind}_${x}_${z}_${Math.random().toString(36).slice(2, 6)}`,
@@ -2578,9 +3039,16 @@ export class CombatController {
     }
   }
 
-  private triggerHopWalkAnim(unit: CombatUnit, oldX: number, oldZ: number, newX: number, newZ: number): void {
+  private triggerHopWalkAnim(
+    unit: CombatUnit,
+    oldX: number,
+    oldZ: number,
+    newX: number,
+    newZ: number,
+    onDone?: () => void
+  ): boolean {
     const obj = this.getUnitObject3D(unit);
-    if (!obj) return;
+    if (!obj) return false;
     const zone = this.streamer.activeZone;
     this.cancelUnitAnims(obj);
     const startPos = new THREE.Vector3(oldX, getZoneHeight(zone, oldX, oldZ), oldZ);
@@ -2598,7 +3066,7 @@ export class CombatController {
     const dist = Math.max(Math.hypot(newX - oldX, newZ - oldZ), waypoints.length - 1);
     const targetYaw = dist > 0.05 ? Math.atan2(newX - oldX, newZ - oldZ) : obj.rotation.y;
     const hops = Math.max(1, Math.min(5, Math.round(dist)));
-    const duration = Math.max(0.24, Math.min(0.52, 0.18 + dist * 0.06));
+    const duration = Math.max(0.24, Math.min(0.50, 0.18 + dist * 0.055));
     if (unit.isHero && unit.heroIndex !== undefined) {
       this.streamer.setHeroAnimLock(unit.heroIndex, true);
     }
@@ -2614,7 +3082,9 @@ export class CombatController {
       hops,
       age: 0,
       duration,
+      onDone,
     });
+    return true;
   }
 
   private triggerMeleeLungeAnim(unit: CombatUnit, tx: number, tz: number, onImpact?: () => void): void {
@@ -3150,7 +3620,13 @@ export class CombatController {
         const tgt = combat.units.find((u) => u.uid === h.targetUid && u.hp > 0);
         if (!tgt) continue;
         const ty = getZoneHeight(zone, tgt.gridX, tgt.gridZ);
-        const col = h.kind === 'combo_clear' ? 0x22c55e : h.kind === 'shove_target' ? 0xf97316 : 0xef4444;
+        const col = combat.comboPendingTarget
+          ? 0xfacc15
+          : h.kind === 'combo_clear'
+          ? 0x22c55e
+          : h.kind === 'shove_target'
+          ? 0xf97316
+          : 0xef4444;
         const reticle = new THREE.Mesh(
           new THREE.RingGeometry(0.62, 0.84, 24).rotateX(-Math.PI / 2),
           new THREE.MeshBasicMaterial({
@@ -3171,6 +3647,156 @@ export class CombatController {
     }
   }
 
+  public clearHoverPreview(): void {
+    this.disposeGroupChildren(this.hoverPreviewGroup);
+    this.lastHoverKey = '';
+  }
+
+  public handleWorldHover(pick: { kind: string; point: THREE.Vector3; instanceIndex?: number } | null): void {
+    const combat = gameStore.state.combat;
+    if (!combat || !combat.active || combat.turn !== 'party' || this.comboMoving || !pick) {
+      if (this.lastHoverKey) this.clearHoverPreview();
+      return;
+    }
+
+    const activeUnit = combat.units.find(
+      (u) => u.isHero && u.heroIndex === combat.activeHeroIndex && u.hp > 0
+    );
+    if (!activeUnit) {
+      if (this.lastHoverKey) this.clearHoverPreview();
+      return;
+    }
+
+    const gx = Math.round(pick.point.x);
+    const gz = Math.round(pick.point.z);
+    const hoverKey = `${gx},${gz},${combat.selectedAbilityId},${activeUnit.gridX},${activeUnit.gridZ},${combat.comboPendingTarget ? 1 : 0}`;
+    if (hoverKey === this.lastHoverKey) return;
+    this.clearHoverPreview();
+    this.lastHoverKey = hoverKey;
+
+    const zone = this.streamer.activeZone;
+    const hero = gameStore.state.party[combat.activeHeroIndex];
+    const ability = this.getAbility(hero, combat.selectedAbilityId);
+    if (!ability) return;
+
+    const tile = this.highlights.find((t) => t.x === gx && t.z === gz && t.kind !== 'telegraph');
+    const hoveredEnemy =
+      (pick.kind === 'enemy' && pick.instanceIndex !== undefined
+        ? combat.units.find((u) => !u.isHero && u.worldInstanceIndex === pick.instanceIndex && u.hp > 0)
+        : undefined) ??
+      combat.units.find((u) => !u.isHero && u.hp > 0 && Math.hypot(u.gridX - gx, u.gridZ - gz) <= 1.1);
+
+    const addSightline = (x0: number, z0: number, x1: number, z1: number, color: number) => {
+      const y0 = getZoneHeight(zone, x0, z0) + 0.55;
+      const y1 = getZoneHeight(zone, x1, z1) + 0.72;
+      const midX = (x0 + x1) * 0.5;
+      const midZ = (z0 + z1) * 0.5;
+      const midY = Math.max(y0, y1) + 0.42;
+      const curve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(x0, y0, z0),
+        new THREE.Vector3(midX, midY, midZ),
+        new THREE.Vector3(x1, y1, z1)
+      );
+      // Bold, WebGL-consistent 3D ribbon beam (never stuck at 1px lineWidth on Windows ANGLE!)
+      const tubeGeo = new THREE.TubeGeometry(curve, 14, 0.048, 5, false);
+      const tubeMat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.90,
+        depthWrite: false,
+      });
+      this.hoverPreviewGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+    };
+
+    const addTargetRing = (x: number, z: number, color: number, inner = 0.54, outer = 0.78) => {
+      const y = getZoneHeight(zone, x, z) + 0.09;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(inner, outer, 24).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({
+          color,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.92,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -6,
+          polygonOffsetUnits: -6,
+        })
+      );
+      ring.position.set(x, y, z);
+      this.hoverPreviewGroup.add(ring);
+    };
+
+    // Case 1: Hovering a reachable Move / Combo tile -> show A* path breadcrumbs + preview sightlines & gold target rings!
+    if (
+      tile &&
+      (tile.kind === 'move' || tile.kind === 'combo_clear' || tile.kind === 'combo_hindered') &&
+      !tile.targetUid
+    ) {
+      const pathColor =
+        tile.kind === 'combo_clear' ? 0x22c55e : tile.kind === 'combo_hindered' ? 0xf59e0b : 0x38bdf8;
+      const pathPts = findPathAStar(zone, activeUnit.gridX, activeUnit.gridZ, tile.x, tile.z, 120);
+      const fullPts = [{ x: activeUnit.gridX, z: activeUnit.gridZ }, ...pathPts];
+      for (let i = 1; i < fullPts.length; i++) {
+        const p = fullPts[i];
+        const py = getZoneHeight(zone, p.x, p.z) + 0.14;
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry(i === fullPts.length - 1 ? 0.17 : 0.10, 10, 8),
+          new THREE.MeshBasicMaterial({ color: pathColor, transparent: true, opacity: 0.92 })
+        );
+        dot.position.set(p.x, py, p.z);
+        this.hoverPreviewGroup.add(dot);
+      }
+      addTargetRing(tile.x, tile.z, pathColor, 0.36, 0.50);
+
+      // Show every enemy / ally that will be in range FROM this destination tile!
+      const previewTargets = this.tilePreviewTargets.get(`${tile.x},${tile.z}`);
+      if (previewTargets && previewTargets.length > 0) {
+        const isAllySkill = ability.tacticalTarget === 'ally' || ability.kind === 'heal' || ability.kind === 'buff';
+        for (const pt of previewTargets) {
+          const tgt = combat.units.find((u) => u.uid === pt.targetUid && u.hp > 0);
+          if (!tgt) continue;
+          const beamCol = isAllySkill ? 0x34d399 : pt.hindered ? 0xf59e0b : 0x22c55e;
+          addSightline(tile.x, tile.z, tgt.gridX, tgt.gridZ, beamCol);
+          addTargetRing(tgt.gridX, tgt.gridZ, isAllySkill ? 0x34d399 : 0xfacc15, 0.68, 0.94);
+        }
+      }
+      return;
+    }
+
+    // Case 2: Hovering an attackable enemy (direct strike or AoE!) -> show live LoS beam + AoE blast radius!
+    if (hoveredEnemy && !activeUnit.hasActed) {
+      const targetHighlight = this.highlights.find(
+        (h) => (h.kind === 'attack_target' || h.kind === 'shove_target') && h.targetUid === hoveredEnemy.uid
+      );
+      if (targetHighlight) {
+        const los =
+          ability.kind === 'melee' || ability.kind === 'combo_charge'
+            ? 'clear'
+            : checkLineOfSight(zone, activeUnit.gridX, activeUnit.gridZ, hoveredEnemy.gridX, hoveredEnemy.gridZ, combat.hazards);
+        addSightline(
+          activeUnit.gridX,
+          activeUnit.gridZ,
+          hoveredEnemy.gridX,
+          hoveredEnemy.gridZ,
+          los === 'hindered' ? 0xf59e0b : 0xef4444
+        );
+        addTargetRing(hoveredEnemy.gridX, hoveredEnemy.gridZ, 0xfacc15, 0.68, 0.94);
+        if (ability.kind === 'aoe') {
+          const rad = ability.aoeRadius ?? 2.4;
+          addTargetRing(hoveredEnemy.gridX, hoveredEnemy.gridZ, 0xf97316, rad - 0.14, rad);
+        }
+        return;
+      }
+    }
+
+    // Case 3: Hovering a throwable / trap / ground-AoE tile -> show placement blast ring!
+    if (tile && tile.kind === 'throw_target') {
+      const rad = ability.kind === 'trap' ? (ability.groundHazard === 'caltrops' ? 1.5 : 0.9) : 2.2;
+      addTargetRing(tile.x, tile.z, 0xf59e0b, Math.max(0.35, rad - 0.16), rad);
+    }
+  }
+
   public clearOverlays(): void {
     const grp = this.streamer.getCombatOverlayGroup();
     while (grp.children.length > 0) {
@@ -3180,6 +3806,7 @@ export class CombatController {
       grp.remove(c);
     }
     this.highlights = [];
+    this.tilePreviewTargets.clear();
   }
 
   private sharedTileGeo = new THREE.PlaneGeometry(0.88, 0.88).rotateX(-Math.PI / 2);
@@ -3298,15 +3925,20 @@ export class CombatController {
       return;
     }
 
-    // 1. Movement & Combo Move+Attack preview tiles
-    if (!activeUnit.hasMoved && !statusSystem.has(activeUnit, 'rooted')) {
-      const isCombo = ability.kind === 'combo_charge' || ability.kind === 'combo_strafe';
+    const isFree = Boolean(ability.freeAction);
+    const canCastCurrent = isFree ? !activeUnit.hasUsedFreeAction : !activeUnit.hasActed;
+    const isAllySkill =
+      ability.tacticalTarget === 'ally' || ability.kind === 'heal' || ability.kind === 'buff';
+    const allies = combat.units.filter((u) => u.isHero && u.hp > 0);
+
+    // 1. Movement & Attack-Range Target Preview Tiles (HeroClix-style floor coloring for ALL skills!)
+    if (!activeUnit.hasMoved && !statusSystem.has(activeUnit, 'rooted') && !combat.comboPendingTarget) {
       const maxSteps =
         ability.kind === 'combo_strafe' ? Math.max(2, Math.ceil(activeUnit.moveRange * 0.6)) : activeUnit.moveRange;
       const cx = Math.round(activeUnit.gridX);
       const cz = Math.round(activeUnit.gridZ);
 
-      // Exact obstacle-respecting BFS/Dijkstra flood-fill so blue tiles NEVER appear across walls, carts, or stalls!
+      // Exact obstacle-respecting BFS/Dijkstra flood-fill so move tiles NEVER appear across walls, carts, or stalls!
       const distMap = new Map<string, number>([[`${cx},${cz}`, 0]]);
       const queue: Array<{ x: number; z: number; cost: number }> = [{ x: cx, z: cz, cost: 0 }];
       const stepDirs: ReadonlyArray<readonly [number, number, number]> = [
@@ -3341,40 +3973,73 @@ export class CombatController {
         reachableTiles.push({ x: Number(xStr), z: Number(zStr) });
       }
 
+      const abilityReady = canCastCurrent && (hero.cooldowns[ability.id] ?? 0) === 0;
       for (const { x, z } of reachableTiles) {
-          let kind: HighlightedTile['kind'] = 'move';
-          if (isCombo && !activeUnit.hasActed) {
+        let kind: HighlightedTile['kind'] = 'move';
+        const previewList: Array<{ targetUid: string; hindered: boolean }> = [];
+
+        if (abilityReady && ability.kind !== 'trap') {
+          if (isAllySkill) {
+            for (const ally of allies) {
+              if (ally.uid === activeUnit.uid) continue;
+              if (Math.hypot(ally.gridX - x, ally.gridZ - z) <= ability.range + 0.4) {
+                previewList.push({ targetUid: ally.uid, hindered: false });
+              }
+            }
+            if (previewList.length > 0) kind = 'combo_clear';
+          } else {
             let bestLos: 'none' | 'hindered' | 'clear' = 'none';
             for (const e of enemies) {
+              const effR = this.getEffectiveRangeFrom(activeUnit, ability, x, z, e);
               const ed = Math.hypot(e.gridX - x, e.gridZ - z);
-              if (ed <= ability.range + 0.35) {
-                if (ability.kind === 'combo_charge') {
+              if (ed <= effR + 0.45) {
+                if (ability.kind === 'melee' || ability.kind === 'combo_charge') {
                   bestLos = 'clear';
-                  break;
-                }
-                const los = checkLineOfSight(zone, x, z, e.gridX, e.gridZ, combat.hazards);
-                if (los === 'clear') {
-                  bestLos = 'clear';
-                  break;
-                } else if (los === 'hindered') {
-                  bestLos = 'hindered';
+                  previewList.push({ targetUid: e.uid, hindered: false });
+                } else {
+                  const los = checkLineOfSight(zone, x, z, e.gridX, e.gridZ, combat.hazards);
+                  if (los === 'clear') {
+                    bestLos = 'clear';
+                    previewList.push({ targetUid: e.uid, hindered: false });
+                  } else if (los === 'hindered') {
+                    if (bestLos === 'none') bestLos = 'hindered';
+                    previewList.push({ targetUid: e.uid, hindered: true });
+                  }
                 }
               }
             }
             if (bestLos === 'clear') kind = 'combo_clear';
             else if (bestLos === 'hindered') kind = 'combo_hindered';
           }
+        }
 
-          this.highlights.push({ x, z, kind });
-          const color = kind === 'combo_clear' ? 0x10b981 : kind === 'combo_hindered' ? 0xf59e0b : 0x38bdf8;
-          addTileMesh(x, z, color, kind === 'move' ? 0.35 : 0.54);
+        if (previewList.length > 0) {
+          this.tilePreviewTargets.set(`${x},${z}`, previewList);
+        }
+        this.highlights.push({ x, z, kind });
+        const color = kind === 'combo_clear' ? 0x10b981 : kind === 'combo_hindered' ? 0xf59e0b : 0x38bdf8;
+        addTileMesh(x, z, color, kind === 'move' ? 0.35 : 0.56);
       }
     }
 
-    // 2. Direct attack / heal target tiles
-    if (!activeUnit.hasActed) {
-      if (ability.kind === 'heal' || ability.kind === 'buff') {
-        for (const ally of combat.units.filter((u) => u.isHero && u.hp > 0)) {
+    // 2. Direct attack / heal / free-power / trap target tiles
+    if (canCastCurrent && (hero.cooldowns[ability.id] ?? 0) === 0) {
+      if (ability.kind === 'trap' && !combat.comboPendingTarget) {
+        const rad = Math.ceil(ability.range);
+        for (let dz = -rad; dz <= rad; dz++) {
+          for (let dx = -rad; dx <= rad; dx++) {
+            const dist = Math.hypot(dx, dz);
+            if (dist < 0.8 || dist > ability.range + 0.35) continue;
+            const x = Math.round(activeUnit.gridX) + dx;
+            const z = Math.round(activeUnit.gridZ) + dz;
+            if (!isTileWalkable(zone, x, z)) continue;
+            if (this.highlights.some((h) => h.x === x && h.z === z)) continue;
+            this.highlights.push({ x, z, kind: 'throw_target' });
+            addTileMesh(x, z, 0xf59e0b, 0.34, 0.08);
+          }
+        }
+      } else if (isAllySkill && !combat.comboPendingTarget) {
+        for (const ally of allies) {
           if (Math.hypot(ally.gridX - activeUnit.gridX, ally.gridZ - activeUnit.gridZ) <= ability.range + 0.4) {
             this.highlights.push({ x: ally.gridX, z: ally.gridZ, kind: 'combo_clear', targetUid: ally.uid });
             addTileMesh(ally.gridX, ally.gridZ, 0x22c55e, 0.55);
@@ -3391,7 +4056,7 @@ export class CombatController {
                 : checkLineOfSight(zone, activeUnit.gridX, activeUnit.gridZ, e.gridX, e.gridZ, combat.hazards);
             if (los !== 'blocked') {
               this.highlights.push({ x: e.gridX, z: e.gridZ, kind: 'attack_target', targetUid: e.uid });
-              addTileMesh(e.gridX, e.gridZ, 0xef4444, 0.58);
+              addTileMesh(e.gridX, e.gridZ, combat.comboPendingTarget ? 0xfacc15 : 0xef4444, 0.62);
             }
           }
         }

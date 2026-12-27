@@ -1,7 +1,7 @@
 import { getCachedGameData } from '../core/dataLoader';
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
-import { getActiveHeroAbilities, getHeroBand, HERO_CLASSES } from '../data/classes';
+import { getActiveHeroAbilities, getHeroBand, getHeroFreeAbility, HERO_CLASSES } from '../data/classes';
 import { ITEM_REGISTRY } from '../data/items';
 import { getRegionConfig } from '../data/regions';
 import type { CombatController } from '../engine/CombatController';
@@ -276,6 +276,7 @@ export class HudView {
     const activeHero = gameStore.state.party[combat.activeHeroIndex];
     const band = activeHero ? getHeroBand(activeHero.hp, activeHero.maxHp, activeHero.classId) : null;
     const allAbilities = activeHero ? getActiveHeroAbilities(activeHero) : [];
+    const freeAbility = activeHero ? getHeroFreeAbility(activeHero) : null;
     const hideCd = gameStore.state.settings.hideCooldownAbilities;
     const rechargingCount = allAbilities.filter((ab) => (activeHero?.cooldowns[ab.id] ?? 0) > 0).length;
     const visibleAbilities = hideCd
@@ -290,10 +291,13 @@ export class HudView {
     );
     const shoveActive = this.combatCtrl.isShoveMode();
     const activeHeroShort = activeUnit ? shortHeroName(activeUnit.name) : '';
-    const selAbility = allAbilities.find((a) => a.id === combat.selectedAbilityId) ?? allAbilities[0];
+    const selAbility =
+      (freeAbility && freeAbility.id === combat.selectedAbilityId ? freeAbility : undefined) ??
+      allAbilities.find((a) => a.id === combat.selectedAbilityId) ??
+      allAbilities[0];
     const targetSummary = this.combatCtrl.getCombatTargetSummary();
     const aliveHeroes = combat.units.filter((u) => u.isHero && u.hp > 0);
-    const allHeroesActed = aliveHeroes.length > 0 && aliveHeroes.every((u) => u.hasActed);
+    const allHeroesActed = aliveHeroes.length > 0 && aliveHeroes.every((u) => this.combatCtrl.isHeroTurnExhausted(u));
 
     let promptBanner = combat.log[0] ?? 'Tap a highlighted tile to move or an enemy to strike.';
     let promptTone: 'action' | 'move' | 'done' | 'enemy' = 'move';
@@ -302,15 +306,27 @@ export class HudView {
         ? `🔴 Enemy Turn — ${shortUnitName(targetSummary.actingEnemyName, false)} is acting…`
         : '🔴 Enemy Turn — watch foes act…';
       promptTone = 'enemy';
+    } else if (combat.autoEndingTurn) {
+      promptBanner = `✓ Party turn complete — passing to foes… (tap any hero to cancel)`;
+      promptTone = 'done';
+    } else if (combat.comboPendingTarget && activeUnit) {
+      promptBanner = `⚡ ${activeHeroShort} moved into strike range — tap a gold-ringed foe to finish ${selAbility?.name ?? 'Combo'}!`;
+      promptTone = 'action';
     } else if (activeUnit) {
-      if (activeUnit.hasActed) {
-        const readyOthers = aliveHeroes.filter((u) => !u.hasActed && u.uid !== activeUnit.uid);
+      if (selAbility?.freeAction) {
+        const isAllyFree = selAbility.tacticalTarget === 'ally' || selAbility.kind === 'buff' || selAbility.kind === 'heal';
+        promptBanner = isAllyFree
+          ? `⚡ FREE: Tap a green-ringed ally (or yourself) to cast ${selAbility.name} — keeps your main Attack!`
+          : targetSummary.attackTargets > 0
+          ? `⚡ FREE: Tap a red-ringed foe to cast ${selAbility.name} — keeps your main Attack!`
+          : `⚡ FREE: Move closer first or pick another skill (${selAbility.name} range ${selAbility.range}).`;
+        promptTone = 'action';
+      } else if (activeUnit.hasActed) {
+        const readyOthers = aliveHeroes.filter((u) => !this.combatCtrl.isHeroTurnExhausted(u) && u.uid !== activeUnit.uid);
         if (readyOthers.length > 0) {
-          promptBanner = `✓ ${activeHeroShort} acted! Tap ${readyOthers.map((u) => shortHeroName(u.name)).join(' / ')}${
-            !activeUnit.hasMoved ? ' or reposition' : ''
-          }.`;
+          promptBanner = `✓ ${activeHeroShort} acted! Advancing to ${shortHeroName(readyOthers[0].name)}…`;
         } else {
-          promptBanner = `✓ Whole party has acted — tap End Turn →`;
+          promptBanner = `✓ Whole party has acted — End Turn →`;
         }
         promptTone = 'done';
       } else if (shoveActive) {
@@ -326,16 +342,26 @@ export class HudView {
       } else if (selAbility && (selAbility.kind === 'heal' || selAbility.kind === 'buff')) {
         promptBanner = `💚 Tap a green-ringed ally to cast ${selAbility.name}!`;
         promptTone = 'action';
+      } else if (selAbility?.kind === 'trap') {
+        promptBanner = `🪤 Tap any amber tile within ${selAbility.range} spaces to deploy ${selAbility.name}!`;
+        promptTone = 'action';
       } else if (targetSummary.attackTargets > 0) {
         promptBanner = `🎯 ${targetSummary.attackTargets} ${
           targetSummary.attackTargets === 1 ? 'foe' : 'foes'
-        } in range — tap a red-ringed foe to strike with ${selAbility?.name ?? 'Attack'}!`;
+        } in range — tap a red-ringed foe for ${selAbility?.name ?? 'Attack'}${
+          !activeUnit.hasUsedFreeAction && freeAbility && (activeHero?.cooldowns[freeAbility.id] ?? 0) === 0
+            ? ` (or ⚡ ${freeAbility.name} FREE!)`
+            : '!'
+        }`;
         promptTone = 'action';
       } else if (targetSummary.comboTiles > 0) {
-        promptBanner = `⚡ Tap a green tile to move & auto-strike with ${selAbility?.name ?? 'Combo'}!`;
+        const isCombo = selAbility?.kind === 'combo_charge' || selAbility?.kind === 'combo_strafe';
+        promptBanner = isCombo
+          ? `⚡ Tap a green tile to rush & strike with ${selAbility?.name ?? 'Combo'} (hover to preview targets)!`
+          : `🟢 Green tiles put a foe in range of ${selAbility?.name ?? 'Attack'} — hover to preview targets!`;
         promptTone = 'action';
       } else if (!activeUnit.hasMoved && targetSummary.moveTiles > 0) {
-        promptBanner = `👟 Out of range (${selAbility?.range ?? 1} tiles) — tap a blue tile to move closer!`;
+        promptBanner = `👟 Out of range (${selAbility?.range ?? 1} tiles) — tap a blue tile to close in!`;
         promptTone = 'move';
       } else {
         promptBanner = `⚠️ No target in range — switch skill, Guard, or End Turn →`;
@@ -373,8 +399,8 @@ export class HudView {
                     .join(' • ')}
                 </div>`
               : `<div class="combat-legend ${this.mobileFoesOpen ? 'mob-expanded' : ''}">
-                  <span><i class="dot" style="background:#10b981"></i>Combo</span>
-                  <span><i class="dot" style="background:#f59e0b"></i>Hindered</span>
+                  <span><i class="dot" style="background:#10b981"></i>Move+Hit</span>
+                  <span><i class="dot" style="background:#f59e0b"></i>Cover Hit</span>
                   <span><i class="dot" style="background:#38bdf8"></i>Move</span>
                   <span><i class="dot" style="background:#ef4444"></i>Target</span>
                 </div>`
@@ -488,8 +514,16 @@ export class HudView {
             }
           </div>
 
-          <!-- 4 Dynamic Resolve Band Abilities Row (Desktop always; Mobile under Skills tab) -->
+          <!-- 4 Dynamic Resolve Band Abilities + Signature FREE Tactical Power Row -->
           <div class="ability-row mob-pane-skills">
+            ${
+              combat.comboPendingTarget
+                ? `<button class="ability-btn free-power-btn selected" id="combat-skip-combo-btn" title="Finish movement without attacking">
+                    <div style="font-size:12px;font-weight:700">⏭️ Skip Strike</div>
+                    <div style="font-size:10px;color:var(--text-secondary)">Or tap a gold-ringed foe</div>
+                  </button>`
+                : ''
+            }
             ${visibleAbilities
               .map((ab, idx) => {
                 const cd = activeHero.cooldowns[ab.id] ?? 0;
@@ -499,7 +533,7 @@ export class HudView {
                   <button
                     class="ability-btn ${isSel ? 'selected' : ''}"
                     data-ability-id="${ab.id}"
-                    ${cd > 0 || !activeUnit || (activeUnit.hasActed && !ab.freeAction) ? 'disabled' : ''}
+                    ${cd > 0 || !activeUnit || activeUnit.hasActed || combat.comboPendingTarget ? 'disabled' : ''}
                     title="${ab.description}"
                     style="${isBandSwap ? `border-color:${band?.badgeColor ?? 'var(--accent)'}` : ''}"
                   >
@@ -510,12 +544,51 @@ export class HudView {
                       </span>
                     </div>
                     <div style="font-size:10px;color:var(--text-secondary)">
-                      ${ab.healAmount && ab.damageMax === 0 ? `+${ab.healAmount} HP` : `${ab.damageMin}–${ab.damageMax} dmg`} • Rng ${ab.range}${ab.freeAction ? ' • FREE' : ''}
+                      ${ab.healAmount && ab.damageMax === 0 ? `+${ab.healAmount} HP` : `${ab.damageMin}–${ab.damageMax} dmg`} • Rng ${ab.range}
                     </div>
                   </button>
                 `;
               })
               .join('')}
+            ${
+              freeAbility && activeHero
+                ? (() => {
+                    const fCd = activeHero.cooldowns[freeAbility.id] ?? 0;
+                    const used = Boolean(activeUnit?.hasUsedFreeAction);
+                    const isSel = !shoveActive && !combat.selectedThrowableId && combat.selectedAbilityId === freeAbility.id;
+                    const subSummary =
+                      freeAbility.tacticalTarget === 'ally'
+                        ? [
+                            freeAbility.atkMod ? `+${freeAbility.atkMod} ATK` : '',
+                            freeAbility.defMod ? `+${freeAbility.defMod} DEF` : '',
+                            freeAbility.moveMod ? `+${freeAbility.moveMod} Move` : '',
+                          ]
+                            .filter(Boolean)
+                            .join('/')
+                        : freeAbility.markQuarry
+                        ? '+3 Party Dmg'
+                        : freeAbility.dispel
+                        ? 'Strip Ward • -3 DEF'
+                        : '-3 ATK • Smoke';
+                    return `
+                      <button
+                        class="ability-btn free-power-btn ${isSel ? 'selected' : ''}"
+                        data-ability-id="${freeAbility.id}"
+                        ${fCd > 0 || used || !activeUnit || combat.comboPendingTarget ? 'disabled' : ''}
+                        title="${freeAbility.description}"
+                      >
+                        <div style="font-size:12px;font-weight:700;display:flex;justify-content:space-between;gap:4px">
+                          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">⚡ ${freeAbility.name}</span>
+                          <span class="free-power-badge">${used ? '✓' : fCd > 0 ? `${fCd}t` : 'FREE [F]'}</span>
+                        </div>
+                        <div style="font-size:10px;color:var(--text-secondary)">
+                          ${subSummary} • Rng ${freeAbility.range}
+                        </div>
+                      </button>
+                    `;
+                  })()
+                : ''
+            }
           </div>
 
           <!-- Universal Tabletop Actions & Satchel (Desktop always; Mobile under Items tab) -->
@@ -600,6 +673,10 @@ export class HudView {
       gameStore.updateSettings({ hideCooldownAbilities: !hideCd });
     });
 
+    container.querySelector('#combat-skip-combo-btn')?.addEventListener('click', () => {
+      audioSystem.playSfx('click');
+      this.combatCtrl.skipComboAttack();
+    });
     container.querySelector('#combat-focus-btn')?.addEventListener('click', () => {
       audioSystem.playSfx('click');
       this.combatCtrl.focusActiveHero(false);

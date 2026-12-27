@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
-import { getActiveHeroAbilities } from '../data/classes';
+import { getActiveHeroAbilities, getHeroFreeAbility } from '../data/classes';
 import type { CombatController } from '../engine/CombatController';
 import type { ExplorationController } from '../engine/ExplorationController';
 import type { SceneManager } from '../engine/SceneManager';
@@ -130,6 +130,13 @@ export class UIManager {
         }
       } else if (k === 'enter' && gameStore.state.mode === 'combat' && gameStore.state.activeModal === 'none') {
         eventBus.emit('combat:endTurn');
+      } else if (k === 'f' && gameStore.state.mode === 'combat' && gameStore.state.combat && gameStore.state.activeModal === 'none') {
+        const hero = gameStore.state.party[gameStore.state.combat.activeHeroIndex];
+        const freeAb = hero ? getHeroFreeAbility(hero) : null;
+        if (freeAb) {
+          audioSystem.playSfx('click');
+          eventBus.emit('combat:selectAbility', { abilityId: freeAb.id });
+        }
       } else if (['1', '2', '3', '4'].includes(k) && gameStore.state.activeModal === 'none') {
         const idx = Number(k) - 1;
         if (gameStore.state.mode === 'combat' && gameStore.state.combat) {
