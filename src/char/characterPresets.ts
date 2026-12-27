@@ -179,13 +179,14 @@ const BIPED_ENTITY_PRESETS: Record<string, BipedPresetConfig> = {
     weaponId: 'enemy_warlock_staff', customHead: 'witch_antlers',
   },
   enemy_skeletal_miner: {
-    scale: 1.0, look: { kind: 'skeleton' }, eq: { body: { t: 'ragtunic' }, feet: { t: 'boots' } },
+    scale: 1.0, look: { kind: 'skeleton' }, eq: {},
     colors: { skin: [0.84, 0.80, 0.72], body: [0.34, 0.28, 0.22], leather: [0.28, 0.20, 0.14], eye: [0.35, 0.88, 1.0] },
-    weaponId: 'enemy_pickaxe', customHead: 'kettle_helm',
+    weaponId: 'enemy_pickaxe', customHead: 'kettle_helm', creatureStance: 'undead',
   },
   enemy_crypt_ghoul: {
-    scale: 1.02, look: { kind: 'goblin' }, eq: { body: { t: 'ragtunic' } },
+    scale: 1.02, look: { kind: 'goblin' }, eq: {},
     colors: { skin: [0.56, 0.62, 0.52], body: [0.24, 0.22, 0.20], eye: [0.92, 0.82, 0.24] },
+    creatureStance: 'feral',
   },
   enemy_abbey_penitent: {
     scale: 1.06, look: { sex: 'm', build: 'slim', hair: 'tonsure' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, head: { t: 'hood' } },
@@ -261,13 +262,12 @@ export function createCharacterActor(bundle: CharAssetBundle, assetName: string,
   if (QUADRUPED_PRESETS[assetName]) return new QuadrupedActor(bundle, QUADRUPED_PRESETS[assetName]);
   if (assetName === 'enemy_stone_gargoyle') {
     return new WingedGargoyleActor(bundle, {
-      scale: 1.15, look: { kind: 'demon' }, eq: { body: { t: 'ragtunic' } },
+      scale: 1.08, look: { kind: 'demon' }, eq: {}, creatureStance: 'gargoyle',
       colors: {
         skin: [0.46, 0.49, 0.54], body: [0.34, 0.37, 0.42], arms: [0.44, 0.47, 0.52], fore: [0.42, 0.45, 0.50],
         legs: [0.42, 0.45, 0.50], legs2: [0.40, 0.43, 0.48], feet: [0.38, 0.41, 0.46], rope: [0.30, 0.32, 0.36],
         eye: [1.0, 0.64, 0.14],
       },
-      customHead: 'gargoyle_horns', chestAttachment: 'gargoyle_wings',
     });
   }
   if (assetName === 'enemy_river_wraith') return new SpectralWraithActor(bundle);

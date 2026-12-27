@@ -39,7 +39,6 @@ export class ExplorationController {
   private markerLife = 0;
   private heldKeys = new Set<string>();
   private aggroCooldown = 0;
-
   constructor(sceneMgr: SceneManager, streamer: WorldStreamer) {
     this.sceneMgr = sceneMgr; this.streamer = streamer;
     this.markerMesh = new THREE.Mesh(
@@ -49,7 +48,6 @@ export class ExplorationController {
     this.markerMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.96, 0.04, 0.96)), new THREE.LineBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.95 })));
     this.markerMesh.visible = false;
     this.sceneMgr.scene.add(this.markerMesh);
-
     this.pathPipsMesh = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(0.22, 0.22).rotateZ(Math.PI / 4).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide, transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
@@ -57,7 +55,6 @@ export class ExplorationController {
     );
     this.pathPipsMesh.count = 0; this.pathPipsMesh.visible = false; this.pathPipsMesh.frustumCulled = false;
     this.sceneMgr.scene.add(this.pathPipsMesh);
-
     eventBus.on('zone:changed', ({ zone, spawnX, spawnZ, regionId }) => {
       this.clearAllPaths(); this.pendingInteraction = null; this.aggroCooldown = 2.0;
       this.streamer.loadZone(zone);
@@ -74,7 +71,6 @@ export class ExplorationController {
       }
       if (regionId) { const reg = this.streamer.worldData.regions.find((r) => r.id === regionId); if (reg) gameStore.setRegion(reg.id, reg.name); }
     });
-
     eventBus.on('party:teleported', ({ x, z }) => {
       this.clearAllPaths(); this.pendingInteraction = null; this.aggroCooldown = 2.0;
       const zData = this.streamer.activeZone, placed = this.placePartySafely(zData, x, z);
@@ -82,18 +78,15 @@ export class ExplorationController {
       const reg = this.streamer.findRegionForPoint(placed.x, placed.z);
       gameStore.setRegion(reg.id, reg.name); gameStore.emitChange();
     });
-
     eventBus.on('camera:focusHero', () => {
       const leader = gameStore.state.party[gameStore.state.selectedHeroIndex] ?? gameStore.state.party[0];
       if (leader) this.sceneMgr.focusPoint(leader.gridX, getZoneHeight(this.streamer.activeZone, leader.gridX, leader.gridZ), leader.gridZ, false);
     });
-
     eventBus.on('region:changed', ({ regionId }) => this.tryTriggerContextualBanter(regionId));
     eventBus.on('item:used', ({ itemId, heroIndex }) => {
       const kind = itemId === 'con_hearth_bread' ? 'food' : itemId === 'con_spiced_wine' ? 'wine' : itemId === 'con_elixir_saint' ? 'elixir' : 'potion';
       characterAnimator.playItemUse(`hero_${heroIndex}`, this.streamer.getHeroGroup(heroIndex), kind);
     });
-
     window.addEventListener('keydown', (e) => {
       if (gameStore.state.activeModal !== 'none' || gameStore.state.mode === 'party_select' || gameStore.state.mode === 'dialogue') return;
       const k = e.key.toLowerCase();
@@ -102,7 +95,6 @@ export class ExplorationController {
     window.addEventListener('keyup', (e) => this.heldKeys.delete(e.key.toLowerCase()));
     window.addEventListener('blur', () => this.heldKeys.clear());
   }
-
   public tryTriggerContextualBanter(regionId?: string, fromCamp = false): void {
     const story = getCachedGameData()?.story;
     if (!story?.banter) return;
@@ -123,13 +115,11 @@ export class ExplorationController {
     const text = lines[1] ? `${w1}: "${lines[0].text}"  —  ${lines[1].who ?? lines[1].speaker ?? 'Companion'}: "${lines[1].text}"` : `${w1}: "${lines[0].text}"`;
     eventBus.emit('banter:show', { speaker: match.title || match.trigger || 'Party Banter', text });
   }
-
   private showMarker(dest: GridPoint): void {
     this.markerMesh.position.set(dest.x, getZoneHeight(this.streamer.activeZone, dest.x, dest.z) + 0.06, dest.z);
     this.markerMesh.visible = true; this.markerLife = 0.65;
     audioSystem.playSfx('click');
   }
-
   private refreshPathPips(): void {
     const party = gameStore.state.party, leadIdx = Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex));
     const path = this.heroPaths[leadIdx], cursor = this.heroCursors[leadIdx] ?? 0, zone = this.streamer.activeZone;
@@ -141,7 +131,6 @@ export class ExplorationController {
     }
     this.pathPipsMesh.count = cnt; this.pathPipsMesh.visible = cnt > 0; this.pathPipsMesh.instanceMatrix.needsUpdate = true;
   }
-
   private findApproachTile(tx: number, tz: number, fromX: number, fromZ: number, interactRadius: number, avoidCenter: boolean): GridPoint {
     const zone = this.streamer.activeZone, cx = Math.round(tx), cz = Math.round(tz), r = Math.ceil(interactRadius), targetY = getZoneHeight(zone, tx, tz);
     let best: GridPoint | null = null, bestScore = Infinity;
@@ -153,14 +142,12 @@ export class ExplorationController {
     }
     return best ?? clampDestinationOutsideObstacles(zone, cx, cz, Math.round(fromX), Math.round(fromZ));
   }
-
   public handleWorldPick(pick: PickedWorldEntity): void {
     if (gameStore.state.mode !== 'exploration') return;
     const party = gameStore.state.party;
     const leadIdx = Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex));
     const leader = party[leadIdx] ?? party[0];
     if (!leader) return;
-
     if (pick.kind === 'ground') {
       this.pendingInteraction = null;
       const gx = Math.round(pick.point.x), gz = Math.round(pick.point.z);
@@ -169,10 +156,8 @@ export class ExplorationController {
       if (dest) this.showMarker(dest);
       return;
     }
-
     const targetInfo = this.getInteractionTarget(pick);
     if (!targetInfo) { this.executeInteraction(pick); return; }
-
     const { tx, tz, interactRadius } = targetInfo, dist = Math.hypot(leader.gridX - tx, leader.gridZ - tz);
     if (dist <= interactRadius) {
       this.pendingInteraction = null; this.clearAllPaths(true);
@@ -181,13 +166,11 @@ export class ExplorationController {
       this.executeInteraction(pick);
       return;
     }
-
     const approach = this.findApproachTile(tx, tz, leader.gridX, leader.gridZ, interactRadius, pick.kind === 'npc' || pick.kind === 'enemy');
     const dest = this.planIndependentPartyPaths(approach.x, approach.z);
     if (dest) { this.pendingInteraction = { pick, targetX: tx, targetZ: tz, interactRadius }; this.showMarker(dest); }
     else gameStore.notifyToast('Cannot find a walkable path there.', 'info');
   }
-
   private getInteractionTarget(pick: PickedWorldEntity): { tx: number; tz: number; interactRadius: number } | null {
     if (pick.kind === 'pickup' && pick.pickup) return { tx: pick.pickup.x, tz: pick.pickup.z, interactRadius: 2.5 };
     if (pick.kind === 'npc' && pick.instance) return { tx: pick.instance.x, tz: pick.instance.z, interactRadius: 2.7 };
@@ -203,10 +186,8 @@ export class ExplorationController {
     }
     return null;
   }
-
   private executeInteraction(pick: PickedWorldEntity): void {
     const leadIdx = Math.max(0, Math.min(gameStore.state.party.length - 1, gameStore.state.selectedHeroIndex));
-
     if (pick.kind === 'pickup' && pick.pickup) {
       const pk = pick.pickup, key = `${this.streamer.activeZone.id}:${pk.id}`;
       if (pk.kind === 'bounty') {
@@ -232,7 +213,6 @@ export class ExplorationController {
       }
       return;
     }
-
     if (pick.kind === 'npc' && pick.instance) {
       if (pick.instanceIndex !== undefined) {
         const npcEntry = this.streamer.getPropEntry(pick.instanceIndex), leader = gameStore.state.party[leadIdx];
@@ -243,7 +223,6 @@ export class ExplorationController {
       if (dlg) { audioSystem.playSfx('click'); eventBus.emit('dialogue:open', { dialogueId: dlg.id }); }
       return;
     }
-
     if (pick.kind === 'enemy' && pick.instance && pick.instanceIndex !== undefined) {
       const nearby = this.streamer.findNearbyEnemies(pick.instance.x, pick.instance.z, 10.5);
       const enemies = (nearby.includes(pick.instanceIndex) ? nearby : [pick.instanceIndex, ...nearby]).slice(0, 4);
@@ -259,7 +238,6 @@ export class ExplorationController {
       audioSystem.playSfx('sword'); eventBus.emit('combat:start', { enemyInstanceIndices: enemies, regionId });
       return;
     }
-
     if (pick.kind === 'hearth' && pick.hearthNumber) {
       if (pick.hearthNumber === 99) {
         const guardians = pick.instance ? this.streamer.findNearbyEnemies(pick.instance.x, pick.instance.z, 12.0) : [];
@@ -279,7 +257,6 @@ export class ExplorationController {
       audioSystem.playSfx('hearth'); gameStore.cleanseHearth(pick.hearthNumber);
       return;
     }
-
     if (pick.kind === 'chest' && pick.instanceIndex !== undefined) {
       const key = `${this.streamer.activeZone.id}:${pick.instanceIndex}`;
       if (gameStore.state.openedChestKeys.includes(key)) { gameStore.notifyToast('This strongbox has already been emptied.', 'info'); return; }
@@ -297,7 +274,6 @@ export class ExplorationController {
       gameStore.notifyToast(`Looted ${pick.instance?.label || 'Strongbox'}: +${gold}g & ${ITEM_REGISTRY[rewardItemId]?.name ?? 'Rowan Tonic'}!`, 'quest');
       return;
     }
-
     if (pick.kind === 'portal' && pick.portalTargetZone) {
       const target = pick.portalTargetZone;
       if (isInteriorZone(target)) {
@@ -332,10 +308,8 @@ export class ExplorationController {
       }
     }
   }
-
   public update(dt: number, timeSec: number): void {
     if (this.aggroCooldown > 0) this.aggroCooldown -= dt;
-
     if (this.heldKeys.size > 0 && gameStore.state.activeModal === 'none') {
       const cam = this.sceneMgr.camState, sinY = Math.sin(cam.yaw), cosY = Math.cos(cam.yaw);
       let mx = 0, mz = 0;
@@ -347,7 +321,6 @@ export class ExplorationController {
       if (this.heldKeys.has('q')) cam.desiredYaw -= 1.45 * dt;
       if (this.heldKeys.has('e')) cam.desiredYaw += 1.45 * dt;
     }
-
     const party = gameStore.state.party, leadIdx = Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex));
     if (this.markerLife > 0) {
       const lPath = this.heroPaths[leadIdx], lCur = this.heroCursors[leadIdx] ?? 0;
@@ -356,11 +329,9 @@ export class ExplorationController {
       if (this.markerLife <= 0) this.markerMesh.visible = false;
     }
     if (gameStore.state.mode !== 'exploration' || party.length === 0) return;
-
     const leader = party[leadIdx] ?? party[0], zone = this.streamer.activeZone;
     let anyMoving = false, leaderMoving = false, leadCursorAdvanced = false;
     const movingFlags = new Array<boolean>(party.length).fill(false);
-
     for (let i = 0; i < party.length; i++) {
       const hero = party[i], path = this.heroPaths[i], cursor = this.heroCursors[i] ?? 0;
       if (!path || cursor >= path.length) {
@@ -377,7 +348,6 @@ export class ExplorationController {
       }
     }
     if (leadCursorAdvanced) this.refreshPathPips();
-
     if (anyMoving) {
       if (leaderMoving) this.sceneMgr.focusPoint(leader.gridX, getZoneHeight(zone, leader.gridX, leader.gridZ), leader.gridZ, false);
       const reg = this.streamer.findRegionForPoint(leader.gridX, leader.gridZ);
@@ -394,7 +364,6 @@ export class ExplorationController {
         }
       }
     }
-
     if (this.pendingInteraction) {
       const pi = this.pendingInteraction, d = Math.hypot(leader.gridX - pi.targetX, leader.gridZ - pi.targetZ);
       const leadDone = !this.heroPaths[leadIdx] || (this.heroCursors[leadIdx] ?? 0) >= this.heroPaths[leadIdx].length;
@@ -405,13 +374,12 @@ export class ExplorationController {
         this.executeInteraction(pi.pick);
       } else if (leadDone) this.pendingInteraction = null;
     }
-
     this.streamer.syncPartyPositions(timeSec);
     for (let idx = 0; idx < party.length; idx++) characterAnimator.setMoving(`hero_${idx}`, movingFlags[idx], 1.0);
   }
-
   private clearAllPaths(snapHeroes = false): void {
     this.heroPaths = []; this.heroCursors = []; this.pathPipsMesh.count = 0; this.pathPipsMesh.visible = false;
+    for (let i = 0; i < gameStore.state.party.length; i++) characterAnimator.setMoving(`hero_${i}`, false);
     if (!snapHeroes || !this.streamer.activeZone) return;
     const zone = this.streamer.activeZone;
     for (const h of gameStore.state.party) {
@@ -420,7 +388,6 @@ export class ExplorationController {
       h.gridX = pt.x; h.gridZ = pt.z;
     }
   }
-
   private placePartySafely(zone: WorldStreamer['activeZone'], anchorX: number, anchorZ: number): GridPoint {
     const party = gameStore.state.party, leadIdx = Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex));
     const safeLead = findNearestWalkable(zone, Math.round(anchorX), Math.round(anchorZ), 6), leadH = getZoneHeight(zone, safeLead.x, safeLead.z);
@@ -439,7 +406,6 @@ export class ExplorationController {
     }
     return safeLead;
   }
-
   private planIndependentPartyPaths(destX: number, destZ: number): GridPoint | null {
     const party = gameStore.state.party;
     if (party.length === 0) return null;
@@ -455,13 +421,11 @@ export class ExplorationController {
     const withCommit = (c: GridPoint | null, p: GridPoint[]) => (!c ? p : p.length === 0 ? [c] : p[0].x === c.x && p[0].z === c.z ? p : [c, ...p]);
     const leadInit = resolveStart(leadIdx), leadPath = withCommit(leadInit.commit, findPathAStar(zone, leadInit.start.x, leadInit.start.z, Math.round(destX), Math.round(destZ), 12000));
     if (leadPath.length === 0) return null;
-
     const leadDest = leadPath[leadPath.length - 1], leadDestH = zp.groundH(leadDest.x, leadDest.z);
     const prevPt = leadPath.length >= 2 ? leadPath[leadPath.length - 2] : leadInit.start, dLen = Math.hypot(leadDest.x - prevPt.x, leadDest.z - prevPt.z) || 1;
     const fx = (leadDest.x - prevPt.x) / dLen, fz = (leadDest.z - prevPt.z) / dLen, rx = -fz, rz = fx;
     const reserved = new Set<string>([`${leadDest.x},${leadDest.z}`]), nextPaths: GridPoint[][] = new Array(party.length);
     nextPaths[leadIdx] = leadPath;
-
     let compSlotNum = 0;
     for (let i = 0; i < party.length; i++) {
       if (i === leadIdx) continue;
@@ -474,7 +438,6 @@ export class ExplorationController {
         candidates.push({ x: tx, z: tz, score: Math.hypot(tx - idealX, tz - idealZ) + distDest * 0.28 });
       }
       candidates.sort((a, b) => a.score - b.score);
-
       let chosenPath: GridPoint[] = [];
       for (const c of candidates.slice(0, 14)) {
         const lbLast = findPathAStar(zone, leadDest.x, leadDest.z, c.x, c.z, 160).at(-1);

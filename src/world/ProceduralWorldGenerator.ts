@@ -32,7 +32,6 @@ interface PlaceOpts {
   yOverride?: number; occPad?: number; occRadius?: number; skipOcc?: boolean;
   registerDoorway?: boolean; registerChimney?: boolean; tag?: string;
 }
-
 type BatchRow = [string, number, number, number, number, string?, PlaceOpts?];
 
 interface GeneratorContext {
@@ -126,7 +125,6 @@ function placeInst(
       }
     }
   }
-
   if ((asset.startsWith('npc_') || asset.startsWith('enemy_')) && asset !== 'npc_sheep_flock' && opts?.yOverride === undefined) {
     const bx = Math.round(x), bz = Math.round(z), clear = (tx: number, tz: number) => tx >= 5 && tx <= ctx.W - 6 && tz >= 5 && tz <= ctx.D - 6 && ctx.tileType[tz * ctx.W + tx] !== 8 && ctx.rivers.waterDist(tx, tz) >= 1.2 && (opts?.skipOcc || !ctx.occ.overlaps(tx, tz, 0.45, 0.05));
     let sx = bx, sz = bz, bestD = Infinity;
@@ -136,14 +134,12 @@ function placeInst(
     }
     x = sx; z = sz;
   }
-
   const y = opts?.yOverride !== undefined ? opts.yOverride : getH(ctx, x, z);
   const inst: WorldInstance = {
     asset, x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), yaw: +yaw.toFixed(3), scale: +scale.toFixed(2), region,
     ...(label ? { label } : {}),
   };
   ctx.instances.push(inst);
-
   if (!opts?.skipOcc) {
     ctx.occ.addCircle(x, z, opts?.occRadius ?? Math.max(fp.hx, fp.hz) + (opts?.occPad ?? 0.25), opts?.tag ?? asset);
   }
@@ -233,7 +229,6 @@ function buildBaseTerrain(seed: number, W: number, D: number, rivers: RiverSyste
       const midUnd = (fbm2(nx * 9.0, nz * 9.0, seed + 137, 3) - 0.5) * 1.45;
       const fineMicro = (fbm2(nx * 22.0, nz * 22.0, seed + 251, 2) - 0.5) * 0.25;
       const borderLift = smoothstep(13, 0, Math.min(x, W - 1 - x, z, D - 1 - z)) * (2.6 + 2.2 * fbm2(nx * 8, nz * 8, seed + 409, 2));
-
       let h = clamp(2.6 + northAlpine + farNorthPeaks + eastRidge + westHighlands + macroRoll + midUnd + fineMicro + borderLift, 1.35, 22.5);
       const wd = rivers.waterDistGrid[row + x];
       if (wd < 6.5) {
@@ -274,7 +269,6 @@ function planAllRegions(ctx: GeneratorContext): Record<string, RegionSite> {
         if (placed.some((o) => Math.hypot(cx - o.x, cz - o.z) < siteRad + o.rad + 14)) continue;
         const ch = getH(ctx, cx, cz);
         if ((opts?.maxH !== undefined && ch > opts.maxH) || (opts?.minH !== undefined && ch < opts.minH)) continue;
-
         let score = terrainRoughness(ctx.height, ctx.W, ctx.D, cx, cz, Math.min(siteRad, 14)) * 3.5 + Math.hypot(cx - targetX, cz - targetZ) * 0.25;
         if (opts?.prefH !== undefined) score += Math.abs(ch - opts.prefH) * 1.4;
         if (opts?.nearRiver) {
@@ -288,7 +282,6 @@ function planAllRegions(ctx: GeneratorContext): Record<string, RegionSite> {
     placed.push(site); sites[id] = site;
     return site;
   };
-
   const j = (a: number) => Math.round((ctx.rng() * 2 - 1) * a);
   sites.montaillou = pickSite('montaillou', 168 + j(16), 56 + j(7), 14, 21, 24, { prefH: 9.2, minH: 6.5, maxH: 13.5 });
   sites.valfoix = pickSite('valfoix', 82 + j(18), 196 + j(8), 16, 23, 24, { prefH: 2.8, maxH: 5.5 });
@@ -311,7 +304,6 @@ function planAllRegions(ctx: GeneratorContext): Record<string, RegionSite> {
 function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   const { x: cx, z: cz } = site;
   const hLow = clamp(Math.round(site.h * 2) / 2, 7.0, 10.2), hMid = hLow + 1.72, hCrag = hLow + 4.35;
-
   flattenRect(ctx.height, ctx.W, ctx.D, cx, cz + 6.5, 18.0, 8.5, hLow, 9.5, ctx.rivers);
   flattenRect(ctx.height, ctx.W, ctx.D, cx, cz - 5.5, 16.5, 4.4, hMid, 4.5, ctx.rivers);
   for (let dx = -14; dx <= 14; dx++) {
@@ -330,7 +322,6 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     ctx.height[Math.round(cz - 2) * ctx.W + x] = hMid;
   }
   flattenDisc(ctx.height, ctx.W, ctx.D, cx - 1, cz - 20.5, hCrag, 8.5, 8.0, ctx.rivers);
-
   const trailPts: Array<[number, number, number]> = [
     [cx - 8.5, cz - 8.5, hMid], [cx - 11.5, cz - 13.0, lerp(hMid, hCrag, 0.36)],
     [cx - 8.0, cz - 16.8, lerp(hMid, hCrag, 0.72)], [cx - 2.0, cz - 18.0, hCrag],
@@ -343,21 +334,23 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
       paintRoadDisc(ctx, tx, tz, 1.9, 5, true);
     }
   }
-
   const lane: Array<[number, number]> = [[cx + 1.0, cz + 17.5], [cx + 1.5, cz + 12.5], [cx - 1.5, cz + 8.5], [cx - 0.5, cz + 5.0], [cx, cz + 2.0]];
   for (let i = 0; i < lane.length - 1; i++) {
-    for (let s = 0; s <= 12; s++) paintRoadDisc(ctx, lerp(lane[i][0], lane[i + 1][0], s / 12), lerp(lane[i][1], lane[i + 1][1], s / 12), 2.5, 4, true);
+    for (let s = 0; s <= 12; s++) paintRoadDisc(ctx, lerp(lane[i][0], lane[i + 1][0], s / 12), lerp(lane[i][1], lane[i + 1][1], s / 12), 2.1, 4, true);
   }
-  for (let x = cx - 13; x <= cx + 13; x += 1.5) paintRoadDisc(ctx, x, cz + 6.8 + Math.sin((x - cx) * 0.22) * 1.1, 1.9, 4, true);
-  for (let x = cx - 12; x <= cx + 12; x += 1.2) paintRoadDisc(ctx, x, cz - 3.6 - Math.cos(((x - cx) / 13) * Math.PI * 0.5) * 0.9 + 0.5, 1.85, 4, true);
-  for (let z = cz - 3.5; z <= cz + 3.0; z += 0.8) paintRoadDisc(ctx, cx, z, 1.5, 4, true);
-
+  paintRoadDisc(ctx, cx + 1.4, cz + 6.4, 2.8, 4, true);
+  for (let x = cx - 12.5; x <= cx + 12.5; x += 1.5) paintRoadDisc(ctx, x, cz + 6.8 + Math.sin((x - cx) * 0.22) * 1.0, 1.45, 4, true);
+  for (let x = cx - 11.5; x <= cx + 11.5; x += 1.2) paintRoadDisc(ctx, x, cz - 3.6 - Math.cos(((x - cx) / 13) * Math.PI * 0.5) * 0.9 + 0.5, 1.45, 4, true);
+  for (let z = cz - 3.5; z <= cz + 3.0; z += 0.8) paintRoadDisc(ctx, cx, z, 1.4, 4, true);
+  // Natural packed-earth cottage workyards & sheepfold approaches (leaving lush green grass between ostals!)
+  for (const [ox, oz, rad] of [[-7.6, 5.2, 2.0], [7.2, 5.2, 2.1], [-10.8, 10.6, 1.8], [11.0, 10.4, 1.8], [4.6, -5.8, 2.0], [-4.4, -5.4, 1.9]] as Array<[number, number, number]>) {
+    paintTileDisc(ctx, cx + ox, cz + oz, rad, 5, true);
+  }
   placeInst(ctx, 'kit_stone_staircase_wide', cx, cz - 0.1, 0, 1.0, 'montaillou', 'Parish Terrace Stairs', { yOverride: hLow, skipOcc: true });
   ctx.occ.addClearBox(cx, cz - 0.1, 0, 2.0, 3.2, 'stairs');
   for (const wx of [-3.6, -7.6, -11.6, 3.6, 7.6, 11.6]) {
     placeInst(ctx, 'kit_retaining_wall_straight', cx + wx, cz - 0.85, 0, 1.0, 'montaillou', undefined, { yOverride: hLow, occRadius: 1.6 });
   }
-
   const face = (dx: number, dz: number, tx: number, tz: number) => yawToward(cx + dx, cz + dz, cx + tx, cz + tz);
   const dc: PlaceOpts = { registerDoorway: true, registerChimney: true };
   const dr: PlaceOpts = { registerDoorway: true };
@@ -396,7 +389,6 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     ['terrain_chateau_ruin', -0.5, -20.8, 0.12, 1.38, 'Château de Montaillou (Ruined Keep)', { occRadius: 3.3 }],
   ]);
   ctx.chateauTop = [cx - 0.5, getH(ctx, cx - 0.5, cz - 20.8) + 2.2, cz - 20.8];
-
   const cryptX = cx - 8.2, cryptZ = cz - 23.8;
   flattenDisc(ctx.height, ctx.W, ctx.D, cryptX, cryptZ, hCrag, 3.6, 4.5, ctx.rivers);
   for (let s = 0; s <= 10; s++) {
@@ -408,7 +400,6 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   placeInst(ctx, 'rock_scree_talus_pile', cryptX + 0.9, cryptZ + 1.3, 0.35, 1.08, 'montaillou', 'Collapsed Château Masonry', { skipOcc: true });
   ctx.cryptCleft = [cryptX, getH(ctx, cryptX, cryptZ) + 1.6, cryptZ];
   ctx.cryptExit = [cryptX + 2.2, cryptZ + 3.4];
-
   placeBatch(ctx, cx, cz, 'montaillou', [
     ['npc_village_priest', 4.8, -4.0, 0.0, 1.0, 'Father Bernard Clergue', { occRadius: 0.7 }],
     ['npc_villager_man', -2.4, 5.2, 0.85, 1.0, 'Pierre Maury (Shepherd)', { occRadius: 0.7 }],
@@ -416,7 +407,6 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     ['npc_villager_woman', 5.2, 5.2, -0.5, 1.0, 'Village Baker', { occRadius: 0.7 }],
     ['npc_villager_man', -10.6, 7.2, 1.1, 1.0, 'Montaillou Woodcutter', { occRadius: 0.7 }],
   ]);
-
   addPickup(ctx, { id: 'pk_book_01', zone: 'overworld', region: 'montaillou', kind: 'book', x: cx + 2.2, z: cz - 3.6, label: 'Montaillou Parish Register', bookId: 'book_01_parish_register' });
   site.spawnX = Math.round(cx - 0.5); site.spawnZ = Math.round(cz + 9.2);
   ctx.lightAnchors.push({ hex: 0xffb454, x: cx, y: hLow + 2.8, z: cz + 6.5, intensity: 18, dist: 24, flicker: true });
@@ -428,39 +418,40 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
 function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
   const { x: cx, z: cz } = site;
   const hCity = clamp(Math.round(site.h * 2) / 2, 2.2, 4.4), hw = 20.0, hd = 18.0;
-
   flattenRect(ctx.height, ctx.W, ctx.D, cx, cz, hw + 4, hd + 4, hCity, 9.5, ctx.rivers);
-  paintTileRect(ctx, cx, cz, hw - 0.5, hd - 0.5, 6);
-  paintTileRect(ctx, cx, cz, 2.5, hd + 3.0, 4);
-  paintTileRect(ctx, cx, cz, hw + 3.0, 2.2, 4);
-  paintTileRect(ctx, cx, cz - 11.0, hw - 2.5, 1.1, 4);
-  paintTileRect(ctx, cx, cz + 11.0, hw - 2.5, 1.1, 4);
-  paintTileRect(ctx, cx - 11.4, cz, 1.1, hd - 2.5, 4);
-  paintTileRect(ctx, cx + 11.4, cz, 1.1, hd - 2.5, 4);
-  for (let z = cz - hd - 3; z <= cz + hd + 3; z++) for (let x = cx - 3; x <= cx + 3; x++) ctx.roadMask[Math.round(z) * ctx.W + Math.round(x)] = 1;
-  for (let x = cx - hw - 3; x <= cx + hw + 3; x++) for (let z = cz - 2; z <= cz + 2; z++) ctx.roadMask[Math.round(z) * ctx.W + Math.round(x)] = 1;
-
+  // Realistic medieval town ground: lush meadow turf base, cobbled Market Square & High Streets, narrow flagstone alleys, & packed-earth workyards (ZERO exterior West cobble!)
+  paintTileRect(ctx, cx, cz, hw - 0.8, hd - 0.8, 0);
+  paintTileRect(ctx, cx, cz, 2.2, hd + 3.0, 4);
+  paintTileRect(ctx, cx + 2.5, cz, hw - 0.5, 2.0, 4);
+  paintRoadDisc(ctx, cx, cz, 5.8, 4, true);
+  paintTileRect(ctx, cx, cz - 10.8, hw - 3.2, 1.0, 6);
+  paintTileRect(ctx, cx, cz + 10.8, hw - 3.2, 1.0, 6);
+  paintTileRect(ctx, cx - 11.2, cz, 1.0, hd - 3.2, 6);
+  paintTileRect(ctx, cx + 11.2, cz, 1.0, hd - 3.2, 6);
+  for (const [ox, oz, r] of [[7.6, -4.4, 2.4], [-7.8, -4.0, 2.3], [-14.8, -3.4, 2.3], [14.8, -3.6, 2.2], [-15.8, 0.4, 2.0]] as Array<[number, number, number]>) {
+    paintTileDisc(ctx, cx + ox, cz + oz, r, 5, true);
+  }
+  for (let z = cz - hd - 3; z <= cz + hd + 3; z++) for (let x = cx - 2; x <= cx + 2; x++) ctx.roadMask[Math.round(z) * ctx.W + Math.round(x)] = 1;
+  for (let x = cx - hw + 2; x <= cx + hw + 3; x++) for (let z = cz - 2; z <= cz + 2; z++) ctx.roadMask[Math.round(z) * ctx.W + Math.round(x)] = 1;
   for (const [dx, dz] of [[-hw, -hd], [hw, -hd], [-hw, hd], [hw, hd]] as Array<[number, number]>) {
     placeInst(ctx, 'terrain_city_corner_tower', cx + dx, cz + dz, 0, 1.18, 'valfoix', 'Valfoix Corner Bastion', { occRadius: 1.95 });
   }
+  // Watertight overlapping perimeter walls (>= 0.35m positive masonry overlap into every bastion & gate pier!)
   placeInst(ctx, 'terrain_city_gate', cx, cz - hd, 0, 1.18, 'valfoix', 'Valfoix North Gate', { skipOcc: true });
-  for (const dx of [-16, -12, -8, -4.4, 4.4, 8, 12, 16]) {
-    placeInst(ctx, Math.abs(dx) === 8 ? 'kit_city_wall_stairs' : 'kit_city_wall_catwalk', cx + dx, cz - hd, Math.PI, Math.abs(dx) === 4.4 ? 0.92 : 1.0, 'valfoix', undefined, { occRadius: 1.65 });
+  for (const dx of [-16.6, -12.5, -8.4, -4.55, 4.55, 8.4, 12.5, 16.6]) {
+    placeInst(ctx, Math.abs(dx) === 8.4 ? 'kit_city_wall_stairs' : 'kit_city_wall_catwalk', cx + dx, cz - hd, Math.PI, 1.04, 'valfoix', undefined, { occRadius: 1.65 });
   }
   placeInst(ctx, 'terrain_city_gate', cx, cz + hd, Math.PI, 1.18, 'valfoix', 'Valfoix South Gate', { skipOcc: true });
-  for (const dx of [-16, -12, -8, -4.4, 4.4, 8, 12, 16]) {
-    placeInst(ctx, Math.abs(dx) === 8 ? 'kit_city_wall_stairs' : 'kit_city_wall_catwalk', cx + dx, cz + hd, 0, Math.abs(dx) === 4.4 ? 0.92 : 1.0, 'valfoix', undefined, { occRadius: 1.65 });
+  for (const dx of [-16.6, -12.5, -8.4, -4.55, 4.55, 8.4, 12.5, 16.6]) {
+    placeInst(ctx, Math.abs(dx) === 8.4 ? 'kit_city_wall_stairs' : 'kit_city_wall_catwalk', cx + dx, cz + hd, 0, 1.04, 'valfoix', undefined, { occRadius: 1.65 });
   }
-  for (const dz of [-14, -10, -6, -2, 2, 6, 10, 14]) {
-    placeInst(ctx, 'kit_city_wall_catwalk', cx - hw, cz + dz, Math.PI / 2, 1.0, 'valfoix', undefined, { occRadius: 1.65 });
+  for (const dz of [-15.2, -11.4, -7.6, -3.8, 0, 3.8, 7.6, 11.4, 15.2]) {
+    placeInst(ctx, 'kit_city_wall_catwalk', cx - hw, cz + dz, Math.PI / 2, 1.02, 'valfoix', undefined, { occRadius: 1.65 });
   }
   placeInst(ctx, 'terrain_city_gate', cx + hw, cz, -Math.PI / 2, 1.16, 'valfoix', 'Valfoix East Market Gate', { skipOcc: true });
-  for (const dz of [-14, -10, -6, 6, 10, 14]) {
-    placeInst(ctx, 'kit_city_wall_catwalk', cx + hw, cz + dz, -Math.PI / 2, 1.0, 'valfoix', undefined, { occRadius: 1.65 });
+  for (const dz of [-15.2, -11.5, -7.8, -4.35, 4.35, 7.8, 11.5, 15.2]) {
+    placeInst(ctx, 'kit_city_wall_catwalk', cx + hw, cz + dz, -Math.PI / 2, 1.02, 'valfoix', undefined, { occRadius: 1.65 });
   }
-  placeInst(ctx, 'kit_city_wall_catwalk', cx + hw, cz - 4.2, -Math.PI / 2, 0.88, 'valfoix', undefined, { occRadius: 1.4 });
-  placeInst(ctx, 'kit_city_wall_catwalk', cx + hw, cz + 4.2, -Math.PI / 2, 0.88, 'valfoix', undefined, { occRadius: 1.4 });
-
   const dc: PlaceOpts = { registerDoorway: true, registerChimney: true };
   const dr: PlaceOpts = { registerDoorway: true };
   placeBatch(ctx, cx, cz, 'valfoix', [
@@ -488,7 +479,6 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
     ['bldg_valfoix_watch_barracks', 7.6, 13.8, -Math.PI / 2, 1.06, 'Watch Barracks', dr],
     ['bldg_herbalist_ostal', 14.6, 13.8, Math.PI, 1.0, "SE Rampart Scribe's House", dr],
   ]);
-
   paintTileDisc(ctx, cx - 16.5, cz - 1.2, 1.9, 0, true);
   placeBatch(ctx, cx, cz, 'valfoix', [
     ['terrain_stone_well', -15.8, 0.4, 0.4, 0.96, 'West Quarter Well', { occRadius: 1.05 }],
@@ -506,7 +496,6 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
     ['prop_laundry_garden_patch', -11.4, -11.0, 0.2, 0.9, undefined, { occRadius: 1.1 }],
     ['prop_woodpile_shed', 11.4, -11.0, -0.1, 0.92, undefined, { occRadius: 1.1 }],
   ]);
-
   for (const [asset, ox, oz, yaw, label] of [
     ['bldg_east_lane_ostal', hw + 7.2, -6.6, 0, 'East Gate Suburb Cottage'],
     ['bldg_southeast_ostal', hw + 7.2, 6.8, Math.PI, 'Quarry Road Suburb Ostal'],
@@ -518,7 +507,6 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
       placeInst(ctx, asset, sx, sz, yaw, 1.02, 'valfoix', label, dr);
     }
   }
-
   const ramp: PlaceOpts = { yOverride: hCity + 2.38, skipOcc: true };
   placeBatch(ctx, cx, cz, 'valfoix', [
     ['npc_city_guard', -12, -hd, Math.PI, 1.0, 'NW Rampart Halberdier', ramp],
@@ -539,7 +527,6 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
     ['npc_apothecary', -8.2, 4.8, Math.PI, 1.0, 'Valfoix Master Apothecary', { skipOcc: true }],
     ['npc_inquisitor', 8.2, 4.8, Math.PI, 1.0, 'Brother Matthieu (Inquisitor)', { skipOcc: true }],
   ]);
-
   const valPickups: Array<[string, WorldPickupData['kind'], number, number, string, string?]> = [
     ['pk_book_10', 'book', 8.2, 4.2, 'Inquisitor Tribunal Dossier', 'book_10_tribunal_dossier'],
     ['pk_book_11', 'book', -3.6, -6.8, 'Charter of Valfoix', 'book_11_valfoix_charter'],
@@ -552,7 +539,6 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
   for (const [id, kind, dx, dz, label, bookId] of valPickups) {
     addPickup(ctx, { id, zone: 'overworld', region: 'valfoix', kind, x: cx + dx, z: cz + dz, label, ...(bookId ? { bookId } : {}) });
   }
-
   ctx.lightAnchors.push(
     { hex: 0xffb454, x: cx, y: hCity + 3.4, z: cz, intensity: 22, dist: 28, flicker: true },
     { hex: 0xff8430, x: cx + 8.2, y: hCity + 2.4, z: cz - 7.0, intensity: 16, dist: 16, flicker: true }
@@ -583,7 +569,6 @@ function buildRoadAndBridgeNetwork(ctx: GeneratorContext, sites: Record<string, 
     { from: pt('pine_crossroads'), to: pt('sunken_abbey'), cobble: false },
     { from: pt('sunken_abbey'), to: pt('silver_mines'), cobble: false },
   ];
-
   const allPolylines: Array<{ pts: Array<[number, number]>; cobble: boolean }> = [];
   for (const rt of routes) {
     const raw = routeRoadAStar(ctx.W, ctx.D, ctx.height, ctx.rivers, ctx.roadNoGo, ctx.roadMask, ctx.bridges, rt.from[0], rt.from[1], rt.to[0], rt.to[1]);
@@ -597,7 +582,6 @@ function buildRoadAndBridgeNetwork(ctx: GeneratorContext, sites: Record<string, 
       while (endI < raw.length && ctx.rivers.waterDist(raw[endI][0], raw[endI][1]) < 0.65) endI++;
       const [mx, mz] = raw[Math.floor((i + Math.min(raw.length - 1, endI)) / 2)];
       let bridge = ctx.bridges.find((b) => Math.hypot(b.x - mx, b.z - mz) < 16);
-
       if (!bridge) {
         let s = ctx.rivers.nearestSample(mx, mz).sample;
         if (Math.hypot(s.x - ctx.rivers.confluence[0], s.z - ctx.rivers.confluence[1]) < 15) {
@@ -620,7 +604,6 @@ function buildRoadAndBridgeNetwork(ctx: GeneratorContext, sites: Record<string, 
         const bankY = clamp(Math.max(WATER_LEVEL + 0.78, (getH(ctx, bcx - nx * (reach + 1.5), bcz - nz * (reach + 1.5)) + getH(ctx, bcx + nx * (reach + 1.5), bcz + nz * (reach + 1.5))) * 0.5), WATER_LEVEL + 0.78, 3.6);
         flattenDisc(ctx.height, ctx.W, ctx.D, endA[0], endA[1], bankY, 2.8, 5.2, ctx.rivers);
         flattenDisc(ctx.height, ctx.W, ctx.D, endB[0], endB[1], bankY, 2.8, 5.2, ctx.rivers);
-
         bridge = { x: bcx, z: bcz, yaw: Math.atan2(-nz, nx), scale: bridgeScale, bankY, halfLen, halfW: 1.15 * bridgeScale, endA, endB, riverId: s.riverId };
         ctx.bridges.push(bridge);
         placeInst(ctx, 'terrain_stone_bridge', bridge.x, bridge.z, bridge.yaw, bridge.scale, 'wild_roads', bridge.riverId === 'main' ? "L'Hers Stone Arch Bridge" : 'Tributary Stone Bridge', { yOverride: bankY - 0.30 * bridgeScale, skipOcc: true });
@@ -630,7 +613,6 @@ function buildRoadAndBridgeNetwork(ctx: GeneratorContext, sites: Record<string, 
           paintRoadDisc(ctx, bridge.x + nx * t * (reach + 3.4), bridge.z + nz * t * (reach + 3.4), 1.7, rt.cobble ? 4 : 5, true);
         }
       }
-
       const prevPt = processed.length > 0 ? processed[processed.length - 1] : raw[Math.max(0, i - 1)];
       const dA = Math.hypot(prevPt[0] - bridge.endA[0], prevPt[1] - bridge.endA[1]);
       const dB = Math.hypot(prevPt[0] - bridge.endB[0], prevPt[1] - bridge.endB[1]);
@@ -644,7 +626,6 @@ function buildRoadAndBridgeNetwork(ctx: GeneratorContext, sites: Record<string, 
       i = endI;
       while (i < raw.length && Math.hypot(raw[i][0] - exitEnd[0], raw[i][1] - exitEnd[1]) < 5.5) i++;
     }
-
     locked.add(Math.max(0, processed.length - 1));
     const smoothed = smoothRoadPolyline(processed, locked, 4);
     allPolylines.push({ pts: smoothed, cobble: rt.cobble });
@@ -653,7 +634,6 @@ function buildRoadAndBridgeNetwork(ctx: GeneratorContext, sites: Record<string, 
       for (let s = 0; s <= steps; s++) paintRoadDisc(ctx, lerp(ax, bx, s / steps), lerp(az, bz, s / steps), rt.cobble ? 1.85 : 1.55, rt.cobble ? 4 : 5, true);
     }
   }
-
   ctx.roadDist = computeDistanceField(ctx.roadMask, ctx.W, ctx.D);
   let milestoneCount = 0;
   for (const poly of allPolylines) {
@@ -673,7 +653,6 @@ function buildRoadAndBridgeNetwork(ctx: GeneratorContext, sites: Record<string, 
 function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): void {
   const { x: cx, z: cz } = site;
   flattenDisc(ctx.height, ctx.W, ctx.D, cx, cz, clamp(Math.round(site.h * 2) / 2, 2.0, 3.8), 14.5, 9.0, ctx.rivers);
-
   let bestMill: { x: number; z: number; yaw: number; wheelX: number; wheelZ: number; dryX: number; dryZ: number; score: number } | null = null;
   for (const s of ctx.rivers.all) {
     const distToFarm = Math.hypot(s.x - cx, s.z - cz);
@@ -694,7 +673,6 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
       if (!bestMill || score < bestMill.score) bestMill = { x: mx, z: mz, yaw, wheelX, wheelZ, dryX, dryZ, score };
     }
   }
-
   if (bestMill) {
     const millH = clamp(getH(ctx, bestMill.dryX, bestMill.dryZ), WATER_LEVEL + 0.45, WATER_LEVEL + 1.15);
     flattenDisc(ctx.height, ctx.W, ctx.D, bestMill.dryX, bestMill.dryZ, millH, 2.6, 4.5, ctx.rivers);
@@ -709,7 +687,6 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
       wheelX: +bestMill.wheelX.toFixed(2), wheelZ: +bestMill.wheelZ.toFixed(2), dryX: +bestMill.dryX.toFixed(2), dryZ: +bestMill.dryZ.toFixed(2),
     };
   }
-
   const tryFarmBldg = (asset: string, ox: number, oz: number, label: string, scale = 0.98, required = false) => {
     const cands: Array<[number, number]> = [[ox, oz]];
     if (required) for (let a = 0; a < 16; a++) {
@@ -727,19 +704,16 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
   tryFarmBldg('bldg_grain_barn', 7.2, -5.2, 'Grain Barn Cottage', 0.96, true);
   tryFarmBldg('bldg_tenant_farm_ostal', -8.2, 6.2, 'Tenant Farm Ostal', 0.95);
   tryFarmBldg('bldg_west_field_farmhouse', 6.8, 7.6, 'West Field Farmhouse', 0.94);
-
   for (const [ox, oz] of [[-12.5, -1], [-12.5, 3.8], [-16.8, -1], [-16.8, 3.8], [12.2, -0.5], [12.2, 4.2], [16.5, -0.5], [16.5, 4.2], [-2.4, -11.5], [2.4, -11.5], [-2.4, 12.2], [2.4, 12.2], [7.2, 12.2], [-7.2, 12.2]] as Array<[number, number]>) {
     const wx = cx + ox, wz = cz + oz;
     if (wx < 8 || wx > ctx.W - 8 || wz < 8 || wz > ctx.D - 8 || ctx.rivers.waterDist(wx, wz) < 4.5 || ctx.roadDist[Math.round(wz) * ctx.W + Math.round(wx)] < 3.4 || ctx.occ.overlaps(wx, wz, 2.3)) continue;
     paintTileDisc(ctx, wx, wz, 2.3, 3, true);
     placeInst(ctx, 'kit_wheat_field_patch', wx, wz, 0.08, 0.96, 'wheat_farms', undefined, { occRadius: 2.0 });
   }
-
   const hearthX = cx - 4.5, hearthZ = cz + 1.2;
   const h3 = placeInst(ctx, 'terrain_hearth_stone', hearthX, hearthZ, 0.4, 1.14, 'wheat_farms', 'Hearth-Stone #3 (Blighted Field)', { occRadius: 1.5 });
   paintTileDisc(ctx, h3.x, h3.z, 3.4, 10, true);
   ctx.hearthCoords.set(3, [h3.x, h3.y + 1.8, h3.z]);
-
   const dryRows: Array<[string, number, number, number, number, string?, { occRadius?: number; skipOcc?: boolean; minWater?: number }?]> = [
     ['prop_haystack_pitchfork', cx + 3.8, cz - 1.2, 0.4, 0.96, undefined, { occRadius: 1.2, minWater: 2.6 }],
     ['terrain_hay_cart', cx + 4.4, cz + 2.8, -0.6, 0.96, undefined, { occRadius: 1.4, minWater: 2.6 }],
@@ -754,7 +728,6 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
     ['enemy_coven_witch', hearthX - 3.2, hearthZ - 0.8, 0.9, 1.02, 'Harvest Hex Witch', { occRadius: 0.8, minWater: 2.2 }],
   ];
   for (const [asset, x, z, yaw, sc, lbl, o] of dryRows) placeSafeDry(ctx, asset, x, z, yaw, sc, 'wheat_farms', lbl, o);
-
   addPickup(ctx, { id: 'pk_book_04', zone: 'overworld', region: 'wheat_farms', kind: 'book', x: hearthX + 2.4, z: hearthZ + 0.6, label: 'Coven Herbal Ledger', bookId: 'book_04_coven_herbal_ledger' });
   addPickup(ctx, { id: 'pk_book_16', zone: 'overworld', region: 'wheat_farms', kind: 'book', x: cx + 4.0, z: cz - 4.2, label: "Miller's Harvest Log", bookId: 'book_16_millers_harvest_log' });
   addPickup(ctx, { id: 'pk_herb_lavender_2', zone: 'overworld', region: 'wheat_farms', kind: 'herb', x: cx + 8.6, z: cz + 2.2, label: 'Meadow Frost-Lavender', itemId: 'mat_frost_lavender', qty: 2 });
@@ -767,12 +740,10 @@ function buildSilverMinesQuarry(ctx: GeneratorContext, site: RegionSite): void {
   const hMine = clamp(Math.round(site.h * 2) / 2, 4.5, 8.0);
   flattenDisc(ctx.height, ctx.W, ctx.D, cx, cz, hMine, 13.0, 8.5, ctx.rivers);
   paintTileDisc(ctx, cx, cz, 10.5, 5, true); paintTileDisc(ctx, cx, cz, 7.0, 6, true);
-
   const theta = -0.35, fwdX = Math.sin(theta), fwdZ = Math.cos(theta), rightX = Math.cos(theta), rightZ = -Math.sin(theta);
   const mineX = cx - fwdX * 6.5, mineZ = cz - fwdZ * 6.5;
   flattenDisc(ctx.height, ctx.W, ctx.D, mineX - fwdX * 4.5, mineZ - fwdZ * 4.5, hMine + 3.2, 4.5, 6.0, ctx.rivers);
   flattenDisc(ctx.height, ctx.W, ctx.D, cx, cz, hMine, 9.8, 3.0, ctx.rivers);
-
   placeInst(ctx, 'terrain_mine_entrance', mineX, mineZ, theta, 1.28, 'silver_mines', 'Roman Silver Mine Portal (Dungeon)', { yOverride: hMine, occRadius: 2.3 });
   ctx.minePortal = [mineX, mineZ];
   ctx.mineExit = [mineX + fwdX * 3.8 + rightX * 1.8, mineZ + fwdZ * 3.8 + rightZ * 1.8];
@@ -782,25 +753,21 @@ function buildSilverMinesQuarry(ctx: GeneratorContext, site: RegionSite): void {
   if (ctx.rivers.waterDist(cragX, cragZ) > 3.5 && ctx.roadDist[Math.round(cragZ) * ctx.W + Math.round(cragX)] > 2.5) {
     placeInst(ctx, 'rock_silver_vein_quarry_crag', cragX, cragZ, theta - 0.5, 1.1, 'silver_mines', undefined, { occRadius: 1.8 });
   }
-
   // Exact port-snapped rail chain: Portal -> Track 1 -> Y-Switch -> Straight Spur (Winch) & Diagonal Spur (Chute)
   const port0X = mineX + fwdX * 1.32, port0Z = mineZ + fwdZ * 1.32;
   const t1X = port0X + fwdX * 1.46, t1Z = port0Z + fwdZ * 1.46;
   const port1X = port0X + fwdX * 2.92, port1Z = port0Z + fwdZ * 2.92;
   placeInst(ctx, 'prop_mine_rail_track', t1X, t1Z, theta, 1.0, 'silver_mines', 'Mine Main Rail #1', { yOverride: hMine, skipOcc: true });
   ctx.mineRailPorts.push({ from: [port0X, port0Z], to: [port1X, port1Z], piece: 'track_1' });
-
   const swYaw = theta - Math.PI / 2, swCos = Math.cos(swYaw), swSin = Math.sin(swYaw);
   const swX = port1X - (-2.062 * swCos + 1.180 * swSin), swZ = port1Z - (2.062 * swSin + 1.180 * swCos);
   placeInst(ctx, 'dng_mine_rail_curve_switch', swX, swZ, swYaw, 1.0, 'silver_mines', 'Mine Rail Switch Junction', { yOverride: hMine, skipOcc: true });
-
   const [p2AX, p2AZ] = localToWorld(swX, swZ, swYaw, 2.062, 1.180);
   const t2aX = p2AX + fwdX * 1.46, t2aZ = p2AZ + fwdZ * 1.46, p3AX = p2AX + fwdX * 2.92, p3AZ = p2AZ + fwdZ * 2.92;
   ctx.mineRailPorts.push({ from: [port1X, port1Z], to: [p2AX, p2AZ], piece: 'switch_straight' }, { from: [p2AX, p2AZ], to: [p3AX, p3AZ], piece: 'track_2a' });
   placeInst(ctx, 'prop_mine_rail_track', t2aX, t2aZ, theta, 1.0, 'silver_mines', 'Mine Winch Spur Rail', { yOverride: hMine, skipOcc: true });
   placeInst(ctx, 'terrain_mine_cart_crystals', t2aX, t2aZ, theta - Math.PI / 2, 0.94, 'silver_mines', 'Silver Ore Mine Cart', { yOverride: hMine + 0.14, occRadius: 1.25 });
   placeInst(ctx, 'kit_quarry_winch_crane', p3AX - rightX * 2.6 + fwdX * 0.4, p3AZ - rightZ * 2.6 + fwdZ * 0.4, theta + Math.PI / 2, 1.0, 'silver_mines', 'Roman Quarry Winch Crane', { yOverride: hMine, occRadius: 1.9 });
-
   const [p2BX, p2BZ] = localToWorld(swX, swZ, swYaw, 2.030, -1.414);
   const diagX = 0.686 * swCos - 0.728 * swSin, diagZ = -0.686 * swSin - 0.728 * swCos, dLen = Math.hypot(diagX, diagZ) || 1;
   const dfx = diagX / dLen, dfz = diagZ / dLen, spurYaw = Math.atan2(dfx, dfz);
@@ -810,14 +777,12 @@ function buildSilverMinesQuarry(ctx: GeneratorContext, site: RegionSite): void {
   placeInst(ctx, 'terrain_mine_cart_crystals', t2bX, t2bZ, spurYaw - Math.PI / 2, 0.94, 'silver_mines', 'Loaded Silver Ore Cart', { yOverride: hMine + 0.14, occRadius: 1.25 });
   placeInst(ctx, 'kit_mine_scaffolding_chute', p3BX + dfx * 2.1, p3BZ + dfz * 2.1, spurYaw + Math.PI, 1.0, 'silver_mines', 'Silver Ore Loading Chute', { yOverride: hMine, occRadius: 2.3 });
   ctx.occ.addClearBox(cx, cz, theta, 8.5, 8.5, 'mine_yard');
-
   const h5X = cx - rightX * 6.4 + fwdX * 5.2, h5Z = cz - rightZ * 6.4 + fwdZ * 5.2;
   paintTileDisc(ctx, h5X, h5Z, 3.6, 10, true);
   placeInst(ctx, 'kit_standing_stone_ring', h5X, h5Z, 0.4, 1.08, 'silver_mines', 'Quarry Hearth Ritual Circle', { skipOcc: true });
   const h5 = placeInst(ctx, 'terrain_hearth_stone', h5X, h5Z, 0.4, 1.15, 'silver_mines', 'Hearth-Stone #5 (Mine Mouth)', { occRadius: 1.4 });
   ctx.hearthCoords.set(5, [h5.x, h5.y + 1.8, h5.z]);
   placeBlightedSnagNear(ctx, h5X, h5Z, -3.6, 2.2, 'silver_mines', 'Quarry Hearth Deadwood');
-
   placeInst(ctx, 'prop_mine_ore_vein', cx + rightX * 6.8 + fwdX * 4.5, cz + rightZ * 6.8 + fwdZ * 4.5, -0.5, 1.05, 'silver_mines', undefined, { occRadius: 1.3 });
   placeInst(ctx, 'prop_crates_barrels_cluster', p3AX - rightX * 4.2, p3AZ - rightZ * 4.2, 0.3, 1.0, 'silver_mines', undefined, { occRadius: 1.0 });
   placeInst(ctx, 'enemy_skeletal_miner', cx - rightX * 2.6 + fwdX * 4.8, cz - rightZ * 2.6 + fwdZ * 4.8, 0.4, 1.0, 'silver_mines', 'Risen Roman Miner', { occRadius: 0.8 });
@@ -836,6 +801,7 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     const s = sites.hamlet_switchback;
     flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z, clamp(Math.round(s.h * 2) / 2, 5.0, 9.5), 8.5, 6.5, ctx.rivers);
     paintTileDisc(ctx, s.x, s.z, 5.2, 5, true);
+    flattenDisc(ctx.height, ctx.W, ctx.D, s.x - 3.6, s.z + 3.2, getH(ctx, s.x - 3.6, s.z + 3.2), 1.6, 2.5, ctx.rivers);
     placeBatch(ctx, s.x, s.z, 'hamlet_switchback', [
       ['bldg_switchback_ostal', -5.2, -2.6, 0.9, 0.94, 'Switchback Shepherd Ostal', dr],
       ['bldg_tollkeeper_cottage', 5.4, 2.2, -1.1, 0.92, "Toll-Keeper's Cottage", dr],
@@ -846,7 +812,6 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     addPickup(ctx, { id: 'pk_herb_ironroot_1', zone: 'overworld', region: 'hamlet_switchback', kind: 'herb', x: s.x + 4.4, z: s.z - 3.2, label: 'Alpine Ironroot Cluster', itemId: 'mat_ironroot', qty: 2 });
     s.spawnX = Math.round(s.x); s.spawnZ = Math.round(s.z + 0.5);
   }
-
   // 2. High Shepherd Passes (Hearth #1)
   {
     const s = sites.shepherd_passes;
@@ -878,12 +843,12 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     addPickup(ctx, { id: 'pk_herb_lavender_1', zone: 'overworld', region: 'shepherd_passes', kind: 'herb', x: s.x + 4.2, z: s.z - 1.6, label: 'Frost-Lavender Clump', itemId: 'mat_frost_lavender', qty: 2 });
     s.spawnX = Math.round(s.x + 1.5); s.spawnZ = Math.round(s.z + 4.5);
   }
-
   // 3. Whispering Pine Crossroads (Hearth #2)
   {
     const s = sites.pine_crossroads, campX = s.x + 6.4, campZ = s.z - 2.6, h2X = s.x - 7.8, h2Z = s.z - 4.4;
     flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z, clamp(Math.round(s.h * 2) / 2, 3.0, 6.5), 11.5, 7.5, ctx.rivers);
     paintTileDisc(ctx, s.x, s.z, 5.2, 4, true);
+    flattenDisc(ctx.height, ctx.W, ctx.D, campX - 0.6, campZ + 0.6, getH(ctx, campX - 0.6, campZ + 0.6), 1.6, 2.5, ctx.rivers);
     placeBatch(ctx, campX, campZ, 'pine_crossroads', [
       ['terrain_camp_tent', 1.8, -1.4, -1.2, 1.0, 'Brigand Command Tent', { occRadius: 1.7 }],
       ['prop_campfire_traveler', -0.6, 0.6, 0.2, 0.96, undefined, { occRadius: 0.9 }],
@@ -911,7 +876,6 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     addPickup(ctx, { id: 'pk_cask_gaston', zone: 'overworld', region: 'pine_crossroads', kind: 'cask', x: s.x - 2.4, z: s.z - 3.8, label: "Gaston's Mulled-Wine Cask", itemId: 'qst_gaston_cask', qty: 1 });
     s.spawnX = Math.round(s.x); s.spawnZ = Math.round(s.z + 1.2);
   }
-
   // 4. Weeping River Shrine (Hearth #4)
   {
     const s = sites.river_shrine, h4X = s.x - 2.4, h4Z = s.z + 2.6;
@@ -923,7 +887,6 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     paintTileDisc(ctx, h4.x, h4.z, 2.9, 10, true);
     ctx.hearthCoords.set(4, [h4.x, h4.y + 1.8, h4.z]);
     placeInst(ctx, 'terrain_loot_chest', s.x - 4.8, s.z - 0.6, 0.8, 1.0, 'river_shrine', 'River Sanctum Relic Chest', { occRadius: 0.9 });
-
     const rs = ctx.rivers.nearestSample(s.x, s.z, 'trib').sample;
     const dLen = Math.hypot(s.x - rs.x, s.z - rs.z) || 1, ux = (s.x - rs.x) / dLen, uz = (s.z - rs.z) / dLen;
     placeInst(ctx, 'prop_wooden_dock_pier', rs.x + ux * (rs.w + 0.5), rs.z + uz * (rs.w + 0.5), Math.atan2(uz, -ux), 1.05, 'river_shrine', 'Ferryman Timber Pier', { yOverride: WATER_LEVEL + 0.25, occRadius: 2.2 });
@@ -944,7 +907,6 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     addPickup(ctx, { id: 'pk_book_17', zone: 'overworld', region: 'river_shrine', kind: 'book', x: s.x + 2.4, z: s.z + 2.2, label: "Ferryman's Tollbook", bookId: 'book_17_ferryman_tollbook' });
     s.spawnX = Math.round(s.x + 1.2); s.spawnZ = Math.round(s.z + 0.5);
   }
-
   // 5. Sunken Abbey of Sainte-Croix (Hearth #6)
   {
     const s = sites.sunken_abbey, h6X = s.x + 1.8, h6Z = s.z + 4.4;
@@ -972,7 +934,6 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     addPickup(ctx, { id: 'pk_book_08', zone: 'overworld', region: 'sunken_abbey', kind: 'book', x: s.x - 1.6, z: s.z + 6.0, label: 'Chronicle of Sainte-Croix', bookId: 'book_08_abbey_chronicle' });
     s.spawnX = Math.round(s.x - 0.5); s.spawnZ = Math.round(s.z + 6.2);
   }
-
   // 6. Watchtower Ridge (Hearth #7 & Master Corvin)
   {
     const s = sites.watchtower_ridge, h7X = s.x - 1.8, h7Z = s.z - 2.6;
@@ -1008,7 +969,6 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
   const broadleaf = ['tree_beech_canopy', 'tree_ancient_gnarled_oak', 'tree_crimson_maple', 'terrain_autumn_birch', 'tree_young_birch_sapling_grove', 'tree_blossoming_apple_orchard'];
   const bushes = ['foliage_berry_hawthorn_bush', 'foliage_wild_rose_thicket', 'foliage_woodland_fern_moss_cluster', 'foliage_sunlit_meadow_wildflowers', 'foliage_lavender_herb_patch', 'prop_wildflower_bush_cluster'];
   const rocks = ['rock_mossy_forest_boulders', 'rock_split_cleft_boulder', 'rock_limestone_spire_crag', 'rock_jagged_slate_ridge', 'rock_overhanging_ledge_shelter', 'rock_scree_talus_pile', 'rock_flat_stepping_outcrop', 'rock_snow_capped_alpine_tor'];
-
   const canPlaceWild = (x: number, z: number, r: number, minWaterPad: number, minRoadPad: number, maxSlopeDelta: number): boolean => {
     if (x < 6 || x > W - 6 || z < 6 || z > D - 6) return false;
     const idx = Math.round(z) * W + Math.round(x), tt = ctx.tileType[idx];
@@ -1026,7 +986,6 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
     }
     return maxH - minH <= maxSlopeDelta && !ctx.occ.overlaps(x, z, r, 0.35);
   };
-
   for (let attempt = 0, n = 0; attempt < 5200 && n < 470; attempt++) {
     const x = 7 + ctx.rng() * (W - 14), z = 7 + ctx.rng() * (D - 14);
     if (fbm2(x / 28, z / 28, ctx.seed + 911, 3) < 0.37 && ctx.rng() > 0.14) continue;
@@ -1043,7 +1002,6 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
     placeInst(ctx, asset, x, z, ctx.rng() * Math.PI * 2, scale, h >= 13 ? 'wild_mountains' : 'wild_forest', undefined, { occRadius: r });
     n++;
   }
-
   for (let i = 6, n = 0; i < ctx.rivers.all.length - 6 && n < 10; i += 14) {
     const s = ctx.rivers.all[i], side = ctx.rng() < 0.5 ? 1 : -1;
     const wx = s.x + s.nx * side * (s.w + 3.4), wz = s.z + s.nz * side * (s.w + 3.4);
@@ -1052,7 +1010,6 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
     placeInst(ctx, 'kit_weeping_willow_tree', wx, wz, ctx.rng() * Math.PI * 2, 0.95 + ctx.rng() * 0.16, 'wild_flora', undefined, { occRadius: r });
     n++;
   }
-
   for (let attempt = 0, n = 0; attempt < 2600 && n < 190; attempt++) {
     const x = 8 + ctx.rng() * (W - 16), z = 8 + ctx.rng() * (D - 16);
     const asset = ctx.rng() < 0.11 ? 'prop_fallen_log_stump' : bushes[Math.floor(ctx.rng() * bushes.length)];
@@ -1061,7 +1018,6 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
     placeInst(ctx, asset, x, z, ctx.rng() * Math.PI * 2, scale, 'wild_flora', undefined, { occRadius: r });
     n++;
   }
-
   for (let attempt = 0, n = 0; attempt < 1800 && n < 95; attempt++) {
     const x = 8 + ctx.rng() * (W - 16), z = 8 + ctx.rng() * (D - 16), h = getH(ctx, x, z);
     const asset = h >= 14 ? 'rock_snow_capped_alpine_tor' : h >= 9 ? rocks[2 + Math.floor(ctx.rng() * 4)] : rocks[Math.floor(ctx.rng() * 4)];
@@ -1070,7 +1026,6 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
     placeInst(ctx, asset, x, z, ctx.rng() * Math.PI * 2, scale, 'wild_mountains', undefined, { occRadius: r });
     n++;
   }
-
   for (let i = 4, n = 0; i < ctx.rivers.all.length - 4 && n < 28; i += 8) {
     const s = ctx.rivers.all[i];
     if (ctx.bridges.some((b) => Math.hypot(b.x - s.x, b.z - s.z) < b.halfLen + 5.0)) continue;
@@ -1091,7 +1046,6 @@ export function generateProceduralOverworld(
   const cleanSeed = Number.isFinite(seed) ? Math.floor(Math.abs(seed)) || DEFAULT_WORLD_SEED : DEFAULT_WORLD_SEED;
   const rivers = buildRiverSystem(cleanSeed, WORLD_W, WORLD_D);
   const { height, tileType } = buildBaseTerrain(cleanSeed, WORLD_W, WORLD_D, rivers);
-
   const ctx: GeneratorContext = {
     seed: cleanSeed, rng: mulberry32(cleanSeed), W: WORLD_W, D: WORLD_D, height, tileType, rivers,
     occ: new OccupancyMap(WORLD_W, WORLD_D), roadMask: new Uint8Array(WORLD_W * WORLD_D),
@@ -1100,7 +1054,6 @@ export function generateProceduralOverworld(
     doorwayPoints: [], mineRailPorts: [], cryptCleft: [160, 14, 34], cryptExit: [162, 37],
     minePortal: [152, 196], mineExit: [152, 200], chateauTop: [168, 15, 36],
   };
-
   const sites = planAllRegions(ctx);
   buildMontaillouVillage(ctx, sites.montaillou);
   buildValfoixCity(ctx, sites.valfoix);
@@ -1108,7 +1061,6 @@ export function generateProceduralOverworld(
   buildWheatFarmsAndWatermill(ctx, sites.wheat_farms);
   buildSilverMinesQuarry(ctx, sites.silver_mines);
   buildRemainingPois(ctx, sites);
-
   // Stage 8B: Re-seat every bridge & approach pad flush against final post-POI terrain
   for (const b of ctx.bridges) {
     const cosY = Math.cos(b.yaw), sinY = Math.sin(b.yaw), reach = b.halfLen + 0.6;
@@ -1120,10 +1072,8 @@ export function generateProceduralOverworld(
     const bInst = ctx.instances.find((inst) => inst.asset === 'terrain_stone_bridge' && Math.hypot(inst.x - b.x, inst.z - b.z) < 0.25);
     if (bInst) bInst.y = +(finalBankY - 0.30 * b.scale).toFixed(2);
   }
-
   ctx.roadDist = computeDistanceField(ctx.roadMask, ctx.W, ctx.D);
   scatterWildernessBiomes(ctx);
-
   const leyNames = [
     'Stone #1 — High Shepherd Passes', 'Stone #2 — Whispering Pine Crossroads', 'Stone #3 — Golden Wheat Farms & Mill',
     'Stone #4 — Weeping River Shrine', 'Stone #5 — Old Roman Silver Mines', 'Stone #6 — Sunken Abbey of Sainte-Croix', 'Stone #7 — Watchtower Ridge',
@@ -1132,7 +1082,6 @@ export function generateProceduralOverworld(
     const from = ctx.hearthCoords.get(i + 1) ?? [120, 6, 120];
     return { id: i + 1, name, from: [+from[0].toFixed(2), +from[1].toFixed(2), +from[2].toFixed(2)], to: [+ctx.chateauTop[0].toFixed(2), +ctx.chateauTop[1].toFixed(2), +ctx.chateauTop[2].toFixed(2)] };
   });
-
   const poiAnchors: WorldPoiAnchors = {
     montaillouSpawn: [sites.montaillou.spawnX, sites.montaillou.spawnZ],
     valfoixSpawn: [sites.valfoix.spawnX, sites.valfoix.spawnZ],
@@ -1142,7 +1091,6 @@ export function generateProceduralOverworld(
     bridges: ctx.bridges.map((b) => ({ x: +b.x.toFixed(2), z: +b.z.toFixed(2), yaw: +b.yaw.toFixed(3), scale: +b.scale.toFixed(2), halfLen: +b.halfLen.toFixed(2), halfW: +b.halfW.toFixed(2) })),
     watermill: ctx.watermillInfo, mineRailPorts: ctx.mineRailPorts,
   };
-
   const regionOrder = ['montaillou', 'hamlet_switchback', 'shepherd_passes', 'pine_crossroads', 'valfoix', 'wheat_farms', 'river_shrine', 'silver_mines', 'sunken_abbey', 'watchtower_ridge'];
   const regions: WorldRegionData[] = regionOrder.map((id) => {
     const s = sites[id], meta = REGION_META[id];
@@ -1156,10 +1104,8 @@ export function generateProceduralOverworld(
   if (existingDungeons?.dungeonRegions) {
     for (const dr of existingDungeons.dungeonRegions) if (dr.zone !== 'overworld') regions.push(dr);
   }
-
   const roundedHeight = new Array<number>(WORLD_W * WORLD_D);
   for (let i = 0; i < height.length; i++) roundedHeight[i] = Math.round(height[i] * 100) / 100;
-
   const overworld: WorldZoneData = {
     id: 'overworld', name: `Pyrenean Valley of Montaillou (Seed #${cleanSeed})`,
     width: WORLD_W, depth: WORLD_D, chunkSize: 32, waterLevel: WATER_LEVEL,
@@ -1169,6 +1115,5 @@ export function generateProceduralOverworld(
   const zones: Record<string, WorldZoneData> = { overworld };
   if (existingDungeons?.dungeon_mines) zones.dungeon_mines = existingDungeons.dungeon_mines;
   if (existingDungeons?.dungeon_crypt) zones.dungeon_crypt = existingDungeons.dungeon_crypt;
-
   return { version: '4.0-procedural', generatedAt: new Date().toISOString(), seed: cleanSeed, zones, regions, assetManifest: existingDungeons?.assetManifest };
 }

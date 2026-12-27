@@ -30,7 +30,7 @@ export function getSharedEmissiveMaterial(): THREE.MeshBasicMaterial {
   return (sharedEmissiveMat ??= new THREE.MeshBasicMaterial({
     name: 'VCol_emissive_shared',
     color: new THREE.Color(currentEmissiveBoost, currentEmissiveBoost, currentEmissiveBoost),
-    vertexColors: true, toneMapped: true,
+    vertexColors: true, toneMapped: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   }));
 }
 
@@ -148,7 +148,10 @@ export function getBatchedWorldMaterials(): BatchedMaterialSet {
   attachFastWeatheringShader(matte, { detailStrength: 0.095, mossStrength: 0.085, contactAO: 0.23, foliageRich: 0.96, cacheKey: 'mont_lambert_v7' });
   const flock = new THREE.MeshLambertMaterial({ name: 'Batched_Flock_Lambert', color: 0xffffff, vertexColors: true });
   attachHobbyFlockShader(flock);
-  const metal = new THREE.MeshPhongMaterial({ name: 'Batched_Metal_Phong', color: 0xffffff, vertexColors: true, specular: new THREE.Color(0xcbd5e1), shininess: 68 });
+  const metal = new THREE.MeshPhongMaterial({
+    name: 'Batched_Metal_Phong', color: 0xffffff, vertexColors: true, specular: new THREE.Color(0xcbd5e1), shininess: 68,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  });
   attachFastWeatheringShader(metal, { detailStrength: 0.075, mossStrength: 0, contactAO: 0.18, foliageRich: 1, cacheKey: 'mont_phong_v7' });
   const water = new THREE.MeshPhongMaterial({ name: 'Batched_Water_Phong', color: 0xffffff, vertexColors: true, specular: new THREE.Color(0xbfe8ff), shininess: 96 });
   return (cachedBatchedSet = { matte, flock, metal, emissive: getSharedEmissiveMaterial(), water });
@@ -189,6 +192,7 @@ function getSharedEntityMatteMaterial(): THREE.MeshLambertMaterial {
 function getSharedEntityMetalMaterial(): THREE.MeshPhongMaterial {
   return (sharedEntityMetalMat ??= new THREE.MeshPhongMaterial({
     name: 'Entity_Metal_Phong', color: 0xffffff, vertexColors: true, specular: new THREE.Color(0xdbeafe), shininess: 76,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   }));
 }
 

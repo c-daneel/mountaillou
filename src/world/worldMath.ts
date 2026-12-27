@@ -92,7 +92,6 @@ export function buildRiverSystem(seed: number, W = WORLD_W, D = WORLD_D): RiverS
     [142, clamp(154 - bend * 0.5 + j(11), 136, 170), 3.7], [180, clamp(166 + j(10), 146, 180), 3.6],
     [214, clamp(172 + j(9), 152, 186), 3.5], [244, clamp(168 + j(9), 148, 186), 3.4],
   ], 18, 'main');
-
   const confIdx = Math.min(main.length - 1, Math.max(10, Math.round(main.length * (0.27 + rng() * 0.14))));
   const conf = main[confIdx];
   const tribStartX = clamp(36 + j(10), 28, 52);
@@ -102,7 +101,6 @@ export function buildRiverSystem(seed: number, W = WORLD_W, D = WORLD_D): RiverS
     [conf.x - 6 + j(5), conf.z - 20, 2.7], [conf.x, conf.z, 2.9],
   ], 16, 'trib');
   const all = [...main, ...trib];
-
   const waterDistGrid = new Float32Array(W * D);
   for (let z = 0; z < D; z++) {
     for (let x = 0; x < W; x++) {
@@ -114,7 +112,6 @@ export function buildRiverSystem(seed: number, W = WORLD_W, D = WORLD_D): RiverS
       waterDistGrid[z * W + x] = best;
     }
   }
-
   return {
     main, trib, all, confluence: [conf.x, conf.z], waterDistGrid,
     waterDist: (x, z) => sampleHeightBilinear(waterDistGrid, W, D, x, z),
@@ -140,13 +137,11 @@ export class OccupancyMap {
   private readonly cells: OccEntry[][];
   private readonly clearBoxes: ClearBox[] = [];
   public readonly allEntries: OccEntry[] = [];
-
   constructor(w = WORLD_W, d = WORLD_D) {
     this.cols = Math.ceil(w / this.cellSize) + 1;
     this.rows = Math.ceil(d / this.cellSize) + 1;
     this.cells = Array.from({ length: this.cols * this.rows }, () => []);
   }
-
   public addCircle(x: number, z: number, r: number, tag: string): void {
     const entry: OccEntry = { x, z, r, tag };
     this.allEntries.push(entry);
@@ -154,11 +149,9 @@ export class OccupancyMap {
     const z0 = Math.max(0, Math.floor((z - r) / this.cellSize)), z1 = Math.min(this.rows - 1, Math.floor((z + r) / this.cellSize));
     for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) this.cells[cz * this.cols + cx].push(entry);
   }
-
   public addClearBox(x: number, z: number, yaw: number, hx: number, hz: number, tag: string): void {
     this.clearBoxes.push({ x, z, cosY: Math.cos(yaw), sinY: Math.sin(yaw), hx, hz, tag });
   }
-
   public hitsClearBox(x: number, z: number, r: number, ignoreTagPrefix?: string): boolean {
     for (const b of this.clearBoxes) {
       if (ignoreTagPrefix && b.tag.startsWith(ignoreTagPrefix)) continue;
@@ -167,7 +160,6 @@ export class OccupancyMap {
     }
     return false;
   }
-
   public overlaps(x: number, z: number, r: number, pad = 0.25, ignoreTags?: Set<string>): boolean {
     if (this.hitsClearBox(x, z, r)) return true;
     const rad = r + pad + 5;
@@ -282,7 +274,6 @@ export function routeRoadAStar(
   const goalX = clamp(Math.round(gx), 3, W - 4), goalZ = clamp(Math.round(gz), 3, D - 4);
   const N = W * D, gScore = new Float32Array(N).fill(1e9), prev = new Int32Array(N).fill(-1);
   const closed = new Uint8Array(N), bridgeBonus = new Uint8Array(N);
-
   for (const br of existingBridges) {
     const rad = Math.ceil(br.halfLen + 4), cosY = Math.cos(br.yaw), sinY = Math.sin(br.yaw);
     for (let z = Math.max(2, Math.floor(br.z - rad)); z <= Math.min(D - 3, Math.ceil(br.z + rad)); z++) {
@@ -292,7 +283,6 @@ export function routeRoadAStar(
       }
     }
   }
-
   const startIdx = startZ * W + startX, goalIdx = goalZ * W + goalX;
   gScore[startIdx] = 0;
   const heapIdx = [startIdx], heapF = [Math.hypot(goalX - startX, goalZ - startZ)];
@@ -321,7 +311,6 @@ export function routeRoadAStar(
     }
     return top;
   };
-
   const DIRS: ReadonlyArray<readonly [number, number, number]> = [
     [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [-1, 1, 1.414], [1, -1, 1.414], [-1, -1, 1.414],
   ];
@@ -332,14 +321,12 @@ export function routeRoadAStar(
     if (closed[cur]) continue;
     closed[cur] = 1;
     const cx = cur % W, cz = (cur - cx) / W, ch = height[cur], curG = gScore[cur];
-
     for (let d = 0; d < 8; d++) {
       const nx = cx + DIRS[d][0], nz = cz + DIRS[d][1];
       if (nx < 3 || nz < 3 || nx >= W - 3 || nz >= D - 3) continue;
       const nIdx = nz * W + nx;
       if (closed[nIdx]) continue;
       if (roadNoGo[nIdx] && nIdx !== goalIdx && Math.hypot(nx - startX, nz - startZ) > 3 && Math.hypot(nx - goalX, nz - goalZ) > 3) continue;
-
       const nh = height[nIdx], slope = Math.abs(nh - ch), wd = rivers.waterDistGrid[nIdx];
       let cost = DIRS[d][2] + slope * slope * 14.0 + (slope > 0.85 ? 25.0 : 0) + (nh > 16.5 ? 25.0 : 0);
       if (bridgeBonus[nIdx]) cost *= 0.45;
@@ -351,12 +338,10 @@ export function routeRoadAStar(
       } else if (wd < 4.5) {
         cost += (4.5 - wd) * 4.8;
       }
-
       const ng = curG + cost;
       if (ng < gScore[nIdx]) { gScore[nIdx] = ng; prev[nIdx] = cur; push(nIdx, ng + Math.hypot(goalX - nx, goalZ - nz)); }
     }
   }
-
   if (!found) return [[startX, startZ], [goalX, goalZ]];
   const raw: Array<[number, number]> = [];
   for (let p = goalIdx; p !== -1; p = prev[p]) raw.push([p % W, (p - (p % W)) / W]);

@@ -2,7 +2,6 @@ import { gameStore } from '../core/gameState';
 import type { CustomLightingSettings, GraphicsQuality, LightingPreset, ToneMappingMode, UIThemeId } from '../core/types';
 import { getLightingPresetDef, LIGHTING_PRESET_ORDER, LIGHTING_PRESETS } from '../data/lightingPresets';
 import { audioSystem } from '../systems/AudioSystem';
-
 type SettingsTab = 'lighting' | 'display' | 'audio' | 'saves';
 
 interface LightingSliderDef {
@@ -58,14 +57,12 @@ export class SettingsView {
   private mountedContainer: HTMLElement | null = null;
   private isDraggingSlider = false;
   private readonly handlePointerEnd = () => { this.isDraggingSlider = false; };
-
   public unmount(): void {
     this.mountedContainer = null;
     this.isDraggingSlider = false;
     window.removeEventListener('pointerup', this.handlePointerEnd);
     window.removeEventListener('pointercancel', this.handlePointerEnd);
   }
-
   public render(container: HTMLElement): void {
     if (this.mountedContainer === container && container.querySelector('#settings-modal-root')) {
       this.sync(container);
@@ -74,13 +71,11 @@ export class SettingsView {
     this.mount(container);
     this.sync(container);
   }
-
   private mount(container: HTMLElement): void {
     this.mountedContainer = container;
     window.addEventListener('pointerup', this.handlePointerEnd, { passive: true });
     window.addEventListener('pointercancel', this.handlePointerEnd, { passive: true });
     const tracks = audioSystem.getTracks();
-
     container.innerHTML = `<div class="modal-backdrop" id="modal-backdrop">
       <div class="panel modal-box" id="settings-modal-root">
         <div class="modal-header">
@@ -90,14 +85,12 @@ export class SettingsView {
           </div>
           <button class="btn btn-sm" id="modal-close-btn">✕ Close</button>
         </div>
-
         <div class="settings-tab-bar">
           <button class="btn btn-sm" data-settings-tab="lighting">☀️ Lighting</button>
           <button class="btn btn-sm" data-settings-tab="display">🎨 Display</button>
           <button class="btn btn-sm" data-settings-tab="audio">🎻 Audio</button>
           <button class="btn btn-sm" data-settings-tab="saves">💾 Saves</button>
         </div>
-
         <div class="modal-body" id="settings-scroll-body">
           <div data-settings-pane="lighting" style="display:flex;flex-direction:column;gap:12px">
             <section>
@@ -116,7 +109,6 @@ export class SettingsView {
               </div>
               <div id="lighting-preset-desc" style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.35;min-height:2.7em"></div>
             </section>
-
             <section class="card" style="display:flex;flex-direction:column;gap:10px">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
                 <span style="font-size:12px;font-weight:700;color:var(--text-primary)">Tone Mapping</span>
@@ -140,7 +132,6 @@ export class SettingsView {
               </div>
             </section>
           </div>
-
           <div data-settings-pane="display" style="display:flex;flex-direction:column;gap:14px">
             <section>
               <h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🎨 Interface Theme</h3>
@@ -156,7 +147,6 @@ export class SettingsView {
                 </button>`).join('')}
               </div>
             </section>
-
             <section>
               <h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🌄 World, Visuals & Combat</h3>
               <div class="card" style="display:flex;flex-direction:column;gap:10px">
@@ -180,7 +170,6 @@ export class SettingsView {
               </div>
             </section>
           </div>
-
           <div data-settings-pane="audio" style="display:flex;flex-direction:column;gap:14px">
             <section>
               <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px">
@@ -215,7 +204,6 @@ export class SettingsView {
               </div>
             </section>
           </div>
-
           <div data-settings-pane="saves" style="display:flex;flex-direction:column;gap:14px">
             <section>
               <h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">💾 Chronicle Save Slots (Auto-Save Enabled)</h3>
@@ -230,10 +218,8 @@ export class SettingsView {
         </div>
       </div>
     </div>`;
-
     this.bindEvents(container);
   }
-
   private bindEvents(container: HTMLElement): void {
     const switchTab = (tab: SettingsTab) => {
       this.activeTab = tab;
@@ -241,12 +227,10 @@ export class SettingsView {
       if (body) body.scrollTop = 0;
       this.sync(container);
     };
-
     container.querySelector('#modal-close-btn')?.addEventListener('click', () => { audioSystem.playSfx('click'); gameStore.closeModal(); });
     container.querySelector('#modal-backdrop')?.addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'modal-backdrop') gameStore.closeModal(); });
     container.querySelectorAll<HTMLElement>('[data-settings-tab]').forEach((b) => b.addEventListener('click', () => { audioSystem.playSfx('click'); switchTab(b.dataset.settingsTab as SettingsTab); }));
     container.querySelector('#btn-open-lighting-tab')?.addEventListener('click', () => { audioSystem.playSfx('click'); switchTab('lighting'); });
-
     container.querySelectorAll<HTMLElement>('[data-set-theme]').forEach((el) =>
       el.addEventListener('click', () => { audioSystem.playSfx('click'); gameStore.updateSettings({ theme: el.dataset.setTheme as UIThemeId }); })
     );
@@ -268,7 +252,6 @@ export class SettingsView {
       audioSystem.playSfx('click');
       gameStore.updateSettings({ showGrid: !gameStore.state.settings.showGrid });
     });
-
     for (const def of LIGHTING_SLIDERS) {
       const inp = container.querySelector<HTMLInputElement>(`[data-light-slider="${def.key}"]`);
       const valEl = container.querySelector<HTMLElement>(`[data-light-val="${def.key}"]`);
@@ -282,7 +265,6 @@ export class SettingsView {
       });
       inp.addEventListener('change', () => { this.isDraggingSlider = false; gameStore.emitChange(); });
     }
-
     container.querySelectorAll<HTMLElement>('[data-toggle-key]').forEach((el) =>
       el.addEventListener('click', () => {
         const key = el.dataset.toggleKey as (typeof TOGGLE_DEFS)[number]['key'];
@@ -295,7 +277,6 @@ export class SettingsView {
       gameStore.updateSettings({ autoRegionMusic: !gameStore.state.settings.autoRegionMusic });
     });
     container.querySelector('#toggle-mute-btn')?.addEventListener('click', () => gameStore.toggleMusicMute());
-
     const bindVol = (sel: string, pctSel: string, onInput: (v: number) => void, clickSfx = false) => {
       const inp = container.querySelector<HTMLInputElement>(sel);
       const pct = container.querySelector<HTMLElement>(pctSel);
@@ -317,7 +298,6 @@ export class SettingsView {
       this.syncAudioButtons(container);
     });
     bindVol('#slider-sfx-vol', '#sfx-vol-pct', (v) => gameStore.updateSettings({ sfxVolume: v / 100 }, { silentUi: true }), true);
-
     container.querySelectorAll<HTMLElement>('[data-play-track]').forEach((el) =>
       el.addEventListener('click', () => {
         const curVol = gameStore.state.settings.musicVolume;
@@ -329,7 +309,6 @@ export class SettingsView {
         });
       })
     );
-
     container.querySelector('#btn-export-json')?.addEventListener('click', () => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([gameStore.exportSaveJson()], { type: 'application/json' }));
@@ -352,7 +331,6 @@ export class SettingsView {
       gameStore.setMode('party_select');
     });
   }
-
   private syncLightingHeader(container: HTMLElement): void {
     const s = gameStore.state.settings;
     const def = getLightingPresetDef(s.lighting);
@@ -363,7 +341,6 @@ export class SettingsView {
     const resetBtn = container.querySelector<HTMLButtonElement>('#btn-lighting-reset');
     if (resetBtn) { resetBtn.disabled = !s.lightingCustomized; resetBtn.style.opacity = s.lightingCustomized ? '1' : '0.45'; }
   }
-
   private syncAudioButtons(container: HTMLElement): void {
     const s = gameStore.state.settings;
     const autoBtn = container.querySelector('#toggle-automusic-btn');
@@ -371,7 +348,6 @@ export class SettingsView {
     const muteBtn = container.querySelector('#toggle-mute-btn');
     if (muteBtn) { muteBtn.classList.toggle('btn-danger', s.musicMuted); muteBtn.textContent = s.musicMuted ? '🔇 Unmute Music' : '🔊 Mute Music'; }
   }
-
   private sync(container: HTMLElement): void {
     const s = gameStore.state.settings;
     const custom = s.lightingCustom;
@@ -379,10 +355,8 @@ export class SettingsView {
     container.querySelector<HTMLElement>('#modal-backdrop')?.classList.toggle('lighting-live-mode', isLive);
     const sub = container.querySelector<HTMLElement>('#settings-header-sub');
     if (sub) sub.textContent = isLive ? 'Live preview — drag the world to orbit/zoom while tweaking' : 'Changes apply immediately and save automatically';
-
     container.querySelectorAll<HTMLElement>('[data-settings-tab]').forEach((b) => b.classList.toggle('btn-primary', b.dataset.settingsTab === this.activeTab));
     container.querySelectorAll<HTMLElement>('[data-settings-pane]').forEach((p) => { p.style.display = p.dataset.settingsPane === this.activeTab ? 'flex' : 'none'; });
-
     this.syncLightingHeader(container);
     container.querySelectorAll<HTMLElement>('[data-set-lighting]').forEach((el) => el.classList.toggle('btn-primary', el.dataset.setLighting === s.lighting));
     container.querySelectorAll<HTMLElement>('[data-set-tonemap]').forEach((el) => el.classList.toggle('btn-primary', el.dataset.setTonemap === custom.toneMapping));
@@ -397,7 +371,6 @@ export class SettingsView {
     }
     const gridBtn = container.querySelector<HTMLElement>('#lighting-grid-toggle-btn');
     if (gridBtn) { gridBtn.classList.toggle('btn-primary', s.showGrid); gridBtn.textContent = `${s.showGrid ? '✓' : '○'} Exploration Tile Grid`; }
-
     container.querySelectorAll<HTMLElement>('[data-set-theme]').forEach((el) => {
       const active = el.dataset.setTheme === s.theme;
       el.classList.toggle('highlight', active);
@@ -409,7 +382,6 @@ export class SettingsView {
       const el = container.querySelector(`#${t.id}`);
       if (el) { const on = Boolean(s[t.key]); el.classList.toggle('btn-primary', on); el.textContent = `${on ? '✓' : '○'} ${t.label}`; }
     }
-
     this.syncAudioButtons(container);
     const mVal = Math.round(s.musicVolume * 100);
     const sVal = Math.round(s.sfxVolume * 100);
@@ -423,7 +395,6 @@ export class SettingsView {
       if (ms) ms.value = String(mVal);
       if (ss) ss.value = String(sVal);
     }
-
     const activeTrack = audioSystem.getCurrentTrack();
     const banner = container.querySelector<HTMLElement>('#active-track-banner');
     if (banner) {
@@ -437,7 +408,6 @@ export class SettingsView {
       const tEl = container.querySelector<HTMLElement>(`[data-track-title="${tr.id}"]`);
       if (tEl) tEl.textContent = `${playing ? '▶ ' : ''}${tr.title}`;
     }
-
     const slotsWrap = container.querySelector<HTMLElement>('#settings-save-slots');
     if (slotsWrap) {
       slotsWrap.innerHTML = gameStore.listSaveSlots().map((sl) => `<div class="card ${gameStore.state.activeSaveSlot === sl.slot ? 'highlight' : ''}" style="display:flex;flex-direction:column;gap:5px">
@@ -454,7 +424,6 @@ export class SettingsView {
           ${sl.exists ? `<button class="btn btn-sm btn-danger" data-del-slot="${sl.slot}">🗑️</button>` : ''}
         </div>
       </div>`).join('');
-
       slotsWrap.querySelectorAll<HTMLElement>('[data-save-slot]').forEach((el) =>
         el.addEventListener('click', () => { audioSystem.playSfx('hearth'); gameStore.save(Number(el.dataset.saveSlot)); this.sync(container); })
       );

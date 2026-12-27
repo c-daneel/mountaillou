@@ -91,7 +91,6 @@ export interface CharAssetBundle {
   foeInfo: Record<string, { scale?: number; height?: number; hipsY?: number }>;
   animalMeshes: Record<string, UnpackedAnimalMesh>; animalZones: string[];
 }
-
 let bundlePromise: Promise<CharAssetBundle> | null = null;
 let loadedBundle: CharAssetBundle | null = null;
 
@@ -113,12 +112,10 @@ export function preloadCharacterAssets(): Promise<CharAssetBundle> {
       fetch('./chars/foes.json').then((r) => r.json()), fetch('./chars/foes.bin').then((r) => r.arrayBuffer()),
       fetch('./chars/animals.json').then((r) => r.json()), fetch('./chars/animals.bin').then((r) => r.arrayBuffer()),
     ]);
-
     const humanMeshes: Record<string, UnpackedMesh> = {};
     for (const [name, entry] of Object.entries(charJson.meshes as Record<string, Record<string, unknown>>)) {
       humanMeshes[name] = unpackEntry(entry, charBin);
     }
-
     const foeMeshes: Record<string, UnpackedMesh> = {}, foeBones: Record<string, BoneTuple[]> = {}, foeTex: Record<string, THREE.Texture | null> = {};
     await Promise.all(
       USED_FOES.filter((n) => foeJson.meshes?.[n]).map(async (name) => {
@@ -127,7 +124,6 @@ export function preloadCharacterAssets(): Promise<CharAssetBundle> {
         foeTex[name] = await loadRawDataTexture(`./chars/foe_${name}.png`);
       })
     );
-
     const animalMeshes: Record<string, UnpackedAnimalMesh> = {};
     for (const [name, e] of Object.entries(animalJson.meshes as Record<string, Record<string, unknown>>)) {
       if (!USED_ANIMALS.has(name)) continue;
@@ -140,10 +136,8 @@ export function preloadCharacterAssets(): Promise<CharAssetBundle> {
       }
       animalMeshes[name] = out as unknown as UnpackedAnimalMesh;
     }
-
     const fallbackWhite = new THREE.DataTexture(new Uint8Array([128, 0, 32, 255]), 1, 1, THREE.RGBAFormat);
     fallbackWhite.needsUpdate = true;
-
     loadedBundle = {
       humanMeshes, bodyTex: bodyTex ?? fallbackWhite, bodyOldTex: bodyOldTex ?? bodyTex ?? fallbackWhite,
       noiseTex: createNoiseTexture(), jointsF: charJson.jointsF || null, neckCache: {},
@@ -245,7 +239,6 @@ export function buildRigSpec(bundle: CharAssetBundle, look: CharacterLook): { bo
   const bones: BoneTuple[] = BONES.map(([n, p, pos]) => [n, p, [...pos] as [number, number, number]]);
   const setB = (n: string, pos: [number, number, number]) => { bones[BI[n]][2] = pos; };
   setB('lUA', [sh, shY, 0]); setB('rUA', [-sh, shY, 0]); setB('lTh', [thx, -0.04, 0]); setB('rTh', [-thx, -0.04, 0]);
-
   if (!f) {
     const toY = (y: number) => plerp1(y, M_LAND, MALE_LAND);
     const hipsY = toY(0.95), spineY = toY(1.05), chestY = toY(1.30), headY = toY(1.60), ySh1 = toY(1.52) + MALE_SHAPE.shDrop;
@@ -281,7 +274,6 @@ function addNormalDelta(nrm: Float32Array, sn0: Float32Array, sn1: Float32Array)
 function applyMaleShape(b: UnpackedMesh, pos: Float32Array, nrm: Float32Array): void {
   const cfg = MALE_SHAPE, n = b.count, S = b.si!, W = b.sw!, w8 = 1 / 255;
   const sn0 = smoothNormals(pos, b.index, b.src), G1 = (d: number, r: number) => Math.exp(-((d / r) ** 2));
-
   for (let v = 0; v < n; v++) {
     let x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
     const ax = Math.abs(x);
@@ -337,7 +329,6 @@ export function buildMorphedBody(bundle: CharAssetBundle, look: CharacterLook): 
   const f = look.sex === 'f' ? 1 : 0, sl = look.build === 'slim' ? 1 : 0, st = look.build === 'stout' ? 1 : 0, od = look.age === 'old' && b.dOld ? 1 : 0;
   const pos = new Float32Array(n * 3);
   for (let i = 0; i < n * 3; i++) pos[i] = b.pos[i] + f * b.dF![i] + sl * b.dSlim![i] + st * b.dStout![i] + (od ? b.dOld![i] : 0);
-
   let nrm: Float32Array;
   if (b.nrm && b.nF && b.nSlim && b.nStout) {
     nrm = new Float32Array(n * 3);
@@ -349,7 +340,6 @@ export function buildMorphedBody(bundle: CharAssetBundle, look: CharacterLook): 
       nrm[i] = x / l; nrm[i + 1] = y / l; nrm[i + 2] = z / l;
     }
   } else nrm = smoothNormals(pos, b.index, b.src);
-
   let canonPos: Float32Array | null = null;
   if (!f) {
     applyMaleShape(b, pos, nrm);
@@ -386,7 +376,7 @@ vec3 legPush(vec3 P){ return P; }
 
 const CHAR_FS_PARS = `
 uniform sampler2D tBody; uniform sampler2D tNoise; uniform vec3 uTint[23]; uniform float uHoseTop;
-varying vec2 vCUv; varying float vAO; flat varying float vReg; flat varying float vDet; varying float vRestY; varying vec4 vNeckP; float vNeck;
+varying vec2 vCUv; varying float vAO; flat varying float vReg; flat varying float vDet; varying float vRestY; varying vec4 vNeckP; float vNeck = -99.0;
 vec3 regTint(ivec2 p){ int id = int(texelFetch(tBody, clamp(p, ivec2(0), ivec2(1023)), 0).g * 15.9375); if ((id == 5 || id == 6) && vRestY > uHoseTop) id = 2; return uTint[id]; }
 vec3 tintAt(vec2 uv){ vec2 px = uv * 1024.0 - 0.5; ivec2 i = ivec2(floor(px)); vec2 f = fract(px); return mix(mix(regTint(i), regTint(i+ivec2(1,0)), f.x), mix(regTint(i+ivec2(0,1)), regTint(i+ivec2(1,1)), f.x), f.y); }
 float neckField(vec3 p){ float dz = p.z - ${glf(NECK.zc)}; float chin = dz > 0.0 ? max(0.0, p.y - ${glf(NECK.y0 + 0.015)}) : 0.0; return 1.0 - length(vec2(p.x/${glf(NECK.ax)}, dz/(dz>0.0?${glf(NECK.az)}:${glf(NECK.zb)}))) + (p.y-${glf(NECK.y0)})/${glf(NECK.h)} + chin*(10.0+chin*600.0); }
@@ -402,6 +392,7 @@ vec3 detailF(float d, vec2 uv){
   if (d < 5.5) return vec3(0.56 + n*0.06 + n2*0.04, 0.72, 0.0);
   if (d < 6.5) return vec3(0.56 + n2*0.08, 0.68, 0.0);
   if (d < 7.5) return vec3(0.44 + 0.14*sin(uv.x*120.0+uv.y*380.0) + n*0.06, 0.05, 0.0);
+  if (d > 9.5) { float str = sin(uv.x * 165.0 + n * 5.2) * 0.55 + sin(uv.x * 340.0 - uv.y * 14.0 + n2 * 4.0) * 0.30; float rK = mix(0.62, 1.04, smoothstep(0.0, 0.36, uv.y)); return vec3(clamp((0.46 + str * 0.11 + n * 0.08) * rK, 0.24, 0.72), 0.12, 0.0); }
   if (d > 8.5) return vec3(0.28 + n*0.10 + n2*0.05, 0.18, 0.0);
   float rv = 1.0 - smoothstep(0.10, 0.16, length(fract(uv*vec2(14.0,11.0))-0.5));
   return vec3(0.46 + n*0.12 + rv*0.25, mix(0.25, 0.68, rv), rv);
@@ -434,7 +425,6 @@ uniform vec2 uFist; varying vec4 vNeckP; varying vec2 vCUv; varying float vAO; f
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += aFist.xyz * fistK;')
       .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nif (aCol > 0.0) transformed = mix(transformed, legPush(transformed), aCol);')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvCUv = uv; vAO = aAO; vReg = aReg; vDet = aDet; vRestY = position.y; vNeckP = aNeckP;');
-
     sh.fragmentShader = ('uniform float uHeroBoost;\n' + CHAR_FS_PARS + '\n' + sh.fragmentShader)
       .replace('#include <map_fragment>', `
   vec3 cTint; float cR = 0.5, cGloss = 0.08;
@@ -453,6 +443,21 @@ uniform vec2 uFist; varying vec4 vNeckP; varying vec2 vCUv; varying float vAO; f
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = clamp(smoothstep(0.38, 0.76, cGloss) * 0.78, 0.0, 0.82);');
   };
   mat.customProgramCacheKey = () => 'montaillou_char_pbr_v1';
+  return mat;
+}
+
+export function createCharDepthMaterial(uniforms: CharMaterialUniforms): THREE.MeshDepthMaterial {
+  const mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uFist = uniforms.uFist;
+    sh.uniforms.uLegP = uniforms.uLegP;
+    sh.uniforms.uLegR = uniforms.uLegR;
+    sh.vertexShader = (`attribute float aCol; attribute vec4 aFist; uniform vec2 uFist;\n` + sh.vertexShader)
+      .replace('#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + CHAR_LEGS_GLSL)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat fistK = aFist.w > 0.5 ? uFist.x : aFist.w < -0.5 ? uFist.y : 0.0;\ntransformed += aFist.xyz * fistK;')
+      .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nif (aCol > 0.0) transformed = mix(transformed, legPush(transformed), aCol);');
+  };
+  mat.customProgramCacheKey = () => 'montaillou_char_depth_v1';
   return mat;
 }
 

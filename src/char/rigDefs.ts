@@ -27,7 +27,7 @@ export const REG = {
   eyewhite: 15, hood: 16, cuff: 17, trim: 18, rope: 19, cloak: 20, cloak2: 21, cloak3: 22,
 } as const;
 
-export const DET = { cloth: 1, quilt: 2, mail: 3, leather: 4, plate: 5, brass: 6, rope: 7, rivets: 8, sole: 9 } as const;
+export const DET = { cloth: 1, quilt: 2, mail: 3, leather: 4, plate: 5, brass: 6, rope: 7, rivets: 8, sole: 9, hair: 10 } as const;
 export const NECK = { y0: 1.6, zc: -0.01, ax: 0.095, az: 0.1, zb: 0.075, h: 0.1 } as const;
 
 export const MALE_SHAPE = {

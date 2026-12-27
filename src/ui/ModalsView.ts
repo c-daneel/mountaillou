@@ -122,13 +122,11 @@ export class ModalsView {
     | null = null;
   private shopTab: 'buy' | 'sell' | 'forge' | 'brew' = 'buy';
   private selectedBookId: string | null = null;
-
   public renderBag(container: HTMLElement): void {
     const state = gameStore.state;
     const heroIdx = Math.max(0, Math.min(state.party.length - 1, state.selectedHeroIndex));
     const hero = state.party[heroIdx] ?? state.party[0];
     if (!hero) return;
-
     const wpn = ITEM_REGISTRY[hero.weaponId];
     const arm = ITEM_REGISTRY[hero.armorId];
     const rel = hero.relicId ? ITEM_REGISTRY[hero.relicId] : null;
@@ -140,7 +138,6 @@ export class ModalsView {
     const hpPct = Math.max(0, Math.min(100, Math.round((hero.hp / Math.max(1, hero.maxHp)) * 100)));
     const xpNext = hero.level * 120;
     const xpPct = Math.max(0, Math.min(100, Math.round((hero.xp / Math.max(1, xpNext)) * 100)));
-
     const allInv = state.inventory.filter((e) => ITEM_REGISTRY[e.itemId] && e.qty > 0);
     const isGear = (s: ItemDef['slot']) => s === 'weapon' || s === 'armor' || s === 'relic' || s === 'ring';
     const counts = {
@@ -150,7 +147,6 @@ export class ModalsView {
       materials: allInv.filter((e) => ITEM_REGISTRY[e.itemId].slot === 'material').length,
       quest: allInv.filter((e) => ITEM_REGISTRY[e.itemId].slot === 'quest').length,
     };
-
     const filteredInv = allInv
       .filter((e) => {
         const s = ITEM_REGISTRY[e.itemId]?.slot;
@@ -167,7 +163,6 @@ export class ModalsView {
         if (this.bagSort === 'value') return ib.value - ia.value || RARITY_RANK[ib.rarity] - RARITY_RANK[ia.rarity];
         return getItemWeight(ib.id) - getItemWeight(ia.id);
       });
-
     if (this.selectedBagSource?.kind === 'satchel') {
       if (!allInv.some((e) => e.itemId === this.selectedBagSource?.itemId)) this.selectedBagSource = null;
     } else if (this.selectedBagSource?.kind === 'equipped') {
@@ -179,7 +174,6 @@ export class ModalsView {
       if (filteredInv.length > 0) this.selectedBagSource = { kind: 'satchel', itemId: filteredInv[0].itemId };
       else if (wpn) this.selectedBagSource = { kind: 'equipped', slot: 'weapon', itemId: wpn.id };
     }
-
     const renderSlot = (slotKey: 'weapon' | 'armor' | 'relic' | 'ring', label: string, glyph: string, item: ItemDef | null | undefined, temper = 0) => {
       const sel = this.selectedBagSource?.kind === 'equipped' && this.selectedBagSource.slot === slotKey;
       const canUn = (slotKey === 'relic' || slotKey === 'ring') && Boolean(item);
@@ -194,7 +188,6 @@ export class ModalsView {
         <div class="equip-slot-name">${item ? item.name : 'Empty'}</div>
       </div>`;
     };
-
     const selItem = this.selectedBagSource ? ITEM_REGISTRY[this.selectedBagSource.itemId] : undefined;
     const selEntry = this.selectedBagSource?.kind === 'satchel' ? allInv.find((e) => e.itemId === this.selectedBagSource?.itemId) : undefined;
     const selTemper = selItem ? state.temperedLevels[selItem.id] ?? 0 : 0;
@@ -203,7 +196,6 @@ export class ModalsView {
     const selCanUse = Boolean(selIsSatchel && selItem?.slot === 'consumable');
     const selCanUnequip = Boolean(this.selectedBagSource?.kind === 'equipped' && (this.selectedBagSource.slot === 'relic' || this.selectedBagSource.slot === 'ring'));
     const emptyCells = Math.max(0, 18 - filteredInv.length);
-
     const inspectorActions = !selItem ? '' : selCanEquip
       ? `<button class="btn btn-sm btn-primary" data-equip-item="${selItem.id}" data-equip-hero="${heroIdx}">⚔️ Equip on ${shortUnitName(hero.name, true)}</button>` +
         state.party.map((o, i) => i !== heroIdx ? `<button class="btn btn-sm" data-equip-item="${selItem.id}" data-equip-hero="${i}">Equip → ${shortUnitName(o.name, true)}</button>` : '').join('')
@@ -216,7 +208,6 @@ export class ModalsView {
       : selItem.slot === 'throwable' ? '<span class="rpg-inspector-hint">🎯 Use from the Combat action bar during skirmishes (Range 5).</span>'
       : selItem.slot === 'material' ? '<span class="rpg-inspector-hint">🔨 Bring to Master Guilhem\'s Forge or an Apothecary/Herbary to craft.</span>'
       : '<span class="rpg-inspector-hint">📜 Key quest item carried in your company ledger.</span>';
-
     container.innerHTML = `<div class="modal-backdrop" id="modal-backdrop">
       <div class="panel modal-box modal-box-rpg">
         <div class="modal-header rpg-inv-header">
@@ -230,7 +221,6 @@ export class ModalsView {
           </div>
           <button class="btn btn-sm" id="modal-close-btn">✕ Close</button>
         </div>
-
         <div class="rpg-hero-switcher">
           ${state.party.map((h, i) => {
             const hPct = Math.max(0, Math.min(100, Math.round((h.hp / Math.max(1, h.maxHp)) * 100)));
@@ -246,12 +236,10 @@ export class ModalsView {
             </button>`;
           }).join('')}
         </div>
-
         <div class="rpg-mobile-toggle">
           <button class="btn btn-sm ${this.bagMobilePane === 'loadout' ? 'btn-primary' : ''}" data-mob-bag-pane="loadout">🛡️ ${shortUnitName(hero.name, true)}'s Loadout</button>
           <button class="btn btn-sm ${this.bagMobilePane === 'satchel' ? 'btn-primary' : ''}" data-mob-bag-pane="satchel">🎒 Party Satchel (${counts.all})</button>
         </div>
-
         <div class="rpg-inv-workspace" data-mob-pane="${this.bagMobilePane}">
           <section class="rpg-loadout-pane">
             <div class="rpg-char-banner">
@@ -261,7 +249,6 @@ export class ModalsView {
               </div>
               <span class="rpg-band-pill" style="border-color:${band.badgeColor};color:${band.badgeColor}">${band.label}</span>
             </div>
-
             <div class="rpg-paperdoll-stage">
               <div class="paperdoll-col">
                 ${renderSlot('weapon', 'Weapon', '⚔️', wpn, state.temperedLevels[hero.weaponId] ?? 0)}
@@ -299,7 +286,6 @@ export class ModalsView {
                 ${renderSlot('ring', 'Ring', '💍', rng, 0)}
               </div>
             </div>
-
             <div class="rpg-load-box load-tier-${load.tier.toLowerCase()}">
               <div class="rpg-load-head">
                 <span>⚖️ Equipment Load</span>
@@ -310,14 +296,12 @@ export class ModalsView {
                 <i class="rpg-load-mark" style="left:45%"></i><i class="rpg-load-mark" style="left:78%"></i>
               </div>
             </div>
-
             <div class="rpg-stats-grid">
               <div class="rpg-stat-tile"><span class="rpg-stat-lbl">ATK</span><strong class="rpg-stat-val">+${hero.attackBonus}</strong></div>
               <div class="rpg-stat-tile"><span class="rpg-stat-lbl">DEF</span><strong class="rpg-stat-val">${hero.defense}</strong></div>
               <div class="rpg-stat-tile"><span class="rpg-stat-lbl">SPD</span><strong class="rpg-stat-val">${hero.moveRange}</strong></div>
               <div class="rpg-stat-tile"><span class="rpg-stat-lbl">MAX HP</span><strong class="rpg-stat-val">${hero.maxHp}</strong></div>
             </div>
-
             <div class="rpg-passive-box">
               <div style="font-size:11.5px;line-height:1.35">
                 <strong style="color:var(--accent)">★ ${def.passiveName}:</strong>
@@ -333,7 +317,6 @@ export class ModalsView {
               </details>
             </div>
           </section>
-
           <section class="rpg-satchel-pane">
             <div class="rpg-satchel-toolbar">
               <div class="rpg-filter-tabs">
@@ -348,7 +331,6 @@ export class ModalsView {
                 </select>
               </label>
             </div>
-
             <div class="rpg-item-grid" id="rpg-item-grid">
               ${filteredInv.map((entry) => {
                 const item = ITEM_REGISTRY[entry.itemId];
@@ -361,7 +343,6 @@ export class ModalsView {
               }).join('')}
               ${Array.from({ length: emptyCells }, () => '<div class="rpg-grid-cell is-empty-cell" aria-hidden="true"><div class="inv-art-frame inv-art-md inv-slot-empty"></div></div>').join('')}
             </div>
-
             <div class="rpg-inspector-card ${selItem ? rarityClass(selItem.rarity) : ''}">
               ${selItem ? `<div class="rpg-inspector-top">
                 ${renderItemArtBox(selItem, { size: 'lg', qty: selEntry?.qty, temperTier: selTemper, equippedTag: !selIsSatchel ? 'EQ' : undefined })}
@@ -388,7 +369,6 @@ export class ModalsView {
         </div>
       </div>
     </div>`;
-
     this.bindModalClose(container);
     const host = container.querySelector<HTMLElement>('#paperdoll-3d-host');
     const fb = container.querySelector<HTMLImageElement>('#paperdoll-fallback-img');
@@ -456,7 +436,6 @@ export class ModalsView {
       })
     );
   }
-
   public renderJournal(container: HTMLElement): void {
     const state = gameStore.state;
     const data = getCachedGameData();
@@ -464,7 +443,6 @@ export class ModalsView {
     const books = data?.story.books ?? [];
     const dialogues = dialogueSystem.getAllDialogues();
     if (!this.selectedBookId && books.length > 0) this.selectedBookId = books[0].id;
-
     let bodyHtml = '';
     if (this.journalTab === 'quests') {
       bodyHtml = `<div style="display:flex;flex-direction:column;gap:8px">${quests.map((q) => {
@@ -546,7 +524,6 @@ export class ModalsView {
           <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px">${d.location}</div>
         </button>`).join('')}</div>`;
     }
-
     const tabs: Array<[typeof this.journalTab, string]> = [
       ['quests', `⚔️ Quests (${quests.length})`], ['hearths', `🔥 Seven Hearths (${state.cleansedHearths.length}/7)`],
       ['books', `📚 Books (${books.length})`], ['bestiary', '🐺 Bestiary'], ['dialogues', `💬 Dialogues (${dialogues.length})`],
@@ -555,7 +532,6 @@ export class ModalsView {
       '<h2 class="font-display" style="font-size:18px;color:var(--accent)">📜 Parish Journal & Lore Codex</h2>',
       `<div class="tabs-row">${tabs.map(([k, l]) => `<button class="btn btn-sm ${this.journalTab === k ? 'btn-primary' : ''}" data-jtab="${k}">${l}</button>`).join('')}</div>${bodyHtml}`
     );
-
     this.bindModalClose(container);
     container.querySelectorAll<HTMLElement>('[data-jtab]').forEach((el) =>
       el.addEventListener('click', () => { this.journalTab = el.dataset.jtab as typeof this.journalTab; this.renderJournal(container); })
@@ -576,7 +552,6 @@ export class ModalsView {
       el.addEventListener('click', () => { gameStore.closeModal(); eventBus.emit('dialogue:open', { dialogueId: el.dataset.launchDlg! }); })
     );
   }
-
   public renderWorldMap(container: HTMLElement): void {
     const state = gameStore.state;
     const regions = getCachedGameData()?.world.regions ?? [];
@@ -594,7 +569,6 @@ export class ModalsView {
         </div>
       </div>`;
     }).join('');
-
     container.innerHTML = modalShell(
       `<div><h2 class="font-display" style="font-size:18px;color:var(--accent)">🗺️ Province of Montaillou & Valfoix</h2>
         <div style="font-size:11.5px;color:var(--text-muted)">Illustrated 240×240 Pyrenean Topographic Map — Click any pin or region card to Fast Travel</div></div>`,
@@ -610,11 +584,9 @@ export class ModalsView {
         </div>
       </div><div class="grid-2">${cardsHtml}</div>`
     );
-
     this.bindModalClose(container);
     const canvas = container.querySelector<HTMLCanvasElement>('#world-map-canvas');
     this.drawWorldMapCanvas(canvas, regions);
-
     const travel = (regId: string) => {
       const reg = regions.find((x) => x.id === regId);
       if (!reg) return;
@@ -639,7 +611,6 @@ export class ModalsView {
       if (best) travel(best.id);
     });
   }
-
   private drawWorldMapCanvas(
     canvas: HTMLCanvasElement | null,
     regions: Array<{ id: string; zone: string; name: string; cam: { x: number; z: number } }>
@@ -647,7 +618,6 @@ export class ModalsView {
     const ctx = canvas?.getContext('2d');
     const ow = getCachedGameData()?.world.zones.overworld;
     if (!ctx || !ow) return;
-
     const { width: mapW, depth: mapD } = ow;
     const img = ctx.createImageData(384, 384);
     for (let py = 0; py < 384; py++) {
@@ -671,7 +641,6 @@ export class ModalsView {
       }
     }
     ctx.putImageData(img, 0, 0);
-
     if (ow.leyLines) {
       const cryptOpen = gameStore.isCryptUnlocked();
       for (const ley of ow.leyLines) {
@@ -693,12 +662,10 @@ export class ModalsView {
         ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.5; ctx.stroke();
       }
     }
-
     const leader = gameStore.state.party[0];
     const hasPlayer = Boolean(leader && gameStore.state.zone === 'overworld');
     const plx = hasPlayer ? (leader.gridX / mapW) * 384 : -999;
     const plz = hasPlayer ? (leader.gridZ / mapD) * 384 : -999;
-
     ctx.font = 'bold 10px Inter, sans-serif';
     ctx.textAlign = 'center';
     for (const r of regions.filter((x) => x.zone === 'overworld')) {
@@ -711,26 +678,22 @@ export class ModalsView {
       ctx.fillStyle = 'rgba(12,10,18,0.84)'; ctx.fillRect(rx - w / 2, top, w, 13);
       ctx.fillStyle = '#f8fafc'; ctx.fillText(label, rx, top + 10);
     }
-
     if (hasPlayer) {
       ctx.fillStyle = 'rgba(250,204,21,0.28)'; ctx.beginPath(); ctx.arc(plx, plz, 10, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(plx, plz, 6, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2; ctx.stroke();
     }
   }
-
   public renderShop(container: HTMLElement): void {
     const state = gameStore.state;
     const shop = SHOP_REGISTRY[state.activeShopId ?? 'blacksmith'];
     if (!shop) return;
     if (this.shopTab === 'forge' && !shop.hasForge) this.shopTab = 'buy';
     if (this.shopTab === 'brew' && !shop.hasBrewing) this.shopTab = 'buy';
-
     const sellable = state.inventory.filter((e) => {
       const it = ITEM_REGISTRY[e.itemId];
       return it && it.slot !== 'quest' && it.value > 0 && e.qty > 0;
     });
-
     let tabBody = '';
     if (this.shopTab === 'buy') {
       tabBody = `<div class="grid-2">${shop.stock.map((id) => {
@@ -813,7 +776,6 @@ export class ModalsView {
         </div>`;
       }).join('')}</div>`;
     }
-
     container.innerHTML = modalShell(
       `<div><h2 class="font-display" style="font-size:18px;color:var(--accent)">🛒 ${shop.name}</h2>
         <div style="font-size:11.5px;color:var(--text-muted)">${shop.keeper} • ${shop.location} • Your Treasury: 💰 <strong style="color:var(--accent)">${state.gold}g</strong></div></div>`,
@@ -828,7 +790,6 @@ export class ModalsView {
         ${shop.hasBrewing ? `<button class="btn btn-sm ${this.shopTab === 'brew' ? 'btn-primary' : ''}" data-stab="brew">🧪 Herbal Brewing</button>` : ''}
       </div>${tabBody}`
     );
-
     this.bindModalClose(container);
     container.querySelectorAll<HTMLElement>('[data-stab]').forEach((el) =>
       el.addEventListener('click', () => { this.shopTab = el.dataset.stab as typeof this.shopTab; this.renderShop(container); })
@@ -848,12 +809,10 @@ export class ModalsView {
     );
     container.querySelector('#btn-tavern-feast')?.addEventListener('click', () => { if (gameStore.buyTavernFeast()) audioSystem.playSfx('hearth'); });
   }
-
   public renderHearthBlessing(container: HTMLElement): void {
     const num = gameStore.state.pendingBlessingHearth;
     const cfg = num ? HEARTH_BLESSING_CHOICES[num] : undefined;
     if (!num || !cfg) return;
-
     container.innerHTML = modalShell(
       `<div><span class="badge">Hearth-Stone #${num} Purified!</span>
         <h2 class="font-display" style="font-size:20px;color:var(--accent);margin-top:4px">🔥 Choose a Permanent Party Blessing</h2>
@@ -869,11 +828,9 @@ export class ModalsView {
       el.addEventListener('click', () => { audioSystem.playSfx('hearth'); gameStore.chooseHearthBlessing(num, el.dataset.chooseBlessing as HearthBlessingId); })
     );
   }
-
   public renderCombatVictory(container: HTMLElement): void {
     const sum = gameStore.state.combatVictorySummary;
     if (!sum) return;
-
     const lootHtml = sum.lootItemIds.length ? `<div><strong style="font-size:13px;color:var(--accent)">Spoils Recovered</strong>
       <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">${sum.lootItemIds.map((id) => {
         const it = ITEM_REGISTRY[id];
@@ -884,7 +841,6 @@ export class ModalsView {
           ${canEq ? `<button class="btn btn-sm btn-primary" data-quick-equip="${it.id}">Quick Equip</button>` : ''}
         </div>`;
       }).join('')}</div></div>` : '';
-
     container.innerHTML = modalShell(
       `<div><span class="badge">Skirmish Won</span><h2 class="font-display" style="font-size:20px;color:var(--accent);margin-top:4px">⚔️ Victory on the Tabletop!</h2></div>`,
       `<div style="font-size:12.5px;color:var(--text-secondary)">Vanquished: <strong>${sum.defeatedNames.join(', ')}</strong></div>
@@ -904,14 +860,12 @@ export class ModalsView {
       el.addEventListener('click', () => { audioSystem.playSfx('click'); gameStore.equipItem(el.dataset.quickEquip!, gameStore.state.selectedHeroIndex); })
     );
   }
-
   public renderVictory(container: HTMLElement): void {
     const state = gameStore.state;
     const completedQuests = Object.values(state.questProgress).filter((q) => q.status === 'completed').length;
     const ending = state.endingChoice;
     const epilogueBook = getCachedGameData()?.story.books.find((b) => b.id === 'book_22_epilogue_decree');
     const moralEntries = Object.entries(state.moralFlags).filter(([k]) => !k.startsWith('met_'));
-
     const storyHtml = !ending
       ? `<div class="card font-story" style="font-size:16.5px;line-height:1.6">
           The wicker colossus collapses in a shower of violet sparks before the Seventh-Hearth Obelisk. Beneath the ruined Château de Montaillou, the ley-lines of the Pyrenees pulse awaiting your hand. Choose the fate of Montaillou:
@@ -935,7 +889,6 @@ export class ModalsView {
           <strong class="font-display" style="color:var(--accent)">📜 ${epilogueBook.title}</strong>
           <div style="margin-top:5px;white-space:pre-line">${epilogueBook.body}</div>
         </div>` : ''}`;
-
     container.innerHTML = modalShell(
       `<div><span class="badge">Climax of Montaillou</span>
         <h2 class="font-display" style="font-size:22px;color:var(--accent);margin-top:4px">
@@ -959,14 +912,12 @@ export class ModalsView {
       </div>`,
       { boxStyle: 'max-width:700px', backdropId: false, closeBtn: '<button class="btn btn-sm" id="modal-close-btn">✕ Continue Exploring</button>' }
     );
-
     this.bindModalClose(container);
     container.querySelector('#ending-rekindle-btn')?.addEventListener('click', () => { audioSystem.playSfx('hearth'); gameStore.chooseEnding('rekindle'); });
     container.querySelector('#ending-ember-btn')?.addEventListener('click', () => { audioSystem.playSfx('magic'); gameStore.chooseEnding('black_ember'); });
     container.querySelector('#victory-explore-btn')?.addEventListener('click', () => { audioSystem.playSfx('click'); gameStore.closeModal(); });
     container.querySelector('#victory-newgame-btn')?.addEventListener('click', () => { audioSystem.playSfx('click'); gameStore.closeModal(); gameStore.setMode('party_select'); });
   }
-
   private bindModalClose(container: HTMLElement): void {
     container.querySelector('#modal-close-btn')?.addEventListener('click', () => { audioSystem.playSfx('click'); gameStore.closeModal(); });
     container.querySelector('#modal-backdrop')?.addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'modal-backdrop') gameStore.closeModal(); });

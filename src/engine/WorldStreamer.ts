@@ -7,6 +7,8 @@ import { createCharacterActor } from '../char/characterPresets';
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
 import type { WorldData, WorldInstance, WorldRegionData, WorldZoneData, ZoneId } from '../core/types';
+import { DEFAULT_WORLD_SEED } from '../world/ProceduralWorldGenerator';
+import { buildRiverSystem } from '../world/worldMath';
 import { computeSnappedY, getZonePhysics, type WalkSurfaceInstance } from '../world/WorldPhysics';
 import { characterAnimator } from './CharacterAnimator';
 import { heroEquipmentVisuals } from './HeroEquipmentVisuals';
@@ -140,10 +142,8 @@ export class WorldStreamer {
   private readonly dracoLoader = new DRACOLoader();
   private readonly modelCache = new Map<string, Promise<CachedModelTemplate>>();
   private readonly submeshCache = new Map<string, Promise<ExtractedSubmesh[]>>();
-
   public worldData!: WorldData;
   public activeZone!: WorldZoneData;
-
   private worldRoot = new THREE.Group();
   private terrainGroup: THREE.Group | null = null;
   private terrainMeshes: THREE.Mesh[] = [];
@@ -172,6 +172,7 @@ export class WorldStreamer {
   private readonly batchDummy = new THREE.Object3D();
   private readonly batchFinalMat = new THREE.Matrix4();
   private hoverTileMesh: THREE.Mesh;
+  private hoverStencilMesh: THREE.Mesh;
   private hoverOutlineMesh: THREE.Mesh;
   private hoverOutlineMat: THREE.ShaderMaterial;
   private hoverOutlineCache = new Map<string, THREE.BufferGeometry>();
@@ -187,7 +188,6 @@ export class WorldStreamer {
   private propsGroup = new THREE.Group();
   private partyGroup = new THREE.Group();
   private combatOverlayGroup = new THREE.Group();
-
   private spawnedProps: SpawnedProp[] = [];
   private instancedBuckets: InstancedPropBucket[] = [];
   private heroMeshes: THREE.Group[] = [];
@@ -205,7 +205,6 @@ export class WorldStreamer {
   private readonly terrainPickBuf: THREE.Object3D[] = [];
   private lastStreamCheck = 0;
   private lastAmbientAnimMs = 0;
-
   private readonly hitProxyMat = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
   private readonly entityHitGeo = new THREE.CylinderGeometry(0.62, 0.62, 1.85, 8);
   private readonly pickupHitGeo = new THREE.CylinderGeometry(0.55, 0.55, 1.05, 8);
@@ -214,7 +213,6 @@ export class WorldStreamer {
   private interiorFloorPickMesh: THREE.Mesh | null = null;
   private readonly cachedPickupGeos = new Map<string, THREE.BufferGeometry>();
   private readonly sharedPickupMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
-
   constructor(scene: THREE.Scene) {
     this.scene = scene;
     this.dracoLoader.setDecoderPath('./draco/');
@@ -222,17 +220,15 @@ export class WorldStreamer {
     this.dracoLoader.setWorkerLimit(4);
     this.dracoLoader.preload();
     this.loader.setDRACOLoader(this.dracoLoader);
-
+    this.raycaster.layers.enable(2);
     this.entityHitGeo.translate(0, 0.92, 0);
     this.pickupHitGeo.translate(0, 0.48, 0);
     this.buildingHitGeo.translate(0, 1.4, 0);
-
     this.worldRoot.add(
       this.zoneLightsGroup, this.smokeGroup, this.snowGroup, this.pickupsGroup,
       this.instancedPropsGroup, this.distantTreeLodGroup, this.propsGroup,
       this.partyGroup, this.combatOverlayGroup, this.waterGroup
     );
-
     this.hoverTileMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(0.92, 0.92).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })
@@ -240,24 +236,30 @@ export class WorldStreamer {
     this.hoverTileMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.96, 0.04, 0.96)), new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.92 })));
     this.hoverTileMesh.visible = false;
     this.worldRoot.add(this.hoverTileMesh);
-
+    const stencilMat = new THREE.MeshBasicMaterial({
+      colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+      stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc,
+      stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.ReplaceStencilOp,
+    });
+    this.hoverStencilMesh = new THREE.Mesh(new THREE.BufferGeometry(), stencilMat);
+    this.hoverStencilMesh.visible = false; this.hoverStencilMesh.frustumCulled = false; this.hoverStencilMesh.renderOrder = 24;
+    this.worldRoot.add(this.hoverStencilMesh);
     this.hoverOutlineMat = new THREE.ShaderMaterial({
       side: THREE.BackSide, transparent: true, depthTest: true, depthWrite: false,
-      uniforms: { uColor: { value: new THREE.Color(0xfbbf24) }, uOpacity: { value: 0.92 }, uOutlineWidth: { value: 0.048 } },
+      stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc,
+      stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.ReplaceStencilOp,
+      uniforms: { uColor: { value: new THREE.Color(0xfbbf24) }, uOpacity: { value: 0.94 }, uOutlineWidth: { value: 0.048 } },
       vertexShader: `uniform float uOutlineWidth; void main() { vec3 n = length(normal) > 1e-4 ? normalize(normal) : vec3(0.0, 1.0, 0.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position + n * uOutlineWidth, 1.0); }`,
       fragmentShader: `uniform vec3 uColor; uniform float uOpacity; void main() { gl_FragColor = vec4(uColor, uOpacity); }`,
     });
     this.hoverOutlineMesh = new THREE.Mesh(new THREE.BufferGeometry(), this.hoverOutlineMat);
     this.hoverOutlineMesh.visible = false; this.hoverOutlineMesh.frustumCulled = false; this.hoverOutlineMesh.renderOrder = 25;
     this.worldRoot.add(this.hoverOutlineMesh);
-
     this.hoverDoorFrameMesh = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2.1, 2.2, 0.45)), new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.95 }));
     this.hoverDoorFrameMesh.visible = false; this.hoverDoorFrameMesh.renderOrder = 26;
     this.worldRoot.add(this.hoverDoorFrameMesh);
-
     this.scene.add(this.worldRoot);
     characterAnimator.attachScene(this.scene);
-
     eventBus.on('world:settingsChanged', () => {
       this.setTerrainGridVisible?.(gameStore.state.mode === 'combat' || gameStore.state.settings.showGrid);
       this.snowGroup.visible = gameStore.state.settings.snowFlurries;
@@ -276,12 +278,10 @@ export class WorldStreamer {
       this.forceStreamNow(this.lastFocusX, this.lastFocusZ);
     });
   }
-
   private getBaseClearedY(zone: WorldZoneData, x: number, z: number, r = 0.48): number {
     if (isInteriorZone(zone.id)) return 0.018;
     return Math.max(getZoneHeight(zone, x, z), getZoneHeight(zone, x - r, z), getZoneHeight(zone, x + r, z), getZoneHeight(zone, x, z - r), getZoneHeight(zone, x, z + r)) + 0.018;
   }
-
   public setHoverTile(gx: number | null, gz: number | null): void {
     if (gx === null || gz === null || !this.activeZone) { this.hoverTileMesh.visible = false; return; }
     const rx = Math.round(gx), rz = Math.round(gz);
@@ -292,22 +292,19 @@ export class WorldStreamer {
     this.hoverTileMesh.position.set(rx, this.getBaseClearedY(this.activeZone, rx, rz, 0.45) + 0.03, rz);
     this.hoverTileMesh.visible = true;
   }
-
   public clearHoverHighlight(): void {
-    this.hoverTileMesh.visible = this.hoverOutlineMesh.visible = this.hoverDoorFrameMesh.visible = false;
+    this.hoverTileMesh.visible = this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = this.hoverDoorFrameMesh.visible = false;
     this.hoverOutlineFollowObj = null; this.hoverOutlineReqId++;
   }
-
   public setHoverPick(pick: PickedWorldEntity | null): void {
     if (!pick || !this.activeZone) { this.clearHoverHighlight(); return; }
     if (pick.kind === 'ground') {
-      this.hoverOutlineMesh.visible = this.hoverDoorFrameMesh.visible = false;
+      this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = this.hoverDoorFrameMesh.visible = false;
       this.hoverOutlineFollowObj = null; this.hoverOutlineReqId++;
       this.setHoverTile(pick.point.x, pick.point.z);
       return;
     }
     this.hoverTileMesh.visible = this.hoverDoorFrameMesh.visible = false;
-
     const styleMap: Record<string, [number, number]> = {
       enemy: [0xf87171, 0.046], npc: [0xfbbf24, 0.042], portal: [0x38bdf8, 0.068],
       hearth: [0xfb923c, 0.056], chest: [0xfde047, 0.048],
@@ -320,7 +317,6 @@ export class WorldStreamer {
     }
     this.hoverOutlineMat.uniforms.uColor.value.setHex(outlineColor);
     this.hoverOutlineMat.uniforms.uOutlineWidth.value = outlineWidth;
-
     if (pick.kind === 'pickup' && pick.pickup) {
       const def = pick.pickup;
       if (def.kind === 'bounty') {
@@ -329,19 +325,18 @@ export class WorldStreamer {
       }
       const entry = this.pickupMeshes.get(def.id);
       if (entry?.group.visible && entry.group.children[0]) { this.applyLiveObjectOutline(`pickup:${def.kind}`, entry.group.children[0]); return; }
-      this.hoverOutlineMesh.visible = false;
+      this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = false;
       return;
     }
-
     if (pick.instanceIndex !== undefined) {
       const sp = this.spawnedProps.find((p) => p.index === pick.instanceIndex);
       if (sp?.group.visible) {
         if (sp.kind === 'portal' && sp.inst.y < -5) {
-          this.hoverOutlineMesh.visible = false; this.hoverOutlineFollowObj = null;
+          this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = false; this.hoverOutlineFollowObj = null;
           this.hoverDoorFrameMesh.position.set(sp.inst.x, 1.1, sp.inst.z); this.hoverDoorFrameMesh.visible = true;
           return;
         }
-        if (sp.loaded) { this.applyLiveObjectOutline(`asset:${sp.inst.asset}`, sp.group); return; }
+        if (sp.loaded) { this.applyLiveObjectOutline(sp.kind === 'npc' || sp.kind === 'enemy' ? null : `asset:${sp.inst.asset}`, sp.group); return; }
       }
       const bProxy = this.buildingHitProxies.find((bp) => bp.userData?.instanceIndex === pick.instanceIndex);
       if (bProxy && pick.instance) {
@@ -349,29 +344,30 @@ export class WorldStreamer {
         return;
       }
     }
-    this.hoverOutlineMesh.visible = false;
+    this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = false;
   }
-
   private buildSmoothOutlineGeometry(root: THREE.Object3D): THREE.BufferGeometry {
     root.updateMatrixWorld(true);
     const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert(), relMat = new THREE.Matrix4(), vTmp = new THREE.Vector3();
     const posChunks: number[] = [], idxChunks: number[] = [];
     let vertOffset = 0;
-
     root.traverse((child) => {
       const mesh = child as THREE.Mesh;
-      if (!mesh.isMesh || !mesh.visible || !mesh.geometry || mesh === this.hoverOutlineMesh) return;
+      if (!mesh.isMesh || !mesh.visible || !mesh.geometry || mesh === this.hoverOutlineMesh || mesh === this.hoverStencilMesh) return;
       const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
       if (!mat || (!Array.isArray(mat) && mat.visible === false)) return;
       const posAttr = mesh.geometry.getAttribute('position');
       if (!posAttr || posAttr.count === 0) return;
+      const sm = (mesh as THREE.SkinnedMesh).isSkinnedMesh ? (mesh as THREE.SkinnedMesh) : null;
       relMat.multiplyMatrices(invRoot, mesh.matrixWorld);
-      for (let i = 0; i < posAttr.count; i++) { vTmp.fromBufferAttribute(posAttr, i).applyMatrix4(relMat); posChunks.push(vTmp.x, vTmp.y, vTmp.z); }
+      for (let i = 0; i < posAttr.count; i++) {
+        if (sm) sm.getVertexPosition(i, vTmp); else vTmp.fromBufferAttribute(posAttr, i);
+        vTmp.applyMatrix4(relMat); posChunks.push(vTmp.x, vTmp.y, vTmp.z);
+      }
       const index = mesh.geometry.getIndex();
       for (let i = 0; i < (index ? index.count : posAttr.count); i++) idxChunks.push((index ? index.getX(i) : i) + vertOffset);
       vertOffset += posAttr.count;
     });
-
     const out = new THREE.BufferGeometry();
     if (vertOffset === 0) return out;
     const posArr = new Float32Array(posChunks), normArr = new Float32Array(posArr.length);
@@ -403,26 +399,28 @@ export class WorldStreamer {
     out.computeBoundingSphere();
     return out;
   }
-
-  private applyLiveObjectOutline(cacheKey: string, targetObj: THREE.Object3D): void {
+  private applyLiveObjectOutline(cacheKey: string | null, targetObj: THREE.Object3D): void {
     this.hoverOutlineReqId++;
-    let geo = this.hoverOutlineCache.get(cacheKey);
-    if (!geo) { geo = this.buildSmoothOutlineGeometry(targetObj); this.hoverOutlineCache.set(cacheKey, geo); }
-    if (this.hoverOutlineMesh.geometry !== geo) this.hoverOutlineMesh.geometry = geo;
+    let geo = cacheKey ? this.hoverOutlineCache.get(cacheKey) : undefined;
+    if (!geo) {
+      geo = this.buildSmoothOutlineGeometry(targetObj);
+      if (cacheKey) this.hoverOutlineCache.set(cacheKey, geo);
+      else if (this.hoverOutlineMesh.geometry && !Array.from(this.hoverOutlineCache.values()).includes(this.hoverOutlineMesh.geometry)) this.hoverOutlineMesh.geometry.dispose();
+    }
+    if (this.hoverOutlineMesh.geometry !== geo) this.hoverOutlineMesh.geometry = this.hoverStencilMesh.geometry = geo;
     this.hoverOutlineFollowObj = targetObj;
     this.syncHoverOutlineTransform();
-    this.hoverOutlineMesh.visible = true;
+    this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = true;
   }
-
   private applyStaticAssetOutline(cacheKey: string, assetName: string, x: number, y: number, z: number, yaw: number, scale: number): void {
     const reqId = ++this.hoverOutlineReqId;
     this.hoverOutlineFollowObj = null;
     const showGeo = (geo: THREE.BufferGeometry) => {
       if (reqId !== this.hoverOutlineReqId) return;
-      if (this.hoverOutlineMesh.geometry !== geo) this.hoverOutlineMesh.geometry = geo;
-      this.hoverOutlineMesh.position.set(x, y, z); this.hoverOutlineMesh.rotation.set(0, yaw, 0);
-      this.hoverOutlineMesh.scale.setScalar(scale); this.hoverOutlineMesh.updateMatrixWorld(true);
-      this.hoverOutlineMesh.visible = true;
+      if (this.hoverOutlineMesh.geometry !== geo) this.hoverOutlineMesh.geometry = this.hoverStencilMesh.geometry = geo;
+      for (const m of [this.hoverStencilMesh, this.hoverOutlineMesh]) {
+        m.position.set(x, y, z); m.rotation.set(0, yaw, 0); m.scale.setScalar(scale); m.updateMatrixWorld(true); m.visible = true;
+      }
     };
     const cached = this.hoverOutlineCache.get(cacheKey);
     if (cached) { showGeo(cached); return; }
@@ -432,20 +430,20 @@ export class WorldStreamer {
         if (!geo) { geo = this.buildSmoothOutlineGeometry(tpl.scene); this.hoverOutlineCache.set(cacheKey, geo); }
         showGeo(geo);
       })
-      .catch(() => { if (reqId === this.hoverOutlineReqId) this.hoverOutlineMesh.visible = false; });
+      .catch(() => { if (reqId === this.hoverOutlineReqId) this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = false; });
   }
-
   private syncHoverOutlineTransform(): void {
     const target = this.hoverOutlineFollowObj;
-    if (!target || !target.visible) { if (target && !target.visible) this.hoverOutlineMesh.visible = false; return; }
+    if (!target || !target.visible) { if (target && !target.visible) this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = false; return; }
     target.updateMatrixWorld(true);
     target.matrixWorld.decompose(this.hoverOutlineMesh.position, this.hoverOutlineMesh.quaternion, this.hoverOutlineMesh.scale);
+    this.hoverStencilMesh.position.copy(this.hoverOutlineMesh.position);
+    this.hoverStencilMesh.quaternion.copy(this.hoverOutlineMesh.quaternion);
+    this.hoverStencilMesh.scale.copy(this.hoverOutlineMesh.scale);
   }
-
   public getCombatOverlayGroup(): THREE.Group { return this.combatOverlayGroup; }
   public getHeroGroup(index: number): THREE.Group | undefined { return this.heroMeshes[index]; }
   public getPropEntry(instanceIndex: number): SpawnedProp | undefined { return this.spawnedProps.find((p) => p.index === instanceIndex); }
-
   private initWithWorld(worldData: WorldData, batchLimit: number, radius: number): void {
     this.worldData = worldData;
     const montSpawn = worldData.zones.overworld.poiAnchors?.montaillouSpawn, leader = gameStore.state.party[0];
@@ -457,12 +455,10 @@ export class WorldStreamer {
   }
   public init(worldData: WorldData): void { this.initWithWorld(worldData, 64, 68); }
   public reloadWorld(worldData: WorldData): void { this.initWithWorld(worldData, 96, 80); }
-
   private disposeBatchedPools(): void {
     for (const pool of this.batchedPools.values()) { this.instancedPropsGroup.remove(pool.mesh); pool.mesh.dispose(); }
     this.batchedPools.clear();
   }
-
   private initBatchedPools(zoneKind: 'overworld' | 'dungeon' | 'interior'): void {
     this.disposeBatchedPools();
     const mats = getBatchedWorldMaterials();
@@ -493,7 +489,6 @@ export class WorldStreamer {
       this.batchedPools.set(key, { key, mesh: bm, geoIds: new Map(), capInstances, capVerts, capIndices, usedInstances: 0, usedVerts: 0, usedIndices: 0 });
     }
   }
-
   private getOrAddBatchedGeometry(pool: BatchedPool, subKey: string, geo: THREE.BufferGeometry): number {
     const existing = pool.geoIds.get(subKey);
     if (existing !== undefined) return existing;
@@ -507,7 +502,6 @@ export class WorldStreamer {
     pool.usedVerts += vCount; pool.usedIndices += iCount; pool.geoIds.set(subKey, geoId);
     return geoId;
   }
-
   private addBatchedInstances(pool: BatchedPool, geoId: number, placements: StaticPlacement[], localMatrix: THREE.Matrix4): number[] {
     const count = placements.length;
     if (pool.usedInstances + count > pool.capInstances) {
@@ -527,13 +521,11 @@ export class WorldStreamer {
     if (pool.usedInstances > 0) pool.mesh.visible = true;
     return ids;
   }
-
   public loadZone(zoneId: ZoneId): void {
     const zone = this.worldData.zones[zoneId] ?? buildInteriorZoneData(zoneId, this.worldData);
     if (!zone) return;
     this.activeZone = zone;
     const isInt = isInteriorZone(zoneId);
-
     if (this.microFloraTimer) { window.clearTimeout(this.microFloraTimer); this.microFloraTimer = 0; }
     if (this.microFlora) { this.worldRoot.remove(this.microFlora.group); this.microFlora.dispose(); this.microFlora = null; }
     if (this.entityRingsInstanced) {
@@ -547,10 +539,8 @@ export class WorldStreamer {
     if (this.terrainGroup) { this.worldRoot.remove(this.terrainGroup); this.terrainGroup = null; }
     this.terrainMeshes = [];
     this.terrainMaterial?.dispose(); this.terrainMaterial = null; this.setTerrainGridVisible = null;
-
     while (this.waterGroup.children.length > 0) { const m = this.waterGroup.children[0] as THREE.Mesh; m.geometry?.dispose(); this.waterGroup.remove(m); }
     this.waterMaterial?.dispose(); this.waterMaterial = null; this.waterUniforms = null;
-
     this.zoneLightsGroup.clear(); this.lightAnchors = []; this.activeLights = [];
     this.smokeGroup.clear(); this.smokeInstanced = null; this.smokePuffs = [];
     this.snowGroup.clear(); this.snowInstanced = null; this.snowMotes = [];
@@ -563,10 +553,9 @@ export class WorldStreamer {
     if (this.interiorFloorPickMesh) { this.worldRoot.remove(this.interiorFloorPickMesh); this.interiorFloorPickMesh.geometry.dispose(); this.interiorFloorPickMesh = null; }
     this.propsGroup.clear(); this.spawnedProps = []; this.lastHeroCoords = [];
     characterAnimator.clearByPrefix('ent_');
-
     if (isInt) {
       const floorPlane = new THREE.Mesh(new THREE.PlaneGeometry(10.0, 8.8).rotateX(-Math.PI / 2), this.hitProxyMat);
-      floorPlane.position.set(7.0, 0, 7.0); floorPlane.updateMatrixWorld(true);
+      floorPlane.layers.set(2); floorPlane.position.set(7.0, 0, 7.0); floorPlane.updateMatrixWorld(true);
       this.interiorFloorPickMesh = floorPlane; this.worldRoot.add(floorPlane); this.terrainMeshes = [floorPlane];
     } else {
       const built = buildTabletopTerrainChunks(zone, gameStore.state.settings.showGrid, this.lastFocusX, this.lastFocusZ);
@@ -575,7 +564,6 @@ export class WorldStreamer {
       this.setTerrainGridVisible = built.setGridVisible; this.worldRoot.add(this.terrainGroup);
       this.buildWalkSurfaceProxies(zone);
     }
-
     if (zone.id === 'overworld') {
       const zoneRef = zone;
       this.microFloraTimer = window.setTimeout(() => {
@@ -587,28 +575,23 @@ export class WorldStreamer {
         this.updateMicroFloraVisibility(this.lastFocusX, this.lastFocusZ);
       }, 180);
     }
-
     this.buildChunkedWater(zone);
     this.buildZoneLights(zone);
     this.buildChimneySmoke(zone);
     this.buildAlpineSnow(zone);
     this.buildInteractivePickups(zone);
     this.initBatchedPools(zone.id === 'overworld' ? 'overworld' : isInt ? 'interior' : 'dungeon');
-
     const bucketMap = new Map<string, InstancedPropBucket>(), QUAD = 32, usedEntityTiles = new Set<string>();
     const ringColors: Record<string, number> = { enemy: 0xef4444, npc: 0xf59e0b, hearth: 0x38bdf8, portal: 0xa855f7, chest: 0xfacc15 };
     const pendingRings: Array<{ x: number; y: number; z: number; scale: number; color: number; isPickup: boolean; entity?: SpawnedProp; pickupId?: string }> = [];
-
     for (const [pid, pEntry] of this.pickupMeshes.entries()) {
       const def = pEntry.def;
       pendingRings.push({ x: def.x, y: pEntry.baseY + (def.kind === 'book' ? -0.13 : 0.02), z: def.z, scale: 0.70, color: PICKUP_RING_COLORS[def.kind], isPickup: true, pickupId: pid });
     }
-
     zone.instances.forEach((inst, idx) => {
       if (inst.asset.startsWith('fantasy_')) return;
       if (zone.id === 'overworld' && inst.asset.startsWith('npc_') && inst.label && MOVED_INDOOR_NPC_LABELS.has(inst.label)) return;
       if (inst.asset.startsWith('enemy_') && gameStore.state.defeatedEnemyKeys.includes(`${zone.id}:${idx}`)) return;
-
       const kind = this.classifyInstance(inst), snappedY = computeSnappedY(zone, inst);
       if (kind === 'prop') {
         const bKey = `${inst.asset}|${zone.id === 'overworld' ? Math.floor(inst.x / QUAD) : 0}_${zone.id === 'overworld' ? Math.floor(inst.z / QUAD) : 0}`;
@@ -620,13 +603,12 @@ export class WorldStreamer {
         bucket.placements.push({ x: inst.x, y: snappedY, z: inst.z, yaw: inst.yaw, scale: inst.scale || 1 });
         if (zone.id === 'overworld' && isEnterableBuildingAsset(inst.asset)) {
           const proxy = new THREE.Mesh(this.buildingHitGeo, this.hitProxyMat);
-          proxy.position.set(inst.x, snappedY, inst.z); proxy.rotation.y = inst.yaw || 0; proxy.scale.setScalar(inst.scale || 1);
+          proxy.layers.set(2); proxy.position.set(inst.x, snappedY, inst.z); proxy.rotation.y = inst.yaw || 0; proxy.scale.setScalar(inst.scale || 1);
           proxy.userData = { entityKind: 'portal', instanceIndex: idx, instance: inst, portalTargetZone: getInteriorIdForBuilding(idx) };
           proxy.updateMatrixWorld(true); this.instancedPropsGroup.add(proxy); this.buildingHitProxies.push(proxy);
         }
         return;
       }
-
       const isInteriorDoor = isInt && kind === 'portal' && inst.y < -5, isRampart = inst.asset === 'npc_city_guard' && (inst.label || '').includes('Rampart');
       let placedInst = inst;
       if ((kind === 'npc' || kind === 'enemy') && !isRampart) {
@@ -640,23 +622,21 @@ export class WorldStreamer {
         if (pt.x !== inst.x || pt.z !== inst.z) placedInst = { ...inst, x: pt.x, z: pt.z };
       }
       const entityY = isInteriorDoor ? 0 : (kind === 'npc' || kind === 'enemy' || kind === 'wildlife') ? (isRampart ? snappedY : isInt ? 0 : getZoneHeight(zone, placedInst.x, placedInst.z)) : snappedY;
-
       const holder = new THREE.Group();
       holder.position.set(placedInst.x, isInteriorDoor ? 0 : entityY, placedInst.z);
       holder.rotation.y = placedInst.yaw;
       holder.userData = { entityKind: kind, instanceIndex: idx, instance: placedInst };
       const hitProxy = new THREE.Mesh(this.entityHitGeo, this.hitProxyMat);
+      hitProxy.layers.set(2);
       hitProxy.userData = { entityKind: kind, instanceIndex: idx, instance: placedInst };
       if (kind === 'portal' || kind === 'hearth') hitProxy.scale.set(1.6, 1.4, 1.6);
       holder.add(hitProxy); this.propsGroup.add(holder);
-
       const spEntry: SpawnedProp = { index: idx, inst: placedInst, group: holder, hitProxy, baseY: entityY, loaded: isInteriorDoor, loading: false, kind };
       this.spawnedProps.push(spEntry);
       if (inst.label !== 'Collapsed Château Masonry' && kind !== 'npc' && kind !== 'enemy' && kind !== 'wildlife') {
         pendingRings.push({ x: inst.x, y: entityY + 0.035, z: inst.z, scale: isInteriorDoor ? 1.15 : 1.0, color: isInteriorDoor ? 0xf59e0b : ringColors[kind] ?? 0xfacc15, isPickup: false, entity: spEntry });
       }
     });
-
     if (pendingRings.length > 0) {
       const im = new THREE.InstancedMesh(
         new THREE.RingGeometry(0.46, 0.63, 20).rotateX(-Math.PI / 2),
@@ -675,7 +655,6 @@ export class WorldStreamer {
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
       this.worldRoot.add(im); this.entityRingsInstanced = im;
     }
-
     for (const b of bucketMap.values()) {
       let sx = 0, sz = 0, maxR = 4;
       for (const p of b.placements) { sx += p.x; sz += p.z; }
@@ -687,7 +666,6 @@ export class WorldStreamer {
     if (zone.id === 'overworld') this.buildDistantTreeLods();
     this.lastStreamCheck = 0;
   }
-
   private disposeDistantTreeLods(): void {
     for (const im of [this.distantConiferLod, this.distantBroadleafLod]) {
       if (!im) continue;
@@ -695,7 +673,6 @@ export class WorldStreamer {
     }
     this.distantConiferLod = this.distantBroadleafLod = null;
   }
-
   private buildDistantTreeLods(): void {
     const tr = (g: THREE.BufferGeometry, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => { if (sx !== 1 || sy !== 1 || sz !== 1) g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
     const coniferGeo = mergeColoredParts([
@@ -710,7 +687,6 @@ export class WorldStreamer {
       { geo: tr(new THREE.IcosahedronGeometry(0.76, 0), 0.36, 3.05, -0.2), shade: [1.0, 1.0, 1.0] },
       { geo: tr(new THREE.IcosahedronGeometry(0.68, 0), -0.34, 2.85, 0.24), shade: [0.92, 0.94, 0.90] },
     ]);
-
     const conEntries: Array<{ mat: THREE.Matrix4; color: number }> = [], broEntries: Array<{ mat: THREE.Matrix4; color: number }> = [];
     const dummy = new THREE.Object3D();
     for (const bucket of this.instancedBuckets) {
@@ -724,7 +700,6 @@ export class WorldStreamer {
         list.push({ mat: mCopy, color: spec.color });
       }
     }
-
     const buildLodMesh = (geo: THREE.BufferGeometry, entries: Array<{ mat: THREE.Matrix4; color: number }>) => {
       if (entries.length === 0) { geo.dispose(); return null; }
       const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), entries.length);
@@ -739,7 +714,6 @@ export class WorldStreamer {
     this.distantConiferLod = buildLodMesh(coniferGeo, conEntries);
     this.distantBroadleafLod = buildLodMesh(broadleafGeo, broEntries);
   }
-
   private setBucketLodVisible(bucket: InstancedPropBucket, showLod: boolean): void {
     if (!bucket.lodRefs?.length) return;
     let conDirty = false, broDirty = false;
@@ -750,7 +724,6 @@ export class WorldStreamer {
     if (conDirty && this.distantConiferLod) this.distantConiferLod.instanceMatrix.needsUpdate = true;
     if (broDirty && this.distantBroadleafLod) this.distantBroadleafLod.instanceMatrix.needsUpdate = true;
   }
-
   private buildChunkedWater(zone: WorldZoneData): void {
     if (zone.id !== 'overworld' && zone.id !== 'dungeon_mines') return;
     const isMine = zone.id === 'dungeon_mines', waterY = isMine ? 0.06 : zone.waterLevel, uTime = { value: 0 };
@@ -764,12 +737,14 @@ export class WorldStreamer {
         uFoamCol: { value: new THREE.Color(isMine ? 0x8ef5ff : 0xcdeaf2) },
         uAlpha: { value: isMine ? 0.86 : 0.82 },
       },
-      vertexShader: `varying vec3 vWPos; void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWPos = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
-      fragmentShader: `uniform float uTime, uAlpha; uniform sampler2D uNoiseTex; uniform vec3 uDeepCol, uShallowCol, uFoamCol; varying vec3 vWPos;
+      vertexShader: `attribute vec2 aFlow; varying vec3 vWPos; varying vec2 vFlow;
+        void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWPos = wp.xyz; vFlow = aFlow; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+      fragmentShader: `uniform float uTime, uAlpha; uniform sampler2D uNoiseTex; uniform vec3 uDeepCol, uShallowCol, uFoamCol; varying vec3 vWPos; varying vec2 vFlow;
         void main() {
-          vec2 p = vWPos.xz * 0.095; float t = uTime * 0.055;
-          vec4 n1 = texture2D(uNoiseTex, p + vec2(t * 0.45, -t * 1.15));
-          vec4 n2 = texture2D(uNoiseTex, p * 1.65 + vec2(-t * 0.35, -t * 1.45) + (n1.rg - 0.5) * 0.16);
+          vec2 p = vWPos.xz * 0.095, fl = length(vFlow) > 0.01 ? normalize(vFlow) : vec2(1.0, 0.0), perp = vec2(-fl.y, fl.x);
+          float t = uTime * 0.095;
+          vec4 n1 = texture2D(uNoiseTex, p - fl * t + perp * sin(uTime * 0.65) * 0.012);
+          vec4 n2 = texture2D(uNoiseTex, p * 1.65 - fl * (t * 1.42) + (n1.rg - 0.5) * 0.14);
           float body = clamp(n1.b * 0.55 + n2.r * 0.45, 0.0, 1.0);
           float foam = smoothstep(0.66, 0.84, n2.g * 0.65 + n1.b * 0.35) * 0.34;
           gl_FragColor = vec4(mix(mix(uDeepCol, uShallowCol, smoothstep(0.22, 0.78, body)), uFoamCol, clamp(foam, 0.0, 0.36)), uAlpha);
@@ -777,11 +752,20 @@ export class WorldStreamer {
     });
     this.waterMaterial = wMat;
     if (isMine) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(19.2, 19.2).rotateX(-Math.PI / 2), wMat);
-      m.position.set(zone.width * 0.5, waterY, zone.depth * 0.5); m.matrixAutoUpdate = false; m.updateMatrix();
+      const geo = new THREE.PlaneGeometry(19.2, 19.2).rotateX(-Math.PI / 2);
+      const fl = new Float32Array(geo.getAttribute('position').count * 2);
+      for (let i = 0; i < fl.length; i += 2) { fl[i] = 0; fl[i + 1] = 1; }
+      geo.setAttribute('aFlow', new THREE.BufferAttribute(fl, 2));
+      const m = new THREE.Mesh(geo, wMat); m.position.set(zone.width * 0.5, waterY, zone.depth * 0.5); m.matrixAutoUpdate = false; m.updateMatrix();
       this.waterGroup.add(m); return;
     }
-    const W = zone.width, D = zone.depth, pos: number[] = [], idxArr: number[] = [];
+    const W = zone.width, D = zone.depth, pos: number[] = [], flow: number[] = [], idxArr: number[] = [];
+    const rivers = buildRiverSystem(this.worldData.seed || DEFAULT_WORLD_SEED, W, D);
+    const pushV = (vx: number, vz: number) => {
+      pos.push(vx, waterY, vz);
+      const s = rivers.nearestSample(vx, vz).sample;
+      flow.push(s.tx, s.tz);
+    };
     let vBase = 0;
     for (let cz = 0; cz < D - 1; cz += 2) for (let cx = 0; cx < W - 1; cx += 2) {
       const xEnd = Math.min(W - 1, cx + 2), zEnd = Math.min(D - 1, cz + 2);
@@ -792,28 +776,27 @@ export class WorldStreamer {
         }
       }
       if (!hasWater) continue;
-      pos.push(cx, waterY, cz, xEnd, waterY, cz, cx, waterY, zEnd, xEnd, waterY, zEnd);
+      pushV(cx, cz); pushV(xEnd, cz); pushV(cx, zEnd); pushV(xEnd, zEnd);
       idxArr.push(vBase, vBase + 2, vBase + 1, vBase + 1, vBase + 2, vBase + 3); vBase += 4;
     }
     if (vBase > 0) {
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idxArr); geo.computeBoundingSphere();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 2));
+      geo.setIndex(idxArr); geo.computeBoundingSphere();
       const m = new THREE.Mesh(geo, wMat); m.matrixAutoUpdate = false; m.updateMatrix(); this.waterGroup.add(m);
     }
   }
-
   public rebuildPartyMiniatures(): void {
     const gen = ++this.partyRebuildGen;
     characterAnimator.clearByPrefix('hero_');
     for (const vr of this.heroVisualRoots) if (vr) heroEquipmentVisuals.disposeHero(vr);
     this.partyGroup.clear();
     this.heroMeshes = []; this.heroVisualRoots = []; this.heroRings = []; this.lastHeroCoords = [];
-
     gameStore.state.party.forEach((hero, idx) => {
       const holder = new THREE.Group();
       const y = this.activeZone ? (isInteriorZone(this.activeZone.id) ? 0 : getZoneHeight(this.activeZone, hero.gridX, hero.gridZ)) : 7.5;
       holder.position.set(hero.gridX, y, hero.gridZ);
-
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.42, 0.52, 24),
         new THREE.MeshBasicMaterial({ color: new THREE.Color(hero.accentColor), side: THREE.DoubleSide, transparent: true, opacity: idx === gameStore.state.selectedHeroIndex ? 0.58 : 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })
@@ -822,7 +805,6 @@ export class WorldStreamer {
       holder.add(ring); this.heroRings.push(ring);
       this.partyGroup.add(holder); this.heroMeshes.push(holder); this.heroVisualRoots.push(null);
       this.lastHeroCoords.push({ x: hero.gridX, z: hero.gridZ });
-
       preloadCharacterAssets().then((bundle) => {
         if (gen !== this.partyRebuildGen) return;
         const liveHero = gameStore.state.party[idx] ?? hero;
@@ -836,7 +818,6 @@ export class WorldStreamer {
       });
     });
   }
-
   public syncHeroEquipment(heroIndex?: number): void {
     const party = gameStore.state.party;
     for (const idx of heroIndex !== undefined ? [heroIndex] : party.map((_, i) => i)) {
@@ -844,7 +825,6 @@ export class WorldStreamer {
       if (hero && root) heroEquipmentVisuals.syncHero(root, hero, gameStore.state.temperedLevels, () => eventBus.emit('scene:shadowsDirty'));
     }
   }
-
   public setHeroAnimLock(heroIndex: number, locked: boolean, finalX?: number, finalZ?: number): void {
     if (locked) this.heroAnimLocks.add(heroIndex);
     else {
@@ -852,14 +832,12 @@ export class WorldStreamer {
       if (finalX !== undefined && finalZ !== undefined) this.lastHeroCoords[heroIndex] = { x: finalX, z: finalZ };
     }
   }
-
   public syncPartyPositions(timeSec: number): void {
     if (!this.activeZone) return;
     if (this.waterUniforms) this.waterUniforms.uTime.value = timeSec;
     for (const slot of this.activeLights) {
       if (slot.anchor?.flicker) slot.light.intensity = slot.anchor.baseIntensity * (0.92 + 0.08 * Math.sin(timeSec * 6.5 + slot.anchor.phase));
     }
-
     const nowMs = timeSec * 1000;
     if (nowMs - this.lastAmbientAnimMs >= 32) {
       this.lastAmbientAnimMs = nowMs;
@@ -899,12 +877,10 @@ export class WorldStreamer {
         }
       }
     }
-
     if (this.hoverOutlineMesh.visible) {
       if (this.hoverOutlineFollowObj) this.syncHoverOutlineTransform();
       this.hoverOutlineMat.uniforms.uOpacity.value = 0.84 + Math.sin(timeSec * 5.2) * 0.14;
     }
-
     const party = gameStore.state.party, selIdx = gameStore.state.selectedHeroIndex, inCombat = gameStore.state.mode === 'combat';
     for (let idx = 0; idx < party.length; idx++) {
       const hero = party[idx], holder = this.heroMeshes[idx];
@@ -924,21 +900,17 @@ export class WorldStreamer {
       }
     }
   }
-
   public hideCollectedPickup(pickupId: string): void { const e = this.pickupMeshes.get(pickupId); if (e) e.group.visible = false; }
   public hideDefeatedEnemy(instanceIndex: number): void { const e = this.spawnedProps.find((p) => p.index === instanceIndex); if (e) e.group.visible = false; }
   public forceStreamNow(focusX: number, focusZ: number): void { this.lastStreamCheck = 0; this.updateStreaming(focusX, focusZ, performance.now() + 500, 160); }
-
   public updateStreaming(focusX: number, focusZ: number, nowMs: number, batchLimit = 28, radiusOverride?: number, camDist = 24): void {
     if (nowMs - this.lastStreamCheck < 160) return;
     this.lastStreamCheck = nowMs; this.lastFocusX = focusX; this.lastFocusZ = focusZ;
-
     const perfMode = gameStore.state.settings.graphicsQuality === 'performance';
     const isPartySelect = gameStore.state.mode === 'party_select', zoomBoost = Math.max(0, (camDist - 24) * 0.85);
     const loadRadius = radiusOverride ?? (this.activeZone.id === 'overworld' ? (isPartySelect ? 54 : (perfMode ? 88 : 112) + zoomBoost) : 48);
     const hideRadius = this.activeZone.id === 'overworld' ? (perfMode ? 104 : 132) + zoomBoost : 56;
     let queued = 0;
-
     this.updateActiveLightPool(focusX, focusZ);
     this.updateMicroFloraVisibility(focusX, focusZ, zoomBoost);
     if (this.activeZone.id === 'overworld') {
@@ -950,7 +922,6 @@ export class WorldStreamer {
         else { tc.ensureHigh(); if (tc.highGeo) tc.mesh.geometry = tc.highGeo; }
       }
     }
-
     const entLoad = this.activeZone.id === 'overworld' && !radiusOverride ? (isPartySelect ? 44 : (perfMode ? 52 : 68) + zoomBoost * 0.7) : loadRadius;
     const entHide = this.activeZone.id === 'overworld' && !radiusOverride ? (perfMode ? 64 : 84) + zoomBoost * 0.7 : hideRadius;
     for (const entry of this.spawnedProps) {
@@ -984,13 +955,11 @@ export class WorldStreamer {
         }
       } else if (d > entHide) entry.group.visible = false;
     }
-
     for (const entry of this.pickupMeshes.values()) {
       const key = `${this.activeZone.id}:${entry.def.id}`;
       if (entry.def.kind !== 'bounty' && entry.def.kind !== 'brazier' && gameStore.state.collectedPickupKeys.includes(key)) { entry.group.visible = false; continue; }
       entry.group.visible = Math.hypot(entry.def.x - focusX, entry.def.z - focusZ) <= hideRadius;
     }
-
     if (this.entityRingsInstanced && this.entityRingEntries.length > 0) {
       const dummy = this.batchDummy, col = new THREE.Color();
       dummy.rotation.set(0, 0, 0);
@@ -1008,7 +977,6 @@ export class WorldStreamer {
       this.entityRingsInstanced.instanceMatrix.needsUpdate = true;
       if (this.entityRingsInstanced.instanceColor) this.entityRingsInstanced.instanceColor.needsUpdate = true;
     }
-
     const activeZoneRef = this.activeZone, pendingBuckets: Array<{ bucket: InstancedPropBucket; dist: number }> = [];
     for (const bucket of this.instancedBuckets) {
       let bLoad = loadRadius, bHide = hideRadius;
@@ -1034,7 +1002,6 @@ export class WorldStreamer {
         this.setBucketLodVisible(bucket, true);
       }
     }
-
     pendingBuckets.sort((a, b) => a.dist - b.dist);
     for (const { bucket } of pendingBuckets) {
       if (queued >= batchLimit) break;
@@ -1067,11 +1034,9 @@ export class WorldStreamer {
       }).catch(() => { bucket.loading = false; });
     }
   }
-
   public pickAtNDC(ndcX: number, ndcY: number, camera: THREE.Camera): PickedWorldEntity | null {
     this.pickNdc.set(ndcX, ndcY);
     this.raycaster.setFromCamera(this.pickNdc, camera);
-
     this.pickProxyBuf.length = 0;
     for (const p of this.pickupMeshes.values()) if (p.group.visible) this.pickProxyBuf.push(p.hitProxy);
     if (this.pickProxyBuf.length > 0) {
@@ -1079,7 +1044,6 @@ export class WorldStreamer {
       const def = hits[0]?.object.userData?.pickupDef as WorldPickupDef | undefined;
       if (def) return { kind: 'pickup', point: hits[0].point, pickup: def };
     }
-
     this.pickProxyBuf.length = 0;
     for (const p of this.spawnedProps) if (p.kind !== 'prop' && p.kind !== 'wildlife' && p.group.visible) this.pickProxyBuf.push(p.hitProxy);
     if (this.pickProxyBuf.length > 0) {
@@ -1089,7 +1053,6 @@ export class WorldStreamer {
         return { kind: ud.entityKind, point: hit.point, instanceIndex: ud.instanceIndex, instance: inst, hearthNumber: this.extractHearthNumber(inst), portalTargetZone: this.extractPortalZone(inst) };
       }
     }
-
     const cx = camera.position.x, cz = camera.position.z;
     if (this.buildingHitProxies.length > 0) {
       this.pickProxyBuf.length = 0;
@@ -1100,7 +1063,6 @@ export class WorldStreamer {
         return { kind: 'portal', point: hit.point, instanceIndex: ud.instanceIndex, instance: ud.instance, portalTargetZone: ud.portalTargetZone };
       }
     }
-
     if (this.terrainMeshes.length > 0 || this.walkSurfaceProxies.length > 0) {
       this.terrainPickBuf.length = 0;
       for (const m of this.terrainMeshes) { const bs = m.geometry.boundingSphere; if (!bs || Math.hypot(bs.center.x - cx, bs.center.z - cz) <= 105 + bs.radius) this.terrainPickBuf.push(m); }
@@ -1110,7 +1072,6 @@ export class WorldStreamer {
     }
     return null;
   }
-
   public findRegionForPoint(x: number, z: number): WorldRegionData {
     const zoneRegions = this.worldData.regions.filter((r) => r.zone === this.activeZone.id);
     if (zoneRegions.length === 1) return zoneRegions[0];
@@ -1118,7 +1079,6 @@ export class WorldStreamer {
     for (const r of zoneRegions) { const d = Math.hypot(r.cam.x - x, r.cam.z - z); if (d < bestD) { bestD = d; best = r; } }
     return best;
   }
-
   public findNearbyEnemies(centerX: number, centerZ: number, radius: number): number[] {
     const res: number[] = [];
     for (const e of this.spawnedProps) {
@@ -1126,7 +1086,6 @@ export class WorldStreamer {
     }
     return res;
   }
-
   private classifyInstance(inst: WorldInstance): SpawnedProp['kind'] {
     if (inst.asset === 'npc_sheep_flock') return 'wildlife';
     if (inst.asset.startsWith('npc_')) return 'npc';
@@ -1139,12 +1098,10 @@ export class WorldStreamer {
       || lbl.includes('dungeon portal') || lbl.includes('exit')) return 'portal';
     return 'prop';
   }
-
   private extractHearthNumber(inst: WorldInstance): number | undefined {
     const m = (inst.label || '').match(/#(\d+)/);
     return m ? Number(m[1]) : this.activeZone?.id === 'dungeon_mines' ? 5 : this.activeZone?.id === 'dungeon_crypt' ? 99 : undefined;
   }
-
   private extractPortalZone(inst: WorldInstance): ZoneId | undefined {
     if (this.activeZone.id !== 'overworld') return 'overworld';
     const lbl = (inst.label || '').toLowerCase();
@@ -1152,13 +1109,13 @@ export class WorldStreamer {
     if (inst.asset === 'kit_cliff_crypt_grate' || inst.label === 'Collapsed Château Masonry' || lbl.includes('crypt')) return 'dungeon_crypt';
     return undefined;
   }
-
   private loadModelTemplate(assetName: string): Promise<CachedModelTemplate> {
     let p = this.modelCache.get(assetName);
     if (!p) {
       p = new Promise<CachedModelTemplate>((resolve, reject) => {
         this.loader.load(`./models/${assetName}.glb`, (gltf) => {
           gltf.scene.updateMatrixWorld(true);
+          this.fixGlbGeometryDefects(gltf.scene, assetName);
           enhanceModelMaterials(gltf.scene, assetName);
           resolve({ scene: gltf.scene, animations: gltf.animations ?? [] });
         }, undefined, reject);
@@ -1167,20 +1124,157 @@ export class WorldStreamer {
     }
     return p;
   }
-
   public loadModelClone(assetName: string): Promise<THREE.Group> { return this.loadModelTemplate(assetName).then((t) => t.scene.clone(true)); }
   public spawnCharacterActor(assetName: string): Promise<CharacterActorHandle> { return preloadCharacterAssets().then((b) => createCharacterActor(b, assetName)); }
-
+  private fixGlbGeometryDefects(root: THREE.Object3D, assetName: string): void {
+    if (assetName === 'tree_windswept_crag_pine' || assetName === 'tree_snow_dusted_spruce') {
+      const bands = [0, 1, 2, 3, 4].map(() => ({ sx: 0, sz: 0, n: 0 }));
+      let crownTopY = 0;
+      const barkMeshes: THREE.Mesh[] = [];
+      root.traverse((o) => {
+        const m = o as THREE.Mesh; if (!m.isMesh || !m.geometry) return;
+        const pa = m.geometry.getAttribute('position'), ca = m.geometry.getAttribute('color'); if (!pa) return;
+        const mName = (!Array.isArray(m.material) && m.material?.name || '').toLowerCase();
+        const isFlock = mName.includes('flock');
+        let hasBark = false;
+        for (let i = 0; i < pa.count; i++) {
+          const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
+          const r = ca ? ca.getX(i) : 0, g = ca ? ca.getY(i) : 1;
+          if (isFlock || g > r * 1.08) {
+            if (y > crownTopY) crownTopY = y;
+            const bi = Math.max(0, Math.min(4, Math.floor((y - 0.6) / 0.95)));
+            bands[bi].sx += x; bands[bi].sz += z; bands[bi].n++;
+          } else hasBark = true;
+        }
+        if (hasBark) barkMeshes.push(m);
+      });
+      const spine = bands.map((b, i) => (b.n ? [b.sx / b.n, b.sz / b.n] : i > 0 && bands[i - 1].n ? [bands[i - 1].sx / bands[i - 1].n, bands[i - 1].sz / bands[i - 1].n] : [0, 0]));
+      for (const m of barkMeshes) {
+        const pa = m.geometry.getAttribute('position'), ca = m.geometry.getAttribute('color');
+        const trBands = [0, 1, 2, 3, 4].map(() => ({ sx: 0, sz: 0, n: 0 }));
+        for (let i = 0; i < pa.count; i++) {
+          if (ca && ca.getY(i) > ca.getX(i) * 1.08) continue;
+          const bi = Math.max(0, Math.min(4, Math.floor((pa.getY(i) - 0.6) / 0.95)));
+          trBands[bi].sx += pa.getX(i); trBands[bi].sz += pa.getZ(i); trBands[bi].n++;
+        }
+        for (let i = 0; i < pa.count; i++) {
+          if (ca && ca.getY(i) > ca.getX(i) * 1.08) continue;
+          const y = pa.getY(i); if (y < 0.55) continue;
+          const bf = Math.max(0, Math.min(3.999, (y - 0.6) / 0.95)), b0 = Math.floor(bf), b1 = Math.min(4, b0 + 1), fr = bf - b0;
+          const tx = trBands[b0].n ? trBands[b0].sx / trBands[b0].n : 0, tz = trBands[b0].n ? trBands[b0].sz / trBands[b0].n : 0;
+          const lx = spine[b0][0] * (1 - fr) + spine[b1][0] * fr, lz = spine[b0][1] * (1 - fr) + spine[b1][1] * fr;
+          const t = Math.min(1, (y - 0.55) / 1.25), blend = t * t * (3 - 2 * t);
+          let nx = pa.getX(i) + (lx - tx) * blend, nz = pa.getZ(i) + (lz - tz) * blend, ny = y;
+          if (crownTopY > 1.5 && ny > crownTopY - 0.25) ny = crownTopY - 0.25;
+          pa.setXYZ(i, nx, ny, nz);
+        }
+        pa.needsUpdate = true; m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere();
+      }
+      return;
+    }
+    if (assetName === 'prop_campfire_traveler') {
+      root.traverse((o) => {
+        const m = o as THREE.Mesh; if (!m.isMesh || !m.geometry) return;
+        const mName = (!Array.isArray(m.material) && m.material?.name || '').toLowerCase();
+        if (mName.includes('emissive') || mName.includes('metal')) return;
+        if (m.geometry.index) m.geometry = m.geometry.toNonIndexed();
+        const pa = m.geometry.getAttribute('position'), ca = m.geometry.getAttribute('color'); if (!pa) return;
+        for (let i = 0; i + 2 < pa.count; i += 3) {
+          const y0 = pa.getY(i), y1 = pa.getY(i + 1), y2 = pa.getY(i + 2);
+          if (Math.max(y0, y1, y2) <= 0.012 && Math.min(y0, y1, y2) >= -0.015) {
+            const cHash = ca ? Math.round(ca.getX(i) * 40) + Math.round(ca.getY(i) * 40) : 0;
+            const lift = 0.008 + (cHash % 3) * 0.004;
+            for (let k = 0; k < 3; k++) {
+              const x = pa.getX(i + k), z = pa.getZ(i + k), r = Math.hypot(x, z);
+              pa.setY(i + k, r > 0.72 ? -0.028 : lift);
+            }
+          } else if (Math.min(y0, y1, y2) > 0.56 && Math.max(y0, y1, y2) < 0.605 && ca && ca.getX(i) > 0.105) {
+            for (let k = 0; k < 3; k++) pa.setY(i + k, pa.getY(i + k) + 0.007);
+          }
+        }
+        pa.needsUpdate = true; m.geometry.computeBoundingSphere();
+      });
+      return;
+    }
+    if (!assetName.startsWith('int_') && !assetName.startsWith('dng_')) return;
+    // Deconflict coplanar different-color floor, wall, beam & trim patches inside house/dungeon GLBs (0 z-fighting!)
+    root.traverse((o) => {
+      const m = o as THREE.Mesh; if (!m.isMesh || !m.geometry) return;
+      const mName = (!Array.isArray(m.material) && m.material?.name || '').toLowerCase();
+      if (mName.includes('emissive') || mName.includes('metal') || mName.includes('water')) return;
+      if (m.geometry.index) m.geometry = m.geometry.toNonIndexed();
+      const pa = m.geometry.getAttribute('position'), ca = m.geometry.getAttribute('color'); if (!pa || !ca) return;
+      interface Patch {
+        nx: number; ny: number; nz: number; d: number; cKey: string; area: number;
+        minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number;
+        tris: number[]; layer: number;
+      }
+      const byNorm = new Map<string, Map<string, Patch>>();
+      for (let i = 0; i + 2 < pa.count; i += 3) {
+        const x0 = pa.getX(i), y0 = pa.getY(i), z0 = pa.getZ(i);
+        const x1 = pa.getX(i + 1), y1 = pa.getY(i + 1), z1 = pa.getZ(i + 1);
+        const x2 = pa.getX(i + 2), y2 = pa.getY(i + 2), z2 = pa.getZ(i + 2);
+        const ux = x1 - x0, uy = y1 - y0, uz = z1 - z0, vx = x2 - x0, vy = y2 - y0, vz = z2 - z0;
+        const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, len = Math.hypot(cx, cy, cz);
+        if (len < 1e-6) continue;
+        const nx = cx / len, ny = cy / len, nz = cz / len, d = nx * x0 + ny * y0 + nz * z0, area = 0.5 * len;
+        const nKey = `${Math.round(nx * 8)},${Math.round(ny * 8)},${Math.round(nz * 8)}`;
+        const cKey = `${Math.round(ca.getX(i) * 14)},${Math.round(ca.getY(i) * 14)},${Math.round(ca.getZ(i) * 14)}`;
+        const pKey = `${Math.round(d * 130)}|${cKey}`;
+        let group = byNorm.get(nKey); if (!group) { group = new Map(); byNorm.set(nKey, group); }
+        let p = group.get(pKey);
+        if (!p) {
+          p = { nx, ny, nz, d, cKey, area: 0, minX: 1e9, maxX: -1e9, minY: 1e9, maxY: -1e9, minZ: 1e9, maxZ: -1e9, tris: [], layer: 0 };
+          group.set(pKey, p);
+        }
+        p.area += area; p.tris.push(i);
+        p.minX = Math.min(p.minX, x0, x1, x2); p.maxX = Math.max(p.maxX, x0, x1, x2);
+        p.minY = Math.min(p.minY, y0, y1, y2); p.maxY = Math.max(p.maxY, y0, y1, y2);
+        p.minZ = Math.min(p.minZ, z0, z1, z2); p.maxZ = Math.max(p.maxZ, z0, z1, z2);
+      }
+      let dirty = false;
+      for (const group of byNorm.values()) {
+        const list = Array.from(group.values()).sort((a, b) => b.area - a.area);
+        for (const p of list) {
+          if (p.ny > 0.92 && Math.abs(p.d) < 0.008 && p.maxX - p.minX > 6.0 && p.maxZ - p.minZ > 5.0) {
+            for (const t of p.tris) for (let k = 0; k < 3; k++) pa.setY(t + k, pa.getY(t + k) - 0.015);
+            p.d -= 0.015; dirty = true;
+          }
+        }
+        for (let b = 0; b < list.length; b++) {
+          const B = list[b]; let maxL = -1;
+          for (let a = 0; a < b; a++) {
+            const A = list[a];
+            if (A.cKey === B.cKey || Math.abs(A.d - B.d) > 0.0075) continue;
+            const ox = Math.min(A.maxX, B.maxX) - Math.max(A.minX, B.minX);
+            const oy = Math.min(A.maxY, B.maxY) - Math.max(A.minY, B.minY);
+            const oz = Math.min(A.maxZ, B.maxZ) - Math.max(A.minZ, B.minZ);
+            const posCnt = (ox > 0.015 ? 1 : 0) + (oy > 0.015 ? 1 : 0) + (oz > 0.015 ? 1 : 0);
+            if (posCnt >= 2 && ox > -0.008 && oy > -0.008 && oz > -0.008) maxL = Math.max(maxL, A.layer);
+          }
+          if (maxL >= 0) {
+            B.layer = Math.min(4, maxL + 1);
+            const off = 0.0075 * B.layer;
+            for (const t of B.tris) for (let k = 0; k < 3; k++) {
+              pa.setXYZ(t + k, pa.getX(t + k) + B.nx * off, pa.getY(t + k) + B.ny * off, pa.getZ(t + k) + B.nz * off);
+            }
+            dirty = true;
+          }
+        }
+      }
+      if (dirty) { pa.needsUpdate = true; m.geometry.computeBoundingSphere(); }
+    });
+  }
   private buildWalkSurfaceProxies(zone: WorldZoneData): void {
     for (const ws of getZonePhysics(zone).walkSurfaces) {
       const geo = this.createWalkSurfaceProxyGeometry(ws);
       if (!geo) continue;
       const mesh = new THREE.Mesh(geo, this.hitProxyMat);
+      mesh.layers.set(2);
       mesh.position.set(ws.x, ws.y, ws.z); mesh.rotation.y = ws.yaw; mesh.updateMatrixWorld(true);
       this.worldRoot.add(mesh); this.walkSurfaceProxies.push(mesh);
     }
   }
-
   private createWalkSurfaceProxyGeometry(ws: WalkSurfaceInstance): THREE.BufferGeometry | null {
     const spec = ws.spec, sc = ws.scale, x0 = spec.x0 * sc, x1 = spec.x1 * sc, z0 = spec.z0 * sc, z1 = spec.z1 * sc;
     const pos: number[] = [], idx: number[] = [];
@@ -1207,7 +1301,6 @@ export class WorldStreamer {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeBoundingSphere();
     return geo;
   }
-
   private loadAssetSubmeshes(assetName: string): Promise<ExtractedSubmesh[]> {
     let p = this.submeshCache.get(assetName);
     if (!p) {
@@ -1227,7 +1320,6 @@ export class WorldStreamer {
     }
     return p;
   }
-
   private buildAlpineSnow(zone: WorldZoneData): void {
     this.snowGroup.visible = gameStore.state.settings.snowFlurries;
     if (zone.id !== 'overworld') return;
@@ -1240,7 +1332,6 @@ export class WorldStreamer {
     const im = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.09, 0), new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.72 }), this.snowMotes.length);
     im.frustumCulled = false; this.snowGroup.add(im); this.snowInstanced = im;
   }
-
   private getMergedPickupGeometry(kind: WorldPickupDef['kind']): THREE.BufferGeometry {
     const cached = this.cachedPickupGeos.get(kind);
     if (cached) return cached;
@@ -1284,7 +1375,6 @@ export class WorldStreamer {
     this.cachedPickupGeos.set(kind, merged);
     return merged;
   }
-
   private buildInteractivePickups(zone: WorldZoneData): void {
     const list: WorldPickupDef[] = zone.id === 'overworld' && zone.pickups?.length ? (zone.pickups as WorldPickupDef[]) : DUNGEON_PICKUPS;
     for (const def of list) {
@@ -1294,13 +1384,13 @@ export class WorldStreamer {
       const propMesh = new THREE.Mesh(this.getMergedPickupGeometry(def.kind), this.sharedPickupMat);
       propMesh.castShadow = def.kind !== 'bounty'; propMesh.receiveShadow = true;
       const hitProxy = new THREE.Mesh(this.pickupHitGeo, this.hitProxyMat);
+      hitProxy.layers.set(2);
       if (def.kind === 'bounty') hitProxy.scale.set(1.6, 1.8, 1.4);
       hitProxy.userData = { pickupDef: def };
       grp.add(propMesh, hitProxy); grp.position.set(def.x, baseY, def.z); grp.userData = { pickupDef: def };
       this.pickupsGroup.add(grp); this.pickupMeshes.set(def.id, { def, group: grp, hitProxy, baseY });
     }
   }
-
   private buildChimneySmoke(zone: WorldZoneData): void {
     const chimneys = zone.id === 'overworld' ? zone.poiAnchors?.chimneys : undefined;
     if (!chimneys?.length) return;
@@ -1310,7 +1400,6 @@ export class WorldStreamer {
     const im = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.40, 0), new THREE.MeshBasicMaterial({ color: 0xe6dfd4, transparent: true, opacity: 0.22, depthWrite: false }), this.smokePuffs.length);
     im.frustumCulled = false; this.smokeGroup.add(im); this.smokeInstanced = im;
   }
-
   private buildZoneLights(zone: WorldZoneData): void {
     const addAnchor = (hex: number, x: number, y: number, z: number, baseIntensity: number, dist: number, flicker = true) => {
       this.lightAnchors.push({ hex, x, y, z, baseIntensity, dist, flicker, phase: x * 0.7 + z * 1.1 });
@@ -1329,7 +1418,6 @@ export class WorldStreamer {
     } else if (isInteriorZone(zone.id)) {
       for (const l of getInteriorMeta(zone.id, this.worldData)?.lights ?? []) addAnchor(l.hex, l.x, l.y, l.z, l.intensity, l.dist, l.flicker ?? true);
     }
-
     const poolSize = zone.id === 'overworld' ? 2 : Math.min(4, this.lightAnchors.length);
     for (let i = 0; i < poolSize; i++) {
       const l = new THREE.PointLight(0xffb454, 0, 20, 1.5);
@@ -1337,7 +1425,6 @@ export class WorldStreamer {
     }
     this.updateActiveLightPool(this.lastFocusX, this.lastFocusZ);
   }
-
   private updateMicroFloraVisibility(focusX: number, focusZ: number, zoomBoost = 0): void {
     if (!this.microFlora) return;
     const maxD = (gameStore.state.settings.graphicsQuality === 'performance' ? 62 : 80) + zoomBoost * 0.5;
@@ -1348,7 +1435,6 @@ export class WorldStreamer {
       for (const m of ch.meshes) m.visible = vis;
     }
   }
-
   private updateActiveLightPool(focusX: number, focusZ: number): void {
     if (this.activeLights.length === 0 || this.lightAnchors.length === 0) return;
     const ranked = this.lightAnchors.map((a) => ({ a, d: Math.hypot(a.x - focusX, a.z - focusZ) })).sort((u, v) => u.d - v.d);

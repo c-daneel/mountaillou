@@ -17,7 +17,6 @@ export class SceneManager {
   public readonly scene: THREE.Scene;
   public readonly camera: THREE.PerspectiveCamera;
   public readonly camState: CameraState;
-
   private sunLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
   private fillLight: THREE.DirectionalLight;
@@ -27,22 +26,21 @@ export class SceneManager {
   private sunOffset = new THREE.Vector3(34, 82, 46);
   private activeLightingZoneMode: 'overworld' | 'interior' | 'crypt' = 'overworld';
   private lastToneMapping: THREE.ToneMapping = THREE.NeutralToneMapping;
-
   private composer: { render: () => void; setPixelRatio: (r: number) => void; setSize: (w: number, h: number) => void } | null = null;
   private gtaoPass: { setSize: (w: number, h: number) => void; blendIntensity: number } | null = null;
   private bloomPass: { setSize: (w: number, h: number) => void; strength: number } | null = null;
   private ultraLoading = false;
   private currentQuality: GraphicsQuality = 'balanced';
   private lastStreetView = false;
-  private lastShadowSnapX = Infinity;
-  private lastShadowSnapZ = Infinity;
+  private lastShadowsOn: boolean | null = null;
   private lastShadowFrustumD = 34;
-  private shadowDirtyPending = true;
-  private lastShadowUpdateMs = 0;
+  private readonly shadowC = new THREE.Vector3();
+  private readonly shadowL = new THREE.Vector3();
+  private readonly shadowR = new THREE.Vector3();
+  private readonly shadowU = new THREE.Vector3();
   private shakeTime = 0;
   private shakeDuration = 0.18;
   private shakeIntensity = 0;
-
   private isPointerDown = false;
   private dragMode: 'orbit' | 'pan' | 'none' = 'none';
   private lastX = 0;
@@ -51,33 +49,27 @@ export class SceneManager {
   private activePointers = new Map<number, { x: number; y: number }>();
   private lastPinchDist = 0;
   private lastPinchMid = { x: 0, y: 0 };
-
   public onTapWorld: ((ndcX: number, ndcY: number) => void) | null = null;
   public onHoverWorld: ((ndcX: number, ndcY: number) => void) | null = null;
-
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.06;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.autoUpdate = true;
     this.renderer.shadowMap.needsUpdate = true;
-
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x1f2433, 0.0055);
     this.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 620);
-
     this.camState = {
       target: new THREE.Vector3(182, 9.0, 58), desiredTarget: new THREE.Vector3(182, 9.0, 58),
       dist: 24, desiredDist: 24, yaw: 0.25, desiredYaw: 0.25, pitch: 0.46, desiredPitch: 0.46,
     };
-
     this.hemiLight = new THREE.HemisphereLight(0xfef3c7, 0x2a2433, 0.95);
     this.scene.add(this.hemiLight);
-
     this.sunLight = new THREE.DirectionalLight(0xffe4aa, 2.0);
     this.sunLight.position.set(140, 110, 80);
     this.sunLight.castShadow = true;
@@ -86,13 +78,11 @@ export class SceneManager {
     this.sunLight.shadow.bias = -0.0002;
     this.sunLight.shadow.normalBias = 0.048;
     this.scene.add(this.sunLight, this.sunLight.target);
-
     this.fillLight = new THREE.DirectionalLight(0x99c6f7, 0.72);
     this.fillLight.position.set(-65, 48, 35);
     this.rimLight = new THREE.DirectionalLight(0xfff2cc, 0.62);
     this.rimLight.position.set(-26, 38, -78);
     this.scene.add(this.fillLight, this.rimLight);
-
     this.skyMesh = this.createSkyDome();
     this.skyMesh.renderOrder = -1000;
     this.skyMesh.frustumCulled = false;
@@ -100,24 +90,19 @@ export class SceneManager {
     this.horizonMountains.renderOrder = -999;
     this.horizonMountains.frustumCulled = false;
     this.scene.add(this.skyMesh, this.horizonMountains);
-
     this.lastStreetView = gameStore.state.settings.streetView;
     if (this.lastStreetView) {
       this.camState.dist = this.camState.desiredDist = 9.5;
       this.camState.pitch = this.camState.desiredPitch = 0.24;
     }
-
     this.applyGraphicsQuality(gameStore.state.settings.graphicsQuality);
     this.applyLighting(gameStore.state.settings.lighting);
     this.bindEvents();
-
-    eventBus.on('scene:shadowsDirty', () => { this.shadowDirtyPending = true; });
+    eventBus.on('scene:shadowsDirty', () => { this.renderer.shadowMap.needsUpdate = true; });
     eventBus.on('zone:changed', ({ zone }) => {
-      this.lastShadowSnapX = this.lastShadowSnapZ = Infinity;
       this.activeLightingZoneMode = zone === 'overworld' ? 'overworld' : isInteriorZone(zone) ? 'interior' : 'crypt';
       this.applyLighting(this.activeLightingZoneMode === 'overworld' ? gameStore.state.settings.lighting : this.activeLightingZoneMode);
-      this.shadowDirtyPending = true;
-      this.lastShadowUpdateMs = 0;
+      this.renderer.shadowMap.needsUpdate = true;
     });
     eventBus.on('lighting:changed', ({ lighting }) => {
       this.applyLighting(this.activeLightingZoneMode === 'overworld' ? lighting : this.activeLightingZoneMode);
@@ -136,18 +121,15 @@ export class SceneManager {
       }
     });
   }
-
   public getPerfStats() {
     const { render, memory, programs } = this.renderer.info;
     return { calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures, programs: programs?.length ?? 0 };
   }
-
   private getTargetDpr(): number {
     const w = window.innerWidth, dpr = window.devicePixelRatio || 1;
     if (this.currentQuality === 'performance') return 1.0;
     return Math.min(dpr, this.currentQuality === 'balanced' ? (w < 768 ? 1.25 : 1.5) : (w < 768 ? 1.5 : 2.0));
   }
-
   private markAllMaterialsDirty(): void {
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material;
@@ -156,35 +138,31 @@ export class SceneManager {
       else m.needsUpdate = true;
     });
   }
-
   private applyGraphicsQuality(quality: GraphicsQuality): void {
     this.currentQuality = quality;
     const w = window.innerWidth, h = window.innerHeight, dpr = this.getTargetDpr();
     this.renderer.setPixelRatio(dpr);
-
     const shadowsOn = gameStore.state.settings.highQualityShadows;
+    const shadowsChanged = this.lastShadowsOn !== shadowsOn;
+    this.lastShadowsOn = shadowsOn;
     this.renderer.shadowMap.enabled = shadowsOn;
+    this.renderer.shadowMap.autoUpdate = shadowsOn;
     this.sunLight.castShadow = shadowsOn;
-
     const desiredShadowType = quality === 'ultra' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-    if (this.renderer.shadowMap.type !== desiredShadowType) {
+    if (this.renderer.shadowMap.type !== desiredShadowType || shadowsChanged) {
       this.renderer.shadowMap.type = desiredShadowType;
       this.markAllMaterialsDirty();
     }
-
     const desiredShadowSize = quality === 'ultra' ? 2048 : w < 768 ? 768 : 1024;
     if (this.sunLight.shadow.mapSize.x !== desiredShadowSize) {
       this.sunLight.shadow.mapSize.set(desiredShadowSize, desiredShadowSize);
       this.sunLight.shadow.map?.dispose();
       this.sunLight.shadow.map = null;
     }
-    this.shadowDirtyPending = true;
-    this.lastShadowUpdateMs = 0;
-
+    this.renderer.shadowMap.needsUpdate = true;
     if (quality === 'ultra' && !this.composer && !this.ultraLoading) this.initUltraPostProcessing(w, h, dpr);
     else if (this.composer) { this.composer.setPixelRatio(dpr); this.composer.setSize(w, h); }
   }
-
   private async initUltraPostProcessing(w: number, h: number, dpr: number): Promise<void> {
     this.ultraLoading = true;
     try {
@@ -195,10 +173,10 @@ export class SceneManager {
         import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
         import('three/examples/jsm/postprocessing/OutputPass.js'),
       ]);
-      const composer = new EffectComposer(this.renderer);
+      const rt = new THREE.WebGLRenderTarget(Math.max(1, Math.floor(w * dpr)), Math.max(1, Math.floor(h * dpr)), { type: THREE.HalfFloatType, stencilBuffer: true });
+      const composer = new EffectComposer(this.renderer, rt);
       composer.setPixelRatio(dpr); composer.setSize(w, h);
       composer.addPass(new RenderPass(this.scene, this.camera));
-
       const hw = Math.max(256, Math.floor(w * 0.5)), hh = Math.max(256, Math.floor(h * 0.5));
       const gtaoPass = new GTAOPass(this.scene, this.camera, hw, hh);
       gtaoPass.output = GTAOPass.OUTPUT.Default;
@@ -207,12 +185,10 @@ export class SceneManager {
       gtaoPass.blendIntensity = 0.74;
       const bloomPass = new UnrealBloomPass(new THREE.Vector2(hw, hh), 0.28, 0.5, 1.06);
       composer.addPass(gtaoPass); composer.addPass(bloomPass); composer.addPass(new OutputPass());
-
       this.composer = composer; this.gtaoPass = gtaoPass; this.bloomPass = bloomPass;
       this.applyLighting(this.activeLightingZoneMode === 'overworld' ? gameStore.state.settings.lighting : this.activeLightingZoneMode);
     } finally { this.ultraLoading = false; }
   }
-
   private createSkyDome(): THREE.Mesh {
     return new THREE.Mesh(
       new THREE.SphereGeometry(460, 32, 20),
@@ -228,7 +204,6 @@ export class SceneManager {
       })
     );
   }
-
   private createHorizonMountains(): THREE.Mesh {
     const geo = new THREE.CylinderGeometry(380, 380, 120, 128, 4, true);
     const pos = geo.attributes.position as THREE.BufferAttribute;
@@ -257,17 +232,14 @@ export class SceneManager {
     mesh.position.set(120, -10, 120);
     return mesh;
   }
-
   private mapToneMapping(mode: ToneMappingMode): THREE.ToneMapping {
     return mode === 'agx' ? THREE.AgXToneMapping : mode === 'aces' ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
   }
-
   private computeSunColorFromWarmth(warmth: number): THREE.Color {
     const t = THREE.MathUtils.clamp(warmth / 100, 0, 1);
     const cool = new THREE.Color(0xf0f6ff), neutral = new THREE.Color(0xfff2d8), amber = new THREE.Color(0xffb454);
     return t <= 0.45 ? cool.lerp(neutral, t / 0.45) : neutral.lerp(amber, (t - 0.45) / 0.55);
   }
-
   public applyLighting(preset: LightingPreset | 'interior'): void {
     const u = (this.skyMesh.material as THREE.ShaderMaterial).uniforms;
     const mu = (this.horizonMountains.material as THREE.ShaderMaterial).uniforms;
@@ -277,7 +249,6 @@ export class SceneManager {
       this.renderer.toneMapping = this.lastToneMapping = nextTm;
       this.markAllMaterialsDirty();
     }
-
     const fog = this.scene.fog as THREE.FogExp2;
     if (preset === 'interior') {
       u.uTop.value.setHex(0x0c0908); u.uMid.value.setHex(0x110c0a); u.uBot.value.setHex(0x17110d);
@@ -295,63 +266,51 @@ export class SceneManager {
       this.scene.background = new THREE.Color(0x0d0a08);
       setEmissiveGlowBoost(Math.max(1.45, custom.emissiveGlow));
       setHeroBrightnessBoost(custom.heroBrightness);
-      this.lastShadowSnapX = Infinity; this.shadowDirtyPending = true;
+      this.renderer.shadowMap.needsUpdate = true;
       return;
     }
-
     const def = getLightingPresetDef(preset);
     const isCryptOverride = this.activeLightingZoneMode === 'crypt' && preset === 'crypt';
     const sliders = isCryptOverride ? def.sliders : custom;
-
     u.uTop.value.setHex(def.skyTop); u.uMid.value.setHex(def.skyMid); u.uBot.value.setHex(def.skyBot);
     mu.uLowCol.value.setHex(def.mountainLow); mu.uPeakCol.value.setHex(def.mountainPeak);
     this.horizonMountains.visible = !def.hideHorizon;
-
     this.renderer.toneMappingExposure = THREE.MathUtils.clamp(custom.exposure, 0.65, 1.6);
     this.sunLight.color.copy(this.computeSunColorFromWarmth(sliders.sunWarmth));
     this.sunLight.intensity = sliders.sunIntensity;
-
     const bounceT = THREE.MathUtils.clamp((sliders.ambientIntensity - 0.55) / 1.05, 0, 1);
     this.hemiLight.color.setHex(def.hemiSky);
     this.hemiLight.groundColor.copy(new THREE.Color(def.hemiGroundDark).lerp(new THREE.Color(def.hemiGroundLight), bounceT));
     this.hemiLight.intensity = sliders.ambientIntensity;
-
     this.fillLight.color.setHex(def.fillColor); this.fillLight.intensity = sliders.fillIntensity; this.fillLight.position.set(...def.fillPos);
     this.rimLight.color.setHex(def.rimColor); this.rimLight.intensity = sliders.rimIntensity; this.rimLight.position.set(...def.rimPos);
-
     const elevRad = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(sliders.sunElevation, 28, 82));
     const azRad = THREE.MathUtils.degToRad(def.sunAzimuthDeg), horiz = 92 * Math.cos(elevRad);
     this.sunOffset.set(horiz * Math.sin(azRad), 92 * Math.sin(elevRad), horiz * Math.cos(azRad));
-    this.lastShadowSnapX = Infinity; this.shadowDirtyPending = true;
-
+    this.renderer.shadowMap.needsUpdate = true;
     if (this.bloomPass) this.bloomPass.strength = def.bloomStrength;
     if (this.gtaoPass) this.gtaoPass.blendIntensity = def.gtaoIntensity;
     fog.color.setHex(def.fogColor);
     fog.density = def.baseFogDensity * THREE.MathUtils.clamp(sliders.fogAmount / 50, 0, 2.2) * 0.55;
     this.scene.background = new THREE.Color(def.fogColor);
-
     setEmissiveGlowBoost(isCryptOverride ? Math.max(def.sliders.emissiveGlow, custom.emissiveGlow) : custom.emissiveGlow);
     setHeroBrightnessBoost(custom.heroBrightness);
   }
-
   public focusPoint(x: number, y: number, z: number, snap = false): void {
     this.camState.desiredTarget.set(x, y, z);
     if (snap) this.camState.target.set(x, y, z);
   }
-
   public triggerCameraShake(intensity = 0.14, duration = 0.18): void {
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
     this.shakeDuration = Math.max(0.08, duration);
     this.shakeTime = this.shakeDuration;
   }
-
   public update(dt: number): void {
     const s = Math.min(1, dt * 8.5), cs = this.camState;
     cs.target.lerp(cs.desiredTarget, s);
     cs.dist += (cs.desiredDist - cs.dist) * s;
     cs.yaw += (cs.desiredYaw - cs.yaw) * s;
     cs.pitch += (cs.desiredPitch - cs.pitch) * s;
-
     let shakeX = 0, shakeY = 0;
     if (this.shakeTime > 0) {
       this.shakeTime = Math.max(0, this.shakeTime - dt);
@@ -360,7 +319,6 @@ export class SceneManager {
       shakeY = Math.cos(this.shakeTime * 64) * mag * 0.7;
       if (this.shakeTime === 0) this.shakeIntensity = 0;
     }
-
     const cp = Math.cos(cs.pitch), sp = Math.sin(cs.pitch);
     this.camera.position.set(
       cs.target.x + Math.sin(cs.yaw) * cp * cs.dist + shakeX,
@@ -368,44 +326,35 @@ export class SceneManager {
       cs.target.z + Math.cos(cs.yaw) * cp * cs.dist
     );
     this.camera.lookAt(cs.target.x + shakeX * 0.4, cs.target.y + 0.9 + shakeY * 0.4, cs.target.z);
-
     this.skyMesh.position.copy(this.camera.position);
     this.horizonMountains.position.set(this.camera.position.x, Math.min(cs.target.y - 12, 2), this.camera.position.z);
-
-    const snapX = Math.round(cs.target.x), snapZ = Math.round(cs.target.z);
     const desiredD = Math.round(THREE.MathUtils.clamp(cs.dist * 1.12, 22, 34) * 0.5) * 2;
-    if (snapX !== this.lastShadowSnapX || snapZ !== this.lastShadowSnapZ || desiredD !== this.lastShadowFrustumD) {
-      this.lastShadowSnapX = snapX; this.lastShadowSnapZ = snapZ;
-      this.sunLight.position.set(snapX + this.sunOffset.x, cs.target.y + this.sunOffset.y, snapZ + this.sunOffset.z);
-      this.sunLight.target.position.set(snapX, cs.target.y, snapZ);
-      this.sunLight.target.updateMatrixWorld();
-      if (desiredD !== this.lastShadowFrustumD) {
-        this.lastShadowFrustumD = desiredD;
-        const sc = this.sunLight.shadow.camera;
-        sc.left = -desiredD; sc.right = desiredD; sc.top = desiredD; sc.bottom = -desiredD;
-        sc.updateProjectionMatrix();
-      }
-      this.shadowDirtyPending = true;
+    if (desiredD !== this.lastShadowFrustumD) {
+      this.lastShadowFrustumD = desiredD;
+      const sc = this.sunLight.shadow.camera;
+      sc.left = -desiredD; sc.right = desiredD; sc.top = desiredD; sc.bottom = -desiredD;
+      sc.updateProjectionMatrix();
     }
-
-    if (this.shadowDirtyPending && this.renderer.shadowMap.enabled) {
-      const nowMs = performance.now();
-      if (nowMs - this.lastShadowUpdateMs >= 85) {
-        this.renderer.shadowMap.needsUpdate = true;
-        this.shadowDirtyPending = false;
-        this.lastShadowUpdateMs = nowMs;
-      }
-    }
-
+    const tx = (2 * desiredD) / (this.sunLight.shadow.mapSize.x || 1024);
+    this.shadowC.copy(cs.target);
+    this.shadowL.copy(this.sunOffset).normalize();
+    this.shadowU.set(0, 1, 0);
+    if (Math.abs(this.shadowL.y) > 0.98) this.shadowU.set(0, 0, 1);
+    this.shadowR.crossVectors(this.shadowU, this.shadowL).normalize();
+    this.shadowU.crossVectors(this.shadowL, this.shadowR).normalize();
+    const px = this.shadowC.dot(this.shadowR), py = this.shadowC.dot(this.shadowU);
+    this.shadowC.addScaledVector(this.shadowR, Math.round(px / tx) * tx - px).addScaledVector(this.shadowU, Math.round(py / tx) * tx - py);
+    this.sunLight.position.copy(this.shadowC).add(this.sunOffset);
+    this.sunLight.target.position.copy(this.shadowC);
+    this.sunLight.target.updateMatrixWorld();
+    this.sunLight.updateMatrixWorld();
     if (this.currentQuality === 'ultra' && this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
   }
-
   private eventToNdc(e: PointerEvent): [number, number] {
     const r = this.canvas.getBoundingClientRect();
     return [((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1];
   }
-
   private bindEvents(): void {
     window.addEventListener('resize', () => {
       const w = window.innerWidth, h = window.innerHeight, dpr = this.getTargetDpr();
@@ -417,7 +366,6 @@ export class SceneManager {
         this.gtaoPass?.setSize(hw, hh); this.bloomPass?.setSize(hw, hh);
       }
     });
-
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this.canvas.addEventListener('pointerdown', (e) => {
       this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -432,7 +380,6 @@ export class SceneManager {
       this.isPointerDown = true; this.lastX = e.clientX; this.lastY = e.clientY; this.movedDist = 0;
       this.dragMode = e.button === 1 || e.button === 2 || e.shiftKey ? 'pan' : 'orbit';
     });
-
     this.canvas.addEventListener('pointermove', (e) => {
       if (this.activePointers.has(e.pointerId)) this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.activePointers.size === 2) {
@@ -455,7 +402,6 @@ export class SceneManager {
         this.camState.desiredPitch = THREE.MathUtils.clamp(this.camState.desiredPitch + dy * 0.0055, 0.16, 1.28);
       } else if (this.dragMode === 'pan') this.panByPixels(dx, dy);
     });
-
     const endPointer = (e: PointerEvent) => {
       this.activePointers.delete(e.pointerId);
       if (this.activePointers.size < 2) this.lastPinchDist = 0;
@@ -472,7 +418,6 @@ export class SceneManager {
       this.camState.desiredDist = THREE.MathUtils.clamp(this.camState.desiredDist * (e.deltaY > 0 ? 1.1 : 0.91), 6.5, 85);
     }, { passive: false });
   }
-
   private panByPixels(dx: number, dy: number): void {
     const scale = this.camState.dist * 0.0022, sinY = Math.sin(this.camState.yaw), cosY = Math.cos(this.camState.yaw);
     this.camState.desiredTarget.x -= (dx * cosY + dy * sinY) * scale;

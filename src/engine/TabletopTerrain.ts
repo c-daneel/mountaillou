@@ -120,11 +120,9 @@ const BLDG_FLORA_CLEAR = new Set(['terrain_cottage', 'terrain_watermill', 'terra
 export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   const group = new THREE.Group(), chunks: MicroFloraChunk[] = [], allGeos: THREE.BufferGeometry[] = [];
   if (zone.id !== 'overworld') return { group, chunks, dispose: () => {} };
-
   const W = zone.width, D = zone.depth;
   const tuftTpl = makeBladeTemplate(4, 0.35, 0.06, 0, 0.24, 0.08, 2);
   const reedTpl = makeBladeTemplate(5, 0.15, 0.038, 0.09, 0.52, 0.14, 3);
-
   const shrubRaw = new THREE.BufferGeometry(), fVerts: number[] = [], fNorms: number[] = [];
   for (let b = 0; b < 6; b++) {
     const a = (b / 6) * Math.PI * 2 + (b % 2) * 0.22, ca = Math.cos(a), sa = Math.sin(a);
@@ -139,17 +137,14 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   shrubRaw.setAttribute('position', new THREE.Float32BufferAttribute(fVerts, 3));
   shrubRaw.setAttribute('normal', new THREE.Float32BufferAttribute(fNorms, 3));
   const shrubTpl = toTemplate(shrubRaw);
-
   const rockRaw = new THREE.OctahedronGeometry(0.16, 1);
   rockRaw.scale(1.32, 0.56, 1.12);
   const allTpls = [tuftTpl, reedTpl, shrubTpl, toTemplate(rockRaw), toTemplate(new THREE.OctahedronGeometry(0.068, 0))];
-
   const leafMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide });
   leafMat.customProgramCacheKey = () => 'mont_flora_upnormal_v1';
   leafMat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;');
   };
-
   const bldgBlocked = new Uint8Array(W * D);
   for (const inst of zone.instances) {
     if (!inst.asset.startsWith('bldg_') && !inst.asset.startsWith('kit_abbey') && !inst.asset.startsWith('kit_watch') && !BLDG_FLORA_CLEAR.has(inst.asset)) continue;
@@ -163,14 +158,12 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
       }
     }
   }
-
   const pal = (arr: number[]) => arr.map((hex): [number, number, number] => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; });
   const grassP = pal([0x4c6830, 0x5c7738, 0x6d8240, 0x7a8546, 0x425b2a]);
   const rockP = pal([0x8b8374, 0x767066, 0x9b9180, 0x67655b]);
   const flowerP = pal([0xe8c84a, 0xf2ebe0, 0xd87c4a, 0x9f7ce0]);
   const reedP = pal([0x446631, 0x54773a, 0x648040, 0x3b592b]);
   const shrubP = pal([0x46642c, 0x547234, 0x627c3b, 0x3f5b28, 0x6b7b3e]);
-
   const CELL = 48;
   const allBuckets = new Map<string, { qx: number; qz: number; list: FloraRec[] }>();
   const pushRec = (rec: FloraRec) => {
@@ -179,12 +172,10 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
     if (!b) { b = { qx, qz, list: [] }; allBuckets.set(k, b); }
     b.list.push(rec);
   };
-
   let seed = 4242;
   const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
   const pickPal = (p: Array<[number, number, number]>) => p[(rnd() * p.length) | 0];
   let tuftC = 0, reedC = 0, shrubC = 0, rockC = 0, flowerC = 0;
-
   for (let gz = 14; gz < D - 12; gz += 2) for (let gx = 10; gx < W - 10; gx += 2) {
     const idx = gz * W + gx, tt = zone.tileType[idx], h = zone.height[idx];
     const adj = (t: number) => zone.tileType[idx - 1] === t || zone.tileType[idx + 1] === t || zone.tileType[idx - W] === t || zone.tileType[idx + W] === t;
@@ -206,7 +197,6 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
     else if (roll < 0.74 && rockC < 1800) { rockC++; const [r, g, b] = pickPal(rockP); pushRec({ kind: 3, x: rx, y: ry + 0.01, z: rz, s: 0.55 + rnd() * 0.85, yaw: rnd() * Math.PI * 2, r, g, b }); }
     else if (roll < 0.84 && tt !== 2 && flowerC < 800) { flowerC++; const [r, g, b] = pickPal(flowerP); pushRec({ kind: 4, x: rx, y: ry + 0.14, z: rz, s: 0.65 + rnd() * 0.65, yaw: rnd() * Math.PI * 2, r, g, b }); }
   }
-
   for (const { qx, qz, list } of allBuckets.values()) {
     const geo = bakeMergedFloraGeo(allTpls, list);
     allGeos.push(geo);
@@ -234,12 +224,10 @@ function buildOuterSkirt(zone: WorldZoneData): THREE.Mesh {
   for (let z = 0; z < D - 1; z += STEP) addEdge(W - 1, z, 1, 0);
   for (let x = W - 1; x > 0; x -= STEP) addEdge(x, D - 1, 0, 1);
   for (let z = D - 1; z > 0; z -= STEP) addEdge(0, z, -1, 0);
-
   const P = perim.length, R = rings.length;
   const positions = new Float32Array(P * R * 3), colors = new Float32Array(P * R * 3), indices: number[] = [];
   const cLowGrass = new THREE.Color(0x3a5428), cForest = new THREE.Color(0x2d4425), cRock = new THREE.Color(0x636764);
   const cSnow = new THREE.Color(0xcfd7e0), cMist = new THREE.Color(0x54687a), tmp = new THREE.Color();
-
   for (let r = 0; r < R; r++) {
     const dist = rings[r], t = r / (R - 1);
     for (let i = 0; i < P; i++) {
@@ -303,7 +291,6 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
         float camFade = 1.0 - smoothstep(32.0, 66.0, length(cameraPosition - wp.xyz));
         vTData = vec4(macro1 * macro2, rockMix, snowMix, smoothstep(0.72, 0.90, wn.y) * dryMask * snowFade * camFade);
         vCliffAxis = abs(wn.x) >= abs(wn.z) ? 1.0 : 0.0;`);
-
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D uBiomeAtlas, uBiomeMap; uniform vec2 uZoneSize; uniform float uGrid, uIsOverworld;
@@ -342,7 +329,6 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
         }
         diffuseColor.rgb = groundCol;`);
   };
-
   const group = new THREE.Group(), terrainMeshes: THREE.Mesh[] = [], terrainChunks: TerrainChunkLOD[] = [];
   const buildChunkGeo = (cx: number, cz: number, segX: number, segZ: number, step: number, defH = 0) => {
     const cols = Math.max(1, Math.ceil(segX / step)), rows = Math.max(1, Math.ceil(segZ / step));
@@ -359,7 +345,6 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
     geo.computeVertexNormals(); geo.computeBoundingSphere();
     return geo;
   };
-
   if (!isOverworld) {
     const minC = 4, maxC = Math.min(W - 4, 24), span = maxC - minC;
     const geo = buildChunkGeo(minC, minC, span, span, 1, 0.4);
@@ -388,6 +373,5 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
     group.add(skirtMesh);
     terrainChunks.push({ mesh: skirtMesh, cx: W * 0.5, cz: D * 0.5, highGeo: skirtMesh.geometry, lowGeo: null, isLow: false, ensureHigh: () => {}, ensureLow: () => {} });
   }
-
   return { group, terrainMeshes, terrainChunks, material, setGridVisible: (v: boolean) => { uniforms.uGrid.value = v ? 1.0 : 0.0; } };
 }

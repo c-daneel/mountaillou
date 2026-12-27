@@ -126,6 +126,7 @@ async function bootstrap(): Promise<void> {
     if (gameStore.state.mode === 'party_select') sceneMgr.camState.desiredYaw += dt * 0.06;
     explorationCtrl.update(dt, timeSec);
     combatCtrl.update(dt, timeSec);
+    streamer.syncPartyPositions(timeSec);
     characterAnimator.update(dt, sceneMgr.camState.target.x, sceneMgr.camState.target.z, timeSec, (x, z) => (streamer.activeZone ? getZoneHeight(streamer.activeZone, x, z) : 0));
     heroEquipmentVisuals.update(timeSec);
     streamer.updateStreaming(sceneMgr.camState.target.x, sceneMgr.camState.target.z, now, 28, undefined, sceneMgr.camState.dist);

@@ -96,23 +96,18 @@ export function createInitialState(
 
 class GameStateStore {
   public state: GameState = createInitialState();
-
   constructor() {
     this.applyTheme(this.state.settings.theme);
   }
-
   public hasBlessing(id: HearthBlessingId): boolean {
     return Object.values(this.state.hearthBlessings).includes(id);
   }
-
   public heroHasPassive(hero: HeroState, passiveId: string): boolean {
     return [hero.weaponId, hero.armorId, hero.relicId, hero.ringId].some((id) => Boolean(id && ITEM_REGISTRY[id]?.passiveId === passiveId));
   }
-
   public partyHasPassive(passiveId: string): boolean {
     return this.state.party.some((h) => this.heroHasPassive(h, passiveId));
   }
-
   public getTemperBonus(itemId: string | null | undefined): { atk: number; def: number; hp: number; tier: number } {
     const tier = itemId ? this.state.temperedLevels[itemId] ?? 0 : 0;
     const item = itemId ? ITEM_REGISTRY[itemId] : undefined;
@@ -121,18 +116,15 @@ class GameStateStore {
     if (item.slot === 'armor') return { atk: 0, def: tier, hp: tier * 4, tier };
     return { atk: 0, def: 0, hp: 0, tier: 0 };
   }
-
   public getSlotKey(slot = this.state.activeSaveSlot): string {
     return `${SAVE_PREFIX}${slot}`;
   }
-
   public hasSavedGame(slot?: number): boolean {
     try {
       if (slot !== undefined) return !!localStorage.getItem(this.getSlotKey(slot));
       return [1, 2, 3].some((s) => !!localStorage.getItem(this.getSlotKey(s))) || !!localStorage.getItem(LEGACY_SAVE_KEY);
     } catch { return false; }
   }
-
   public listSaveSlots(): SaveSlotMeta[] {
     return [1, 2, 3].map((slot) => {
       try {
@@ -150,7 +142,6 @@ class GameStateStore {
       } catch { return { slot, exists: false }; }
     });
   }
-
   private buildSerializable(slot: number) {
     return {
       ...this.state,
@@ -164,11 +155,9 @@ class GameStateStore {
       _savedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
   }
-
   public autoSave(): boolean {
     return this.save(1, true);
   }
-
   public save(slot = this.state.activeSaveSlot, silent = false): boolean {
     try {
       if (!silent) this.state.activeSaveSlot = slot;
@@ -180,7 +169,6 @@ class GameStateStore {
       return true;
     } catch { return false; }
   }
-
   private ensureWorldSeed(seed: number): void {
     const curWorld = getCachedGameData()?.world;
     if (curWorld && (curWorld.seed ?? DEFAULT_WORLD_SEED) !== seed) {
@@ -188,13 +176,11 @@ class GameStateStore {
       eventBus.emit('world:regenerated', { seed });
     }
   }
-
   // Unified save-hydration path used by BOTH load() and importSaveJson() (Bug #4 + Bug #2 lock!)
   private applyLoadedState(parsed: Partial<GameState>, slot: number, saveAfterImport: boolean): boolean {
     const preservedSettings = cloneSettings(this.state.settings);
     const savedSeed = typeof parsed.worldSeed === 'number' && Number.isFinite(parsed.worldSeed) ? parsed.worldSeed : DEFAULT_WORLD_SEED;
     this.ensureWorldSeed(savedSeed);
-
     const prevMode = this.state.mode;
     const base = createInitialState(undefined, savedSeed);
     this.state = {
@@ -235,7 +221,6 @@ class GameStateStore {
     eventBus.emit('audio:contextChanged');
     return true;
   }
-
   public load(slot = this.state.activeSaveSlot): boolean {
     try {
       const raw = localStorage.getItem(this.getSlotKey(slot)) || (slot === 1 ? localStorage.getItem(LEGACY_SAVE_KEY) : null);
@@ -243,7 +228,6 @@ class GameStateStore {
       return this.applyLoadedState(JSON.parse(raw) as Partial<GameState>, slot, false);
     } catch { return false; }
   }
-
   public deleteSaveSlot(slot: number): void {
     try {
       localStorage.removeItem(this.getSlotKey(slot));
@@ -252,11 +236,9 @@ class GameStateStore {
       this.emitChange();
     } catch { /* ignore */ }
   }
-
   public exportSaveJson(): string {
     return JSON.stringify(this.buildSerializable(this.state.activeSaveSlot), null, 2);
   }
-
   public importSaveJson(raw: string): boolean {
     try {
       const parsed = JSON.parse(raw) as Partial<GameState>;
@@ -269,7 +251,6 @@ class GameStateStore {
       return false;
     }
   }
-
   public rollNewWorldSeed(customSeed?: number): number {
     const nextSeed = typeof customSeed === 'number' && Number.isFinite(customSeed) && customSeed > 0
       ? Math.floor(customSeed)
@@ -285,7 +266,6 @@ class GameStateStore {
     this.emitChange();
     return nextSeed;
   }
-
   public resetNewGame(classes: HeroClassId[]): void {
     const preservedSettings = cloneSettings(this.state.settings);
     const activeSeed = this.state.worldSeed || DEFAULT_WORLD_SEED;
@@ -303,7 +283,6 @@ class GameStateStore {
     eventBus.emit('world:settingsChanged');
     eventBus.emit('audio:contextChanged');
   }
-
   public setMode(mode: GameMode): void {
     if (this.state.mode === mode) return;
     if (mode !== 'combat') this.state.combat = null;
@@ -312,13 +291,11 @@ class GameStateStore {
     eventBus.emit('mode:changed', { mode });
     eventBus.emit('audio:contextChanged');
   }
-
   public setModal(modal: ActiveModal): void {
     this.state.activeModal = this.state.activeModal === modal ? 'none' : modal;
     this.emitChange();
     eventBus.emit('modal:changed', { modal: this.state.activeModal });
   }
-
   public closeModal(): void {
     if (this.state.activeModal === 'none') return;
     this.state.activeModal = 'none';
@@ -327,14 +304,12 @@ class GameStateStore {
     this.emitChange();
     eventBus.emit('modal:changed', { modal: 'none' });
   }
-
   public openShop(shopId: ShopId): void {
     this.state.activeShopId = shopId;
     this.state.activeModal = 'shop';
     this.emitChange();
     eventBus.emit('modal:changed', { modal: 'shop' });
   }
-
   public showCombatVictorySummary(summary: CombatVictorySummary): void {
     this.state.combatVictorySummary = summary;
     this.state.activeModal = 'combat_victory';
@@ -342,7 +317,6 @@ class GameStateStore {
     this.emitChange();
     eventBus.emit('modal:changed', { modal: 'combat_victory' });
   }
-
   public buyItem(itemId: string): boolean {
     const item = ITEM_REGISTRY[itemId];
     if (!item) return false;
@@ -355,7 +329,6 @@ class GameStateStore {
     this.notifyToast(`Purchased ${item.name} for ${item.value}g.`, 'quest');
     return true;
   }
-
   public sellItem(itemId: string): boolean {
     const item = ITEM_REGISTRY[itemId];
     if (!item || item.slot === 'quest' || item.value <= 0 || !this.consumeItem(itemId, 1)) return false;
@@ -365,7 +338,6 @@ class GameStateStore {
     this.emitChange();
     return true;
   }
-
   public sellAllSurplusCommonGear(): number {
     let earned = 0, count = 0;
     this.state.inventory = this.state.inventory.filter((entry) => {
@@ -385,7 +357,6 @@ class GameStateStore {
     }
     return earned;
   }
-
   public temperItem(itemId: string): boolean {
     const item = ITEM_REGISTRY[itemId];
     if (!item || (item.slot !== 'weapon' && item.slot !== 'armor')) return false;
@@ -412,7 +383,6 @@ class GameStateStore {
     this.emitChange();
     return true;
   }
-
   public brewRecipe(recipeId: string): boolean {
     const rec = BREW_RECIPES.find((r) => r.id === recipeId);
     if (!rec) return false;
@@ -429,7 +399,6 @@ class GameStateStore {
     this.notifyToast(`Brewed ${rec.qty}× ${ITEM_REGISTRY[rec.resultItemId]?.name}!`, 'quest');
     return true;
   }
-
   public buyTavernFeast(): boolean {
     if (this.state.gold < 25) { this.notifyToast('Pyrenean Hearth-Feast costs 25g.', 'info'); return false; }
     this.state.gold -= 25;
@@ -443,11 +412,9 @@ class GameStateStore {
     this.emitChange();
     return true;
   }
-
   public getItemQty(itemId: string): number {
     return this.state.inventory.find((e) => e.itemId === itemId)?.qty ?? 0;
   }
-
   public consumeItem(itemId: string, qty = 1): boolean {
     const entry = this.state.inventory.find((e) => e.itemId === itemId && e.qty >= qty);
     if (!entry) return false;
@@ -456,7 +423,6 @@ class GameStateStore {
     this.emitChange();
     return true;
   }
-
   public triggerVictory(): void {
     this.unlockBook('book_22_epilogue_decree', 'Charter of the Restored Valley');
     this.state.activeModal = 'victory';
@@ -464,7 +430,6 @@ class GameStateStore {
     this.emitChange();
     eventBus.emit('modal:changed', { modal: 'victory' });
   }
-
   public chooseEnding(choice: 'rekindle' | 'black_ember'): void {
     this.state.endingChoice = choice;
     this.unlockBook('book_22_epilogue_decree', 'Charter of the Restored Valley');
@@ -476,7 +441,6 @@ class GameStateStore {
     this.autoSave();
     this.emitChange();
   }
-
   public chooseHearthBlessing(hearthNumber: number, blessingId: HearthBlessingId): void {
     this.state.hearthBlessings[hearthNumber] = blessingId;
     this.state.pendingBlessingHearth = null;
@@ -489,7 +453,6 @@ class GameStateStore {
     this.closeModal();
     this.autoSave();
   }
-
   public recordMoralChoice(flagKey: string, value: string, rewardItemId?: string): void {
     if (this.state.moralFlags[flagKey]) return;
     this.state.moralFlags[flagKey] = value;
@@ -499,13 +462,11 @@ class GameStateStore {
     }
     this.emitChange();
   }
-
   public selectHero(index: number): void {
     if (index < 0 || index >= this.state.party.length) return;
     this.state.selectedHeroIndex = index;
     this.emitChange();
   }
-
   public selectLightingPreset(preset: LightingPreset, opts?: { silentUi?: boolean }): void {
     const def = getLightingPresetDef(preset);
     const patch: Partial<GameSettings> = {
@@ -517,21 +478,17 @@ class GameStateStore {
     this.updateSettings(patch, opts);
     eventBus.emit('lighting:changed', { lighting: def.id });
   }
-
   public updateCustomLighting(patch: Partial<CustomLightingSettings>, opts?: { silentUi?: boolean }): void {
     this.updateSettings({ lightingCustom: { ...this.state.settings.lightingCustom, ...patch }, lightingCustomized: true }, opts);
     eventBus.emit('lighting:changed', { lighting: this.state.settings.lighting });
   }
-
   public resetLightingToPreset(): void {
     this.selectLightingPreset(this.state.settings.lighting);
   }
-
   public toggleMusicMute(): void {
     const cur = this.state.settings;
     this.updateSettings(cur.musicMuted ? { musicMuted: false, musicVolume: cur.musicVolume <= 0.01 ? 0.5 : cur.musicVolume } : { musicMuted: true });
   }
-
   public updateSettings(patch: Partial<GameSettings>, opts?: { silentUi?: boolean }): void {
     const prev = this.state.settings;
     const next: GameSettings = {
@@ -541,7 +498,6 @@ class GameStateStore {
     };
     this.state.settings = next;
     persistSettings(next);
-
     if (patch.theme !== undefined && patch.theme !== prev.theme) {
       this.applyTheme(patch.theme);
       eventBus.emit('theme:changed', { theme: patch.theme });
@@ -558,11 +514,9 @@ class GameStateStore {
     }
     if (!opts?.silentUi) this.emitChange();
   }
-
   public applyTheme(theme: UIThemeId): void {
     if (typeof document !== 'undefined') document.documentElement.dataset.theme = theme;
   }
-
   public setRegion(regionId: string, regionName: string): void {
     if (this.state.currentRegionId === regionId) return;
     this.state.currentRegionId = regionId;
@@ -575,7 +529,6 @@ class GameStateStore {
     eventBus.emit('region:changed', { regionId, regionName });
     eventBus.emit('audio:contextChanged');
   }
-
   public setZone(zone: ZoneId, spawnX: number, spawnZ: number, regionId?: string): void {
     this.state.zone = zone;
     if (regionId) {
@@ -591,14 +544,12 @@ class GameStateStore {
     eventBus.emit('zone:changed', { zone, spawnX, spawnZ, regionId });
     eventBus.emit('audio:contextChanged');
   }
-
   public addItem(itemId: string, qty = 1): void {
     const existing = this.state.inventory.find((e) => e.itemId === itemId);
     if (existing) existing.qty += qty;
     else this.state.inventory.push({ itemId, qty });
     this.emitChange();
   }
-
   public useConsumable(itemId: string, heroIndex: number): boolean {
     const item = ITEM_REGISTRY[itemId];
     const hero = this.state.party[heroIndex];
@@ -610,7 +561,6 @@ class GameStateStore {
     this.emitChange();
     return true;
   }
-
   public equipItem(itemId: string, heroIndex: number): boolean {
     const item = ITEM_REGISTRY[itemId];
     const hero = this.state.party[heroIndex];
@@ -625,7 +575,6 @@ class GameStateStore {
     this.emitChange();
     return true;
   }
-
   public unequipItem(slot: 'relic' | 'ring', heroIndex: number): boolean {
     const hero = this.state.party[heroIndex];
     const key = (slot + 'Id') as 'relicId' | 'ringId';
@@ -639,21 +588,18 @@ class GameStateStore {
     this.emitChange();
     return true;
   }
-
   public recomputeHeroStats(hero: HeroState): void {
     const def = HERO_CLASSES[hero.classId];
     const gear = [hero.weaponId, hero.armorId, hero.relicId, hero.ringId].map((id) => (id ? ITEM_REGISTRY[id] : undefined));
     const sum = (k: 'hpBonus' | 'atkBonus' | 'defBonus' | 'moveBonus') => gear.reduce((a, g) => a + (g?.[k] ?? 0), 0);
     const wTemp = this.getTemperBonus(hero.weaponId);
     const aTemp = this.getTemperBonus(hero.armorId);
-
     hero.maxHp = def.baseHp + (hero.level - 1) * 6 + (hero.wellFed ? 6 : 0) + (this.hasBlessing('harvest_vigor') ? 8 : 0) + sum('hpBonus') + aTemp.hp;
     hero.hp = Math.min(hero.hp, hero.maxHp);
     hero.attackBonus = def.baseAtk + Math.floor((hero.level - 1) * 1.5) + (hero.wellFed ? 1 : 0) + sum('atkBonus') + wTemp.atk;
     hero.defense = def.baseDef + (this.hasBlessing('iron_reap') ? 1 : 0) + sum('defBonus') + aTemp.def;
     hero.moveRange = def.baseMove + sum('moveBonus');
   }
-
   public grantXpAndGold(xp: number, gold: number): Array<{ heroName: string; newLevel: number }> {
     this.state.gold += Math.round(gold * (this.hasBlessing('prospectors_eye') ? 1.35 : 1.0));
     const levelUps: Array<{ heroName: string; newLevel: number }> = [];
@@ -672,7 +618,6 @@ class GameStateStore {
     this.emitChange();
     return levelUps;
   }
-
   public restAtCamp(): void {
     for (const hero of this.state.party) {
       hero.wellFed = false;
@@ -688,25 +633,21 @@ class GameStateStore {
     }
     this.emitChange();
   }
-
   public unlockBook(bookId: string, title?: string): void {
     if (this.state.unlockedBooks.includes(bookId)) return;
     this.state.unlockedBooks.push(bookId);
     if (title) this.notifyToast(`📖 Codex Unlocked: ${title}`, 'clue');
     this.emitChange();
   }
-
   public addClue(clueText: string): void {
     if (!clueText || this.state.discoveredClues.includes(clueText)) return;
     this.state.discoveredClues.push(clueText);
     this.notifyToast(`🔍 New Clue: ${clueText.slice(0, 68)}`, 'clue');
     this.emitChange();
   }
-
   public isCryptUnlocked(): boolean {
     return this.state.cleansedHearths.length >= 7;
   }
-
   public cleanseHearth(hearthNumber: number): void {
     if (this.state.cleansedHearths.includes(hearthNumber)) return;
     this.state.cleansedHearths.push(hearthNumber);
@@ -727,12 +668,10 @@ class GameStateStore {
     this.autoSave();
     this.emitChange();
   }
-
   public notifyToast(text: string, tone: 'info' | 'clue' | 'combat' | 'quest' = 'info'): void {
     this.state.toastMessage = text;
     eventBus.emit('toast', { text, tone });
   }
-
   public emitChange(): void {
     eventBus.emit('state:changed');
   }

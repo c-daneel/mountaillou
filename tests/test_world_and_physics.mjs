@@ -218,6 +218,39 @@ try {
         const p = phys.findWorldPath(sx, sz, h.x, h.z, 120000);
         assertIntegerGridPath(p, `Seed #${seed} Hearth (${h.x},${h.z})`);
       }
+
+      // Valfoix watertight walls (0 gaps > 0.05m), 0 exterior West cobble, and realistic mixed grass/street town ground
+      const val = world.regions.find((r) => r.id === 'valfoix');
+      const vcx = val.cam.x, vcz = val.cam.z;
+      let extWestCobble = 0;
+      for (let z = Math.round(vcz - 16); z <= Math.round(vcz + 16); z++) {
+        for (let x = Math.round(vcx - 25); x <= Math.round(vcx - 21); x++) {
+          const tt = ow.tileType[z * ow.width + x];
+          if (tt === 4 || tt === 6) extWestCobble++;
+        }
+      }
+      assert.equal(extWestCobble, 0, `Seed #${seed} has ${extWestCobble} stray cobblestone tiles outside Valfoix West wall`);
+      for (const reg of [val, mont]) {
+        let grass = 0, paved = 0, tot = 0;
+        const rx = reg.id === 'valfoix' ? 18 : 14, rz = reg.id === 'valfoix' ? 16 : 12;
+        for (let z = Math.round(reg.cam.z - rz); z <= Math.round(reg.cam.z + rz); z++) {
+          for (let x = Math.round(reg.cam.x - rx); x <= Math.round(reg.cam.x + rx); x++) {
+            const tt = ow.tileType[z * ow.width + x];
+            if (tt === 0) grass++;
+            if (tt === 4 || tt === 5 || tt === 6) paved++;
+            tot++;
+          }
+        }
+        assert.ok(grass / tot >= 0.20, `Seed #${seed} ${reg.id} grass ratio ${(grass / tot).toFixed(2)} < 0.20`);
+        assert.ok(paved / tot >= 0.12, `Seed #${seed} ${reg.id} street/yard ratio ${(paved / tot).toFixed(2)} < 0.12`);
+      }
+      const wallSegs = ow.instances.filter((i) => i.region === 'valfoix' && (i.asset === 'kit_city_wall_catwalk' || i.asset === 'kit_city_wall_stairs'));
+      const westWalls = wallSegs.filter((i) => Math.abs(i.x - (vcx - 20)) < 0.5).sort((a, b) => a.z - b.z);
+      assert.ok(westWalls.length >= 9, `Seed #${seed} expected >= 9 West wall segments`);
+      for (let i = 0; i < westWalls.length - 1; i++) {
+        const gap = (westWalls[i + 1].z - westWalls[i].z) - 2.109 * (westWalls[i].scale + westWalls[i + 1].scale);
+        assert.ok(gap <= 0.05, `Seed #${seed} Valfoix West wall gap ${gap.toFixed(2)}m`);
+      }
     });
   }
 

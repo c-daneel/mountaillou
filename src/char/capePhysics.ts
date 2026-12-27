@@ -128,8 +128,11 @@ export class CapeSim {
     const ch = rig.rest.chest, M = rig.bones[BI.chest].matrixWorld;
     for (let k = 0; k < NP; k++) {
       _v.set(this.rest[k * 3] - ch[0], this.rest[k * 3 + 1] - ch[1], this.rest[k * 3 + 2] - ch[2]).applyMatrix4(M);
-      this.x[k * 3] = this.xo[k * 3] = _v.x; this.x[k * 3 + 1] = this.xo[k * 3 + 1] = _v.y; this.x[k * 3 + 2] = this.xo[k * 3 + 2] = _v.z;
+      this.x[k * 3] = this.xo[k * 3] = this.interp[k * 3] = _v.x;
+      this.x[k * 3 + 1] = this.xo[k * 3 + 1] = this.interp[k * 3 + 1] = _v.y;
+      this.x[k * 3 + 2] = this.xo[k * 3 + 2] = this.interp[k * 3 + 2] = _v.z;
     }
+    for (let i = 0; i < NC * 3; i++) this.anc[i] = this.now[i] = this.x[i];
     this.toBones(rig, this.x);
   }
 
@@ -142,7 +145,8 @@ export class CapeSim {
     for (let k = 0; k < NP; k++) {
       const bn = rig.bones[rig.capeBase + k];
       buildFrame(this.loc, Math.floor(k / NC), k % NC, bn.matrix);
-      bn.matrixWorldNeedsUpdate = true;
+      bn.matrixWorld.multiplyMatrices(rig.mesh.matrixWorld, bn.matrix);
+      bn.matrixWorldNeedsUpdate = false;
     }
   }
 
@@ -162,8 +166,8 @@ export class CapeSim {
     this.sideH.set(1, 0, 0).transformDirection(hipsW);
   }
 
-  private pushOut(rig: CapeRigTarget, k: number, groundY: number): void {
-    const x = this.x;
+  private pushOut(rig: CapeRigTarget, k: number, groundY: number, buf = this.x): void {
+    const x = buf;
     let px = x[k * 3], py = x[k * 3 + 1], pz = x[k * 3 + 2];
     for (let n = 0; n < this.sphWorld.length; n++) {
       const q = this.sphWorld[n], dx = px - q[0], dy = py - q[1], dz = pz - q[2], d2 = dx * dx + dy * dy + dz * dz, r2 = q[3] * q[3];
@@ -224,15 +228,13 @@ export class CapeSim {
       _v.set(this.rest[i * 3] - ch[0], this.rest[i * 3 + 1] - ch[1], this.rest[i * 3 + 2] - ch[2]).applyMatrix4(M);
       this.now[i * 3] = _v.x; this.now[i * 3 + 1] = _v.y; this.now[i * 3 + 2] = _v.z;
     }
-    if (!this.initDone || dt > 0.25 || Math.hypot(this.now[MID * 3] - this.x[MID * 3], this.now[MID * 3 + 2] - this.x[MID * 3 + 2]) > 2.2) {
+    if (!this.initDone || dt > 0.25 || Math.hypot(this.now[MID * 3] - this.anc[MID * 3], this.now[MID * 3 + 2] - this.anc[MID * 3 + 2]) > 2.0) {
       this.initDone = true; this.acc = 0; this.snapRigid(rig); return;
     }
 
-    for (let i = 0; i < NC * 3; i++) this.anc[i] = this.x[i];
     this.placeColliders(rig);
     this.acc = Math.min(this.acc + dt, H * MAXSUB);
     const steps = Math.floor(this.acc / H);
-    if (steps === 0) { this.toBones(rig, this.x); return; }
     this.acc -= steps * H;
 
     const wx = Math.sin(timeSec * 0.45 + 0.7) * 0.85, wz = Math.cos(timeSec * 0.37) * 0.85, s = rig.scale;
@@ -280,8 +282,11 @@ export class CapeSim {
         for (let k = NC; k < NP; k++) this.pushOut(rig, k, groundY);
       }
     }
+    if (steps > 0) this.anc.set(this.now);
     const alpha = this.acc / H;
-    for (let i = 0; i < NP * 3; i++) this.interp[i] = this.xo[i] + (this.x[i] - this.xo[i]) * alpha;
+    for (let i = 0; i < NC * 3; i++) this.interp[i] = this.now[i];
+    for (let i = NC * 3; i < NP * 3; i++) this.interp[i] = this.xo[i] + (this.x[i] - this.xo[i]) * alpha;
+    for (let k = NC; k < NP; k++) this.pushOut(rig, k, groundY, this.interp);
     this.toBones(rig, this.interp);
   }
 }
