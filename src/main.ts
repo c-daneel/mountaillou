@@ -47,9 +47,9 @@ async function bootstrap(): Promise<void> {
 
   const [data] = await Promise.all([loadAllGameData(), preloadCharacterAssets()]);
   const montCfg = getRegionConfig('montaillou');
-  const startOffsets: Array<[number, number]> = [[0, 0], [-1.4, 1.1], [1.4, 1.1]];
+  const startOffsets: Array<[number, number]> = [[0, 0], [-1, 1], [1, 1]];
   gameStore.state.worldSeed = data.world.seed ?? gameStore.state.worldSeed;
-  gameStore.state.party.forEach((h, i) => { h.gridX = montCfg.spawnX + (startOffsets[i]?.[0] ?? 0); h.gridZ = montCfg.spawnZ + (startOffsets[i]?.[1] ?? 0); });
+  gameStore.state.party.forEach((h, i) => { h.gridX = Math.round(montCfg.spawnX) + (startOffsets[i]?.[0] ?? 0); h.gridZ = Math.round(montCfg.spawnZ) + (startOffsets[i]?.[1] ?? 0); });
 
   audioSystem.init(data.soundtrack);
   dialogueSystem.init(data.story);

@@ -11,7 +11,7 @@ import { statusSystem } from '../systems/StatusSystem';
 import { shortUnitName } from '../ui/nameFormat';
 import { characterAnimator } from './CharacterAnimator';
 import { CombatGeos, CombatVfxManager, createSheepWispVisual, disposeGroupUnshared, rebuildHazardsAndStatusVisuals } from './combatVfx';
-import { checkLineOfSight, findNearestWalkable, findPathAStar, getZoneHeight, isTileWalkable } from './Pathfinding';
+import { canStepTile, checkLineOfSight, findNearestWalkable, findPathAStar, getZoneHeight, isTileWalkable } from './Pathfinding';
 import type { SceneManager } from './SceneManager';
 import type { WorldStreamer } from './WorldStreamer';
 
@@ -192,17 +192,26 @@ export class CombatController {
     const hasSurefooted = gameStore.hasBlessing('surefooted'), hasBeaconsFury = gameStore.hasBlessing('beacons_fury');
     const hasEmberCrown = gameStore.partyHasPassive('ember_crown');
 
+    const occupiedStart = new Set<string>();
     gameStore.state.party.forEach((hero, idx) => {
       const band = getHeroBand(hero.hp, hero.maxHp, hero.classId);
       const moveTurn1 = (hasSurefooted ? 1 : 0) + (gameStore.heroHasPassive(hero, 'chill_immune') ? 1 : 0);
       if (hasBeaconsFury) for (const k of Object.keys(hero.cooldowns)) hero.cooldowns[k] = Math.max(0, hero.cooldowns[k] - 1);
       hero.hp = Math.max(1, hero.hp);
+      let gx = Math.round(hero.gridX), gz = Math.round(hero.gridZ);
+      if (!isTileWalkable(zone, gx, gz) || occupiedStart.has(`${gx},${gz}`)) {
+        const pt = findNearestWalkable(zone, gx, gz, 3); gx = pt.x; gz = pt.z;
+        if (occupiedStart.has(`${gx},${gz}`)) outer: for (let r = 1; r <= 2; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+          if (!occupiedStart.has(`${gx + dx},${gz + dz}`) && isTileWalkable(zone, gx + dx, gz + dz)) { gx += dx; gz += dz; break outer; }
+        }
+      }
+      occupiedStart.add(`${gx},${gz}`); hero.gridX = gx; hero.gridZ = gz;
       units.push({
         uid: `hero_${idx}`, isHero: true, heroIndex: idx, name: hero.name, asset: hero.modelAsset,
         hp: hero.hp, maxHp: hero.maxHp, moveRange: Math.max(2, hero.moveRange + band.moveDelta + moveTurn1),
         attackRange: hero.classId === 'ranger' ? 8 : hero.classId === 'mage' ? 7 : 1.8,
         damageMin: 6 + hero.attackBonus + band.atkDelta, damageMax: 12 + hero.attackBonus + band.atkDelta,
-        defense: hero.defense + band.defDelta, gridX: Math.round(hero.gridX), gridZ: Math.round(hero.gridZ),
+        defense: hero.defense + band.defDelta, gridX: gx, gridZ: gz,
         hasMoved: false, hasActed: false, hasUsedFreeAction: false,
         tacticalAtkMod: 0, tacticalDefMod: 0, tacticalMoveMod: 0, tacticalModTurns: 0,
         statuses: [], wineBuffTurns: hasEmberCrown ? 2 : 0, astrolabeUsed: false, rosaryUsed: false,
@@ -1451,11 +1460,17 @@ export class CombatController {
   }
 
   private stepEnemyToward(enemy: CombatUnit, gx: number, gz: number, stepDist: number, ignoreTerrain: boolean): void {
-    const zone = this.streamer.activeZone, ang = Math.atan2(gz - enemy.gridZ, gx - enemy.gridX);
-    const nx = Math.max(2, Math.min(zone.width - 3, Math.round(enemy.gridX + Math.cos(ang) * stepDist)));
-    const nz = Math.max(2, Math.min(zone.depth - 3, Math.round(enemy.gridZ + Math.sin(ang) * stepDist)));
-    if (ignoreTerrain || isTileWalkable(zone, nx, nz)) {
-      const oldX = enemy.gridX, oldZ = enemy.gridZ; enemy.gridX = nx; enemy.gridZ = nz;
+    const zone = this.streamer.activeZone, occupied = new Set(gameStore.state.combat?.units.filter((u) => u.hp > 0 && u.uid !== enemy.uid).map((u) => `${Math.round(u.gridX)},${Math.round(u.gridZ)}`) ?? []);
+    let dest: { x: number; z: number } | null = null;
+    if (!ignoreTerrain) {
+      const path = findPathAStar(zone, enemy.gridX, enemy.gridZ, gx, gz, 320, occupied);
+      for (let i = Math.min(path.length, Math.max(1, Math.floor(stepDist))) - 1; i >= 0; i--) { if (!occupied.has(`${path[i].x},${path[i].z}`)) { dest = path[i]; break; } }
+    } else {
+      const ang = Math.atan2(gz - enemy.gridZ, gx - enemy.gridX), nx = Math.max(2, Math.min(zone.width - 3, Math.round(enemy.gridX + Math.cos(ang) * stepDist))), nz = Math.max(2, Math.min(zone.depth - 3, Math.round(enemy.gridZ + Math.sin(ang) * stepDist)));
+      if (!occupied.has(`${nx},${nz}`)) dest = { x: nx, z: nz };
+    }
+    if (dest && (dest.x !== enemy.gridX || dest.z !== enemy.gridZ)) {
+      const oldX = enemy.gridX, oldZ = enemy.gridZ; enemy.gridX = dest.x; enemy.gridZ = dest.z;
       this.syncUnitPositionWithSlide(enemy, oldX, oldZ); this.applyHazardStepEffects(enemy);
     }
   }
@@ -1794,12 +1809,10 @@ export class CombatController {
       const cx = Math.round(activeUnit.gridX), cz = Math.round(activeUnit.gridZ);
       const distMap = new Map<string, number>([[`${cx},${cz}`, 0]]), queue = [{ x: cx, z: cz, cost: 0 }];
       for (let head = 0; head < queue.length; head++) {
-        const cur = queue[head], curH = getZoneHeight(zone, cur.x, cur.z);
+        const cur = queue[head];
         for (const [dx, dz, stepCost] of STEP_DIRS) {
           const nx = cur.x + dx, nz = cur.z + dz, nCost = cur.cost + stepCost;
-          if (nCost > maxSteps + 0.35 || !isTileWalkable(zone, nx, nz)) continue;
-          if (dx !== 0 && dz !== 0 && (!isTileWalkable(zone, cur.x + dx, cur.z) || !isTileWalkable(zone, cur.x, cur.z + dz))) continue;
-          if (Math.abs(getZoneHeight(zone, nx, nz) - curH) > 1.75) continue;
+          if (nCost > maxSteps + 0.35 || !canStepTile(zone, cur.x, cur.z, dx, dz)) continue;
           const k = `${nx},${nz}`, prev = distMap.get(k);
           if (prev !== undefined && prev <= nCost) continue;
           distMap.set(k, nCost); queue.push({ x: nx, z: nz, cost: nCost });

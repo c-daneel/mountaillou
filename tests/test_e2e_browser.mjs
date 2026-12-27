@@ -143,11 +143,11 @@ try {
     const saved = await page.evaluate(() => window.__MONT_GAME__.store.save(3, true));
     assert.equal(saved, true);
 
-    // Project an open cobblestone point 3.5m in front of the leader into screen pixels and click it
+    // Project a fractional sub-tile point near an open cobblestone tile to prove clicks snap strictly to the 1x1 grid
     const walkTarget = await page.evaluate(() => {
       const g = window.__MONT_GAME__;
       const h = g.store.state.party[0];
-      const gx = h.gridX, gz = h.gridZ + 3.5;
+      const gx = Math.round(h.gridX) + 0.37, gz = Math.round(h.gridZ) + 3.62;
       const gy = g.streamer.activeZone ? g.streamer.activeZone.height[Math.round(gz) * g.streamer.activeZone.width + Math.round(gx)] : 0;
       const p = g.sceneMgr.camera.position.clone().set(gx, gy, gz).project(g.sceneMgr.camera);
       return {
@@ -157,12 +157,22 @@ try {
       };
     });
     await page.mouse.click(walkTarget.sx, walkTarget.sy);
-    await page.waitForTimeout(2000);
-    const afterPos = await page.evaluate(() => {
-      const h = window.__MONT_GAME__.store.state.party[0];
-      return { x: h.gridX, z: h.gridZ };
-    });
-    assert.ok(Math.hypot(afterPos.x - walkTarget.x, afterPos.z - walkTarget.z) > 0.2, 'Party leader did not move on ground click');
+    await page.waitForFunction(() => {
+      const g = window.__MONT_GAME__;
+      const paths = g.explorationCtrl.heroPaths, cursors = g.explorationCtrl.heroCursors;
+      if (!paths || paths.length === 0) return false;
+      for (let i = 0; i < g.store.state.party.length; i++) {
+        if (paths[i] && (cursors[i] ?? 0) < paths[i].length) return false;
+      }
+      return true;
+    }, null, { timeout: 15000 });
+    await page.waitForTimeout(250);
+    const afterParty = await page.evaluate(() => window.__MONT_GAME__.store.state.party.map((h) => ({ x: h.gridX, z: h.gridZ })));
+    assert.ok(Math.hypot(afterParty[0].x - walkTarget.x, afterParty[0].z - walkTarget.z) > 0.5, 'Party leader did not move on ground click');
+    for (let i = 0; i < afterParty.length; i++) {
+      assert.ok(Math.abs(afterParty[i].x - Math.round(afterParty[i].x)) < 1e-4 && Math.abs(afterParty[i].z - Math.round(afterParty[i].z)) < 1e-4, `Party[${i}] off-grid at (${afterParty[i].x},${afterParty[i].z})`);
+    }
+    assert.equal(new Set(afterParty.map((p) => `${p.x},${p.z}`)).size, afterParty.length, `Party members stacked on duplicate tiles: ${JSON.stringify(afterParty)}`);
 
     // Enter a Montaillou building interior -> verify Exit button -> click Exit back to overworld
     const intInfo = await page.evaluate(() => {

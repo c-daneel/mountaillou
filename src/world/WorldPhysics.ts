@@ -4,7 +4,7 @@ import { getAssetFootprint, type WalkSurfaceSpec } from './footprints';
 
 export const HERO_RADIUS = 0.42;
 export const HERO_NAV_RADIUS = 0.44;
-const SUB_STEP = 0.5;
+export const TILE_NAV_RADIUS = 0.36;
 const HASH_CELL = 4.0;
 
 export interface CircleCollider { kind: 'circle'; x: number; z: number; r: number; asset: string; instanceIndex: number; }
@@ -116,8 +116,6 @@ export class ZonePhysics {
   public readonly zone: WorldZoneData;
   public readonly width: number;
   public readonly depth: number;
-  public readonly subW: number;
-  public readonly subD: number;
   public readonly colliders: SolidCollider[] = [];
   public readonly walkSurfaces: WalkSurfaceInstance[] = [];
   public readonly navMask: Uint8Array;
@@ -140,8 +138,6 @@ export class ZonePhysics {
     this.zone = zone;
     this.width = zone.width;
     this.depth = zone.depth;
-    this.subW = zone.width * 2;
-    this.subD = zone.depth * 2;
     this.isInterior = typeof zone.id === 'string' && zone.id.startsWith('int_bldg_');
     this.hashW = Math.ceil(this.width / HASH_CELL) + 1;
     this.hashD = Math.ceil(this.depth / HASH_CELL) + 1;
@@ -158,14 +154,14 @@ export class ZonePhysics {
       this.registerWorldInstances();
     }
 
-    const totalSub = this.subW * this.subD;
-    this.navMask = new Uint8Array(totalSub);
-    this.surfaceMask = new Uint8Array(totalSub);
-    this.navHeight = new Float32Array(totalSub);
-    this.aStarG = new Float32Array(totalSub);
-    this.aStarPrev = new Int32Array(totalSub);
-    this.aStarStamp = new Uint32Array(totalSub);
-    this.aStarClosed = new Uint32Array(totalSub);
+    const totalTiles = this.width * this.depth;
+    this.navMask = new Uint8Array(totalTiles);
+    this.surfaceMask = new Uint8Array(totalTiles);
+    this.navHeight = new Float32Array(totalTiles);
+    this.aStarG = new Float32Array(totalTiles);
+    this.aStarPrev = new Int32Array(totalTiles);
+    this.aStarStamp = new Uint32Array(totalTiles);
+    this.aStarClosed = new Uint32Array(totalTiles);
     this.bakeNavGrid();
   }
 
@@ -295,15 +291,37 @@ export class ZonePhysics {
   }
 
   private bakeNavGrid(): void {
-    for (let sz = 0; sz < this.subD; sz++) {
-      const wz = (sz + 0.5) * SUB_STEP, row = sz * this.subW;
-      for (let sx = 0; sx < this.subW; sx++) {
-        const wx = (sx + 0.5) * SUB_STEP, idx = row + sx;
-        if (this.sampleWalkSurface(wx, wz, 0.25)) this.surfaceMask[idx] = 1;
-        this.navHeight[idx] = this.groundH(wx, wz);
-        this.navMask[idx] = this.isPointWalkable(wx, wz, HERO_NAV_RADIUS) ? 1 : 0;
-      }
+    const W = this.width, D = this.depth;
+    for (let gz = 1; gz < D - 1; gz++) for (let gx = 1; gx < W - 1; gx++) {
+      const idx = gz * W + gx;
+      if (this.sampleWalkSurface(gx, gz, 0.28)) this.surfaceMask[idx] = 1;
+      this.navHeight[idx] = this.groundH(gx, gz);
+      this.navMask[idx] = this.isPointWalkable(gx, gz, TILE_NAV_RADIUS) ? 1 : 0;
     }
+  }
+
+  public isTileWalkable(gx: number, gz: number): boolean {
+    const rx = Math.round(gx), rz = Math.round(gz);
+    return rx >= 1 && rz >= 1 && rx < this.width - 1 && rz < this.depth - 1 && this.navMask[rz * this.width + rx] === 1;
+  }
+
+  public canStepTile(x0: number, z0: number, dx: number, dz: number): boolean {
+    const x1 = x0 + dx, z1 = z0 + dz, W = this.width;
+    if (x1 < 1 || z1 < 1 || x1 >= W - 1 || z1 >= this.depth - 1) return false;
+    const i0 = z0 * W + x0, i1 = z1 * W + x1;
+    if (!this.navMask[i1]) return false;
+    const onSurf = this.surfaceMask[i0] === 1 || this.surfaceMask[i1] === 1;
+    if (dx !== 0 && dz !== 0 && !onSurf && (!this.navMask[z0 * W + x1] || !this.navMask[z1 * W + x0])) return false;
+    const maxStep = onSurf ? 0.65 : 0.46;
+    let py = this.navHeight[i0];
+    for (let s = 1; s <= 4; s++) {
+      const px = x0 + dx * s * 0.25, pz = z0 + dz * s * 0.25;
+      if (!this.isPointWalkable(px, pz, TILE_NAV_RADIUS)) return false;
+      const ny = this.groundH(px, pz);
+      if (Math.abs(ny - py) > maxStep) return false;
+      py = ny;
+    }
+    return true;
   }
 
   public moveCircle(prevX: number, prevZ: number, nextX: number, nextZ: number, radius = HERO_RADIUS): WorldPoint2D {
@@ -375,83 +393,49 @@ export class ZonePhysics {
   }
 
   public clampDestinationOutsideObstacles(targetX: number, targetZ: number, fromX: number, fromZ: number): WorldPoint2D {
-    const tx = clamp(targetX, 1.0, this.width - 1.0), tz = clamp(targetZ, 1.0, this.depth - 1.0);
-    if (this.isPointWalkable(tx, tz, HERO_NAV_RADIUS)) return { x: tx, z: tz };
-    const dx = fromX - tx, dz = fromZ - tz, dist = Math.hypot(dx, dz);
+    const rx = clamp(Math.round(targetX), 1, this.width - 2), rz = clamp(Math.round(targetZ), 1, this.depth - 2);
+    if (this.isTileWalkable(rx, rz)) return { x: rx, z: rz };
+    const dx = fromX - targetX, dz = fromZ - targetZ, dist = Math.hypot(dx, dz);
     if (dist > 0.1) {
-      const ux = dx / dist, uz = dz / dist, maxMarch = Math.min(dist, 5.5);
-      for (let d = 0.25; d <= maxMarch; d += 0.25) {
-        const cx = tx + ux * d, cz = tz + uz * d;
-        if (this.isPointWalkable(cx, cz, HERO_NAV_RADIUS)) return { x: cx, z: cz };
+      const ux = dx / dist, uz = dz / dist, maxMarch = Math.min(dist, 8.0);
+      for (let d = 0.5; d <= maxMarch; d += 0.5) {
+        const mx = clamp(Math.round(targetX + ux * d), 1, this.width - 2), mz = clamp(Math.round(targetZ + uz * d), 1, this.depth - 2);
+        if (this.isTileWalkable(mx, mz)) return { x: mx, z: mz };
       }
     }
-    return this.findNearestWalkablePoint(tx, tz, 6.0);
+    return this.findNearestWalkablePoint(targetX, targetZ, 16);
   }
 
-  public findNearestWalkablePoint(x: number, z: number, maxRadius = 5.0): WorldPoint2D {
-    const cx = clamp(x, 1.0, this.width - 1.0), cz = clamp(z, 1.0, this.depth - 1.0);
-    if (this.isPointWalkable(cx, cz, HERO_NAV_RADIUS)) return { x: cx, z: cz };
-    const sx0 = clamp(Math.floor(cx / SUB_STEP), 1, this.subW - 2);
-    const sz0 = clamp(Math.floor(cz / SUB_STEP), 1, this.subD - 2);
-    const maxR = Math.ceil(maxRadius / SUB_STEP);
-    for (let r = 1; r <= maxR; r++) {
-      let bestX = cx, bestZ = cz, bestD = Infinity;
-      for (let dz = -r; dz <= r; dz++) {
-        for (let dx = -r; dx <= r; dx++) {
-          if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
-          const sx = sx0 + dx, sz = sz0 + dz;
-          if (sx < 1 || sz < 1 || sx >= this.subW - 1 || sz >= this.subD - 1 || !this.navMask[sz * this.subW + sx]) continue;
-          const wx = (sx + 0.5) * SUB_STEP, wz = (sz + 0.5) * SUB_STEP, d = Math.hypot(wx - cx, wz - cz);
-          if (d < bestD) { bestD = d; bestX = wx; bestZ = wz; }
-        }
+  public findNearestWalkablePoint(x: number, z: number, maxRadius = 12): WorldPoint2D {
+    const W = this.width, D = this.depth, rx = clamp(Math.round(x), 1, W - 2), rz = clamp(Math.round(z), 1, D - 2);
+    if (this.navMask[rz * W + rx]) return { x: rx, z: rz };
+    for (let r = 1, maxR = Math.max(1, Math.ceil(maxRadius)); r <= maxR; r++) {
+      let bestX = rx, bestZ = rz, bestD = Infinity;
+      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
+        const tx = rx + dx, tz = rz + dz;
+        if (tx < 1 || tz < 1 || tx >= W - 1 || tz >= D - 1 || !this.navMask[tz * W + tx]) continue;
+        const d = Math.hypot(tx - x, tz - z);
+        if (d < bestD) { bestD = d; bestX = tx; bestZ = tz; }
       }
       if (bestD < Infinity) return { x: bestX, z: bestZ };
     }
-    return { x: cx, z: cz };
+    return { x: rx, z: rz };
   }
 
-  private sweptSegmentClear(ax: number, az: number, bx: number, bz: number, radius = HERO_NAV_RADIUS): boolean {
-    const steps = Math.max(2, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.22));
-    let prevY = this.groundH(ax, az);
-    for (let i = 1; i <= steps; i++) {
-      const t = i / steps, px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
-      if (!this.isPointWalkable(px, pz, radius)) return false;
-      const ny = this.groundH(px, pz);
-      if (Math.abs(ny - prevY) > 0.42) return false;
-      prevY = ny;
-    }
-    return true;
-  }
+  public findWorldPath(startX: number, startZ: number, goalX: number, goalZ: number, maxExpansions = 12000, blockedTileKeys?: Set<string>): WorldPoint2D[] {
+    const W = this.width, D = this.depth;
+    const st = this.isTileWalkable(startX, startZ) ? { x: Math.round(startX), z: Math.round(startZ) } : this.findNearestWalkablePoint(startX, startZ, 6);
+    const gl = this.clampDestinationOutsideObstacles(goalX, goalZ, st.x, st.z);
+    if (!this.isTileWalkable(gl.x, gl.z)) return [];
+    if (st.x === gl.x && st.z === gl.z) return [gl];
 
-  public findWorldPath(
-    startX: number, startZ: number, goalX: number, goalZ: number,
-    maxExpansions = 6500, blockedTileKeys?: Set<string>
-  ): WorldPoint2D[] {
-    const startPt = this.isPointWalkable(startX, startZ, HERO_RADIUS * 0.9)
-      ? { x: startX, z: startZ } : this.findNearestWalkablePoint(startX, startZ, 4.0);
-    const goalPt = this.clampDestinationOutsideObstacles(goalX, goalZ, startPt.x, startPt.z);
-    if (Math.hypot(goalPt.x - startPt.x, goalPt.z - startPt.z) < 0.25) return [goalPt];
-    if (!blockedTileKeys && this.sweptSegmentClear(startPt.x, startPt.z, goalPt.x, goalPt.z, HERO_NAV_RADIUS)) return [goalPt];
-
-    const sw = this.subW, sd = this.subD;
-    const toSub = (pt: WorldPoint2D): [number, number] => {
-      let sx = clamp(Math.floor(pt.x / SUB_STEP), 1, sw - 2), sz = clamp(Math.floor(pt.z / SUB_STEP), 1, sd - 2);
-      if (!this.navMask[sz * sw + sx]) {
-        const snap = this.findNearestWalkablePoint(pt.x, pt.z, 3.0);
-        sx = clamp(Math.floor(snap.x / SUB_STEP), 1, sw - 2);
-        sz = clamp(Math.floor(snap.z / SUB_STEP), 1, sd - 2);
-      }
-      return [sx, sz];
-    };
-    const [sx, sz] = toSub(startPt), [gx, gz] = toSub(goalPt);
-    const startIdx = sz * sw + sx, goalIdx = gz * sw + gx;
-    if (startIdx === goalIdx) return [goalPt];
-
+    const startIdx = st.z * W + st.x, goalIdx = gl.z * W + gl.x;
     if (++this.aStarRunId >= 0xfffffffe) { this.aStarStamp.fill(0); this.aStarClosed.fill(0); this.aStarRunId = 1; }
     const runId = this.aStarRunId;
     this.aStarStamp[startIdx] = runId; this.aStarG[startIdx] = 0; this.aStarPrev[startIdx] = -1;
 
-    const heapIdx = [startIdx], heapF = [Math.hypot(gx - sx, gz - sz)];
+    const heapIdx = [startIdx], heapF = [Math.hypot(gl.x - st.x, gl.z - st.z)];
     const push = (idx: number, f: number) => {
       let pos = heapIdx.length; heapIdx.push(idx); heapF.push(f);
       while (pos > 0) {
@@ -478,62 +462,33 @@ export class ZonePhysics {
       return top;
     };
 
-    const DIRS: ReadonlyArray<readonly [number, number, number]> = [
-      [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.4142], [-1, 1, 1.4142], [1, -1, 1.4142], [-1, -1, 1.4142],
-    ];
-    let bestIdx = startIdx, bestH = Math.hypot(gx - sx, gz - sz), expanded = 0;
-
+    const DIRS: ReadonlyArray<readonly [number, number, number]> = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.4142], [-1, 1, 1.4142], [1, -1, 1.4142], [-1, -1, 1.4142]];
+    let bestIdx = startIdx, bestH = Math.hypot(gl.x - st.x, gl.z - st.z), expanded = 0;
     while (heapIdx.length > 0 && expanded < maxExpansions) {
       const curIdx = pop();
       if (this.aStarClosed[curIdx] === runId) continue;
-      this.aStarClosed[curIdx] = runId;
-      expanded++;
+      this.aStarClosed[curIdx] = runId; expanded++;
       if (curIdx === goalIdx) { bestIdx = curIdx; break; }
-
-      const cx = curIdx % sw, cz = (curIdx / sw) | 0, curG = this.aStarG[curIdx];
-      const curY = this.navHeight[curIdx], curSurf = this.surfaceMask[curIdx];
+      const cx = curIdx % W, cz = (curIdx / W) | 0, curG = this.aStarG[curIdx];
       for (let d = 0; d < 8; d++) {
         const dx = DIRS[d][0], dz = DIRS[d][1], nx = cx + dx, nz = cz + dz;
-        if (nx < 1 || nz < 1 || nx >= sw - 1 || nz >= sd - 1) continue;
-        const nIdx = nz * sw + nx;
+        if (nx < 1 || nz < 1 || nx >= W - 1 || nz >= D - 1) continue;
+        const nIdx = nz * W + nx;
         if (this.aStarClosed[nIdx] === runId || !this.navMask[nIdx]) continue;
-        if (dx !== 0 && dz !== 0 && (!this.navMask[cz * sw + nx] || !this.navMask[nz * sw + cx])) continue;
-        if (blockedTileKeys && nIdx !== goalIdx && blockedTileKeys.has(`${Math.round((nx + 0.5) * SUB_STEP)},${Math.round((nz + 0.5) * SUB_STEP)}`)) continue;
-        if (Math.abs(this.navHeight[nIdx] - curY) > (curSurf || this.surfaceMask[nIdx] ? 0.62 : 0.44)) continue;
-
+        if (blockedTileKeys && nIdx !== goalIdx && blockedTileKeys.has(`${nx},${nz}`)) continue;
+        if (!this.canStepTile(cx, cz, dx, dz)) continue;
         const ng = curG + DIRS[d][2];
         if (this.aStarStamp[nIdx] !== runId || ng < this.aStarG[nIdx]) {
           this.aStarStamp[nIdx] = runId; this.aStarG[nIdx] = ng; this.aStarPrev[nIdx] = curIdx;
-          const h = Math.hypot(gx - nx, gz - nz);
+          const h = Math.hypot(gl.x - nx, gl.z - nz);
           if (h < bestH) { bestH = h; bestIdx = nIdx; }
-          push(nIdx, ng + h * 1.08);
+          push(nIdx, ng + h * 1.05);
         }
       }
     }
-
     const raw: WorldPoint2D[] = [];
-    for (let trace = bestIdx; trace !== -1 && trace !== startIdx; trace = this.aStarPrev[trace]) {
-      raw.push({ x: ((trace % sw) + 0.5) * SUB_STEP, z: (((trace / sw) | 0) + 0.5) * SUB_STEP });
-    }
-    raw.reverse();
-    if (raw.length === 0) return [];
-    if (bestIdx === goalIdx && this.sweptSegmentClear(raw[raw.length - 1].x, raw[raw.length - 1].z, goalPt.x, goalPt.z, HERO_RADIUS)) {
-      raw[raw.length - 1] = goalPt;
-    }
-    if (blockedTileKeys) return raw;
-
-    const smooth: WorldPoint2D[] = [];
-    let anchorX = startPt.x, anchorZ = startPt.z, i = 0;
-    while (i < raw.length) {
-      let farthest = i;
-      for (let j = Math.min(raw.length - 1, i + 18); j > i; j--) {
-        if (this.sweptSegmentClear(anchorX, anchorZ, raw[j].x, raw[j].z, HERO_NAV_RADIUS)) { farthest = j; break; }
-      }
-      smooth.push(raw[farthest]);
-      anchorX = raw[farthest].x; anchorZ = raw[farthest].z;
-      i = farthest + 1;
-    }
-    return smooth;
+    for (let trace = bestIdx; trace !== -1 && trace !== startIdx; trace = this.aStarPrev[trace]) raw.push({ x: trace % W, z: (trace / W) | 0 });
+    return raw.reverse();
   }
 
   public checkLineOfSight(x0: number, z0: number, x1: number, z1: number, hazards?: GroundHazard[]): 'clear' | 'hindered' | 'blocked' {

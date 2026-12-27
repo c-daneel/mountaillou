@@ -13,7 +13,7 @@ import type {
 const SAVE_PREFIX = 'montaillou_chronicle_slot_';
 const LEGACY_SAVE_KEY = 'montaillou_chronicle_save_v1';
 const SETTINGS_KEY = 'montaillou_settings_v1';
-const PARTY_OFFSETS: Array<[number, number]> = [[0, 0], [-1.35, 1.1], [1.35, 1.1]];
+const PARTY_OFFSETS: Array<[number, number]> = [[0, 0], [-1, 1], [1, 1]];
 
 export const DEFAULT_SETTINGS: GameSettings = {
   theme: 'obsidian', musicVolume: 0.65, sfxVolume: 0.7, musicMuted: false,
@@ -77,7 +77,7 @@ export function createInitialState(
   const m = getRegionConfig('montaillou');
   return {
     worldSeed, mode: 'party_select', activeModal: 'none', zone: 'overworld', currentRegionId: 'montaillou',
-    party: selectedClasses.slice(0, 3).map((cid, i) => createHeroFromClass(cid, m.spawnX + PARTY_OFFSETS[i][0], m.spawnZ + PARTY_OFFSETS[i][1])),
+    party: selectedClasses.slice(0, 3).map((cid, i) => createHeroFromClass(cid, Math.round(m.spawnX) + PARTY_OFFSETS[i][0], Math.round(m.spawnZ) + PARTY_OFFSETS[i][1])),
     selectedHeroIndex: 0, gold: 65,
     inventory: [
       { itemId: 'qst_parish_pass', qty: 1 }, { itemId: 'con_hearth_bread', qty: 3 },
@@ -212,6 +212,7 @@ class GameStateStore {
     };
     persistSettings(preservedSettings);
     for (const h of this.state.party) {
+      h.gridX = Math.round(h.gridX); h.gridZ = Math.round(h.gridZ);
       if (h.ringId === undefined) h.ringId = null;
       if (h.wellFed === undefined) h.wellFed = false;
       this.recomputeHeroStats(h);

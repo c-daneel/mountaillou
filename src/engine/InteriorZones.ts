@@ -46,19 +46,19 @@ export function resolveInteriorModelAsset(inst: WorldInstance): string {
 
 export function resolveIndoorNpcsForBuilding(inst: WorldInstance): InteriorNpcSpec[] {
   const a = inst.asset, reg = inst.region || '', lbl = (inst.label || '').toLowerCase();
-  if (a === 'bldg_parish_rectory' && reg === 'montaillou') return [{ asset: 'npc_village_priest', label: 'Father Bernard Clergue', x: 7.0, z: 6.2, yaw: 0, region: 'montaillou' }];
-  if (a === 'bldg_herbalist_ostal' && reg === 'montaillou') return [{ asset: 'npc_villager_woman', label: 'Beatrice de Planissoles', x: 6.6, z: 6.4, yaw: 0.15, region: 'montaillou' }];
-  if (a === 'bldg_village_bakery' && reg === 'montaillou') return [{ asset: 'npc_villager_woman', label: 'Village Baker', x: 7.8, z: 6.6, yaw: -0.25, region: 'montaillou' }];
-  if (a === 'bldg_forester_cabin') return [{ asset: 'npc_villager_man', label: 'Forest Woodcutter', x: 7.0, z: 6.7, yaw: 0, region: 'pine_crossroads' }];
-  if (a === 'bldg_miller_farmhouse') return [{ asset: 'npc_villager_woman', label: "Miller's Wife", x: 6.8, z: 6.6, yaw: 0.1, region: 'wheat_farms' }];
-  if (a === 'bldg_ferryman_tollhouse') return [{ asset: 'npc_villager_man', label: 'Old River Ferryman', x: 7.6, z: 6.7, yaw: -0.2, region: 'river_shrine' }];
+  if (a === 'bldg_parish_rectory' && reg === 'montaillou') return [{ asset: 'npc_village_priest', label: 'Father Bernard Clergue', x: 7, z: 6, yaw: 0, region: 'montaillou' }];
+  if (a === 'bldg_herbalist_ostal' && reg === 'montaillou') return [{ asset: 'npc_villager_woman', label: 'Beatrice de Planissoles', x: 7, z: 6, yaw: 0.15, region: 'montaillou' }];
+  if (a === 'bldg_village_bakery' && reg === 'montaillou') return [{ asset: 'npc_villager_woman', label: 'Village Baker', x: 8, z: 7, yaw: -0.25, region: 'montaillou' }];
+  if (a === 'bldg_forester_cabin') return [{ asset: 'npc_villager_man', label: 'Forest Woodcutter', x: 7, z: 7, yaw: 0, region: 'pine_crossroads' }];
+  if (a === 'bldg_miller_farmhouse') return [{ asset: 'npc_villager_woman', label: "Miller's Wife", x: 7, z: 7, yaw: 0.1, region: 'wheat_farms' }];
+  if (a === 'bldg_ferryman_tollhouse') return [{ asset: 'npc_villager_man', label: 'Old River Ferryman', x: 8, z: 7, yaw: -0.2, region: 'river_shrine' }];
   if (a === 'terrain_tavern_inn') return [
-    { asset: 'npc_tavern_keeper', label: 'Gaston of the Golden Fleece', x: 8.2, z: 6.4, yaw: -0.25, region: 'valfoix' },
-    { asset: 'npc_bard_troubadour', label: 'Occitan Tavern Troubadour', x: 8.8, z: 8.2, yaw: -1.1, region: 'valfoix' },
+    { asset: 'npc_tavern_keeper', label: 'Gaston of the Golden Fleece', x: 8, z: 6, yaw: -0.25, region: 'valfoix' },
+    { asset: 'npc_bard_troubadour', label: 'Occitan Tavern Troubadour', x: 9, z: 8, yaw: -1.1, region: 'valfoix' },
   ];
-  if (a === 'terrain_smithy_forge') return [{ asset: 'npc_blacksmith', label: 'Master Guilhem the Smith', x: 7.4, z: 6.5, yaw: 0.1, region: 'valfoix' }];
-  if (a === 'bldg_valfoix_apothecary' || (lbl.includes('apothecary') && reg === 'valfoix')) return [{ asset: 'npc_apothecary', label: 'Valfoix Master Apothecary', x: 7.0, z: 6.4, yaw: 0, region: 'valfoix' }];
-  if (a === 'bldg_valfoix_tribunal_courthouse') return [{ asset: 'npc_inquisitor', label: 'Brother Matthieu (Inquisitor)', x: 7.0, z: 6.4, yaw: 0, region: 'valfoix' }];
+  if (a === 'terrain_smithy_forge') return [{ asset: 'npc_blacksmith', label: 'Master Guilhem the Smith', x: 7, z: 6, yaw: 0.1, region: 'valfoix' }];
+  if (a === 'bldg_valfoix_apothecary' || (lbl.includes('apothecary') && reg === 'valfoix')) return [{ asset: 'npc_apothecary', label: 'Valfoix Master Apothecary', x: 7, z: 6, yaw: 0, region: 'valfoix' }];
+  if (a === 'bldg_valfoix_tribunal_courthouse') return [{ asset: 'npc_inquisitor', label: 'Brother Matthieu (Inquisitor)', x: 7, z: 6, yaw: 0, region: 'valfoix' }];
   return [];
 }
 
@@ -88,7 +88,7 @@ export function getInteriorMeta(zoneId: ZoneId, worldData: WorldData): InteriorM
   const modelAsset = resolveInteriorModelAsset(inst);
   return {
     zoneId, buildingIndex: idx, name, modelAsset, parentRegion: inst.region || 'montaillou',
-    exitX: inst.x + Math.sin(inst.yaw || 0) * 3.4, exitZ: inst.z + Math.cos(inst.yaw || 0) * 3.4,
+    exitX: Math.round(inst.x + Math.sin(inst.yaw || 0) * 3.4), exitZ: Math.round(inst.z + Math.cos(inst.yaw || 0) * 3.4),
     npcs: resolveIndoorNpcsForBuilding(inst), lights: LIGHTS_BY_MODEL[modelAsset] ?? DEFAULT_LIGHTS,
   };
 }

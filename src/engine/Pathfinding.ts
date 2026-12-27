@@ -1,5 +1,5 @@
 import type { GroundHazard, WorldZoneData } from '../core/types';
-import { getZonePhysics, HERO_NAV_RADIUS, HERO_RADIUS } from '../world/WorldPhysics';
+import { getZonePhysics, HERO_RADIUS } from '../world/WorldPhysics';
 
 export interface GridPoint { x: number; z: number; }
 
@@ -12,9 +12,12 @@ export function getZoneTileType(zone: WorldZoneData, x: number, z: number): numb
 }
 
 export const isTileWalkable = (zone: WorldZoneData, gx: number, gz: number): boolean =>
-  getZonePhysics(zone).isPointWalkable(gx, gz, HERO_NAV_RADIUS);
+  getZonePhysics(zone).isTileWalkable(gx, gz);
 
-export function findNearestWalkable(zone: WorldZoneData, x: number, z: number, maxRadius = 4): GridPoint {
+export const canStepTile = (zone: WorldZoneData, x0: number, z0: number, dx: number, dz: number): boolean =>
+  getZonePhysics(zone).canStepTile(x0, z0, dx, dz);
+
+export function findNearestWalkable(zone: WorldZoneData, x: number, z: number, maxRadius = 6): GridPoint {
   const pt = getZonePhysics(zone).findNearestWalkablePoint(x, z, maxRadius);
   return { x: pt.x, z: pt.z };
 }
@@ -25,7 +28,7 @@ export const clampDestinationOutsideObstacles = (zone: WorldZoneData, targetX: n
 export const moveCircle = (zone: WorldZoneData, prevX: number, prevZ: number, nextX: number, nextZ: number, radius = HERO_RADIUS): GridPoint =>
   getZonePhysics(zone).moveCircle(prevX, prevZ, nextX, nextZ, radius);
 
-export const findPathAStar = (zone: WorldZoneData, startX: number, startZ: number, goalX: number, goalZ: number, maxSteps = 4500, blockedKeys?: Set<string>): GridPoint[] =>
+export const findPathAStar = (zone: WorldZoneData, startX: number, startZ: number, goalX: number, goalZ: number, maxSteps = 12000, blockedKeys?: Set<string>): GridPoint[] =>
   getZonePhysics(zone).findWorldPath(startX, startZ, goalX, goalZ, maxSteps, blockedKeys);
 
 export const checkLineOfSight = (zone: WorldZoneData, x0: number, z0: number, x1: number, z1: number, hazards?: GroundHazard[]): 'clear' | 'hindered' | 'blocked' =>

@@ -12,7 +12,7 @@ import { characterAnimator } from './CharacterAnimator';
 import { heroEquipmentVisuals } from './HeroEquipmentVisuals';
 import { buildInteriorZoneData, getInteriorIdForBuilding, getInteriorMeta, isEnterableBuildingAsset, isInteriorZone, MOVED_INDOOR_NPC_LABELS } from './InteriorZones';
 import { classifyMaterialBucket, enhanceModelMaterials, getBatchedWorldMaterials, getDetailTexture, shouldAssetCastShadow } from './MaterialEnhancer';
-import { getZoneHeight } from './Pathfinding';
+import { findNearestWalkable, getZoneHeight, isTileWalkable } from './Pathfinding';
 import { buildBatchedMicroFlora, buildTabletopTerrainChunks, type MicroFloraBundle, type TerrainChunkLOD } from './TabletopTerrain';
 
 export interface WorldPickupDef {
@@ -286,6 +286,9 @@ export class WorldStreamer {
     if (gx === null || gz === null || !this.activeZone) { this.hoverTileMesh.visible = false; return; }
     const rx = Math.round(gx), rz = Math.round(gz);
     if (rx < 1 || rz < 1 || rx >= this.activeZone.width - 1 || rz >= this.activeZone.depth - 1) { this.hoverTileMesh.visible = false; return; }
+    const ok = isTileWalkable(this.activeZone, rx, rz);
+    const fill = this.hoverTileMesh.material as THREE.MeshBasicMaterial, edge = (this.hoverTileMesh.children[0] as THREE.LineSegments).material as THREE.LineBasicMaterial;
+    fill.color.setHex(ok ? 0xf59e0b : 0xef4444); fill.opacity = ok ? 0.24 : 0.11; edge.color.setHex(ok ? 0xfbbf24 : 0xf87171); edge.opacity = ok ? 0.92 : 0.45;
     this.hoverTileMesh.position.set(rx, this.getBaseClearedY(this.activeZone, rx, rz, 0.45) + 0.03, rz);
     this.hoverTileMesh.visible = true;
   }
@@ -592,7 +595,7 @@ export class WorldStreamer {
     this.buildInteractivePickups(zone);
     this.initBatchedPools(zone.id === 'overworld' ? 'overworld' : isInt ? 'interior' : 'dungeon');
 
-    const bucketMap = new Map<string, InstancedPropBucket>(), QUAD = 32;
+    const bucketMap = new Map<string, InstancedPropBucket>(), QUAD = 32, usedEntityTiles = new Set<string>();
     const ringColors: Record<string, number> = { enemy: 0xef4444, npc: 0xf59e0b, hearth: 0x38bdf8, portal: 0xa855f7, chest: 0xfacc15 };
     const pendingRings: Array<{ x: number; y: number; z: number; scale: number; color: number; isPickup: boolean; entity?: SpawnedProp; pickupId?: string }> = [];
 
@@ -624,22 +627,30 @@ export class WorldStreamer {
         return;
       }
 
-      const isInteriorDoor = isInt && kind === 'portal' && inst.y < -5;
-      const entityY = isInteriorDoor ? 0
-        : (kind === 'npc' || kind === 'enemy' || kind === 'wildlife')
-          ? ((inst.asset === 'npc_city_guard' && (inst.label || '').includes('Rampart')) ? snappedY : isInt ? 0 : getZoneHeight(zone, inst.x, inst.z))
-          : snappedY;
+      const isInteriorDoor = isInt && kind === 'portal' && inst.y < -5, isRampart = inst.asset === 'npc_city_guard' && (inst.label || '').includes('Rampart');
+      let placedInst = inst;
+      if ((kind === 'npc' || kind === 'enemy') && !isRampart) {
+        let pt = findNearestWalkable(zone, Math.round(inst.x), Math.round(inst.z), 3);
+        if (usedEntityTiles.has(`${pt.x},${pt.z}`)) {
+          outer: for (let r = 1; r <= 2; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+            if (!usedEntityTiles.has(`${pt.x + dx},${pt.z + dz}`) && isTileWalkable(zone, pt.x + dx, pt.z + dz)) { pt = { x: pt.x + dx, z: pt.z + dz }; break outer; }
+          }
+        }
+        usedEntityTiles.add(`${pt.x},${pt.z}`);
+        if (pt.x !== inst.x || pt.z !== inst.z) placedInst = { ...inst, x: pt.x, z: pt.z };
+      }
+      const entityY = isInteriorDoor ? 0 : (kind === 'npc' || kind === 'enemy' || kind === 'wildlife') ? (isRampart ? snappedY : isInt ? 0 : getZoneHeight(zone, placedInst.x, placedInst.z)) : snappedY;
 
       const holder = new THREE.Group();
-      holder.position.set(inst.x, isInteriorDoor ? 0 : entityY, inst.z);
-      holder.rotation.y = inst.yaw;
-      holder.userData = { entityKind: kind, instanceIndex: idx, instance: inst };
+      holder.position.set(placedInst.x, isInteriorDoor ? 0 : entityY, placedInst.z);
+      holder.rotation.y = placedInst.yaw;
+      holder.userData = { entityKind: kind, instanceIndex: idx, instance: placedInst };
       const hitProxy = new THREE.Mesh(this.entityHitGeo, this.hitProxyMat);
-      hitProxy.userData = { entityKind: kind, instanceIndex: idx, instance: inst };
+      hitProxy.userData = { entityKind: kind, instanceIndex: idx, instance: placedInst };
       if (kind === 'portal' || kind === 'hearth') hitProxy.scale.set(1.6, 1.4, 1.6);
       holder.add(hitProxy); this.propsGroup.add(holder);
 
-      const spEntry: SpawnedProp = { index: idx, inst, group: holder, hitProxy, baseY: entityY, loaded: isInteriorDoor, loading: false, kind };
+      const spEntry: SpawnedProp = { index: idx, inst: placedInst, group: holder, hitProxy, baseY: entityY, loaded: isInteriorDoor, loading: false, kind };
       this.spawnedProps.push(spEntry);
       if (inst.label !== 'Collapsed Château Masonry' && kind !== 'npc' && kind !== 'enemy' && kind !== 'wildlife') {
         pendingRings.push({ x: inst.x, y: entityY + 0.035, z: inst.z, scale: isInteriorDoor ? 1.15 : 1.0, color: isInteriorDoor ? 0xf59e0b : ringColors[kind] ?? 0xfacc15, isPickup: false, entity: spEntry });

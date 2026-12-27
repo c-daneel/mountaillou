@@ -32,6 +32,17 @@ function check(name, fn) {
   console.log(`  [PASS] ${name}`);
 }
 
+function assertIntegerGridPath(pts, label) {
+  assert.ok(pts.length > 0, `${label}: empty path`);
+  for (let i = 0; i < pts.length; i++) {
+    assert.ok(Number.isInteger(pts[i].x) && Number.isInteger(pts[i].z), `${label}: non-integer waypoint (${pts[i].x},${pts[i].z}) at #${i}`);
+    if (i > 0) {
+      const dx = Math.abs(pts[i].x - pts[i - 1].x), dz = Math.abs(pts[i].z - pts[i - 1].z);
+      assert.ok(dx <= 1 && dz <= 1 && dx + dz >= 1, `${label}: non-adjacent step (${pts[i - 1].x},${pts[i - 1].z}) -> (${pts[i].x},${pts[i].z})`);
+    }
+  }
+}
+
 try {
   const {
     generateProceduralOverworld, getZonePhysics, computeSnappedY, HERO_RADIUS,
@@ -73,7 +84,7 @@ try {
         const ax = br.x + xMin * br.cosY, az = br.z - xMin * br.sinY;
         const bx = br.x + xMax * br.cosY, bz = br.z - xMax * br.sinY;
         const pathPts = phys.findWorldPath(ax, az, bx, bz, 4000);
-        assert.ok(pathPts.length > 0, `Seed #${seed} bridge at (${br.x.toFixed(1)},${br.z.toFixed(1)}) has no A* crossing`);
+        assertIntegerGridPath(pathPts, `Seed #${seed} bridge (${br.x.toFixed(1)},${br.z.toFixed(1)})`);
         const midY = phys.groundH(br.x, br.z);
         assert.ok(midY > ow.waterLevel + 0.15, `Seed #${seed} bridge deck ${midY.toFixed(2)} not dry above water ${ow.waterLevel}`);
 
@@ -181,6 +192,15 @@ try {
       }
       assert.equal(badTrees, 0, `Seed #${seed} placed ${badTrees} trees in water or on paved roads`);
 
+      // Ground NPCs & enemies must spawn on exact integer tiles
+      let offGridChars = 0;
+      for (const inst of ow.instances) {
+        if (!(inst.asset.startsWith('npc_') || inst.asset.startsWith('enemy_')) || inst.asset === 'npc_sheep_flock') continue;
+        if (inst.asset === 'npc_city_guard' && (inst.label || '').includes('Rampart')) continue;
+        if (!Number.isInteger(inst.x) || !Number.isInteger(inst.z)) offGridChars++;
+      }
+      assert.equal(offGridChars, 0, `Seed #${seed} had ${offGridChars} off-grid NPCs/enemies`);
+
       // Global A* reachability from Montaillou spawn to all overworld regions, 7 Hearths, and sample doors
       const mont = world.regions.find((r) => r.id === 'montaillou');
       assert.ok(mont, 'Missing montaillou region');
@@ -188,7 +208,7 @@ try {
       for (const r of world.regions.filter((x) => x.zone === 'overworld' && x.id !== 'montaillou')) {
         const gx = r.spawnX ?? r.cam.x, gz = r.spawnZ ?? r.cam.z;
         const p = phys.findWorldPath(sx, sz, gx, gz, 120000);
-        assert.ok(p.length > 0, `Seed #${seed} unreachable region ${r.id}`);
+        assertIntegerGridPath(p, `Seed #${seed} region ${r.id}`);
         const end = p[p.length - 1];
         assert.ok(Math.hypot(end.x - gx, end.z - gz) <= 12, `Seed #${seed} path to ${r.id} stopped too far (${Math.hypot(end.x - gx, end.z - gz).toFixed(1)}m)`);
       }
@@ -196,7 +216,7 @@ try {
       assert.equal(hearths.length, 7, `Seed #${seed} expected 7 Hearth-Stones, got ${hearths.length}`);
       for (const h of hearths) {
         const p = phys.findWorldPath(sx, sz, h.x, h.z, 120000);
-        assert.ok(p.length > 0, `Seed #${seed} unreachable Hearth at (${h.x},${h.z})`);
+        assertIntegerGridPath(p, `Seed #${seed} Hearth (${h.x},${h.z})`);
       }
     });
   }
@@ -208,6 +228,12 @@ try {
     const minesPhys = getZonePhysics(mines);
     const cryptPhys = getZonePhysics(crypt);
     assert.ok(minesPhys.colliders.length > 0 && cryptPhys.colliders.length > 0);
+    const minePath = minesPhys.findWorldPath(14, 22, 14, 8, 4000);
+    assertIntegerGridPath(minePath, 'dungeon_mines main tunnel');
+    assert.ok(Math.hypot(minePath.at(-1).x - 14, minePath.at(-1).z - 8) <= 2, `dungeon_mines path stopped at (${minePath.at(-1).x},${minePath.at(-1).z})`);
+    const cryptPath = cryptPhys.findWorldPath(14, 22, 14, 11, 4000);
+    assertIntegerGridPath(cryptPath, 'dungeon_crypt nave');
+    assert.ok(Math.hypot(cryptPath.at(-1).x - 14, cryptPath.at(-1).z - 11) <= 2, `dungeon_crypt path stopped at (${cryptPath.at(-1).x},${cryptPath.at(-1).z})`);
 
     const localToW = (cx, cz, yaw, lx, lz) => {
       const c = Math.cos(yaw), s = Math.sin(yaw);
@@ -239,6 +265,10 @@ try {
     assert.ok(intZone && intZone.instances.length >= 2);
     const intPhys = getZonePhysics(intZone);
     assert.equal(intPhys.isPointWalkable(7, 8, HERO_RADIUS), true, 'Interior center floor must be walkable');
+    for (const inst of intZone.instances.filter((i) => i.asset.startsWith('npc_'))) {
+      assert.ok(Number.isInteger(inst.x) && Number.isInteger(inst.z), `Indoor NPC ${inst.label} off-grid (${inst.x},${inst.z})`);
+      assert.equal(intPhys.isTileWalkable(inst.x, inst.z), true, `Indoor NPC ${inst.label} on blocked tile`);
+    }
     assert.equal(typeof computeSnappedY(ow, ow.instances[0]), 'number');
   });
 

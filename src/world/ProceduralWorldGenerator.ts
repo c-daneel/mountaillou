@@ -127,6 +127,16 @@ function placeInst(
     }
   }
 
+  if ((asset.startsWith('npc_') || asset.startsWith('enemy_')) && asset !== 'npc_sheep_flock' && opts?.yOverride === undefined) {
+    const bx = Math.round(x), bz = Math.round(z), clear = (tx: number, tz: number) => tx >= 5 && tx <= ctx.W - 6 && tz >= 5 && tz <= ctx.D - 6 && ctx.tileType[tz * ctx.W + tx] !== 8 && ctx.rivers.waterDist(tx, tz) >= 1.2 && (opts?.skipOcc || !ctx.occ.overlaps(tx, tz, 0.45, 0.05));
+    let sx = bx, sz = bz, bestD = Infinity;
+    if (!clear(bx, bz)) for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+      const tx = bx + dx, tz = bz + dz, d = Math.hypot(tx - x, tz - z);
+      if (d < bestD && clear(tx, tz)) { bestD = d; sx = tx; sz = tz; }
+    }
+    x = sx; z = sz;
+  }
+
   const y = opts?.yOverride !== undefined ? opts.yOverride : getH(ctx, x, z);
   const inst: WorldInstance = {
     asset, x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), yaw: +yaw.toFixed(3), scale: +scale.toFixed(2), region,
