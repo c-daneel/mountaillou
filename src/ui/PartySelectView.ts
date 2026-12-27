@@ -71,7 +71,7 @@ export class PartySelectView {
                 </span>
               </div>
               <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">
-                Theme: ${gameStore.state.settings.theme.toUpperCase()} • 12 Medieval Tracks Ready • 192×192 Open World
+                Theme: ${gameStore.state.settings.theme.toUpperCase()} • 12 Medieval Tracks Ready • 240×240 Open World
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">

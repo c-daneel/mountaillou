@@ -88,8 +88,8 @@ export class SceneManager {
     this.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 260);
 
     this.camState = {
-      target: new THREE.Vector3(96, 7.6, 51),
-      desiredTarget: new THREE.Vector3(96, 7.6, 51),
+      target: new THREE.Vector3(182, 9.0, 58),
+      desiredTarget: new THREE.Vector3(182, 9.0, 58),
       dist: 24,
       desiredDist: 24,
       yaw: 0.25,
@@ -352,8 +352,8 @@ export class SceneManager {
 
   private createHorizonMountains(): THREE.Mesh {
     const segs = 96;
-    const radius = 175;
-    const geo = new THREE.CylinderGeometry(radius, radius, 68, segs, 3, true);
+    const radius = 228;
+    const geo = new THREE.CylinderGeometry(radius, radius, 76, segs, 3, true);
     const pos = geo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
@@ -399,7 +399,7 @@ export class SceneManager {
       `,
     });
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(96, 12, 96);
+    mesh.position.set(120, 12, 120);
     return mesh;
   }
 

@@ -423,7 +423,7 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
 
       if (tt !== 0 && tt !== 1 && tt !== 2 && tt !== 9) continue;
       if (h < 0.35 || h > 14.5) continue;
-      if (gx >= 76 && gx <= 116 && gz >= 132 && gz <= 166) continue;
+      if (gx >= 54 && gx <= 94 && gz >= 184 && gz <= 218) continue;
 
       const nearRoad =
         zone.tileType[idx - 1] === 4 || zone.tileType[idx + 1] === 4 ||
@@ -514,8 +514,8 @@ export interface TerrainChunkLOD {
 export function buildTabletopTerrainChunks(
   zone: WorldZoneData,
   showTileGrid: boolean,
-  initialFocusX = 96,
-  initialFocusZ = 51
+  initialFocusX = 182,
+  initialFocusZ = 58
 ): {
   group: THREE.Group;
   terrainMeshes: THREE.Mesh[];

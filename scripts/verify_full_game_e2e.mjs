@@ -101,8 +101,8 @@ try {
   // Fast Travel to Watchtower Ridge -> Start Boss Combat -> Test 3-Band Clicks + Boss Telegraph
   await page.evaluate(() => {
     const g = window.__MONT_GAME__;
-    g.store.setZone('overworld', 161, 34, 'watchtower_ridge');
-    g.streamer.forceStreamNow(161, 34);
+    g.store.setZone('overworld', 203, 202, 'watchtower_ridge');
+    g.streamer.forceStreamNow(203, 202);
   });
   await page.waitForTimeout(2000);
   await page.click('#desk-skirmish-btn');

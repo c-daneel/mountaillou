@@ -466,7 +466,7 @@ export class ModalsView {
             <div>
               <h2 class="font-display" style="font-size:18px;color:var(--accent)">🗺️ Province of Montaillou & Valfoix</h2>
               <div style="font-size:11.5px;color:var(--text-muted)">
-                Illustrated 192×192 Pyrenean Topographic Map — Click any pin or region card to Fast Travel
+                Illustrated 240×240 Pyrenean Topographic Map — Click any pin or region card to Fast Travel
               </div>
             </div>
             <button class="btn btn-sm" id="modal-close-btn">✕ Close</button>
@@ -537,8 +537,11 @@ export class ModalsView {
     const canvas = container.querySelector<HTMLCanvasElement>('#world-map-canvas');
     canvas?.addEventListener('click', (ev) => {
       const rect = canvas.getBoundingClientRect();
-      const wx = ((ev.clientX - rect.left) / rect.width) * 192;
-      const wz = ((ev.clientY - rect.top) / rect.height) * 192;
+      const ow = getCachedGameData()?.world.zones.overworld;
+      const mapW = ow?.width ?? 240;
+      const mapD = ow?.depth ?? 240;
+      const wx = ((ev.clientX - rect.left) / rect.width) * mapW;
+      const wz = ((ev.clientY - rect.top) / rect.height) * mapD;
       let best = regions.find((r) => r.zone === 'overworld');
       let bestD = Infinity;
       for (const r of regions.filter((x) => x.zone === 'overworld')) {
@@ -562,26 +565,34 @@ export class ModalsView {
     const ow = data?.world.zones.overworld;
     if (!ctx || !ow) return;
 
+    const mapW = ow.width;
+    const mapD = ow.depth;
     const img = ctx.createImageData(384, 384);
     for (let py = 0; py < 384; py++) {
-      const gz = Math.min(ow.depth - 1, Math.floor((py / 384) * ow.depth));
+      const gz = Math.min(mapD - 1, Math.floor((py / 384) * mapD));
       for (let px = 0; px < 384; px++) {
-        const gx = Math.min(ow.width - 1, Math.floor((px / 384) * ow.width));
-        const idx = gz * ow.width + gx;
+        const gx = Math.min(mapW - 1, Math.floor((px / 384) * mapW));
+        const idx = gz * mapW + gx;
         const h = ow.height[idx] ?? 0;
         const tt = ow.tileType[idx] ?? 0;
 
         let r = 68, g = 92, b = 56;
         if (tt === 8 || h < ow.waterLevel) {
-          r = 28; g = 104; b = 132; // L'Hers River
-        } else if (tt === 3 || tt === 4) {
-          r = 166; g = 148; b = 114; // Cobble / Dirt Road
-        } else if (tt === 7) {
-          r = 196; g = 162; b = 68; // Golden Wheat
-        } else if (h > 17) {
-          r = 216; g = 222; b = 230; // Snow peaks
-        } else if (h > 11) {
-          r = 118; g = 114; b = 108; // Limestone ridges
+          r = 28; g = 104; b = 142; // Pyrenean Rivers
+        } else if (tt === 4 || tt === 6) {
+          r = 180; g = 166; b = 138; // Cobble Road / Plaza
+        } else if (tt === 5) {
+          r = 152; g = 128; b = 94; // Dirt Trail
+        } else if (tt === 3) {
+          r = 204; g = 168; b = 68; // Golden Wheat
+        } else if (tt === 10) {
+          r = 98; g = 58; b = 120; // Blight
+        } else if (h >= 16.5 || tt === 15) {
+          r = 220; g = 226; b = 234; // Snow peaks
+        } else if (h >= 11.5 || tt === 7) {
+          r = 122; g = 118; b = 112; // Limestone ridges
+        } else if (tt === 2) {
+          r = 48; g = 78; b = 44; // Pine woodland
         } else {
           const shade = Math.min(30, h * 2.2);
           r = 66 + shade; g = 94 + shade * 0.8; b = 52 + shade * 0.5;
@@ -600,10 +611,10 @@ export class ModalsView {
       const cryptOpen = gameStore.isCryptUnlocked();
       for (const ley of ow.leyLines) {
         const clean = gameStore.state.cleansedHearths.includes(ley.id);
-        const fx = (ley.from[0] / 192) * 384;
-        const fz = (ley.from[2] / 192) * 384;
-        const tx = (ley.to[0] / 192) * 384;
-        const tz = (ley.to[2] / 192) * 384;
+        const fx = (ley.from[0] / mapW) * 384;
+        const fz = (ley.from[2] / mapD) * 384;
+        const tx = (ley.to[0] / mapW) * 384;
+        const tz = (ley.to[2] / mapD) * 384;
 
         // Do NOT spoil the Act III Château convergence on the World Map until all 7 Hearth-Stones are cleansed!
         if (cryptOpen) {
@@ -629,8 +640,8 @@ export class ModalsView {
       }
       if (cryptOpen) {
         // Highlight the newly unsealed back-cleft Crypt behind Château de Montaillou
-        const cx = (85 / 192) * 384;
-        const cz = (21 / 192) * 384;
+        const cx = (171 / mapW) * 384;
+        const cz = (28 / mapD) * 384;
         ctx.fillStyle = 'rgba(192, 72, 255, 0.35)';
         ctx.beginPath();
         ctx.arc(cx, cz, 9, 0, Math.PI * 2);
@@ -648,8 +659,8 @@ export class ModalsView {
     // Draw Live Party Position Marker BEFORE region labels and offset slightly upward when overlapping a label
     const leader = gameStore.state.party[0];
     const hasPlayer = Boolean(leader && gameStore.state.zone === 'overworld');
-    const plx = hasPlayer ? (leader.gridX / 192) * 384 : -999;
-    const plz = hasPlayer ? (leader.gridZ / 192) * 384 : -999;
+    const plx = hasPlayer ? (leader.gridX / mapW) * 384 : -999;
+    const plz = hasPlayer ? (leader.gridZ / mapD) * 384 : -999;
 
     // Draw Overworld Region Labels (push label slightly below player dot if within overlap range)
     const shortLabels: Record<string, string> = {
@@ -667,8 +678,8 @@ export class ModalsView {
     ctx.font = 'bold 10px Inter, sans-serif';
     ctx.textAlign = 'center';
     for (const r of regions.filter((x) => x.zone === 'overworld')) {
-      const rx = (r.cam.x / 192) * 384;
-      const rz = (r.cam.z / 192) * 384;
+      const rx = (r.cam.x / mapW) * 384;
+      const rz = (r.cam.z / mapD) * 384;
       const label = shortLabels[r.id] || r.name.split(' ')[0];
       const w = Math.max(54, label.length * 6.2 + 10);
       let labelTop = rz + 7;

@@ -124,8 +124,8 @@ export function createHeroFromClass(classId: HeroClassId, spawnX: number, spawnZ
 }
 
 export function createInitialState(selectedClasses: HeroClassId[] = ['knight', 'mage', 'ranger']): GameState {
-  const startX = 96;
-  const startZ = 51;
+  const startX = 182;
+  const startZ = 58;
   const offsets: Array<[number, number]> = [
     [0, 0],
     [-1.4, 1.1],
@@ -319,8 +319,8 @@ class GameStateStore {
       const leader = this.state.party[0];
       eventBus.emit('zone:changed', {
         zone: this.state.zone,
-        spawnX: leader?.gridX ?? 96,
-        spawnZ: leader?.gridZ ?? 51,
+        spawnX: leader?.gridX ?? 182,
+        spawnZ: leader?.gridZ ?? 58,
         regionId: this.state.currentRegionId,
       });
       eventBus.emit('lighting:changed', { lighting: this.state.settings.lighting });
@@ -398,8 +398,8 @@ class GameStateStore {
     eventBus.emit('mode:changed', { mode: 'exploration' });
     eventBus.emit('zone:changed', {
       zone: 'overworld',
-      spawnX: 96,
-      spawnZ: 51,
+      spawnX: 182,
+      spawnZ: 58,
       regionId: 'montaillou',
     });
     eventBus.emit('lighting:changed', { lighting: this.state.settings.lighting });

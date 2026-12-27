@@ -148,8 +148,8 @@ try {
   // Test Watchtower Boss Combat: 3-Band Resolve Swap + Universal Shove/Guard + Throwables + Nameplates + Boss Telegraph!
   await page.evaluate(() => {
     const g = window.__MONT_GAME__;
-    g.store.setZone('overworld', 161, 34, 'watchtower_ridge');
-    g.streamer.forceStreamNow(161, 34);
+    g.store.setZone('overworld', 203, 202, 'watchtower_ridge');
+    g.streamer.forceStreamNow(203, 202);
   });
   await page.waitForTimeout(1800);
   await page.click('#desk-skirmish-btn');

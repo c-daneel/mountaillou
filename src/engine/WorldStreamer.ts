@@ -322,8 +322,8 @@ export class WorldStreamer {
   private heroRings: THREE.Mesh[] = [];
   private lastHeroCoords: Array<{ x: number; z: number }> = [];
   private heroAnimLocks = new Set<number>();
-  private lastFocusX = 96;
-  private lastFocusZ = 51;
+  private lastFocusX = 182;
+  private lastFocusZ = 58;
   private raycaster = new THREE.Raycaster();
   private readonly pickNdc = new THREE.Vector2();
   private readonly pickProxyBuf: THREE.Object3D[] = [];
@@ -455,9 +455,9 @@ export class WorldStreamer {
         if (!hasCryptLight) {
           this.lightAnchors.push({
             hex: 0xc048ff,
-            x: 85.0,
-            y: 16.2,
-            z: 21.0,
+            x: 171.0,
+            y: 17.6,
+            z: 28.0,
             baseIntensity: 18,
             dist: 15,
             flicker: false,
@@ -832,8 +832,8 @@ export class WorldStreamer {
     this.rebuildPartyMiniatures();
     // Stage 1 rapid pop-in: immediately stream core visible hub (r <= 30) so boot feels instantaneous!
     const leader = gameStore.state.party[0];
-    const sx = leader?.gridX ?? 96;
-    const sz = leader?.gridZ ?? 51;
+    const sx = leader?.gridX ?? 182;
+    const sz = leader?.gridZ ?? 58;
     this.lastFocusX = sx;
     this.lastFocusZ = sz;
     this.updateStreaming(sx, sz, performance.now() + 500, 64, 68);
@@ -2408,8 +2408,9 @@ export class WorldStreamer {
     this.snowGroup.visible = gameStore.state.settings.snowFlurries;
     if (zone.id !== 'overworld') return;
     const snowZones: Array<[number, number, number]> = [
-      [34, 34, 18],
-      [160, 34, 16],
+      [74, 42, 22],
+      [182, 34, 18],
+      [205, 200, 16],
     ];
     for (const [cx, cz, rad] of snowZones) {
       for (let i = 0; i < 22; i++) {
@@ -2491,33 +2492,33 @@ export class WorldStreamer {
 
   private buildInteractivePickups(zone: WorldZoneData): void {
     const ALL_PICKUPS: WorldPickupDef[] = [
-      { id: 'pk_book_01', zone: 'overworld', region: 'montaillou', kind: 'book', x: 94, z: 48, label: 'Montaillou Parish Register', bookId: 'book_01_parish_register' },
-      { id: 'pk_book_02', zone: 'overworld', region: 'shepherd_passes', kind: 'book', x: 38, z: 38, label: 'Treatise of the Seven Warm Stones', bookId: 'book_02_seven_warm_stones' },
-      { id: 'pk_book_15', zone: 'overworld', region: 'shepherd_passes', kind: 'book', x: 31, z: 31, label: 'Charcoal Rubbing of Stone #1', bookId: 'book_15_shepherd_rubbing' },
-      { id: 'pk_book_03', zone: 'overworld', region: 'pine_crossroads', kind: 'book', x: 87, z: 96, label: 'Sealed Brigand Orders', bookId: 'book_03_brigand_orders' },
-      { id: 'pk_book_04', zone: 'overworld', region: 'wheat_farms', kind: 'book', x: 24, z: 161, label: 'Coven Herbal Ledger', bookId: 'book_04_coven_herbal_ledger' },
-      { id: 'pk_book_16', zone: 'overworld', region: 'wheat_farms', kind: 'book', x: 44, z: 152, label: "Miller's Harvest Log", bookId: 'book_16_millers_harvest_log' },
-      { id: 'pk_book_05', zone: 'overworld', region: 'river_shrine', kind: 'book', x: 26, z: 89, label: 'Drowned Locket Inscription', bookId: 'book_05_drowned_locket' },
-      { id: 'pk_book_17', zone: 'overworld', region: 'river_shrine', kind: 'book', x: 33, z: 92, label: "Ferryman's Tollbook", bookId: 'book_17_ferryman_tollbook' },
-      { id: 'pk_book_06', zone: 'overworld', region: 'silver_mines', kind: 'book', x: 154, z: 150, label: 'Roman Quarry Survey Tablet', bookId: 'book_06_roman_quarry_tablet' },
-      { id: 'pk_book_08', zone: 'overworld', region: 'sunken_abbey', kind: 'book', x: 158, z: 104, label: 'Chronicle of Sainte-Croix', bookId: 'book_08_abbey_chronicle' },
-      { id: 'pk_book_09', zone: 'overworld', region: 'watchtower_ridge', kind: 'book', x: 162, z: 32, label: 'Watchtower Acoustic Chart', bookId: 'book_09_watchtower_chart' },
-      { id: 'pk_book_21', zone: 'overworld', region: 'watchtower_ridge', kind: 'book', x: 157, z: 38, label: "Corvin's Ritual Notes", bookId: 'book_21_corvin_ritual_notes' },
-      { id: 'pk_book_10', zone: 'overworld', region: 'valfoix', kind: 'book', x: 96, z: 141, label: 'Inquisitor Tribunal Dossier', bookId: 'book_10_tribunal_dossier' },
-      { id: 'pk_book_11', zone: 'overworld', region: 'valfoix', kind: 'book', x: 89, z: 144, label: 'Charter of Valfoix', bookId: 'book_11_valfoix_charter' },
-      { id: 'pk_book_12', zone: 'overworld', region: 'valfoix', kind: 'book', x: 106, z: 142, label: "Master Guilhem's Smithing Treatise", bookId: 'book_12_smith_treatise' },
-      { id: 'pk_book_18', zone: 'overworld', region: 'valfoix', kind: 'book', x: 86.8, z: 154.6, label: "Anselme's Apothecary Compendium", bookId: 'book_18_apothecary_compendium' },
-      { id: 'pk_book_19', zone: 'overworld', region: 'valfoix', kind: 'book', x: 100, z: 150, label: "Jaufre's Troubadour Songbook", bookId: 'book_19_troubadour_songbook' },
-      { id: 'pk_book_20', zone: 'overworld', region: 'valfoix', kind: 'book', x: 96, z: 136, label: "Sergeant Arnaud's Watch Log", bookId: 'book_20_arnaud_watch_log' },
+      { id: 'pk_book_01', zone: 'overworld', region: 'montaillou', kind: 'book', x: 180, z: 55, label: 'Montaillou Parish Register', bookId: 'book_01_parish_register' },
+      { id: 'pk_book_02', zone: 'overworld', region: 'shepherd_passes', kind: 'book', x: 78, z: 48, label: 'Treatise of the Seven Warm Stones', bookId: 'book_02_seven_warm_stones' },
+      { id: 'pk_book_15', zone: 'overworld', region: 'shepherd_passes', kind: 'book', x: 71, z: 41, label: 'Charcoal Rubbing of Stone #1', bookId: 'book_15_shepherd_rubbing' },
+      { id: 'pk_book_03', zone: 'overworld', region: 'pine_crossroads', kind: 'book', x: 112, z: 121, label: 'Sealed Brigand Orders', bookId: 'book_03_brigand_orders' },
+      { id: 'pk_book_04', zone: 'overworld', region: 'wheat_farms', kind: 'book', x: 30, z: 163, label: 'Coven Herbal Ledger', bookId: 'book_04_coven_herbal_ledger' },
+      { id: 'pk_book_16', zone: 'overworld', region: 'wheat_farms', kind: 'book', x: 50, z: 154, label: "Miller's Harvest Log", bookId: 'book_16_millers_harvest_log' },
+      { id: 'pk_book_05', zone: 'overworld', region: 'river_shrine', kind: 'book', x: 31, z: 94, label: 'Drowned Locket Inscription', bookId: 'book_05_drowned_locket' },
+      { id: 'pk_book_17', zone: 'overworld', region: 'river_shrine', kind: 'book', x: 38, z: 97, label: "Ferryman's Tollbook", bookId: 'book_17_ferryman_tollbook' },
+      { id: 'pk_book_06', zone: 'overworld', region: 'silver_mines', kind: 'book', x: 140, z: 190, label: 'Roman Quarry Survey Tablet', bookId: 'book_06_roman_quarry_tablet' },
+      { id: 'pk_book_08', zone: 'overworld', region: 'sunken_abbey', kind: 'book', x: 188, z: 152, label: 'Chronicle of Sainte-Croix', bookId: 'book_08_abbey_chronicle' },
+      { id: 'pk_book_09', zone: 'overworld', region: 'watchtower_ridge', kind: 'book', x: 204, z: 200, label: 'Watchtower Acoustic Chart', bookId: 'book_09_watchtower_chart' },
+      { id: 'pk_book_21', zone: 'overworld', region: 'watchtower_ridge', kind: 'book', x: 199, z: 206, label: "Corvin's Ritual Notes", bookId: 'book_21_corvin_ritual_notes' },
+      { id: 'pk_book_10', zone: 'overworld', region: 'valfoix', kind: 'book', x: 74, z: 193, label: 'Inquisitor Tribunal Dossier', bookId: 'book_10_tribunal_dossier' },
+      { id: 'pk_book_11', zone: 'overworld', region: 'valfoix', kind: 'book', x: 67, z: 196, label: 'Charter of Valfoix', bookId: 'book_11_valfoix_charter' },
+      { id: 'pk_book_12', zone: 'overworld', region: 'valfoix', kind: 'book', x: 84, z: 194, label: "Master Guilhem's Smithing Treatise", bookId: 'book_12_smith_treatise' },
+      { id: 'pk_book_18', zone: 'overworld', region: 'valfoix', kind: 'book', x: 64.8, z: 206.6, label: "Anselme's Apothecary Compendium", bookId: 'book_18_apothecary_compendium' },
+      { id: 'pk_book_19', zone: 'overworld', region: 'valfoix', kind: 'book', x: 78, z: 202, label: "Jaufre's Troubadour Songbook", bookId: 'book_19_troubadour_songbook' },
+      { id: 'pk_book_20', zone: 'overworld', region: 'valfoix', kind: 'book', x: 74, z: 188, label: "Sergeant Arnaud's Watch Log", bookId: 'book_20_arnaud_watch_log' },
       { id: 'pk_book_07', zone: 'dungeon_mines', region: 'dungeon_mines', kind: 'book', x: 9, z: 22, label: "Miner's Silver Confession", bookId: 'book_07_miner_confession' },
       { id: 'pk_book_14', zone: 'dungeon_crypt', region: 'dungeon_crypt', kind: 'book', x: 14, z: 16, label: "Father Bernard's Confession", bookId: 'book_14_bernards_confession' },
-      { id: 'pk_herb_lavender_1', zone: 'overworld', region: 'shepherd_passes', kind: 'herb', x: 37, z: 35, label: 'Frost-Lavender Clump', itemId: 'mat_frost_lavender', qty: 2 },
-      { id: 'pk_herb_ironroot_1', zone: 'overworld', region: 'hamlet_switchback', kind: 'herb', x: 76, z: 68, label: 'Alpine Ironroot Cluster', itemId: 'mat_ironroot', qty: 2 },
-      { id: 'pk_herb_lavender_2', zone: 'overworld', region: 'wheat_farms', kind: 'herb', x: 52, z: 146, label: 'Meadow Frost-Lavender', itemId: 'mat_frost_lavender', qty: 2 },
-      { id: 'pk_cask_gaston', zone: 'overworld', region: 'pine_crossroads', kind: 'cask', x: 95, z: 97, label: "Gaston's Mulled-Wine Cask", itemId: 'qst_gaston_cask', qty: 1 },
-      { id: 'pk_ore_surface', zone: 'overworld', region: 'silver_mines', kind: 'ore', x: 157, z: 155, label: 'Roman Silver Ore Vein', itemId: 'mat_roman_silver_ore', qty: 2 },
+      { id: 'pk_herb_lavender_1', zone: 'overworld', region: 'shepherd_passes', kind: 'herb', x: 77, z: 45, label: 'Frost-Lavender Clump', itemId: 'mat_frost_lavender', qty: 2 },
+      { id: 'pk_herb_ironroot_1', zone: 'overworld', region: 'hamlet_switchback', kind: 'herb', x: 164, z: 82, label: 'Alpine Ironroot Cluster', itemId: 'mat_ironroot', qty: 2 },
+      { id: 'pk_herb_lavender_2', zone: 'overworld', region: 'wheat_farms', kind: 'herb', x: 58, z: 148, label: 'Meadow Frost-Lavender', itemId: 'mat_frost_lavender', qty: 2 },
+      { id: 'pk_cask_gaston', zone: 'overworld', region: 'pine_crossroads', kind: 'cask', x: 120, z: 122, label: "Gaston's Mulled-Wine Cask", itemId: 'qst_gaston_cask', qty: 1 },
+      { id: 'pk_ore_surface', zone: 'overworld', region: 'silver_mines', kind: 'ore', x: 143, z: 195, label: 'Roman Silver Ore Vein', itemId: 'mat_roman_silver_ore', qty: 2 },
       { id: 'pk_ore_cavern', zone: 'dungeon_mines', region: 'dungeon_mines', kind: 'ore', x: 7.5, z: 18.2, label: 'Pure Argentite Vein', itemId: 'mat_roman_silver_ore', qty: 2 },
-      { id: 'pk_bounty_valfoix', zone: 'overworld', region: 'valfoix', kind: 'bounty', x: 90.4, z: 142.4, label: 'Valfoix Market Bounty Board' },
+      { id: 'pk_bounty_valfoix', zone: 'overworld', region: 'valfoix', kind: 'bounty', x: 68.4, z: 194.4, label: 'Valfoix Market Bounty Board' },
       { id: 'pk_crypt_brazier_w', zone: 'dungeon_crypt', region: 'dungeon_crypt', kind: 'brazier', x: 13, z: 16, label: 'Ancient Crypt Hearth Brazier' },
       { id: 'pk_crypt_brazier_e', zone: 'dungeon_crypt', region: 'dungeon_crypt', kind: 'brazier', x: 15, z: 16, label: 'Ancient Crypt Hearth Brazier' },
     ];
@@ -2554,9 +2555,9 @@ export class WorldStreamer {
   private buildChimneySmoke(zone: WorldZoneData): void {
     if (zone.id !== 'overworld') return;
     const chimneys: Array<[number, number, number]> = [
-      [83.2, 11.4, 41.5], [90.2, 11.2, 41.0], [110.2, 9.8, 48.5], [81.2, 9.6, 48.5],
-      [84.6, 4.8, 138.8], [108.0, 4.2, 139.2], [89.8, 4.4, 161.0], [111.4, 4.6, 145.2],
-      [47.0, 4.3, 139.0], [35.6, 4.2, 148.4],
+      [169.2, 12.8, 48.5], [176.2, 12.6, 48.0], [196.2, 11.2, 55.5], [167.2, 11.0, 55.5],
+      [62.6, 4.8, 190.8], [86.0, 4.2, 191.2], [67.8, 4.4, 213.0], [89.4, 4.6, 197.2],
+      [53.0, 4.3, 141.0], [41.6, 4.2, 150.4],
     ];
     for (let c = 0; c < chimneys.length; c++) {
       const [bx, by, bz] = chimneys[c];
@@ -2594,13 +2595,13 @@ export class WorldStreamer {
     };
 
     if (zone.id === 'overworld') {
-      addAnchor(0xffb454, 96, 10.2, 48.5, 18, 22);
+      addAnchor(0xffb454, 182, 11.6, 55.5, 18, 22);
       // Only illuminate the hidden NW Château Crypt cleft with violet light AFTER all 7 Hearths unseal it!
       if (gameStore.isCryptUnlocked()) {
-        addAnchor(0xc048ff, 85.0, 16.2, 21.0, 18, 15, false);
+        addAnchor(0xc048ff, 171.0, 17.6, 28.0, 18, 15, false);
       }
-      addAnchor(0xffb454, 96, 4.2, 149.2, 22, 28);
-      addAnchor(0xff8430, 107.5, 3.2, 139.5, 16, 16);
+      addAnchor(0xffb454, 74, 4.2, 201.2, 22, 28);
+      addAnchor(0xff8430, 85.5, 3.2, 191.5, 16, 16);
     } else if (zone.id === 'dungeon_mines') {
       addAnchor(0xffa43b, 14, 3.2, 20.5, 16, 15);
       addAnchor(0xff9c38, 10.5, 2.8, 15.5, 12, 13);
