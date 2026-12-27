@@ -1107,29 +1107,37 @@ const NEW_PICKUP_COORDS = [
 ];
 
 const bridgeMask = new Uint8Array(W * D);
+const bridgeParapetMask = new Uint8Array(W * D);
 for (const inst of newInstances) {
   if (inst.asset.includes('bridge') || inst.asset.includes('ford')) {
     const sc = inst.scale || 1, yaw = inst.yaw || 0;
-    const halfLen = 2.35 * sc, halfW = 1.25 * sc;
-    const rad = Math.ceil(Math.hypot(halfLen, halfW) + 1);
+    const isFord = inst.asset.includes('ford');
+    const halfLen = (isFord ? 2.15 : 2.35) * sc;
+    const deckHalfW = isFord ? 0.90 * sc : Math.max(0.68, 0.74 * sc - 0.34);
+    const wallHalfLen = 2.18 * sc;
+    const wallOuterW = 1.24 * sc + 0.45;
+    const rad = Math.ceil(Math.hypot(halfLen, wallOuterW) + 1);
     for (let z = Math.max(0, Math.floor(inst.z - rad)); z <= Math.min(D - 1, Math.ceil(inst.z + rad)); z++) {
       for (let x = Math.max(0, Math.floor(inst.x - rad)); x <= Math.min(W - 1, Math.ceil(inst.x + rad)); x++) {
         const [lx, lz] = worldToLocalXZ(x - inst.x, z - inst.z, yaw);
-        if (Math.abs(lx) <= halfLen && Math.abs(lz) <= halfW) bridgeMask[z * W + x] = 1;
+        const ax = Math.abs(lx), az = Math.abs(lz);
+        if (ax <= halfLen && az <= deckHalfW) bridgeMask[z * W + x] = 1;
+        else if (!isFord && ax <= wallHalfLen && az > deckHalfW && az <= wallOuterW) bridgeParapetMask[z * W + x] = 1;
       }
     }
   }
 }
+for (let i = 0; i < bridgeMask.length; i++) if (bridgeMask[i]) bridgeParapetMask[i] = 0;
 
 const mask = new Uint8Array(W * D);
 const corridorClear = new Uint8Array(W * D);
 for (const inst of newInstances) {
   if (['kit_stone_staircase_wide', 'terrain_stone_bridge', 'kit_stepping_stone_ford'].includes(inst.asset)) {
-    const b = boundsMap.get(inst.asset) || { minX: -1.5, maxX: 1.5, minZ: -1.5, maxZ: 1.5 };
     const sc = inst.scale || 1;
     const isStair = inst.asset === 'kit_stone_staircase_wide';
-    const hw = isStair ? 0.92 * sc : Math.max(Math.abs(b.minX), Math.abs(b.maxX)) * sc + 0.5;
-    const hd = isStair ? 1.85 * sc : Math.max(Math.abs(b.minZ), Math.abs(b.maxZ)) * sc + 0.7;
+    const isFord = inst.asset === 'kit_stepping_stone_ford';
+    const hw = isStair ? 0.92 * sc : (isFord ? 2.15 : 2.35) * sc;
+    const hd = isStair ? 1.85 * sc : (isFord ? 0.90 * sc : Math.max(0.68, 0.74 * sc - 0.34));
     const r = Math.ceil(Math.hypot(hw, hd) + 1);
     for (let gz = Math.max(1, Math.floor(inst.z - r)); gz <= Math.min(D - 2, Math.ceil(inst.z + r)); gz++) {
       for (let gx = Math.max(1, Math.floor(inst.x - r)); gx <= Math.min(W - 2, Math.ceil(inst.x + r)); gx++) {
@@ -1215,7 +1223,10 @@ for (const inst of newInstances) {
   if (hits === 0) mask[Math.max(1, Math.min(D - 2, Math.round(inst.z))) * W + Math.max(1, Math.min(W - 2, Math.round(inst.x)))] = 1;
 }
 
-for (let i = 0; i < mask.length; i++) if (corridorClear[i]) mask[i] = 0;
+for (let i = 0; i < mask.length; i++) {
+  if (bridgeParapetMask[i]) mask[i] = 1;
+  if (corridorClear[i]) mask[i] = 0;
+}
 
 // Clear exact spawn tiles & walkable pickup centers (books/herbs)
 for (const tf of Object.values(REGION_TF)) {
@@ -1262,6 +1273,7 @@ function tileH(x, z) {
 function walkable(x, z) {
   if (x < 1 || z < 1 || x >= W - 1 || z >= D - 1) return false;
   const idx = z * W + x;
+  if (bridgeParapetMask[idx]) return false;
   if (mask[idx]) return false;
   if (bridgeMask[idx]) return true;
   if (tileType[idx] === 8) return false;

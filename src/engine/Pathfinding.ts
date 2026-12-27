@@ -8,23 +8,29 @@ export interface GridPoint {
 
 // Flat zero-allocation O(1) Uint8Array bitmasks per zone (replaces string-allocating Set<`${x},${z}`>!)
 const bridgeMaskCache = new WeakMap<WorldZoneData, Uint8Array>();
+const bridgeParapetCache = new WeakMap<WorldZoneData, Uint8Array>();
 const bridgeHeightCache = new WeakMap<WorldZoneData, Float32Array>();
 const obstacleMaskCache = new WeakMap<WorldZoneData, Uint8Array>();
 const pillarMaskCache = new WeakMap<WorldZoneData, Uint8Array>();
 
 interface BridgeSurface {
   mask: Uint8Array;
+  parapetMask: Uint8Array;
   heights: Float32Array;
 }
 
 function getBridgeSurface(zone: WorldZoneData): BridgeSurface {
   const existingMask = bridgeMaskCache.get(zone);
+  const existingParapet = bridgeParapetCache.get(zone);
   const existingHeights = bridgeHeightCache.get(zone);
-  if (existingMask && existingHeights) return { mask: existingMask, heights: existingHeights };
+  if (existingMask && existingParapet && existingHeights) {
+    return { mask: existingMask, parapetMask: existingParapet, heights: existingHeights };
+  }
 
   const W = zone.width;
   const D = zone.depth;
   const mask = new Uint8Array(W * D);
+  const parapetMask = new Uint8Array(W * D);
   const heights = new Float32Array(W * D);
   heights.fill(-999);
 
@@ -37,9 +43,14 @@ function getBridgeSurface(zone: WorldZoneData): BridgeSurface {
       const cosY = Math.cos(yaw);
       const sinY = Math.sin(yaw);
       const isFord = a.includes('ford');
+      // terrain_stone_bridge.glb outer bounds: X=[-2.20..2.20], Z=[-1.15..1.14].
+      // Inner cobblestone walkway between stone parapets is |lz| <= ~0.78*sc;
+      // subtract hero base clearance so circular bases NEVER touch or cross the stone walls!
       const halfLen = (isFord ? 2.15 : 2.35) * sc;
-      const halfW = (isFord ? 1.15 : 1.25) * sc;
-      const rad = Math.ceil(Math.hypot(halfLen, halfW) + 1);
+      const deckHalfW = isFord ? 0.90 * sc : Math.max(0.68, 0.74 * sc - 0.34);
+      const wallHalfLen = 2.18 * sc;
+      const wallOuterW = 1.24 * sc + 0.45;
+      const rad = Math.ceil(Math.hypot(halfLen, wallOuterW) + 1);
       const zMin = Math.max(0, Math.floor(inst.z - rad));
       const zMax = Math.min(D - 1, Math.ceil(inst.z + rad));
       const xMin = Math.max(0, Math.floor(inst.x - rad));
@@ -51,20 +62,30 @@ function getBridgeSurface(zone: WorldZoneData): BridgeSurface {
           const dz = z - inst.z;
           const lx = dx * cosY - dz * sinY;
           const lz = dx * sinY + dz * cosY;
-          if (Math.abs(lx) <= halfLen && Math.abs(lz) <= halfW) {
+          const ax = Math.abs(lx);
+          const az = Math.abs(lz);
+          if (ax <= halfLen && az <= deckHalfW) {
             mask[row + x] = 1;
-            const u = Math.min(1, Math.abs(lx) / Math.max(0.1, 2.0 * sc));
+            const u = Math.min(1, ax / Math.max(0.1, 2.0 * sc));
             // Exact arch deck curve of terrain_stone_bridge.glb (ends = 0.31*sc, crown = 0.61*sc)
             const deckY = isFord ? inst.y + 0.36 * sc : inst.y + (0.61 - 0.30 * u * u) * sc;
             if (deckY > heights[row + x]) heights[row + x] = deckY;
+          } else if (!isFord && ax <= wallHalfLen && az > deckHalfW && az <= wallOuterW) {
+            // Solid stone bridge parapet walls: prevent walking onto parapets, cutting sideways off bridges, or standing over water!
+            parapetMask[row + x] = 1;
           }
         }
       }
     }
   }
+  // Never let a bridge parapet block an overlapping inner deck tile
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i]) parapetMask[i] = 0;
+  }
   bridgeMaskCache.set(zone, mask);
+  bridgeParapetCache.set(zone, parapetMask);
   bridgeHeightCache.set(zone, heights);
-  return { mask, heights };
+  return { mask, parapetMask, heights };
 }
 
 function getBridgeMask(zone: WorldZoneData): Uint8Array {
@@ -144,11 +165,13 @@ export function isTileWalkable(zone: WorldZoneData, gx: number, gz: number): boo
   const rz = Math.round(gz);
   const idx = rz * W + rx;
 
-  // Solid 3D buildings, walls, fences, boulders, stalls, wells, and tree trunks block movement!
+  // Solid 3D buildings, walls, fences, boulders, stalls, wells, tree trunks, and bridge stone parapets block movement!
+  const bridgeSurf = getBridgeSurface(zone);
+  if (bridgeSurf.parapetMask[idx]) return false;
   if (getObstacleMask(zone)[idx]) return false;
 
-  // Bridge decks always override river channel unwalkability!
-  if (getBridgeMask(zone)[idx]) return true;
+  // Inner bridge cobblestone deck always overrides river channel unwalkability!
+  if (bridgeSurf.mask[idx]) return true;
 
   const h = zone.height[idx];
   const tt = zone.tileType[idx];
