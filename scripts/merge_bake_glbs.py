@@ -131,6 +131,241 @@ def offset_mesh_islands_outward(obj, amount=0.007):
     obj.data.update()
 
 
+def resolve_coplanar_zfighting(mesh_objs, step_m=0.0045, max_shift_m=0.024, passes=3):
+    """
+    Exact geometric coplanar Z-fighting eliminator for architectural, interior, building,
+    kit, prop, and dungeon meshes:
+    1. Decomposes every mesh into disconnected islands and groups each island's faces
+       into flat coplanar patches (same outward normal + same plane offset d).
+    2. Detects EVERY pair of coplanar overlapping patches from different islands
+       (n1.n2 > 0.995, |d1 - d2| < 0.004m, 2D overlap > 2mm x 2mm).
+    3. Deterministically orders each conflicting cluster from backmost structural surface
+       (large wall/floor/plinth/panel/slab) to frontmost detail (post/jamb/beam/trim/book/crest)
+       and shifts only the conflicting planar patch's vertices along outward normal n by
+       clean multiples of step_m (4.5mm), keeping all perpendicular side faces 100% watertight!
+    """
+    from mathutils import Vector
+
+    STRUCTURAL_BACK_KW = (
+        "subslab", "slab", "floor", "flagstone", "plank", "wall", "plaster", "stucco",
+        "mortar", "core", "foundation", "plinth", "base", "back", "panel", "backdrop",
+        "roof", "shingle", "slate", "ceiling", "ground", "hearth_stone", "cliff",
+    )
+
+    def basis_from_n(n):
+        ref = Vector((1.0, 0.0, 0.0)) if abs(n.x) < 0.8 else Vector((0.0, 1.0, 0.0))
+        u = n.cross(ref).normalized()
+        v = n.cross(u).normalized()
+        return u, v
+
+    def is_structural_name(nm):
+        nl = nm.lower()
+        return any(k in nl for k in STRUCTURAL_BACK_KW)
+
+    total_shifted = 0
+    for _pass in range(passes):
+        bms = []
+        # Extract planar face patches per disconnected island across all objects
+        # patch = dict(obj_idx, island_id, obj_name, n, nk, d, u0, u1, v0, v1, area, vert_indices)
+        patches = []
+        island_counter = 0
+
+        for obj_idx, o in enumerate(mesh_objs):
+            if not o or not o.data or len(o.data.polygons) == 0:
+                bms.append(None)
+                continue
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.00015)
+            bm.verts.ensure_lookup_table()
+            bm.faces.ensure_lookup_table()
+            bm.normal_update()
+            bms.append(bm)
+
+            vis = set()
+            for v in bm.verts:
+                if v.index in vis:
+                    continue
+                comp_f = set()
+                st = [v]
+                vis.add(v.index)
+                while st:
+                    c = st.pop()
+                    for f in c.link_faces:
+                        comp_f.add(f)
+                    for e in c.link_edges:
+                        ov = e.other_vert(c)
+                        if ov.index not in vis:
+                            vis.add(ov.index)
+                            st.append(ov)
+
+                # Group coplanar faces within this island into planar patches
+                local_planes = {}
+                for f in comp_f:
+                    a = f.calc_area()
+                    if a < 1e-5:
+                        continue
+                    n = f.normal
+                    if n.length < 0.5:
+                        continue
+                    n = n.normalized()
+                    d = n.dot(f.verts[0].co)
+                    nk = (round(n.x * 24), round(n.y * 24), round(n.z * 24))
+                    dk = round(d * 200)  # 5mm bin inside same island
+                    pk = (nk, dk)
+                    entry = local_planes.get(pk)
+                    if entry is None:
+                        entry = [n.copy(), d, a, set(), []]
+                        local_planes[pk] = entry
+                    else:
+                        entry[2] += a
+                    for lv in f.verts:
+                        entry[3].add(lv.index)
+                    entry[4].append(f)
+
+                for (nk, _dk), (n, d, area, v_set, flist) in local_planes.items():
+                    u, v_ax = basis_from_n(n)
+                    # Compute tight 2D bbox of patch in plane basis
+                    u0 = v0 = 1e9
+                    u1 = v1 = -1e9
+                    d_sum = 0.0
+                    d_cnt = 0
+                    for vi in v_set:
+                        co = bm.verts[vi].co
+                        uu = co.dot(u)
+                        vv = co.dot(v_ax)
+                        if uu < u0: u0 = uu
+                        if uu > u1: u1 = uu
+                        if vv < v0: v0 = vv
+                        if vv > v1: v1 = vv
+                        d_sum += co.dot(n)
+                        d_cnt += 1
+                    patches.append(dict(
+                        idx=len(patches),
+                        obj_idx=obj_idx,
+                        island_id=island_counter,
+                        obj_name=o.name,
+                        n=n,
+                        nk=nk,
+                        d=d_sum / max(1, d_cnt),
+                        u0=u0, u1=u1, v0=v0, v1=v1,
+                        area=area,
+                        v_set=v_set,
+                        struct=is_structural_name(o.name),
+                    ))
+                island_counter += 1
+
+        # Bucket patches by quantized normal key and find overlapping coplanar conflict graph
+        by_nk = {}
+        for p in patches:
+            by_nk.setdefault(p["nk"], []).append(p)
+
+        adj = {}  # patch_idx -> set of conflicting patch_idx
+        for nk, plist in by_nk.items():
+            if len(plist) < 2:
+                continue
+            plist.sort(key=lambda p: p["d"])
+            n_p = len(plist)
+            for i in range(n_p):
+                pi = plist[i]
+                for j in range(i + 1, n_p):
+                    pj = plist[j]
+                    if pj["d"] - pi["d"] > 0.0042:
+                        break
+                    if pi["island_id"] == pj["island_id"]:
+                        continue
+                    if pi["n"].dot(pj["n"]) < 0.995:
+                        continue
+                    if min(pi["u1"], pj["u1"]) - max(pi["u0"], pj["u0"]) <= 0.0025:
+                        continue
+                    if min(pi["v1"], pj["v1"]) - max(pi["v0"], pj["v0"]) <= 0.0025:
+                        continue
+                    adj.setdefault(pi["idx"], set()).add(pj["idx"])
+                    adj.setdefault(pj["idx"], set()).add(pi["idx"])
+
+        if not adj:
+            for bm in bms:
+                if bm is not None:
+                    bm.free()
+            break
+
+        # Greedy deterministic graph coloring on each connected conflict component:
+        # Larger structural surfaces get rank 0 (stay put); smaller details get rank 1, 2, 3... (+4.5mm outward!)
+        patch_rank = {}
+        visited_p = set()
+        for start_idx in sorted(adj.keys()):
+            if start_idx in visited_p:
+                continue
+            comp = []
+            st = [start_idx]
+            visited_p.add(start_idx)
+            while st:
+                cur = st.pop()
+                comp.append(cur)
+                for nb in adj[cur]:
+                    if nb not in visited_p:
+                        visited_p.add(nb)
+                        st.append(nb)
+            # Sort back-to-front: structural walls/floors first, then largest area first, then stable name/id
+            comp.sort(key=lambda idx: (
+                0 if patches[idx]["struct"] else 1,
+                -round(patches[idx]["area"], 3),
+                patches[idx]["obj_name"],
+                patches[idx]["island_id"],
+            ))
+            for pidx in comp:
+                used = {patch_rank[nb] for nb in adj[pidx] if nb in patch_rank}
+                r = 0
+                while r in used:
+                    r += 1
+                patch_rank[pidx] = r
+
+        # Apply per-vertex shifts cleanly (deduplicated per normal direction so orthogonal corners shift cleanly!)
+        # obj_idx -> vert_idx -> dict(nk -> (n, shift_amount))
+        vert_shifts = {}
+        pass_shifted = 0
+        for pidx, rank in patch_rank.items():
+            if rank == 0:
+                continue
+            p = patches[pidx]
+            n = p["n"]
+            # Never push bottom ground faces (z <= 0.02, n.z < -0.9) below z=0; push inward (+Z) instead!
+            sign = 1.0
+            if n.z < -0.92 and p["d"] > -0.03:
+                sign = -1.0
+            shift = min(max_shift_m, rank * step_m) * sign
+            o_map = vert_shifts.setdefault(p["obj_idx"], {})
+            nk = p["nk"]
+            for vi in p["v_set"]:
+                v_map = o_map.setdefault(vi, {})
+                prev = v_map.get(nk)
+                if prev is None or abs(shift) > abs(prev[1]):
+                    v_map[nk] = (n, shift)
+            pass_shifted += 1
+
+        for obj_idx, o_map in vert_shifts.items():
+            bm = bms[obj_idx]
+            if bm is None:
+                continue
+            for vi, nk_map in o_map.items():
+                delta = Vector((0.0, 0.0, 0.0))
+                for n_vec, sh in nk_map.values():
+                    delta += n_vec * sh
+                bm.verts[vi].co += delta
+            bm.normal_update()
+            bm.to_mesh(mesh_objs[obj_idx].data)
+            mesh_objs[obj_idx].data.update()
+
+        for bm in bms:
+            if bm is not None:
+                bm.free()
+
+        total_shifted += pass_shifted
+        if pass_shifted == 0:
+            break
+    return total_shifted
+
+
 def fix_stair_coplanar_zfighting(fname: str, mesh_objs):
     """Eliminates coplanar mortar/core vs stone/wood Z-fighting on staircase models."""
     by_name = {o.name: o for o in mesh_objs}
@@ -940,6 +1175,9 @@ for fname in my_files:
                 if unbevel_box_islands(o) > 0:
                     unbeveled_objs.add(o)
                 weld_and_planar_dissolve(o, 0.065)
+
+            # Universal exact geometric coplanar Z-fighting solver for ALL interiors, buildings, kits, props & dungeons!
+            resolve_coplanar_zfighting(mesh_objs)
 
             post_planar = []
             for o in mesh_objs:
