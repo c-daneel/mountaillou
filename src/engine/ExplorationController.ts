@@ -6,6 +6,7 @@ import { ITEM_REGISTRY, REGION_CHEST_LOOT } from '../data/items';
 import { audioSystem } from '../systems/AudioSystem';
 import { dialogueSystem } from '../systems/DialogueSystem';
 import { getInteriorMeta, isInteriorZone } from './InteriorZones';
+import { characterAnimator } from './CharacterAnimator';
 import { findNearestWalkable, findPathAStar, getZoneHeight, isTileWalkable, type GridPoint } from './Pathfinding';
 import type { SceneManager } from './SceneManager';
 import type { PickedWorldEntity, WorldStreamer } from './WorldStreamer';
@@ -110,6 +111,20 @@ export class ExplorationController {
     // Trigger atmospheric companion banter from story_data.json when entering milestone regions!
     eventBus.on('region:changed', ({ regionId }) => {
       this.tryTriggerContextualBanter(regionId);
+    });
+
+    // Play real skeletal UseItem drink/eat animation + 3D potion VFX whenever any hero uses a consumable!
+    eventBus.on('item:used', ({ itemId, heroIndex }) => {
+      const heroMesh = this.streamer.getHeroGroup(heroIndex);
+      const kind =
+        itemId === 'con_hearth_bread'
+          ? 'food'
+          : itemId === 'con_spiced_wine'
+          ? 'wine'
+          : itemId === 'con_elixir_saint'
+          ? 'elixir'
+          : 'potion';
+      characterAnimator.playItemUse(`hero_${heroIndex}`, heroMesh, kind);
     });
 
     // Smooth WASD / Arrow / Q-E desktop camera controls
@@ -280,6 +295,8 @@ export class ExplorationController {
       if (gameStore.state.collectedPickupKeys.includes(key)) return;
       gameStore.state.collectedPickupKeys.push(key);
       this.streamer.hideCollectedPickup(pk.id);
+      const leadIdx = Math.max(0, Math.min(gameStore.state.party.length - 1, gameStore.state.selectedHeroIndex));
+      characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup');
 
       if (pk.kind === 'book' && pk.bookId) {
         const book = getCachedGameData()?.story.books.find((b) => b.id === pk.bookId);
@@ -301,6 +318,18 @@ export class ExplorationController {
     }
 
     if (pick.kind === 'npc' && pick.instance) {
+      if (pick.instanceIndex !== undefined) {
+        const npcEntry = this.streamer.getPropEntry(pick.instanceIndex);
+        const leadIdx = Math.max(0, Math.min(gameStore.state.party.length - 1, gameStore.state.selectedHeroIndex));
+        const leader = gameStore.state.party[leadIdx];
+        if (npcEntry && leader) {
+          npcEntry.group.rotation.y = Math.atan2(
+            leader.gridX - pick.instance.x,
+            leader.gridZ - pick.instance.z
+          );
+        }
+        characterAnimator.playOneShot(`ent_${pick.instanceIndex}`, 'Talk');
+      }
       const dlg = dialogueSystem.findDialogueForNpc(
         pick.instance.asset,
         pick.instance.label,
@@ -576,14 +605,9 @@ export class ExplorationController {
 
     this.streamer.syncPartyPositions(timeSec);
 
-    if (anyMoving) {
-      for (let idx = 0; idx < party.length; idx++) {
-        if (!movingFlags[idx]) continue;
-        const g = this.streamer.getHeroGroup(idx);
-        if (g) {
-          g.position.y += Math.abs(Math.sin(this.walkPhase + idx * 1.1)) * 0.16;
-        }
-      }
+    // Drive genuine skeletal Walk <-> Idle animations for every party hero independently (NO plastic hopping!)
+    for (let idx = 0; idx < party.length; idx++) {
+      characterAnimator.setMoving(`hero_${idx}`, movingFlags[idx], 1.18);
     }
   }
 

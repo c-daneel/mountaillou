@@ -401,7 +401,7 @@ export function enhanceModelMaterials(root: THREE.Object3D, assetName: string): 
     const rawMat = mesh.material;
     if (!Array.isArray(rawMat) && rawMat) {
       const mName = (rawMat.name || '').toLowerCase();
-      if (mName.includes('vcol_emissive') || mName.includes('vcol_em_')) {
+      if (mName.includes('vcol_emissive') || mName.includes('vcol_em_') || mName.includes('_emissive')) {
         mesh.material = emissiveMat;
         mesh.castShadow = false;
         mesh.receiveShadow = false;

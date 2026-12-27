@@ -785,6 +785,7 @@ class GameStateStore {
       this.state.inventory = this.state.inventory.filter((e) => e.itemId !== itemId);
     }
     this.notifyToast(`${hero.name} restored +${heal} HP.`, 'info');
+    eventBus.emit('item:used', { itemId, heroIndex });
     this.emitChange();
     return true;
   }

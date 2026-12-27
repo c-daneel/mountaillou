@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
 import type { WorldData, WorldInstance, WorldRegionData, WorldZoneData, ZoneId } from '../core/types';
+import { characterAnimator } from './CharacterAnimator';
 import {
   classifyMaterialBucket,
   enhanceModelMaterials,
@@ -59,7 +61,12 @@ interface SpawnedProp {
   baseY: number;
   loaded: boolean;
   loading: boolean;
-  kind: 'prop' | 'npc' | 'enemy' | 'hearth' | 'chest' | 'portal';
+  kind: 'prop' | 'npc' | 'enemy' | 'wildlife' | 'hearth' | 'chest' | 'portal';
+}
+
+interface CachedModelTemplate {
+  scene: THREE.Group;
+  animations: THREE.AnimationClip[];
 }
 
 interface StaticPlacement {
@@ -265,7 +272,7 @@ export class WorldStreamer {
   private readonly scene: THREE.Scene;
   private readonly loader = new GLTFLoader();
   private readonly dracoLoader = new DRACOLoader();
-  private readonly modelCache = new Map<string, Promise<THREE.Group>>();
+  private readonly modelCache = new Map<string, Promise<CachedModelTemplate>>();
   private readonly submeshCache = new Map<string, Promise<ExtractedSubmesh[]>>();
 
   public worldData!: WorldData;
@@ -434,6 +441,7 @@ export class WorldStreamer {
     this.worldRoot.add(this.hoverDoorFrameMesh);
 
     this.scene.add(this.worldRoot);
+    characterAnimator.attachScene(this.scene);
 
     eventBus.on('world:settingsChanged', () => {
       if (this.setTerrainGridVisible) {
@@ -790,7 +798,7 @@ export class WorldStreamer {
       .then((tpl) => {
         let geo = this.hoverOutlineCache.get(cacheKey);
         if (!geo) {
-          geo = this.buildSmoothOutlineGeometry(tpl);
+          geo = this.buildSmoothOutlineGeometry(tpl.scene);
           this.hoverOutlineCache.set(cacheKey, geo);
         }
         showGeo(geo);
@@ -1039,6 +1047,7 @@ export class WorldStreamer {
     this.propsGroup.clear();
     this.spawnedProps = [];
     this.lastHeroCoords = [];
+    characterAnimator.clearByPrefix('ent_');
 
     // 1. Sculpted 3D Tabletop Terrain Chunks (skipped inside bespoke interior dioramas so floor planks have 0 Z-fighting!)
     if (isInt) {
@@ -1183,10 +1192,12 @@ export class WorldStreamer {
       const isInteriorDoor = isInt && kind === 'portal' && inst.y < -5;
       const entityY = isInteriorDoor
         ? 0.0
-        : kind === 'npc' || kind === 'enemy'
+        : kind === 'npc' || kind === 'enemy' || kind === 'wildlife'
         ? (inst.asset === 'npc_city_guard' && (inst.label || '').includes('Rampart')
             ? snappedY
-            : this.getBaseClearedY(zone, inst.x, inst.z, 0.48))
+            : isInt
+            ? 0.0
+            : getTerrainHeightExact(zone, inst.x, inst.z))
         : snappedY;
       const holder = new THREE.Group();
       holder.position.set(inst.x, isInteriorDoor ? 0.0 : entityY, inst.z);
@@ -1211,8 +1222,14 @@ export class WorldStreamer {
         kind,
       };
       this.spawnedProps.push(spEntry);
-      // Do NOT render a glowing ground beacon ring under the disguised Collapsed Château Masonry boulders!
-      if (inst.label !== 'Collapsed Château Masonry') {
+      // Living RPG aesthetic: NO plastic ground rings under standing NPCs, enemies, or wildlife!
+      // Keep clean glowing rings ONLY for Hearths, Chests, Interior Doors, and Dungeon Portals.
+      if (
+        inst.label !== 'Collapsed Château Masonry' &&
+        kind !== 'npc' &&
+        kind !== 'enemy' &&
+        kind !== 'wildlife'
+      ) {
         pendingRings.push({
           x: inst.x,
           y: entityY + 0.035,
@@ -1719,6 +1736,7 @@ export class WorldStreamer {
   }
 
   public rebuildPartyMiniatures(): void {
+    characterAnimator.clearByPrefix('hero_');
     this.partyGroup.clear();
     this.heroMeshes = [];
     this.heroRings = [];
@@ -1726,16 +1744,21 @@ export class WorldStreamer {
 
     gameStore.state.party.forEach((hero, idx) => {
       const holder = new THREE.Group();
-      const y = this.activeZone ? this.getBaseClearedY(this.activeZone, hero.gridX, hero.gridZ, 0.48) : 7.5;
+      const y = this.activeZone
+        ? isInteriorZone(this.activeZone.id)
+          ? 0.0
+          : getTerrainHeightExact(this.activeZone, hero.gridX, hero.gridZ)
+        : 7.5;
       holder.position.set(hero.gridX, y, hero.gridZ);
 
+      // Subtle soft RPG selection halo (visible only on the active hero, NO thick plastic base!)
       const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.49, 0.67, 24),
+        new THREE.RingGeometry(0.42, 0.52, 24),
         new THREE.MeshBasicMaterial({
           color: new THREE.Color(hero.accentColor),
           side: THREE.DoubleSide,
           transparent: true,
-          opacity: idx === gameStore.state.selectedHeroIndex ? 0.92 : 0.45,
+          opacity: idx === gameStore.state.selectedHeroIndex ? 0.58 : 0.0,
           depthWrite: false,
           polygonOffset: true,
           polygonOffsetFactor: -4,
@@ -1751,9 +1774,13 @@ export class WorldStreamer {
       this.heroMeshes.push(holder);
       this.lastHeroCoords.push({ x: hero.gridX, z: hero.gridZ });
 
-      this.loadModelClone(hero.modelAsset).then((mesh) => {
+      this.loadAnimatedClone(hero.modelAsset).then(({ root: mesh, animations }) => {
         mesh.scale.setScalar(1.0);
         holder.add(mesh);
+        characterAnimator.register(`hero_${idx}`, mesh, animations, {
+          randomPhase: true,
+          worldAnchor: holder,
+        });
         eventBus.emit('scene:shadowsDirty');
       });
     });
@@ -1850,20 +1877,10 @@ export class WorldStreamer {
         }
       }
 
-      for (let i = 0; i < this.spawnedProps.length; i++) {
-        const sp = this.spawnedProps[i];
-        if (!sp.group.visible || !sp.loaded) continue;
-        if (Math.abs(sp.inst.x - this.lastFocusX) > 26 || Math.abs(sp.inst.z - this.lastFocusZ) > 26) continue;
-        if (sp.inst.asset === 'enemy_river_wraith' || sp.inst.asset === 'enemy_stone_gargoyle') {
-          sp.group.position.y = sp.baseY + 0.18 + Math.sin(timeSec * 2.8 + sp.index) * 0.14;
-        } else if (sp.kind === 'npc') {
-          const breathe = 1.0 + Math.sin(timeSec * 2.4 + sp.index) * 0.015;
-          sp.group.scale.set(1, breathe, 1);
-        }
-      }
+      // Skeletal Idle animations now drive all breathing, hovering, strumming, hammering, and grazing!
     }
 
-    // Keep live 3D hover outline glued to bobbing books / breathing NPCs & softly pulsing
+    // Keep live 3D hover outline glued to bobbing books / animated characters & softly pulsing
     if (this.hoverOutlineMesh.visible) {
       if (this.hoverOutlineFollowObj) {
         this.syncHoverOutlineTransform();
@@ -1873,6 +1890,7 @@ export class WorldStreamer {
 
     const party = gameStore.state.party;
     const selIdx = gameStore.state.selectedHeroIndex;
+    const inCombat = gameStore.state.mode === 'combat';
     for (let idx = 0; idx < party.length; idx++) {
       const hero = party[idx];
       const holder = this.heroMeshes[idx];
@@ -1880,7 +1898,9 @@ export class WorldStreamer {
       if (!this.heroAnimLocks.has(idx)) {
         const last = this.lastHeroCoords[idx];
         if (!last || Math.abs(last.x - hero.gridX) > 0.005 || Math.abs(last.z - hero.gridZ) > 0.005) {
-          const targetY = this.getBaseClearedY(this.activeZone, hero.gridX, hero.gridZ, 0.48);
+          const targetY = isInteriorZone(this.activeZone.id)
+            ? 0.0
+            : getTerrainHeightExact(this.activeZone, hero.gridX, hero.gridZ);
           holder.position.set(hero.gridX, targetY, hero.gridZ);
           if (last) {
             last.x = hero.gridX;
@@ -1895,7 +1915,15 @@ export class WorldStreamer {
       const ring = this.heroRings[idx];
       if (ring) {
         const mat = ring.material as THREE.MeshBasicMaterial;
-        mat.opacity = idx === selIdx ? 0.78 + Math.sin(timeSec * 4) * 0.18 : 0.35;
+        if (idx === selIdx) {
+          ring.visible = true;
+          mat.opacity = 0.52 + Math.sin(timeSec * 3.8) * 0.14;
+        } else if (inCombat) {
+          ring.visible = true;
+          mat.opacity = 0.24;
+        } else {
+          ring.visible = false;
+        }
       }
     }
   }
@@ -2001,17 +2029,37 @@ export class WorldStreamer {
         if (!entry.loaded && !entry.loading && queued < batchLimit) {
           entry.loading = true;
           queued++;
-          this.loadModelClone(entry.inst.asset)
-            .then((clone) => {
-              clone.scale.setScalar(entry.inst.scale || 1);
-              entry.group.add(clone);
-              entry.loaded = true;
-              entry.loading = false;
-              eventBus.emit('scene:shadowsDirty');
-            })
-            .catch(() => {
-              entry.loading = false;
-            });
+          const isAnimatedEnt =
+            entry.kind === 'npc' || entry.kind === 'enemy' || entry.kind === 'wildlife';
+          if (isAnimatedEnt) {
+            this.loadAnimatedClone(entry.inst.asset)
+              .then(({ root: clone, animations }) => {
+                clone.scale.setScalar(entry.inst.scale || 1);
+                entry.group.add(clone);
+                entry.loaded = true;
+                entry.loading = false;
+                characterAnimator.register(`ent_${entry.index}`, clone, animations, {
+                  randomPhase: true,
+                  worldAnchor: entry.group,
+                });
+                eventBus.emit('scene:shadowsDirty');
+              })
+              .catch(() => {
+                entry.loading = false;
+              });
+          } else {
+            this.loadModelClone(entry.inst.asset)
+              .then((clone) => {
+                clone.scale.setScalar(entry.inst.scale || 1);
+                entry.group.add(clone);
+                entry.loaded = true;
+                entry.loading = false;
+                eventBus.emit('scene:shadowsDirty');
+              })
+              .catch(() => {
+                entry.loading = false;
+              });
+          }
         }
       } else if (d > entHide) {
         entry.group.visible = false;
@@ -2205,7 +2253,7 @@ export class WorldStreamer {
     this.pickProxyBuf.length = 0;
     for (let i = 0; i < this.spawnedProps.length; i++) {
       const p = this.spawnedProps[i];
-      if (p.kind !== 'prop' && p.group.visible) {
+      if (p.kind !== 'prop' && p.kind !== 'wildlife' && p.group.visible) {
         this.pickProxyBuf.push(p.hitProxy);
       }
     }
@@ -2309,7 +2357,8 @@ export class WorldStreamer {
   }
 
   private classifyInstance(inst: WorldInstance): SpawnedProp['kind'] {
-    if (inst.asset.startsWith('npc_') && inst.asset !== 'npc_sheep_flock') return 'npc';
+    if (inst.asset === 'npc_sheep_flock') return 'wildlife';
+    if (inst.asset.startsWith('npc_')) return 'npc';
     if (inst.asset.startsWith('enemy_')) return 'enemy';
     if (inst.asset === 'terrain_hearth_stone') return 'hearth';
     if (inst.asset === 'terrain_loot_chest') return 'chest';
@@ -2349,17 +2398,17 @@ export class WorldStreamer {
     return undefined;
   }
 
-  private loadModelTemplate(assetName: string): Promise<THREE.Group> {
+  private loadModelTemplate(assetName: string): Promise<CachedModelTemplate> {
     let promise = this.modelCache.get(assetName);
     if (!promise) {
-      promise = new Promise<THREE.Group>((resolve, reject) => {
+      promise = new Promise<CachedModelTemplate>((resolve, reject) => {
         this.loader.load(
           `./models/${assetName}.glb`,
           (gltf) => {
             const root = gltf.scene;
             root.updateMatrixWorld(true);
             enhanceModelMaterials(root, assetName);
-            resolve(root);
+            resolve({ scene: root, animations: gltf.animations ?? [] });
           },
           undefined,
           (err) => reject(err)
@@ -2371,13 +2420,26 @@ export class WorldStreamer {
   }
 
   public loadModelClone(assetName: string): Promise<THREE.Group> {
-    return this.loadModelTemplate(assetName).then((template) => template.clone(true));
+    return this.loadModelTemplate(assetName).then((template) => template.scene.clone(true));
+  }
+
+  public loadAnimatedClone(assetName: string): Promise<{ root: THREE.Group; animations: THREE.AnimationClip[] }> {
+    return this.loadModelTemplate(assetName).then((template) => {
+      const cloned = SkeletonUtils.clone(template.scene) as THREE.Group;
+      // Disable frustum culling on SkinnedMeshes so animated limbs never pop during lunges/deaths!
+      cloned.traverse((c) => {
+        if ((c as THREE.SkinnedMesh).isSkinnedMesh) {
+          c.frustumCulled = false;
+        }
+      });
+      return { root: cloned, animations: template.animations };
+    });
   }
 
   private loadAssetSubmeshes(assetName: string): Promise<ExtractedSubmesh[]> {
     let promise = this.submeshCache.get(assetName);
     if (!promise) {
-      promise = this.loadModelTemplate(assetName).then((root) => {
+      promise = this.loadModelTemplate(assetName).then(({ scene: root }) => {
         root.updateMatrixWorld(true);
         const list: ExtractedSubmesh[] = [];
         let subIdx = 0;

@@ -15,6 +15,7 @@ import { ITEM_REGISTRY } from '../data/items';
 import { audioSystem } from '../systems/AudioSystem';
 import { STATUS_META, statusSystem } from '../systems/StatusSystem';
 import { shortUnitName } from '../ui/nameFormat';
+import { characterAnimator } from './CharacterAnimator';
 import { checkLineOfSight, findNearestWalkable, findPathAStar, getZoneHeight, isTileWalkable } from './Pathfinding';
 import type { SceneManager } from './SceneManager';
 import type { WorldStreamer } from './WorldStreamer';
@@ -43,6 +44,7 @@ interface ActiveVfx {
 
 interface MiniAnim {
   obj: THREE.Object3D;
+  animKey?: string;
   heroIndex?: number;
   kind: 'hop_walk' | 'melee_lunge' | 'cast_recoil' | 'cast_rise' | 'hit_flinch' | 'topple';
   startPos: THREE.Vector3;
@@ -911,7 +913,7 @@ export class CombatController {
 
     const colorMap = { oil: 0x78350f, holy_water: 0x38bdf8, frost_salt: 0x7dd3fc, ash_chalk: 0x94a3b8 };
     const col = colorMap[item.throwKind ?? 'oil'];
-    this.triggerCastRecoilAnim(attacker, tx, tz);
+    this.triggerThrowAnim(attacker, tx, tz);
     this.spawnProjectileVfx(ax, ay, az, tx, ty + 0.6, tz, col, 'orb', () => {
       this.spawnRingVfx(tx, ty, tz, col, 2.3);
       this.spawnSparksVfx(tx, ty + 0.5, tz, col, 10);
@@ -1738,9 +1740,10 @@ export class CombatController {
       const sm = this.summonMeshes.get(victim.uid);
       if (sm) {
         this.triggerToppleAnim(sm, () => {
+          characterAnimator.unregister(`sum_${victim.uid}`);
           this.summonGroup.remove(sm);
           this.summonMeshes.delete(victim.uid);
-        });
+        }, this.getUnitAnimKey(victim));
       }
       return;
     }
@@ -1753,7 +1756,7 @@ export class CombatController {
       const prop = this.streamer.getPropEntry(victim.worldInstanceIndex);
       const idx = victim.worldInstanceIndex;
       if (prop) {
-        this.triggerToppleAnim(prop.group, () => this.streamer.hideDefeatedEnemy(idx));
+        this.triggerToppleAnim(prop.group, () => this.streamer.hideDefeatedEnemy(idx), this.getUnitAnimKey(victim));
       } else {
         this.streamer.hideDefeatedEnemy(idx);
       }
@@ -1977,14 +1980,13 @@ export class CombatController {
       }
     }
 
-    // 2. HeroClix-Style Tabletop Miniature Animations (Hop-Walk, Melee Windup-Lunge, Cast Recoil, Flinch, KO Topple)
+    // 2. Skeletal-Driven Combat Choreography (Smooth Walk, Attack Step, Cast, Throw, Hit Flinch, Death Collapse)
     for (let i = this.animList.length - 1; i >= 0; i--) {
       const a = this.animList[i];
       a.age += dt;
       const t = Math.min(1, a.age / a.duration);
 
       if (a.kind === 'hop_walk') {
-        const hops = a.hops ?? 2;
         if (a.waypoints && a.waypoints.length >= 2) {
           const segs = a.waypoints.length - 1;
           const f = t * segs;
@@ -2002,27 +2004,21 @@ export class CombatController {
           a.obj.position.lerpVectors(a.startPos, a.endPos, t);
           if (a.targetYaw !== undefined) a.obj.rotation.y = a.targetYaw;
         }
-        const hopWave = Math.abs(Math.sin(t * Math.PI * hops));
-        a.obj.position.y += hopWave * 0.24;
-        a.obj.rotation.x = 0.14 * Math.sin(t * Math.PI);
-        a.obj.rotation.z = Math.sin(t * Math.PI * hops * 2) * 0.08 * (1 - t * 0.3);
+        a.obj.rotation.x = 0;
+        a.obj.rotation.z = 0;
       } else if (a.kind === 'melee_lunge') {
-        // 3-beat tabletop choreography: Windup (0..0.28) -> Slam Lunge (0.28..0.56) -> Spring Recover (0.56..1.0)
+        // Subtle grounded forward attack step synced with skeletal Attack clip (NO rigid plastic tilt!)
         const yaw = a.targetYaw ?? a.baseRotY;
-        if (t < 0.28) {
-          const u = t / 0.28;
+        a.obj.rotation.y = yaw;
+        a.obj.rotation.x = 0;
+        a.obj.rotation.z = 0;
+        if (t < 0.25) {
           a.obj.position.copy(a.startPos);
-          a.obj.rotation.x = -0.26 * u;
-          a.obj.rotation.y = yaw - 0.30 * u;
-          a.obj.rotation.z = 0;
-        } else if (t < 0.58) {
-          const u = (t - 0.28) / 0.30;
+        } else if (t < 0.56) {
+          const u = (t - 0.25) / 0.31;
           const ease = u * (2 - u);
           a.obj.position.lerpVectors(a.startPos, a.endPos, ease);
-          a.obj.position.y += Math.sin(u * Math.PI) * 0.28;
-          a.obj.rotation.x = -0.26 + 0.60 * ease;
-          a.obj.rotation.y = yaw - 0.30 + 0.66 * ease;
-          if (t >= 0.48 && !a.impactFired) {
+          if (t >= 0.45 && !a.impactFired) {
             a.impactFired = true;
             a.onImpact?.();
           }
@@ -2031,58 +2027,42 @@ export class CombatController {
             a.impactFired = true;
             a.onImpact?.();
           }
-          const u = (t - 0.58) / 0.42;
+          const u = (t - 0.56) / 0.44;
           const ease = u * (2 - u);
           a.obj.position.lerpVectors(a.endPos, a.startPos, ease);
-          a.obj.position.y += Math.sin(u * Math.PI) * 0.10;
-          a.obj.rotation.x = 0.34 * (1 - ease);
-          a.obj.rotation.y = yaw + 0.36 * (1 - ease);
-          a.obj.rotation.z = 0;
         }
-      } else if (a.kind === 'cast_recoil') {
-        const yaw = a.targetYaw ?? a.baseRotY;
-        a.obj.rotation.y = yaw;
-        if (t < 0.30) {
-          const u = t / 0.30;
-          a.obj.rotation.x = 0.12 * u;
-        } else if (t < 0.65) {
-          const u = (t - 0.30) / 0.35;
-          a.obj.rotation.x = 0.12 - 0.36 * u;
-          a.obj.position.y = a.startPos.y + Math.sin(u * Math.PI) * 0.08;
-        } else {
-          const u = (t - 0.65) / 0.35;
-          a.obj.rotation.x = -0.24 * (1 - u);
-          a.obj.position.y = a.startPos.y;
-        }
-      } else if (a.kind === 'cast_rise') {
-        const rise = Math.sin(t * Math.PI);
-        a.obj.position.set(a.startPos.x, a.startPos.y + rise * 0.24, a.startPos.z);
-        a.obj.rotation.x = -0.16 * rise;
+      } else if (a.kind === 'cast_recoil' || a.kind === 'cast_rise') {
+        if (a.targetYaw !== undefined) a.obj.rotation.y = a.targetYaw;
+        a.obj.rotation.x = 0;
+        a.obj.rotation.z = 0;
       } else if (a.kind === 'hit_flinch') {
         const kick = Math.sin(t * Math.PI);
-        a.obj.position.lerpVectors(a.startPos, a.endPos, kick);
-        a.obj.position.y += kick * 0.14;
-        a.obj.rotation.x = -0.34 * kick;
-        a.obj.rotation.z = 0.16 * kick;
+        a.obj.position.lerpVectors(a.startPos, a.endPos, kick * 0.65);
+        a.obj.rotation.x = 0;
+        a.obj.rotation.z = 0;
       } else if (a.kind === 'topple') {
-        const ease = t * t;
-        a.obj.rotation.x = -ease * 1.38;
-        a.obj.position.y = a.startPos.y + Math.sin(t * Math.PI) * 0.12;
-        if (t > 0.65) {
-          const fade = (t - 0.65) / 0.35;
-          a.obj.scale.setScalar(Math.max(0.05, 1 - fade * 0.85));
+        // If no skeletal Death clip exists (e.g. spectral wisp summon), fade out cleanly
+        if (!a.animKey || !characterAnimator.hasRig(a.animKey)) {
+          if (t > 0.35) {
+            const fade = (t - 0.35) / 0.65;
+            a.obj.scale.setScalar(Math.max(0.05, 1 - fade * 0.9));
+          }
+        } else if (t > 0.78) {
+          const fade = (t - 0.78) / 0.22;
+          a.obj.scale.setScalar(Math.max(0.05, 1 - fade * 0.92));
         }
       }
 
       if (t >= 1) {
         this.animList.splice(i, 1);
-        if (a.kind === 'topple') {
-          a.obj.rotation.set(0, a.baseRotY, 0);
-          a.obj.scale.setScalar(1);
-        } else if (a.kind === 'hop_walk') {
+        if (a.kind === 'hop_walk') {
           a.obj.position.copy(a.endPos);
           a.obj.rotation.x = 0;
           a.obj.rotation.z = 0;
+          if (a.animKey) characterAnimator.setMoving(a.animKey, false);
+        } else if (a.kind === 'topple') {
+          a.obj.rotation.set(0, a.baseRotY, 0);
+          a.obj.scale.setScalar(1);
         } else {
           a.obj.position.copy(a.startPos);
           a.obj.rotation.x = 0;
@@ -3016,6 +2996,13 @@ export class CombatController {
     this.triggerHopWalkAnim(unit, oldX, oldZ, unit.gridX, unit.gridZ);
   }
 
+  private getUnitAnimKey(unit: CombatUnit): string | undefined {
+    if (unit.isHero && unit.heroIndex !== undefined) return `hero_${unit.heroIndex}`;
+    if (unit.isSummon) return `sum_${unit.uid}`;
+    if (unit.worldInstanceIndex !== undefined) return `ent_${unit.worldInstanceIndex}`;
+    return undefined;
+  }
+
   private getUnitObject3D(unit: CombatUnit): THREE.Object3D | undefined {
     if (unit.isHero && unit.heroIndex !== undefined) return this.streamer.getHeroGroup(unit.heroIndex);
     if (unit.isSummon) return this.summonMeshes.get(unit.uid);
@@ -3027,6 +3014,9 @@ export class CombatController {
     for (let i = this.animList.length - 1; i >= 0; i--) {
       if (this.animList[i].obj === obj) {
         const a = this.animList[i];
+        if (a.kind === 'hop_walk' && a.animKey) {
+          characterAnimator.setMoving(a.animKey, false);
+        }
         if (a.kind === 'melee_lunge' && !a.impactFired) {
           a.impactFired = true;
           a.onImpact?.();
@@ -3065,13 +3055,15 @@ export class CombatController {
     }
     const dist = Math.max(Math.hypot(newX - oldX, newZ - oldZ), waypoints.length - 1);
     const targetYaw = dist > 0.05 ? Math.atan2(newX - oldX, newZ - oldZ) : obj.rotation.y;
-    const hops = Math.max(1, Math.min(5, Math.round(dist)));
-    const duration = Math.max(0.24, Math.min(0.50, 0.18 + dist * 0.055));
+    const duration = Math.max(0.28, Math.min(0.72, 0.20 + dist * 0.095));
+    const animKey = this.getUnitAnimKey(unit);
+    if (animKey) characterAnimator.setMoving(animKey, true, 1.35);
     if (unit.isHero && unit.heroIndex !== undefined) {
       this.streamer.setHeroAnimLock(unit.heroIndex, true);
     }
     this.animList.push({
       obj,
+      animKey,
       heroIndex: unit.isHero ? unit.heroIndex : undefined,
       kind: 'hop_walk',
       startPos,
@@ -3079,7 +3071,6 @@ export class CombatController {
       waypoints,
       baseRotY: obj.rotation.y,
       targetYaw,
-      hops,
       age: 0,
       duration,
       onDone,
@@ -3099,14 +3090,17 @@ export class CombatController {
     const dx = tx - startPos.x;
     const dz = tz - startPos.z;
     const len = Math.hypot(dx, dz) || 1;
-    const step = Math.min(0.82, len * 0.58);
+    const step = Math.min(0.62, len * 0.42);
     const endPos = new THREE.Vector3(startPos.x + (dx / len) * step, startPos.y, startPos.z + (dz / len) * step);
     const targetYaw = Math.atan2(dx, dz);
+    const animKey = this.getUnitAnimKey(unit);
+    if (animKey) characterAnimator.playOneShot(animKey, 'Attack', { timeScale: 1.15 });
     if (unit.isHero && unit.heroIndex !== undefined) {
       this.streamer.setHeroAnimLock(unit.heroIndex, true);
     }
     this.animList.push({
       obj,
+      animKey,
       heroIndex: unit.isHero ? unit.heroIndex : undefined,
       kind: 'melee_lunge',
       startPos,
@@ -3114,8 +3108,34 @@ export class CombatController {
       baseRotY: obj.rotation.y,
       targetYaw,
       age: 0,
-      duration: 0.44,
+      duration: 0.62,
       onImpact,
+    });
+  }
+
+  private triggerThrowAnim(unit: CombatUnit, tx: number, tz: number): void {
+    const obj = this.getUnitObject3D(unit);
+    if (!obj) return;
+    const zone = this.streamer.activeZone;
+    this.cancelUnitAnims(obj);
+    const startPos = new THREE.Vector3(unit.gridX, getZoneHeight(zone, unit.gridX, unit.gridZ), unit.gridZ);
+    const targetYaw = Math.atan2(tx - startPos.x, tz - startPos.z);
+    const animKey = this.getUnitAnimKey(unit);
+    if (animKey) characterAnimator.playOneShot(animKey, 'Throw', { timeScale: 1.15 });
+    if (unit.isHero && unit.heroIndex !== undefined) {
+      this.streamer.setHeroAnimLock(unit.heroIndex, true);
+    }
+    this.animList.push({
+      obj,
+      animKey,
+      heroIndex: unit.isHero ? unit.heroIndex : undefined,
+      kind: 'cast_recoil',
+      startPos,
+      endPos: startPos.clone(),
+      baseRotY: obj.rotation.y,
+      targetYaw,
+      age: 0,
+      duration: 0.56,
     });
   }
 
@@ -3126,11 +3146,18 @@ export class CombatController {
     this.cancelUnitAnims(obj);
     const startPos = new THREE.Vector3(unit.gridX, getZoneHeight(zone, unit.gridX, unit.gridZ), unit.gridZ);
     const targetYaw = Math.atan2(tx - startPos.x, tz - startPos.z);
+    const animKey = this.getUnitAnimKey(unit);
+    if (animKey) {
+      // Archers play their bow-draw Attack clip for ranged shots; casters play Cast!
+      const isArcher = unit.asset === 'fantasy_ranger' || unit.asset === 'enemy_brigand_archer';
+      characterAnimator.playOneShot(animKey, isArcher ? 'Attack' : 'Cast', { timeScale: 1.15 });
+    }
     if (unit.isHero && unit.heroIndex !== undefined) {
       this.streamer.setHeroAnimLock(unit.heroIndex, true);
     }
     this.animList.push({
       obj,
+      animKey,
       heroIndex: unit.isHero ? unit.heroIndex : undefined,
       kind: 'cast_recoil',
       startPos,
@@ -3138,7 +3165,7 @@ export class CombatController {
       baseRotY: obj.rotation.y,
       targetYaw,
       age: 0,
-      duration: 0.34,
+      duration: 0.58,
     });
   }
 
@@ -3148,18 +3175,21 @@ export class CombatController {
     const zone = this.streamer.activeZone;
     this.cancelUnitAnims(obj);
     const startPos = new THREE.Vector3(unit.gridX, getZoneHeight(zone, unit.gridX, unit.gridZ), unit.gridZ);
+    const animKey = this.getUnitAnimKey(unit);
+    if (animKey) characterAnimator.playOneShot(animKey, 'Cast', { timeScale: 1.1 });
     if (unit.isHero && unit.heroIndex !== undefined) {
       this.streamer.setHeroAnimLock(unit.heroIndex, true);
     }
     this.animList.push({
       obj,
+      animKey,
       heroIndex: unit.isHero ? unit.heroIndex : undefined,
       kind: 'cast_rise',
       startPos,
       endPos: startPos.clone(),
       baseRotY: obj.rotation.y,
       age: 0,
-      duration: 0.36,
+      duration: 0.58,
     });
   }
 
@@ -3167,26 +3197,28 @@ export class CombatController {
     const obj = this.getUnitObject3D(unit);
     const zone = this.streamer.activeZone;
     const uy = getZoneHeight(zone, unit.gridX, unit.gridZ);
-    // Crisp white/crimson tabletop impact ring (zero shared-material mutation!)
     this.spawnRingVfx(unit.gridX, uy + 0.16, unit.gridZ, 0xfef08a, 0.95);
     if (!obj || unit.hp <= 0) return;
     const startPos = new THREE.Vector3(unit.gridX, uy, unit.gridZ);
     const dx = unit.gridX - fromX;
     const dz = unit.gridZ - fromZ;
     const len = Math.hypot(dx, dz) || 1;
-    const endPos = new THREE.Vector3(startPos.x + (dx / len) * 0.24, startPos.y, startPos.z + (dz / len) * 0.24);
+    const endPos = new THREE.Vector3(startPos.x + (dx / len) * 0.22, startPos.y, startPos.z + (dz / len) * 0.22);
+    const animKey = this.getUnitAnimKey(unit);
+    if (animKey) characterAnimator.playOneShot(animKey, 'Hit', { timeScale: 1.1 });
     if (unit.isHero && unit.heroIndex !== undefined) {
       this.streamer.setHeroAnimLock(unit.heroIndex, true);
     }
     this.animList.push({
       obj,
+      animKey,
       heroIndex: unit.isHero ? unit.heroIndex : undefined,
       kind: 'hit_flinch',
       startPos,
       endPos,
       baseRotY: obj.rotation.y,
       age: 0,
-      duration: 0.28,
+      duration: 0.38,
     });
   }
 
@@ -3194,15 +3226,19 @@ export class CombatController {
     this.triggerHitFlinch(unit, unit.gridX, unit.gridZ - 1);
   }
 
-  private triggerToppleAnim(obj: THREE.Object3D, onDone: () => void): void {
+  private triggerToppleAnim(obj: THREE.Object3D, onDone: () => void, animKey?: string): void {
+    if (animKey && characterAnimator.hasRig(animKey)) {
+      characterAnimator.playOneShot(animKey, 'Death', { timeScale: 1.05, holdFinalFrame: true });
+    }
     this.animList.push({
       obj,
+      animKey,
       kind: 'topple',
       startPos: obj.position.clone(),
       endPos: obj.position.clone(),
       baseRotY: obj.rotation.y,
       age: 0,
-      duration: 0.42,
+      duration: 0.92,
       onDone,
     });
   }
@@ -3233,18 +3269,17 @@ export class CombatController {
     grp.add(summonRing);
 
     if (kind === 'acolyte') {
-      // Load the real sculpted Coven Acolyte miniature GLB!
-      this.streamer.loadModelClone('enemy_coven_acolyte').then((clone) => {
+      // Load the real rigged & animated Coven Acolyte GLB!
+      this.streamer.loadAnimatedClone('enemy_coven_acolyte').then(({ root: clone, animations }) => {
         clone.scale.setScalar(0.95);
         grp.add(clone);
+        characterAnimator.register(`sum_${uid}`, clone, animations, {
+          randomPhase: true,
+          worldAnchor: grp,
+        });
       });
     } else {
-      // Sculpted spectral Pyrenean ram-wisp spirit (layered shroud, curling horns, glowing spirit eyes & dark tabletop plinth)
-      const plinth = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.44, 0.48, 0.11, 20),
-        new THREE.MeshStandardMaterial({ color: 0x1a1724, roughness: 0.45, metalness: 0.15 })
-      );
-      plinth.position.y = 0.055;
+      // Floating spectral Pyrenean ram-wisp spirit (NO plastic tabletop plinth!)
       const shroudMat = new THREE.MeshStandardMaterial({
         color: 0xc4b5fd,
         emissive: 0x9333ea,
@@ -3279,7 +3314,7 @@ export class CombatController {
       eyeL.position.set(-0.07, 0.91, 0.43);
       const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), eyeMat);
       eyeR.position.set(0.07, 0.91, 0.43);
-      grp.add(plinth, bodyCore, wispTail, head, hornL, hornR, eyeL, eyeR);
+      grp.add(bodyCore, wispTail, head, hornL, hornR, eyeL, eyeR);
     }
 
     grp.position.set(sx, getZoneHeight(zone, sx, sz) + 0.02, sz);
@@ -3309,6 +3344,7 @@ export class CombatController {
   }
 
   private clearSummons(): void {
+    characterAnimator.clearByPrefix('sum_');
     this.summonGroup.clear();
     this.summonMeshes.clear();
   }
