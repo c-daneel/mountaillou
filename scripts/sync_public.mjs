@@ -33,8 +33,9 @@ function syncDir(srcDir, dstDir, extFilter) {
   return { total: files.length, copied };
 }
 
-// 1. Sync Draco-compressed GLBs, pre-baked procedural textures, item icons, hero portraits & 12 medieval MP3 tracks
+// 1. Sync Draco-compressed GLBs, modular 3D equipment gear GLBs, pre-baked procedural textures, item icons, hero portraits & 12 medieval MP3 tracks
 const modelsRes = syncDir(path.join(root, 'models'), path.join(pub, 'models'), '.glb');
+const gearRes = syncDir(path.join(root, 'models', 'gear'), path.join(pub, 'models', 'gear'), '.glb');
 const texRes = syncDir(path.join(root, 'textures'), path.join(pub, 'textures'), '.png');
 const itemTexRes = syncDir(path.join(root, 'textures', 'items'), path.join(pub, 'textures', 'items'), '.png');
 const portraitTexRes = syncDir(path.join(root, 'textures', 'portraits'), path.join(pub, 'textures', 'portraits'), '.png');
@@ -73,5 +74,5 @@ for (const [src, dst] of otherData) {
 }
 
 console.log(
-  `SYNC_PUBLIC_OK: models=${modelsRes.total} (+${modelsRes.copied}) | textures=${texRes.total} (+${texRes.copied}) | items=${itemTexRes.total} (+${itemTexRes.copied}) | portraits=${portraitTexRes.total} (+${portraitTexRes.copied}) | audio=${audioRes.total} (+${audioRes.copied}) | draco=${dracoRes.total} (+${dracoRes.copied}) | data=3 (+${dataCopied})`
+  `SYNC_PUBLIC_OK: models=${modelsRes.total} (+${modelsRes.copied}) | gear=${gearRes.total} (+${gearRes.copied}) | textures=${texRes.total} (+${texRes.copied}) | items=${itemTexRes.total} (+${itemTexRes.copied}) | portraits=${portraitTexRes.total} (+${portraitTexRes.copied}) | audio=${audioRes.total} (+${audioRes.copied}) | draco=${dracoRes.total} (+${dracoRes.copied}) | data=3 (+${dataCopied})`
 );

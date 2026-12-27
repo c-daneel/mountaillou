@@ -18,6 +18,7 @@ export interface GameEvents {
   'crypt:unsealed': void;
   'pickup:collected': { pickupId: string; kind: 'book' | 'ore' | 'herb' | 'cask' | 'bounty'; regionId: string };
   'item:used': { itemId: string; heroIndex: number };
+  'equipment:changed': { heroIndex?: number };
   'brazier:lit': void;
   'combat:start': { enemyInstanceIndices: number[]; regionId: string };
   'combat:end': { victory: boolean; xpGained: number; goldGained: number; defeatedAssets: string[]; regionId: string };

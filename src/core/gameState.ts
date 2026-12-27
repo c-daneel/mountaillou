@@ -325,6 +325,7 @@ class GameStateStore {
       });
       eventBus.emit('lighting:changed', { lighting: this.state.settings.lighting });
       eventBus.emit('world:settingsChanged');
+      eventBus.emit('equipment:changed', {});
       eventBus.emit('audio:contextChanged');
       return true;
     } catch {
@@ -532,6 +533,7 @@ class GameStateStore {
     this.state.party.forEach((h) => this.recomputeHeroStats(h));
     const tierName = nextTier === 1 ? 'Steel-Tempered' : nextTier === 2 ? 'Silver-Inlaid' : 'Hearth-Blessed';
     this.notifyToast(`Forged ${item.name} +${nextTier} (${tierName})!`, 'quest');
+    eventBus.emit('equipment:changed', {});
     this.emitChange();
     return true;
   }
@@ -821,6 +823,7 @@ class GameStateStore {
 
     this.recomputeHeroStats(hero);
     this.notifyToast(`${hero.name} equipped ${item.name}.`, 'info');
+    eventBus.emit('equipment:changed', { heroIndex });
     this.emitChange();
     return true;
   }
@@ -836,6 +839,7 @@ class GameStateStore {
     this.addItem(prevId, 1);
     this.recomputeHeroStats(hero);
     this.notifyToast(`${hero.name} unequipped ${item?.name ?? 'item'}.`, 'info');
+    eventBus.emit('equipment:changed', { heroIndex });
     this.emitChange();
     return true;
   }

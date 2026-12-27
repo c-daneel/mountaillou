@@ -6,6 +6,7 @@ import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
 import type { WorldData, WorldInstance, WorldRegionData, WorldZoneData, ZoneId } from '../core/types';
 import { characterAnimator } from './CharacterAnimator';
+import { heroEquipmentVisuals } from './HeroEquipmentVisuals';
 import {
   classifyMaterialBucket,
   enhanceModelMaterials,
@@ -326,6 +327,7 @@ export class WorldStreamer {
   private spawnedProps: SpawnedProp[] = [];
   private instancedBuckets: InstancedPropBucket[] = [];
   private heroMeshes: THREE.Group[] = [];
+  private heroVisualRoots: Array<THREE.Group | null> = [];
   private heroRings: THREE.Mesh[] = [];
   private lastHeroCoords: Array<{ x: number; z: number }> = [];
   private heroAnimLocks = new Set<number>();
@@ -455,6 +457,10 @@ export class WorldStreamer {
       if (this.setTerrainGridVisible) {
         this.setTerrainGridVisible(mode === 'combat' || gameStore.state.settings.showGrid);
       }
+    });
+
+    eventBus.on('equipment:changed', ({ heroIndex }) => {
+      this.syncHeroEquipment(heroIndex);
     });
 
     eventBus.on('crypt:unsealed', () => {
@@ -1737,8 +1743,12 @@ export class WorldStreamer {
 
   public rebuildPartyMiniatures(): void {
     characterAnimator.clearByPrefix('hero_');
+    for (const vr of this.heroVisualRoots) {
+      if (vr) heroEquipmentVisuals.disposeHero(vr);
+    }
     this.partyGroup.clear();
     this.heroMeshes = [];
+    this.heroVisualRoots = [];
     this.heroRings = [];
     this.lastHeroCoords = [];
 
@@ -1772,18 +1782,40 @@ export class WorldStreamer {
 
       this.partyGroup.add(holder);
       this.heroMeshes.push(holder);
+      this.heroVisualRoots.push(null);
       this.lastHeroCoords.push({ x: hero.gridX, z: hero.gridZ });
 
       this.loadAnimatedClone(hero.modelAsset).then(({ root: mesh, animations }) => {
         mesh.scale.setScalar(1.0);
         holder.add(mesh);
+        this.heroVisualRoots[idx] = mesh;
         characterAnimator.register(`hero_${idx}`, mesh, animations, {
           randomPhase: true,
           worldAnchor: holder,
         });
+        const liveHero = gameStore.state.party[idx] ?? hero;
+        heroEquipmentVisuals.syncHero(mesh, liveHero, gameStore.state.temperedLevels, () => {
+          eventBus.emit('scene:shadowsDirty');
+        });
         eventBus.emit('scene:shadowsDirty');
       });
     });
+  }
+
+  public syncHeroEquipment(heroIndex?: number): void {
+    const party = gameStore.state.party;
+    const indices =
+      heroIndex !== undefined
+        ? [heroIndex]
+        : party.map((_, i) => i);
+    for (const idx of indices) {
+      const hero = party[idx];
+      const root = this.heroVisualRoots[idx];
+      if (!hero || !root) continue;
+      heroEquipmentVisuals.syncHero(root, hero, gameStore.state.temperedLevels, () => {
+        eventBus.emit('scene:shadowsDirty');
+      });
+    }
   }
 
   public setHeroAnimLock(heroIndex: number, locked: boolean, finalX?: number, finalZ?: number): void {

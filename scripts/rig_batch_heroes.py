@@ -671,6 +671,188 @@ def override_hero_clips_if_needed(hero_name: str, arm_obj, bH: float):
         ])
 
 
+def classify_hero_gear_slot(hero_name: str, obj_name: str) -> str:
+    """
+    Partition each hero's sub-meshes into clean modular visual slots (all skinned to the SAME Armature!)
+    so runtime equipment swaps can toggle default weapons/shields/mantles and re-style armor cleanly:
+      - 'body'           : always-visible core anatomy, boots, belts, scabbards, hair, eyes, packs
+      - 'armor'          : primary outfit layer (tunic/surcoat/cuirass/robe/jerkin/sleeves) — tintable & material-swappable!
+      - 'mantle'         : removable default pauldrons / fur mantle / shoulder cape (hidden when replaced by 3D armor overlay!)
+      - 'default_weapon' : removable starting weapon (hidden when any non-starter weapon is equipped!)
+      - 'default_shield' : removable offhand shield / censer (hidden when equipping 2H / dual-wield weapons!)
+    """
+    n = obj_name
+    nl = n.lower()
+
+    if n in ("HeroBody", "HeroEye_L", "HeroEye_R"):
+        return "body"
+
+    if hero_name == "fantasy_knight":
+        if n == "KnightSwordBaldric" or n == "KnightBaldricBuckle":
+            return "body"
+        if n.startswith("KnightSword"):
+            return "default_weapon"
+        if n.startswith("KnightShield"):
+            return "default_shield"
+        if n.startswith("KnightPauldron_"):
+            return "mantle"
+        if (
+            n == "KnightPlackart"
+            or n.startswith("KnightSurcoat")
+            or n.startswith("KnightTabard")
+            or n == "KnightMailSkirt"
+            or n.startswith("KnightGorget")
+            or n.startswith("KnightRondel")
+            or n.startswith("KnightTasset")
+            or n.startswith("KnightHelm")
+            or n in ("KnightGauntlets", "KnightVambraces", "KnightRerebraces", "KnightCouter_L", "KnightCouter_R")
+            or n.startswith("KnightPoleyn_")
+        ):
+            return "armor"
+        return "body"
+
+    if hero_name == "fantasy_mage":
+        if n.startswith("MageStaff_") or n.startswith("MageLantern_"):
+            return "default_weapon"
+        if n == "MageFlowingCape" or n.startswith("MageShoulderMantle"):
+            return "mantle"
+        if (
+            n == "MageTunic"
+            or n.startswith("MageChest")
+            or n.startswith("MageFrog")
+            or n in ("MageSleeves", "MageInnerSleeveCuff", "MageSleeveBronzeTrim")
+            or n.startswith("MageInnerRobeSkirt")
+            or n.startswith("MageOuterRobeSkirt")
+            or n in ("MageHood", "MageCowlCollarFold")
+            or n.startswith("MageThroatBrooch")
+        ):
+            return "armor"
+        return "body"
+
+    if hero_name == "fantasy_ranger":
+        if n.startswith("RangerBow") or n == "RangerArrowRest" or n.startswith("RangerDrawnArrow"):
+            return "default_weapon"
+        if n == "RangerCloak" or n.startswith("RangerFurMantle"):
+            return "mantle"
+        if (
+            n == "RangerJerkin"
+            or n.startswith("RangerCoat")
+            or n == "RangerCrossStrap"
+            or n.startswith("RangerChest")
+            or n.startswith("RangerLapelStud")
+            or n.startswith("RangerStrapStud")
+            or n in ("RangerLeftBracer", "RangerRightWrist")
+        ):
+            return "armor"
+        return "body"
+
+    if hero_name == "fantasy_cleric":
+        if n.startswith("ClericRelic_"):
+            return "default_weapon"
+        if n.startswith("ClericCenser_"):
+            return "default_shield"
+        if n.startswith("ClericShoulderAmice"):
+            return "mantle"
+        if (
+            n == "ClericCassockUpper"
+            or n == "ClericCassockSkirt"
+            or n.startswith("ClericScapular")
+            or n in ("ClericSleeves", "ClericInnerSleeveCuff", "ClericSleeveGoldTrim")
+            or n.startswith("ClericCross")
+            or n.startswith("ClericChest")
+        ):
+            return "armor"
+        return "body"
+
+    if hero_name == "fantasy_rogue":
+        if n.startswith("RogueDagger_L") or n.startswith("RogueDagger_R"):
+            return "default_weapon"
+        if n.startswith("RogueShoulderTier") or n.startswith("RogueShoulderStud_"):
+            return "mantle"
+        if (
+            n.startswith("RogueJerkin")
+            or n == "RogueChestPlacket"
+            or n == "RogueNeckCowl"
+            or n in ("RogueGloves", "RogueBracers", "RogueArmWrap_Hi", "RogueArmWrap_Lo", "RogueThighStraps")
+        ):
+            return "armor"
+        return "body"
+
+    return "body"
+
+
+def add_hero_equipment_sockets(hero_name: str, arm_obj, lm: dict):
+    """
+    Add 10 calibrated, non-deforming Socket_* bones directly to the hero's Armature in
+    canonical Y-up, Z-forward Three.js space (Blender +Z=Up, -Y=Forward, +X=Left)!
+    Every equipment GLB attaches at (0,0,0) on its Socket_* bone and animates seamlessly
+    through Idle, Walk, Attack, Cast, UseItem, Throw, Hit, and Death!
+    """
+    bpy.context.view_layer.objects.active = arm_obj
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = arm_obj.data.edit_bones
+
+    bH = lm["bH"]
+    is_cleric = (hero_name == "fantasy_cleric")
+    main_parent = "Hand_R" if is_cleric else "Hand_L"
+    off_parent = "Hand_L" if is_cleric else "Hand_R"
+    main_pos = (lm["hand_r"] if is_cleric else lm["hand_l"]).copy()
+    off_pos = (lm["hand_l"] if is_cleric else lm["hand_r"]).copy()
+
+    ch = lm["chest"].copy()
+    sh_l = lm["sh_l"].copy()
+    sh_r = lm["sh_r"].copy()
+    hd = lm["head"].copy()
+    pel = lm["pelvis"].copy()
+
+    # Fine-tuned anatomical socket anchors per hero silhouette
+    head_crown_dz = 0.058 if hero_name == "fantasy_knight" else (0.048 if hero_name == "fantasy_mage" else 0.045)
+    sh_out = 0.042 if hero_name != "fantasy_rogue" else 0.032
+
+    sockets = [
+        ("Socket_Weapon_Main", main_parent, main_pos),
+        ("Socket_Weapon_Off",  off_parent,  off_pos),
+        ("Socket_Chest",       "Chest",     Vector((ch.x, ch.y, ch.z + 0.015))),
+        ("Socket_Pauldron_L",  "UpperArm_L", Vector((sh_l.x + sh_out, sh_l.y, sh_l.z + 0.012))),
+        ("Socket_Pauldron_R",  "UpperArm_R", Vector((sh_r.x - sh_out, sh_r.y, sh_r.z + 0.012))),
+        ("Socket_Cloak",       "Cloak_Back", Vector((ch.x, ch.y + 0.095, sh_l.z + 0.015))),
+        ("Socket_Head",        "Head",      Vector((hd.x, hd.y - 0.005, hd.z + head_crown_dz))),
+        ("Socket_Relic_Hip",   "Pelvis",    Vector((pel.x + 0.165, pel.y - 0.025, pel.z + 0.025))),
+        ("Socket_Relic_Float", "Chest",     Vector((sh_r.x - 0.18, ch.y + 0.05, sh_r.z + 0.25))),
+        ("Socket_Ring",        off_parent,  off_pos + Vector((0.0, -0.025, 0.0))),
+    ]
+
+    for sname, parent_bn, pos in sockets:
+        b = eb.new(sname)
+        b.use_deform = False
+        b.head = pos.copy()
+        b.tail = pos + Vector((0.0, 0.0, 0.12))
+        # Align local +Z along Blender -Y (= Three.js +Z Forward) while +Y is Blender +Z (= Three.js +Y Up)!
+        b.align_roll(Vector((0.0, -1.0, 0.0)))
+        if parent_bn in eb:
+            b.parent = eb[parent_bn]
+            b.use_connect = False
+
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def bake_hero_modular_slots(hero_name: str, meshes, arm_obj):
+    """Bake vertex colors & merge each hero's meshes cleanly BY SLOT (body/armor/mantle/default_weapon/default_shield)."""
+    slot_groups = {}
+    for o in list(meshes):
+        slot = classify_hero_gear_slot(hero_name, o.name)
+        slot_groups.setdefault(slot, []).append(o)
+
+    all_merged = []
+    for slot in ("body", "armor", "mantle", "default_weapon", "default_shield"):
+        objs = slot_groups.get(slot, [])
+        if not objs:
+            continue
+        merged = core.bake_vertex_colors_and_merge_skinned(objs, arm_obj, f"{hero_name}__{slot}")
+        all_merged.extend(merged)
+    return all_merged
+
+
 def process_hero(hero_name: str, style: str, atk_windup_f: int, atk_impact_f: int):
     raw_path = os.path.join(RAW_DIR, f"{hero_name}.glb")
     out_path = os.path.join(OUT_DIR, f"{hero_name}.glb")
@@ -688,8 +870,9 @@ def process_hero(hero_name: str, style: str, atk_windup_f: int, atk_impact_f: in
 
     arm_obj = core.build_biped_armature(hero_name, lm)
     assign_hero_weights(hero_name, kept, arm_obj, lm)
-    merged = core.bake_vertex_colors_and_merge_skinned(kept, arm_obj, hero_name)
-    print(f"  Merged into {len(merged)} SkinnedMesh(es): {[o.name for o in merged]}")
+    add_hero_equipment_sockets(hero_name, arm_obj, lm)
+    merged = bake_hero_modular_slots(hero_name, kept, arm_obj)
+    print(f"  Merged into {len(merged)} modular SkinnedMesh(es): {[o.name for o in merged]}")
 
     core.create_biped_animations(arm_obj, style=style, is_npc=False, bH=bH)
     override_hero_clips_if_needed(hero_name, arm_obj, bH)

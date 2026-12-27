@@ -16,6 +16,7 @@ import { getRegionConfig } from '../data/regions';
 import { audioSystem } from '../systems/AudioSystem';
 import { dialogueSystem } from '../systems/DialogueSystem';
 import { questSystem } from '../systems/QuestSystem';
+import { armoryPreview3D } from './ArmoryPreview3D';
 import {
   getHeroPortraitUrl,
   rarityAccentColor,
@@ -341,7 +342,9 @@ export class ModalsView {
 
                 <div class="paperdoll-center">
                   <div class="paperdoll-glow" style="--hero-accent:${hero.accentColor}"></div>
-                  <img class="paperdoll-hero-img" src="${getHeroPortraitUrl(hero.classId)}" alt="${hero.name}" />
+                  <div class="paperdoll-3d-stage" id="paperdoll-3d-host"></div>
+                  <img class="paperdoll-hero-img paperdoll-fallback-img" id="paperdoll-fallback-img" src="${getHeroPortraitUrl(hero.classId)}" alt="${hero.name}" />
+                  <div class="paperdoll-rotate-hint">↻ Drag to rotate</div>
                   <div class="paperdoll-pedestal-ring"></div>
                   <div class="paperdoll-bars">
                     <div class="paperdoll-bar-row">
@@ -575,6 +578,11 @@ export class ModalsView {
     `;
 
     this.bindModalClose(container);
+    const previewHost = container.querySelector<HTMLElement>('#paperdoll-3d-host');
+    const fallbackImg = container.querySelector<HTMLImageElement>('#paperdoll-fallback-img');
+    if (previewHost) {
+      armoryPreview3D.mount(previewHost, hero, state.temperedLevels, fallbackImg);
+    }
     container.querySelectorAll<HTMLElement>('[data-bag-hero]').forEach((el) => {
       el.addEventListener('click', () => {
         audioSystem.playSfx('click');

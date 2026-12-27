@@ -6,6 +6,7 @@ import { eventBus } from './core/eventBus';
 import { gameStore } from './core/gameState';
 import { CombatController } from './engine/CombatController';
 import { characterAnimator } from './engine/CharacterAnimator';
+import { heroEquipmentVisuals } from './engine/HeroEquipmentVisuals';
 import { ExplorationController } from './engine/ExplorationController';
 import { SceneManager } from './engine/SceneManager';
 import { WorldStreamer } from './engine/WorldStreamer';
@@ -157,6 +158,7 @@ async function bootstrap(): Promise<void> {
     explorationCtrl.update(dt, timeSec);
     combatCtrl.update(dt, timeSec);
     characterAnimator.update(dt, sceneMgr.camState.target.x, sceneMgr.camState.target.z);
+    heroEquipmentVisuals.update(timeSec);
 
     streamer.updateStreaming(
       sceneMgr.camState.target.x,

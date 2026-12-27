@@ -7,6 +7,7 @@ import type { ExplorationController } from '../engine/ExplorationController';
 import type { SceneManager } from '../engine/SceneManager';
 import type { WorldStreamer } from '../engine/WorldStreamer';
 import { audioSystem } from '../systems/AudioSystem';
+import { armoryPreview3D } from './ArmoryPreview3D';
 import { DialogueView } from './DialogueView';
 import { HudView } from './HudView';
 import { ModalsView } from './ModalsView';
@@ -273,6 +274,9 @@ export class UIManager {
       this.settingsView.unmount();
     }
 
+    if (activeModal !== 'bag') {
+      armoryPreview3D.unmount();
+    }
     if (activeModal === 'none') {
       this.modalLayer.innerHTML = '';
     } else if (activeModal === 'settings') {
