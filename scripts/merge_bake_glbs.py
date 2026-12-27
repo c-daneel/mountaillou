@@ -831,35 +831,47 @@ for fname in my_files:
         is_char = (fname.startswith(("fantasy_", "npc_", "enemy_")) and fname != "npc_sheep_flock.glb")
         is_org = is_organic_asset(fname)
 
-        # === PASS 3: AAA TABLETOP DIORAMA POLY BUDGETS (ZERO Z-FIGHTING!) ===
+        # === PASS 3: AAA TABLETOP DIORAMA POLY BUDGETS (ZERO Z-FIGHTING & ZERO SHREDDED GEAR!) ===
         if is_char:
-            # Heroes (~4,500 tris), NPCs/Enemies (~2,550 tris) — base plinths 100% protected!
-            target_budget = 4500 if is_hero else 2550
-            protected_tris = 0
-            reducible = []
+            # Lossless weapon, shield, armor, facial & small-gear preservation!
+            # NEVER run aggressive collapse on small sub-parts or joined gear meshes (which shreds swords/shields/cloaks!).
+            CHAR_TINY_ORNAMENT_KW = ("rivet", "stud", "bead", "pebble", "nail")
+            CHAR_PROTECTED_GEAR_KW = (
+                "sword", "blade", "guard", "pommel", "grip", "scabbard", "shield", "heraldry",
+                "dagger", "quillon", "bow", "arrow", "quiver", "string", "staff", "lantern",
+                "censer", "relic", "cross", "halo", "halberd", "axe", "spear", "hammer", "pick",
+                "sickle", "lute", "scroll", "book", "vial", "flask", "potion", "mug", "tankard",
+                "torch", "helm", "visor", "crest", "pauldron", "tasset", "tabard", "belt", "buckle",
+                "strap", "pouch", "bracer", "gauntlet", "couter", "poleyn", "rondel", "greave",
+                "boot", "sole", "hat", "hood", "mask", "crown", "collar", "trim", "placket", "flap",
+                "hand", "face", "beard", "hair", "horn", "wing", "claw", "fang", "tusk", "tail",
+            )
             for o in mesh_objs:
+                o.data.calc_loop_triangles()
+                ot = len(o.data.loop_triangles)
+                nl = o.name.lower()
                 if is_char_protected_base(o):
-                    weld_and_planar_dissolve(o, 0.045 if is_hero else 0.12)
-                    o.data.calc_loop_triangles()
-                    protected_tris += len(o.data.loop_triangles)
-                elif "eye" in o.name.lower():
-                    decimate_object_safe(o, 0.14, min_tris=64)
-                    o.data.calc_loop_triangles()
-                    protected_tris += len(o.data.loop_triangles)
+                    weld_and_planar_dissolve(o, 0.045 if is_hero else 0.08)
+                elif "eye" in nl:
+                    decimate_object_safe(o, 0.25, min_tris=96)
+                elif any(k in nl for k in CHAR_TINY_ORNAMENT_KW) and ot >= 40:
+                    decimate_object_safe(o, 0.35, min_tris=20)
+                elif ot <= 550:
+                    # Keep EVERY small weapon, blade, shield piece, tabard, strap, buckle & face piece 100% UNTOUCHED!
+                    continue
+                elif any(k in nl for k in CHAR_PROTECTED_GEAR_KW):
+                    # High-subdivision named gear (e.g. multi-thousand-tri cloak/cape/waistloop): only gentle high-ratio trim!
+                    if ot > 1400:
+                        r = 0.55 if is_hero else 0.45
+                        decimate_object_safe(o, r, min_tris=650)
+                elif ot >= 10000:
+                    # High-subdivision base anatomical body mesh (21k tris): clean, smooth reduction with zero holes
+                    r = 0.28 if is_hero else 0.20
+                    decimate_object_safe(o, r, min_tris=2800)
                 else:
-                    o.data.calc_loop_triangles()
-                    reducible.append((o, len(o.data.loop_triangles)))
-            red_total = sum(t for _, t in reducible)
-            rem_budget = max(1650 if is_hero else 980, target_budget - protected_tris)
-            if red_total > rem_budget:
-                base_ratio = max(0.035, min(0.45, rem_budget / float(red_total)))
-                for o, ot in reducible:
-                    if ot >= 1500:
-                        r = max(0.055, min(0.15 if is_hero else 0.105, base_ratio * 1.08))
-                        decimate_object_safe(o, r, min_tris=120)
-                    elif ot >= 20:
-                        r = max(0.07, min(0.32, base_ratio * 1.15))
-                        decimate_object_safe(o, r, min_tris=8)
+                    # Medium/large sculpted clothing, robes, capes, animal bodies (550..10000 tris): gentle single pass!
+                    r = 0.52 if is_hero else 0.40
+                    decimate_object_safe(o, r, min_tris=420)
         elif is_org:
             is_conifer = fname in (
                 "terrain_pine_cluster.glb",
@@ -1033,21 +1045,8 @@ for fname in my_files:
             if not objs:
                 continue
             s_mat = make_shared_vcol_material(f"VCol_{b_name}", b_name, bucket_info[b_name])
-            if is_char and b_name in ("matte", "metal"):
-                # Cleanly decimate non-base gear separately from untouched base plinth, then join cleanly!
-                base_parts = [o for o in objs if o in char_protected_objs]
-                gear_parts = [o for o in objs if o not in char_protected_objs]
-                gear_joined = join_objects(gear_parts, f"TmpGear_{b_name}", s_mat, strip_uv=True) if gear_parts else None
-                if gear_joined:
-                    gear_joined.data.calc_loop_triangles()
-                    gt = len(gear_joined.data.loop_triangles)
-                    g_cap = (1800 if is_hero else 1050) if b_name == "matte" else (1100 if is_hero else 650)
-                    if gt > g_cap:
-                        decimate_object_safe(gear_joined, max(0.24, g_cap / float(gt)), min_tris=240)
-                to_join = ([gear_joined] if gear_joined else []) + base_parts
-                join_objects(to_join, f"Merged_{b_name}", s_mat, strip_uv=True)
-            else:
-                join_objects(objs, f"Merged_{b_name}", s_mat, strip_uv=True)
+            # Join cleanly by material bucket WITHOUT any destructive post-join decimation!
+            join_objects(objs, f"Merged_{b_name}", s_mat, strip_uv=True)
 
         for mat_name, (mat_ref, objs) in special_by_mat.items():
             if len(objs) > 1:
