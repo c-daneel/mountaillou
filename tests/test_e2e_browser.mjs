@@ -1,0 +1,365 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIST = path.join(ROOT, 'dist');
+const ARTIFACT_DIR = 'C:/Users/sicky/.gemini/antigravity/brain/b4e86e6d-1ca4-4c1c-a8e9-583766a21fcd';
+const CHROME_CANDIDATES = [
+  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+];
+const CHROME_PATH = CHROME_CANDIDATES.find((p) => fs.existsSync(p));
+assert.ok(CHROME_PATH, `No Chromium/Chrome/Edge executable found in: ${CHROME_CANDIDATES.join(', ')}`);
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('D:/heroclix/node_modules/playwright-core');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.glb': 'model/gltf-binary',
+  '.bin': 'application/octet-stream',
+  '.wasm': 'application/wasm',
+  '.mp3': 'audio/mpeg',
+  '.svg': 'image/svg+xml',
+};
+
+function startStaticServer() {
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+      const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+      const full = path.join(DIST, rel);
+      if (!full.startsWith(DIST) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
+        res.writeHead(404);
+        res.end('Not found');
+        return;
+      }
+      const ext = path.extname(full).toLowerCase();
+      res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+      fs.createReadStream(full).pipe(res);
+    });
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      resolve({ server, url: `http://127.0.0.1:${addr.port}/` });
+    });
+  });
+}
+
+let passed = 0;
+async function check(name, fn) {
+  await fn();
+  passed++;
+  console.log(`  [PASS] ${name}`);
+}
+
+const { server, url } = await startStaticServer();
+let browser;
+const consoleErrors = [];
+const pageErrors = [];
+const badResponses = [];
+const requestedUrls = [];
+
+try {
+  assert.ok(fs.existsSync(path.join(DIST, 'index.html')), 'dist/index.html missing — run npm run build first');
+  browser = await chromium.launch({
+    executablePath: CHROME_PATH,
+    headless: true,
+    args: [
+      '--use-gl=angle',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+      '--ignore-gpu-blocklist',
+      '--no-sandbox',
+    ],
+  });
+
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await context.newPage();
+
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+  page.on('pageerror', (err) => pageErrors.push(String(err)));
+  page.on('request', (req) => requestedUrls.push(req.url()));
+  page.on('response', (res) => {
+    if (res.status() >= 400) badResponses.push(`${res.status()} ${res.url()}`);
+  });
+
+  console.log(`▶ Running E2E Browser Suite against ${url}...`);
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#ps-begin-btn', { timeout: 25000 });
+  await page.waitForTimeout(800);
+
+  // 1. Party Select Screen: Logo + Settings Persistence from Start Screen into Gameplay
+  await check('Party Select logo loads & Settings audio change persists into gameplay', async () => {
+    const logoOk = await page.evaluate(() => {
+      const img = document.querySelector('.ps-studio-logo');
+      return Boolean(img && img.complete && img.naturalWidth > 0);
+    });
+    assert.equal(logoOk, true, 'Ichthyosaur Studios logo failed to load');
+
+    await page.click('#ps-settings-btn');
+    await page.waitForSelector('[data-settings-tab="audio"]');
+    await page.click('[data-settings-tab="audio"]');
+    await page.evaluate(() => {
+      const sl = document.querySelector('#slider-music-vol');
+      sl.value = '35';
+      sl.dispatchEvent(new Event('input', { bubbles: true }));
+      sl.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await page.click('#modal-close-btn');
+    await page.click('#ps-begin-btn');
+    await page.waitForSelector('#hud-region-btn', { timeout: 15000 });
+    await page.waitForTimeout(1800);
+
+    const volPct = await page.evaluate(() => Math.round(window.__MONT_GAME__.store.state.settings.musicVolume * 100));
+    assert.equal(volPct, 35, `Expected musicVolume 35% to persist after entering game, got ${volPct}%`);
+  });
+
+  // 2. Exploration Shot #1 (Montaillou) + Walk + Interior Enter/Exit + Save Slot 3
+  await check('Exploration movement, interior enter/exit, save slot 3 & Montaillou QA screenshot', async () => {
+    // Wait for world & heroes to finish streaming cleanly
+    await page.evaluate(async () => {
+      const g = window.__MONT_GAME__;
+      g.store.state.dismissedControlsHint = true;
+      g.store.emitChange();
+      g.eventBus.emit('camera:focusHero');
+    });
+    await page.waitForTimeout(1800);
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'refactor_qa_01_montaillou.png') });
+
+    // Save clean exploration state to Slot 3 for Bug #2 test later
+    const saved = await page.evaluate(() => window.__MONT_GAME__.store.save(3, true));
+    assert.equal(saved, true);
+
+    // Click open cobblestone road right in front of the party to walk
+    const beforePos = await page.evaluate(() => {
+      const h = window.__MONT_GAME__.store.state.party[0];
+      return { x: h.gridX, z: h.gridZ };
+    });
+    await page.mouse.click(650, 640);
+    await page.waitForTimeout(2000);
+    const afterPos = await page.evaluate(() => {
+      const h = window.__MONT_GAME__.store.state.party[0];
+      return { x: h.gridX, z: h.gridZ };
+    });
+    assert.ok(Math.hypot(afterPos.x - beforePos.x, afterPos.z - beforePos.z) > 0.2, 'Party leader did not move on ground click');
+
+    // Enter a Montaillou building interior -> verify Exit button -> click Exit back to overworld
+    const intInfo = await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const ow = g.streamer.worldData.zones.overworld;
+      const idx = ow.instances.findIndex((i) => i.asset === 'bldg_parish_rectory' && i.region === 'montaillou');
+      if (idx < 0) return null;
+      g.store.setZone(`int_bldg_${idx}`, 7, 10, 'montaillou');
+      return { idx, zone: g.store.state.zone };
+    });
+    assert.ok(intInfo && intInfo.zone.startsWith('int_bldg_'), 'Failed to enter Parish Rectory interior');
+    await page.waitForSelector('#hud-exit-interior-btn', { timeout: 8000 });
+    await page.waitForTimeout(600);
+    await page.click('#hud-exit-interior-btn');
+    await page.waitForTimeout(800);
+    const backZone = await page.evaluate(() => window.__MONT_GAME__.store.state.zone);
+    assert.equal(backZone, 'overworld', 'Exit button did not return to overworld');
+  });
+
+  // 3. Dialogue -> Shop -> 3-Tier Smithy Tempering (Bug #3) -> Bag & 3D Paper-Doll Armory Shot #4
+  await check('Dialogue -> Smithy Forge Tempering (+2 ATK) -> Bag 3D Paper-Doll & Armory QA screenshot', async () => {
+    await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      g.store.state.gold = 500;
+      g.eventBus.emit('dialogue:open', { dialogueId: 'dlg_blacksmith_guilhem' });
+    });
+    await page.waitForSelector('#dlg-shop-btn', { timeout: 5000 });
+    await page.click('#dlg-shop-btn');
+    await page.waitForSelector('[data-stab="forge"]', { timeout: 5000 });
+    await page.click('[data-stab="forge"]');
+    await page.waitForSelector('[data-temper-id]', { timeout: 5000 });
+
+    const preAtk = await page.evaluate(() => window.__MONT_GAME__.store.state.party[0].attackBonus);
+    await page.locator('[data-temper-id]').first().click();
+    await page.waitForTimeout(300);
+    const postAtk = await page.evaluate(() => window.__MONT_GAME__.store.state.party[0].attackBonus);
+    assert.equal(postAtk, preAtk + 2, `Expected +1 weapon temper to grant +2 ATK (${preAtk} -> ${postAtk})`);
+
+    await page.click('#modal-close-btn');
+    await page.click('[data-open-modal="bag"]');
+    await page.waitForSelector('#paperdoll-3d-host canvas', { timeout: 10000 });
+    await page.click('[data-equip-slot="weapon"]');
+    await page.waitForTimeout(800);
+
+    // Verify tempered weapon pill reflects +2 ATK in UI and stance toggle works
+    const uiCheck = await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const h = g.store.state.party[0];
+      const tier = g.store.state.temperedLevels[h.weaponId] || 0;
+      const pills = document.querySelector('.rpg-inspector-stats')?.textContent || '';
+      const canvas = document.querySelector('#paperdoll-3d-host canvas');
+      return { tier, pills, hasCanvas: Boolean(canvas && canvas.width > 0) };
+    });
+    assert.equal(uiCheck.tier, 1);
+    assert.equal(uiCheck.hasCanvas, true, '3D Armory Paper-Doll canvas not active');
+    assert.ok(uiCheck.pills.includes('ATK'), `Inspector pills missing ATK: ${uiCheck.pills}`);
+
+    await page.click('#paperdoll-stance-btn');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'refactor_qa_04_armory.png') });
+    await page.click('#modal-close-btn');
+  });
+
+  // 4. World Map Fast Travel to Valfoix + Bridge View Shot #2 + Draw Call Performance Check
+  await check('World Map fast travel to Valfoix, draw calls < 250 & Valfoix/Bridge QA screenshot', async () => {
+    await page.click('#hud-map-btn');
+    await page.waitForSelector('#world-map-canvas', { timeout: 5000 });
+    await page.click('[data-travel-region="valfoix"]');
+    await page.waitForTimeout(2200);
+
+    // Focus camera near the main stone bridge outside Valfoix gate for clear visual verification
+    const perfInfo = await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const ow = g.streamer.worldData.zones.overworld;
+      const bridges = ow.instances.filter((i) => i.asset === 'terrain_stone_bridge');
+      const valReg = g.streamer.worldData.regions.find((r) => r.id === 'valfoix');
+      let best = bridges[0];
+      let bestD = Infinity;
+      for (const b of bridges) {
+        const d = Math.hypot(b.x - (valReg?.cam.x ?? 120), b.z - (valReg?.cam.z ?? 120));
+        if (d < bestD) { bestD = d; best = b; }
+      }
+      if (best) {
+        g.sceneMgr.focusPoint(best.x, best.y + 1.0, best.z, true);
+        g.sceneMgr.camState.desiredDist = 22;
+      }
+      return { region: g.store.state.currentRegionId, calls: g.sceneMgr.renderer.info.render.calls, bridgeFound: Boolean(best) };
+    });
+    assert.equal(perfInfo.region, 'valfoix');
+    assert.ok(perfInfo.calls < 250, `Expected draw calls < 250, got ${perfInfo.calls}`);
+    await page.waitForTimeout(1600);
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'refactor_qa_02_valfoix_bridge.png') });
+    console.log(`         Valfoix draw calls = ${perfInfo.calls}`);
+  });
+
+  // 5. Tactical Combat Flow + Shot #3 + Bug #2 (mid-combat save reload scrub) + Bug #1 (wipe spawn)
+  await check('Tactical combat, Free Power, Guard, End Turn, Bug #2 overlay scrub & Bug #1 wipe spawn', async () => {
+    // Fast-travel to Pine Crossroads where enemies patrol, start skirmish
+    await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const reg = g.streamer.worldData.regions.find((r) => r.id === 'pine_crossroads');
+      const sx = reg?.spawnX ?? reg?.cam.x ?? 120;
+      const sz = reg?.spawnZ ?? reg?.cam.z ?? 120;
+      g.eventBus.emit('party:teleported', { x: sx, z: sz });
+    });
+    await page.waitForTimeout(1400);
+
+    const started = await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const leader = g.store.state.party[0];
+      const near = g.streamer.findNearbyEnemies(leader.gridX, leader.gridZ, 50);
+      if (near.length === 0) return false;
+      g.eventBus.emit('combat:start', { enemyInstanceIndices: near.slice(0, 3), regionId: 'pine_crossroads' });
+      return true;
+    });
+    assert.equal(started, true, 'Could not find nearby enemies in pine_crossroads to start combat');
+    await page.waitForSelector('#combat-end-turn-btn', { timeout: 10000 });
+    await page.waitForTimeout(1200);
+
+    // Capture crisp active combat screenshot
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, 'refactor_qa_03_combat.png') });
+
+    // Select Free Power via [F] key and verify selection, then use Guard & End Turn
+    await page.keyboard.press('f');
+    await page.waitForTimeout(250);
+    const hasFreeSelected = await page.evaluate(() => {
+      const btn = document.querySelector('.free-power-btn.selected');
+      return Boolean(btn);
+    });
+    assert.equal(hasFreeSelected, true, 'Pressing [F] should select Free Power');
+
+    await page.click('#combat-guard-btn');
+    await page.waitForTimeout(400);
+    await page.click('#combat-end-turn-btn');
+    await page.waitForTimeout(2200);
+
+    // Bug #2 Regression Lock: reload Slot 3 mid-combat -> verify 0 orphaned combat overlay children!
+    const scrubResult = await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      g.store.load(3);
+      const getLen = (name) => g.sceneMgr.scene.getObjectByName(name)?.children.length ?? 0;
+      return {
+        mode: g.store.state.mode,
+        combat: g.store.state.combat,
+        tiles: g.streamer.getCombatOverlayGroup().children.length,
+        beacons: getLen('CombatBeaconGroup'),
+        hazards: getLen('CombatHazardGroup'),
+        summons: getLen('CombatSummonGroup'),
+        statusCues: getLen('CombatStatusCueGroup'),
+        hoverPreviews: getLen('CombatHoverPreviewGroup'),
+      };
+    });
+    assert.equal(scrubResult.mode, 'exploration');
+    assert.equal(scrubResult.combat, null);
+    assert.equal(scrubResult.tiles, 0, 'Orphaned combat tile overlays after mid-combat save reload');
+    assert.equal(scrubResult.beacons, 0, 'Orphaned combat beacons after mid-combat save reload');
+    assert.equal(scrubResult.hazards, 0, 'Orphaned combat hazards after mid-combat save reload');
+    assert.equal(scrubResult.summons, 0, 'Orphaned combat summons after mid-combat save reload');
+    assert.equal(scrubResult.statusCues, 0, 'Orphaned combat status cues after mid-combat save reload');
+    assert.equal(scrubResult.hoverPreviews, 0, 'Orphaned combat hover previews after mid-combat save reload');
+
+    // Bug #1 Regression Lock: simulated party wipe returns party to procedural Montaillou spawn (NOT stale 96,51)
+    await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const reg = g.streamer.worldData.regions.find((r) => r.id === 'pine_crossroads');
+      const sx = reg?.spawnX ?? reg?.cam.x ?? 120;
+      const sz = reg?.spawnZ ?? reg?.cam.z ?? 120;
+      g.eventBus.emit('party:teleported', { x: sx, z: sz });
+      const near = g.streamer.findNearbyEnemies(sx, sz, 50);
+      g.eventBus.emit('combat:start', { enemyInstanceIndices: near.slice(0, 2), regionId: 'pine_crossroads' });
+      const combat = g.store.state.combat;
+      for (const u of combat.units) {
+        if (u.isHero) u.hp = 0;
+      }
+      g.eventBus.emit('combat:endTurn');
+    });
+    await page.waitForFunction(() => window.__MONT_GAME__.store.state.mode === 'exploration', { timeout: 10000 });
+    const wipeResult = await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const mont = g.streamer.worldData.regions.find((r) => r.id === 'montaillou');
+      const leader = g.store.state.party[0];
+      return {
+        mode: g.store.state.mode,
+        region: g.store.state.currentRegionId,
+        distToMontSpawn: Math.hypot(leader.gridX - mont.spawnX, leader.gridZ - mont.spawnZ),
+        leaderHp: leader.hp,
+      };
+    });
+    assert.equal(wipeResult.mode, 'exploration');
+    assert.equal(wipeResult.region, 'montaillou');
+    assert.ok(wipeResult.distToMontSpawn <= 4.0, `Party wipe landed ${wipeResult.distToMontSpawn.toFixed(1)}m from procedural Montaillou spawn`);
+    assert.ok(wipeResult.leaderHp > 0, 'Party wipe should revive heroes with positive HP');
+  });
+
+  // 6. Zero errors & Bug #7 Lock (no wasted foe_dwarf/foe_imp/foe_ogre HTTP requests)
+  await check('0 console errors, 0 page errors, 0 HTTP >= 400 & 0 unused foe texture requests (Bug #7)', async () => {
+    assert.deepEqual(consoleErrors, [], `Console errors: ${consoleErrors.join(' | ')}`);
+    assert.deepEqual(pageErrors, [], `Page errors: ${pageErrors.join(' | ')}`);
+    assert.deepEqual(badResponses, [], `HTTP >= 400 responses: ${badResponses.join(' | ')}`);
+    const wastedFoes = requestedUrls.filter((u) => /foe_(dwarf|imp|ogre)\.png/i.test(u));
+    assert.deepEqual(wastedFoes, [], `Unused foe textures were fetched: ${wastedFoes.join(', ')}`);
+  });
+
+  console.log(`\n=== E2E BROWSER SUITE PASSED (${passed}/6 checks) ===`);
+} finally {
+  if (browser) await browser.close();
+  server.close();
+}

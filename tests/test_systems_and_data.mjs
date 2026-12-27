@@ -1,0 +1,323 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as esbuild from 'esbuild';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// Minimal browser storage/window polyfill for running TS game modules in Node
+const memStorage = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (memStorage.has(k) ? memStorage.get(k) : null),
+  setItem: (k, v) => { memStorage.set(k, String(v)); },
+  removeItem: (k) => { memStorage.delete(k); },
+  clear: () => { memStorage.clear(); },
+};
+globalThis.window = globalThis;
+globalThis.document = {
+  documentElement: { dataset: {} },
+  createElementNS: () => ({ addEventListener() {}, removeEventListener() {}, style: {} }),
+};
+
+const tmpBundle = path.join(os.tmpdir(), `mont_systems_${process.pid}_${Date.now()}.mjs`);
+const entryCode = `
+  export { gameStore } from './src/core/gameState.ts';
+  export { eventBus } from './src/core/eventBus.ts';
+  export { getCachedGameData, loadAllGameData } from './src/core/dataLoader.ts';
+  export { HERO_CLASSES, HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility } from './src/data/classes.ts';
+  export { ITEM_REGISTRY, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad } from './src/data/items.ts';
+  export { statusSystem, STATUS_META } from './src/systems/StatusSystem.ts';
+  export { dialogueSystem } from './src/systems/DialogueSystem.ts';
+  export { questSystem } from './src/systems/QuestSystem.ts';
+  export { getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta } from './src/ui/ModalsView.ts';
+`;
+
+await esbuild.build({
+  stdin: { contents: entryCode, resolveDir: ROOT, loader: 'ts' },
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  outfile: tmpBundle,
+  logLevel: 'silent',
+});
+
+let passed = 0;
+function check(name, fn) {
+  fn();
+  passed++;
+  console.log(`  [PASS] ${name}`);
+}
+
+try {
+  // Stub fetch so dataLoader.loadAllGameData() reads local JSON directly (skipping DOM canvas textures)
+  const worldJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'world/world_data.json'), 'utf8'));
+  const storyJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'story/story_data.json'), 'utf8'));
+  const soundJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/soundtrack_manifest.json'), 'utf8'));
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    const body = u.includes('world_data') ? worldJson : u.includes('story_data') ? storyJson : soundJson;
+    return { ok: true, status: 200, json: async () => body };
+  };
+
+  const mod = await import(pathToFileURL(tmpBundle).href);
+  const {
+    gameStore, eventBus, loadAllGameData, getCachedGameData,
+    HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility,
+    ITEM_REGISTRY, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad,
+    statusSystem, STATUS_META, dialogueSystem, questSystem,
+    getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta,
+  } = mod;
+
+  await loadAllGameData();
+  dialogueSystem.init(storyJson);
+  questSystem.init(storyJson);
+
+  // 1. All 5 hero classes × 3 Vitality Bands + Free Powers
+  check('All 5 hero classes have 3 Vitality Bands (4 skills each) and a signature FREE power', () => {
+    assert.equal(HERO_CLASS_LIST.length, 5);
+    for (const cls of HERO_CLASS_LIST) {
+      assert.equal(cls.abilities.length, 4, `${cls.id} base abilities`);
+      assert.equal(cls.bands.stalwart.abilities.length, 4);
+      assert.equal(cls.bands.bloodied.abilities.length, 4);
+      assert.equal(cls.bands.last_stand.abilities.length, 4);
+      assert.ok(cls.freeAbility && cls.freeAbility.freeAction === true, `${cls.id} freeAbility`);
+      assert.equal(getHeroBand(100, 100, cls.id).band, 'stalwart');
+      assert.equal(getHeroBand(50, 100, cls.id).band, 'bloodied');
+      assert.equal(getHeroBand(20, 100, cls.id).band, 'last_stand');
+    }
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+    const hero = gameStore.state.party[0];
+    assert.equal(getActiveHeroAbilities(hero).length, 4);
+    assert.ok(getHeroFreeAbility(hero)?.freeAction);
+  });
+
+  // 2. Equipment Load, Buy/Sell/Bulk-Sell, Herbal Brewing, Tavern Feast, Camp Rest
+  check('Equipment load tiers, buy/sell/bulk-sell, 4 brew recipes, tavern feast & camp rest', () => {
+    gameStore.resetNewGame(['knight', 'cleric', 'rogue']);
+    const hero = gameStore.state.party[0];
+    const load = computeHeroEquipLoad(hero);
+    assert.ok(load.current > 0 && load.max === 45 && ['Light', 'Balanced', 'Heavy'].includes(load.tier));
+
+    gameStore.state.gold = 500;
+    const beforeGold = gameStore.state.gold;
+    assert.equal(gameStore.buyItem('wpn_foix_broadsword'), true);
+    assert.equal(gameStore.state.gold, beforeGold - ITEM_REGISTRY.wpn_foix_broadsword.value);
+    assert.equal(gameStore.sellItem('wpn_foix_broadsword'), true);
+
+    gameStore.addItem('wpn_foix_broadsword', 2);
+    const earned = gameStore.sellAllSurplusCommonGear();
+    assert.ok(earned > 0, 'Bulk sell should earn gold for common gear');
+
+    // All 4 herbal brew recipes
+    assert.equal(BREW_RECIPES.length, 4);
+    gameStore.state.gold = 1000;
+    for (const rec of BREW_RECIPES) {
+      for (const m of rec.materials) gameStore.addItem(m.itemId, m.qty);
+      const prevQty = gameStore.getItemQty(rec.resultItemId);
+      assert.equal(gameStore.brewRecipe(rec.id), true, `Brew failed for ${rec.id}`);
+      assert.equal(gameStore.getItemQty(rec.resultItemId), prevQty + rec.qty);
+    }
+
+    // Tavern feast -> wellFed (+6 Max HP, +1 ATK); Camp rest clears wellFed & restores HP
+    const preMaxHp = hero.maxHp;
+    const preAtk = hero.attackBonus;
+    assert.equal(gameStore.buyTavernFeast(), true);
+    assert.equal(hero.wellFed, true);
+    assert.equal(hero.maxHp, preMaxHp + 6);
+    assert.equal(hero.attackBonus, preAtk + 1);
+    hero.hp = 5;
+    gameStore.restAtCamp();
+    assert.equal(hero.wellFed, false);
+    assert.equal(hero.maxHp, preMaxHp);
+    assert.equal(hero.hp, hero.maxHp);
+  });
+
+  // 3. Bug #3 Regression Lock: 3-Tier Smithy Tempering stats match ModalsView UI 100%
+  check('Bug #3 lock: Smithy Tempering +0..+3 matches getEffectiveItemStats, formatItemStatPills & comparisons', () => {
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+    const hero = gameStore.state.party[0];
+    const wpn = ITEM_REGISTRY[hero.weaponId];
+    const arm = ITEM_REGISTRY[hero.armorId];
+    gameStore.state.gold = 2000;
+    gameStore.addItem('mat_roman_silver_ore', 10);
+    gameStore.addItem('mat_black_hearth_ember', 10);
+
+    for (let tier = 0; tier <= 3; tier++) {
+      if (tier > 0) {
+        assert.equal(gameStore.temperItem(wpn.id), true);
+        assert.equal(gameStore.temperItem(arm.id), true);
+      }
+      const wb = gameStore.getTemperBonus(wpn.id);
+      const ab = gameStore.getTemperBonus(arm.id);
+      assert.deepEqual(wb, { atk: tier * 2, def: 0, hp: 0, tier });
+      assert.deepEqual(ab, { atk: 0, def: tier, hp: tier * 4, tier });
+
+      const we = getEffectiveItemStats(wpn);
+      const ae = getEffectiveItemStats(arm);
+      assert.equal(we.atk, (wpn.atkBonus ?? 0) + tier * 2);
+      assert.equal(ae.def, (arm.defBonus ?? 0) + tier);
+      assert.equal(ae.hp, (arm.hpBonus ?? 0) + tier * 4);
+
+      const wPills = formatItemStatPills(wpn);
+      const aPills = formatItemStatPills(arm);
+      assert.ok(wPills.includes(`+${we.atk} ATK`), `Weapon pills missing +${we.atk} ATK: ${wPills}`);
+      assert.ok(aPills.includes(`+${ae.def} DEF`), `Armor pills missing +${ae.def} DEF: ${aPills}`);
+      assert.ok(aPills.includes(`+${ae.hp} HP`), `Armor pills missing +${ae.hp} HP: ${aPills}`);
+    }
+
+    // Tempered tier +3 starter weapon (+6 ATK bonus) must beat untempered +4 ATK weapon in upgrade comparison!
+    const weakCandidate = ITEM_REGISTRY.wpn_tempered_halberd;
+    assert.ok(weakCandidate && weakCandidate.id !== wpn.id);
+    assert.equal(getUpgradeState(hero, weakCandidate), 'down', 'Untempered sword must compare down vs +3 tempered starter weapon');
+    const cmp = formatComparisonDelta(hero, weakCandidate);
+    assert.ok(cmp.includes('+3'), `Comparison delta should display +3 tier on equipped weapon: ${cmp}`);
+  });
+
+  // 4. All 7 Hearths + 14 permanent blessings
+  check('All 7 Hearth-Stones cleanse and all 14 permanent blessings apply cleanly', () => {
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+    assert.equal(Object.keys(HEARTH_BLESSING_CHOICES).length, 7);
+    let totalOpts = 0;
+    for (let h = 1; h <= 7; h++) {
+      const cfg = HEARTH_BLESSING_CHOICES[h];
+      assert.equal(cfg.options.length, 2);
+      totalOpts += cfg.options.length;
+      gameStore.cleanseHearth(h);
+      assert.ok(gameStore.state.cleansedHearths.includes(h));
+      gameStore.chooseHearthBlessing(h, cfg.options[0].id);
+      assert.equal(gameStore.hasBlessing(cfg.options[0].id), true);
+    }
+    assert.equal(totalOpts, 14);
+    assert.equal(gameStore.isCryptUnlocked(), true);
+  });
+
+  // 5. Bug #4 Regression Lock: Save/Load & Export/Import across custom procedural seeds #4242 & #7777
+  check('Bug #4 lock: Save/Load and JSON Export/Import restore custom procedural seeds & scrub combat state', () => {
+    let modeEvents = 0, zoneEvents = 0, equipEvents = 0;
+    const u1 = eventBus.on('mode:changed', () => { modeEvents++; });
+    const u2 = eventBus.on('zone:changed', () => { zoneEvents++; });
+    const u3 = eventBus.on('equipment:changed', () => { equipEvents++; });
+
+    gameStore.rollNewWorldSeed(4242);
+    gameStore.resetNewGame(['knight', 'cleric', 'ranger']);
+    gameStore.state.gold = 777;
+    assert.equal(gameStore.save(2), true);
+    const exported4242 = gameStore.exportSaveJson();
+
+    // Switch to another seed #7777 and simulate dirty combat state
+    gameStore.rollNewWorldSeed(7777);
+    gameStore.resetNewGame(['rogue', 'mage', 'knight']);
+    gameStore.state.mode = 'combat';
+    gameStore.state.combat = { active: true, round: 3, turn: 'party', activeHeroIndex: 0, selectedAbilityId: '', units: [], hazards: [], telegraphs: [], log: [], regionId: 'montaillou', braziersLit: true };
+    assert.equal(getCachedGameData().world.seed, 7777);
+
+    // Load Slot 2 (Seed #4242) mid-combat -> must restore seed 4242, scrub combat, emit events
+    modeEvents = 0; zoneEvents = 0; equipEvents = 0;
+    assert.equal(gameStore.load(2), true);
+    assert.equal(gameStore.state.worldSeed, 4242);
+    assert.equal(getCachedGameData().world.seed, 4242);
+    assert.equal(gameStore.state.gold, 777);
+    assert.equal(gameStore.state.combat, null);
+    assert.equal(gameStore.state.mode, 'exploration');
+    assert.ok(modeEvents >= 1 && zoneEvents >= 1 && equipEvents >= 1, 'Load must emit mode/zone/equipment events');
+
+    // Import JSON (with legacy missing ringId/wellFed fields) from seed #7777 back to #4242
+    gameStore.rollNewWorldSeed(7777);
+    const parsed = JSON.parse(exported4242);
+    delete parsed.party[0].ringId;
+    delete parsed.party[0].wellFed;
+    assert.equal(gameStore.importSaveJson(JSON.stringify(parsed)), true);
+    assert.equal(gameStore.state.worldSeed, 4242);
+    assert.equal(getCachedGameData().world.seed, 4242);
+    assert.equal(gameStore.state.party[0].ringId, null);
+    assert.equal(gameStore.state.party[0].wellFed, false);
+    assert.equal(gameStore.state.combat, null);
+
+    u1(); u2(); u3();
+    // Restore default seed 1308
+    gameStore.rollNewWorldSeed(1308);
+  });
+
+  // 6. StatusSystem (all 7 statuses, Guarded -50%, Bleed, Burning DoT, cleanse, immunities)
+  check('StatusSystem covers all 7 statuses, Guarded -50%, Bleed, Burning DoT, cleanse & immunities', () => {
+    assert.equal(Object.keys(STATUS_META).length, 7);
+    const unit = { uid: 'u1', isHero: true, name: 'Alaric', asset: 'fantasy_knight', gridX: 0, gridZ: 0, hp: 40, maxHp: 40, attackBonus: 5, defense: 14, moveRange: 4, hasMoved: false, hasActed: false, statuses: [] };
+
+    assert.equal(statusSystem.apply(unit, 'hexed', 2, 3, ['hexed']), false, 'Immune status should not apply');
+    assert.equal(statusSystem.apply(unit, 'guarded', 2, 0), true);
+    assert.equal(statusSystem.getDefenseDelta(unit), 3);
+    const { finalDamage, guardedProc } = statusSystem.filterIncomingDamage(unit, 10, false);
+    assert.equal(guardedProc, true);
+    assert.equal(finalDamage, 5);
+    assert.equal(statusSystem.has(unit, 'guarded'), false, 'Guarded consumes on proc');
+
+    statusSystem.apply(unit, 'bleeding', 2, 3);
+    const bleedDmg = statusSystem.triggerBleedOnAction(unit);
+    assert.equal(bleedDmg, 3);
+    assert.equal(unit.hp, 37);
+
+    statusSystem.apply(unit, 'burning', 2, 4);
+    statusSystem.apply(unit, 'chilled', 2, 0);
+    statusSystem.apply(unit, 'hexed', 2, 0);
+    statusSystem.apply(unit, 'staggered', 1, 0);
+    statusSystem.apply(unit, 'rooted', 1, 0);
+    assert.equal(statusSystem.getMovePenalty(unit), -2);
+    assert.equal(statusSystem.getOutgoingDamageMultiplier(unit), 0.75);
+
+    const tick = statusSystem.tickTurnStatuses(unit);
+    assert.equal(tick.length, 1);
+    assert.equal(tick[0].id, 'burning');
+    assert.equal(unit.hp, 33);
+
+    const cleansed = statusSystem.cleanseNegative(unit);
+    assert.ok(cleansed >= 3);
+    assert.equal(unit.statuses.length, 0);
+  });
+
+  // 7. DialogueSystem (all 16 dialogues, tag matching, moral flags, rewards, boss combat queue)
+  check('DialogueSystem opens all 16 dialogues, matches class tags, logs moral flags & queues boss combat', () => {
+    gameStore.resetNewGame(['knight', 'mage', 'rogue']);
+    const all = dialogueSystem.getAllDialogues();
+    assert.ok(all.length >= 16);
+    for (const d of all) {
+      dialogueSystem.openDialogue(d.id);
+      const cur = dialogueSystem.getCurrent();
+      assert.equal(cur?.tree.id, d.id);
+      dialogueSystem.closeDialogue();
+    }
+    assert.equal(dialogueSystem.isChoiceTagMatched({ label: 'Pick lock', tag: 'Rogue' }), true);
+    assert.equal(dialogueSystem.isChoiceTagMatched({ label: 'Track beast', tag: 'Ranger' }), false);
+
+    // Moral flag & reward
+    dialogueSystem.openDialogue('dlg_inquisitor_matthieu');
+    gameStore.recordMoralChoice('bernard_tribunal', 'shielded_bernard', 'wpn_penitent_censer');
+    assert.equal(gameStore.state.moralFlags.bernard_tribunal, 'shielded_bernard');
+    assert.ok(gameStore.getItemQty('wpn_penitent_censer') >= 1);
+
+    // Boss combat queue triggers combat:start on closeDialogue
+    let startedBoss = false;
+    const unsub = eventBus.on('combat:start', () => { startedBoss = true; });
+    dialogueSystem.queueBossCombatAfterDialogue([1], 'watchtower_ridge');
+    dialogueSystem.closeDialogue();
+    unsub();
+    assert.equal(startedBoss, true);
+  });
+
+  // 8. QuestSystem (full 10-quest campaign simulation)
+  check('QuestSystem simulates full 10-quest campaign progression cleanly', () => {
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+    const quests = questSystem.getAllQuests();
+    assert.equal(quests.length, 10);
+    for (const q of quests) {
+      questSystem.activateQuest(q.id);
+      q.objectives.forEach((_, idx) => questSystem.completeObjective(q.id, idx));
+      assert.equal(gameStore.state.questProgress[q.id]?.status, 'completed', `Quest ${q.id} failed to complete`);
+    }
+  });
+
+  console.log(`  Summary: ${passed} systems & data regression tests passed.`);
+} finally {
+  if (fs.existsSync(tmpBundle)) fs.unlinkSync(tmpBundle);
+}

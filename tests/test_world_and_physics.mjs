@@ -1,0 +1,248 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as esbuild from 'esbuild';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const tmpBundle = path.join(os.tmpdir(), `mont_world_${process.pid}_${Date.now()}.mjs`);
+
+const entryCode = `
+  export { generateProceduralOverworld } from './src/world/ProceduralWorldGenerator.ts';
+  export { getZonePhysics, computeSnappedY, HERO_RADIUS } from './src/world/WorldPhysics.ts';
+  export { getTerrainHeightExact } from './src/engine/TabletopTerrain.ts';
+  export { buildInteriorZoneData, isEnterableBuildingAsset, getInteriorIdForBuilding } from './src/engine/InteriorZones.ts';
+  export { getAssetFootprint } from './src/world/footprints.ts';
+`;
+
+await esbuild.build({
+  stdin: { contents: entryCode, resolveDir: ROOT, loader: 'ts' },
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  outfile: tmpBundle,
+  logLevel: 'silent',
+});
+
+let passed = 0;
+function check(name, fn) {
+  fn();
+  passed++;
+  console.log(`  [PASS] ${name}`);
+}
+
+try {
+  const {
+    generateProceduralOverworld, getZonePhysics, computeSnappedY, HERO_RADIUS,
+    getTerrainHeightExact, buildInteriorZoneData, isEnterableBuildingAsset,
+    getInteriorIdForBuilding, getAssetFootprint,
+  } = await import(pathToFileURL(tmpBundle).href);
+
+  const baseWorld = JSON.parse(fs.readFileSync(path.join(ROOT, 'world/world_data.json'), 'utf8'));
+  const dungeonOpts = {
+    dungeon_mines: baseWorld.zones.dungeon_mines,
+    dungeon_crypt: baseWorld.zones.dungeon_crypt,
+    dungeonRegions: baseWorld.regions.filter((r) => r.zone !== 'overworld'),
+    assetManifest: baseWorld.assetManifest,
+  };
+
+  // 1. Determinism & Bug #8 lock (no dead blockedTiles array on overworld)
+  check('Procedural generator is 100% deterministic and omits dead overworld.blockedTiles (Bug #8)', () => {
+    const a = generateProceduralOverworld(1308, dungeonOpts);
+    const b = generateProceduralOverworld(1308, dungeonOpts);
+    assert.equal(a.zones.overworld.blockedTiles, undefined, 'overworld.blockedTiles must be undefined');
+    assert.equal(a.zones.overworld.instances.length, b.zones.overworld.instances.length);
+    assert.deepEqual(a.zones.overworld.instances.slice(0, 50), b.zones.overworld.instances.slice(0, 50));
+    assert.deepEqual(a.regions, b.regions);
+  });
+
+  // 2. Test 5 procedural seeds across bridges, stairs, colliders, water/road placement & A* reachability
+  const SEEDS = [1308, 1321, 2026, 4242, 7777];
+  for (const seed of SEEDS) {
+    const world = generateProceduralOverworld(seed, dungeonOpts);
+    const ow = world.zones.overworld;
+    const phys = getZonePhysics(ow);
+
+    check(`Seed #${seed}: Bridges dry, grounded & laterally walled; Stairs monotonic, unclipped & walled`, () => {
+      const bridges = phys.walkSurfaces.filter((s) => s.spec.type === 'arch_bridge');
+      assert.ok(bridges.length >= 2, `Seed #${seed} expected >= 2 bridges, got ${bridges.length}`);
+      for (const br of bridges) {
+        const sc = br.scale;
+        const xMin = br.spec.x0 * sc - 1.2, xMax = br.spec.x1 * sc + 1.2;
+        const ax = br.x + xMin * br.cosY, az = br.z - xMin * br.sinY;
+        const bx = br.x + xMax * br.cosY, bz = br.z - xMax * br.sinY;
+        const pathPts = phys.findWorldPath(ax, az, bx, bz, 4000);
+        assert.ok(pathPts.length > 0, `Seed #${seed} bridge at (${br.x.toFixed(1)},${br.z.toFixed(1)}) has no A* crossing`);
+        const midY = phys.groundH(br.x, br.z);
+        assert.ok(midY > ow.waterLevel + 0.15, `Seed #${seed} bridge deck ${midY.toFixed(2)} not dry above water ${ow.waterLevel}`);
+
+        // 20-point lateral parapet block: pushing laterally from deck center toward +/-Z must stay inside bridge deck
+        const halfDeckZ = Math.max(Math.abs(br.spec.z0), Math.abs(br.spec.z1)) * sc;
+        for (let k = 0; k < 20; k++) {
+          const lx = (br.spec.x0 + ((br.spec.x1 - br.spec.x0) * (k + 0.5)) / 20) * sc;
+          const sx = br.x + lx * br.cosY, sz = br.z - lx * br.sinY;
+          for (const dir of [-1, 1]) {
+            const lzGoal = dir * (halfDeckZ + 1.4);
+            const gx = br.x + lx * br.cosY + lzGoal * br.sinY;
+            const gz = br.z - lx * br.sinY + lzGoal * br.cosY;
+            const res = phys.moveCircle(sx, sz, gx, gz, HERO_RADIUS);
+            const rdx = res.x - br.x, rdz = res.z - br.z;
+            const resLz = rdx * br.sinY + rdz * br.cosY;
+            assert.ok(Math.abs(resLz) <= halfDeckZ + 0.15, `Seed #${seed} escaped bridge parapet at k=${k}: |lz|=${Math.abs(resLz).toFixed(2)} > ${halfDeckZ.toFixed(2)}`);
+          }
+        }
+      }
+
+      const stairs = phys.walkSurfaces.filter((s) => s.spec.type === 'stair_ramp');
+      assert.ok(stairs.length >= 1, `Seed #${seed} expected >= 1 staircase`);
+      for (const st of stairs) {
+        const sc = st.scale;
+        let prevY = -Infinity;
+        for (let k = 0; k <= 10; k++) {
+          const t = k / 10;
+          const pos = (st.spec.lowPos + (st.spec.highPos - st.spec.lowPos) * t) * sc;
+          const lx = st.spec.axis === 'x' ? pos : 0;
+          const lz = st.spec.axis === 'z' ? pos : 0;
+          const wx = st.x + lx * st.cosY + lz * st.sinY;
+          const wz = st.z - lx * st.sinY + lz * st.cosY;
+          const deckY = st.evalLocal(lx, lz, 0.05);
+          assert.ok(deckY !== null && deckY >= prevY - 0.01, `Seed #${seed} stair non-monotonic at t=${t}`);
+          prevY = deckY;
+          // Terrain underneath must not clip through stair treads
+          const terrY = getTerrainHeightExact(ow, wx, wz);
+          assert.ok(terrY <= deckY + 0.12, `Seed #${seed} terrain clips stair (${terrY.toFixed(2)} > ${deckY.toFixed(2)})`);
+        }
+
+        // 20-point lateral balustrade block
+        const halfLat = (st.spec.axis === 'z' ? Math.max(Math.abs(st.spec.x0), Math.abs(st.spec.x1)) : Math.max(Math.abs(st.spec.z0), Math.abs(st.spec.z1))) * sc;
+        for (let k = 0; k < 20; k++) {
+          const t = (k + 0.5) / 20;
+          const along = (st.spec.lowPos + (st.spec.highPos - st.spec.lowPos) * t) * sc;
+          const sx = st.spec.axis === 'z' ? st.x + along * st.sinY : st.x + along * st.cosY;
+          const sz = st.spec.axis === 'z' ? st.z + along * st.cosY : st.z - along * st.sinY;
+          for (const dir of [-1, 1]) {
+            const latGoal = dir * (halfLat + 1.2);
+            const lx = st.spec.axis === 'z' ? latGoal : along;
+            const lz = st.spec.axis === 'z' ? along : latGoal;
+            const gx = st.x + lx * st.cosY + lz * st.sinY;
+            const gz = st.z - lx * st.sinY + lz * st.cosY;
+            const res = phys.moveCircle(sx, sz, gx, gz, HERO_RADIUS);
+            const rdx = res.x - st.x, rdz = res.z - st.z;
+            const resLat = st.spec.axis === 'z' ? rdx * st.cosY - rdz * st.sinY : rdx * st.sinY + rdz * st.cosY;
+            assert.ok(Math.abs(resLat) <= halfLat + 0.18, `Seed #${seed} escaped stair balustrade: |lat|=${Math.abs(resLat).toFixed(2)} > ${halfLat.toFixed(2)}`);
+          }
+        }
+      }
+    });
+
+    check(`Seed #${seed}: Radial 8-angle collider torture, obstacle clamping, water/road placement & global A* reachability`, () => {
+      // Sample up to 300 diverse solid colliders per seed (all types: buildings, walls, fences, trees, wells, rocks, carts, Hearths)
+      const colliders = phys.colliders;
+      assert.ok(colliders.length >= 600, `Seed #${seed} expected >= 600 solid colliders, got ${colliders.length}`);
+      const stride = Math.max(1, Math.floor(colliders.length / 260));
+      let penetrations = 0, clampFailures = 0;
+
+      for (let i = 0; i < colliders.length; i += stride) {
+        const col = colliders[i];
+        const cx = col.kind === 'circle' ? col.x : col.cx;
+        const cz = col.kind === 'circle' ? col.z : col.cz;
+        const outerR = (col.kind === 'circle' ? col.r : col.boundR) + HERO_RADIUS + 0.35;
+
+        for (let a = 0; a < 8; a++) {
+          const ang = (a * Math.PI) / 4;
+          const sx = cx + Math.cos(ang) * outerR;
+          const sz = cz + Math.sin(ang) * outerR;
+          if (!phys.isPointWalkable(sx, sz, HERO_RADIUS)) continue;
+          const pushed = phys.moveCircle(sx, sz, cx, cz, HERO_RADIUS);
+          if (col.kind === 'circle') {
+            if (Math.hypot(pushed.x - col.x, pushed.z - col.z) < col.r + HERO_RADIUS - 0.08) penetrations++;
+          } else {
+            const dx = pushed.x - col.cx, dz = pushed.z - col.cz;
+            const lx = Math.abs(dx * col.cosY - dz * col.sinY);
+            const lz = Math.abs(dx * col.sinY + dz * col.cosY);
+            if (lx < col.hx - 0.05 && lz < col.hz - 0.05) penetrations++;
+          }
+        }
+        const clamped = phys.clampDestinationOutsideObstacles(cx, cz, cx + outerR, cz);
+        if (!phys.isPointWalkable(clamped.x, clamped.z, HERO_RADIUS * 0.85)) clampFailures++;
+      }
+      assert.equal(penetrations, 0, `Seed #${seed} had ${penetrations} collider penetrations`);
+      assert.equal(clampFailures, 0, `Seed #${seed} had ${clampFailures} unwalkable clamped destinations`);
+
+      // Placement sanity: 0 trees in deep water (tileType === 8) or blocking paved roads (tileType === 4)
+      const isTree = (a) => a.startsWith('tree_') || a === 'terrain_pine_cluster' || a === 'terrain_autumn_birch' || a === 'terrain_oak_wheat';
+      let badTrees = 0;
+      for (const inst of ow.instances) {
+        if (!isTree(inst.asset)) continue;
+        const gx = Math.round(inst.x), gz = Math.round(inst.z);
+        const tt = ow.tileType[gz * ow.width + gx];
+        if (tt === 8 || tt === 4) badTrees++;
+      }
+      assert.equal(badTrees, 0, `Seed #${seed} placed ${badTrees} trees in water or on paved roads`);
+
+      // Global A* reachability from Montaillou spawn to all overworld regions, 7 Hearths, and sample doors
+      const mont = world.regions.find((r) => r.id === 'montaillou');
+      assert.ok(mont, 'Missing montaillou region');
+      const sx = mont.spawnX ?? mont.cam.x, sz = mont.spawnZ ?? mont.cam.z;
+      for (const r of world.regions.filter((x) => x.zone === 'overworld' && x.id !== 'montaillou')) {
+        const gx = r.spawnX ?? r.cam.x, gz = r.spawnZ ?? r.cam.z;
+        const p = phys.findWorldPath(sx, sz, gx, gz, 120000);
+        assert.ok(p.length > 0, `Seed #${seed} unreachable region ${r.id}`);
+        const end = p[p.length - 1];
+        assert.ok(Math.hypot(end.x - gx, end.z - gz) <= 12, `Seed #${seed} path to ${r.id} stopped too far (${Math.hypot(end.x - gx, end.z - gz).toFixed(1)}m)`);
+      }
+      const hearths = ow.instances.filter((i) => i.asset === 'terrain_hearth_stone');
+      assert.equal(hearths.length, 7, `Seed #${seed} expected 7 Hearth-Stones, got ${hearths.length}`);
+      for (const h of hearths) {
+        const p = phys.findWorldPath(sx, sz, h.x, h.z, 120000);
+        assert.ok(p.length > 0, `Seed #${seed} unreachable Hearth at (${h.x},${h.z})`);
+      }
+    });
+  }
+
+  // 3. Port-snapped Silver Mines overworld railway continuity (<= 0.05m), dungeons & building interiors
+  check('Silver Mines port-snapped railway connects cleanly (<= 0.05m gap) across seeds & dungeon/interior physics valid', () => {
+    const mines = baseWorld.zones.dungeon_mines;
+    const crypt = baseWorld.zones.dungeon_crypt;
+    const minesPhys = getZonePhysics(mines);
+    const cryptPhys = getZonePhysics(crypt);
+    assert.ok(minesPhys.colliders.length > 0 && cryptPhys.colliders.length > 0);
+
+    const localToW = (cx, cz, yaw, lx, lz) => {
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      return [cx + lx * c + lz * s, cz - lx * s + lz * c];
+    };
+    for (const seed of SEEDS) {
+      const ow = generateProceduralOverworld(seed, dungeonOpts).zones.overworld;
+      const t1 = ow.instances.find((i) => i.label === 'Mine Main Rail #1');
+      const sw = ow.instances.find((i) => i.asset === 'dng_mine_rail_curve_switch');
+      const t2a = ow.instances.find((i) => i.label === 'Mine Winch Spur Rail');
+      const t2b = ow.instances.find((i) => i.label === 'Mine Chute Spur Rail');
+      assert.ok(t1 && sw && t2a && t2b, `Seed #${seed} missing Silver Mines railway pieces`);
+      const t1End = [t1.x + Math.sin(t1.yaw) * 1.46, t1.z + Math.cos(t1.yaw) * 1.46];
+      const swIn = localToW(sw.x, sw.z, sw.yaw, -2.062, 1.180);
+      const swOutA = localToW(sw.x, sw.z, sw.yaw, 2.062, 1.180);
+      const swOutB = localToW(sw.x, sw.z, sw.yaw, 2.030, -1.414);
+      const t2aStart = [t2a.x - Math.sin(t2a.yaw) * 1.46, t2a.z - Math.cos(t2a.yaw) * 1.46];
+      const t2bStart = [t2b.x - Math.sin(t2b.yaw) * 1.46, t2b.z - Math.cos(t2b.yaw) * 1.46];
+      assert.ok(Math.hypot(t1End[0] - swIn[0], t1End[1] - swIn[1]) <= 0.05, `Seed #${seed} Main->Switch rail gap > 0.05m`);
+      assert.ok(Math.hypot(swOutA[0] - t2aStart[0], swOutA[1] - t2aStart[1]) <= 0.05, `Seed #${seed} Switch->Winch rail gap > 0.05m`);
+      assert.ok(Math.hypot(swOutB[0] - t2bStart[0], swOutB[1] - t2bStart[1]) <= 0.05, `Seed #${seed} Switch->Chute rail gap > 0.05m`);
+    }
+
+    // Verify sample building interiors build cleanly with walkable floor & exit
+    const ow = baseWorld.zones.overworld;
+    const enterableIdx = ow.instances.findIndex((i) => isEnterableBuildingAsset(i.asset));
+    assert.ok(enterableIdx >= 0, 'No enterable building found');
+    const intZone = buildInteriorZoneData(getInteriorIdForBuilding(enterableIdx), baseWorld);
+    assert.ok(intZone && intZone.instances.length >= 2);
+    const intPhys = getZonePhysics(intZone);
+    assert.equal(intPhys.isPointWalkable(7, 8, HERO_RADIUS), true, 'Interior center floor must be walkable');
+    assert.equal(typeof computeSnappedY(ow, ow.instances[0]), 'number');
+  });
+
+  console.log(`  Summary: ${passed} world & physics regression checks passed across ${SEEDS.length} seeds + dungeons + interiors.`);
+} finally {
+  if (fs.existsSync(tmpBundle)) fs.unlinkSync(tmpBundle);
+}

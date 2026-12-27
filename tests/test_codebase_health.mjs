@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let passed = 0;
+function check(name, fn) {
+  fn();
+  passed++;
+  console.log(`  [PASS] ${name}`);
+}
+
+function walk(dir, out = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) walk(p, out);
+    else out.push(p);
+  }
+  return out;
+}
+
+// 1. Line-count >= 50% reduction & anti-minification sanity
+check('src/ total line count <= 17,980 (>= 50% cut from 35,961) and zero minification', () => {
+  const srcFiles = walk(path.join(ROOT, 'src')).filter((f) => /\.(ts|css)$/.test(f));
+  let totalLines = 0, totalChars = 0, maxLineLen = 0, maxFile = '';
+  for (const f of srcFiles) {
+    const lines = fs.readFileSync(f, 'utf8').split(/\r?\n/);
+    totalLines += lines.length;
+    for (const l of lines) {
+      totalChars += l.length;
+      if (l.length > maxLineLen) { maxLineLen = l.length; maxFile = path.relative(ROOT, f); }
+    }
+  }
+  const avgLen = totalChars / Math.max(1, totalLines);
+  assert.ok(totalLines <= 17980, `src/ lines ${totalLines} exceeds 50% ceiling 17980`);
+  assert.ok(avgLen <= 95, `Average line length ${avgLen.toFixed(1)} suggests minification`);
+  assert.ok(maxLineLen <= 500, `Max line length ${maxLineLen} in ${maxFile} exceeds readable cap 500`);
+  console.log(`         src/ = ${totalLines} lines (${(100 - totalLines / 359.61).toFixed(2)}% cut), avg=${avgLen.toFixed(1)} chars, max=${maxLineLen}`);
+});
+
+// 2. Zero dead CSS class selectors in src/styles/app.css
+check('Zero dead CSS class selectors in src/styles/app.css', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'src/styles/app.css'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\{[^}]*\}/g, '{}');
+  const classes = new Set();
+  for (const m of css.matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)) classes.add(m[1]);
+
+  const tsAndHtml = [
+    ...walk(path.join(ROOT, 'src')).filter((f) => f.endsWith('.ts')),
+    path.join(ROOT, 'index.html'),
+  ].map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+
+  const dynamicPrefixes = ['combat-prompt-', 'callout-', 'tone-', 'rarity-', 'inv-art-', 'load-tier-'];
+  const dead = [];
+  for (const cls of classes) {
+    if (tsAndHtml.includes(cls)) continue;
+    if (dynamicPrefixes.some((p) => cls.startsWith(p))) continue;
+    dead.push(cls);
+  }
+  assert.deepEqual(dead, [], `Found dead CSS classes in app.css: ${dead.join(', ')}`);
+  console.log(`         Verified ${classes.size} CSS classes in app.css — 0 dead`);
+});
+
+// 3. Single canonical computeSnappedY (Bug #6 lock)
+check('computeSnappedY defined only in WorldPhysics.ts and imported by WorldStreamer.ts (Bug #6)', () => {
+  const phys = fs.readFileSync(path.join(ROOT, 'src/world/WorldPhysics.ts'), 'utf8');
+  const stream = fs.readFileSync(path.join(ROOT, 'src/engine/WorldStreamer.ts'), 'utf8');
+  assert.ok(/export function computeSnappedY\b/.test(phys), 'WorldPhysics.ts must export computeSnappedY');
+  assert.ok(!/function computeSnappedY\b/.test(stream), 'WorldStreamer.ts must NOT duplicate computeSnappedY');
+  assert.ok(/import\s+\{[^}]*\bcomputeSnappedY\b[^}]*\}\s+from\s+['"]\.\.\/world\/WorldPhysics['"]/.test(stream), 'WorldStreamer.ts must import computeSnappedY');
+});
+
+// 4. Every world_data.json & InteriorZones model exists in models/*.glb + footprints.ts
+check('All world_data.json and InteriorZones model assets exist in models/*.glb and footprints.ts', () => {
+  const world = JSON.parse(fs.readFileSync(path.join(ROOT, 'world/world_data.json'), 'utf8'));
+  const footprintsSrc = fs.readFileSync(path.join(ROOT, 'src/world/footprints.ts'), 'utf8');
+  const interiorSrc = fs.readFileSync(path.join(ROOT, 'src/engine/InteriorZones.ts'), 'utf8');
+
+  const isProceduralActor = (a) => /^(fantasy_|npc_|enemy_|animal_)/.test(a);
+  const usedModels = new Set();
+  for (const zone of Object.values(world.zones)) {
+    for (const inst of zone.instances ?? []) {
+      if (inst.asset && !isProceduralActor(inst.asset)) usedModels.add(inst.asset);
+    }
+  }
+  for (const m of interiorSrc.matchAll(/'(int_[a-z0-9_]+)'/g)) {
+    if (m[1] !== 'int_bldg_') usedModels.add(m[1]);
+  }
+
+  const missingGlb = [];
+  const missingFootprint = [];
+  for (const asset of usedModels) {
+    if (!fs.existsSync(path.join(ROOT, 'models', `${asset}.glb`))) missingGlb.push(asset);
+    if (!asset.startsWith('int_') && !new RegExp(`\\b${asset}\\s*:`).test(footprintsSrc)) {
+      missingFootprint.push(asset);
+    }
+  }
+  assert.deepEqual(missingGlb, [], `Missing GLB files: ${missingGlb.join(', ')}`);
+  assert.deepEqual(missingFootprint, [], `Missing footprint entries: ${missingFootprint.join(', ')}`);
+  console.log(`         Verified ${usedModels.size} GLB models & footprints`);
+});
+
+// 5. Every ITEM_REGISTRY item icon exists on disk
+check('All ITEM_REGISTRY items have PNG icons in textures/items/ and public/textures/items/', () => {
+  const itemsSrc = fs.readFileSync(path.join(ROOT, 'src/data/items.ts'), 'utf8');
+  const ids = [...itemsSrc.matchAll(/it\(\s*'([a-z0-9_]+)'/g)].map((m) => m[1]);
+  assert.ok(ids.length >= 40, `Expected >= 40 items, found ${ids.length}`);
+  const missing = ids.filter((id) => !fs.existsSync(path.join(ROOT, 'textures/items', `${id}.png`)));
+  assert.deepEqual(missing, [], `Missing item PNGs: ${missing.join(', ')}`);
+  console.log(`         Verified ${ids.length} item icons`);
+});
+
+// 6. All story_data.json dialogue/book/quest cross-references resolve cleanly
+check('story_data.json dialogues, nodes, books, and quests cross-reference cleanly', () => {
+  const story = JSON.parse(fs.readFileSync(path.join(ROOT, 'story/story_data.json'), 'utf8'));
+  assert.ok(story.dialogues.length >= 16, `Expected >= 16 dialogues, got ${story.dialogues.length}`);
+  assert.equal(story.books.length, 22, `Expected 22 books, got ${story.books.length}`);
+  assert.equal(story.quests.length, 10, `Expected 10 quests, got ${story.quests.length}`);
+  const broken = [];
+  for (const d of story.dialogues) {
+    if (!d.nodes[d.startNode]) broken.push(`${d.id}: missing startNode ${d.startNode}`);
+    for (const [nid, node] of Object.entries(d.nodes)) {
+      for (const ch of node.choices ?? []) {
+        if (ch.next && !d.nodes[ch.next]) broken.push(`${d.id}.${nid} -> missing ${ch.next}`);
+      }
+    }
+  }
+  assert.deepEqual(broken, [], `Broken dialogue node links: ${broken.join('; ')}`);
+  const dlgSrc = fs.readFileSync(path.join(ROOT, 'src/systems/DialogueSystem.ts'), 'utf8');
+  const bookIds = new Set(story.books.map((b) => b.id));
+  const missingBooks = [...dlgSrc.matchAll(/'(book_[a-z0-9_]+)'/g)].map((m) => m[1]).filter((id) => !bookIds.has(id));
+  assert.deepEqual(missingBooks, [], `DialogueSystem references unknown books: ${missingBooks.join(', ')}`);
+  console.log(`         Verified ${story.dialogues.length} dialogues, ${story.books.length} books, ${story.quests.length} quests`);
+});
+
+// 7. All soundtrack_manifest.json MP3 files exist on disk
+check('All soundtrack_manifest.json audio tracks exist on disk', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/soundtrack_manifest.json'), 'utf8'));
+  assert.ok(manifest.tracks.length >= 10, `Expected >= 10 soundtrack tracks, got ${manifest.tracks.length}`);
+  const missing = [];
+  for (const tr of manifest.tracks) {
+    const rel = (tr.file || '').replace(/^\.\//, '');
+    if (!fs.existsSync(path.join(ROOT, 'public', rel))) missing.push(rel);
+  }
+  assert.deepEqual(missing, [], `Missing soundtrack MP3s in public/: ${missing.join(', ')}`);
+  console.log(`         Verified ${manifest.tracks.length} soundtrack MP3 tracks`);
+});
+
+console.log(`  Summary: ${passed} codebase health checks passed.`);
