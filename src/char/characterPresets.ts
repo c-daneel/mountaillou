@@ -135,7 +135,7 @@ export function resolveHeroPreset(classId: HeroClassId, hero?: Partial<HeroState
     if (ov.feetType) nextEq.feet = { t: ov.feetType };
     if (ov.cloakType) nextEq.cloak = { t: ov.cloakType }; else delete nextEq.cloak;
     if (ov.overType) nextEq.over = { t: ov.overType }; else delete nextEq.over;
-    if (ov.headType) nextEq.head = { t: ov.headType }; else if (ov.headType === null) delete nextEq.head;
+    if (ov.headType) nextEq.head = { t: ov.headType }; else delete nextEq.head;
     preset.eq = nextEq;
     preset.colors = { ...preset.colors, ...ov.colors };
     if (ov.customHead !== undefined) {
@@ -235,7 +235,7 @@ const BIPED_ENTITY_PRESETS: Record<string, BipedPresetConfig> = {
   npc_inquisitor: {
     scale: 1.02, look: { sex: 'm', build: 'slim', hair: 'crop', beard: 'goatee' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, cloak: { t: 'noblecloak' } },
     colors: { skin: [0.86, 0.74, 0.64], body: [0.18, 0.15, 0.20], cloak: [0.46, 0.12, 0.16], cloak2: [0.82, 0.66, 0.24], trim: [0.76, 0.18, 0.20], brass: [0.86, 0.68, 0.24] },
-    weaponId: 'npc_tome', customHead: 'inquisitor_hat',
+    weaponId: 'npc_tome', customHead: 'inquisitor_hat', ambientWork: 'priest',
   },
   npc_apothecary: {
     scale: 0.98, look: { sex: 'm', build: 'slim', age: 'old', hair: 'long', beard: 'full' }, eq: { body: { t: 'robe' }, feet: { t: 'turnshoes' }, head: { t: 'beret' } },

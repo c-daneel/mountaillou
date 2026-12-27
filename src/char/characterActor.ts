@@ -5,11 +5,11 @@ import {
 } from './charAssets';
 import { CapeSim } from './capePhysics';
 import { buildOutfitPieces, type BuiltPart, type OutfitEquipment } from './outfitBuilder';
-import { BI, CAPE, HAT_PART, HY, HZ, IX, NB, PL, REG } from './rigDefs';
+import { armorSpec, BI, CAPE, CLOAKS, HAT_PART, HY, HZ, IX, NB, PL, REG } from './rigDefs';
 import {
-  type BowController, buildBackQuiver, buildBeltAccessory, buildCustomHeadgear, buildGargoyleWings,
-  buildHipScabbard, buildHollowShepherdMantle, buildKnightShield, buildRelicMesh, buildWeaponById,
-  type BuiltWeapon, disposeUnshared, type GargoyleWingsController, type PendulumController,
+  type BowController, buildBeltAccessory, buildCustomHeadgear, buildGargoyleWings,
+  buildHipScabbard, buildHollowShepherdMantle, buildKnightShield, buildRelicMesh, buildThighQuiver,
+  buildWeaponById, type BuiltWeapon, disposeUnshared, type GargoyleWingsController, type PendulumController,
 } from './weaponBuilder';
 
 export type ActorClipName =
@@ -231,27 +231,163 @@ function mergeSkinnedParts(parts: BuiltPart[], ankleY: number): THREE.BufferGeom
   const cNeck = new Float32Array(unq * 4), cSi = new Uint16Array(unq * 4), cSw = new Float32Array(unq * 4);
   const cFist = new Float32Array(unq * 4), cFistN = new Float32Array(unq * 3);
   for (let v = 0; v < nv; v++) {
-    const dv = remap[v];
-    if (dv < 0) continue;
+    const dv = remap[v]; if (dv < 0) continue;
     cPos.set(pos.subarray(v * 3, v * 3 + 3), dv * 3); cNrm.set(nrm.subarray(v * 3, v * 3 + 3), dv * 3);
     cUv.set(uv.subarray(v * 2, v * 2 + 2), dv * 2);
     cAo[dv] = ao[v]; cReg[dv] = reg[v]; cDet[dv] = det[v]; cCol[dv] = col[v];
-    cNeck.set(neck.subarray(v * 4, v * 4 + 4), dv * 4);
-    cSi.set(si.subarray(v * 4, v * 4 + 4), dv * 4); cSw.set(sw.subarray(v * 4, v * 4 + 4), dv * 4);
-    cFist.set(fist.subarray(v * 4, v * 4 + 4), dv * 4); cFistN.set(fistN.subarray(v * 3, v * 3 + 3), dv * 3);
+    cNeck.set(neck.subarray(v * 4, v * 4 + 4), dv * 4); cSi.set(si.subarray(v * 4, v * 4 + 4), dv * 4);
+    cSw.set(sw.subarray(v * 4, v * 4 + 4), dv * 4); cFist.set(fist.subarray(v * 4, v * 4 + 4), dv * 4);
+    cFistN.set(fistN.subarray(v * 3, v * 3 + 3), dv * 3);
   }
-  const finalIdx = unq <= 65535 && idx instanceof Uint32Array ? new Uint16Array(idx) : idx;
-
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(cPos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(cNrm, 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(cUv, 2)); g.setAttribute('aAO', new THREE.BufferAttribute(cAo, 1));
-  g.setAttribute('aReg', new THREE.BufferAttribute(cReg, 1)); g.setAttribute('aDet', new THREE.BufferAttribute(cDet, 1));
-  g.setAttribute('aCol', new THREE.BufferAttribute(cCol, 1)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(cSi, 4));
-  g.setAttribute('skinWeight', new THREE.BufferAttribute(cSw, 4)); g.setAttribute('aFist', new THREE.BufferAttribute(cFist, 4));
-  g.setAttribute('aFistN', new THREE.BufferAttribute(cFistN, 3)); g.setAttribute('aNeckP', new THREE.BufferAttribute(cNeck, 4));
-  g.setIndex(new THREE.BufferAttribute(finalIdx, 1));
+  const attrs: Array<[string, Float32Array, number]> = [
+    ['position', cPos, 3], ['normal', cNrm, 3], ['uv', cUv, 2], ['aAO', cAo, 1], ['aReg', cReg, 1], ['aDet', cDet, 1],
+    ['aCol', cCol, 1], ['skinWeight', cSw, 4], ['aFist', cFist, 4], ['aFistN', cFistN, 3], ['aNeckP', cNeck, 4],
+  ];
+  for (const [k, a, sz] of attrs) g.setAttribute(k, new THREE.BufferAttribute(a, sz));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(cSi, 4));
+  g.setIndex(new THREE.BufferAttribute(unq <= 65535 && idx instanceof Uint32Array ? new Uint16Array(idx) : idx, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.0, 0), 2.4);
   return g;
+}
+
+interface HeadBox { lo: [number, number, number]; hi: [number, number, number]; }
+
+function headBox(pos: Float32Array, yMin: number): HeadBox {
+  const lo: [number, number, number] = [9, 9, 9], hi: [number, number, number] = [-9, -9, -9];
+  for (let i = 0; i < pos.length; i += 3) {
+    if (pos[i + 1] <= yMin) continue;
+    for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], pos[i + k]); hi[k] = Math.max(hi[k], pos[i + k]); }
+  }
+  return { lo, hi };
+}
+
+function refitHeadPos(src: Float32Array, a: HeadBox, b: HeadBox): Float32Array {
+  const out = new Float32Array(src.length);
+  const c0 = [0, 1, 2].map((k) => (a.lo[k] + a.hi[k]) * 0.5), c1 = [0, 1, 2].map((k) => (b.lo[k] + b.hi[k]) * 0.5);
+  const s = [0, 1, 2].map((k) => (b.hi[k] - b.lo[k]) / Math.max(1e-4, a.hi[k] - a.lo[k]));
+  for (let i = 0; i < src.length; i += 3) for (let k = 0; k < 3; k++) out[i + k] = c1[k] + (src[i + k] - c0[k]) * s[k];
+  return out;
+}
+
+function crownStats(pos: Float32Array, si: Uint8Array, restHead: [number, number, number]) {
+  let minX = 9, maxX = -9, minZ = 9, maxZ = -9, top = -9;
+  for (let v = 0; v < pos.length / 3; v++) {
+    if (si[v * 4] !== BI.head || pos[v * 3 + 1] < restHead[1] + 0.05) continue;
+    const x = pos[v * 3] - restHead[0], y = pos[v * 3 + 1] - restHead[1], z = pos[v * 3 + 2] - restHead[2];
+    if (x < minX) minX = x; if (x > maxX) maxX = x; if (z < minZ) minZ = z; if (z > maxZ) maxZ = z; if (y > top) top = y;
+  }
+  return { cx: (minX + maxX) * 0.5, cz: (minZ + maxZ) * 0.5, rx: Math.max(0.06, (maxX - minX) * 0.5), rz: Math.max(0.07, (maxZ - minZ) * 0.5), top: Math.max(0.18, top) };
+}
+
+/** Conforms hood/wimple neck cuffs flush onto slim/female/male necks, blends chest skinning, and drops hovering flare lips. */
+function fitClothHat(
+  name: string, m: CharAssetBundle['humanMeshes'][string], body: ReturnType<typeof buildMorphedBody>,
+  mHead: HeadBox, fHead: HeadBox, bm: NonNullable<ReturnType<typeof femaleHeightMap>> | ReturnType<typeof maleHeightMap>, eq: OutfitEquipment,
+): { pos: Float32Array; nrm: Float32Array; si: Uint8Array; sw: Uint8Array; index: Uint16Array } {
+  const n = m.count, pos = new Float32Array(m.pos), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) { si[i * 4] = BI.head; sw[i * 4] = 255; }
+  let minY = 9;
+  for (let v = 0; v < n; v++) if (pos[v * 3 + 1] < minY) minY = pos[v * 3 + 1];
+  if (minY >= 1.64) {
+    const rp = refitHeadPos(pos, mHead, fHead);
+    return { pos: rp, nrm: smoothNormals(rp, m.index, m.src), si, sw, index: m.index };
+  }
+  const c0 = [0, 1, 2].map((k) => (mHead.lo[k] + mHead.hi[k]) * 0.5), c1 = [0, 1, 2].map((k) => (fHead.lo[k] + fHead.hi[k]) * 0.5);
+  const sc = [0, 1, 2].map((k) => (fHead.hi[k] - fHead.lo[k]) / Math.max(1e-4, mHead.hi[k] - mHead.lo[k]));
+  const isHood = name === 'hood', isMale = bm.isMale;
+  for (let v = 0; v < n; v++) {
+    const i = v * 3, px = pos[i], py = pos[i + 1], pz = pos[i + 2];
+    const hx = c1[0] + (px - c0[0]) * sc[0], hy = c1[1] + (py - c0[1]) * sc[1], hz = c1[2] + (pz - c0[2]) * sc[2];
+    if (py >= 1.655 || (isHood && pz < -0.135 && Math.abs(px) < 0.05 && py > 1.595)) { pos[i] = hx; pos[i + 1] = hy; pos[i + 2] = hz; }
+    else {
+      const k = smoothstep(1.655, 1.585, py);
+      pos[i] = hx + (px * (isMale ? 1.0 : 0.90) - hx) * k;
+      pos[i + 1] = hy + (bm.toF(py) - hy) * k; pos[i + 2] = hz + (pz - hz) * (k * 0.45);
+    }
+  }
+  const yLo = bm.toF(1.38), yHi = bm.toF(1.67), yStart = bm.toF(isHood ? 1.662 : 1.648), yCut = bm.toF(1.576), yTail = bm.toF(1.55);
+  const BP = body.pos, BN = body.nrm, BS = body.si, BW = body.sw, surf: number[] = [];
+  for (let v = 0; v < body.n; v++) {
+    const by = BP[v * 3 + 1], b0 = BS[v * 4];
+    if (by >= yLo && by <= yHi && Math.abs(BP[v * 3]) <= 0.24 && (b0 === BI.chest || b0 === BI.spine || b0 === BI.lUA || b0 === BI.rUA || b0 === BI.head)) surf.push(v);
+  }
+  const as = armorSpec(eq.body?.t), ck = eq.cloak?.t || '';
+  const baseOff = Math.max(0.007, as.shirtT) + (isHood ? 0.008 : 0) + (ck ? 0.010 : 0);
+  const isTailV = (px: number, py: number, pz: number) => isHood && pz < -0.118 && Math.abs(px) < 0.062 && py > yTail;
+  for (let v = 0; v < n; v++) {
+    const i = v * 3, px = pos[i], py = pos[i + 1], pz = pos[i + 2];
+    if (py >= yStart || isTailV(px, py, pz)) continue;
+    const capeK = smoothstep(yStart, yStart - (isHood ? 0.036 : 0.058), py), xLim = isHood ? 0.082 : 0.24;
+    let bestV = -1, bestD = 1e9;
+    for (const bv of surf) {
+      if (Math.abs(BP[bv * 3]) > xLim || (isHood && BP[bv * 3 + 1] < yCut - 0.015)) continue;
+      const dx = BP[bv * 3] - px, dy = (BP[bv * 3 + 1] - py) * 1.15, dz = BP[bv * 3 + 2] - pz, d = dx * dx + dy * dy + dz * dz;
+      if (d < bestD) { bestD = d; bestV = bv; }
+    }
+    if (bestV < 0) continue;
+    const qx = BP[bestV * 3], qy = BP[bestV * 3 + 1], qz = BP[bestV * 3 + 2];
+    let nx = BN[bestV * 3], ny = BN[bestV * 3 + 1], nz = BN[bestV * 3 + 2];
+    const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+    let pad = baseOff;
+    if (!isHood && as.pauldron > 0) pad += (as.pauldron >= 2 ? 0.032 : 0.022) * smoothstep(0.10, 0.175, Math.abs(qx));
+    const tOff = isHood ? pad - 0.002 * capeK : pad + 0.002 * (1 - capeK), pull = capeK * 0.99;
+    let fx = px + (qx + nx * tOff - px) * pull, fy = py + (qy + ny * tOff - py) * pull, fz = pz + (qz + nz * tOff - pz) * pull;
+    const curOff = (fx - qx) * nx + (fy - qy) * ny + (fz - qz) * nz;
+    if (curOff < tOff - 0.001) { const p = tOff - 0.001 - curOff; fx += nx * p; fy += ny * p; fz += nz * p; }
+    pos[i] = fx; pos[i + 1] = fy; pos[i + 2] = fz;
+    if (capeK > 0.02) {
+      const b0 = BS[bestV * 4] === BI.head ? BI.chest : BS[bestV * 4], headW = Math.round((1 - capeK) * 255);
+      si[v * 4] = headW <= 2 ? b0 : BI.head; sw[v * 4] = headW <= 2 ? 255 : headW;
+      si[v * 4 + 1] = headW <= 2 ? 0 : b0; sw[v * 4 + 1] = headW <= 2 ? 0 : 255 - headW;
+    }
+  }
+  let index = m.index;
+  if (isHood) {
+    const keep: number[] = [];
+    const drop = (v: number) => {
+      const ox = m.pos[v * 3], oy = m.pos[v * 3 + 1], oz = m.pos[v * 3 + 2], fy0 = bm.toF(oy);
+      if (isTailV(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]) || (oz < -0.118 && Math.abs(ox) < 0.062 && oy > 1.55)) return false;
+      return fy0 < yCut || (fy0 < yStart - 0.012 && Math.abs(ox) > 0.095);
+    };
+    for (let k = 0; k < index.length; k += 3) if (!drop(index[k]) && !drop(index[k + 1]) && !drop(index[k + 2])) keep.push(index[k], index[k + 1], index[k + 2]);
+    index = new Uint16Array(keep);
+  }
+  return { pos, nrm: smoothNormals(pos, index, m.src), si, sw, index };
+}
+
+const _vS = new THREE.Vector3(), _vE = new THREE.Vector3(), _vW = new THREE.Vector3(), _vD = new THREE.Vector3(), _vN = new THREE.Vector3();
+const _vF = new THREE.Vector3(), _vT = new THREE.Vector3(), _vA = new THREE.Vector3(), _vP = new THREE.Vector3(), _vSc = new THREE.Vector3();
+const _uX = new THREE.Vector3(), _uY = new THREE.Vector3(), _uZ = new THREE.Vector3(), _hX = new THREE.Vector3(), _hY = new THREE.Vector3(), _hZ = new THREE.Vector3();
+const _mB = new THREE.Matrix4(), _qU = new THREE.Quaternion(), _qF = new THREE.Quaternion(), _qH = new THREE.Quaternion(), _qP = new THREE.Quaternion(), _qL = new THREE.Quaternion();
+const _AX = new THREE.Vector3(1, 0, 0);
+
+function solveArmIK(bm: Record<string, THREE.Bone>, T: THREE.Vector3, A: THREE.Vector3, pole: THREE.Vector3, grip: THREE.Vector3): void {
+  const ua = bm.lUA, fa = bm.lFA, hd = bm.lHand;
+  ua.getWorldPosition(_vS); fa.getWorldPosition(_vE); hd.getWorldPosition(_vW); ua.getWorldScale(_vSc);
+  const a = _vS.distanceTo(_vE), b = _vE.distanceTo(_vW), sc = _vSc.x;
+  _hZ.copy(A).normalize();
+  const solveE = () => {
+    _vD.copy(_vW).sub(_vS); let d = _vD.length(); _vD.divideScalar(d || 1); d = clamp(d, Math.abs(a - b) + 1e-4, a + b - 1e-4);
+    const ca = (a * a + d * d - b * b) / (2 * a * d), sa = Math.sqrt(Math.max(0, 1 - ca * ca));
+    _vN.copy(pole).sub(_vS); _vN.addScaledVector(_vD, -_vN.dot(_vD));
+    if (_vN.lengthSq() < 1e-10) _vN.set(0.3, -1, 0);
+    _vN.normalize();
+    _vE.copy(_vS).addScaledVector(_vD, a * ca).addScaledVector(_vN, a * sa); _vW.copy(_vS).addScaledVector(_vD, d);
+  };
+  const frames = () => {
+    _uY.copy(_vE).sub(_vS).normalize().negate(); _vF.copy(_vW).sub(_vE).normalize();
+    _uZ.copy(_vF).addScaledVector(_uY, -_vF.dot(_uY)); if (_uZ.lengthSq() < 1e-8) _uZ.copy(_vN); _uZ.normalize(); _uX.crossVectors(_uY, _uZ);
+    _hX.copy(_uX).addScaledVector(_hZ, -_uX.dot(_hZ)); if (_hX.lengthSq() < 1e-8) _hX.copy(_uZ).cross(_hZ); _hX.normalize(); _hY.crossVectors(_hZ, _hX);
+  };
+  for (let it = 0; it < 3; it++) { solveE(); frames(); _vW.copy(T).addScaledVector(_hX, -grip.x * sc).addScaledVector(_hY, -grip.y * sc); }
+  solveE(); frames();
+  _qU.setFromRotationMatrix(_mB.makeBasis(_uX, _uY, _uZ));
+  _qF.setFromAxisAngle(_AX, -Math.acos(clamp(-_uY.dot(_vF), -1, 1)));
+  _qH.setFromRotationMatrix(_mB.makeBasis(_hX, _hY, _hZ));
+  ua.parent!.getWorldQuaternion(_qP); ua.quaternion.copy(_qP).invert().multiply(_qU);
+  fa.quaternion.copy(_qF); hd.quaternion.copy(_qU).multiply(_qF).invert().multiply(_qH);
+  ua.updateMatrixWorld(true);
 }
 
 interface LegDims { hh: number; hj: number; hx: number; th: number; sh: number; an: number; }
@@ -280,6 +416,7 @@ export class BipedActor implements CharacterActorHandle {
   private readonly bodySi: Uint8Array;
   private readonly grip: { l: THREE.Vector3; r: THREE.Vector3 };
   private readonly seed = Math.random() * 40;
+  private armOutL = 0; private armOutR = 0; private baseFistL = 0; private baseFistR = 0;
 
   private capeSim: CapeSim | null = null;
   private weapon: BuiltWeapon | null = null;
@@ -322,11 +459,7 @@ export class BipedActor implements CharacterActorHandle {
     this.grip = fistData.grip;
     const kneeY = this.rest.lSh[1], hipJY = this.rest.lTh[1], anY = this.rest.lFoot[1];
     this.leg = { hh: this.hipH, hj: hipJY - this.hipH, hx: Math.abs(this.rest.lTh[0]), th: Math.max(0.2, hipJY - kneeY), sh: Math.max(0.2, kneeY - anY), an: Math.max(0.05, anY) };
-
-    const U = this.mat.charUniforms.uLegP.value;
-    U[0].set(...this.rest.lTh); U[1].set(...this.rest.lSh); U[2].set(...this.rest.lFoot);
-    U[3].set(...this.rest.rTh); U[4].set(...this.rest.rSh); U[5].set(...this.rest.rFoot);
-    this.mat.charUniforms.uLegR.value.set(0.112, 0.095, 0.078, 0.025);
+    this.updateLegCapsules();
 
     this.mesh = new THREE.SkinnedMesh(this.assembleGeometry(body, fistData, cfg), this.mat);
     this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = false;
@@ -345,6 +478,67 @@ export class BipedActor implements CharacterActorHandle {
     return { mesh: this.mesh, bones: this.bones, capeBase: this.capeBase, rest: this.rest, bodyPos: this.bodyPos, bodySi: this.bodySi, scale: this.scale };
   }
 
+  private updateLegCapsules(): void {
+    const P = this.bodyPos, S = this.bodySi, U = this.mat.charUniforms.uLegP.value, R = this.rest;
+    const rad: [number[], number[], number[]] = [[], [], []];
+    (['l', 'r'] as const).forEach((sd, k) => {
+      const A = R[sd + 'Th'], K = R[sd + 'Sh'], An: [number, number, number] = [K[0], K[1] - (A[1] - K[1]) * 0.93, K[2]];
+      U[k * 3].set(...A); U[k * 3 + 1].set(...K); U[k * 3 + 2].set(...An);
+      const bT = sd === 'l' ? BI.lTh : BI.rTh, bS = sd === 'l' ? BI.lSh : BI.rSh;
+      for (let v = 0; v < P.length / 3; v++) {
+        const b = S[v * 4];
+        if (b !== bT && b !== bS) continue;
+        const px = P[v * 3], py = P[v * 3 + 1], pz = P[v * 3 + 2];
+        const seg = b === bT ? [A, K] : [K, An];
+        const dx = seg[1][0] - seg[0][0], dy = seg[1][1] - seg[0][1], dz = seg[1][2] - seg[0][2];
+        const t = clamp(((px - seg[0][0]) * dx + (py - seg[0][1]) * dy + (pz - seg[0][2]) * dz) / (dx * dx + dy * dy + dz * dz || 1), 0, 1);
+        const r = Math.hypot(px - (seg[0][0] + dx * t), py - (seg[0][1] + dy * t), pz - (seg[0][2] + dz * t));
+        if (b === bT) rad[t > 0.72 ? 1 : 0].push(r); else rad[t < 0.25 ? 1 : 2].push(r);
+      }
+    });
+    const pct = (a: number[], fb: number) => { if (!a.length) return fb; a.sort((x, y) => x - y); return a[Math.floor(a.length * 0.94)]; };
+    this.mat.charUniforms.uLegR.value.set(pct(rad[0], 0.085) + 0.036, pct(rad[1], 0.068) + 0.034, pct(rad[2], 0.052) + 0.032, 0.025);
+  }
+
+  private computeArmClearance(parts: BuiltPart[], cfg: BipedPresetConfig): void {
+    const ARM = new Set<number>([BI.lUA, BI.rUA, BI.lFA, BI.rFA, BI.lHand, BI.rHand, BI.head]);
+    const W = new Float32Array(120);
+    parts.forEach((p, j) => {
+      const P = p.pos, S = p.si, pad = j === 0 ? 0.024 : 0.034;
+      for (let v = 0; v < p.n; v++) {
+        if (ARM.has(S[v * 4]) || S[v * 4] >= NB) continue;
+        const k = Math.floor(P[v * 3 + 1] / 0.02); if (k >= 0 && k < 120) W[k] = Math.max(W[k], Math.abs(P[v * 3]) + pad);
+      }
+    });
+    const P = this.bodyPos, S = this.bodySi, solveSide = (s: 1 | -1, extra: number) => {
+      const sh = s > 0 ? this.rest.lUA : this.rest.rUA, bF = s > 0 ? BI.lFA : BI.rFA, bH = s > 0 ? BI.lHand : BI.rHand;
+      const vs: number[] = [];
+      for (let v = 0; v < P.length / 3; v++) if ((S[v * 4] === bF || S[v * 4] === bH) && P[v * 3] * s > 0) vs.push(v);
+      for (let th = 0.08; th < 0.40; th += 0.01) {
+        const c = Math.cos(th), sn = Math.sin(th); let ok = true;
+        for (const v of vs) {
+          const dx = (P[v * 3] - sh[0]) * s, dy = P[v * 3 + 1] - sh[1];
+          const x = sh[0] * s + dx * c - dy * sn, y = sh[1] + dx * sn + dy * c, k = Math.floor(y / 0.02);
+          if (k >= 0 && k < 120 && x < W[k] + (y > 0.62 && y < 1.06 ? extra : 0)) { ok = false; break; }
+        }
+        if (ok) return th - 0.08;
+      }
+      return 0.30;
+    };
+    this.armOutL = solveSide(1, (cfg.scabbard ? 0.035 : 0) + (cfg.beltAccessory ? 0.015 : 0));
+    this.armOutR = solveSide(-1, (cfg.quiver ? 0.050 : 0) + (cfg.relicId ? 0.015 : 0));
+  }
+
+  private fitCustomHead(node: THREE.Object3D): void {
+    const refBody = this.bundle.humanMeshes.body;
+    if (!refBody?.si) return;
+    const ref = crownStats(refBody.pos, refBody.si, [0, 1.556, 0]);
+    const cur = crownStats(this.bodyPos, this.bodySi, this.rest.head);
+    const sx = clamp(cur.rx / ref.rx, 0.86, 1.18), sy = clamp(cur.top / ref.top, 0.88, 1.18), sz = clamp(cur.rz / ref.rz, 0.86, 1.18);
+    node.scale.set(sx, sy, sz);
+    node.position.set(cur.cx - ref.cx * sx, cur.top - ref.top * sy, cur.cz - ref.cz * sz);
+  }
+
   private assembleGeometry(body: ReturnType<typeof buildMorphedBody>, fistData: ReturnType<typeof buildFistMorph>, cfg: BipedPresetConfig): THREE.BufferGeometry {
     const parts: BuiltPart[] = [{
       n: body.n, pos: body.pos, nrm: body.nrm, uv: body.uv, ao: body.ao, reg: null, det: null,
@@ -352,17 +546,27 @@ export class BipedActor implements CharacterActorHandle {
     }];
     const isFoe = Boolean(cfg.look.kind && this.bundle.foeMeshes[cfg.look.kind]);
     const bm = !isFoe ? (cfg.look.sex === 'f' ? femaleHeightMap(this.bundle) : maleHeightMap()) : null;
+    const mHead = bm ? headBox(this.bundle.humanMeshes.body.pos, 1.66) : null;
+    const fHead = bm && mHead ? (bm.isMale ? {
+      lo: [mHead.lo[0], mHead.lo[1] + bm.toF(1.75) - 1.75, mHead.lo[2]] as [number, number, number],
+      hi: [mHead.hi[0], mHead.hi[1] + bm.toF(1.75) - 1.75, mHead.hi[2]] as [number, number, number],
+    } : headBox(body.pos, bm.toF(1.66))) : null;
 
-    const addHeadPart = (meshName: string, reg: number, det: number) => {
+    const addHeadPart = (meshName: string, reg: number, det: number, clothHatName?: string) => {
       const m = this.bundle.humanMeshes[meshName];
       if (!m) return;
-      const pos = bm ? mapY(m.pos, bm.toF) : new Float32Array(m.pos);
-      const si = new Uint8Array(m.count * 4), sw = new Uint8Array(m.count * 4), uv = new Float32Array(m.count * 2);
-      for (let i = 0; i < m.count; i++) {
-        si[i * 4] = BI.head; sw[i * 4] = 255;
-        uv[i * 2] = Math.atan2(pos[i * 3], pos[i * 3 + 2]) * 0.11; uv[i * 2 + 1] = pos[i * 3 + 1];
+      let pos: Float32Array, nrm: Float32Array, si: Uint8Array, sw: Uint8Array, index: Uint16Array = m.index;
+      if (clothHatName && bm && mHead && fHead) {
+        ({ pos, nrm, si, sw, index } = fitClothHat(clothHatName, m, body, mHead, fHead, bm, cfg.eq));
+      } else {
+        pos = bm && mHead && fHead ? refitHeadPos(m.pos, mHead, fHead) : new Float32Array(m.pos);
+        nrm = smoothNormals(pos, m.index, m.src);
+        si = new Uint8Array(m.count * 4); sw = new Uint8Array(m.count * 4);
+        for (let i = 0; i < m.count; i++) { si[i * 4] = BI.head; sw[i * 4] = 255; }
       }
-      parts.push({ n: m.count, pos, nrm: smoothNormals(pos, m.index, m.src), uv, ao: m.ao, reg: new Float32Array(m.count).fill(reg), det: new Float32Array(m.count).fill(det), si, sw, index: m.index });
+      const uv = new Float32Array(m.count * 2);
+      for (let i = 0; i < m.count; i++) { uv[i * 2] = Math.atan2(pos[i * 3], pos[i * 3 + 2]) * 0.11; uv[i * 2 + 1] = pos[i * 3 + 1]; }
+      parts.push({ n: m.count, pos, nrm, uv, ao: m.ao, reg: new Float32Array(m.count).fill(reg), det: new Float32Array(m.count).fill(det), si, sw, index });
     };
 
     if (!isFoe) {
@@ -373,10 +577,10 @@ export class BipedActor implements CharacterActorHandle {
         const key = 'hair_' + (headHat === 'hood' ? 'crop' : cfg.look.hair);
         addHeadPart(this.bundle.humanMeshes[key] ? key : 'hair_short', REG.hair, 1);
       }
-      if (!closedHelm && cfg.look.sex !== 'f' && cfg.look.beard && cfg.look.beard !== 'none' && this.bundle.humanMeshes['beard_' + cfg.look.beard]) {
+      if (!closedHelm && cfg.customHead !== 'barbute_helm' && cfg.look.sex !== 'f' && cfg.look.beard && cfg.look.beard !== 'none' && this.bundle.humanMeshes['beard_' + cfg.look.beard]) {
         addHeadPart('beard_' + cfg.look.beard, REG.hair, 1);
       }
-      if (headHat && HAT_PART[headHat]) addHeadPart('hat_' + HAT_PART[headHat][0], REG.hood, HAT_PART[headHat][1]);
+      if (headHat && HAT_PART[headHat]) addHeadPart('hat_' + HAT_PART[headHat][0], REG.hood, HAT_PART[headHat][1], HAT_PART[headHat][0]);
     }
 
     const canonicalBody = bm ? { ...body, pos: body.canonPos || mapY(body.pos, bm.toM) } : body;
@@ -386,7 +590,7 @@ export class BipedActor implements CharacterActorHandle {
     // Hide cranial/facial triangles inside closed full helmets so nose/chin/ears can NEVER clip through steel!
     if (!isFoe && (cfg.customHead === 'knight_helm' || cfg.customHead === 'sentinel_helm' || cfg.customHead === 'stag_skull_boss' || cfg.customHead === 'warlock_mask')) {
       const cPos = canonicalBody.pos, cSi = canonicalBody.si, I = parts[0].index;
-      const inHelm = (v: number) => cSi[v * 4] === BI.head && cPos[v * 3 + 1] > 1.615;
+      const inHelm = (v: number) => cSi[v * 4] === BI.head && cPos[v * 3 + 1] > 1.595;
       for (let t = 0; t < I.length / 3; t++) if (inHelm(I[t * 3]) || inHelm(I[t * 3 + 1]) || inHelm(I[t * 3 + 2])) built.hide.add(t);
     }
 
@@ -396,6 +600,7 @@ export class BipedActor implements CharacterActorHandle {
       for (let t = 0; t < I.length / 3; t++) if (!built.hide.has(t)) { keep[kn++] = I[t * 3]; keep[kn++] = I[t * 3 + 1]; keep[kn++] = I[t * 3 + 2]; }
       parts[0] = { ...parts[0], index: keep.subarray(0, kn) };
     }
+    this.computeArmClearance(parts, cfg);
     this.mat.charUniforms.uHoseTop.value = built.hoseTop === null ? 99 : bm ? bm.toF(built.hoseTop) : built.hoseTop;
     this._pendingCapeRest = built.cape ? (bm ? mapY(built.cape.rest, bm.toF) : built.cape.rest) : null;
     if (!built.cape) this.capeSim = null;
@@ -409,6 +614,9 @@ export class BipedActor implements CharacterActorHandle {
 
     let fistL = 0, fistR = 0;
     const attach = (bone: string, node: THREE.Object3D) => { this.boneMap[bone].add(node); this.attachedNodes.push(node); };
+    const bt = cfg.eq.body?.t;
+    const hipR = 0.184 + (bt === 'heavyplate' ? 0.032 : bt === 'lightplate' || bt === 'robe' ? 0.024 : bt === 'brigandine' || bt === 'gambeson' ? 0.018 : 0.008);
+    const skirtExtra = bt === 'heavyplate' || bt === 'lightplate' ? 0.026 : bt === 'gambeson' ? 0.018 : bt === 'jerkin' ? 0.010 : 0.004;
 
     if (cfg.weaponId) {
       const w = buildWeaponById(cfg.weaponId, cfg.temperLevel ?? 0);
@@ -418,18 +626,19 @@ export class BipedActor implements CharacterActorHandle {
       if (side === 'l') fistL = 1; else fistR = 1;
       if (w.offhandMesh) { w.offhandMesh.position.copy(this.grip.l); attach('lHand', w.offhandMesh); fistL = 1; }
     }
-    if (cfg.shield && (!this.weapon || !this.weapon.hidesShield)) { attach('lFA', buildKnightShield(cfg.shieldVariant ?? 'foix')); fistL = 1; }
-    if (cfg.scabbard) attach('hips', buildHipScabbard(cfg.weaponId));
-    if (cfg.quiver) attach('chest', buildBackQuiver());
-    if (cfg.customHead) attach('head', buildCustomHeadgear(cfg.customHead));
-    if (cfg.relicId) attach('hips', buildRelicMesh(cfg.relicId));
-    if (cfg.beltAccessory) attach('hips', buildBeltAccessory(cfg.beltAccessory));
+    if (cfg.shield && (!this.weapon || !this.weapon.hidesShield)) { attach('lHand', buildKnightShield(cfg.shieldVariant ?? 'foix', this.grip.l)); fistL = 1; }
+    if (cfg.scabbard) attach('hips', buildHipScabbard(cfg.weaponId, hipR));
+    if (cfg.quiver) attach('rTh', buildThighQuiver(skirtExtra));
+    if (cfg.customHead) { const hNode = buildCustomHeadgear(cfg.customHead); this.fitCustomHead(hNode); attach('head', hNode); }
+    if (cfg.relicId) attach('hips', buildRelicMesh(cfg.relicId, hipR));
+    if (cfg.beltAccessory) attach('hips', buildBeltAccessory(cfg.beltAccessory, hipR));
     if (cfg.chestAttachment === 'hollow_shepherd') attach('chest', buildHollowShepherdMantle());
     if (cfg.chestAttachment === 'gargoyle_wings') {
       const gw = buildGargoyleWings();
       this.gargoyleWings = gw;
       attach('chest', gw.root);
     }
+    this.baseFistL = fistL; this.baseFistR = fistR;
     this.mat.charUniforms.uFist.value.set(fistL, fistR);
   }
 
@@ -522,26 +731,40 @@ export class BipedActor implements CharacterActorHandle {
     }
 
     if (carry === 'one' || carry === 'censer') {
-      setP(P, 'rUA', (combatW ? -0.56 : -0.10) - sPh * 0.12 * move + breath * 0.015 * idle, combatW ? 0.12 : 0.04, combatW ? -0.18 : -0.12);
-      setP(P, 'rFA', (combatW ? -0.85 : -0.26) - Math.max(0, -sPh) * 0.10 * move, 0, 0); setP(P, 'rHand', combatW ? 0.24 : 0.34, 0, 0);
-    } else if (carry === 'long' || carry === 'staff') {
-      setP(P, 'rUA', (combatW ? -0.42 : -0.14) - sPh * 0.08 * move, 0.14, -0.22); setP(P, 'rFA', combatW ? -0.96 : -0.78, 0, 0); setP(P, 'rHand', 0.22, -0.06, 0);
+      setP(P, 'rUA', (combatW ? -0.54 : -0.14) - sPh * 0.12 * move + breath * 0.015 * idle, combatW ? -0.04 : -0.04, combatW ? -0.16 : -0.10);
+      setP(P, 'rFA', (combatW ? -0.88 : -0.32) - Math.max(0, -sPh) * 0.10 * move, 0, 0);
+      setP(P, 'rHand', combatW ? 0.24 : 0.94, 0, 0);
+    } else if (carry === 'upright') {
+      const walkBob = -sPh * 0.05 * move;
+      setP(P, 'rUA', (combatW ? -0.44 : -0.34) + walkBob + breath * 0.012 * idle, 0, combatW ? -0.22 : -0.18);
+      setP(P, 'rFA', (combatW ? -0.86 : -1.04) - walkBob * 0.6, 0, 0);
+      setP(P, 'rHand', combatW ? 0.02 : -0.22 - P[IX.spine] - P[IX.chest], 0, 0);
+      if (combatW > 0) { setP(P, 'lUA', -0.46, 0.10, 0.24); setP(P, 'lFA', -0.78, 0, 0); }
+    } else if (carry === 'greatsword') {
+      if (combatW > 0) {
+        setP(P, 'rUA', -0.74 + breath * 0.015 * idle, 0.24, -0.14); setP(P, 'rFA', -0.62, 0, 0); setP(P, 'rHand', 0.16, -0.10, 0);
+        setP(P, 'lUA', -0.62, -0.28, 0.16); setP(P, 'lFA', -0.78, 0, 0);
+      } else {
+        setP(P, 'rUA', -0.36 - sPh * 0.08 * move, -0.08, -0.18); setP(P, 'rFA', -0.94, 0, 0); setP(P, 'rHand', 0.04, -0.18, 0);
+      }
     } else if (carry === 'dual') {
-      setP(P, 'rUA', (combatW ? -0.62 : -0.14) - sPh * 0.16 * move, 0.10, -0.22); setP(P, 'rFA', combatW ? -0.92 : -0.34, 0, 0);
-      setP(P, 'lUA', (combatW ? -0.58 : -0.14) + sPh * 0.16 * move, -0.10, 0.22); setP(P, 'lFA', combatW ? -0.88 : -0.34, 0, 0);
+      setP(P, 'rUA', (combatW ? -0.62 : -0.14) - sPh * 0.16 * move, 0.04, -0.18); setP(P, 'rFA', combatW ? -0.92 : -0.34, 0, 0); setP(P, 'rHand', combatW ? 0.22 : 0.72, 0, 0);
+      setP(P, 'lUA', (combatW ? -0.58 : -0.14) + sPh * 0.16 * move, -0.04, 0.18); setP(P, 'lFA', combatW ? -0.88 : -0.34, 0, 0); setP(P, 'lHand', combatW ? 0.22 : 0.72, 0, 0);
     } else if (carry === 'bow') {
       if (combatW > 0) {
-        setP(P, 'lUA', -0.92 + breath * 0.015 * idle, 0, 0.22); setP(P, 'lFA', -0.32, 0, 0); setP(P, 'lHand', 0, 0, 0);
+        setP(P, 'lUA', -0.88 + breath * 0.015 * idle, 0.14, 0.26); setP(P, 'lFA', -0.26, 0, 0); setP(P, 'lHand', 0, 0, 0.14);
         setP(P, 'rUA', -0.38, 0.24, -0.14); setP(P, 'rFA', -0.98, 0, 0);
       } else {
-        setP(P, 'lUA', -0.26 + sPh * 0.12 * move, -0.06, 0.26); setP(P, 'lFA', -0.62 - Math.max(0, sPh) * 0.08 * move, 0.12, 0); setP(P, 'lHand', -0.18, 0, -0.34);
+        setP(P, 'lUA', -0.12 + sPh * 0.10 * move, 0.08, 0.22); setP(P, 'lFA', -0.26 - Math.max(0, sPh) * 0.08 * move, 0, 0); setP(P, 'lHand', 0.22, 0, 0.22);
       }
     } else if (carry === 'crossbow') {
-      setP(P, 'rUA', -0.68, 0.22, -0.16); setP(P, 'rFA', -0.82, 0, 0); setP(P, 'lUA', -0.74, -0.26, 0.18); setP(P, 'lFA', -0.78, 0, 0);
+      setP(P, 'rUA', -0.60, 0.08, -0.16); setP(P, 'rFA', -0.76, 0, 0); setP(P, 'rHand', 0.10, 0, 0);
+      setP(P, 'lUA', -0.72, -0.44, 0.12); setP(P, 'lFA', -0.72, 0, 0);
     }
 
     if (this.cfg.shield && (!this.weapon || !this.weapon.hidesShield)) {
-      setP(P, 'lUA', (combatW ? -0.44 : -0.20) + sPh * 0.10 * move, 0, 0.24); setP(P, 'lFA', combatW ? -1.08 : -0.88, 0.18, 0); setP(P, 'lHand', 0.06, 0, 0);
+      setP(P, 'lUA', (combatW ? -0.34 : -0.14) + sPh * 0.08 * move, combatW ? -0.42 : -0.10, combatW ? 0.20 : 0.14);
+      setP(P, 'lFA', combatW ? -0.64 : -0.46, 0, 0); setP(P, 'lHand', combatW ? 0.18 : 0.06, 0, 0);
     }
     if (idle > 0.6 && !this.oneShotClip && !this.dead) {
       if (this.cfg.ambientWork === 'smith') {
@@ -550,8 +773,16 @@ export class BipedActor implements CharacterActorHandle {
       } else if (this.cfg.ambientWork === 'bard') {
         setP(P, 'rUA', -0.62, 0.28, -0.18); setP(P, 'rFA', -1.05 + Math.sin(timeSec * 6.5 + this.seed) * 0.16, 0, 0);
         setP(P, 'lUA', -0.68, -0.25, 0.22); setP(P, 'lFA', -0.95, 0, 0);
+      } else if (this.cfg.ambientWork === 'priest') {
+        setP(P, 'rUA', -0.36, 0.14, -0.14); setP(P, 'rFA', -1.10, 0, 0); setP(P, 'rHand', 0.08, 0.20, 0);
       }
     }
+
+    // Apply per-body clothing/quiver/scabbard arm abduction clearance so resting arms never clip hips/robes/gear
+    P[IX.lUA + 2] += this.armOutL * clamp(1 - Math.abs(P[IX.lUA]) / 0.9, 0, 1);
+    P[IX.rUA + 2] -= this.armOutR * clamp(1 - Math.abs(P[IX.rUA]) / 0.9, 0, 1);
+    // Keep upright staves/halberds/monstrances strictly vertical in XY regardless of right-arm abduction!
+    if (carry === 'upright' && !combatW) P[IX.rHand + 1] = P[IX.rUA + 2];
 
     this.outPose.set(P);
     let bowDrawK = 0, showArrow = false;
@@ -600,6 +831,8 @@ export class BipedActor implements CharacterActorHandle {
 
     for (let i = 1; i < NB; i++) this.bones[i].rotation.set(this.outPose[i * 3], this.outPose[i * 3 + 1], this.outPose[i * 3 + 2]);
     this.bones[1].position.set(0, this.hipH + this.outPose[HY], this.outPose[HZ]);
+    const twoH = carry === 'greatsword' && combatW > 0 && !this.dead && !this.oneShotClip && this.weapon;
+    this.mat.charUniforms.uFist.value.set(twoH ? 1 : this.baseFistL, this.baseFistR);
     if (this.bow) this.bow.setDraw(bowDrawK, showArrow);
     if (this.gargoyleWings) {
       const flap = Math.sin(timeSec * (this.moving || this.inCombat ? 4.8 : 1.7) + this.seed) * (this.moving || this.inCombat ? 0.34 : 0.08);
@@ -607,6 +840,13 @@ export class BipedActor implements CharacterActorHandle {
       this.gargoyleWings.right.rotation.y = 0.22 - flap;
     }
     this.root.updateMatrixWorld(true);
+    if (twoH) {
+      _vT.set(0, 0, -0.11).applyMatrix4(this.weapon!.mesh.matrixWorld);
+      _vA.set(0, 0, 1).transformDirection(this.weapon!.mesh.matrixWorld);
+      this.boneMap.lFA.getWorldPosition(_vP); _vP.y -= 0.06;
+      solveArmIK(this.boneMap, _vT, _vA, _vP, this.grip.l);
+      this.root.updateMatrixWorld(true);
+    }
     if (this.capeSim) this.capeSim.update(this.capeContext(), dt, timeSec, wy);
     if (this.pendulum) this.pendulum.update(dt);
   }
@@ -751,33 +991,33 @@ export class QuadrupedActor implements CharacterActorHandle {
   public dispose(): void { this.mesh.skeleton?.dispose(); this.mesh.geometry.dispose(); }
 }
 
-export class WingedGargoyleActor implements CharacterActorHandle {
-  private readonly inner: BipedActor;
-  private readonly seed = Math.random() * 20;
-  private inCombat = false; private moving = false;
+abstract class BipedDecorator implements CharacterActorHandle {
+  protected readonly inner: BipedActor;
+  protected readonly seed = Math.random() * 25;
+  protected inCombat = false; protected moving = false; protected dead = false;
   constructor(bundle: CharAssetBundle, cfg: BipedPresetConfig) { this.inner = new BipedActor(bundle, cfg); }
   public get root(): THREE.Group { return this.inner.root; }
   public setCombatMode(c: boolean): void { this.inCombat = c; this.inner.setCombatMode(c); }
   public setMoving(m: boolean): void { this.moving = m; this.inner.setMoving(m); }
-  public setDead(d: boolean): void { this.inner.setDead(d); }
+  public setDead(d: boolean): void { this.dead = d; this.inner.setDead(d); }
   public playOneShot(clip: ActorClipName, onDone?: () => void): void { this.inner.playOneShot(clip, onDone); }
+  public abstract update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void;
+  public dispose(): void { this.inner.dispose(); }
+}
+
+export class WingedGargoyleActor extends BipedDecorator {
   public update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void {
     this.inner.update(dt, timeSec, worldAnchor, groundFn);
     this.inner.root.position.y = this.moving || this.inCombat ? Math.max(0, Math.sin(timeSec * 3.2 + this.seed) * 0.08 + 0.04) : 0;
   }
-  public dispose(): void { this.inner.dispose(); }
 }
 
-export class SpectralWraithActor implements CharacterActorHandle {
-  private readonly inner: BipedActor;
-  private readonly seed = Math.random() * 25;
+export class SpectralWraithActor extends BipedDecorator {
   private readonly wisps: THREE.Mesh[] = [];
   private readonly wispGeo = new THREE.OctahedronGeometry(0.055, 0);
   private readonly wispMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.78 });
-  private dead = false;
-
   constructor(bundle: CharAssetBundle) {
-    this.inner = new BipedActor(bundle, {
+    super(bundle, {
       scale: 1.04, look: { sex: 'f', build: 'slim', hair: 'long' },
       eq: { body: { t: 'robe' }, feet: { t: 'turnshoes' }, head: { t: 'hood' }, cloak: { t: 'hoodedcloak' } },
       colors: { skin: [0.46, 0.68, 0.78], body: [0.22, 0.44, 0.58], legs: [0.16, 0.34, 0.48], feet: [0.18, 0.36, 0.50], hood: [0.18, 0.38, 0.52], cloak: [0.24, 0.50, 0.66], cloak2: [0.55, 0.86, 0.96], trim: [0.62, 0.92, 1.0], eye: [0.85, 0.98, 1.0] },
@@ -791,12 +1031,6 @@ export class SpectralWraithActor implements CharacterActorHandle {
     });
     for (let i = 0; i < 4; i++) { const w = new THREE.Mesh(this.wispGeo, this.wispMat); this.inner.root.add(w); this.wisps.push(w); }
   }
-
-  public get root(): THREE.Group { return this.inner.root; }
-  public setCombatMode(c: boolean): void { this.inner.setCombatMode(c); }
-  public setMoving(m: boolean): void { this.inner.setMoving(m); }
-  public setDead(d: boolean): void { this.dead = d; this.inner.setDead(d); }
-  public playOneShot(clip: ActorClipName, onDone?: () => void): void { this.inner.playOneShot(clip, onDone); }
   public update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void {
     this.inner.update(dt, timeSec, worldAnchor, groundFn);
     this.inner.root.position.y = !this.dead ? 0.22 + Math.sin(timeSec * 2.2 + this.seed) * 0.10 : Math.max(0, this.inner.root.position.y - dt * 0.8);
@@ -805,5 +1039,5 @@ export class SpectralWraithActor implements CharacterActorHandle {
       this.wisps[i].position.set(Math.cos(a) * r, 0.75 + Math.sin(timeSec * 2.1 + i * 1.4) * 0.35, Math.sin(a) * r);
     }
   }
-  public dispose(): void { this.inner.dispose(); this.wispGeo.dispose(); this.wispMat.dispose(); }
+  public override dispose(): void { super.dispose(); this.wispGeo.dispose(); this.wispMat.dispose(); }
 }
