@@ -7,8 +7,9 @@ import { CapeSim } from './capePhysics';
 import { buildOutfitPieces, type BuiltPart, type OutfitEquipment } from './outfitBuilder';
 import { BI, CAPE, HAT_PART, HY, HZ, IX, NB, PL, REG } from './rigDefs';
 import {
-  type BowController, buildBackQuiver, buildCustomHeadgear, buildHipScabbard, buildKnightShield,
-  buildRelicMesh, buildWeaponById, type BuiltWeapon, disposeUnshared, type PendulumController,
+  type BowController, buildBackQuiver, buildBeltAccessory, buildCustomHeadgear, buildGargoyleWings,
+  buildHipScabbard, buildHollowShepherdMantle, buildKnightShield, buildRelicMesh, buildWeaponById,
+  type BuiltWeapon, disposeUnshared, type GargoyleWingsController, type PendulumController,
 } from './weaponBuilder';
 
 export type ActorClipName =
@@ -19,8 +20,10 @@ export type PaletteColors = Partial<Record<keyof typeof REG | 'mouth' | 'eye' | 
 
 export interface BipedPresetConfig {
   scale?: number; look: CharacterLook; eq: OutfitEquipment; colors: PaletteColors;
-  weaponId?: string; shield?: boolean; scabbard?: boolean; quiver?: boolean;
+  weaponId?: string; shield?: boolean; shieldVariant?: 'foix' | 'castellan'; scabbard?: boolean; quiver?: boolean;
   customHead?: string; relicId?: string; temperLevel?: number;
+  beltAccessory?: 'scholar_satchel' | 'ranger_pouch' | 'monk_rosary' | 'rogue_pouches';
+  chestAttachment?: 'hollow_shepherd' | 'gargoyle_wings';
   ambientWork?: 'none' | 'smith' | 'bard' | 'guard' | 'priest'; isRogue?: boolean;
 }
 
@@ -215,14 +218,38 @@ function mergeSkinnedParts(parts: BuiltPart[], ankleY: number): THREE.BufferGeom
     }
   }
 
+  // Compact away unreferenced vertices (e.g. body triangles hidden under armor/boots/helmets!)
+  const remap = new Int32Array(nv).fill(-1);
+  let unq = 0;
+  for (let t = 0; t < ni; t++) {
+    const ov = idx[t];
+    if (remap[ov] < 0) remap[ov] = unq++;
+    idx[t] = remap[ov];
+  }
+  const cPos = new Float32Array(unq * 3), cNrm = new Float32Array(unq * 3), cUv = new Float32Array(unq * 2);
+  const cAo = new Float32Array(unq), cReg = new Float32Array(unq), cDet = new Float32Array(unq), cCol = new Float32Array(unq);
+  const cNeck = new Float32Array(unq * 4), cSi = new Uint16Array(unq * 4), cSw = new Float32Array(unq * 4);
+  const cFist = new Float32Array(unq * 4), cFistN = new Float32Array(unq * 3);
+  for (let v = 0; v < nv; v++) {
+    const dv = remap[v];
+    if (dv < 0) continue;
+    cPos.set(pos.subarray(v * 3, v * 3 + 3), dv * 3); cNrm.set(nrm.subarray(v * 3, v * 3 + 3), dv * 3);
+    cUv.set(uv.subarray(v * 2, v * 2 + 2), dv * 2);
+    cAo[dv] = ao[v]; cReg[dv] = reg[v]; cDet[dv] = det[v]; cCol[dv] = col[v];
+    cNeck.set(neck.subarray(v * 4, v * 4 + 4), dv * 4);
+    cSi.set(si.subarray(v * 4, v * 4 + 4), dv * 4); cSw.set(sw.subarray(v * 4, v * 4 + 4), dv * 4);
+    cFist.set(fist.subarray(v * 4, v * 4 + 4), dv * 4); cFistN.set(fistN.subarray(v * 3, v * 3 + 3), dv * 3);
+  }
+  const finalIdx = unq <= 65535 && idx instanceof Uint32Array ? new Uint16Array(idx) : idx;
+
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aAO', new THREE.BufferAttribute(ao, 1));
-  g.setAttribute('aReg', new THREE.BufferAttribute(reg, 1)); g.setAttribute('aDet', new THREE.BufferAttribute(det, 1));
-  g.setAttribute('aCol', new THREE.BufferAttribute(col, 1)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-  g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); g.setAttribute('aFist', new THREE.BufferAttribute(fist, 4));
-  g.setAttribute('aFistN', new THREE.BufferAttribute(fistN, 3)); g.setAttribute('aNeckP', new THREE.BufferAttribute(neck, 4));
-  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.setAttribute('position', new THREE.BufferAttribute(cPos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(cNrm, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(cUv, 2)); g.setAttribute('aAO', new THREE.BufferAttribute(cAo, 1));
+  g.setAttribute('aReg', new THREE.BufferAttribute(cReg, 1)); g.setAttribute('aDet', new THREE.BufferAttribute(cDet, 1));
+  g.setAttribute('aCol', new THREE.BufferAttribute(cCol, 1)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(cSi, 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(cSw, 4)); g.setAttribute('aFist', new THREE.BufferAttribute(cFist, 4));
+  g.setAttribute('aFistN', new THREE.BufferAttribute(cFistN, 3)); g.setAttribute('aNeckP', new THREE.BufferAttribute(cNeck, 4));
+  g.setIndex(new THREE.BufferAttribute(finalIdx, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.0, 0), 2.4);
   return g;
 }
@@ -258,6 +285,7 @@ export class BipedActor implements CharacterActorHandle {
   private weapon: BuiltWeapon | null = null;
   private bow: BowController | null = null;
   private pendulum: PendulumController | null = null;
+  private gargoyleWings: GargoyleWingsController | null = null;
   private attachedNodes: THREE.Object3D[] = [];
   private _pendingCapeRest: Float32Array | null = null;
 
@@ -339,12 +367,13 @@ export class BipedActor implements CharacterActorHandle {
 
     if (!isFoe) {
       const headHat = cfg.eq.head?.t;
-      const hideHair = cfg.customHead === 'knight_helm' || cfg.customHead === 'sentinel_helm' || headHat === 'wimple';
+      const closedHelm = cfg.customHead === 'knight_helm' || cfg.customHead === 'sentinel_helm' || cfg.customHead === 'stag_skull_boss' || cfg.customHead === 'warlock_mask';
+      const hideHair = closedHelm || cfg.customHead === 'barbute_helm' || cfg.customHead === 'kettle_helm' || headHat === 'wimple';
       if (!hideHair && cfg.look.hair && cfg.look.hair !== 'bald') {
         const key = 'hair_' + (headHat === 'hood' ? 'crop' : cfg.look.hair);
         addHeadPart(this.bundle.humanMeshes[key] ? key : 'hair_short', REG.hair, 1);
       }
-      if (!hideHair && cfg.look.sex !== 'f' && cfg.look.beard && cfg.look.beard !== 'none' && this.bundle.humanMeshes['beard_' + cfg.look.beard]) {
+      if (!closedHelm && cfg.look.sex !== 'f' && cfg.look.beard && cfg.look.beard !== 'none' && this.bundle.humanMeshes['beard_' + cfg.look.beard]) {
         addHeadPart('beard_' + cfg.look.beard, REG.hair, 1);
       }
       if (headHat && HAT_PART[headHat]) addHeadPart('hat_' + HAT_PART[headHat][0], REG.hood, HAT_PART[headHat][1]);
@@ -353,6 +382,13 @@ export class BipedActor implements CharacterActorHandle {
     const canonicalBody = bm ? { ...body, pos: body.canonPos || mapY(body.pos, bm.toM) } : body;
     const built = buildOutfitPieces(canonicalBody, Math.abs(this.rest.lUA[0]), Math.abs(this.rest.lTh[0]), cfg.look, cfg.eq, this.capeBase);
     for (const p of built.parts) parts.push(bm ? { ...p, pos: bm.mapPart ? bm.mapPart(p.pos, p.si, p.sw) : mapY(p.pos, bm.toF) } : p);
+
+    // Hide cranial/facial triangles inside closed full helmets so nose/chin/ears can NEVER clip through steel!
+    if (!isFoe && (cfg.customHead === 'knight_helm' || cfg.customHead === 'sentinel_helm' || cfg.customHead === 'stag_skull_boss' || cfg.customHead === 'warlock_mask')) {
+      const cPos = canonicalBody.pos, cSi = canonicalBody.si, I = parts[0].index;
+      const inHelm = (v: number) => cSi[v * 4] === BI.head && cPos[v * 3 + 1] > 1.615;
+      for (let t = 0; t < I.length / 3; t++) if (inHelm(I[t * 3]) || inHelm(I[t * 3 + 1]) || inHelm(I[t * 3 + 2])) built.hide.add(t);
+    }
 
     if (built.hide.size > 0) {
       const I = parts[0].index, keep = new Uint16Array(I.length);
@@ -368,7 +404,7 @@ export class BipedActor implements CharacterActorHandle {
 
   private setupAttachments(cfg: BipedPresetConfig): void {
     for (const n of this.attachedNodes) { n.parent?.remove(n); disposeUnshared(n); }
-    this.attachedNodes = []; this.weapon = null; this.bow = null; this.pendulum = null;
+    this.attachedNodes = []; this.weapon = null; this.bow = null; this.pendulum = null; this.gargoyleWings = null;
     this.capeSim = this._pendingCapeRest ? new CapeSim(this.capeContext(), this._pendingCapeRest) : null;
 
     let fistL = 0, fistR = 0;
@@ -382,11 +418,18 @@ export class BipedActor implements CharacterActorHandle {
       if (side === 'l') fistL = 1; else fistR = 1;
       if (w.offhandMesh) { w.offhandMesh.position.copy(this.grip.l); attach('lHand', w.offhandMesh); fistL = 1; }
     }
-    if (cfg.shield && (!this.weapon || !this.weapon.hidesShield)) { attach('lFA', buildKnightShield()); fistL = 1; }
-    if (cfg.scabbard) attach('hips', buildHipScabbard());
+    if (cfg.shield && (!this.weapon || !this.weapon.hidesShield)) { attach('lFA', buildKnightShield(cfg.shieldVariant ?? 'foix')); fistL = 1; }
+    if (cfg.scabbard) attach('hips', buildHipScabbard(cfg.weaponId));
     if (cfg.quiver) attach('chest', buildBackQuiver());
     if (cfg.customHead) attach('head', buildCustomHeadgear(cfg.customHead));
     if (cfg.relicId) attach('hips', buildRelicMesh(cfg.relicId));
+    if (cfg.beltAccessory) attach('hips', buildBeltAccessory(cfg.beltAccessory));
+    if (cfg.chestAttachment === 'hollow_shepherd') attach('chest', buildHollowShepherdMantle());
+    if (cfg.chestAttachment === 'gargoyle_wings') {
+      const gw = buildGargoyleWings();
+      this.gargoyleWings = gw;
+      attach('chest', gw.root);
+    }
     this.mat.charUniforms.uFist.value.set(fistL, fistR);
   }
 
@@ -491,19 +534,19 @@ export class BipedActor implements CharacterActorHandle {
         setP(P, 'lUA', -0.92 + breath * 0.015 * idle, 0, 0.22); setP(P, 'lFA', -0.32, 0, 0); setP(P, 'lHand', 0, 0, 0);
         setP(P, 'rUA', -0.38, 0.24, -0.14); setP(P, 'rFA', -0.98, 0, 0);
       } else {
-        setP(P, 'lUA', -0.28 + sPh * 0.14 * move, 0, 0.20); setP(P, 'lFA', -0.48 - Math.max(0, sPh) * 0.10 * move, 0, 0); setP(P, 'lHand', 0.18, 0, 0);
+        setP(P, 'lUA', -0.26 + sPh * 0.12 * move, -0.06, 0.26); setP(P, 'lFA', -0.62 - Math.max(0, sPh) * 0.08 * move, 0.12, 0); setP(P, 'lHand', -0.18, 0, -0.34);
       }
     } else if (carry === 'crossbow') {
       setP(P, 'rUA', -0.68, 0.22, -0.16); setP(P, 'rFA', -0.82, 0, 0); setP(P, 'lUA', -0.74, -0.26, 0.18); setP(P, 'lFA', -0.78, 0, 0);
     }
 
     if (this.cfg.shield && (!this.weapon || !this.weapon.hidesShield)) {
-      setP(P, 'lUA', (combatW ? -0.48 : -0.18) + sPh * 0.12 * move, 0, 0.28); setP(P, 'lFA', combatW ? -1.18 : -0.88, 0.26, 0); setP(P, 'lHand', 0.06, 0, 0);
+      setP(P, 'lUA', (combatW ? -0.44 : -0.20) + sPh * 0.10 * move, 0, 0.24); setP(P, 'lFA', combatW ? -1.08 : -0.88, 0.18, 0); setP(P, 'lHand', 0.06, 0, 0);
     }
     if (idle > 0.6 && !this.oneShotClip && !this.dead) {
       if (this.cfg.ambientWork === 'smith') {
         const beat = Math.sin(timeSec * 4.2 + this.seed);
-        setP(P, 'rUA', -0.85 - beat * 0.45, 0, -0.20); setP(P, 'rFA', -0.85 - beat * 0.35, 0, 0);
+        setP(P, 'rUA', -0.45 - beat * 0.28, -0.15, -0.26); setP(P, 'rFA', -0.72 - beat * 0.25, 0, 0);
       } else if (this.cfg.ambientWork === 'bard') {
         setP(P, 'rUA', -0.62, 0.28, -0.18); setP(P, 'rFA', -1.05 + Math.sin(timeSec * 6.5 + this.seed) * 0.16, 0, 0);
         setP(P, 'lUA', -0.68, -0.25, 0.22); setP(P, 'lFA', -0.95, 0, 0);
@@ -558,6 +601,11 @@ export class BipedActor implements CharacterActorHandle {
     for (let i = 1; i < NB; i++) this.bones[i].rotation.set(this.outPose[i * 3], this.outPose[i * 3 + 1], this.outPose[i * 3 + 2]);
     this.bones[1].position.set(0, this.hipH + this.outPose[HY], this.outPose[HZ]);
     if (this.bow) this.bow.setDraw(bowDrawK, showArrow);
+    if (this.gargoyleWings) {
+      const flap = Math.sin(timeSec * (this.moving || this.inCombat ? 4.8 : 1.7) + this.seed) * (this.moving || this.inCombat ? 0.34 : 0.08);
+      this.gargoyleWings.left.rotation.y = -0.22 + flap;
+      this.gargoyleWings.right.rotation.y = 0.22 - flap;
+    }
     this.root.updateMatrixWorld(true);
     if (this.capeSim) this.capeSim.update(this.capeContext(), dt, timeSec, wy);
     if (this.pendulum) this.pendulum.update(dt);
@@ -731,8 +779,8 @@ export class SpectralWraithActor implements CharacterActorHandle {
   constructor(bundle: CharAssetBundle) {
     this.inner = new BipedActor(bundle, {
       scale: 1.04, look: { sex: 'f', build: 'slim', hair: 'long' },
-      eq: { body: { t: 'robe' }, head: { t: 'hood' }, cloak: { t: 'hoodedcloak' } },
-      colors: { skin: [0.46, 0.68, 0.78], body: [0.22, 0.44, 0.58], hood: [0.18, 0.38, 0.52], cloak: [0.24, 0.50, 0.66], cloak2: [0.55, 0.86, 0.96], trim: [0.62, 0.92, 1.0], eye: [0.85, 0.98, 1.0] },
+      eq: { body: { t: 'robe' }, feet: { t: 'turnshoes' }, head: { t: 'hood' }, cloak: { t: 'hoodedcloak' } },
+      colors: { skin: [0.46, 0.68, 0.78], body: [0.22, 0.44, 0.58], legs: [0.16, 0.34, 0.48], feet: [0.18, 0.36, 0.50], hood: [0.18, 0.38, 0.52], cloak: [0.24, 0.50, 0.66], cloak2: [0.55, 0.86, 0.96], trim: [0.62, 0.92, 1.0], eye: [0.85, 0.98, 1.0] },
     });
     this.inner.root.traverse((c) => {
       const m = c as THREE.SkinnedMesh;
