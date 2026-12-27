@@ -14,10 +14,12 @@ import * as THREE from 'three';
  */
 
 let cachedDetailTex: THREE.Texture | null = null;
+let cachedFlockTex: THREE.Texture | null = null;
 let sharedEmissiveMat: THREE.MeshBasicMaterial | null = null;
 
 export interface BatchedMaterialSet {
   matte: THREE.MeshLambertMaterial;
+  flock: THREE.MeshLambertMaterial;
   metal: THREE.MeshPhongMaterial;
   emissive: THREE.MeshBasicMaterial;
   water: THREE.MeshPhongMaterial;
@@ -184,6 +186,79 @@ function attachFastWeatheringShader(
   mat.needsUpdate = true;
 }
 
+export function getFlockDetailTexture(): THREE.Texture {
+  if (cachedFlockTex) return cachedFlockTex;
+
+  const loader = new THREE.TextureLoader();
+  const tex = loader.load('./textures/tree_flock_detail.png', (loaded) => {
+    loaded.needsUpdate = true;
+  });
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
+  cachedFlockTex = tex;
+  return tex;
+}
+
+function attachHobbyFlockShader(mat: THREE.MeshLambertMaterial): void {
+  const flockTex = getFlockDetailTexture();
+  mat.customProgramCacheKey = () => 'mont_hobby_flock_v1';
+
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uFlockTex = { value: flockTex };
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vFlockLocalPos;
+        varying float vFlockUp;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vFlockLocalPos = transformed;
+        vec3 flockNorm = objectNormal;
+        #ifdef USE_BATCHING
+          flockNorm = mat3(batchingMatrix) * flockNorm;
+        #endif
+        #ifdef USE_INSTANCING
+          flockNorm = mat3(instanceMatrix) * flockNorm;
+        #endif
+        vec3 flockWN = mat3(modelMatrix) * flockNorm;
+        vFlockUp = (dot(flockWN, flockWN) > 1e-6 ? normalize(flockWN).y : 0.6);`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform sampler2D uFlockTex;
+        varying vec3 vFlockLocalPos;
+        varying float vFlockUp;`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        // Seamless dual-octave 3D object-local Woodland Scenics hobby sponge-flock grain (zero UV seams!)
+        vec2 uvA = (vFlockLocalPos.xz + vec2(vFlockLocalPos.y * 0.72, -vFlockLocalPos.y * 0.58)) * 1.45;
+        vec2 uvB = (vFlockLocalPos.xy * 2.15 + vec2(-vFlockLocalPos.z * 1.15, vFlockLocalPos.z * 1.05));
+        vec3 fA = texture2D(uFlockTex, uvA).rgb;
+        vec3 fB = texture2D(uFlockTex, uvB).rgb;
+        float clumpShade = (fA.r * 0.65 + fB.r * 0.35) - 0.5;
+        float granule = (fA.g * 0.62 + fB.g * 0.38) - 0.5;
+        float sunSpeck = smoothstep(0.52, 0.90, fA.b * 0.6 + fB.b * 0.4) * smoothstep(0.0, 0.75, vFlockUp);
+        float mult = 1.0 + clumpShade * 0.28 + granule * 0.44 + sunSpeck * 0.16;
+        // Subtle cool-moss shadow depth vs warm sunlit hobby-flock tint
+        vec3 tint = mix(vec3(0.92, 0.96, 1.03), vec3(1.05, 1.03, 0.95), clamp(vFlockUp * 0.5 + 0.5, 0.0, 1.0));
+        diffuseColor.rgb *= mult * tint;`
+      );
+  };
+  mat.needsUpdate = true;
+}
+
 export function getBatchedWorldMaterials(): BatchedMaterialSet {
   if (cachedBatchedSet) return cachedBatchedSet;
 
@@ -199,6 +274,13 @@ export function getBatchedWorldMaterials(): BatchedMaterialSet {
     foliageRich: 0.96,
     cacheKey: 'mont_lambert_v7',
   });
+
+  const flock = new THREE.MeshLambertMaterial({
+    name: 'Batched_Flock_Lambert',
+    color: 0xffffff,
+    vertexColors: true,
+  });
+  attachHobbyFlockShader(flock);
 
   const metal = new THREE.MeshPhongMaterial({
     name: 'Batched_Metal_Phong',
@@ -225,6 +307,7 @@ export function getBatchedWorldMaterials(): BatchedMaterialSet {
 
   cachedBatchedSet = {
     matte,
+    flock,
     metal,
     emissive: getSharedEmissiveMaterial(),
     water,
@@ -232,11 +315,12 @@ export function getBatchedWorldMaterials(): BatchedMaterialSet {
   return cachedBatchedSet;
 }
 
-export function classifyMaterialBucket(mat: THREE.Material | THREE.Material[]): 'matte' | 'metal' | 'emissive' | 'water' | 'special' {
+export function classifyMaterialBucket(mat: THREE.Material | THREE.Material[]): 'matte' | 'flock' | 'metal' | 'emissive' | 'water' | 'special' {
   if (Array.isArray(mat)) return 'special';
   if (mat === sharedEmissiveMat || mat.name === 'VCol_emissive_shared') return 'emissive';
   const name = (mat.name || '').toLowerCase();
   if (name.includes('vcol_emissive') || name.includes('vcol_em_')) return 'emissive';
+  if (name.includes('vcol_flock') || name === 'batched_flock_lambert') return 'flock';
 
   if ((mat as THREE.MeshLambertMaterial).isMeshLambertMaterial) {
     const lm = mat as THREE.MeshLambertMaterial;
@@ -321,6 +405,10 @@ export function enhanceModelMaterials(root: THREE.Object3D, assetName: string): 
         mesh.material = emissiveMat;
         mesh.castShadow = false;
         mesh.receiveShadow = false;
+        return;
+      }
+      if (mName.includes('vcol_flock')) {
+        mesh.material = batchedMats.flock;
         return;
       }
 

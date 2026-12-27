@@ -70,7 +70,7 @@ interface StaticPlacement {
   scale: number;
 }
 
-type BatchPoolKey = 'matteShadow' | 'matteNoShadow' | 'metal' | 'emissive' | 'water';
+type BatchPoolKey = 'matteShadow' | 'matteNoShadow' | 'flock' | 'metal' | 'emissive' | 'water';
 
 interface BatchedPool {
   key: BatchPoolKey;
@@ -110,7 +110,7 @@ interface ExtractedSubmesh {
   geometry: THREE.BufferGeometry;
   batchedGeo: THREE.BufferGeometry | null;
   material: THREE.Material | THREE.Material[];
-  bucket: 'matte' | 'metal' | 'emissive' | 'water' | 'special';
+  bucket: 'matte' | 'flock' | 'metal' | 'emissive' | 'water' | 'special';
   localMatrix: THREE.Matrix4;
   castShadow: boolean;
   receiveShadow: boolean;
@@ -887,6 +887,7 @@ export class WorldStreamer {
       // Generous GPU pools sized for wide zero-pop-in streaming (zero mid-walk buffer reallocations!)
       makePool('matteShadow', mats.matte, true, true, 1536, 165000, 330000);
       makePool('matteNoShadow', mats.matte, false, true, 512, 48000, 96000);
+      makePool('flock', mats.flock, true, true, 768, 65536, 180000);
       makePool('metal', mats.metal, false, true, 256, 32768, 65536);
       makePool('emissive', mats.emissive, false, false, 384, 24576, 49152);
       makePool('water', mats.water, false, true, 64, 16384, 32768);
@@ -894,12 +895,14 @@ export class WorldStreamer {
       // Compact Uint16-indexed GPU pools sized for bespoke single-room interior dioramas (4x faster upload!)
       makePool('matteShadow', mats.matte, true, true, 32, 32768, 65536);
       makePool('matteNoShadow', mats.matte, false, true, 16, 8192, 16384);
+      makePool('flock', mats.flock, false, true, 8, 4096, 8192);
       makePool('metal', mats.metal, false, true, 16, 16384, 32768);
       makePool('emissive', mats.emissive, false, false, 16, 8192, 16384);
       makePool('water', mats.water, false, true, 8, 4096, 8192);
     } else {
       makePool('matteShadow', mats.matte, true, true, 320, 131072, 262144);
       makePool('matteNoShadow', mats.matte, false, true, 128, 32768, 65536);
+      makePool('flock', mats.flock, true, true, 64, 16384, 32768);
       makePool('metal', mats.metal, false, true, 128, 32768, 65536);
       makePool('emissive', mats.emissive, false, false, 128, 24576, 49152);
       makePool('water', mats.water, false, true, 32, 8192, 16384);
@@ -2130,6 +2133,7 @@ export class WorldStreamer {
               if (sub.bucket === 'emissive') poolKey = 'emissive';
               else if (sub.bucket === 'water') poolKey = 'water';
               else if (sub.bucket === 'metal') poolKey = 'metal';
+              else if (sub.bucket === 'flock') poolKey = 'flock';
               else poolKey = subShadow ? 'matteShadow' : 'matteNoShadow';
 
               const pool = this.batchedPools.get(poolKey);
