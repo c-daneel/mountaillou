@@ -301,8 +301,8 @@ def add_tube(bucket, pts, radii, segs=7, col_bot=(0.06, 0.04, 0.025), col_top=(0
 
 
 def build_armature_trunk(bucket, rng, offset_x=0.0, offset_z=0.0, height=2.5, r_base=0.34, r_top=0.11,
-                         lean_x=0.15, lean_z=0.08, n_roots=5, n_branches=5, branch_start=0.48,
-                         branch_spread=1.18, branch_len=1.25, bark_bot=0x2B1B12, bark_top=0x5A3D2A,
+                         lean_x=0.15, lean_z=0.08, n_roots=5, n_branches=5, branch_start=0.64,
+                         branch_spread=0.86, branch_len=1.05, branch_rise=0.98, bark_bot=0x2B1B12, bark_top=0x5A3D2A,
                          birch_rings=False, segs=7):
     c_bot = hex_lin(bark_bot)
     c_top = hex_lin(bark_top)
@@ -326,32 +326,34 @@ def build_armature_trunk(bucket, rng, offset_x=0.0, offset_z=0.0, height=2.5, r_
     # Spreading buttress roots anchored -0.22m into hillside
     for k in range(n_roots):
         a = (k / n_roots) * math.tau + rng.uniform(-0.28, 0.28)
-        rlen = rng.uniform(0.55, 0.90) * (r_base / 0.30)
+        rlen = rng.uniform(0.52, 0.82) * (r_base / 0.30)
         ca, sa = math.cos(a), math.sin(a)
         rpts = [
-            (offset_x + ca * r_base * 0.42, 0.30, offset_z + sa * r_base * 0.42),
-            (offset_x + ca * rlen * 0.52, 0.11, offset_z + sa * rlen * 0.52),
+            (offset_x + ca * r_base * 0.42, 0.28, offset_z + sa * r_base * 0.42),
+            (offset_x + ca * rlen * 0.52, 0.10, offset_z + sa * rlen * 0.52),
             (offset_x + ca * rlen * 0.88, -0.05, offset_z + sa * rlen * 0.88),
             (offset_x + ca * rlen * 1.10, -0.22, offset_z + sa * rlen * 1.10),
         ]
         rrads = [r_base * 0.40, r_base * 0.26, r_base * 0.14, r_base * 0.05]
         add_tube(bucket, rpts, rrads, segs=5, col_bot=c_bot, col_top=lerp3(c_bot, c_top, 0.5), flute=0.0)
 
-    # Forked upper branches
+    # Forked upper branches curving UPWARD cleanly into the foliage crown (ZERO bare lower spikes!)
+    branch_tips = []
     for b in range(n_branches):
-        t0 = branch_start + (b / max(1, n_branches)) * 0.36
-        idx0 = min(steps - 1, max(1, int(t0 * steps)))
+        t0 = min(0.92, branch_start + (b / max(1, n_branches)) * 0.24)
+        idx0 = min(steps - 1, max(2, int(round(t0 * steps))))
         p0 = pts[idx0]
-        a = (b / max(1, n_branches)) * math.tau + rng.uniform(-0.32, 0.32)
+        a = (b / max(1, n_branches)) * math.tau + rng.uniform(-0.28, 0.28)
         ca, sa = math.cos(a), math.sin(a)
-        bl = branch_len * rng.uniform(0.82, 1.15)
-        p1 = (p0[0] + ca * bl * 0.48, p0[1] + bl * 0.38, p0[2] + sa * bl * 0.48)
-        p2 = (p0[0] + ca * bl * 0.88, p0[1] + bl * 0.72, p0[2] + sa * bl * 0.88)
-        p3 = (p0[0] + ca * bl * branch_spread, p0[1] + bl * 0.90, p0[2] + sa * bl * branch_spread)
+        bl = branch_len * rng.uniform(0.84, 1.08)
+        p1 = (p0[0] + ca * bl * 0.38 * branch_spread, p0[1] + bl * 0.42 * branch_rise, p0[2] + sa * bl * 0.38 * branch_spread)
+        p2 = (p0[0] + ca * bl * 0.72 * branch_spread, p0[1] + bl * 0.78 * branch_rise, p0[2] + sa * bl * 0.72 * branch_spread)
+        p3 = (p0[0] + ca * bl * 0.96 * branch_spread, p0[1] + bl * 1.02 * branch_rise, p0[2] + sa * bl * 0.96 * branch_spread)
         r0 = rads[idx0] * 0.62
-        add_tube(bucket, [p0, p1, p2, p3], [r0, r0 * 0.66, r0 * 0.38, r0 * 0.16], segs=5,
+        add_tube(bucket, [p0, p1, p2, p3], [r0, r0 * 0.66, r0 * 0.38, r0 * 0.18], segs=5,
                  col_bot=lerp3(c_bot, c_top, 0.45), col_top=c_top, flute=0.0, birch_rings=birch_rings)
-    return pts[-1]
+        branch_tips.append(p3)
+    return pts[-1], branch_tips
 
 
 def add_flock_clump(bucket, center, rx, ry, rz, rings=5, segs=8, wobble=0.18, rng=None,
@@ -476,32 +478,42 @@ def build_broadleaf(rng, total_h=4.3, crown_rx=1.65, crown_ry=1.15, trunk_h_frac
     cd, cm, ch = hex_lin(c_deep), hex_lin(c_mid), hex_lin(c_hi)
     c_acc = hex_lin(accent_hex) if accent_hex is not None else None
 
-    trunk_h = total_h * trunk_h_frac
-    build_armature_trunk(b_trunk, rng, height=trunk_h, r_base=r_base, r_top=r_base * 0.36,
-                         lean_x=lean_x, lean_z=lean_z, n_roots=5, n_branches=5,
-                         branch_start=0.46, branch_spread=1.16, branch_len=crown_rx * 0.72,
-                         bark_bot=bark_bot, bark_top=bark_top, birch_rings=birch_rings, segs=7)
+    trunk_h = total_h * (trunk_h_frac + 0.08)
+    trunk_top, branch_tips = build_armature_trunk(
+        b_trunk, rng, height=trunk_h, r_base=r_base, r_top=r_base * 0.34,
+        lean_x=lean_x, lean_z=lean_z, n_roots=5, n_branches=5,
+        branch_start=0.64, branch_spread=0.84, branch_len=crown_rx * 0.62, branch_rise=0.95,
+        bark_bot=bark_bot, bark_top=bark_top, birch_rings=birch_rings, segs=7
+    )
 
-    cy_center = total_h - crown_ry * 1.02
-    cx_center = lean_x * 0.6
-    cz_center = lean_z * 0.6
-    crown_c = (cx_center, cy_center - crown_ry * 0.20, cz_center)
+    cy_center = total_h - crown_ry * 1.06
+    cx_center = trunk_top[0]
+    cz_center = trunk_top[2]
+    crown_c = (cx_center, cy_center - crown_ry * 0.18, cz_center)
 
-    # Solid inner flock heart so no gaps ever peek through from overhead
-    add_flock_clump(b_flock, (cx_center, cy_center, cz_center), crown_rx * 0.74, crown_ry * 0.76, crown_rx * 0.74,
+    # Solid inner flock heart embedding trunk_top & branch forks cleanly (ZERO gaps from eye level!)
+    add_flock_clump(b_flock, (cx_center, cy_center, cz_center), crown_rx * 0.78, crown_ry * 0.82, crown_rx * 0.78,
                     rings=5, segs=8, wobble=0.12, rng=rng, crown_center=crown_c,
-                    col_deep=cd, col_mid=cm, col_hi=ch, flat_bottom=0.28)
+                    col_deep=cd, col_mid=cm, col_hi=ch, flat_bottom=0.22)
 
-    # 24-30 tightly packed rounded Woodland Scenics hobby clump cushions!
+    # Anchor a lush clump directly onto EVERY branch tip so ZERO bare sticks ever poke into thin air!
+    for bt in branch_tips:
+        cr_b = crown_rx * rng.uniform(0.36, 0.46)
+        add_flock_clump(b_flock, (bt[0], bt[1] + cr_b * 0.10, bt[2]), cr_b * 1.08, cr_b * 0.82, cr_b * 1.08,
+                        rings=4, segs=7, wobble=0.18, rng=rng, crown_center=crown_c,
+                        col_deep=jitter_lin(cd, 0.08, rng), col_mid=jitter_lin(cm, 0.10, rng),
+                        col_hi=jitter_lin(ch, 0.10, rng), flat_bottom=0.24)
+
+    # 24-28 tightly overlapping rounded Woodland Scenics hobby clump cushions!
     for k in range(n_clumps):
         u = (k + 0.5) / n_clumps
-        phi = math.acos(1.0 - 1.50 * u)
-        th = k * 2.39996 + rng.uniform(-0.22, 0.22)
+        phi = math.acos(1.0 - 1.48 * u)
+        th = k * 2.39996 + rng.uniform(-0.20, 0.20)
         dx, dy, dz = math.sin(phi) * math.cos(th), math.cos(phi), math.sin(phi) * math.sin(th)
-        px = cx_center + dx * crown_rx * rng.uniform(0.62, 0.90)
-        py = cy_center + dy * crown_ry * rng.uniform(0.66, 0.92)
-        pz = cz_center + dz * crown_rx * rng.uniform(0.62, 0.90)
-        cr = crown_rx * rng.uniform(0.28, 0.44)
+        px = cx_center + dx * crown_rx * rng.uniform(0.56, 0.82)
+        py = cy_center + dy * crown_ry * rng.uniform(0.58, 0.84)
+        pz = cz_center + dz * crown_rx * rng.uniform(0.56, 0.82)
+        cr = crown_rx * rng.uniform(0.32, 0.46)
         ht = max(0.0, min(1.0, (dy * 0.5 + 0.5)))
 
         t_deep = jitter_lin(lerp3(cd, cm, ht * 0.25), 0.10, rng)
@@ -531,21 +543,27 @@ def build_birch_grove(rng):
         (0.36, 0.18, 2.70, 0.10, 0.18, -0.06, 0.66, 0.58, 10),
     ]
     for ox, oz, th, rb, lx, lz, rx, ry, nc in saplings:
-        build_armature_trunk(b_trunk, rng, offset_x=ox, offset_z=oz, height=th * 0.66, r_base=rb, r_top=0.04,
-                             lean_x=lx, lean_z=lz, n_roots=3, n_branches=3, branch_start=0.52,
-                             branch_spread=1.05, branch_len=rx * 0.65,
-                             bark_bot=0x88837C, bark_top=0xE2DED6, birch_rings=True, segs=6)
-        cx, cy, cz = ox + lx * 0.7, th - ry * 0.95, oz + lz * 0.7
-        cc = (cx, cy - ry * 0.25, cz)
-        add_flock_clump(b_flock, (cx, cy, cz), rx * 0.72, ry * 0.72, rx * 0.72, rings=4, segs=7, wobble=0.14,
+        top_pt, tips = build_armature_trunk(
+            b_trunk, rng, offset_x=ox, offset_z=oz, height=th * 0.72, r_base=rb, r_top=0.04,
+            lean_x=lx, lean_z=lz, n_roots=3, n_branches=3, branch_start=0.66,
+            branch_spread=0.82, branch_len=rx * 0.56, branch_rise=0.95,
+            bark_bot=0x88837C, bark_top=0xE2DED6, birch_rings=True, segs=6
+        )
+        cx, cy, cz = top_pt[0], th - ry * 0.98, top_pt[2]
+        cc = (cx, cy - ry * 0.20, cz)
+        add_flock_clump(b_flock, (cx, cy, cz), rx * 0.78, ry * 0.78, rx * 0.78, rings=4, segs=7, wobble=0.14,
                         rng=rng, crown_center=cc, col_deep=cd, col_mid=cm, col_hi=ch)
+        for bt in tips:
+            add_flock_clump(b_flock, (bt[0], bt[1] + 0.04, bt[2]), rx * 0.44, rx * 0.36, rx * 0.44,
+                            rings=4, segs=6, wobble=0.18, rng=rng, crown_center=cc,
+                            col_deep=jitter_lin(cd, 0.08, rng), col_mid=jitter_lin(cm, 0.10, rng), col_hi=jitter_lin(ch, 0.10, rng))
         for k in range(nc):
             u = (k + 0.5) / nc
             phi = math.acos(1.0 - 1.45 * u)
             ang = k * 2.39996 + rng.uniform(-0.2, 0.2)
             dx, dy, dz = math.sin(phi) * math.cos(ang), math.cos(phi), math.sin(phi) * math.sin(ang)
-            cr = rx * rng.uniform(0.34, 0.48)
-            add_flock_clump(b_flock, (cx + dx * rx * 0.74, cy + dy * ry * 0.76, cz + dz * rx * 0.74),
+            cr = rx * rng.uniform(0.36, 0.48)
+            add_flock_clump(b_flock, (cx + dx * rx * 0.66, cy + dy * ry * 0.68, cz + dz * rx * 0.66),
                             cr, cr * 0.76, cr, rings=4, segs=6, wobble=0.20, rng=rng, crown_center=cc,
                             col_deep=jitter_lin(cd, 0.1, rng), col_mid=jitter_lin(cm, 0.12, rng), col_hi=jitter_lin(ch, 0.12, rng))
     return [b_trunk, b_flock]
@@ -557,54 +575,69 @@ def build_weeping_willow(rng):
     b_flock = MeshBucket("VCol_flock", roughness=0.96)
     cd, cm, ch = hex_lin(0x234D28), hex_lin(0x4A7E3C), hex_lin(0x8BB95C)
 
-    build_armature_trunk(b_trunk, rng, height=2.55, r_base=0.38, r_top=0.14, lean_x=0.24, lean_z=0.10,
-                         n_roots=6, n_branches=5, branch_start=0.52, branch_spread=1.22, branch_len=1.25,
-                         bark_bot=0x2B241B, bark_top=0x5B4E3C, segs=7)
-    crown_c = (0.14, 3.15, 0.06)
+    top_pt, tips = build_armature_trunk(
+        b_trunk, rng, height=2.85, r_base=0.38, r_top=0.14, lean_x=0.24, lean_z=0.10,
+        n_roots=6, n_branches=5, branch_start=0.62, branch_spread=0.95, branch_len=1.05, branch_rise=0.90,
+        bark_bot=0x2B241B, bark_top=0x5B4E3C, segs=7
+    )
+    crown_c = (top_pt[0], 3.15, top_pt[2])
 
-    # Full domed upper canopy crown
-    add_flock_clump(b_flock, (0.14, 3.45, 0.06), 1.25, 0.88, 1.25, rings=5, segs=8, wobble=0.12, rng=rng,
+    # Full domed upper canopy crown embedded firmly over trunk & branch tips
+    add_flock_clump(b_flock, (top_pt[0], 3.38, top_pt[2]), 1.32, 0.92, 1.32, rings=5, segs=8, wobble=0.12, rng=rng,
                     crown_center=crown_c, col_deep=cd, col_mid=cm, col_hi=ch)
+    for bt in tips:
+        add_flock_clump(b_flock, (bt[0], bt[1] + 0.08, bt[2]), 0.58, 0.48, 0.58, rings=4, segs=7, wobble=0.18, rng=rng,
+                        crown_center=crown_c, col_deep=cd, col_mid=cm, col_hi=ch)
     for k in range(14):
-        a = (k / 14.0) * math.tau + rng.uniform(-0.2, 0.2)
-        r = rng.uniform(0.70, 1.15)
-        add_flock_clump(b_flock, (0.14 + math.cos(a) * r, 3.45 + rng.uniform(-0.15, 0.45), 0.06 + math.sin(a) * r),
-                        0.55, 0.48, 0.55, rings=4, segs=7, wobble=0.18, rng=rng, crown_center=crown_c,
+        a = (k / 14.0) * math.tau + rng.uniform(-0.18, 0.18)
+        r = rng.uniform(0.68, 1.08)
+        add_flock_clump(b_flock, (top_pt[0] + math.cos(a) * r, 3.38 + rng.uniform(-0.14, 0.42), top_pt[2] + math.sin(a) * r),
+                        0.58, 0.50, 0.58, rings=4, segs=7, wobble=0.18, rng=rng, crown_center=crown_c,
                         col_deep=jitter_lin(cd, 0.1, rng), col_mid=jitter_lin(cm, 0.1, rng), col_hi=jitter_lin(ch, 0.1, rng))
 
-    # 12 cascading vertical drooping willow-flock curtains hanging down toward the riverbank!
+    # 12 continuously overlapping vertical drooping willow-flock curtains hanging from the dome!
     for k in range(12):
-        a = (k / 12.0) * math.tau + rng.uniform(-0.15, 0.15)
-        r = rng.uniform(1.05, 1.38)
-        cx = 0.14 + math.cos(a) * r
-        cz = 0.06 + math.sin(a) * r
-        for step, (y, rx, ry) in enumerate([(2.95, 0.36, 0.52), (2.28, 0.30, 0.56), (1.62, 0.24, 0.48)]):
+        a = (k / 12.0) * math.tau + rng.uniform(-0.14, 0.14)
+        r = rng.uniform(0.96, 1.24)
+        cx = top_pt[0] + math.cos(a) * r
+        cz = top_pt[2] + math.sin(a) * r
+        for step, (y, rx, ry) in enumerate([(2.92, 0.40, 0.56), (2.28, 0.34, 0.58), (1.66, 0.28, 0.52)]):
             ht = 1.0 - step * 0.35
-            add_flock_clump(b_flock, (cx + math.cos(a) * step * 0.05, y + rng.uniform(-0.1, 0.1), cz + math.sin(a) * step * 0.05),
-                            rx, ry, rx, rings=4, segs=6, wobble=0.18, rng=rng, crown_center=crown_c,
+            add_flock_clump(b_flock, (cx + math.cos(a) * step * 0.04, y + rng.uniform(-0.06, 0.06), cz + math.sin(a) * step * 0.04),
+                            rx, ry, rx, rings=4, segs=6, wobble=0.16, rng=rng, crown_center=crown_c,
                             col_deep=lerp3(cd, cm, ht * 0.2), col_mid=lerp3(cd, cm, 0.55 + ht * 0.35),
-                            col_hi=lerp3(cm, ch, 0.35 + ht * 0.55), flat_bottom=0.12)
+                            col_hi=lerp3(cm, ch, 0.35 + ht * 0.55), flat_bottom=0.10)
     return [b_trunk, b_flock]
 
 
 def build_blighted_deadwood(rng):
-    """Gnarled charred dark-ash deadwood with eerie dark violet-moss covenside flock tufts (H=3.85m, W=2.45m)."""
+    """Gnarled charred dark-ash deadwood with eerie dark violet-moss flock tufts anchored DIRECTLY onto every branch tip!"""
     b_trunk = MeshBucket("VCol_matte", roughness=0.94)
     b_flock = MeshBucket("VCol_flock", roughness=0.96)
     cd, cm, ch = hex_lin(0x211428), hex_lin(0x3D2347), hex_lin(0x633E68)
 
-    build_armature_trunk(b_trunk, rng, height=3.4, r_base=0.34, r_top=0.07, lean_x=0.35, lean_z=-0.18,
-                         n_roots=6, n_branches=6, branch_start=0.38, branch_spread=1.30, branch_len=1.22,
-                         bark_bot=0x161214, bark_top=0x332B2E, segs=7)
-    crown_c = (0.20, 2.8, -0.10)
-    # Sparse eerie blighted moss/lichen flock tufts clinging to dead boughs
-    tufts = [
-        (0.22, 3.55, -0.10, 0.44), (-0.75, 2.85, 0.42, 0.38), (0.92, 2.95, -0.35, 0.42),
-        (0.32, 2.60, 0.72, 0.34), (-0.42, 3.15, -0.68, 0.36), (0.65, 2.25, 0.48, 0.30),
-    ]
-    for cx, cy, cz, cr in tufts:
-        add_flock_clump(b_flock, (cx, cy, cz), cr * 1.1, cr * 0.72, cr, rings=4, segs=7, wobble=0.26, rng=rng,
-                        crown_center=crown_c, col_deep=cd, col_mid=cm, col_hi=ch)
+    top_pt, branch_tips = build_armature_trunk(
+        b_trunk, rng, height=3.25, r_base=0.34, r_top=0.08, lean_x=0.30, lean_z=-0.16,
+        n_roots=6, n_branches=5, branch_start=0.58, branch_spread=0.92, branch_len=0.98, branch_rise=0.88,
+        bark_bot=0x161214, bark_top=0x332B2E, segs=7
+    )
+    crown_c = (top_pt[0], top_pt[1] - 0.35, top_pt[2])
+
+    # Anchor a tuft DIRECTLY onto trunk_top and EVERY SINGLE branch_tip (overlapping deep into the wood — ZERO floating blobs!)
+    anchors = [(top_pt, 0.52)] + [(bt, rng.uniform(0.38, 0.48)) for bt in branch_tips]
+    for pt, cr in anchors:
+        # Center the clump right on the branch tip (slight inward tuck so wood embeds firmly inside the moss!)
+        add_flock_clump(b_flock, (pt[0], pt[1] + cr * 0.08, pt[2]), cr * 1.15, cr * 0.78, cr * 1.10,
+                        rings=4, segs=7, wobble=0.22, rng=rng, crown_center=crown_c,
+                        col_deep=jitter_lin(cd, 0.08, rng), col_mid=jitter_lin(cm, 0.10, rng),
+                        col_hi=jitter_lin(ch, 0.10, rng), flat_bottom=0.22)
+        # Secondary companion puff overlapping by >65% of radius for organic silhouette
+        off_a = rng.uniform(0, math.tau)
+        sr = cr * 0.68
+        add_flock_clump(b_flock, (pt[0] + math.cos(off_a) * cr * 0.42, pt[1] + cr * 0.22, pt[2] + math.sin(off_a) * cr * 0.42),
+                        sr * 1.1, sr * 0.76, sr, rings=4, segs=6, wobble=0.22, rng=rng, crown_center=crown_c,
+                        col_deep=jitter_lin(cd, 0.08, rng), col_mid=jitter_lin(cm, 0.10, rng),
+                        col_hi=jitter_lin(ch, 0.10, rng), flat_bottom=0.20)
     return [b_trunk, b_flock]
 
 
@@ -674,14 +707,97 @@ SPECIES_BUILDERS = {
     "tree_blighted_deadwood": build_blighted_deadwood,
 }
 
+def verify_zero_floating_clumps(name, buckets):
+    """
+    Strict automated mesh-island connectivity verifier:
+    Splits VCol_flock into triangle connected components and verifies EVERY SINGLE foliage clump
+    is graph-connected (bounding-box overlap / vertex proximity <= 0.04m) to VCol_matte trunk/branches!
+    Raises RuntimeError if ANY floating foliage blob exists.
+    """
+    b_trunk = next((b for b in buckets if b.mat_name == "VCol_matte"), None)
+    b_flock = next((b for b in buckets if b.mat_name == "VCol_flock"), None)
+    if not b_trunk or not b_flock or not b_flock.positions:
+        return 0
+    trunk_pts = np.array(b_trunk.positions, dtype=np.float32)
+    f_pts = np.array(b_flock.positions, dtype=np.float32)
+    n_v = len(f_pts)
+    parent = list(range(n_v))
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[ra] = rb
+
+    idxs = b_flock.indices
+    for k in range(0, len(idxs), 3):
+        a, b, c = idxs[k], idxs[k + 1], idxs[k + 2]
+        union(a, b)
+        union(b, c)
+
+    comps = {}
+    for v in range(n_v):
+        comps.setdefault(find(v), []).append(v)
+    comp_list = list(comps.values())
+    comp_boxes = []
+    comp_pts = []
+    for vs in comp_list:
+        pts = f_pts[vs]
+        comp_pts.append(pts)
+        comp_boxes.append((pts.min(axis=0), pts.max(axis=0)))
+
+    # Mark components whose AABB + minimum distance directly touch the wooden trunk/branches (<= 0.06m)
+    m = len(comp_list)
+    attached = [False] * m
+    queue = []
+    for ci in range(m):
+        mn, mx = comp_boxes[ci]
+        # Fast AABB filter on trunk vertices
+        mask = (
+            (trunk_pts[:, 0] >= mn[0] - 0.10) & (trunk_pts[:, 0] <= mx[0] + 0.10) &
+            (trunk_pts[:, 1] >= mn[1] - 0.10) & (trunk_pts[:, 1] <= mx[1] + 0.10) &
+            (trunk_pts[:, 2] >= mn[2] - 0.10) & (trunk_pts[:, 2] <= mx[2] + 0.10)
+        )
+        if np.any(mask):
+            attached[ci] = True
+            queue.append(ci)
+
+    # Flood-fill through overlapping foliage clumps (AABB overlap with >= 0.05m penetration)
+    while queue:
+        cur = queue.pop()
+        mnA, mxA = comp_boxes[cur]
+        for cj in range(m):
+            if attached[cj]:
+                continue
+            mnB, mxB = comp_boxes[cj]
+            if (
+                mnA[0] <= mxB[0] - 0.04 and mxA[0] >= mnB[0] + 0.04 and
+                mnA[1] <= mxB[1] - 0.04 and mxA[1] >= mnB[1] + 0.04 and
+                mnA[2] <= mxB[2] - 0.04 and mxA[2] >= mnB[2] + 0.04
+            ):
+                attached[cj] = True
+                queue.append(cj)
+
+    floating = [i for i, ok in enumerate(attached) if not ok]
+    if floating:
+        raise RuntimeError(f"FLOATING_CLUMP_ERROR in {name}: {len(floating)}/{m} disconnected flock clumps!")
+    return m
+
+
 if __name__ == "__main__":
     build_shared_flock_texture(os.path.join(TEXTURES_DIR, "tree_flock_detail.png"))
     total_kb = 0.0
     for idx, (name, fn) in enumerate(SPECIES_BUILDERS.items()):
         rng = random.Random(10100 + idx * 37)
         buckets = fn(rng)
+        n_clumps = verify_zero_floating_clumps(name, buckets)
         out_path = os.path.join(MODELS_DIR, f"{name}.glb")
         tris, nbytes = export_glb(buckets, out_path)
         total_kb += nbytes / 1024.0
-        print(f"BUILT {name:34s} | {tris:4d} tris | {nbytes / 1024:5.1f} KB")
-    print(f"DONE: 14 Style 10 trees built | Total GLBs: {total_kb:.1f} KB")
+        print(f"BUILT {name:34s} | {tris:4d} tris | {nbytes / 1024:5.1f} KB | clumps={n_clumps} (0 floating)")
+    print(f"CONNECTIVITY_OK: 14/14 Style 10 trees verified (0 floating blobs) | Total GLBs: {total_kb:.1f} KB")

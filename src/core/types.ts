@@ -265,6 +265,34 @@ export interface WorldLeyLine {
   to: [number, number, number];
 }
 
+export interface WorldPickupData {
+  id: string;
+  zone: ZoneId;
+  region: string;
+  kind: 'book' | 'ore' | 'herb' | 'cask' | 'bounty' | 'brazier';
+  x: number;
+  z: number;
+  label: string;
+  bookId?: string;
+  itemId?: string;
+  qty?: number;
+}
+
+export interface WorldPoiAnchors {
+  montaillouSpawn: [number, number];
+  valfoixSpawn: [number, number];
+  cryptCleft: [number, number, number];
+  cryptExit: [number, number];
+  minePortal: [number, number];
+  mineExit: [number, number];
+  snowZones: Array<[number, number, number]>;
+  chimneys: Array<[number, number, number]>;
+  lightAnchors: Array<{ hex: number; x: number; y: number; z: number; intensity: number; dist: number; flicker?: boolean }>;
+  bridges: Array<{ x: number; z: number; yaw: number; scale: number; halfLen: number; halfW: number }>;
+  watermill?: { x: number; z: number; yaw: number; wheelX: number; wheelZ: number; dryX: number; dryZ: number };
+  mineRailPorts?: Array<{ from: [number, number]; to: [number, number]; piece: string }>;
+}
+
 export interface WorldZoneData {
   id: ZoneId;
   name: string;
@@ -277,6 +305,8 @@ export interface WorldZoneData {
   blockedTiles?: number[];
   instances: WorldInstance[];
   leyLines?: WorldLeyLine[];
+  pickups?: WorldPickupData[];
+  poiAnchors?: WorldPoiAnchors;
 }
 
 export interface WorldRegionData {
@@ -286,6 +316,8 @@ export interface WorldRegionData {
   accent: string;
   name: string;
   chunks: string;
+  spawnX?: number;
+  spawnZ?: number;
   cam: { x: number; y: number; z: number; dist: number; yaw: number; pitch: number };
   summary: string;
   clues: string;
@@ -302,6 +334,7 @@ export interface WorldRegionData {
 export interface WorldData {
   version: string;
   generatedAt: string;
+  seed?: number;
   zones: Record<ZoneId, WorldZoneData>;
   regions: WorldRegionData[];
   assetManifest?: Record<string, unknown>;
@@ -499,6 +532,7 @@ export interface SaveSlotMeta {
 }
 
 export interface GameState {
+  worldSeed: number;
   mode: GameMode;
   activeModal: ActiveModal;
   zone: ZoneId;

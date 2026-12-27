@@ -993,7 +993,7 @@ def bake_vertex_colors_and_merge_skinned(meshes, arm_obj, model_prefix: str):
 
 
 # ---------------------------------------------------------------------------
-# Character-Space Quaternion Keyframing Engine
+# Character-Space Quaternion & Hierarchical Target-Direction Pose Engine
 # ---------------------------------------------------------------------------
 
 def _prep_pose_bones(arm_obj):
@@ -1010,12 +1010,10 @@ def _prep_pose_bones(arm_obj):
 def _set_char_rot(arm_obj, rest_mats, bone_name: str, pitch_deg=0.0, roll_deg=0.0, yaw_deg=0.0):
     """
     Apply a rotation defined in CHARACTER SPACE (+X=Left, -Y=Forward, +Z=Up) directly to a PoseBone!
-    - +pitch_deg around +X: tilts top FORWARD (towards -Y), or swings hanging limb BACKWARD (+Y)
-      Wait: right-hand rule around +X:
-        +pitch rotates +Y -> +Z and +Z -> -Y (i.e. torso bows FORWARD; arm/leg hanging down -Z swings BACKWARD +Y;
-        so -pitch swings a leg/arm FORWARD towards -Y and lifts it UP!).
-    - +roll_deg around +Y: tilts +Z toward +X (leans LEFT!).
-    - +yaw_deg around +Z: turns front (-Y) toward +X (turns RIGHT-to-LEFT / counter-clockwise from above!).
+    - +pitch_deg around +X: bows an upward bone (+Z) FORWARD (-Y); swings a hanging bone (-Z) BACKWARD (+Y).
+      (-pitch_deg swings a hanging leg/arm FORWARD toward -Y and lifts it UP!)
+    - +roll_deg around +Y: tilts +Z toward +X (leans LEFT); swings hanging -Z toward -X.
+    - +yaw_deg around +Z: turns front (-Y) toward +X (counter-clockwise from above).
     """
     pb = arm_obj.pose.bones.get(bone_name)
     if pb is None:
@@ -1039,37 +1037,261 @@ def _reset_pose(arm_obj):
     for pb in arm_obj.pose.bones:
         pb.rotation_quaternion = Quaternion((1, 0, 0, 0))
         pb.location = Vector((0, 0, 0))
+        pb.scale = Vector((1, 1, 1))
 
 
-def _key_all(arm_obj, frame: int, loc_bones=("Root", "Pelvis")):
+def compose_poses(*poses):
+    """
+    Combine one or more pose dictionaries cleanly (e.g. compose_poses(explore_base, walk_delta)):
+      - Standard bone Euler entries `(p, r, y)` and `("LOC", bone)` entries ADD together.
+      - `("DIR", bone)`, `("SCALE", bone)`, and control keys (`"_GROUND"`, `"_FOOT_BONES"`)
+        override earlier dicts cleanly when specified in a later dict.
+    """
+    out = {}
+    for pd in poses:
+        if not pd:
+            continue
+        for k, v in pd.items():
+            if isinstance(k, str) and k.startswith("_"):
+                out[k] = v
+            elif isinstance(k, tuple) and k[0] in ("DIR", "SCALE"):
+                out[k] = v
+            elif isinstance(k, tuple) and k[0] == "LOC":
+                prev = out.get(k, (0.0, 0.0, 0.0))
+                out[k] = (prev[0] + v[0], prev[1] + v[1], prev[2] + v[2])
+            else:
+                prev = out.get(k, (0.0, 0.0, 0.0))
+                out[k] = (prev[0] + v[0], prev[1] + v[1], prev[2] + v[2])
+    return out
+
+
+def _topo_sorted_pose_bones(arm_obj):
+    """Return PoseBones in strict parent-before-child order."""
+    ordered = []
+    visited = set()
+
+    def visit(pb):
+        if pb.name in visited:
+            return
+        if pb.parent is not None:
+            visit(pb.parent)
+        visited.add(pb.name)
+        ordered.append(pb)
+
+    for pb in arm_obj.pose.bones:
+        visit(pb)
+    return ordered
+
+
+def _collect_foot_vert_indices(meshes, foot_bone_names=("Foot_L", "Foot_R")):
+    """Pre-collect vertex indices strongly bound to foot/paw/hoof bones for exact millimeter grounding."""
+    foot_set = set(foot_bone_names)
+    refs = []
+    for obj in (meshes or []):
+        if obj.type != "MESH" or not obj.data:
+            continue
+        vg_idxs = {vg.index for vg in obj.vertex_groups if vg.name in foot_set}
+        if not vg_idxs:
+            continue
+        v_ids = []
+        for v in obj.data.vertices:
+            w_sum = 0.0
+            for g in v.groups:
+                if g.group in vg_idxs:
+                    w_sum += g.weight
+            if w_sum >= 0.45:
+                v_ids.append(v.index)
+        if v_ids:
+            refs.append((obj, v_ids))
+    return refs
+
+
+def _measure_deformed_min_z(arm_obj, foot_refs, fallback_meshes=None):
+    """Measure exact world-space minimum Z of the posed character's feet/paws/hooves."""
+    bpy.context.view_layer.update()
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    min_z = float("inf")
+
+    if foot_refs:
+        for obj, v_ids in foot_refs:
+            eo = obj.evaluated_get(depsgraph)
+            me = eo.to_mesh()
+            mw = eo.matrix_world
+            verts = me.vertices
+            for vi in v_ids:
+                if vi < len(verts):
+                    wz = (mw @ verts[vi].co).z
+                    if wz < min_z:
+                        min_z = wz
+            eo.to_mesh_clear()
+        if math.isfinite(min_z):
+            return min_z
+
+    # Fallback: check lowest vertex of body meshes if no explicit foot groups matched
+    for obj in (fallback_meshes or []):
+        if obj.type != "MESH" or not obj.data:
+            continue
+        eo = obj.evaluated_get(depsgraph)
+        me = eo.to_mesh()
+        mw = eo.matrix_world
+        for v in me.vertices:
+            wz = (mw @ v.co).z
+            if wz < min_z:
+                min_z = wz
+        eo.to_mesh_clear()
+    return min_z if math.isfinite(min_z) else 0.0
+
+
+def apply_pose_spec(arm_obj, rest_mats, pdict: dict, foot_refs=None, ground_meshes=None, ground_bone="Pelvis"):
+    """
+    Apply a rich pose dictionary in strict parent-before-child hierarchical order:
+      - `("DIR", bone)`: align bone's +Y axis in character space to `(tx, ty, tz)` or `(tx, ty, tz, twist_deg)`
+        accounting for all parent rotations, eliminating frozen sculpted rest-pose bias!
+      - `bone`: apply `(pitch_deg, roll_deg, yaw_deg)` in character space ON TOP of any `DIR` alignment!
+      - `("LOC", bone)`: translate bone in character space `(dx, dy, dz)`.
+      - `("SCALE", bone)`: scale bone `(sx, sy, sz)` (e.g. hide/show arrows).
+      - `"_GROUND": target_min_z`: auto-adjust `ground_bone` Z so the actual deformed lowest foot/paw
+        vertex sits cleanly on `target_min_z` (zero floating feet, zero sunken ankles!).
+    """
+    _reset_pose(arm_obj)
+    topo = _topo_sorted_pose_bones(arm_obj)
+
+    dir_targets = {}
+    euler_deltas = {}
+    loc_targets = {}
+    scale_targets = {}
+
+    for k, val in pdict.items():
+        if isinstance(k, str) and k.startswith("_"):
+            continue
+        elif isinstance(k, tuple):
+            tag, bname = k[0], k[1]
+            if tag == "DIR":
+                dir_targets[bname] = val
+            elif tag == "LOC":
+                loc_targets[bname] = val
+            elif tag == "SCALE":
+                scale_targets[bname] = val
+        else:
+            euler_deltas[k] = val
+
+    # Track posed armature-space 3x3 rotation matrix per bone in topological order
+    m_cur = {}
+    for pb in topo:
+        bn = pb.name
+        m_rest = rest_mats[bn]
+        if pb.parent is not None and pb.parent.name in m_cur:
+            p_bn = pb.parent.name
+            m_pre = m_cur[p_bn] @ rest_mats[p_bn].inverted() @ m_rest
+        else:
+            m_pre = m_rest.copy()
+
+        m_post = m_pre.copy()
+
+        # 1. Optional world-space direction alignment (breaks frozen sculpted limb pose!)
+        if bn in dir_targets:
+            spec = dir_targets[bn]
+            tvec = Vector((spec[0], spec[1], spec[2]))
+            twist_deg = spec[3] if len(spec) >= 4 else 0.0
+            if tvec.length > 1e-6:
+                tdir = tvec.normalized()
+                cur_dir = (m_post @ Vector((0.0, 1.0, 0.0))).normalized()
+                q_swing = cur_dir.rotation_difference(tdir)
+                if abs(twist_deg) > 1e-5:
+                    q_world = Quaternion(tdir, math.radians(twist_deg)) @ q_swing
+                else:
+                    q_world = q_swing
+                m_post = q_world.to_matrix() @ m_post
+
+        # 2. Optional character-space Euler delta layered smoothly ON TOP
+        if bn in euler_deltas:
+            p_deg, r_deg, y_deg = euler_deltas[bn]
+            if abs(p_deg) > 1e-5 or abs(r_deg) > 1e-5 or abs(y_deg) > 1e-5:
+                r_char = Euler((math.radians(p_deg), math.radians(r_deg), math.radians(y_deg)), "XYZ").to_matrix()
+                m_post = r_char @ m_post
+
+        r_local = m_pre.inverted() @ m_post
+        pb.rotation_quaternion = r_local.to_quaternion()
+        m_cur[bn] = m_post
+
+        if bn in loc_targets:
+            _set_char_loc(arm_obj, rest_mats, bn, *loc_targets[bn])
+        if bn in scale_targets:
+            sx, sy, sz = scale_targets[bn]
+            pb.scale = Vector((sx, sy, sz))
+
+    # 3. Optional millimeter-exact automatic foot grounding!
+    if "_GROUND" in pdict and pdict["_GROUND"] is not None:
+        target_z = float(pdict["_GROUND"])
+        cur_min_z = _measure_deformed_min_z(arm_obj, foot_refs, ground_meshes)
+        dz_fix = target_z - cur_min_z
+        # Clamp extreme runaway adjustments while smoothly fixing any crouch/stand/stride offset
+        dz_fix = max(-0.65, min(0.65, dz_fix))
+        base_loc = loc_targets.get(ground_bone, (0.0, 0.0, 0.0))
+        _set_char_loc(arm_obj, rest_mats, ground_bone, base_loc[0], base_loc[1], base_loc[2] + dz_fix)
+
+
+def _key_all(arm_obj, frame: int, loc_bones=("Root", "Pelvis"), scale_bones=()):
+    scale_set = set(scale_bones)
     for pb in arm_obj.pose.bones:
         pb.keyframe_insert(data_path="rotation_quaternion", frame=frame)
         if pb.name in loc_bones:
             pb.keyframe_insert(data_path="location", frame=frame)
+        if pb.name in scale_set:
+            pb.keyframe_insert(data_path="scale", frame=frame)
 
 
-def build_action(arm_obj, action_name: str, frame_poses: list, fps=24):
+def remove_action(arm_obj, action_name: str):
+    """Remove any existing NLA track and Action matching action_name cleanly."""
+    if arm_obj.animation_data:
+        for tr in list(arm_obj.animation_data.nla_tracks):
+            if tr.name == action_name:
+                arm_obj.animation_data.nla_tracks.remove(tr)
+    old = bpy.data.actions.get(action_name)
+    if old:
+        bpy.data.actions.remove(old)
+
+
+def build_action(
+    arm_obj,
+    action_name: str,
+    frame_poses: list,
+    fps=24,
+    loc_bones=("Root", "Pelvis"),
+    scale_bones=(),
+    ground_meshes=None,
+    foot_bone_names=("Foot_L", "Foot_R"),
+    ground_bone="Pelvis",
+):
     """
-    Create a clean Blender Action from a list of (frame, pose_dict) entries, where pose_dict maps:
-      bone_name -> (pitch_deg, roll_deg, yaw_deg)
-      or ("LOC", bone_name) -> (dx, dy, dz)
+    Create a clean Blender Action from a list of `(frame, pose_dict)` entries.
+    Automatically replaces any prior clip of the same name, supports hierarchical `DIR` target
+    alignment, `LOC`, `SCALE`, and millimeter-exact `_GROUND` foot grounding!
     """
+    remove_action(arm_obj, action_name)
     bpy.context.scene.render.fps = fps
     if arm_obj.animation_data is None:
         arm_obj.animation_data_create()
+    # Prevent previously pushed NLA strips from overwriting frame-0 pose during view_layer.update() grounding!
+    arm_obj.animation_data.use_nla = False
     act = bpy.data.actions.new(name=action_name)
     act.use_fake_user = True
     arm_obj.animation_data.action = act
     rest_mats = _prep_pose_bones(arm_obj)
 
+    uses_ground = any(isinstance(pd, dict) and ("_GROUND" in pd) for _, pd in frame_poses)
+    foot_refs = _collect_foot_vert_indices(ground_meshes, foot_bone_names) if (uses_ground and ground_meshes) else None
+
     for frame, pdict in frame_poses:
-        _reset_pose(arm_obj)
-        for k, val in pdict.items():
-            if isinstance(k, tuple) and k[0] == "LOC":
-                _set_char_loc(arm_obj, rest_mats, k[1], *val)
-            else:
-                _set_char_rot(arm_obj, rest_mats, k, *val)
-        _key_all(arm_obj, frame)
+        apply_pose_spec(
+            arm_obj,
+            rest_mats,
+            pdict,
+            foot_refs=foot_refs,
+            ground_meshes=ground_meshes,
+            ground_bone=ground_bone,
+        )
+        _key_all(arm_obj, frame, loc_bones=loc_bones, scale_bones=scale_bones)
 
     # Smooth Bezier easing on all F-curves
     try:
@@ -1102,665 +1324,575 @@ def build_action(arm_obj, action_name: str, frame_poses: list, fps=24):
 
 
 # ---------------------------------------------------------------------------
-# Rich Archetype Animation Library (Biped Heroes, Enemies & NPCs)
+# Dual-Stance Natural Exploration + Combat Animation Library (All Bipeds!)
 # ---------------------------------------------------------------------------
 
-def create_biped_animations(arm_obj, style="sword_shield", is_npc=False, bH=1.6):
+def create_dual_stance_biped_animations(
+    arm_obj,
+    explore_base: dict,
+    combat_base: dict = None,
+    style: str = "sword_shield",
+    is_npc: bool = False,
+    bH: float = 1.6,
+    ground_meshes=None,
+    scale_bones=(),
+    custom_fidget: dict = None,
+    custom_talk: list = None,
+    custom_attack: list = None,
+    custom_cast: list = None,
+    custom_use_item: list = None,
+    custom_throw: list = None,
+):
     """
-    Generates smooth, expressive, character-specific animation clips:
-      - Idle (56 frames @ 24fps = 2.33s loop)
-      - Walk (20 frames @ 24fps = 0.83s loop)
-      - Attack (18 frames @ 24fps = 0.75s, style-tailored!)
-      - Cast (19 frames @ 24fps = 0.79s)
-      - UseItem (21 frames @ 24fps = 0.88s — drink potion / eat provision!)
-      - Throw (16 frames @ 24fps = 0.67s — hurl flask / bomb!)
-      - Hit (11 frames @ 24fps = 0.46s)
-      - Death (21 frames @ 24fps = 0.88s)
-      - Talk (36 frames @ 24fps = 1.50s, for NPCs!)
+    Generates complete, natural, concept-faithful dual-stance animations:
+      - Town NPCs (`is_npc=True`):
+          `Idle` (living natural breathing + glance + subtle weight shift/occupation motion)
+          `Walk` (natural relaxed upright town stride)
+          `Talk` (expressive occupation / dialogue gesture)
+      - Heroes & Enemies (`is_npc=False`):
+          `ExploreIdle` (relaxed upright town/overworld idle — weapons lowered!)
+          `ExploreWalk` (natural unhurried exploration stride — ZERO combat crouch!)
+          `CombatIdle`  (distinct alert tactical battle stance — active ONLY in combat!)
+          `CombatWalk`  (alert braced combat stride keeping guard raised!)
+          `Attack`      (committed signature strike from combat_base!)
+          `Cast`        (class/enemy signature invocation from combat_base!)
+          `UseItem`     (drink tonic / eat provision!)
+          `Throw`       (athletic overhand flask/bodkin throw!)
+          `Hit`         (snappy stagger recoil returning to combat_base!)
+          `Death`       (dramatic collapse cleanly grounded on z=0!)
     """
     sc = bH / 1.6
+    eb = dict(explore_base or {})
+    if "_GROUND" not in eb:
+        eb["_GROUND"] = 0.0
+    cb = dict(combat_base if combat_base is not None else eb)
+    if "_GROUND" not in cb:
+        cb["_GROUND"] = 0.0
 
-    # 1. IDLE (breathing, weight shift, subtle weapon/staff poise, gentle look-around, cloak sway)
-    idle_pose_a = {
-        ("LOC", "Pelvis"): (0.0, 0.0, 0.0),
-        "Pelvis": (0, 0, 0),
-        "Spine": (0, 0, 0),
-        "Chest": (0, 0, 0),
-        "Head": (0, 0, 0),
-        "UpperArm_L": (0, 0, 0),
-        "Forearm_L": (0, 0, 0),
-        "UpperArm_R": (0, 0, 0),
-        "Forearm_R": (0, 0, 0),
-        "Cloak_Back": (0, 0, 0),
-    }
-    idle_pose_b = {
-        ("LOC", "Pelvis"): (0.008 * sc, 0.0, 0.012 * sc),
-        "Pelvis": (-1.2, 1.4, 1.5),
-        "Spine": (-1.5, -1.0, -1.0),
-        "Chest": (-2.4, -0.8, 1.2),
-        "Head": (-2.2, 1.2, 5.5),
-        "UpperArm_L": (-3.5, 2.5, 1.5),
-        "Forearm_L": (-4.5, 0.0, 2.0),
-        "UpperArm_R": (2.5, -2.5, -1.5),
-        "Forearm_R": (-3.0, 0.0, -1.5),
-        "Cloak_Back": (4.5, 1.5, 0.0),
-    }
-    idle_pose_c = {
-        ("LOC", "Pelvis"): (-0.008 * sc, 0.0, -0.006 * sc),
-        "Pelvis": (1.0, -1.4, -1.5),
-        "Spine": (1.2, 1.0, 1.0),
-        "Chest": (1.8, 0.8, -1.2),
-        "Head": (1.5, -1.2, -5.0),
-        "UpperArm_L": (2.5, -2.0, -1.5),
-        "Forearm_L": (2.5, 0.0, -1.5),
-        "UpperArm_R": (-3.0, 2.0, 1.5),
-        "Forearm_R": (-4.0, 0.0, 1.5),
-        "Cloak_Back": (-3.0, -1.8, 0.0),
-    }
-    if style == "bard":
-        # Bard gently strums lute in Idle!
-        idle_pose_b["Forearm_R"] = (-16, 4, 8)
-        idle_pose_c["Forearm_R"] = (8, -4, -6)
-        idle_pose_b["Head"] = (4, 4, 6)
-        idle_pose_c["Head"] = (-2, -4, -6)
-    elif style == "blacksmith":
-        # Blacksmith periodically hefts hammer & inspects blade
-        idle_pose_b["UpperArm_R"] = (-14, -3, 0)
-        idle_pose_b["Forearm_R"] = (-18, 0, 4)
-        idle_pose_c["UpperArm_R"] = (6, 2, 0)
-    elif style == "stealth":
-        # Rogue stays alert in a coiled low breathing stance
-        idle_pose_b["Spine"] = (3.5, -1.5, 2.5)
-        idle_pose_b["Head"] = (-4.0, 2.0, 7.0)
-        idle_pose_c["Head"] = (-3.0, -2.0, -7.0)
+    def _build(name, frames):
+        build_action(
+            arm_obj,
+            name,
+            frames,
+            fps=24,
+            scale_bones=scale_bones,
+            ground_meshes=ground_meshes,
+        )
 
-    build_action(arm_obj, "Idle", [
-        (0, idle_pose_a),
-        (14, idle_pose_b),
-        (28, idle_pose_a),
-        (42, idle_pose_c),
-        (56, idle_pose_a),
+    # 1. NATURAL EXPLORATION / LIVING TOWN IDLE (64 frames @ 24fps = 2.67s loop)
+    # Subtle natural weight shift, unhurried chest breathing, gentle curious head glances!
+    exp_a = compose_poses(eb, {
+        "Pelvis": (0.0, 1.5, 1.0),
+        "Spine": (-0.6, -1.2, -0.8),
+        "Chest": (-1.0, -0.8, 0.8),
+        "Head": (-1.0, 1.0, 2.0),
+        "Cloak_Back": (1.5, 0.8, 0.0),
+    })
+    exp_b = compose_poses(eb, {
+        "Pelvis": (-1.0, 2.4, 2.2),
+        "Spine": (-1.8, -1.8, -1.4),
+        "Chest": (-2.8, -1.2, 1.6),
+        "Head": (-2.4, 1.8, 9.5),
+        "UpperArm_L": (-2.2, 1.8, 1.2),
+        "Forearm_L": (-3.0, 0.0, 1.5),
+        "UpperArm_R": (2.0, -1.8, -1.2),
+        "Forearm_R": (-2.2, 0.0, -1.2),
+        "Cloak_Back": (5.0, 1.6, 0.0),
+    }, custom_fidget or {})
+    exp_c = compose_poses(eb, {
+        "Pelvis": (0.8, -2.2, -2.0),
+        "Spine": (1.2, 1.6, 1.4),
+        "Chest": (1.8, 1.0, -1.4),
+        "Head": (1.2, -1.8, -8.5),
+        "UpperArm_L": (2.0, -1.5, -1.0),
+        "Forearm_L": (2.0, 0.0, -1.0),
+        "UpperArm_R": (-2.4, 1.5, 1.0),
+        "Forearm_R": (-3.0, 0.0, 1.0),
+        "Cloak_Back": (-2.5, -1.8, 0.0),
+    })
+
+    idle_clip_name = "Idle" if is_npc else "ExploreIdle"
+    _build(idle_clip_name, [
+        (0, exp_a),
+        (16, exp_b),
+        (32, exp_a),
+        (48, exp_c),
+        (64, exp_a),
     ])
 
-    # 2. WALK (crisp 20-frame seamless bipedal stride cycle: Left contact -> Passing -> Right contact -> Passing!)
-    # Note: -pitch swings a hanging leg FORWARD (toward -Y), +pitch swings leg BACKWARD (+Y)!
-    # Knee bends backward (+pitch on Shin bends lower leg back toward +Y!).
-    stride = 26 if style != "stealth" else 22
-    arm_sw = 18 if style not in ("bow", "staff") else 11
-    lean = 7 if style != "stealth" else 12
-    build_action(arm_obj, "Walk", [
-        (0, {
-            ("LOC", "Pelvis"): (0.0, 0.0, -0.020 * sc),
-            "Pelvis": (lean * 0.4, 2.5, 7.0),
-            "Spine": (lean * 0.6, -2.0, -5.0),
-            "Chest": (2.0, -1.5, -8.0),
-            "Head": (-lean * 0.6, 0.0, 4.0),
-            "Thigh_L": (-stride, 0, 0),
-            "Shin_L": (10, 0, 0),
-            "Foot_L": (-8, 0, 0),
-            "Thigh_R": (stride * 0.88, 0, 0),
-            "Shin_R": (22, 0, 0),
-            "Foot_R": (14, 0, 0),
-            "UpperArm_L": (arm_sw, 0, 0),
-            "Forearm_L": (-10, 0, 0),
-            "UpperArm_R": (-arm_sw, 0, 0),
-            "Forearm_R": (-16, 0, 0),
-            "Cloak_Back": (16, -2, -4),
-        }),
-        (5, {
-            ("LOC", "Pelvis"): (0.014 * sc, 0.0, 0.022 * sc),
-            "Pelvis": (lean * 0.3, -1.0, 0.0),
-            "Spine": (lean * 0.5, 1.0, 0.0),
-            "Chest": (1.5, 0.5, 0.0),
-            "Head": (-lean * 0.5, 0.0, 0.0),
-            "Thigh_L": (-4, 0, 0),
-            "Shin_L": (6, 0, 0),
-            "Foot_L": (0, 0, 0),
-            "Thigh_R": (-14, 0, 0),
-            "Shin_R": (46, 0, 0),
-            "Foot_R": (-12, 0, 0),
-            "UpperArm_L": (0, 0, 0),
-            "Forearm_L": (-12, 0, 0),
-            "UpperArm_R": (0, 0, 0),
-            "Forearm_R": (-12, 0, 0),
-            "Cloak_Back": (22, 0, 0),
-        }),
-        (10, {
-            ("LOC", "Pelvis"): (0.0, 0.0, -0.020 * sc),
-            "Pelvis": (lean * 0.4, -2.5, -7.0),
-            "Spine": (lean * 0.6, 2.0, 5.0),
-            "Chest": (2.0, 1.5, 8.0),
-            "Head": (-lean * 0.6, 0.0, -4.0),
-            "Thigh_L": (stride * 0.88, 0, 0),
-            "Shin_L": (22, 0, 0),
-            "Foot_L": (14, 0, 0),
-            "Thigh_R": (-stride, 0, 0),
-            "Shin_R": (10, 0, 0),
-            "Foot_R": (-8, 0, 0),
-            "UpperArm_L": (-arm_sw, 0, 0),
-            "Forearm_L": (-16, 0, 0),
-            "UpperArm_R": (arm_sw, 0, 0),
-            "Forearm_R": (-10, 0, 0),
-            "Cloak_Back": (16, 2, 4),
-        }),
-        (15, {
-            ("LOC", "Pelvis"): (-0.014 * sc, 0.0, 0.022 * sc),
-            "Pelvis": (lean * 0.3, 1.0, 0.0),
-            "Spine": (lean * 0.5, -1.0, 0.0),
-            "Chest": (1.5, -0.5, 0.0),
-            "Head": (-lean * 0.5, 0.0, 0.0),
-            "Thigh_L": (-14, 0, 0),
-            "Shin_L": (46, 0, 0),
-            "Foot_L": (-12, 0, 0),
-            "Thigh_R": (-4, 0, 0),
-            "Shin_R": (6, 0, 0),
-            "Foot_R": (0, 0, 0),
-            "UpperArm_L": (0, 0, 0),
-            "Forearm_L": (-12, 0, 0),
-            "UpperArm_R": (0, 0, 0),
-            "Forearm_R": (-12, 0, 0),
-            "Cloak_Back": (22, 0, 0),
-        }),
-        (20, {
-            ("LOC", "Pelvis"): (0.0, 0.0, -0.020 * sc),
-            "Pelvis": (lean * 0.4, 2.5, 7.0),
-            "Spine": (lean * 0.6, -2.0, -5.0),
-            "Chest": (2.0, -1.5, -8.0),
-            "Head": (-lean * 0.6, 0.0, 4.0),
-            "Thigh_L": (-stride, 0, 0),
-            "Shin_L": (10, 0, 0),
-            "Foot_L": (-8, 0, 0),
-            "Thigh_R": (stride * 0.88, 0, 0),
-            "Shin_R": (22, 0, 0),
-            "Foot_R": (14, 0, 0),
-            "UpperArm_L": (arm_sw, 0, 0),
-            "Forearm_L": (-10, 0, 0),
-            "UpperArm_R": (-arm_sw, 0, 0),
-            "Forearm_R": (-16, 0, 0),
-            "Cloak_Back": (16, -2, -4),
-        }),
+    # 2. NATURAL RELAXED EXPLORATION / TOWN WALK (22 frames @ 24fps = 0.92s loop)
+    # Upright spine, easy stride, relaxed arms swinging smoothly (NO combat crouch!)
+    w_stride = 24
+    w_arm = 16 if style not in ("staff", "bard", "basket") else 8
+    w_arm_l = 7 if style in ("staff_l", "bow") else w_arm
+    w_arm_r = 7 if style in ("staff_r", "halberd") else w_arm
+    walk_clip_name = "Walk" if is_npc else "ExploreWalk"
+    _build(walk_clip_name, [
+        (0, compose_poses(eb, {
+            "_GROUND": 0.0,
+            "Pelvis": (3.0, 2.2, 6.5),
+            "Spine": (3.0, -1.8, -4.5),
+            "Chest": (1.5, -1.2, -6.5),
+            "Head": (-3.5, 0.0, 3.0),
+            "Thigh_L": (-w_stride, 0, 0), "Shin_L": (8, 0, 0), "Foot_L": (-6, 0, 0),
+            "Thigh_R": (w_stride * 0.85, 0, 0), "Shin_R": (20, 0, 0), "Foot_R": (12, 0, 0),
+            "UpperArm_L": (w_arm_l, 0, 0), "Forearm_L": (-8, 0, 0),
+            "UpperArm_R": (-w_arm_r, 0, 0), "Forearm_R": (-14, 0, 0),
+            "Cloak_Back": (14, -2, -3),
+        })),
+        (5, compose_poses(eb, {
+            "_GROUND": 0.014 * sc,
+            "Pelvis": (2.0, -1.2, 0.0),
+            "Spine": (2.5, 1.0, 0.0),
+            "Chest": (1.0, 0.5, 0.0),
+            "Head": (-2.5, 0.0, 0.0),
+            "Thigh_L": (-3, 0, 0), "Shin_L": (5, 0, 0), "Foot_L": (0, 0, 0),
+            "Thigh_R": (-14, 0, 0), "Shin_R": (44, 0, 0), "Foot_R": (-12, 0, 0),
+            "UpperArm_L": (0, 0, 0), "Forearm_L": (-10, 0, 0),
+            "UpperArm_R": (0, 0, 0), "Forearm_R": (-10, 0, 0),
+            "Cloak_Back": (20, 0, 0),
+        })),
+        (11, compose_poses(eb, {
+            "_GROUND": 0.0,
+            "Pelvis": (3.0, -2.2, -6.5),
+            "Spine": (3.0, 1.8, 4.5),
+            "Chest": (1.5, 1.2, 6.5),
+            "Head": (-3.5, 0.0, -3.0),
+            "Thigh_L": (w_stride * 0.85, 0, 0), "Shin_L": (20, 0, 0), "Foot_L": (12, 0, 0),
+            "Thigh_R": (-w_stride, 0, 0), "Shin_R": (8, 0, 0), "Foot_R": (-6, 0, 0),
+            "UpperArm_L": (-w_arm_l, 0, 0), "Forearm_L": (-14, 0, 0),
+            "UpperArm_R": (w_arm_r, 0, 0), "Forearm_R": (-8, 0, 0),
+            "Cloak_Back": (14, 2, 3),
+        })),
+        (16, compose_poses(eb, {
+            "_GROUND": 0.014 * sc,
+            "Pelvis": (2.0, 1.2, 0.0),
+            "Spine": (2.5, -1.0, 0.0),
+            "Chest": (1.0, -0.5, 0.0),
+            "Head": (-2.5, 0.0, 0.0),
+            "Thigh_L": (-14, 0, 0), "Shin_L": (44, 0, 0), "Foot_L": (-12, 0, 0),
+            "Thigh_R": (-3, 0, 0), "Shin_R": (5, 0, 0), "Foot_R": (0, 0, 0),
+            "UpperArm_L": (0, 0, 0), "Forearm_L": (-10, 0, 0),
+            "UpperArm_R": (0, 0, 0), "Forearm_R": (-10, 0, 0),
+            "Cloak_Back": (20, 0, 0),
+        })),
+        (22, compose_poses(eb, {
+            "_GROUND": 0.0,
+            "Pelvis": (3.0, 2.2, 6.5),
+            "Spine": (3.0, -1.8, -4.5),
+            "Chest": (1.5, -1.2, -6.5),
+            "Head": (-3.5, 0.0, 3.0),
+            "Thigh_L": (-w_stride, 0, 0), "Shin_L": (8, 0, 0), "Foot_L": (-6, 0, 0),
+            "Thigh_R": (w_stride * 0.85, 0, 0), "Shin_R": (20, 0, 0), "Foot_R": (12, 0, 0),
+            "UpperArm_L": (w_arm_l, 0, 0), "Forearm_L": (-8, 0, 0),
+            "UpperArm_R": (-w_arm_r, 0, 0), "Forearm_R": (-14, 0, 0),
+            "Cloak_Back": (14, -2, -3),
+        })),
     ])
 
     if is_npc:
-        # Expressive NPC Talk / Gesture clip!
-        build_action(arm_obj, "Talk", [
-            (0, {}),
-            (8, {
-                "Spine": (4, 2, 4),
-                "Chest": (3, -2, 6),
-                "Head": (8, 4, -5),
-                "UpperArm_L": (-26, 8, 10),
-                "Forearm_L": (-24, 0, 14),
-                "UpperArm_R": (-14, -6, -6),
-                "Forearm_R": (-18, 0, -10),
-            }),
-            (18, {
-                "Spine": (2, -2, -5),
-                "Chest": (-2, 2, -6),
-                "Head": (-5, -4, 6),
-                "UpperArm_L": (-14, 4, 4),
-                "Forearm_L": (-10, 0, 6),
-                "UpperArm_R": (-30, -10, -12),
-                "Forearm_R": (-26, 0, -14),
-            }),
-            (28, {
-                "Spine": (5, 1, 2),
-                "Chest": (4, 0, 3),
-                "Head": (10, 0, 0),
-                "UpperArm_L": (-18, 6, 8),
-                "Forearm_L": (-16, 0, 10),
-                "UpperArm_R": (-18, -6, -8),
-                "Forearm_R": (-16, 0, -10),
-            }),
-            (36, {}),
-        ])
+        # 3. EXPRESSIVE NPC TALK / OCCUPATION GESTURE (44 frames @ 24fps = 1.83s)
+        if custom_talk is not None:
+            _build("Talk", [(f, compose_poses(eb, p)) for (f, p) in custom_talk])
+        else:
+            _build("Talk", [
+                (0, exp_a),
+                (10, compose_poses(eb, {
+                    "Spine": (4, 2, 4),
+                    "Chest": (3, -2, 6),
+                    "Head": (6, 4, -5),
+                    "UpperArm_L": (-24, 8, 10),
+                    "Forearm_L": (-22, 0, 14),
+                    "UpperArm_R": (-10, -5, -6),
+                    "Forearm_R": (-14, 0, -8),
+                })),
+                (22, compose_poses(eb, {
+                    "Spine": (2, -2, -4),
+                    "Chest": (-1, 2, -5),
+                    "Head": (-4, -4, 5),
+                    "UpperArm_L": (-12, 4, 4),
+                    "Forearm_L": (-10, 0, 6),
+                    "UpperArm_R": (-26, -8, -10),
+                    "Forearm_R": (-22, 0, -12),
+                })),
+                (34, compose_poses(eb, {
+                    "Spine": (5, 1, 2),
+                    "Chest": (4, 0, 3),
+                    "Head": (9, 0, 0),
+                    "UpperArm_L": (-16, 6, 8),
+                    "Forearm_L": (-14, 0, 10),
+                })),
+                (44, exp_a),
+            ])
         return
 
-    # 3. ATTACK (18 frames @ 24fps = 0.75s, tailored to combat archetype!)
-    if style == "sword_shield":
-        # Knight (sword in Left hand, shield on Right forearm): coil back -> explosive diagonal cleave -> follow-through!
-        build_action(arm_obj, "Attack", [
-            (0, {}),
-            (5, {
-                ("LOC", "Pelvis"): (0.0, 0.05 * sc, -0.04 * sc),
-                "Pelvis": (4, 0, -18),
-                "Spine": (-8, -4, -14),
-                "Chest": (-10, -5, -16),
-                "Head": (4, 0, 22),
-                "Thigh_L": (-12, 0, 0), "Shin_L": (16, 0, 0),
-                "Thigh_R": (10, 0, 0), "Shin_R": (12, 0, 0),
-                "UpperArm_L": (-72, 22, -22),
-                "Forearm_L": (-28, 0, -10),
-                "Hand_L": (-15, 0, 0),
-                "UpperArm_R": (-18, -14, 18),
-                "Forearm_R": (-14, 0, 22),
-                "Cloak_Back": (18, 0, -14),
-            }),
-            (9, {
-                ("LOC", "Pelvis"): (0.0, -0.14 * sc, -0.05 * sc),
-                "Pelvis": (10, 0, 22),
-                "Spine": (12, 5, 20),
-                "Chest": (14, 6, 24),
-                "Head": (-12, 0, -24),
-                "Thigh_L": (-22, 0, 0), "Shin_L": (26, 0, 0),
-                "Thigh_R": (20, 0, 0), "Shin_R": (14, 0, 0),
-                "UpperArm_L": (-16, -24, 52),
-                "Forearm_L": (-22, 0, 28),
-                "Hand_L": (18, 0, 16),
-                "UpperArm_R": (10, 8, -22),
-                "Forearm_R": (-12, 0, -14),
-                "Cloak_Back": (34, 6, 18),
-            }),
-            (13, {
-                ("LOC", "Pelvis"): (0.0, -0.08 * sc, -0.03 * sc),
-                "Pelvis": (6, 0, 12),
-                "Spine": (8, 2, 10),
-                "Chest": (8, 3, 12),
-                "UpperArm_L": (16, -10, 26),
-                "Forearm_L": (14, 0, 12),
+    # 3. COMBAT STANCE / COMBAT IDLE (44 frames @ 24fps = 1.83s — alert breathing & battle poise!)
+    c_a = compose_poses(cb, {})
+    c_b = compose_poses(cb, {
+        "_GROUND": 0.0,
+        "Pelvis": (2.5, 1.5, 2.5),
+        "Spine": (2.0, -1.0, -2.0),
+        "Chest": (2.5, -1.2, 2.0),
+        "Head": (-3.0, 1.0, -2.5),
+        "Thigh_L": (-4.0, 0, 0), "Shin_L": (7.0, 0, 0),
+        "Thigh_R": (-4.0, 0, 0), "Shin_R": (7.0, 0, 0),
+        "UpperArm_L": (-4.5, 2.0, 2.0),
+        "Forearm_L": (-5.0, 0, 2.0),
+        "UpperArm_R": (-4.5, -2.0, -2.0),
+        "Forearm_R": (-5.0, 0, -2.0),
+        "Cloak_Back": (8.0, 2.0, 0.0),
+    })
+    c_c = compose_poses(cb, {
+        "_GROUND": 0.0,
+        "Pelvis": (-1.5, -1.5, -2.0),
+        "Spine": (-1.5, 1.0, 1.5),
+        "Chest": (-2.0, 1.0, -1.5),
+        "Head": (1.5, -1.0, 2.5),
+        "UpperArm_L": (3.0, -1.5, -1.5),
+        "Forearm_L": (3.0, 0, -1.5),
+        "UpperArm_R": (3.0, 1.5, 1.5),
+        "Forearm_R": (3.0, 0, 1.5),
+        "Cloak_Back": (-3.0, -2.0, 0.0),
+    })
+    _build("CombatIdle", [
+        (0, c_a),
+        (11, c_b),
+        (22, c_a),
+        (33, c_c),
+        (44, c_a),
+    ])
+
+    # 4. COMBAT WALK (18 frames @ 24fps = 0.75s — urgent braced tactical advance keeping guard up!)
+    cw_stride = 26 if style != "stealth" else 22
+    cw_arm = 8
+    _build("CombatWalk", [
+        (0, compose_poses(cb, {
+            "_GROUND": 0.0,
+            "Pelvis": (5.0, 2.5, 7.0),
+            "Spine": (5.0, -2.0, -5.0),
+            "Chest": (2.0, -1.5, -7.0),
+            "Head": (-6.0, 0.0, 4.0),
+            "Thigh_L": (-cw_stride, 0, 0), "Shin_L": (12, 0, 0), "Foot_L": (-8, 0, 0),
+            "Thigh_R": (cw_stride * 0.82, 0, 0), "Shin_R": (24, 0, 0), "Foot_R": (14, 0, 0),
+            "UpperArm_L": (cw_arm, 0, 0), "UpperArm_R": (-cw_arm, 0, 0),
+            "Cloak_Back": (22, -2, -5),
+        })),
+        (4, compose_poses(cb, {
+            "_GROUND": 0.012 * sc,
+            "Pelvis": (4.0, -1.0, 0.0),
+            "Spine": (4.0, 1.0, 0.0),
+            "Thigh_L": (-5, 0, 0), "Shin_L": (8, 0, 0),
+            "Thigh_R": (-16, 0, 0), "Shin_R": (46, 0, 0), "Foot_R": (-12, 0, 0),
+            "Cloak_Back": (28, 0, 0),
+        })),
+        (9, compose_poses(cb, {
+            "_GROUND": 0.0,
+            "Pelvis": (5.0, -2.5, -7.0),
+            "Spine": (5.0, 2.0, 5.0),
+            "Chest": (2.0, 1.5, 7.0),
+            "Head": (-6.0, 0.0, -4.0),
+            "Thigh_L": (cw_stride * 0.82, 0, 0), "Shin_L": (24, 0, 0), "Foot_L": (14, 0, 0),
+            "Thigh_R": (-cw_stride, 0, 0), "Shin_R": (12, 0, 0), "Foot_R": (-8, 0, 0),
+            "UpperArm_L": (-cw_arm, 0, 0), "UpperArm_R": (cw_arm, 0, 0),
+            "Cloak_Back": (22, 2, 5),
+        })),
+        (13, compose_poses(cb, {
+            "_GROUND": 0.012 * sc,
+            "Pelvis": (4.0, 1.0, 0.0),
+            "Spine": (4.0, -1.0, 0.0),
+            "Thigh_L": (-16, 0, 0), "Shin_L": (46, 0, 0), "Foot_L": (-12, 0, 0),
+            "Thigh_R": (-5, 0, 0), "Shin_R": (8, 0, 0),
+            "Cloak_Back": (28, 0, 0),
+        })),
+        (18, compose_poses(cb, {
+            "_GROUND": 0.0,
+            "Pelvis": (5.0, 2.5, 7.0),
+            "Spine": (5.0, -2.0, -5.0),
+            "Chest": (2.0, -1.5, -7.0),
+            "Head": (-6.0, 0.0, 4.0),
+            "Thigh_L": (-cw_stride, 0, 0), "Shin_L": (12, 0, 0), "Foot_L": (-8, 0, 0),
+            "Thigh_R": (cw_stride * 0.82, 0, 0), "Shin_R": (24, 0, 0), "Foot_R": (14, 0, 0),
+            "UpperArm_L": (cw_arm, 0, 0), "UpperArm_R": (-cw_arm, 0, 0),
+            "Cloak_Back": (22, -2, -5),
+        })),
+    ])
+
+    # 5. ATTACK (20 frames @ 24fps — anchored to combat_base!)
+    if custom_attack is not None:
+        _build("Attack", [(f, compose_poses(cb, p)) for (f, p) in custom_attack])
+    elif style == "sword_shield":
+        _build("Attack", [
+            (0, cb),
+            (6, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, 0.06 * sc, 0.0), "_GROUND": 0.0,
+                "Pelvis": (4, 0, -22), "Spine": (-8, -4, -16), "Chest": (-10, -5, -18), "Head": (4, 0, 28),
+                "Thigh_L": (-10, 0, 0), "Shin_L": (14, 0, 0),
+                "UpperArm_L": (-64, 20, -26), "Forearm_L": (-24, 0, -12), "Hand_L": (-12, 0, 0),
+                "UpperArm_R": (-14, -14, 18), "Forearm_R": (-12, 0, 20),
+                "Cloak_Back": (18, 0, -16),
+            })),
+            (10, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, -0.15 * sc, 0.0), "_GROUND": 0.0,
+                "Pelvis": (12, 0, 24), "Spine": (14, 5, 22), "Chest": (16, 6, 26), "Head": (-14, 0, -28),
+                "Thigh_L": (-24, 0, 0), "Shin_L": (28, 0, 0), "Thigh_R": (22, 0, 0), "Shin_R": (14, 0, 0),
+                "UpperArm_L": (-10, -26, 56), "Forearm_L": (-18, 0, 30), "Hand_L": (18, 0, 18),
+                "UpperArm_R": (12, 10, -24), "Forearm_R": (-10, 0, -16),
+                "Cloak_Back": (36, 6, 20),
+            })),
+            (14, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, -0.07 * sc, 0.0), "_GROUND": 0.0,
+                "Pelvis": (6, 0, 12), "Spine": (8, 2, 10), "Chest": (8, 3, 12),
+                "UpperArm_L": (14, -10, 24), "Forearm_L": (12, 0, 12),
                 "Cloak_Back": (20, 0, 8),
-            }),
-            (18, {}),
+            })),
+            (20, cb),
         ])
     elif style == "sword_right":
-        # Right-handed weapon striker (Brigand, Skeletal Miner, Wicker Fiend, Abbey Penitent)
-        build_action(arm_obj, "Attack", [
-            (0, {}),
-            (5, {
-                ("LOC", "Pelvis"): (0.0, 0.06 * sc, -0.04 * sc),
-                "Pelvis": (4, 0, 18),
-                "Spine": (-10, 4, 15),
-                "Chest": (-12, 6, 18),
-                "Head": (4, 0, -22),
-                "UpperArm_R": (-78, -20, 20),
-                "Forearm_R": (-30, 0, 10),
-                "UpperArm_L": (-16, 12, -16),
-                "Cloak_Back": (16, 0, 14),
-            }),
-            (9, {
-                ("LOC", "Pelvis"): (0.0, -0.14 * sc, -0.05 * sc),
-                "Pelvis": (10, 0, -22),
-                "Spine": (14, -5, -20),
-                "Chest": (16, -6, -24),
-                "Head": (-12, 0, 24),
-                "Thigh_R": (-22, 0, 0), "Shin_R": (26, 0, 0),
-                "Thigh_L": (20, 0, 0), "Shin_L": (14, 0, 0),
-                "UpperArm_R": (-16, 24, -52),
-                "Forearm_R": (-22, 0, -28),
-                "UpperArm_L": (12, -10, 18),
-                "Cloak_Back": (32, -6, -18),
-            }),
-            (13, {
-                ("LOC", "Pelvis"): (0.0, -0.07 * sc, -0.02 * sc),
-                "Spine": (8, -2, -10),
-                "Chest": (8, -3, -12),
-                "UpperArm_R": (18, 8, -24),
-                "Forearm_R": (14, 0, -10),
+        _build("Attack", [
+            (0, cb),
+            (6, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, 0.06 * sc, 0.0), "_GROUND": 0.0,
+                "Pelvis": (4, 0, 22), "Spine": (-10, 4, 16), "Chest": (-12, 6, 20), "Head": (4, 0, -26),
+                "UpperArm_R": (-70, -22, 24), "Forearm_R": (-28, 0, 12),
+                "UpperArm_L": (-14, 12, -16),
+                "Cloak_Back": (18, 0, 16),
+            })),
+            (10, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, -0.16 * sc, 0.0), "_GROUND": 0.0,
+                "Pelvis": (12, 0, -24), "Spine": (16, -5, -22), "Chest": (18, -6, -26), "Head": (-14, 0, 28),
+                "Thigh_R": (-24, 0, 0), "Shin_R": (28, 0, 0), "Thigh_L": (22, 0, 0), "Shin_L": (14, 0, 0),
+                "UpperArm_R": (-12, 26, -56), "Forearm_R": (-18, 0, -30),
+                "UpperArm_L": (14, -12, 20),
+                "Cloak_Back": (36, -6, -20),
+            })),
+            (14, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, -0.07 * sc, 0.0), "_GROUND": 0.0,
+                "Spine": (8, -2, -10), "Chest": (8, -3, -12),
+                "UpperArm_R": (16, 8, -24), "Forearm_R": (12, 0, -10),
                 "Cloak_Back": (18, 0, -8),
-            }),
-            (18, {}),
+            })),
+            (20, cb),
         ])
     elif style == "bow":
-        # Authentic Archery Draw -> Taut Hold -> Crisp Release Recoil!
-        build_action(arm_obj, "Attack", [
-            (0, {}),
-            (5, {
-                ("LOC", "Pelvis"): (0.0, 0.03 * sc, -0.03 * sc),
-                "Pelvis": (3, 0, -14),
-                "Spine": (-4, 0, -14),
-                "Chest": (-6, -2, -12),
-                "Head": (2, 0, 24),
-                "UpperArm_L": (-18, 6, 8),
-                "Forearm_L": (-6, 0, 6),
-                "UpperArm_R": (-22, -14, -22),
-                "Forearm_R": (-32, 0, -24),
-                "Cloak_Back": (12, 0, -10),
-            }),
-            (10, {
-                ("LOC", "Pelvis"): (0.0, 0.04 * sc, -0.035 * sc),
-                "Pelvis": (3, 0, -16),
-                "Spine": (-5, 0, -16),
-                "Chest": (-7, -2, -14),
-                "Head": (2, 0, 28),
-                "UpperArm_L": (-22, 8, 10),
-                "Forearm_L": (-8, 0, 8),
-                "UpperArm_R": (-24, -18, -28),
-                "Forearm_R": (-38, 0, -30),
-                "Cloak_Back": (14, 0, -12),
-            }),
-            (13, {
-                ("LOC", "Pelvis"): (0.0, -0.02 * sc, -0.01 * sc),
-                "Pelvis": (0, 0, -6),
-                "Spine": (4, 0, -4),
-                "Chest": (5, 0, -4),
-                "Head": (-2, 0, 10),
-                "UpperArm_L": (-28, 10, 14),
-                "UpperArm_R": (16, -24, -18),
-                "Forearm_R": (12, 0, -12),
-                "Cloak_Back": (22, 0, 8),
-            }),
-            (18, {}),
+        _build("Attack", [
+            (0, cb),
+            (6, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, 0.03 * sc, 0.0), "_GROUND": 0.0,
+                "Pelvis": (3, 0, -16), "Spine": (-4, 0, -14), "Chest": (-6, -2, -12), "Head": (2, 0, 26),
+                "UpperArm_L": (-14, 6, 8), "Forearm_L": (-4, 0, 6),
+                "UpperArm_R": (-20, -16, -24), "Forearm_R": (-28, 0, -26),
+                "Cloak_Back": (14, 0, -10),
+            })),
+            (11, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, 0.04 * sc, 0.0), "_GROUND": 0.0,
+                "Pelvis": (3, 0, -18), "Spine": (-5, 0, -16), "Chest": (-7, -2, -14), "Head": (2, 0, 30),
+                "UpperArm_L": (-18, 8, 10), "Forearm_L": (-6, 0, 8),
+                "UpperArm_R": (-22, -20, -30), "Forearm_R": (-34, 0, -32),
+                "Cloak_Back": (16, 0, -12),
+            })),
+            (14, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, -0.02 * sc, 0.0), "_GROUND": 0.0,
+                "Pelvis": (0, 0, -6), "Spine": (4, 0, -4), "Chest": (5, 0, -4), "Head": (-2, 0, 10),
+                "UpperArm_L": (-24, 10, 14),
+                "UpperArm_R": (18, -24, -18), "Forearm_R": (14, 0, -12),
+                "Cloak_Back": (24, 0, 8),
+            })),
+            (20, cb),
         ])
     elif style == "stealth":
-        # Twin-Dagger Cross-Slash Whip Lunge!
-        build_action(arm_obj, "Attack", [
-            (0, {}),
-            (4, {
-                ("LOC", "Pelvis"): (0.0, 0.06 * sc, -0.07 * sc),
-                "Pelvis": (10, 0, -18),
-                "Spine": (8, -4, -14),
-                "Chest": (6, -4, -14),
-                "Thigh_L": (-20, 0, 0), "Shin_L": (32, 0, 0),
-                "Thigh_R": (14, 0, 0), "Shin_R": (24, 0, 0),
-                "UpperArm_L": (24, 24, -22),
-                "Forearm_L": (-24, 0, -18),
-                "UpperArm_R": (-36, -22, 18),
-                "Forearm_R": (-28, 0, 18),
-            }),
-            (8, {
-                ("LOC", "Pelvis"): (0.0, -0.18 * sc, -0.05 * sc),
-                "Pelvis": (14, 0, 22),
-                "Spine": (18, 4, 20),
-                "Chest": (18, 5, 22),
-                "Head": (-18, 0, -24),
-                "UpperArm_L": (-48, -18, 44),
-                "Forearm_L": (-22, 0, 28),
-                "UpperArm_R": (28, 18, -38),
-                "Forearm_R": (14, 0, -24),
-            }),
-            (12, {
-                ("LOC", "Pelvis"): (0.0, -0.14 * sc, -0.06 * sc),
-                "Pelvis": (12, 0, -18),
-                "Spine": (16, -4, -18),
-                "Chest": (16, -5, -18),
-                "Head": (-14, 0, 20),
+        _build("Attack", [
+            (0, cb),
+            (4, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, 0.06 * sc, 0.0), "_GROUND": 0.0,
+                "Pelvis": (8, 0, -20), "Spine": (8, -4, -16), "Chest": (6, -4, -16),
+                "UpperArm_L": (22, 22, -22), "Forearm_L": (-22, 0, -18),
+                "UpperArm_R": (-34, -20, 18), "Forearm_R": (-26, 0, 18),
+            })),
+            (9, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, -0.18 * sc, 0.0), "_GROUND": 0.0,
+                "Pelvis": (14, 0, 24), "Spine": (18, 4, 22), "Chest": (18, 5, 24), "Head": (-18, 0, -26),
+                "UpperArm_L": (-46, -18, 46), "Forearm_L": (-20, 0, 28),
+                "UpperArm_R": (26, 18, -38), "Forearm_R": (14, 0, -24),
+            })),
+            (14, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, -0.14 * sc, 0.0), "_GROUND": 0.0,
+                "Pelvis": (12, 0, -20), "Spine": (16, -4, -20), "Chest": (16, -5, -20), "Head": (-14, 0, 22),
                 "UpperArm_L": (22, 16, -32),
-                "UpperArm_R": (-52, 16, -42),
-                "Forearm_R": (-20, 0, -28),
-            }),
-            (18, {}),
+                "UpperArm_R": (-50, 16, -44), "Forearm_R": (-20, 0, -28),
+            })),
+            (20, cb),
         ])
     else:
-        # Staff / Monstrance / Censer / Arcane Surge Strike!
-        build_action(arm_obj, "Attack", [
-            (0, {}),
-            (6, {
-                ("LOC", "Pelvis"): (0.0, 0.04 * sc, 0.03 * sc),
-                "Pelvis": (-5, 0, -10),
-                "Spine": (-12, 0, -10),
-                "Chest": (-14, 0, -12),
-                "Head": (-10, 0, 14),
-                "UpperArm_L": (-58, 12, -10),
-                "Forearm_L": (-26, 0, 0),
-                "UpperArm_R": (-52, -12, 12),
-                "Forearm_R": (-28, 0, 0),
+        _build("Attack", [
+            (0, cb),
+            (6, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, 0.04 * sc, 0.0), "_GROUND": 0.0,
+                "Pelvis": (-4, 0, -10), "Spine": (-12, 0, -10), "Chest": (-14, 0, -12), "Head": (-10, 0, 14),
+                "UpperArm_L": (-54, 12, -10), "Forearm_L": (-22, 0, 0),
+                "UpperArm_R": (-48, -12, 12), "Forearm_R": (-24, 0, 0),
                 "Cloak_Back": (24, 0, 0),
-            }),
-            (10, {
-                ("LOC", "Pelvis"): (0.0, -0.10 * sc, -0.02 * sc),
-                "Pelvis": (8, 0, 14),
-                "Spine": (14, 0, 14),
-                "Chest": (16, 0, 16),
-                "Head": (-12, 0, -16),
-                "UpperArm_L": (-26, -8, 22),
-                "Forearm_L": (14, 0, 12),
-                "UpperArm_R": (-38, 12, -26),
-                "Forearm_R": (18, 0, -14),
+            })),
+            (11, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, -0.12 * sc, 0.0), "_GROUND": 0.0,
+                "Pelvis": (8, 0, 14), "Spine": (14, 0, 14), "Chest": (16, 0, 16), "Head": (-12, 0, -16),
+                "UpperArm_L": (-24, -8, 22), "Forearm_L": (14, 0, 12),
+                "UpperArm_R": (-36, 12, -26), "Forearm_R": (18, 0, -14),
                 "Cloak_Back": (38, 0, 12),
-            }),
-            (14, {
-                ("LOC", "Pelvis"): (0.0, -0.05 * sc, 0.0),
-                "Spine": (6, 0, 6),
-                "Chest": (6, 0, 8),
-                "UpperArm_L": (-14, 0, 10),
-                "UpperArm_R": (-18, 0, -10),
+            })),
+            (15, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, -0.05 * sc, 0.0), "_GROUND": 0.0,
+                "Spine": (6, 0, 6), "Chest": (6, 0, 8),
+                "UpperArm_L": (-12, 0, 10), "UpperArm_R": (-16, 0, -10),
                 "Cloak_Back": (20, 0, 0),
-            }),
-            (18, {}),
+            })),
+            (20, cb),
         ])
 
-    # 4. CAST (Buff / Heal / Free Tactical Power / Ward invocation)
-    build_action(arm_obj, "Cast", [
-        (0, {}),
-        (6, {
-            ("LOC", "Pelvis"): (0.0, 0.0, 0.035 * sc),
-            "Spine": (-8, 0, 0),
-            "Chest": (-12, 0, 0),
-            "Head": (-14, 0, 0),
-            "UpperArm_L": (-64, 18, 0),
-            "Forearm_L": (-28, 0, 14),
-            "UpperArm_R": (-64, -18, 0),
-            "Forearm_R": (-28, 0, -14),
-            "Cloak_Back": (26, 0, 0),
-        }),
-        (11, {
-            ("LOC", "Pelvis"): (0.0, -0.04 * sc, 0.045 * sc),
-            "Spine": (-4, 0, 0),
-            "Chest": (-6, 0, 0),
-            "Head": (-8, 0, 0),
-            "UpperArm_L": (-52, 28, 14),
-            "Forearm_L": (-12, 0, 10),
-            "UpperArm_R": (-52, -28, -14),
-            "Forearm_R": (-12, 0, -10),
-            "Cloak_Back": (36, 0, 0),
-        }),
-        (19, {}),
-    ])
-
-    # 5. USE ITEM (Drink tonic / Eat provision — uses non-shield hand cleanly without clipping helmet!)
-    if style == "sword_shield":
-        # Knight lowers shield out slightly and raises left hand / potion to visor cleanly!
-        build_action(arm_obj, "UseItem", [
-            (0, {}),
-            (5, {
-                ("LOC", "Pelvis"): (0.0, 0.0, -0.02 * sc),
-                "Spine": (6, 2, 4),
-                "Chest": (5, 2, 4),
-                "Head": (10, 2, 6),
-                "UpperArm_L": (16, 10, 12),
-                "Forearm_L": (-18, 0, 14),
-                "UpperArm_R": (8, -12, -10),
-            }),
-            (10, {
-                ("LOC", "Pelvis"): (0.0, 0.01 * sc, 0.01 * sc),
-                "Spine": (-6, -2, -4),
-                "Chest": (-8, -2, -4),
-                "Head": (-14, -2, 6),
-                "UpperArm_L": (-42, -14, 24),
-                "Forearm_L": (-36, 0, 28),
-                "UpperArm_R": (10, -14, -12),
-                "Forearm_R": (8, 0, -10),
-            }),
-            (15, {
-                ("LOC", "Pelvis"): (0.0, 0.01 * sc, 0.02 * sc),
-                "Spine": (-9, -2, -4),
-                "Chest": (-11, -2, -4),
-                "Head": (-18, -2, 4),
-                "UpperArm_L": (-46, -16, 26),
-                "Forearm_L": (-40, 0, 30),
-                "UpperArm_R": (10, -14, -12),
-                "Forearm_R": (8, 0, -10),
-            }),
-            (18, {
-                ("LOC", "Pelvis"): (0.0, -0.02 * sc, 0.025 * sc),
-                "Spine": (-5, 0, 0),
-                "Chest": (-7, 0, 0),
-                "UpperArm_L": (-18, 12, -8),
-                "UpperArm_R": (-8, -10, 6),
-            }),
-            (21, {}),
-        ])
+    # 6. CAST (22 frames @ 24fps)
+    if custom_cast is not None:
+        _build("Cast", [(f, compose_poses(cb, p)) for (f, p) in custom_cast])
     else:
-        build_action(arm_obj, "UseItem", [
-            (0, {}),
-            (4, {
-                ("LOC", "Pelvis"): (0.0, 0.0, -0.025 * sc),
-                "Spine": (8, -3, -6),
-                "Chest": (6, -2, -6),
-                "Head": (12, -4, -10),
-                "UpperArm_R": (14, -8, -16),
-                "Forearm_R": (-28, 0, -18),
-                "UpperArm_L": (6, 6, 4),
-            }),
-            (9, {
-                ("LOC", "Pelvis"): (0.0, 0.01 * sc, 0.01 * sc),
-                "Spine": (-6, 2, 4),
-                "Chest": (-8, 2, 4),
-                "Head": (-16, 4, -6),
-                "UpperArm_R": (-44, 14, -24),
-                "Forearm_R": (-46, 0, -28),
-                "Hand_R": (-14, 0, -10),
-                "UpperArm_L": (4, 8, 6),
-            }),
-            (14, {
-                ("LOC", "Pelvis"): (0.0, 0.015 * sc, 0.02 * sc),
-                "Spine": (-9, 2, 4),
-                "Chest": (-11, 2, 4),
-                "Head": (-20, 4, -4),
-                "UpperArm_R": (-48, 16, -26),
-                "Forearm_R": (-50, 0, -30),
-                "Hand_R": (-16, 0, -12),
-                "Cloak_Back": (12, 0, 0),
-            }),
-            (17, {
-                ("LOC", "Pelvis"): (0.0, -0.02 * sc, 0.03 * sc),
-                "Spine": (-5, 0, 0),
-                "Chest": (-8, 0, 0),
-                "Head": (-4, 0, 0),
-                "UpperArm_R": (-20, -14, 10),
-                "Forearm_R": (-16, 0, 10),
-                "UpperArm_L": (-14, 12, -8),
-                "Cloak_Back": (18, 0, 0),
-            }),
-            (21, {}),
+        _build("Cast", [
+            (0, cb),
+            (7, compose_poses(cb, {
+                "_GROUND": 0.0,
+                "Spine": (-8, 0, 0), "Chest": (-12, 0, 0), "Head": (-14, 0, 0),
+                "UpperArm_L": (-58, 18, 0), "Forearm_L": (-24, 0, 14),
+                "UpperArm_R": (-58, -18, 0), "Forearm_R": (-24, 0, -14),
+                "Cloak_Back": (26, 0, 0),
+            })),
+            (13, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, -0.04 * sc, 0.0), "_GROUND": 0.0,
+                "Spine": (-4, 0, 0), "Chest": (-6, 0, 0), "Head": (-8, 0, 0),
+                "UpperArm_L": (-48, 26, 14), "Forearm_L": (-10, 0, 10),
+                "UpperArm_R": (-48, -26, -14), "Forearm_R": (-10, 0, -10),
+                "Cloak_Back": (36, 0, 0),
+            })),
+            (22, cb),
         ])
 
-    # 6. THROW (Hurl Pitch Oil / Holy Water / Frost-Salt / Ash-Chalk flask overhand!)
-    if style == "sword_shield":
-        build_action(arm_obj, "Throw", [
-            (0, {}),
-            (5, {
-                ("LOC", "Pelvis"): (0.0, 0.05 * sc, -0.03 * sc),
-                "Pelvis": (4, 0, -22),
-                "Spine": (-10, -5, -18),
-                "Chest": (-12, -6, -18),
-                "Head": (4, 0, 28),
-                "UpperArm_L": (-76, 20, -22),
-                "Forearm_L": (-34, 0, -10),
-                "UpperArm_R": (-14, -10, 16),
-            }),
-            (9, {
-                ("LOC", "Pelvis"): (0.0, -0.14 * sc, -0.02 * sc),
-                "Pelvis": (10, 0, 22),
-                "Spine": (14, 5, 18),
-                "Chest": (16, 6, 20),
-                "Head": (-10, 0, -26),
-                "Thigh_R": (-16, 0, 0), "Shin_R": (20, 0, 0),
-                "UpperArm_L": (-18, -12, 42),
-                "Forearm_L": (16, 0, 20),
-                "UpperArm_R": (16, 10, -16),
-            }),
-            (16, {}),
-        ])
+    # 7. USE ITEM (24 frames @ 24fps — drink potion / eat provision starting cleanly upright!)
+    if custom_use_item is not None:
+        _build("UseItem", [(f, compose_poses(eb, p)) for (f, p) in custom_use_item])
     else:
-        build_action(arm_obj, "Throw", [
-            (0, {}),
-            (5, {
-                ("LOC", "Pelvis"): (0.0, 0.06 * sc, -0.03 * sc),
-                "Pelvis": (4, 0, 24),
-                "Spine": (-10, 6, 18),
-                "Chest": (-12, 8, 20),
-                "Head": (4, 0, -30),
-                "UpperArm_R": (-78, -22, 24),
-                "Forearm_R": (-38, 0, 12),
-                "UpperArm_L": (-32, 10, -22),
+        _build("UseItem", [
+            (0, eb),
+            (5, compose_poses(eb, {
+                "_GROUND": 0.0,
+                "Spine": (5, -2, -5), "Chest": (4, -2, -5), "Head": (8, -3, -8),
+                "UpperArm_R": (10, -6, -12), "Forearm_R": (-26, 0, -16),
+            })),
+            (11, compose_poses(eb, {
+                "_GROUND": 0.0,
+                "Spine": (-6, 2, 4), "Chest": (-8, 2, 4), "Head": (-16, 4, -4),
+                ("DIR", "UpperArm_R"): (-0.30, -0.78, -0.55),
+                ("DIR", "Forearm_R"): (0.38, -0.25, 0.88),
+                "Cloak_Back": (10, 0, 0),
+            })),
+            (16, compose_poses(eb, {
+                "_GROUND": 0.0,
+                "Spine": (-9, 2, 4), "Chest": (-11, 2, 4), "Head": (-20, 4, -2),
+                ("DIR", "UpperArm_R"): (-0.28, -0.82, -0.50),
+                ("DIR", "Forearm_R"): (0.42, -0.20, 0.88),
+                "Cloak_Back": (14, 0, 0),
+            })),
+            (20, compose_poses(eb, {
+                "_GROUND": 0.0,
+                "Spine": (-4, 0, 0), "Chest": (-6, 0, 0),
+                "UpperArm_R": (-14, -10, 8), "Forearm_R": (-10, 0, 8),
+            })),
+            (24, eb),
+        ])
+
+    # 8. THROW (18 frames @ 24fps — overhand throw!)
+    if custom_throw is not None:
+        _build("Throw", [(f, compose_poses(cb, p)) for (f, p) in custom_throw])
+    else:
+        _build("Throw", [
+            (0, cb),
+            (6, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, 0.06 * sc, 0.0), "_GROUND": 0.0,
+                "Pelvis": (4, 0, 24), "Spine": (-10, 6, 18), "Chest": (-12, 8, 20), "Head": (4, 0, -30),
+                ("DIR", "UpperArm_R"): (-0.52, 0.58, 0.62),
+                ("DIR", "Forearm_R"): (-0.20, 0.10, 0.96),
                 "Cloak_Back": (18, 0, 16),
-            }),
-            (9, {
-                ("LOC", "Pelvis"): (0.0, -0.14 * sc, -0.02 * sc),
-                "Pelvis": (10, 0, -24),
-                "Spine": (16, -6, -20),
-                "Chest": (18, -6, -22),
-                "Head": (-12, 0, 28),
+            })),
+            (10, compose_poses(cb, {
+                ("LOC", "Pelvis"): (0.0, -0.14 * sc, 0.0), "_GROUND": 0.0,
+                "Pelvis": (10, 0, -24), "Spine": (16, -6, -20), "Chest": (18, -6, -22), "Head": (-12, 0, 28),
                 "Thigh_L": (-18, 0, 0), "Shin_L": (22, 0, 0),
-                "UpperArm_R": (-20, 14, -42),
-                "Forearm_R": (16, 0, -20),
-                "UpperArm_L": (22, -12, 18),
+                ("DIR", "UpperArm_R"): (-0.20, -0.96, -0.12),
+                ("DIR", "Forearm_R"): (0.05, -0.96, -0.26),
                 "Cloak_Back": (34, 0, -18),
-            }),
-            (16, {}),
+            })),
+            (18, cb),
         ])
 
-    # 7. HIT (Snappy recoil stagger & recovery)
-    build_action(arm_obj, "Hit", [
-        (0, {}),
-        (3, {
-            ("LOC", "Pelvis"): (0.0, 0.11 * sc, -0.04 * sc),
-            "Pelvis": (-10, 4, -8),
-            "Spine": (-18, 5, -10),
-            "Chest": (-20, 6, -12),
-            "Head": (-22, -8, 12),
-            "UpperArm_L": (-28, 22, -16),
-            "UpperArm_R": (-28, -22, 16),
+    # 9. HIT (12 frames @ 24fps — recoil returning cleanly to combat_base!)
+    _build("Hit", [
+        (0, cb),
+        (3, compose_poses(cb, {
+            ("LOC", "Pelvis"): (0.0, 0.11 * sc, 0.0), "_GROUND": 0.0,
+            "Pelvis": (-10, 4, -8), "Spine": (-18, 5, -10), "Chest": (-20, 6, -12), "Head": (-22, -8, 12),
+            "UpperArm_L": (-26, 22, -16), "UpperArm_R": (-26, -22, 16),
             "Thigh_L": (-10, 0, 0), "Shin_L": (16, 0, 0),
             "Cloak_Back": (-14, 0, 0),
-        }),
-        (7, {
-            ("LOC", "Pelvis"): (0.0, 0.05 * sc, -0.02 * sc),
-            "Spine": (-8, 2, -4),
-            "Chest": (-10, 2, -4),
-            "Head": (-10, -4, 6),
-        }),
-        (11, {}),
+        })),
+        (7, compose_poses(cb, {
+            ("LOC", "Pelvis"): (0.0, 0.05 * sc, 0.0), "_GROUND": 0.0,
+            "Spine": (-8, 2, -4), "Chest": (-10, 2, -4), "Head": (-10, -4, 6),
+        })),
+        (12, cb),
     ])
 
-    # 8. DEATH (Dramatic stagger -> knees buckle -> collapse flat on ground!)
-    build_action(arm_obj, "Death", [
-        (0, {}),
-        (5, {
-            ("LOC", "Pelvis"): (0.0, 0.08 * sc, -0.06 * sc),
-            "Pelvis": (-12, 6, -10),
-            "Spine": (-16, 6, -8),
-            "Chest": (-18, 8, -10),
-            "Head": (-24, -10, 14),
+    # 10. DEATH (24 frames @ 24fps — stagger -> knees buckle -> collapse flat on ground!)
+    _build("Death", [
+        (0, cb),
+        (6, compose_poses(cb, {
+            ("LOC", "Pelvis"): (0.0, 0.08 * sc, 0.0), "_GROUND": 0.0,
+            "Pelvis": (-12, 6, -10), "Spine": (-16, 6, -8), "Chest": (-18, 8, -10), "Head": (-24, -10, 14),
             "Thigh_L": (-16, 0, 0), "Shin_L": (28, 0, 0),
             "Thigh_R": (-14, 0, 0), "Shin_R": (26, 0, 0),
-            "UpperArm_L": (-20, 26, -14),
-            "UpperArm_R": (-18, -26, 14),
-        }),
-        (12, {
-            ("LOC", "Pelvis"): (0.0, 0.18 * sc, -0.30 * sc),
-            "Pelvis": (-38, 10, -14),
-            "Spine": (-14, 6, -6),
-            "Chest": (-12, 6, -8),
-            "Head": (-18, -12, 10),
+            "UpperArm_L": (-20, 26, -14), "UpperArm_R": (-18, -26, 14),
+        })),
+        (13, compose_poses(cb, {
+            ("LOC", "Pelvis"): (0.0, 0.18 * sc, -0.28 * sc),
+            "_GROUND": None,
+            "Pelvis": (-38, 10, -14), "Spine": (-14, 6, -6), "Chest": (-12, 6, -8), "Head": (-18, -12, 10),
             "Thigh_L": (-48, 8, 0), "Shin_L": (76, 0, 0),
             "Thigh_R": (-42, -8, 0), "Shin_R": (72, 0, 0),
-            "UpperArm_L": (16, 36, -12),
-            "UpperArm_R": (14, -36, 12),
-        }),
-        (21, {
-            ("LOC", "Pelvis"): (0.0, 0.36 * sc, -0.29 * bH),
-            "Pelvis": (-78, 8, -10),
-            "Spine": (-4, 4, -4),
-            "Chest": (-4, 4, -4),
-            "Head": (-8, -12, 14),
+            "UpperArm_L": (16, 36, -12), "UpperArm_R": (14, -36, 12),
+        })),
+        (24, compose_poses(cb, {
+            ("LOC", "Pelvis"): (0.0, 0.36 * sc, -0.32 * bH),
+            "_GROUND": None,
+            "Pelvis": (-78, 8, -10), "Spine": (-4, 4, -4), "Chest": (-4, 4, -4), "Head": (-8, -12, 14),
             "Thigh_L": (-8, 10, 0), "Shin_L": (18, 0, 0),
             "Thigh_R": (4, -8, 0), "Shin_R": (14, 0, 0),
-            "UpperArm_L": (18, 44, -14),
-            "Forearm_L": (-14, 0, 0),
-            "UpperArm_R": (16, -40, 14),
-            "Forearm_R": (-12, 0, 0),
+            "UpperArm_L": (18, 44, -14), "Forearm_L": (-14, 0, 0),
+            "UpperArm_R": (16, -40, 14), "Forearm_R": (-12, 0, 0),
             "Cloak_Back": (-8, 0, 0),
-        }),
+        })),
     ])
+
+
+# Backwards-compatible wrapper for legacy callers
+def create_biped_animations(arm_obj, style="sword_shield", is_npc=False, bH=1.6):
+    create_dual_stance_biped_animations(
+        arm_obj,
+        explore_base={},
+        combat_base={},
+        style=style,
+        is_npc=is_npc,
+        bH=bH,
+    )
 
 
 def export_animated_glb(out_path: str, arm_obj, use_draco=True):
     """Export rigged + animated character GLB cleanly for Three.js GLTFLoader + AnimationMixer."""
-    # Reset active action to Idle frame 0 before export so default rest/idle pose is crisp
     if arm_obj.animation_data:
         arm_obj.animation_data.action = None
+        arm_obj.animation_data.use_nla = True
         for tr in arm_obj.animation_data.nla_tracks:
             tr.mute = False
     _reset_pose(arm_obj)
@@ -1779,7 +1911,7 @@ def export_animated_glb(out_path: str, arm_obj, use_draco=True):
         export_animations=True,
         export_animation_mode="NLA_TRACKS",
         export_nla_strips=True,
-        export_nla_strips_merged_animation_name="Idle",
+        export_nla_strips_merged_animation_name="ExploreIdle",
         export_force_sampling=True,
         export_sampling_interpolation_fallback="LINEAR",
         export_optimize_animation_size=True,
@@ -1805,108 +1937,134 @@ def _write_png_u8(filepath: str, rgb_u8: np.ndarray):
         f.write(_chunk(b"IEND", b""))
 
 
-def render_animation_contact_sheet(arm_obj, out_png: str, samples: list, title: str = ""):
+def render_pose_tiles_and_sheet(
+    arm_obj,
+    out_sheet_png: str,
+    tiles_dir: str,
+    prefix: str,
+    samples: list,
+    title: str = "",
+    tile_res=(420, 480),
+    cam_yaw_deg=-26.0,
+    cam_elev_deg=11.0,
+    dist_mult=1.0,
+):
     """
-    Render a clean multi-frame contact sheet of the live rigged character posing across
-    its real Blender Actions (zero external PIL dependency — pure Blender + NumPy!).
-    samples = list of (action_name, frame, label)
+    Studio-quality 3D Pose Renderer:
+      - Renders EVERY requested `(action_name, frame, slot_key)` at crisp `tile_res` (default 420x480)
+        on a neutral dark warm-slate studio floor matching the Concept Art Bible aesthetic!
+      - Saves each individual tile PNG to `<tiles_dir>/<prefix>__<slot_key>.png` for assembling
+        the 12 studio-labeled 16:9 3D Review Plates.
+      - Also writes a crisp multi-panel QA contact sheet directly to `out_sheet_png` for instant visual QA!
     """
-    import tempfile
-
     scene = bpy.context.scene
+    tw, th = tile_res
     scene.render.engine = "BLENDER_EEVEE"
-    scene.render.resolution_x = 240
-    scene.render.resolution_y = 280
+    scene.render.resolution_x = tw
+    scene.render.resolution_y = th
     scene.render.film_transparent = False
     scene.render.image_settings.file_format = "PNG"
     scene.view_settings.view_transform = "AgX"
     scene.view_settings.look = "AgX - Punchy"
-    scene.view_settings.exposure = 0.25
+    scene.view_settings.exposure = 0.35
 
-    world = bpy.data.worlds.new("AnimQAWorld")
+    world = bpy.data.worlds.new("AnimStudioWorld")
     scene.world = world
     world.use_nodes = True
     bg = world.node_tree.nodes.get("Background")
     if bg:
-        bg.inputs[0].default_value = (0.10, 0.10, 0.14, 1.0)
-        bg.inputs[1].default_value = 0.75
+        bg.inputs[0].default_value = (0.125, 0.122, 0.118, 1.0)  # Warm dark slate matching concept bible!
+        bg.inputs[1].default_value = 0.90
 
-    # Ground plane at z = 0 so grounding & foot contact are 100% obvious!
-    bpy.ops.mesh.primitive_plane_add(size=4.0, location=(0, 0, -0.002))
+    # Clean matte studio ground plane at z = 0 with soft floor grounding visibility
+    bpy.ops.mesh.primitive_plane_add(size=10.0, location=(0, 0, -0.002))
     floor = bpy.context.active_object
-    fmat = bpy.data.materials.new("QAFloor")
+    fmat = bpy.data.materials.new("StudioFloor")
     fmat.use_nodes = True
     bsdf = next(n for n in fmat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-    bsdf.inputs["Base Color"].default_value = (0.18, 0.20, 0.17, 1.0)
-    bsdf.inputs["Roughness"].default_value = 0.9
+    bsdf.inputs["Base Color"].default_value = (0.145, 0.140, 0.135, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.94
     floor.data.materials.append(fmat)
 
     for lname, energy, col, loc, rot in [
-        ("Key", 120.0, (1.0, 0.92, 0.80), (2.4, -2.8, 3.0), (55, 0, 38)),
-        ("Fill", 55.0, (0.76, 0.86, 1.0), (-2.6, -2.2, 2.2), (65, 0, -48)),
-        ("Rim", 110.0, (1.0, 0.80, 0.52), (-0.8, 2.6, 2.8), (122, 0, 160)),
+        ("Key", 145.0, (1.0, 0.93, 0.82), (2.4, -2.8, 3.2), (54, 0, 38)),
+        ("Fill", 72.0, (0.78, 0.88, 1.0), (-2.6, -2.3, 2.3), (64, 0, -48)),
+        ("Rim", 130.0, (1.0, 0.82, 0.56), (-0.8, 2.7, 2.9), (122, 0, 160)),
     ]:
         ld = bpy.data.lights.new(lname, type="AREA")
         ld.energy = energy
         ld.color = col
-        ld.size = 2.5
+        ld.size = 2.6
         lo = bpy.data.objects.new(lname, ld)
         scene.collection.objects.link(lo)
         lo.location = loc
         lo.rotation_euler = tuple(math.radians(a) for a in rot)
 
-    meshes = [o for o in scene.objects if o.type == "MESH" and o != floor]
-    mins = Vector((1e9, 1e9, 1e9))
-    maxs = Vector((-1e9, -1e9, -1e9))
-    for o in meshes:
-        for c in o.bound_box:
-            wc = o.matrix_world @ Vector(c)
-            mins.x = min(mins.x, wc.x); mins.y = min(mins.y, wc.y); mins.z = min(mins.z, wc.z)
-            maxs.x = max(maxs.x, wc.x); maxs.y = max(maxs.y, wc.y); maxs.z = max(maxs.z, wc.z)
-    center = (mins + maxs) * 0.5
-    size = maxs - mins
-    dist = max(size.z * 2.15, max(size.x, size.y) * 2.35, 2.4)
-
-    cam_d = bpy.data.cameras.new("QACam")
-    cam_d.lens = 52
-    cam_o = bpy.data.objects.new("QACam", cam_d)
-    scene.collection.objects.link(cam_o)
-    scene.camera = cam_o
-
-    yaw = math.radians(-32)
-    elev = math.radians(14)
-    cam_pos = Vector((
-        center.x + dist * math.sin(yaw) * math.cos(elev),
-        center.y - dist * math.cos(yaw) * math.cos(elev),
-        center.z + dist * math.sin(elev) + 0.08,
-    ))
-    cam_o.location = cam_pos
-    cam_o.rotation_euler = (center - cam_pos).normalized().to_track_quat("-Z", "Y").to_euler()
-
     if arm_obj.animation_data:
         for tr in arm_obj.animation_data.nla_tracks:
             tr.mute = True
 
-    tmp_dir = tempfile.mkdtemp(prefix="mont_anim_qa_")
-    tw, th = 240, 280
-    cols = min(6, len(samples))
-    rows = math.ceil(len(samples) / cols)
-    pad = 4
-    W = cols * (tw + pad) + pad
-    H_img = rows * (th + pad) + pad
-    canvas = np.full((H_img, W, 3), (24, 22, 32), dtype=np.uint8)
-
-    for idx, (act_name, frame, _label) in enumerate(samples):
+    # Frame camera using the union bounding box across all sampled poses so NOTHING is ever cropped!
+    meshes = [o for o in scene.objects if o.type == "MESH" and o != floor]
+    mins = Vector((1e9, 1e9, 1e9))
+    maxs = Vector((-1e9, -1e9, -1e9))
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    for act_name, frame, _label in samples:
         act = bpy.data.actions.get(act_name)
         if act and arm_obj.animation_data:
             arm_obj.animation_data.action = act
             scene.frame_set(frame)
             bpy.context.view_layer.update()
-        fp = os.path.join(tmp_dir, f"f_{idx:02d}.png")
-        scene.render.filepath = fp
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        for o in meshes:
+            eo = o.evaluated_get(depsgraph)
+            for c in eo.bound_box:
+                wc = eo.matrix_world @ Vector(c)
+                mins.x = min(mins.x, wc.x); mins.y = min(mins.y, wc.y); mins.z = min(mins.z, wc.z)
+                maxs.x = max(maxs.x, wc.x); maxs.y = max(maxs.y, wc.y); maxs.z = max(maxs.z, wc.z)
+
+    mins.z = min(mins.z, 0.0)
+    center = Vector(((mins.x + maxs.x) * 0.5, (mins.y + maxs.y) * 0.5, (mins.z + maxs.z) * 0.5))
+    size = maxs - mins
+    dist = max(size.z * 2.25, max(size.x, size.y) * 2.35, 2.55) * dist_mult
+
+    cam_d = bpy.data.cameras.new("StudioCam")
+    cam_d.lens = 54
+    cam_o = bpy.data.objects.new("StudioCam", cam_d)
+    scene.collection.objects.link(cam_o)
+    scene.camera = cam_o
+
+    yaw = math.radians(cam_yaw_deg)
+    elev = math.radians(cam_elev_deg)
+    cam_pos = Vector((
+        center.x + dist * math.sin(yaw) * math.cos(elev),
+        center.y - dist * math.cos(yaw) * math.cos(elev),
+        center.z + dist * math.sin(elev) + 0.05,
+    ))
+    cam_o.location = cam_pos
+    cam_o.rotation_euler = (center - cam_pos).normalized().to_track_quat("-Z", "Y").to_euler()
+
+    os.makedirs(tiles_dir, exist_ok=True)
+    cols = min(6, len(samples))
+    rows = math.ceil(len(samples) / cols)
+    pad = 6
+    W = cols * (tw + pad) + pad
+    H_img = rows * (th + pad) + pad
+    canvas = np.full((H_img, W, 3), (30, 29, 28), dtype=np.uint8)
+
+    for idx, (act_name, frame, slot_key) in enumerate(samples):
+        act = bpy.data.actions.get(act_name)
+        if act and arm_obj.animation_data:
+            arm_obj.animation_data.action = act
+            scene.frame_set(frame)
+            bpy.context.view_layer.update()
+
+        safe_key = re.sub(r"[^a-zA-Z0-9_]+", "_", slot_key).strip("_").lower()
+        tile_path = os.path.join(tiles_dir, f"{prefix}__{safe_key}.png")
+        scene.render.filepath = tile_path
         bpy.ops.render.render(write_still=True)
 
-        img = bpy.data.images.load(fp, check_existing=False)
+        img = bpy.data.images.load(tile_path, check_existing=False)
         px = np.empty(tw * th * 4, dtype=np.float32)
         img.pixels.foreach_get(px)
         bpy.data.images.remove(img)
@@ -1918,6 +2076,21 @@ def render_animation_contact_sheet(arm_obj, out_png: str, samples: list, title: 
         y0 = pad + r * (th + pad)
         canvas[y0:y0 + th, x0:x0 + tw] = rgb
 
-    os.makedirs(os.path.dirname(out_png), exist_ok=True)
-    _write_png_u8(out_png, canvas)
-    print(f"RENDERED_ANIM_SHEET: {out_png} ({title})")
+    os.makedirs(os.path.dirname(out_sheet_png), exist_ok=True)
+    _write_png_u8(out_sheet_png, canvas)
+    print(f"RENDERED_STUDIO_TILES_AND_SHEET: {out_sheet_png} ({len(samples)} tiles -> {tiles_dir})")
+
+
+def render_animation_contact_sheet(arm_obj, out_png: str, samples: list, title: str = ""):
+    """Backwards-compatible contact sheet renderer."""
+    tiles_dir = os.path.join(os.path.dirname(out_png), "tiles")
+    prefix = re.sub(r"[^a-zA-Z0-9_]+", "_", title or "char").strip("_").lower()
+    render_pose_tiles_and_sheet(
+        arm_obj,
+        out_sheet_png=out_png,
+        tiles_dir=tiles_dir,
+        prefix=prefix,
+        samples=samples,
+        title=title,
+        tile_res=(320, 360),
+    )

@@ -410,6 +410,12 @@ export class CombatController {
     this.comboMoving = false;
     this.clearHoverPreview();
     gameStore.setMode('combat');
+    const combatRigKeys = new Set<string>();
+    for (const u of units) {
+      if (u.isHero && u.heroIndex !== undefined) combatRigKeys.add(`hero_${u.heroIndex}`);
+      else if (!u.isHero && u.worldInstanceIndex !== undefined) combatRigKeys.add(`ent_${u.worldInstanceIndex}`);
+    }
+    characterAnimator.setCombatParticipants(combatRigKeys);
     const midX = (units[0].gridX + firstEnemy.gridX) * 0.5;
     const midZ = (units[0].gridZ + firstEnemy.gridZ) * 0.5;
     const midY = getZoneHeight(zone, midX, midZ);
@@ -3276,6 +3282,7 @@ export class CombatController {
         characterAnimator.register(`sum_${uid}`, clone, animations, {
           randomPhase: true,
           worldAnchor: grp,
+          inCombat: true,
         });
       });
     } else {

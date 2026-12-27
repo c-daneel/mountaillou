@@ -103,41 +103,66 @@ export function resolveInteriorModelAsset(inst: WorldInstance): string {
 }
 
 /**
- * Curated iconic townsfolk & shopkeepers who now live and work INSIDE their bespoke building interiors!
- * Keyed by overworld building instance index.
+ * Resolves curated iconic townsfolk & shopkeepers who live and work INSIDE their bespoke building interiors!
+ * Matches dynamically by building asset + region + label so EVERY procedurally generated world seed works 100%!
  */
-export const INDOOR_NPCS_BY_BUILDING: Record<number, InteriorNpcSpec[]> = {
-  // Montaillou Parish Rectory & Chapel House -> Father Bernard Clergue
-  60: [{ asset: 'npc_village_priest', label: 'Father Bernard Clergue', x: 7.0, z: 6.2, yaw: 0, region: 'montaillou' }],
-  // Montaillou Planissoles Herbalist Ostal -> Beatrice de Planissoles
-  62: [{ asset: 'npc_villager_woman', label: 'Beatrice de Planissoles', x: 6.6, z: 6.4, yaw: 0.15, region: 'montaillou' }],
-  // Montaillou Village Baker's Ostal -> Village Baker
-  65: [{ asset: 'npc_villager_woman', label: 'Village Baker', x: 7.8, z: 6.6, yaw: -0.25, region: 'montaillou' }],
-  // Whispering Pine Forester's Cabin -> Forest Woodcutter
-  190: [{ asset: 'npc_villager_man', label: 'Forest Woodcutter', x: 7.0, z: 6.7, yaw: 0, region: 'pine_crossroads' }],
-  // Golden Wheat Farms Miller's Farmhouse -> Miller's Wife
-  224: [{ asset: 'npc_villager_woman', label: "Miller's Wife", x: 6.8, z: 6.6, yaw: 0.1, region: 'wheat_farms' }],
-  // Weeping River Ferryman's Tollhouse -> Old River Ferryman
-  290: [{ asset: 'npc_villager_man', label: 'Old River Ferryman', x: 7.6, z: 6.7, yaw: -0.2, region: 'river_shrine' }],
-  // Valfoix The Golden Fleece Tavern -> Gaston + Occitan Tavern Troubadour
-  350: [
-    { asset: 'npc_tavern_keeper', label: 'Gaston of the Golden Fleece', x: 8.2, z: 6.4, yaw: -0.25, region: 'valfoix' },
-    { asset: 'npc_bard_troubadour', label: 'Occitan Tavern Troubadour', x: 8.8, z: 8.2, yaw: -1.1, region: 'valfoix' },
-  ],
-  // Valfoix Master Guilhem's Forge & Anvil -> Master Guilhem the Smith
-  366: [{ asset: 'npc_blacksmith', label: 'Master Guilhem the Smith', x: 7.4, z: 6.5, yaw: 0.1, region: 'valfoix' }],
-  // Valfoix Apothecary Shop -> Master Anselme (Valfoix Master Apothecary)
-  380: [{ asset: 'npc_apothecary', label: 'Valfoix Master Apothecary', x: 7.0, z: 6.4, yaw: 0, region: 'valfoix' }],
-  // Valfoix Tribunal Courthouse -> Brother Matthieu (Inquisitor)
-  387: [{ asset: 'npc_inquisitor', label: 'Brother Matthieu (Inquisitor)', x: 7.0, z: 6.4, yaw: 0, region: 'valfoix' }],
-};
+export function resolveIndoorNpcsForBuilding(inst: WorldInstance): InteriorNpcSpec[] {
+  const a = inst.asset;
+  const reg = inst.region || '';
+  const lbl = (inst.label || '').toLowerCase();
+
+  if (a === 'bldg_parish_rectory' && reg === 'montaillou') {
+    return [{ asset: 'npc_village_priest', label: 'Father Bernard Clergue', x: 7.0, z: 6.2, yaw: 0, region: 'montaillou' }];
+  }
+  if (a === 'bldg_herbalist_ostal' && reg === 'montaillou') {
+    return [{ asset: 'npc_villager_woman', label: 'Beatrice de Planissoles', x: 6.6, z: 6.4, yaw: 0.15, region: 'montaillou' }];
+  }
+  if (a === 'bldg_village_bakery' && reg === 'montaillou') {
+    return [{ asset: 'npc_villager_woman', label: 'Village Baker', x: 7.8, z: 6.6, yaw: -0.25, region: 'montaillou' }];
+  }
+  if (a === 'bldg_forester_cabin') {
+    return [{ asset: 'npc_villager_man', label: 'Forest Woodcutter', x: 7.0, z: 6.7, yaw: 0, region: 'pine_crossroads' }];
+  }
+  if (a === 'bldg_miller_farmhouse') {
+    return [{ asset: 'npc_villager_woman', label: "Miller's Wife", x: 6.8, z: 6.6, yaw: 0.1, region: 'wheat_farms' }];
+  }
+  if (a === 'bldg_ferryman_tollhouse') {
+    return [{ asset: 'npc_villager_man', label: 'Old River Ferryman', x: 7.6, z: 6.7, yaw: -0.2, region: 'river_shrine' }];
+  }
+  if (a === 'terrain_tavern_inn') {
+    return [
+      { asset: 'npc_tavern_keeper', label: 'Gaston of the Golden Fleece', x: 8.2, z: 6.4, yaw: -0.25, region: 'valfoix' },
+      { asset: 'npc_bard_troubadour', label: 'Occitan Tavern Troubadour', x: 8.8, z: 8.2, yaw: -1.1, region: 'valfoix' },
+    ];
+  }
+  if (a === 'terrain_smithy_forge') {
+    return [{ asset: 'npc_blacksmith', label: 'Master Guilhem the Smith', x: 7.4, z: 6.5, yaw: 0.1, region: 'valfoix' }];
+  }
+  if (a === 'bldg_valfoix_apothecary' || (lbl.includes('apothecary') && reg === 'valfoix')) {
+    return [{ asset: 'npc_apothecary', label: 'Valfoix Master Apothecary', x: 7.0, z: 6.4, yaw: 0, region: 'valfoix' }];
+  }
+  if (a === 'bldg_valfoix_tribunal_courthouse') {
+    return [{ asset: 'npc_inquisitor', label: 'Brother Matthieu (Inquisitor)', x: 7.0, z: 6.4, yaw: 0, region: 'valfoix' }];
+  }
+  return [];
+}
 
 /**
  * Overworld NPC labels that have been moved indoors (kept out of outdoor street streaming if still present).
  */
-export const MOVED_INDOOR_NPC_LABELS = new Set<string>(
-  Object.values(INDOOR_NPCS_BY_BUILDING).flatMap((list) => list.map((n) => n.label))
-);
+export const MOVED_INDOOR_NPC_LABELS = new Set<string>([
+  'Father Bernard Clergue',
+  'Beatrice de Planissoles',
+  'Village Baker',
+  'Forest Woodcutter',
+  "Miller's Wife",
+  'Old River Ferryman',
+  'Gaston of the Golden Fleece',
+  'Occitan Tavern Troubadour',
+  'Master Guilhem the Smith',
+  'Valfoix Master Apothecary',
+  'Brother Matthieu (Inquisitor)',
+]);
 
 function getInteriorLightsForModel(modelAsset: string): InteriorLightSpec[] {
   if (modelAsset === 'int_blacksmith_smithy') {
@@ -198,7 +223,7 @@ export function getInteriorMeta(zoneId: ZoneId, worldData: WorldData): InteriorM
     parentRegion: inst.region || 'montaillou',
     exitX,
     exitZ,
-    npcs: INDOOR_NPCS_BY_BUILDING[idx] ?? [],
+    npcs: resolveIndoorNpcsForBuilding(inst),
     lights: getInteriorLightsForModel(modelAsset),
   };
 }

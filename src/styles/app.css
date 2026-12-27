@@ -1647,15 +1647,20 @@ html[data-theme="parchment"] .rpg-paperdoll-stage {
   position: absolute;
   top: 4px;
   right: 4px;
-  z-index: 4;
+  z-index: 6;
   font-size: 9px;
   font-weight: 600;
   color: var(--text-muted);
-  background: rgba(12, 11, 18, 0.52);
-  padding: 1px 5px;
+  background: rgba(12, 11, 18, 0.62);
+  padding: 2px 6px;
   border-radius: 999px;
   pointer-events: none;
-  opacity: 0.78;
+  opacity: 0.92;
+}
+
+.paperdoll-rotate-hint button {
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 html[data-theme="parchment"] .paperdoll-rotate-hint {

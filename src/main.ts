@@ -1,13 +1,15 @@
 import './styles/themes.css';
 import './styles/app.css';
 
-import { loadAllGameData } from './core/dataLoader';
+import { getCachedGameData, loadAllGameData } from './core/dataLoader';
 import { eventBus } from './core/eventBus';
 import { gameStore } from './core/gameState';
+import { getRegionConfig } from './data/regions';
 import { CombatController } from './engine/CombatController';
 import { characterAnimator } from './engine/CharacterAnimator';
 import { heroEquipmentVisuals } from './engine/HeroEquipmentVisuals';
 import { ExplorationController } from './engine/ExplorationController';
+import { getZoneHeight } from './engine/Pathfinding';
 import { SceneManager } from './engine/SceneManager';
 import { WorldStreamer } from './engine/WorldStreamer';
 import { audioSystem } from './systems/AudioSystem';
@@ -30,11 +32,24 @@ async function bootstrap(): Promise<void> {
 
   const data = await loadAllGameData();
 
+  // Sync initial party spawn & camera cleanly onto the loaded procedural world's Montaillou spawn!
+  const montCfg = getRegionConfig('montaillou');
+  const startOffsets: Array<[number, number]> = [[0, 0], [-1.4, 1.1], [1.4, 1.1]];
+  gameStore.state.worldSeed = data.world.seed ?? gameStore.state.worldSeed;
+  gameStore.state.party.forEach((h, i) => {
+    h.gridX = montCfg.spawnX + (startOffsets[i]?.[0] ?? 0);
+    h.gridZ = montCfg.spawnZ + (startOffsets[i]?.[1] ?? 0);
+  });
+
   audioSystem.init(data.soundtrack);
   dialogueSystem.init(data.story);
   questSystem.init(data.story);
 
   const sceneMgr = new SceneManager(canvas);
+  const startY = getZoneHeight(data.world.zones.overworld, montCfg.spawnX, montCfg.spawnZ);
+  sceneMgr.camState.target.set(montCfg.spawnX, startY + 0.9, montCfg.spawnZ);
+  sceneMgr.camState.desiredTarget.set(montCfg.spawnX, startY + 0.9, montCfg.spawnZ);
+
   const streamer = new WorldStreamer(sceneMgr.scene);
   streamer.worldData = data.world;
 
@@ -45,9 +60,23 @@ async function bootstrap(): Promise<void> {
   const ensureWorldInit = () => {
     if (worldInited) return;
     worldInited = true;
-    streamer.init(data.world);
+    const latest = getCachedGameData()?.world ?? data.world;
+    streamer.init(latest);
   };
   eventBus.on('zone:changed', () => ensureWorldInit());
+  eventBus.on('world:regenerated', () => {
+    const latest = getCachedGameData()?.world;
+    if (!latest) return;
+    const mCfg = getRegionConfig('montaillou');
+    const my = getZoneHeight(latest.zones.overworld, mCfg.spawnX, mCfg.spawnZ);
+    sceneMgr.camState.target.set(mCfg.spawnX, my + 0.9, mCfg.spawnZ);
+    sceneMgr.camState.desiredTarget.set(mCfg.spawnX, my + 0.9, mCfg.spawnZ);
+    if (worldInited) {
+      streamer.reloadWorld(latest);
+    } else {
+      streamer.worldData = latest;
+    }
+  });
 
   sceneMgr.onTapWorld = (ndcX, ndcY) => {
     if (!worldInited || gameStore.state.activeModal !== 'none') return;

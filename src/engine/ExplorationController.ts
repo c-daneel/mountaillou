@@ -462,15 +462,23 @@ export class ExplorationController {
         audioSystem.playSfx('click');
         if (isInteriorZone(gameStore.state.zone)) {
           const meta = getInteriorMeta(gameStore.state.zone, this.streamer.worldData);
-          const sx = meta ? meta.exitX : 182;
-          const sz = meta ? meta.exitZ : 58;
+          const fallbackMont = this.streamer.worldData.zones.overworld.poiAnchors?.montaillouSpawn ?? [168, 65];
+          const sx = meta ? meta.exitX : fallbackMont[0];
+          const sz = meta ? meta.exitZ : fallbackMont[1];
           const reg = meta ? meta.parentRegion : 'montaillou';
           gameStore.setZone('overworld', sx, sz, reg);
           gameStore.notifyToast(`Stepped back outside into ${reg.replace(/_/g, ' ')}.`, 'info');
         } else {
+          const anchors = this.streamer.worldData.zones.overworld.poiAnchors;
           const backRegion = gameStore.state.zone === 'dungeon_mines' ? 'silver_mines' : 'montaillou';
-          const sx = backRegion === 'silver_mines' ? 138 : 168;
-          const sz = backRegion === 'silver_mines' ? 192 : 29.5;
+          const sx =
+            backRegion === 'silver_mines'
+              ? anchors?.mineExit[0] ?? 152
+              : anchors?.cryptExit[0] ?? 162;
+          const sz =
+            backRegion === 'silver_mines'
+              ? anchors?.mineExit[1] ?? 198
+              : anchors?.cryptExit[1] ?? 37;
           gameStore.setZone('overworld', sx, sz, backRegion);
           gameStore.notifyToast('Returned to the Pyrenean surface.', 'info');
         }

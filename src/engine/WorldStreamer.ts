@@ -457,6 +457,9 @@ export class WorldStreamer {
       if (this.setTerrainGridVisible) {
         this.setTerrainGridVisible(mode === 'combat' || gameStore.state.settings.showGrid);
       }
+      if (mode !== 'combat') {
+        characterAnimator.setCombatParticipants(null);
+      }
     });
 
     eventBus.on('equipment:changed', ({ heroIndex }) => {
@@ -467,11 +470,12 @@ export class WorldStreamer {
       if (this.activeZone?.id === 'overworld') {
         const hasCryptLight = this.lightAnchors.some((a) => a.hex === 0xc048ff);
         if (!hasCryptLight) {
+          const cc = this.activeZone.poiAnchors?.cryptCleft ?? [160, 14, 34];
           this.lightAnchors.push({
             hex: 0xc048ff,
-            x: 171.0,
-            y: 17.6,
-            z: 28.0,
+            x: cc[0],
+            y: cc[1],
+            z: cc[2],
             baseIntensity: 18,
             dist: 15,
             flicker: false,
@@ -842,15 +846,28 @@ export class WorldStreamer {
 
   public init(worldData: WorldData): void {
     this.worldData = worldData;
-    this.loadZone(gameStore.state.zone);
-    this.rebuildPartyMiniatures();
-    // Stage 1 rapid pop-in: immediately stream core visible hub (r <= 30) so boot feels instantaneous!
+    const montSpawn = worldData.zones.overworld.poiAnchors?.montaillouSpawn;
     const leader = gameStore.state.party[0];
-    const sx = leader?.gridX ?? 182;
-    const sz = leader?.gridZ ?? 58;
+    const sx = leader?.gridX ?? montSpawn?.[0] ?? 168;
+    const sz = leader?.gridZ ?? montSpawn?.[1] ?? 65;
     this.lastFocusX = sx;
     this.lastFocusZ = sz;
+    this.loadZone(gameStore.state.zone);
+    this.rebuildPartyMiniatures();
     this.updateStreaming(sx, sz, performance.now() + 500, 64, 68);
+  }
+
+  public reloadWorld(worldData: WorldData): void {
+    this.worldData = worldData;
+    const montSpawn = worldData.zones.overworld.poiAnchors?.montaillouSpawn;
+    const leader = gameStore.state.party[0];
+    const sx = leader?.gridX ?? montSpawn?.[0] ?? 168;
+    const sz = leader?.gridZ ?? montSpawn?.[1] ?? 65;
+    this.lastFocusX = sx;
+    this.lastFocusZ = sz;
+    this.loadZone(gameStore.state.zone);
+    this.rebuildPartyMiniatures();
+    this.updateStreaming(sx, sz, performance.now() + 500, 96, 80);
   }
 
   private disposeBatchedPools(): void {
@@ -1606,23 +1623,28 @@ export class WorldStreamer {
       return;
     }
 
-    // Merge all water chunks into ONE single indexed BufferGeometry (14 draw calls -> 1 draw call!)
+    // Emit tight 2x2 water micro-cells ONLY over actual river/pond tiles (strictly inside [0..W-1, 0..D-1])
+    // merged into ONE single indexed BufferGeometry (1 draw call, ZERO overhanging water carpets!).
     const W = zone.width;
     const D = zone.depth;
-    const CHUNK = 32;
+    const CELL = 2;
     const pos: number[] = [];
     const idxArr: number[] = [];
     let vBase = 0;
-    for (let cz = 0; cz < D - 1; cz += CHUNK) {
-      for (let cx = 0; cx < W - 1; cx += CHUNK) {
-        const xEnd = Math.min(W - 1, cx + CHUNK);
-        const zEnd = Math.min(D - 1, cz + CHUNK);
+    for (let cz = 0; cz < D - 1; cz += CELL) {
+      for (let cx = 0; cx < W - 1; cx += CELL) {
+        const xEnd = Math.min(W - 1, cx + CELL);
+        const zEnd = Math.min(D - 1, cz + CELL);
         let hasWater = false;
-        for (let z = cz; z <= zEnd && !hasWater; z++) {
+        const z0 = Math.max(0, cz - 1);
+        const z1 = Math.min(D - 1, zEnd + 1);
+        const x0 = Math.max(0, cx - 1);
+        const x1 = Math.min(W - 1, xEnd + 1);
+        for (let z = z0; z <= z1 && !hasWater; z++) {
           const row = z * W;
-          for (let x = cx; x <= xEnd; x++) {
+          for (let x = x0; x <= x1; x++) {
             const idx = row + x;
-            if (zone.tileType[idx] === 8 || zone.height[idx] < waterY + 0.12) {
+            if (zone.tileType[idx] === 8 || zone.height[idx] < waterY + 0.04) {
               hasWater = true;
               break;
             }
@@ -1792,6 +1814,7 @@ export class WorldStreamer {
         characterAnimator.register(`hero_${idx}`, mesh, animations, {
           randomPhase: true,
           worldAnchor: holder,
+          inCombat: gameStore.state.mode === 'combat',
         });
         const liveHero = gameStore.state.party[idx] ?? hero;
         heroEquipmentVisuals.syncHero(mesh, liveHero, gameStore.state.temperedLevels, () => {
@@ -1849,10 +1872,18 @@ export class WorldStreamer {
       this.lastAmbientAnimMs = nowMs;
 
       if (this.smokeInstanced && this.smokePuffs.length > 0) {
-        const nearMont = Math.hypot(this.lastFocusX - 96, this.lastFocusZ - 46) < 62;
-        const nearVal = Math.hypot(this.lastFocusX - 96, this.lastFocusZ - 148) < 62;
-        const nearFarms = Math.hypot(this.lastFocusX - 42, this.lastFocusZ - 144) < 62;
-        const smokeVis = nearMont || nearVal || nearFarms;
+        let smokeVis = false;
+        const chimneys = this.activeZone.poiAnchors?.chimneys;
+        if (chimneys && chimneys.length > 0) {
+          for (let c = 0; c < chimneys.length; c++) {
+            if (Math.hypot(this.lastFocusX - chimneys[c][0], this.lastFocusZ - chimneys[c][2]) < 62) {
+              smokeVis = true;
+              break;
+            }
+          }
+        } else {
+          smokeVis = true;
+        }
         this.smokeGroup.visible = smokeVis;
         if (smokeVis) {
           const dummy = this.animDummy;
@@ -1875,9 +1906,10 @@ export class WorldStreamer {
       }
 
       if (this.snowInstanced && this.snowMotes.length > 0 && gameStore.state.settings.snowFlurries) {
-        const nearSnow =
-          Math.hypot(this.lastFocusX - 34, this.lastFocusZ - 34) < 64 ||
-          Math.hypot(this.lastFocusX - 160, this.lastFocusZ - 34) < 64;
+        const sZones = this.activeZone.poiAnchors?.snowZones;
+        const nearSnow = sZones
+          ? sZones.some(([sx, sz, rad]) => Math.hypot(this.lastFocusX - sx, this.lastFocusZ - sz) < rad + 48)
+          : true;
         this.snowGroup.visible = nearSnow;
         if (nearSnow) {
           const dummy = this.animDummy;
@@ -2070,9 +2102,17 @@ export class WorldStreamer {
                 entry.group.add(clone);
                 entry.loaded = true;
                 entry.loading = false;
+                const engagedInCombat =
+                  gameStore.state.mode === 'combat' &&
+                  Boolean(
+                    gameStore.state.combat?.units.some(
+                      (u) => !u.isHero && u.worldInstanceIndex === entry.index
+                    )
+                  );
                 characterAnimator.register(`ent_${entry.index}`, clone, animations, {
                   randomPhase: true,
                   worldAnchor: entry.group,
+                  inCombat: engagedInCombat,
                 });
                 eventBus.emit('scene:shadowsDirty');
               })
@@ -2501,7 +2541,7 @@ export class WorldStreamer {
   private buildAlpineSnow(zone: WorldZoneData): void {
     this.snowGroup.visible = gameStore.state.settings.snowFlurries;
     if (zone.id !== 'overworld') return;
-    const snowZones: Array<[number, number, number]> = [
+    const snowZones: Array<[number, number, number]> = zone.poiAnchors?.snowZones ?? [
       [74, 42, 22],
       [182, 34, 18],
       [205, 200, 16],
@@ -2585,37 +2625,17 @@ export class WorldStreamer {
   }
 
   private buildInteractivePickups(zone: WorldZoneData): void {
-    const ALL_PICKUPS: WorldPickupDef[] = [
-      { id: 'pk_book_01', zone: 'overworld', region: 'montaillou', kind: 'book', x: 180, z: 55, label: 'Montaillou Parish Register', bookId: 'book_01_parish_register' },
-      { id: 'pk_book_02', zone: 'overworld', region: 'shepherd_passes', kind: 'book', x: 78, z: 48, label: 'Treatise of the Seven Warm Stones', bookId: 'book_02_seven_warm_stones' },
-      { id: 'pk_book_15', zone: 'overworld', region: 'shepherd_passes', kind: 'book', x: 71, z: 41, label: 'Charcoal Rubbing of Stone #1', bookId: 'book_15_shepherd_rubbing' },
-      { id: 'pk_book_03', zone: 'overworld', region: 'pine_crossroads', kind: 'book', x: 112, z: 121, label: 'Sealed Brigand Orders', bookId: 'book_03_brigand_orders' },
-      { id: 'pk_book_04', zone: 'overworld', region: 'wheat_farms', kind: 'book', x: 30, z: 163, label: 'Coven Herbal Ledger', bookId: 'book_04_coven_herbal_ledger' },
-      { id: 'pk_book_16', zone: 'overworld', region: 'wheat_farms', kind: 'book', x: 50, z: 154, label: "Miller's Harvest Log", bookId: 'book_16_millers_harvest_log' },
-      { id: 'pk_book_05', zone: 'overworld', region: 'river_shrine', kind: 'book', x: 31, z: 94, label: 'Drowned Locket Inscription', bookId: 'book_05_drowned_locket' },
-      { id: 'pk_book_17', zone: 'overworld', region: 'river_shrine', kind: 'book', x: 38, z: 97, label: "Ferryman's Tollbook", bookId: 'book_17_ferryman_tollbook' },
-      { id: 'pk_book_06', zone: 'overworld', region: 'silver_mines', kind: 'book', x: 140, z: 190, label: 'Roman Quarry Survey Tablet', bookId: 'book_06_roman_quarry_tablet' },
-      { id: 'pk_book_08', zone: 'overworld', region: 'sunken_abbey', kind: 'book', x: 188, z: 152, label: 'Chronicle of Sainte-Croix', bookId: 'book_08_abbey_chronicle' },
-      { id: 'pk_book_09', zone: 'overworld', region: 'watchtower_ridge', kind: 'book', x: 204, z: 200, label: 'Watchtower Acoustic Chart', bookId: 'book_09_watchtower_chart' },
-      { id: 'pk_book_21', zone: 'overworld', region: 'watchtower_ridge', kind: 'book', x: 199, z: 206, label: "Corvin's Ritual Notes", bookId: 'book_21_corvin_ritual_notes' },
-      { id: 'pk_book_10', zone: 'overworld', region: 'valfoix', kind: 'book', x: 74, z: 193, label: 'Inquisitor Tribunal Dossier', bookId: 'book_10_tribunal_dossier' },
-      { id: 'pk_book_11', zone: 'overworld', region: 'valfoix', kind: 'book', x: 67, z: 196, label: 'Charter of Valfoix', bookId: 'book_11_valfoix_charter' },
-      { id: 'pk_book_12', zone: 'overworld', region: 'valfoix', kind: 'book', x: 84, z: 194, label: "Master Guilhem's Smithing Treatise", bookId: 'book_12_smith_treatise' },
-      { id: 'pk_book_18', zone: 'overworld', region: 'valfoix', kind: 'book', x: 64.8, z: 206.6, label: "Anselme's Apothecary Compendium", bookId: 'book_18_apothecary_compendium' },
-      { id: 'pk_book_19', zone: 'overworld', region: 'valfoix', kind: 'book', x: 78, z: 202, label: "Jaufre's Troubadour Songbook", bookId: 'book_19_troubadour_songbook' },
-      { id: 'pk_book_20', zone: 'overworld', region: 'valfoix', kind: 'book', x: 74, z: 188, label: "Sergeant Arnaud's Watch Log", bookId: 'book_20_arnaud_watch_log' },
+    const DUNGEON_PICKUPS: WorldPickupDef[] = [
       { id: 'pk_book_07', zone: 'dungeon_mines', region: 'dungeon_mines', kind: 'book', x: 9, z: 22, label: "Miner's Silver Confession", bookId: 'book_07_miner_confession' },
       { id: 'pk_book_14', zone: 'dungeon_crypt', region: 'dungeon_crypt', kind: 'book', x: 14, z: 16, label: "Father Bernard's Confession", bookId: 'book_14_bernards_confession' },
-      { id: 'pk_herb_lavender_1', zone: 'overworld', region: 'shepherd_passes', kind: 'herb', x: 77, z: 45, label: 'Frost-Lavender Clump', itemId: 'mat_frost_lavender', qty: 2 },
-      { id: 'pk_herb_ironroot_1', zone: 'overworld', region: 'hamlet_switchback', kind: 'herb', x: 164, z: 82, label: 'Alpine Ironroot Cluster', itemId: 'mat_ironroot', qty: 2 },
-      { id: 'pk_herb_lavender_2', zone: 'overworld', region: 'wheat_farms', kind: 'herb', x: 58, z: 148, label: 'Meadow Frost-Lavender', itemId: 'mat_frost_lavender', qty: 2 },
-      { id: 'pk_cask_gaston', zone: 'overworld', region: 'pine_crossroads', kind: 'cask', x: 120, z: 122, label: "Gaston's Mulled-Wine Cask", itemId: 'qst_gaston_cask', qty: 1 },
-      { id: 'pk_ore_surface', zone: 'overworld', region: 'silver_mines', kind: 'ore', x: 143, z: 195, label: 'Roman Silver Ore Vein', itemId: 'mat_roman_silver_ore', qty: 2 },
       { id: 'pk_ore_cavern', zone: 'dungeon_mines', region: 'dungeon_mines', kind: 'ore', x: 7.5, z: 18.2, label: 'Pure Argentite Vein', itemId: 'mat_roman_silver_ore', qty: 2 },
-      { id: 'pk_bounty_valfoix', zone: 'overworld', region: 'valfoix', kind: 'bounty', x: 68.4, z: 194.4, label: 'Valfoix Market Bounty Board' },
       { id: 'pk_crypt_brazier_w', zone: 'dungeon_crypt', region: 'dungeon_crypt', kind: 'brazier', x: 13, z: 16, label: 'Ancient Crypt Hearth Brazier' },
       { id: 'pk_crypt_brazier_e', zone: 'dungeon_crypt', region: 'dungeon_crypt', kind: 'brazier', x: 15, z: 16, label: 'Ancient Crypt Hearth Brazier' },
     ];
+    const ALL_PICKUPS: WorldPickupDef[] =
+      zone.id === 'overworld' && zone.pickups && zone.pickups.length > 0
+        ? (zone.pickups as WorldPickupDef[])
+        : DUNGEON_PICKUPS;
 
     for (const def of ALL_PICKUPS) {
       if (def.zone !== zone.id) continue;
@@ -2648,11 +2668,8 @@ export class WorldStreamer {
 
   private buildChimneySmoke(zone: WorldZoneData): void {
     if (zone.id !== 'overworld') return;
-    const chimneys: Array<[number, number, number]> = [
-      [169.2, 12.8, 48.5], [176.2, 12.6, 48.0], [196.2, 11.2, 55.5], [167.2, 11.0, 55.5],
-      [62.6, 4.8, 190.8], [86.0, 4.2, 191.2], [67.8, 4.4, 213.0], [89.4, 4.6, 197.2],
-      [53.0, 4.3, 141.0], [41.6, 4.2, 150.4],
-    ];
+    const chimneys: Array<[number, number, number]> = zone.poiAnchors?.chimneys ?? [];
+    if (chimneys.length === 0) return;
     for (let c = 0; c < chimneys.length; c++) {
       const [bx, by, bz] = chimneys[c];
       for (let k = 0; k < 3; k++) {
@@ -2689,13 +2706,15 @@ export class WorldStreamer {
     };
 
     if (zone.id === 'overworld') {
-      addAnchor(0xffb454, 182, 11.6, 55.5, 18, 22);
+      const anchors = zone.poiAnchors?.lightAnchors ?? [];
+      for (const a of anchors) {
+        addAnchor(a.hex, a.x, a.y, a.z, a.intensity, a.dist, a.flicker ?? true);
+      }
       // Only illuminate the hidden NW Château Crypt cleft with violet light AFTER all 7 Hearths unseal it!
       if (gameStore.isCryptUnlocked()) {
-        addAnchor(0xc048ff, 171.0, 17.6, 28.0, 18, 15, false);
+        const cc = zone.poiAnchors?.cryptCleft ?? [160, 14, 34];
+        addAnchor(0xc048ff, cc[0], cc[1], cc[2], 18, 15, false);
       }
-      addAnchor(0xffb454, 74, 4.2, 201.2, 22, 28);
-      addAnchor(0xff8430, 85.5, 3.2, 191.5, 16, 16);
     } else if (zone.id === 'dungeon_mines') {
       addAnchor(0xffa43b, 14, 3.2, 20.5, 16, 15);
       addAnchor(0xff9c38, 10.5, 2.8, 15.5, 12, 13);

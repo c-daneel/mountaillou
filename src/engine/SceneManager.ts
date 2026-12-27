@@ -85,7 +85,7 @@ export class SceneManager {
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x1f2433, 0.0055);
 
-    this.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 260);
+    this.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 620);
 
     this.camState = {
       target: new THREE.Vector3(182, 9.0, 58),
@@ -126,14 +126,15 @@ export class SceneManager {
     this.rimLight.position.set(-26, 38, -78);
     this.scene.add(this.rimLight);
 
-    // Atmospheric Pyrenean sky dome + misty mountain silhouette ring
-    // Rendered AFTER opaque terrain/buildings (renderOrder 998/999 + depthTest) so Early-Z
-    // rejects ~92% of occluded sky & horizon pixels!
+    // Atmospheric Pyrenean sky dome (always centered on camera, rendered behind everything — never clips!)
+    // + misty mountain silhouette ring well inside camera.far (620)
     this.skyMesh = this.createSkyDome();
-    this.skyMesh.renderOrder = 999;
+    this.skyMesh.renderOrder = -1000;
+    this.skyMesh.frustumCulled = false;
     this.scene.add(this.skyMesh);
     this.horizonMountains = this.createHorizonMountains();
-    this.horizonMountains.renderOrder = 998;
+    this.horizonMountains.renderOrder = -999;
+    this.horizonMountains.frustumCulled = false;
     this.scene.add(this.horizonMountains);
 
     this.lastStreetView = gameStore.state.settings.streetView;
@@ -317,11 +318,12 @@ export class SceneManager {
   }
 
   private createSkyDome(): THREE.Mesh {
-    const geo = new THREE.SphereGeometry(205, 18, 10);
+    const geo = new THREE.SphereGeometry(460, 32, 20);
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
-      depthTest: true,
+      depthTest: false,
       depthWrite: false,
+      fog: false,
       uniforms: {
         uTop: { value: new THREE.Color(0x1a2847) },
         uMid: { value: new THREE.Color(0x4c6b94) },
@@ -341,7 +343,7 @@ export class SceneManager {
         varying vec3 vPos;
         void main() {
           float h = clamp(vPos.y * 0.5 + 0.5, 0.0, 1.0);
-          vec3 col = mix(uBot, uMid, smoothstep(0.42, 0.64, h));
+          vec3 col = mix(uBot, uMid, smoothstep(0.45, 0.65, h));
           col = mix(col, uTop, smoothstep(0.62, 0.92, h));
           gl_FragColor = vec4(col, 1.0);
         }
@@ -351,9 +353,9 @@ export class SceneManager {
   }
 
   private createHorizonMountains(): THREE.Mesh {
-    const segs = 96;
-    const radius = 228;
-    const geo = new THREE.CylinderGeometry(radius, radius, 76, segs, 3, true);
+    const segs = 128;
+    const radius = 380;
+    const geo = new THREE.CylinderGeometry(radius, radius, 120, segs, 4, true);
     const pos = geo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
@@ -361,12 +363,12 @@ export class SceneManager {
       const z = pos.getZ(i);
       if (y > 0) {
         const ang = Math.atan2(z, x);
+        // Smooth rolling distant Pyrenean mountain silhouettes (no spiky cusps!)
         const ridge =
-          Math.sin(ang * 5.0 + 0.6) * 14.0 +
-          Math.sin(ang * 13.0 - 1.2) * 7.5 +
-          Math.cos(ang * 23.0 + 2.1) * 3.8 +
-          Math.abs(Math.sin(ang * 9.0)) * 9.0;
-        const frac = y / 34.0;
+          Math.sin(ang * 4.0 + 0.6) * 14.0 +
+          Math.sin(ang * 9.0 - 1.2) * 8.0 +
+          Math.cos(ang * 15.0 + 2.1) * 3.5;
+        const frac = y / 60.0;
         pos.setY(i, y + ridge * frac);
       }
     }
@@ -376,6 +378,7 @@ export class SceneManager {
       transparent: true,
       depthTest: true,
       depthWrite: false,
+      fog: false,
       uniforms: {
         uLowCol: { value: new THREE.Color(0xc5c4b8) },
         uPeakCol: { value: new THREE.Color(0x6e85a0) },
@@ -383,7 +386,7 @@ export class SceneManager {
       vertexShader: `
         varying float vH;
         void main() {
-          vH = clamp((position.y + 10.0) / 55.0, 0.0, 1.0);
+          vH = clamp((position.y + 30.0) / 105.0, 0.0, 1.0);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
       `,
@@ -392,14 +395,14 @@ export class SceneManager {
         uniform vec3 uPeakCol;
         varying float vH;
         void main() {
-          vec3 col = mix(uLowCol, uPeakCol, smoothstep(0.15, 0.85, vH));
-          float alpha = smoothstep(0.0, 0.12, vH) * (1.0 - smoothstep(0.92, 1.0, vH));
-          gl_FragColor = vec4(col, alpha * 0.92);
+          vec3 col = mix(uLowCol, uPeakCol, smoothstep(0.18, 0.85, vH));
+          float alpha = smoothstep(0.0, 0.14, vH) * (1.0 - smoothstep(0.92, 1.0, vH));
+          gl_FragColor = vec4(col, alpha * 0.85);
         }
       `,
     });
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(120, 12, 120);
+    mesh.position.set(120, -10, 120);
     return mesh;
   }
 
@@ -568,11 +571,12 @@ export class SceneManager {
       this.camState.target.z
     );
 
-    this.skyMesh.position.copy(this.camState.target);
+    // Always pin sky dome to camera.position so it can NEVER clip or roll into view!
+    this.skyMesh.position.copy(this.camera.position);
     this.horizonMountains.position.set(
-      this.camState.target.x,
-      this.camState.target.y - 6,
-      this.camState.target.z
+      this.camera.position.x,
+      Math.min(this.camState.target.y - 12, 2),
+      this.camera.position.z
     );
 
     // Texel-snapped directional shadow follow + adaptive frustum + coalesced shadow updates!

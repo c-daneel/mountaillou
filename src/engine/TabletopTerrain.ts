@@ -753,6 +753,113 @@ export function buildTabletopTerrainChunks(
         terrainChunks.push(chunk);
       }
     }
+
+    // Seamless outer Pyrenean valley foothills skirt (1 lightweight draw call stitched airtight to perimeter!)
+    // Eliminates floating map edges & beige sky-bottom void from ANY camera angle!
+    const buildOuterSkirt = (): THREE.Mesh => {
+      const STEP = 2;
+      const rings = [0, 18, 52, 130];
+      const perim: Array<{ x: number; z: number; h: number; ox: number; oz: number }> = [];
+      const addEdge = (x: number, z: number, ox: number, oz: number) => {
+        const ix = Math.max(0, Math.min(W - 1, Math.round(x)));
+        const iz = Math.max(0, Math.min(D - 1, Math.round(z)));
+        // Exact un-clamped terrain height at inner seam (r=0) so river mouths stitch 100% airtight!
+        const h = zone.height[iz * W + ix] ?? 2.0;
+        perim.push({ x, z, h, ox, oz });
+      };
+      // Walk perimeter counter-clockwise: Top (z=0), Right (x=W-1), Bottom (z=D-1), Left (x=0)
+      for (let x = 0; x < W - 1; x += STEP) addEdge(x, 0, 0, -1);
+      for (let z = 0; z < D - 1; z += STEP) addEdge(W - 1, z, 1, 0);
+      for (let x = W - 1; x > 0; x -= STEP) addEdge(x, D - 1, 0, 1);
+      for (let z = D - 1; z > 0; z -= STEP) addEdge(0, z, -1, 0);
+
+      const P = perim.length;
+      const R = rings.length;
+      const positions = new Float32Array(P * R * 3);
+      const colors = new Float32Array(P * R * 3);
+      const indices: number[] = [];
+
+      const cLowGrass = new THREE.Color(0x3a5428);
+      const cForest = new THREE.Color(0x2d4425);
+      const cRock = new THREE.Color(0x636764);
+      const cSnow = new THREE.Color(0xcfd7e0);
+      const cMist = new THREE.Color(0x54687a);
+      const tmp = new THREE.Color();
+
+      for (let r = 0; r < R; r++) {
+        const dist = rings[r];
+        const t = r / (R - 1);
+        for (let i = 0; i < P; i++) {
+          const p = perim[i];
+          const rx = p.x - W * 0.5;
+          const rz = p.z - D * 0.5;
+          const rl = Math.hypot(rx, rz) || 1;
+          const dx = p.ox * 0.55 + (rx / rl) * 0.45;
+          const dz = p.oz * 0.55 + (rz / rl) * 0.45;
+          const dl = Math.hypot(dx, dz) || 1;
+          const wx = p.x + (dx / dl) * dist;
+          const wz = p.z + (dz / dl) * dist;
+
+          const wave = Math.sin(wx * 0.032 + wz * 0.025) * 4.2 + Math.cos(wx * 0.058 - wz * 0.041) * 2.4;
+          const northBoost = wz < 30 ? Math.min(18, (30 - wz) * 0.14) : 0;
+          const baseH = r === 0 ? p.h : Math.max(zone.waterLevel + 0.6, p.h);
+          const lift = r === 0 ? -0.02 : (3.5 * t + 11.0 * t * t + northBoost * t + wave * t);
+          const wy = baseH + lift;
+
+          const vIdx = r * P + i;
+          positions[vIdx * 3] = wx;
+          positions[vIdx * 3 + 1] = wy;
+          positions[vIdx * 3 + 2] = wz;
+
+          if (wy >= 17.2) tmp.copy(cSnow);
+          else if (wy >= 12.2) tmp.copy(cRock).lerp(cSnow, (wy - 12.2) / 5.0);
+          else tmp.copy(cLowGrass).lerp(cForest, Math.min(1, t * 1.1));
+          tmp.lerp(cMist, t * t * 0.72);
+          colors[vIdx * 3] = tmp.r;
+          colors[vIdx * 3 + 1] = tmp.g;
+          colors[vIdx * 3 + 2] = tmp.b;
+        }
+      }
+
+      for (let r = 0; r < R - 1; r++) {
+        for (let i = 0; i < P; i++) {
+          const ni = (i + 1) % P;
+          const a = r * P + i;
+          const b = r * P + ni;
+          const c = (r + 1) * P + i;
+          const d = (r + 1) * P + ni;
+          indices.push(a, b, c, b, d, c);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      geo.computeBoundingSphere();
+
+      const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+      const skirt = new THREE.Mesh(geo, mat);
+      skirt.receiveShadow = false;
+      skirt.castShadow = false;
+      skirt.matrixAutoUpdate = false;
+      skirt.updateMatrix();
+      return skirt;
+    };
+
+    const skirtMesh = buildOuterSkirt();
+    group.add(skirtMesh);
+    terrainChunks.push({
+      mesh: skirtMesh,
+      cx: W * 0.5,
+      cz: D * 0.5,
+      highGeo: skirtMesh.geometry,
+      lowGeo: null,
+      isLow: false,
+      ensureHigh: () => {},
+      ensureLow: () => {},
+    });
   }
 
   return {

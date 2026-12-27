@@ -71,10 +71,11 @@ export class PartySelectView {
                 </span>
               </div>
               <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">
-                Theme: ${gameStore.state.settings.theme.toUpperCase()} • 12 Medieval Tracks Ready • 240×240 Open World
+                World Seed <strong>#${gameStore.state.worldSeed}</strong> • Theme: ${gameStore.state.settings.theme.toUpperCase()} • Procedural 240×240 Pyrenees
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn" id="ps-new-world-btn" title="Generate a brand-new procedural Pyrenean valley with unique rivers, towns & roads">🎲 New World</button>
               ${
                 hasSave
                   ? `<button class="btn" id="ps-continue-btn">📖 Continue Chronicle</button>`
@@ -116,6 +117,13 @@ export class PartySelectView {
     container.querySelector('#ps-settings-btn')?.addEventListener('click', () => {
       audioSystem.playSfx('click');
       gameStore.setModal('settings');
+    });
+
+    container.querySelector('#ps-new-world-btn')?.addEventListener('click', () => {
+      audioSystem.playSfx('magic');
+      const nextSeed = gameStore.rollNewWorldSeed();
+      gameStore.notifyToast(`Generated fresh Pyrenean Valley (Seed #${nextSeed})!`, 'info');
+      this.render(container);
     });
 
     container.querySelector('#ps-continue-btn')?.addEventListener('click', () => {

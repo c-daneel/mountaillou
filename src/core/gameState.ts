@@ -1,6 +1,9 @@
 import { HERO_CLASSES } from '../data/classes';
 import { BREW_RECIPES, HEARTH_BLESSING_CHOICES, ITEM_REGISTRY } from '../data/items';
 import { clonePresetSliders, getLightingPresetDef } from '../data/lightingPresets';
+import { getRegionConfig } from '../data/regions';
+import { DEFAULT_WORLD_SEED } from '../world/ProceduralWorldGenerator';
+import { getCachedGameData, regenerateWorldForSeed } from './dataLoader';
 import { eventBus } from './eventBus';
 import type {
   ActiveModal,
@@ -123,9 +126,13 @@ export function createHeroFromClass(classId: HeroClassId, spawnX: number, spawnZ
   };
 }
 
-export function createInitialState(selectedClasses: HeroClassId[] = ['knight', 'mage', 'ranger']): GameState {
-  const startX = 182;
-  const startZ = 58;
+export function createInitialState(
+  selectedClasses: HeroClassId[] = ['knight', 'mage', 'ranger'],
+  worldSeed = DEFAULT_WORLD_SEED
+): GameState {
+  const montCfg = getRegionConfig('montaillou');
+  const startX = montCfg.spawnX;
+  const startZ = montCfg.spawnZ;
   const offsets: Array<[number, number]> = [
     [0, 0],
     [-1.4, 1.1],
@@ -136,6 +143,7 @@ export function createInitialState(selectedClasses: HeroClassId[] = ['knight', '
   );
 
   return {
+    worldSeed,
     mode: 'party_select',
     activeModal: 'none',
     zone: 'overworld',
@@ -299,10 +307,17 @@ class GameStateStore {
       if (!raw) return false;
       const parsed = JSON.parse(raw) as Partial<GameState>;
       const preservedSettings = cloneSettings(this.state.settings);
-      const base = createInitialState();
+      const savedSeed = typeof parsed.worldSeed === 'number' && Number.isFinite(parsed.worldSeed) ? parsed.worldSeed : DEFAULT_WORLD_SEED;
+      const curWorld = getCachedGameData()?.world;
+      if (curWorld && (curWorld.seed ?? DEFAULT_WORLD_SEED) !== savedSeed) {
+        regenerateWorldForSeed(savedSeed);
+        eventBus.emit('world:regenerated', { seed: savedSeed });
+      }
+      const base = createInitialState(undefined, savedSeed);
       this.state = {
         ...base,
         ...parsed,
+        worldSeed: savedSeed,
         activeSaveSlot: slot,
         activeModal: 'none',
         settings: preservedSettings,
@@ -317,10 +332,11 @@ class GameStateStore {
       this.applyTheme(this.state.settings.theme);
       this.emitChange();
       const leader = this.state.party[0];
+      const montCfg = getRegionConfig('montaillou');
       eventBus.emit('zone:changed', {
         zone: this.state.zone,
-        spawnX: leader?.gridX ?? 182,
-        spawnZ: leader?.gridZ ?? 58,
+        spawnX: leader?.gridX ?? montCfg.spawnX,
+        spawnZ: leader?.gridZ ?? montCfg.spawnZ,
         regionId: this.state.currentRegionId,
       });
       eventBus.emit('lighting:changed', { lighting: this.state.settings.lighting });
@@ -388,19 +404,44 @@ class GameStateStore {
     }
   }
 
+  public rollNewWorldSeed(customSeed?: number): number {
+    const nextSeed =
+      typeof customSeed === 'number' && Number.isFinite(customSeed) && customSeed > 0
+        ? Math.floor(customSeed)
+        : Math.floor(1000 + Math.random() * 89999);
+    regenerateWorldForSeed(nextSeed);
+    this.state.worldSeed = nextSeed;
+    const montCfg = getRegionConfig('montaillou');
+    const offsets: Array<[number, number]> = [[0, 0], [-1.4, 1.1], [1.4, 1.1]];
+    this.state.party.forEach((h, i) => {
+      h.gridX = montCfg.spawnX + (offsets[i]?.[0] ?? 0);
+      h.gridZ = montCfg.spawnZ + (offsets[i]?.[1] ?? 0);
+    });
+    eventBus.emit('world:regenerated', { seed: nextSeed });
+    this.emitChange();
+    return nextSeed;
+  }
+
   public resetNewGame(classes: HeroClassId[]): void {
     const preservedSettings = cloneSettings(this.state.settings);
-    this.state = createInitialState(classes);
+    const activeSeed = this.state.worldSeed || DEFAULT_WORLD_SEED;
+    const curWorld = getCachedGameData()?.world;
+    if (curWorld && (curWorld.seed ?? DEFAULT_WORLD_SEED) !== activeSeed) {
+      regenerateWorldForSeed(activeSeed);
+      eventBus.emit('world:regenerated', { seed: activeSeed });
+    }
+    this.state = createInitialState(classes, activeSeed);
     this.state.settings = preservedSettings;
     persistSettings(preservedSettings);
     this.state.mode = 'exploration';
     this.applyTheme(this.state.settings.theme);
     this.emitChange();
+    const montCfg = getRegionConfig('montaillou');
     eventBus.emit('mode:changed', { mode: 'exploration' });
     eventBus.emit('zone:changed', {
       zone: 'overworld',
-      spawnX: 182,
-      spawnZ: 58,
+      spawnX: montCfg.spawnX,
+      spawnZ: montCfg.spawnZ,
       regionId: 'montaillou',
     });
     eventBus.emit('lighting:changed', { lighting: this.state.settings.lighting });

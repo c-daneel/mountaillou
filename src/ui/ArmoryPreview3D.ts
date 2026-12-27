@@ -28,7 +28,11 @@ class ArmoryPreview3DController {
 
   private currentAsset: string | null = null;
   private currentHeroRoot: THREE.Group | null = null;
+  private currentHeroClassId: string | null = null;
   private mixer: THREE.AnimationMixer | null = null;
+  private actions = new Map<string, THREE.AnimationAction>();
+  private activeAction: THREE.AnimationAction | null = null;
+  private previewStance: 'explore' | 'combat' = 'explore';
   private rafId: number | null = null;
   private lastTs = 0;
   private loadReqId = 0;
@@ -149,14 +153,13 @@ class ArmoryPreview3DController {
       host.appendChild(renderer.domElement);
     }
 
-    // Frame taller Knight/Mage vs crouched Rogue cleanly
-    const isRogue = hero.classId === 'rogue';
-    this.camera.position.set(0, isRogue ? 0.96 : 1.16, isRogue ? 3.15 : 3.55);
-    this.camera.lookAt(0, isRogue ? 0.68 : 0.88, 0);
+    this.currentHeroClassId = hero.classId;
+    this.updateCameraFraming();
 
     const sameAsset = this.currentAsset === hero.modelAsset && this.currentHeroRoot !== null;
     if (sameAsset && this.currentHeroRoot) {
       heroEquipmentVisuals.syncHero(this.currentHeroRoot, hero, temperedLevels);
+      this.applyPreviewStance(0.24);
       if (fallbackImg) fallbackImg.style.opacity = '0';
       this.startLoop();
       return;
@@ -179,11 +182,12 @@ class ArmoryPreview3DController {
 
         if (animations.length > 0) {
           this.mixer = new THREE.AnimationMixer(clone);
-          const idleClip =
-            animations.find((a) => a.name.toLowerCase().startsWith('idle')) ?? animations[0];
-          const act = this.mixer.clipAction(idleClip);
-          act.setLoop(THREE.LoopRepeat, Infinity);
-          act.play();
+          this.actions.clear();
+          for (const clip of animations) {
+            const clean = clip.name.replace(/\.\d+$/, '').trim().toLowerCase();
+            this.actions.set(clean, this.mixer.clipAction(clip));
+          }
+          this.applyPreviewStance(0);
           this.mixer.update(0.01);
         }
 
@@ -197,6 +201,57 @@ class ArmoryPreview3DController {
       .catch(() => {
         // Keep static portrait fallback visible if WebGL load fails
       });
+  }
+
+  public getStance(): 'explore' | 'combat' {
+    return this.previewStance;
+  }
+
+  public setStance(stance: 'explore' | 'combat'): void {
+    if (this.previewStance === stance) return;
+    this.previewStance = stance;
+    this.updateCameraFraming();
+    this.applyPreviewStance(0.30);
+  }
+
+  public toggleStance(): 'explore' | 'combat' {
+    const next = this.previewStance === 'explore' ? 'combat' : 'explore';
+    this.setStance(next);
+    return next;
+  }
+
+  private updateCameraFraming(): void {
+    // Rogue now stands naturally upright in Explore stance and crouches low ONLY in Combat stance!
+    const crouchedRogue = this.currentHeroClassId === 'rogue' && this.previewStance === 'combat';
+    this.camera.position.set(0, crouchedRogue ? 0.96 : 1.16, crouchedRogue ? 3.15 : 3.55);
+    this.camera.lookAt(0, crouchedRogue ? 0.68 : 0.88, 0);
+  }
+
+  private applyPreviewStance(fadeSec: number): void {
+    if (!this.mixer || this.actions.size === 0) return;
+    const preferred =
+      this.previewStance === 'combat'
+        ? ['combatidle', 'exploreidle', 'idle']
+        : ['exploreidle', 'idle', 'combatidle'];
+    let nextAct: THREE.AnimationAction | undefined;
+    for (const k of preferred) {
+      nextAct = this.actions.get(k);
+      if (nextAct) break;
+    }
+    if (!nextAct) nextAct = this.actions.values().next().value;
+    if (!nextAct || nextAct === this.activeAction) return;
+
+    nextAct.reset();
+    nextAct.setLoop(THREE.LoopRepeat, Infinity);
+    nextAct.enabled = true;
+    nextAct.setEffectiveWeight(1);
+    nextAct.play();
+    if (this.activeAction && fadeSec > 0) {
+      this.activeAction.crossFadeTo(nextAct, fadeSec, true);
+    } else if (this.activeAction) {
+      this.activeAction.stop();
+    }
+    this.activeAction = nextAct;
   }
 
   public unmount(): void {
@@ -216,6 +271,8 @@ class ArmoryPreview3DController {
       if (this.currentHeroRoot) this.mixer.uncacheRoot(this.currentHeroRoot);
       this.mixer = null;
     }
+    this.actions.clear();
+    this.activeAction = null;
     if (this.currentHeroRoot) {
       heroEquipmentVisuals.disposeHero(this.currentHeroRoot);
       this.heroPivot.remove(this.currentHeroRoot);

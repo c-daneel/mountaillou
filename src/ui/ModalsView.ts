@@ -344,7 +344,16 @@ export class ModalsView {
                   <div class="paperdoll-glow" style="--hero-accent:${hero.accentColor}"></div>
                   <div class="paperdoll-3d-stage" id="paperdoll-3d-host"></div>
                   <img class="paperdoll-hero-img paperdoll-fallback-img" id="paperdoll-fallback-img" src="${getHeroPortraitUrl(hero.classId)}" alt="${hero.name}" />
-                  <div class="paperdoll-rotate-hint">↻ Drag to rotate</div>
+                  <div class="paperdoll-rotate-hint" style="display:flex;align-items:center;justify-content:center;gap:8px">
+                    <span>↻ Drag</span>
+                    <button
+                      type="button"
+                      id="paperdoll-stance-btn"
+                      class="btn btn-sm"
+                      style="padding:2px 8px;font-size:10.5px;line-height:1.25;border-radius:999px"
+                      title="Preview Relaxed Exploration vs. Combat Stance"
+                    >${armoryPreview3D.getStance() === 'combat' ? '⚔️ Combat' : '🏕️ Relaxed'}</button>
+                  </div>
                   <div class="paperdoll-pedestal-ring"></div>
                   <div class="paperdoll-bars">
                     <div class="paperdoll-bar-row">
@@ -582,6 +591,15 @@ export class ModalsView {
     const fallbackImg = container.querySelector<HTMLImageElement>('#paperdoll-fallback-img');
     if (previewHost) {
       armoryPreview3D.mount(previewHost, hero, state.temperedLevels, fallbackImg);
+    }
+    const stanceBtn = container.querySelector<HTMLButtonElement>('#paperdoll-stance-btn');
+    if (stanceBtn) {
+      stanceBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        audioSystem.playSfx('click');
+        const next = armoryPreview3D.toggleStance();
+        stanceBtn.textContent = next === 'combat' ? '⚔️ Combat' : '🏕️ Relaxed';
+      });
     }
     container.querySelectorAll<HTMLElement>('[data-bag-hero]').forEach((el) => {
       el.addEventListener('click', () => {
@@ -1125,8 +1143,9 @@ export class ModalsView {
       }
       if (cryptOpen) {
         // Highlight the newly unsealed back-cleft Crypt behind Château de Montaillou
-        const cx = (171 / mapW) * 384;
-        const cz = (28 / mapD) * 384;
+        const cc = ow.poiAnchors?.cryptCleft ?? [171, 17, 28];
+        const cx = (cc[0] / mapW) * 384;
+        const cz = (cc[2] / mapD) * 384;
         ctx.fillStyle = 'rgba(192, 72, 255, 0.35)';
         ctx.beginPath();
         ctx.arc(cx, cz, 9, 0, Math.PI * 2);

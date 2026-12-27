@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 
 export type AnimClipName =
+  | 'ExploreIdle'
+  | 'ExploreWalk'
+  | 'CombatIdle'
+  | 'CombatWalk'
   | 'Idle'
   | 'Walk'
   | 'Attack'
@@ -18,6 +22,7 @@ interface RigEntry {
   mixer: THREE.AnimationMixer;
   actions: Map<string, THREE.AnimationAction>;
   activeClip: string | null;
+  inCombat: boolean;
   moving: boolean;
   walkSpeed: number;
   oneShotRemaining: number;
@@ -35,15 +40,19 @@ interface ItemUsePropVfx {
 }
 
 const CLIP_FALLBACKS: Record<AnimClipName, AnimClipName[]> = {
-  Idle: ['Idle'],
-  Walk: ['Walk', 'Idle'],
-  Attack: ['Attack', 'Cast', 'Idle'],
-  Cast: ['Cast', 'Attack', 'Idle'],
-  UseItem: ['UseItem', 'Cast', 'Talk', 'Idle'],
-  Throw: ['Throw', 'Attack', 'Cast', 'Idle'],
-  Hit: ['Hit', 'Idle'],
-  Death: ['Death', 'Hit', 'Idle'],
-  Talk: ['Talk', 'Cast', 'Idle'],
+  ExploreIdle: ['ExploreIdle', 'Idle'],
+  ExploreWalk: ['ExploreWalk', 'Walk', 'ExploreIdle', 'Idle'],
+  CombatIdle: ['CombatIdle', 'ExploreIdle', 'Idle'],
+  CombatWalk: ['CombatWalk', 'ExploreWalk', 'Walk', 'CombatIdle', 'ExploreIdle', 'Idle'],
+  Idle: ['ExploreIdle', 'Idle'],
+  Walk: ['ExploreWalk', 'Walk', 'ExploreIdle', 'Idle'],
+  Attack: ['Attack', 'Cast', 'CombatIdle', 'ExploreIdle', 'Idle'],
+  Cast: ['Cast', 'Attack', 'CombatIdle', 'ExploreIdle', 'Idle'],
+  UseItem: ['UseItem', 'Cast', 'Talk', 'ExploreIdle', 'Idle'],
+  Throw: ['Throw', 'Attack', 'Cast', 'CombatIdle', 'ExploreIdle', 'Idle'],
+  Hit: ['Hit', 'CombatIdle', 'ExploreIdle', 'Idle'],
+  Death: ['Death', 'Hit', 'CombatIdle', 'Idle'],
+  Talk: ['Talk', 'Cast', 'ExploreIdle', 'Idle'],
 };
 
 /**
@@ -79,7 +88,7 @@ export class CharacterAnimator {
     key: string,
     visualRoot: THREE.Object3D,
     clips: THREE.AnimationClip[],
-    opts?: { randomPhase?: boolean; worldAnchor?: THREE.Object3D }
+    opts?: { randomPhase?: boolean; worldAnchor?: THREE.Object3D; inCombat?: boolean }
   ): void {
     this.unregister(key);
     if (!clips || clips.length === 0) return;
@@ -94,6 +103,7 @@ export class CharacterAnimator {
       actions.set(cleanName.toLowerCase(), action);
     }
 
+    const inCombat = Boolean(opts?.inCombat);
     const entry: RigEntry = {
       key,
       visualRoot,
@@ -101,6 +111,7 @@ export class CharacterAnimator {
       mixer,
       actions,
       activeClip: null,
+      inCombat,
       moving: false,
       walkSpeed: 1.0,
       oneShotRemaining: 0,
@@ -109,7 +120,8 @@ export class CharacterAnimator {
     };
     this.rigs.set(key, entry);
 
-    const idleAct = this.resolveAction(entry, 'Idle');
+    const startClip: AnimClipName = inCombat ? 'CombatIdle' : 'ExploreIdle';
+    const idleAct = this.resolveAction(entry, startClip);
     if (idleAct) {
       idleAct.reset();
       idleAct.setLoop(THREE.LoopRepeat, Infinity);
@@ -119,7 +131,7 @@ export class CharacterAnimator {
         idleAct.time = Math.random() * Math.max(0.1, idleAct.getClip().duration);
       }
       idleAct.play();
-      entry.activeClip = 'idle';
+      entry.activeClip = this.findKeyForAction(entry, idleAct);
       mixer.update(0.001);
     }
   }
@@ -142,13 +154,51 @@ export class CharacterAnimator {
     return this.rigs.has(key);
   }
 
+  public setCombatStance(key: string, inCombat: boolean, fadeSec?: number): void {
+    const entry = this.rigs.get(key);
+    if (!entry || entry.dead) return;
+    if (entry.inCombat === inCombat) return;
+    entry.inCombat = inCombat;
+    if (entry.oneShotRemaining > 0) return;
+
+    const target = this.getLoopClipName(entry);
+    const fade = fadeSec ?? (inCombat ? 0.32 : 0.45);
+    this.transitionLoop(entry, target, fade, entry.moving ? entry.walkSpeed : 1.0);
+  }
+
+  /**
+   * Synchronize combat stance across all active combat participants cleanly:
+   * - Pass a Set of active rig keys (heroes + engaged enemies + summons) when combat starts
+   *   so ONLY combatants snap into CombatIdle while town NPCs & distant beasts remain relaxed.
+   * - Pass `null` when combat ends so every living hero & entity smoothly relaxes back to ExploreIdle.
+   */
+  public setCombatParticipants(activeKeys: Set<string> | null): void {
+    for (const [key, entry] of this.rigs.entries()) {
+      if (entry.dead) continue;
+      const shouldFight = activeKeys !== null && activeKeys.has(key);
+      if (entry.inCombat !== shouldFight) {
+        this.setCombatStance(key, shouldFight, shouldFight ? 0.32 : 0.45);
+      }
+    }
+  }
+
+  private getLoopClipName(entry: RigEntry): AnimClipName {
+    if (entry.moving) {
+      return entry.inCombat ? 'CombatWalk' : 'ExploreWalk';
+    }
+    return entry.inCombat ? 'CombatIdle' : 'ExploreIdle';
+  }
+
   public setMoving(key: string, moving: boolean, timeScale = 1.05): void {
     const entry = this.rigs.get(key);
     if (!entry || entry.dead) return;
     entry.walkSpeed = timeScale;
+    const target = moving
+      ? (entry.inCombat ? 'CombatWalk' : 'ExploreWalk')
+      : (entry.inCombat ? 'CombatIdle' : 'ExploreIdle');
     if (entry.moving === moving) {
-      if (moving && entry.activeClip === 'walk') {
-        const wa = this.resolveAction(entry, 'Walk');
+      if (moving && entry.oneShotRemaining <= 0) {
+        const wa = this.resolveAction(entry, target);
         if (wa) wa.setEffectiveTimeScale(timeScale);
       }
       return;
@@ -156,8 +206,7 @@ export class CharacterAnimator {
     entry.moving = moving;
     if (entry.oneShotRemaining > 0) return;
 
-    const target: AnimClipName = moving ? 'Walk' : 'Idle';
-    this.transitionLoop(entry, target, 0.14, moving ? timeScale : 1.0);
+    this.transitionLoop(entry, target, 0.16, moving ? timeScale : 1.0);
   }
 
   public playOneShot(
@@ -289,8 +338,8 @@ export class CharacterAnimator {
           entry.oneShotOnDone = undefined;
           entry.oneShotClip = null;
           if (!entry.dead) {
-            const resume: AnimClipName = entry.moving ? 'Walk' : 'Idle';
-            this.transitionLoop(entry, resume, 0.16, entry.moving ? entry.walkSpeed : 1.0);
+            const resume = this.getLoopClipName(entry);
+            this.transitionLoop(entry, resume, 0.18, entry.moving ? entry.walkSpeed : 1.0);
           }
           cb?.();
         }

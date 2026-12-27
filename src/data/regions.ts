@@ -128,3 +128,16 @@ export const REGION_CONFIG: Record<string, RegionMusicConfig> = {
 export function getRegionConfig(regionId: string): RegionMusicConfig {
   return REGION_CONFIG[regionId] ?? REGION_CONFIG.montaillou;
 }
+
+export function syncRegionSpawnsFromWorld(
+  regions: Array<{ id: string; zone: string; spawnX?: number; spawnZ?: number; cam?: { x: number; z: number } }>
+): void {
+  for (const r of regions) {
+    const cfg = REGION_CONFIG[r.id];
+    if (!cfg || r.zone !== 'overworld') continue;
+    const sx = r.spawnX ?? r.cam?.x;
+    const sz = r.spawnZ ?? r.cam?.z;
+    if (typeof sx === 'number' && Number.isFinite(sx)) cfg.spawnX = sx;
+    if (typeof sz === 'number' && Number.isFinite(sz)) cfg.spawnZ = sz;
+  }
+}
