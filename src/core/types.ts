@@ -203,6 +203,8 @@ export interface ItemDef {
   slot: 'weapon' | 'armor' | 'relic' | 'ring' | 'consumable' | 'throwable' | 'material' | 'quest';
   rarity: 'common' | 'uncommon' | 'rare' | 'relic';
   icon: string;
+  image?: string;
+  weight?: number;
   atkBonus?: number;
   defBonus?: number;
   hpBonus?: number;

@@ -824,6 +824,21 @@ class GameStateStore {
     return true;
   }
 
+  public unequipItem(slot: 'relic' | 'ring', heroIndex: number): boolean {
+    const hero = this.state.party[heroIndex];
+    if (!hero) return false;
+    const prevId = slot === 'relic' ? hero.relicId : hero.ringId;
+    if (!prevId) return false;
+    const item = ITEM_REGISTRY[prevId];
+    if (slot === 'relic') hero.relicId = null;
+    else hero.ringId = null;
+    this.addItem(prevId, 1);
+    this.recomputeHeroStats(hero);
+    this.notifyToast(`${hero.name} unequipped ${item?.name ?? 'item'}.`, 'info');
+    this.emitChange();
+    return true;
+  }
+
   public recomputeHeroStats(hero: HeroState): void {
     const def = HERO_CLASSES[hero.classId];
     const wpn = ITEM_REGISTRY[hero.weaponId];

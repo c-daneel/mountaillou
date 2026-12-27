@@ -11,6 +11,7 @@ import type { WorldStreamer } from '../engine/WorldStreamer';
 import { audioSystem } from '../systems/AudioSystem';
 import { questSystem } from '../systems/QuestSystem';
 import { statusSystem } from '../systems/StatusSystem';
+import { renderInlineItemThumb } from './itemIcon';
 import { shortItemName, shortUnitName } from './nameFormat';
 
 function shortHeroName(fullName: string): string {
@@ -614,7 +615,7 @@ export class HudView {
                   if (!it) return '';
                   return `<button class="btn btn-sm" data-combat-item="${it.id}" title="${it.name}: ${it.description}" ${
                     combat.turn !== 'party' ? 'disabled' : ''
-                  }>${it.icon} ${shortItemName(it.id, it.name)} ×${c.qty}</button>`;
+                  }>${renderInlineItemThumb(it, 18)} ${shortItemName(it.id, it.name)} ×${c.qty}</button>`;
                 })
                 .join('')}
               ${throwables
@@ -625,7 +626,7 @@ export class HudView {
                   const sel = combat.selectedThrowableId === it.id;
                   return `<button class="btn btn-sm ${sel ? 'btn-primary' : ''}" data-combat-throw="${it.id}" title="${it.name}: ${it.description}" ${
                     !activeUnit || activeUnit.hasActed || combat.turn !== 'party' ? 'disabled' : ''
-                  }>${it.icon} ${shortItemName(it.id, it.name)} ×${t.qty}</button>`;
+                  }>${renderInlineItemThumb(it, 18)} ${shortItemName(it.id, it.name)} ×${t.qty}</button>`;
                 })
                 .join('')}
               <button class="btn btn-sm mobile-only-inline" id="mob-hide-cd-btn">

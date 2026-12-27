@@ -3,11 +3,28 @@ import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
 import type { HeroState, HearthBlessingId, ItemDef } from '../core/types';
 import { getActiveHeroAbilities, getHeroBand, HERO_CLASSES } from '../data/classes';
-import { BREW_RECIPES, HEARTH_BLESSING_CHOICES, ITEM_REGISTRY, SHOP_REGISTRY } from '../data/items';
+import {
+  BREW_RECIPES,
+  computeHeroEquipLoad,
+  computePartyPackWeight,
+  getItemWeight,
+  HEARTH_BLESSING_CHOICES,
+  ITEM_REGISTRY,
+  SHOP_REGISTRY,
+} from '../data/items';
 import { getRegionConfig } from '../data/regions';
 import { audioSystem } from '../systems/AudioSystem';
 import { dialogueSystem } from '../systems/DialogueSystem';
 import { questSystem } from '../systems/QuestSystem';
+import {
+  getHeroPortraitUrl,
+  rarityAccentColor,
+  rarityClass,
+  rarityLabel,
+  renderInlineItemThumb,
+  renderItemArtBox,
+} from './itemIcon';
+import { shortUnitName } from './nameFormat';
 
 function rarityBorderColor(rarity: ItemDef['rarity']): string {
   if (rarity === 'relic') return '#f59e0b';
@@ -16,37 +33,116 @@ function rarityBorderColor(rarity: ItemDef['rarity']): string {
   return 'var(--border-muted)';
 }
 
-function formatComparisonDelta(hero: HeroState, candidate: ItemDef): string {
+function getHeroEquippedForSlot(hero: HeroState, slot: ItemDef['slot']): ItemDef | undefined {
   const curId =
-    candidate.slot === 'weapon'
+    slot === 'weapon'
       ? hero.weaponId
-      : candidate.slot === 'armor'
+      : slot === 'armor'
       ? hero.armorId
-      : candidate.slot === 'relic'
+      : slot === 'relic'
       ? hero.relicId
-      : candidate.slot === 'ring'
+      : slot === 'ring'
       ? hero.ringId
       : null;
-  const cur = curId ? ITEM_REGISTRY[curId] : undefined;
+  return curId ? ITEM_REGISTRY[curId] : undefined;
+}
+
+function getUpgradeState(hero: HeroState, candidate: ItemDef): 'up' | 'down' | null {
+  if (!['weapon', 'armor', 'relic', 'ring'].includes(candidate.slot)) return null;
+  const cur = getHeroEquippedForSlot(hero, candidate.slot);
+  const score = (it?: ItemDef) =>
+    it
+      ? (it.atkBonus ?? 0) * 3 +
+        (it.defBonus ?? 0) * 3 +
+        (it.hpBonus ?? 0) * 0.5 +
+        (it.moveBonus ?? 0) * 4 +
+        (it.rangeBonus ?? 0) * 4 +
+        (it.passiveId ? 3 : 0)
+      : 0;
+  const diff = score(candidate) - score(cur);
+  if (diff >= 1) return 'up';
+  if (diff <= -1) return 'down';
+  return null;
+}
+
+function formatComparisonDelta(hero: HeroState, candidate: ItemDef): string {
+  const cur = getHeroEquippedForSlot(hero, candidate.slot);
   const dAtk = (candidate.atkBonus ?? 0) - (cur?.atkBonus ?? 0);
   const dDef = (candidate.defBonus ?? 0) - (cur?.defBonus ?? 0);
   const dHp = (candidate.hpBonus ?? 0) - (cur?.hpBonus ?? 0);
+  const dMove = (candidate.moveBonus ?? 0) - (cur?.moveBonus ?? 0);
+  const dRng = (candidate.rangeBonus ?? 0) - (cur?.rangeBonus ?? 0);
   const parts: string[] = [];
-  if (dAtk !== 0) parts.push(`<span style="color:${dAtk > 0 ? '#34d399' : '#f87171'}">${dAtk > 0 ? '+' : ''}${dAtk} ATK</span>`);
-  if (dDef !== 0) parts.push(`<span style="color:${dDef > 0 ? '#34d399' : '#f87171'}">${dDef > 0 ? '+' : ''}${dDef} DEF</span>`);
-  if (dHp !== 0) parts.push(`<span style="color:${dHp > 0 ? '#34d399' : '#f87171'}">${dHp > 0 ? '+' : ''}${dHp} HP</span>`);
-  return parts.length ? parts.join(' · ') : '<span style="color:var(--text-muted)">Same base stats</span>';
+  if (dAtk !== 0) parts.push(`<span class="${dAtk > 0 ? 'stat-pos' : 'stat-neg'}">${dAtk > 0 ? '+' : ''}${dAtk} ATK</span>`);
+  if (dDef !== 0) parts.push(`<span class="${dDef > 0 ? 'stat-pos' : 'stat-neg'}">${dDef > 0 ? '+' : ''}${dDef} DEF</span>`);
+  if (dHp !== 0) parts.push(`<span class="${dHp > 0 ? 'stat-pos' : 'stat-neg'}">${dHp > 0 ? '+' : ''}${dHp} HP</span>`);
+  if (dMove !== 0) parts.push(`<span class="${dMove > 0 ? 'stat-pos' : 'stat-neg'}">${dMove > 0 ? '+' : ''}${dMove} SPD</span>`);
+  if (dRng !== 0) parts.push(`<span class="${dRng > 0 ? 'stat-pos' : 'stat-neg'}">${dRng > 0 ? '+' : ''}${dRng} RNG</span>`);
+  const prefix = cur ? `<span style="color:var(--text-muted)">vs ${cur.name}:</span> ` : `<span style="color:var(--text-muted)">Empty slot:</span> `;
+  return prefix + (parts.length ? parts.join(' · ') : '<span style="color:var(--text-muted)">Equal base stats</span>');
 }
+
+function formatItemStatPills(item: ItemDef, temperTier = 0): string {
+  const pills: string[] = [];
+  const atk = (item.atkBonus ?? 0) + (item.slot === 'weapon' ? temperTier : 0);
+  const def = (item.defBonus ?? 0) + (item.slot === 'armor' ? temperTier : 0);
+  const hp = (item.hpBonus ?? 0) + (item.slot === 'armor' ? temperTier * 3 : 0);
+  if (atk) pills.push(`<span class="inv-stat-chip">+${atk} ATK</span>`);
+  if (def) pills.push(`<span class="inv-stat-chip">+${def} DEF</span>`);
+  if (hp) pills.push(`<span class="inv-stat-chip">+${hp} HP</span>`);
+  if (item.moveBonus) pills.push(`<span class="inv-stat-chip">+${item.moveBonus} SPD</span>`);
+  if (item.rangeBonus) pills.push(`<span class="inv-stat-chip">+${item.rangeBonus} RNG</span>`);
+  if (item.healHp) pills.push(`<span class="inv-stat-chip chip-heal">Heal ${item.healHp} HP</span>`);
+  if (item.buffAtk) pills.push(`<span class="inv-stat-chip">+${item.buffAtk} ATK (3t)</span>`);
+  if (item.buffMove) pills.push(`<span class="inv-stat-chip">+${item.buffMove} SPD (3t)</span>`);
+  if (item.cureBleed) pills.push(`<span class="inv-stat-chip chip-heal">Cures Bleed</span>`);
+  if (item.cleanseAll) pills.push(`<span class="inv-stat-chip chip-heal">Cleanse All</span>`);
+  if (item.throwKind) pills.push(`<span class="inv-stat-chip">Throw • Rng 5</span>`);
+  return pills.join('');
+}
+
+const RARITY_RANK: Record<ItemDef['rarity'], number> = {
+  relic: 4,
+  rare: 3,
+  uncommon: 2,
+  common: 1,
+};
+
+const SLOT_RANK: Record<ItemDef['slot'], number> = {
+  weapon: 1,
+  armor: 2,
+  relic: 3,
+  ring: 4,
+  consumable: 5,
+  throwable: 6,
+  material: 7,
+  quest: 8,
+};
+
+const SLOT_DISPLAY: Record<ItemDef['slot'], string> = {
+  weapon: 'Weapon',
+  armor: 'Armor',
+  relic: 'Relic',
+  ring: 'Ring / Seal',
+  consumable: 'Provision',
+  throwable: 'Throwable',
+  material: 'Material',
+  quest: 'Quest Item',
+};
 
 export class ModalsView {
   private journalTab: 'quests' | 'hearths' | 'books' | 'bestiary' | 'dialogues' = 'quests';
-  private bagTab: 'gear' | 'consumables' | 'materials' = 'gear';
+  private bagTab: 'all' | 'gear' | 'consumables' | 'materials' | 'quest' = 'all';
+  private bagSort: 'rarity' | 'slot' | 'value' | 'weight' = 'rarity';
+  private bagMobilePane: 'loadout' | 'satchel' = 'loadout';
+  private selectedBagSource: { kind: 'satchel'; itemId: string } | { kind: 'equipped'; slot: 'weapon' | 'armor' | 'relic' | 'ring'; itemId: string } | null = null;
   private shopTab: 'buy' | 'sell' | 'forge' | 'brew' = 'buy';
   private selectedBookId: string | null = null;
 
   public renderBag(container: HTMLElement): void {
     const state = gameStore.state;
-    const hero = state.party[state.selectedHeroIndex] ?? state.party[0];
+    const heroIdx = Math.max(0, Math.min(state.party.length - 1, state.selectedHeroIndex));
+    const hero = state.party[heroIdx] ?? state.party[0];
     if (!hero) return;
 
     const wpn = ITEM_REGISTRY[hero.weaponId];
@@ -57,114 +153,422 @@ export class ModalsView {
     const wTier = state.temperedLevels[hero.weaponId] ?? 0;
     const aTier = state.temperedLevels[hero.armorId] ?? 0;
     const band = getHeroBand(hero.hp, hero.maxHp, hero.classId);
+    const load = computeHeroEquipLoad(hero);
+    const packWeight = computePartyPackWeight(state.inventory);
+    const hpPct = Math.max(0, Math.min(100, Math.round((hero.hp / Math.max(1, hero.maxHp)) * 100)));
+    const xpNext = hero.level * 120;
+    const xpPct = Math.max(0, Math.min(100, Math.round((hero.xp / Math.max(1, xpNext)) * 100)));
 
-    const filteredInv = state.inventory.filter((entry) => {
-      const it = ITEM_REGISTRY[entry.itemId];
-      if (!it || entry.qty <= 0) return false;
-      if (this.bagTab === 'gear') return ['weapon', 'armor', 'relic', 'ring'].includes(it.slot);
-      if (this.bagTab === 'consumables') return it.slot === 'consumable' || it.slot === 'throwable';
-      return it.slot === 'material' || it.slot === 'quest';
-    });
+    const allInv = state.inventory.filter((e) => ITEM_REGISTRY[e.itemId] && e.qty > 0);
+    const counts = {
+      all: allInv.length,
+      gear: allInv.filter((e) => ['weapon', 'armor', 'relic', 'ring'].includes(ITEM_REGISTRY[e.itemId].slot)).length,
+      consumables: allInv.filter((e) => ['consumable', 'throwable'].includes(ITEM_REGISTRY[e.itemId].slot)).length,
+      materials: allInv.filter((e) => ITEM_REGISTRY[e.itemId].slot === 'material').length,
+      quest: allInv.filter((e) => ITEM_REGISTRY[e.itemId].slot === 'quest').length,
+    };
+
+    const filteredInv = allInv
+      .filter((entry) => {
+        const it = ITEM_REGISTRY[entry.itemId];
+        if (!it) return false;
+        if (this.bagTab === 'all') return true;
+        if (this.bagTab === 'gear') return ['weapon', 'armor', 'relic', 'ring'].includes(it.slot);
+        if (this.bagTab === 'consumables') return it.slot === 'consumable' || it.slot === 'throwable';
+        if (this.bagTab === 'materials') return it.slot === 'material';
+        return it.slot === 'quest';
+      })
+      .sort((a, b) => {
+        const ia = ITEM_REGISTRY[a.itemId];
+        const ib = ITEM_REGISTRY[b.itemId];
+        if (this.bagSort === 'rarity') {
+          return RARITY_RANK[ib.rarity] - RARITY_RANK[ia.rarity] || SLOT_RANK[ia.slot] - SLOT_RANK[ib.slot] || ib.value - ia.value;
+        }
+        if (this.bagSort === 'slot') {
+          return SLOT_RANK[ia.slot] - SLOT_RANK[ib.slot] || RARITY_RANK[ib.rarity] - RARITY_RANK[ia.rarity];
+        }
+        if (this.bagSort === 'value') {
+          return ib.value - ia.value || RARITY_RANK[ib.rarity] - RARITY_RANK[ia.rarity];
+        }
+        return getItemWeight(ib.id) - getItemWeight(ia.id);
+      });
+
+    // Validate selected item still exists (in satchel or on current hero)
+    if (this.selectedBagSource?.kind === 'satchel') {
+      const stillThere = allInv.some((e) => e.itemId === this.selectedBagSource?.itemId);
+      if (!stillThere) this.selectedBagSource = null;
+    } else if (this.selectedBagSource?.kind === 'equipped') {
+      const s = this.selectedBagSource.slot;
+      const curId = s === 'weapon' ? hero.weaponId : s === 'armor' ? hero.armorId : s === 'relic' ? hero.relicId : hero.ringId;
+      if (!curId) this.selectedBagSource = null;
+      else this.selectedBagSource = { kind: 'equipped', slot: s, itemId: curId };
+    }
+    if (!this.selectedBagSource) {
+      if (filteredInv.length > 0) {
+        this.selectedBagSource = { kind: 'satchel', itemId: filteredInv[0].itemId };
+      } else if (wpn) {
+        this.selectedBagSource = { kind: 'equipped', slot: 'weapon', itemId: wpn.id };
+      }
+    }
+
+    const renderEquipSlot = (
+      slotKey: 'weapon' | 'armor' | 'relic' | 'ring',
+      label: string,
+      emptyGlyph: string,
+      item: ItemDef | null | undefined,
+      temper = 0
+    ): string => {
+      const isSelected =
+        this.selectedBagSource?.kind === 'equipped' && this.selectedBagSource.slot === slotKey;
+      const canUnequip = (slotKey === 'relic' || slotKey === 'ring') && Boolean(item);
+      return `
+        <div class="equip-slot-card ${isSelected ? 'is-selected' : ''} ${item ? rarityClass(item.rarity) : 'is-empty'}"
+             data-equip-slot="${slotKey}" data-equip-slot-item="${item?.id ?? ''}"
+             title="${item ? `${item.name} (${getItemWeight(item.id)} lb) — Click to inspect` : `Empty ${label} slot`}">
+          <div class="equip-slot-head">
+            <span class="equip-slot-label">${label}</span>
+            ${
+              canUnequip
+                ? `<button class="equip-unequip-x" data-quick-unequip="${slotKey}" title="Unequip to Satchel" aria-label="Unequip ${label}">✕</button>`
+                : item
+                ? `<span class="equip-slot-wt">${getItemWeight(item.id)} lb</span>`
+                : ''
+            }
+          </div>
+          ${
+            item
+              ? renderItemArtBox(item, { size: 'md', temperTier: temper, selected: isSelected })
+              : `<div class="inv-art-frame inv-art-md inv-slot-empty"><span>${emptyGlyph}</span></div>`
+          }
+          <div class="equip-slot-name">${item ? item.name : 'Empty'}</div>
+        </div>
+      `;
+    };
+
+    const selItem = this.selectedBagSource ? ITEM_REGISTRY[this.selectedBagSource.itemId] : undefined;
+    const selEntry =
+      this.selectedBagSource?.kind === 'satchel'
+        ? allInv.find((e) => e.itemId === this.selectedBagSource?.itemId)
+        : undefined;
+    const selTemper = selItem ? state.temperedLevels[selItem.id] ?? 0 : 0;
+    const selIsSatchel = this.selectedBagSource?.kind === 'satchel';
+    const selCanEquip = Boolean(
+      selIsSatchel && selItem && ['weapon', 'armor', 'relic', 'ring'].includes(selItem.slot)
+    );
+    const selCanUse = Boolean(selIsSatchel && selItem && selItem.slot === 'consumable');
+    const selCanUnequip = Boolean(
+      this.selectedBagSource?.kind === 'equipped' &&
+        (this.selectedBagSource.slot === 'relic' || this.selectedBagSource.slot === 'ring')
+    );
+
+    const minSlots = 18;
+    const emptySlotCount = Math.max(0, minSlots - filteredInv.length);
 
     container.innerHTML = `
       <div class="modal-backdrop" id="modal-backdrop">
-        <div class="panel modal-box">
-          <div class="modal-header">
-            <div>
-              <h2 class="font-display" style="font-size:18px;color:var(--accent)">🎒 Company & 4-Slot Satchel</h2>
-              <div style="font-size:11.5px;color:var(--text-muted)">
-                Treasury: 💰 ${state.gold}g • Hearth Blessings: ✨ ${Object.keys(state.hearthBlessings).length}/7
+        <div class="panel modal-box modal-box-rpg">
+          <!-- TOP HEADER -->
+          <div class="modal-header rpg-inv-header">
+            <div class="rpg-inv-title-wrap">
+              <h2 class="font-display" style="font-size:18px;color:var(--accent);line-height:1.1">⚔️ Company Armory & Satchel</h2>
+              <div class="rpg-inv-meta">
+                <span>💰 <strong>${state.gold}g</strong></span>
+                <span>⚖️ Pack <strong>${packWeight.toFixed(1)} lb</strong></span>
+                <span>✨ Hearths <strong>${Object.keys(state.hearthBlessings).length}/7</strong></span>
               </div>
             </div>
             <button class="btn btn-sm" id="modal-close-btn">✕ Close</button>
           </div>
-          <div class="modal-body">
-            <div class="tabs-row">
-              ${state.party
-                .map(
-                  (h, i) => `
-                    <button class="btn btn-sm ${i === state.selectedHeroIndex ? 'btn-primary' : ''}" data-bag-hero="${i}">
-                      ${HERO_CLASSES[h.classId].portraitEmoji} ${h.name} (Lv${h.level})${h.wellFed ? ' 🍖' : ''}
-                    </button>
-                  `
-                )
-                .join('')}
-            </div>
 
-            <div class="grid-2">
-              <div class="card">
-                <div style="display:flex;justify-content:space-between;align-items:center">
-                  <strong class="font-display" style="font-size:15px;color:var(--accent)">${hero.name}</strong>
-                  <span class="badge">${hero.classTag} • Lv ${hero.level}</span>
+          <!-- PARTY HERO SWITCHER BAR -->
+          <div class="rpg-hero-switcher">
+            ${state.party
+              .map((h, i) => {
+                const hPct = Math.max(0, Math.min(100, Math.round((h.hp / Math.max(1, h.maxHp)) * 100)));
+                const hLoad = computeHeroEquipLoad(h);
+                const hLoadCls = `load-tier-${hLoad.tier.toLowerCase()}`;
+                const hBand = getHeroBand(h.hp, h.maxHp, h.classId);
+                return `
+                  <button class="rpg-hero-tab ${i === heroIdx ? 'active' : ''}" data-bag-hero="${i}">
+                    <img class="rpg-hero-tab-avatar" src="${getHeroPortraitUrl(h.classId)}" alt="${h.name}" loading="eager" decoding="sync" />
+                    <div class="rpg-hero-tab-info">
+                      <div class="rpg-hero-tab-name">
+                        <span>${shortUnitName(h.name, true)}${h.wellFed ? ' 🍖' : ''}</span>
+                        <span class="rpg-hero-tab-lvl">Lv${h.level}</span>
+                      </div>
+                      <div class="hp-bar-track" style="height:4px;margin-top:3px">
+                        <div class="hp-bar-fill" style="width:${hPct}%;background:${hBand.badgeColor}"></div>
+                      </div>
+                      <div class="rpg-hero-tab-sub">
+                        <span>${h.hp}/${h.maxHp} HP</span>
+                        <span class="load-text ${hLoadCls}">${hLoad.current}/${hLoad.max} lb</span>
+                      </div>
+                    </div>
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+
+          <!-- MOBILE PANE SWITCHER (<= 880px) -->
+          <div class="rpg-mobile-toggle">
+            <button class="btn btn-sm ${this.bagMobilePane === 'loadout' ? 'btn-primary' : ''}" data-mob-bag-pane="loadout">
+              🛡️ ${shortUnitName(hero.name, true)}'s Loadout
+            </button>
+            <button class="btn btn-sm ${this.bagMobilePane === 'satchel' ? 'btn-primary' : ''}" data-mob-bag-pane="satchel">
+              🎒 Party Satchel (${counts.all})
+            </button>
+          </div>
+
+          <!-- MAIN 2-COLUMN RPG LAYOUT -->
+          <div class="rpg-inv-workspace" data-mob-pane="${this.bagMobilePane}">
+            <!-- LEFT PANE: CHARACTER PAPER DOLL & EQUIPMENT LOAD -->
+            <section class="rpg-loadout-pane">
+              <div class="rpg-char-banner">
+                <div>
+                  <div class="font-display rpg-char-name">${hero.name}</div>
+                  <div class="rpg-char-sub">${hero.title} • ${hero.classTag} Lv ${hero.level}</div>
                 </div>
-                <div style="font-size:11.5px;color:var(--accent);margin-top:4px">
-                  ★ Passive — <strong>${def.passiveName}:</strong> ${def.passiveDesc}
+                <span class="rpg-band-pill" style="border-color:${band.badgeColor};color:${band.badgeColor}">${band.label}</span>
+              </div>
+
+              <!-- VISUAL PAPER-DOLL STAGE: 4 GEAR SOCKETS FLANKING 3D HERO MINIATURE -->
+              <div class="rpg-paperdoll-stage">
+                <div class="paperdoll-col">
+                  ${renderEquipSlot('weapon', 'Weapon', '⚔️', wpn, wTier)}
+                  ${renderEquipSlot('armor', 'Armor', '🛡️', arm, aTier)}
                 </div>
-                <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:8px;font-size:12px">
-                  <div>❤️ HP: <strong>${hero.hp}/${hero.maxHp}</strong></div>
-                  <div>⚔️ Atk Bonus: <strong>+${hero.attackBonus}</strong></div>
-                  <div>🛡️ Defense: <strong>${hero.defense}</strong></div>
-                  <div>👟 Speed: <strong>${hero.moveRange} tiles</strong></div>
-                  <div>✨ XP: <strong>${hero.xp}/${hero.level * 120}</strong></div>
-                  <div>🔥 Band: <strong style="color:${band.badgeColor}">${band.label}</strong></div>
+
+                <div class="paperdoll-center">
+                  <div class="paperdoll-glow" style="--hero-accent:${hero.accentColor}"></div>
+                  <img class="paperdoll-hero-img" src="${getHeroPortraitUrl(hero.classId)}" alt="${hero.name}" />
+                  <div class="paperdoll-pedestal-ring"></div>
+                  <div class="paperdoll-bars">
+                    <div class="paperdoll-bar-row">
+                      <span>HP</span>
+                      <div class="hp-bar-track hp-bar-banded" style="flex:1;height:6px">
+                        <div class="hp-bar-fill" style="width:${hpPct}%;background:${band.badgeColor}"></div>
+                        <i class="hp-notch" style="left:33.3%"></i>
+                        <i class="hp-notch" style="left:66.6%"></i>
+                      </div>
+                      <strong>${hero.hp}/${hero.maxHp}</strong>
+                    </div>
+                    <div class="paperdoll-bar-row">
+                      <span>XP</span>
+                      <div class="hp-bar-track" style="flex:1;height:4px">
+                        <div class="hp-bar-fill" style="width:${xpPct}%;background:var(--accent)"></div>
+                      </div>
+                      <strong>${hero.xp}/${xpNext}</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="paperdoll-col">
+                  ${renderEquipSlot('relic', 'Relic', '🔮', rel, 0)}
+                  ${renderEquipSlot('ring', 'Ring', '💍', rng, 0)}
                 </div>
               </div>
 
-              <div class="card" style="display:flex;flex-direction:column;gap:5px">
-                <strong style="font-size:13px;color:var(--accent)">4-Slot Equipped Loadout</strong>
-                <div style="font-size:12px">⚔️ Weapon: <strong>${wpn ? `${wpn.icon} ${wpn.name}${wTier ? ` (+${wTier})` : ''}` : 'None'}</strong></div>
-                <div style="font-size:12px">🛡️ Armor: <strong>${arm ? `${arm.icon} ${arm.name}${aTier ? ` (+${aTier})` : ''}` : 'None'}</strong></div>
-                <div style="font-size:12px">🔮 Relic: <strong>${rel ? `${rel.icon} ${rel.name}` : 'Empty Slot'}</strong></div>
-                <div style="font-size:12px">💍 Ring/Seal: <strong>${rng ? `${rng.icon} ${rng.name}` : 'Empty Slot'}</strong></div>
-                <div style="font-size:10.5px;color:var(--text-secondary);margin-top:4px;line-height:1.45">
-                  <div><strong style="color:#10b981">I. High Vigor:</strong> ${def.bands.stalwart.abilities.map((a) => a.name).join(' · ')}</div>
-                  <div><strong style="color:#f59e0b">II. Bloodied:</strong> ${def.bands.bloodied.abilities.map((a) => a.name).join(' · ')}</div>
-                  <div><strong style="color:#ef4444">III. Last Stand:</strong> ${def.bands.last_stand.abilities.map((a) => a.name).join(' · ')}</div>
+              <!-- EQUIPMENT LOAD GAUGE -->
+              <div class="rpg-load-box load-tier-${load.tier.toLowerCase()}">
+                <div class="rpg-load-head">
+                  <span>⚖️ Equipment Load</span>
+                  <span>
+                    <strong>${load.current.toFixed(1)}</strong> / ${load.max} lb
+                    <span class="rpg-load-tier">${load.tier}</span>
+                  </span>
+                </div>
+                <div class="rpg-load-track">
+                  <div class="rpg-load-fill" style="width:${load.pct}%"></div>
+                  <i class="rpg-load-mark" style="left:45%"></i>
+                  <i class="rpg-load-mark" style="left:78%"></i>
                 </div>
               </div>
-            </div>
 
-            <div>
-              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px">
-                <h3 class="font-display" style="font-size:14px;color:var(--accent)">Party Satchel</h3>
-                <div class="tabs-row">
-                  <button class="btn btn-sm ${this.bagTab === 'gear' ? 'btn-primary' : ''}" data-btab="gear">⚔️ Gear</button>
-                  <button class="btn btn-sm ${this.bagTab === 'consumables' ? 'btn-primary' : ''}" data-btab="consumables">🧪 Tonics & Bombs</button>
-                  <button class="btn btn-sm ${this.bagTab === 'materials' ? 'btn-primary' : ''}" data-btab="materials">⛏️ Materials & Keys</button>
+              <!-- 4 CORE ATTRIBUTE TILES -->
+              <div class="rpg-stats-grid">
+                <div class="rpg-stat-tile">
+                  <span class="rpg-stat-lbl">ATK</span>
+                  <strong class="rpg-stat-val">+${hero.attackBonus}</strong>
+                </div>
+                <div class="rpg-stat-tile">
+                  <span class="rpg-stat-lbl">DEF</span>
+                  <strong class="rpg-stat-val">${hero.defense}</strong>
+                </div>
+                <div class="rpg-stat-tile">
+                  <span class="rpg-stat-lbl">SPD</span>
+                  <strong class="rpg-stat-val">${hero.moveRange}</strong>
+                </div>
+                <div class="rpg-stat-tile">
+                  <span class="rpg-stat-lbl">MAX HP</span>
+                  <strong class="rpg-stat-val">${hero.maxHp}</strong>
                 </div>
               </div>
-              <div class="grid-2">
+
+              <!-- PASSIVE & COLLAPSIBLE 3-BAND SKILLS -->
+              <div class="rpg-passive-box">
+                <div style="font-size:11.5px;line-height:1.35">
+                  <strong style="color:var(--accent)">★ ${def.passiveName}:</strong>
+                  <span style="color:var(--text-secondary)">${def.passiveDesc}</span>
+                </div>
+                <details class="rpg-bands-details">
+                  <summary>View 3-Band Resolve Skills</summary>
+                  <div class="rpg-bands-list">
+                    <div><strong style="color:#10b981">I. High Vigor:</strong> ${def.bands.stalwart.abilities.map((a) => a.name).join(' · ')}</div>
+                    <div><strong style="color:#f59e0b">II. Bloodied:</strong> ${def.bands.bloodied.abilities.map((a) => a.name).join(' · ')}</div>
+                    <div><strong style="color:#ef4444">III. Last Stand:</strong> ${def.bands.last_stand.abilities.map((a) => a.name).join(' · ')}</div>
+                  </div>
+                </details>
+              </div>
+            </section>
+
+            <!-- RIGHT PANE: VISUAL GRID SATCHEL + ITEM INSPECTOR -->
+            <section class="rpg-satchel-pane">
+              <div class="rpg-satchel-toolbar">
+                <div class="rpg-filter-tabs">
+                  <button class="btn btn-sm ${this.bagTab === 'all' ? 'btn-primary' : ''}" data-btab="all">All (${counts.all})</button>
+                  <button class="btn btn-sm ${this.bagTab === 'gear' ? 'btn-primary' : ''}" data-btab="gear">⚔️ Gear (${counts.gear})</button>
+                  <button class="btn btn-sm ${this.bagTab === 'consumables' ? 'btn-primary' : ''}" data-btab="consumables">🧪 Tonics (${counts.consumables})</button>
+                  <button class="btn btn-sm ${this.bagTab === 'materials' ? 'btn-primary' : ''}" data-btab="materials">⛏️ Mats (${counts.materials})</button>
+                  <button class="btn btn-sm ${this.bagTab === 'quest' ? 'btn-primary' : ''}" data-btab="quest">📜 Quest (${counts.quest})</button>
+                </div>
+                <label class="rpg-sort-wrap">
+                  <span>Sort</span>
+                  <select id="bag-sort-select" class="rpg-sort-select">
+                    <option value="rarity" ${this.bagSort === 'rarity' ? 'selected' : ''}>Rarity</option>
+                    <option value="slot" ${this.bagSort === 'slot' ? 'selected' : ''}>Type</option>
+                    <option value="value" ${this.bagSort === 'value' ? 'selected' : ''}>Value</option>
+                    <option value="weight" ${this.bagSort === 'weight' ? 'selected' : ''}>Weight</option>
+                  </select>
+                </label>
+              </div>
+
+              <!-- TACTILE VISUAL ICON GRID -->
+              <div class="rpg-item-grid" id="rpg-item-grid">
+                ${filteredInv
+                  .map((entry) => {
+                    const item = ITEM_REGISTRY[entry.itemId];
+                    if (!item) return '';
+                    const isSel =
+                      this.selectedBagSource?.kind === 'satchel' &&
+                      this.selectedBagSource.itemId === item.id;
+                    const up = getUpgradeState(hero, item);
+                    const tier = state.temperedLevels[item.id] ?? 0;
+                    return `
+                      <button
+                        class="rpg-grid-cell ${isSel ? 'is-selected' : ''}"
+                        data-satchel-item="${item.id}"
+                        title="${item.name} (${rarityLabel(item.rarity)} ${SLOT_DISPLAY[item.slot]} • ${getItemWeight(item.id)} lb) — Click to inspect, double-click to equip/use"
+                      >
+                        ${renderItemArtBox(item, {
+                          size: 'md',
+                          qty: entry.qty,
+                          temperTier: tier,
+                          upgradeState: up,
+                          selected: isSel,
+                        })}
+                      </button>
+                    `;
+                  })
+                  .join('')}
+                ${Array.from({ length: emptySlotCount })
+                  .map(() => `<div class="rpg-grid-cell is-empty-cell" aria-hidden="true"><div class="inv-art-frame inv-art-md inv-slot-empty"></div></div>`)
+                  .join('')}
+              </div>
+
+              <!-- DOCKED ITEM INSPECTOR & COMPARISON CARD -->
+              <div class="rpg-inspector-card ${selItem ? rarityClass(selItem.rarity) : ''}">
                 ${
-                  filteredInv.length > 0
-                    ? filteredInv
-                        .map((entry) => {
-                          const item = ITEM_REGISTRY[entry.itemId];
-                          if (!item) return '';
-                          const canUse = item.slot === 'consumable';
-                          const canEquip = ['weapon', 'armor', 'relic', 'ring'].includes(item.slot);
-                          return `
-                            <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-color:${rarityBorderColor(item.rarity)}">
-                              <div>
-                                <div style="font-size:13px;font-weight:700">${item.icon} ${item.name} ×${entry.qty} <span class="badge">${item.rarity}</span></div>
-                                ${canEquip ? `<div style="font-size:11px;margin-top:2px">${formatComparisonDelta(hero, item)}</div>` : ''}
-                                ${item.passiveText ? `<div style="font-size:10.5px;color:var(--accent);margin-top:2px">★ ${item.passiveText}</div>` : ''}
-                                <div style="font-size:11px;color:var(--text-secondary)">${item.description}</div>
-                              </div>
-                              ${
-                                canUse
-                                  ? `<button class="btn btn-sm btn-primary" data-use-item="${item.id}">Use</button>`
-                                  : canEquip
-                                  ? `<button class="btn btn-sm" data-equip-item="${item.id}">Equip</button>`
-                                  : `<span class="badge">${item.slot}</span>`
-                              }
-                            </div>
-                          `;
-                        })
-                        .join('')
-                    : `<div class="card" style="font-size:12.5px;color:var(--text-muted)">No items in this satchel section yet.</div>`
+                  selItem
+                    ? `
+                      <div class="rpg-inspector-top">
+                        ${renderItemArtBox(selItem, {
+                          size: 'lg',
+                          qty: selEntry?.qty,
+                          temperTier: selTemper,
+                          equippedTag: !selIsSatchel ? 'EQ' : undefined,
+                        })}
+                        <div class="rpg-inspector-info">
+                          <div class="rpg-inspector-title-row">
+                            <strong class="font-display rpg-inspector-name" style="color:${rarityAccentColor(selItem.rarity)}">
+                              ${selItem.name}${selTemper > 0 ? ` +${selTemper}` : ''}
+                            </strong>
+                            <span class="badge ${rarityClass(selItem.rarity)}">${rarityLabel(selItem.rarity)}</span>
+                          </div>
+                          <div class="rpg-inspector-sub">
+                            <span>${SLOT_DISPLAY[selItem.slot]}</span>
+                            <span>•</span>
+                            <span>⚖️ ${getItemWeight(selItem.id)} lb</span>
+                            ${selItem.value > 0 ? `<span>•</span><span>💰 ${selItem.value}g</span>` : ''}
+                            ${!selIsSatchel ? `<span>•</span><span style="color:var(--accent);font-weight:700">Equipped on ${shortUnitName(hero.name, true)}</span>` : ''}
+                          </div>
+                          <div class="rpg-inspector-stats">
+                            ${formatItemStatPills(selItem, selTemper)}
+                          </div>
+                          ${
+                            selCanEquip
+                              ? `<div class="rpg-inspector-cmp">${formatComparisonDelta(hero, selItem)}</div>`
+                              : ''
+                          }
+                          ${
+                            selItem.passiveText
+                              ? `<div class="rpg-inspector-passive">★ ${selItem.passiveText}</div>`
+                              : ''
+                          }
+                          <div class="rpg-inspector-desc">${selItem.description}</div>
+                        </div>
+                      </div>
+
+                      <div class="rpg-inspector-actions">
+                        ${
+                          selCanEquip
+                            ? `
+                              <button class="btn btn-sm btn-primary" data-equip-item="${selItem.id}" data-equip-hero="${heroIdx}">
+                                ⚔️ Equip on ${shortUnitName(hero.name, true)}
+                              </button>
+                              ${state.party
+                                .map((other, oIdx) =>
+                                  oIdx !== heroIdx
+                                    ? `<button class="btn btn-sm" data-equip-item="${selItem.id}" data-equip-hero="${oIdx}">Equip → ${shortUnitName(other.name, true)}</button>`
+                                    : ''
+                                )
+                                .join('')}
+                            `
+                            : selCanUse
+                            ? `
+                              <button class="btn btn-sm btn-primary" data-use-item="${selItem.id}" data-use-hero="${heroIdx}">
+                                🧪 Use on ${shortUnitName(hero.name, true)} (${hero.hp}/${hero.maxHp} HP)
+                              </button>
+                              ${state.party
+                                .map((other, oIdx) =>
+                                  oIdx !== heroIdx
+                                    ? `<button class="btn btn-sm" data-use-item="${selItem.id}" data-use-hero="${oIdx}">Use on ${shortUnitName(other.name, true)}</button>`
+                                    : ''
+                                )
+                                .join('')}
+                            `
+                            : selCanUnequip
+                            ? `
+                              <button class="btn btn-sm btn-danger" data-unequip-slot="${
+                                this.selectedBagSource?.kind === 'equipped' ? this.selectedBagSource.slot : ''
+                              }">
+                                ↩️ Unequip to Satchel
+                              </button>
+                            `
+                            : !selIsSatchel
+                            ? `<span class="rpg-inspector-hint">Core gear slot — select another ${SLOT_DISPLAY[selItem.slot].toLowerCase()} in the satchel to swap.</span>`
+                            : selItem.slot === 'throwable'
+                            ? `<span class="rpg-inspector-hint">🎯 Use from the Combat action bar during skirmishes (Range 5).</span>`
+                            : selItem.slot === 'material'
+                            ? `<span class="rpg-inspector-hint">🔨 Bring to Master Guilhem's Forge or an Apothecary/Herbary to craft.</span>`
+                            : `<span class="rpg-inspector-hint">📜 Key quest item carried in your company ledger.</span>`
+                        }
+                      </div>
+                    `
+                    : `<div style="font-size:12.5px;color:var(--text-muted);padding:12px">Select any item in your satchel or equipment slots to inspect its stats and lore.</div>`
                 }
               </div>
-            </div>
+            </section>
           </div>
         </div>
       </div>
@@ -172,24 +576,97 @@ export class ModalsView {
 
     this.bindModalClose(container);
     container.querySelectorAll<HTMLElement>('[data-bag-hero]').forEach((el) => {
-      el.addEventListener('click', () => gameStore.selectHero(Number(el.dataset.bagHero)));
+      el.addEventListener('click', () => {
+        audioSystem.playSfx('click');
+        gameStore.selectHero(Number(el.dataset.bagHero));
+      });
+    });
+    container.querySelectorAll<HTMLElement>('[data-mob-bag-pane]').forEach((el) => {
+      el.addEventListener('click', () => {
+        audioSystem.playSfx('click');
+        this.bagMobilePane = el.dataset.mobBagPane as 'loadout' | 'satchel';
+        this.renderBag(container);
+      });
     });
     container.querySelectorAll<HTMLElement>('[data-btab]').forEach((el) => {
       el.addEventListener('click', () => {
+        audioSystem.playSfx('click');
         this.bagTab = el.dataset.btab as typeof this.bagTab;
         this.renderBag(container);
+      });
+    });
+    container.querySelector<HTMLSelectElement>('#bag-sort-select')?.addEventListener('change', (ev) => {
+      this.bagSort = (ev.target as HTMLSelectElement).value as typeof this.bagSort;
+      this.renderBag(container);
+    });
+    container.querySelectorAll<HTMLElement>('[data-satchel-item]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const id = el.dataset.satchelItem!;
+        audioSystem.playSfx('click');
+        this.selectedBagSource = { kind: 'satchel', itemId: id };
+        this.renderBag(container);
+      });
+      el.addEventListener('dblclick', () => {
+        const id = el.dataset.satchelItem!;
+        const it = ITEM_REGISTRY[id];
+        if (!it) return;
+        if (it.slot === 'consumable') {
+          audioSystem.playSfx('heal');
+          gameStore.useConsumable(id, heroIdx);
+        } else if (['weapon', 'armor', 'relic', 'ring'].includes(it.slot)) {
+          audioSystem.playSfx('click');
+          gameStore.equipItem(id, heroIdx);
+        }
+      });
+    });
+    container.querySelectorAll<HTMLElement>('[data-equip-slot]').forEach((el) => {
+      el.addEventListener('click', (ev) => {
+        if ((ev.target as HTMLElement).closest('[data-quick-unequip]')) return;
+        const slot = el.dataset.equipSlot as 'weapon' | 'armor' | 'relic' | 'ring';
+        const itemId = el.dataset.equipSlotItem;
+        if (!itemId) return;
+        audioSystem.playSfx('click');
+        this.selectedBagSource = { kind: 'equipped', slot, itemId };
+        if (window.innerWidth <= 880) this.bagMobilePane = 'satchel';
+        this.renderBag(container);
+      });
+    });
+    container.querySelectorAll<HTMLElement>('[data-quick-unequip]').forEach((el) => {
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const slot = el.dataset.quickUnequip as 'relic' | 'ring';
+        audioSystem.playSfx('click');
+        gameStore.unequipItem(slot, heroIdx);
+      });
+    });
+    container.querySelectorAll<HTMLElement>('[data-unequip-slot]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const slot = el.dataset.unequipSlot as 'relic' | 'ring';
+        if (slot !== 'relic' && slot !== 'ring') return;
+        audioSystem.playSfx('click');
+        gameStore.unequipItem(slot, heroIdx);
       });
     });
     container.querySelectorAll<HTMLElement>('[data-use-item]').forEach((el) => {
       el.addEventListener('click', () => {
         audioSystem.playSfx('heal');
-        gameStore.useConsumable(el.dataset.useItem!, state.selectedHeroIndex);
+        const targetHero = el.dataset.useHero !== undefined ? Number(el.dataset.useHero) : heroIdx;
+        gameStore.useConsumable(el.dataset.useItem!, targetHero);
       });
     });
     container.querySelectorAll<HTMLElement>('[data-equip-item]').forEach((el) => {
       el.addEventListener('click', () => {
         audioSystem.playSfx('click');
-        gameStore.equipItem(el.dataset.equipItem!, state.selectedHeroIndex);
+        const targetHero = el.dataset.equipHero !== undefined ? Number(el.dataset.equipHero) : heroIdx;
+        const id = el.dataset.equipItem!;
+        const it = ITEM_REGISTRY[id];
+        if (gameStore.equipItem(id, targetHero) && it && targetHero === heroIdx) {
+          this.selectedBagSource = {
+            kind: 'equipped',
+            slot: it.slot as 'weapon' | 'armor' | 'relic' | 'ring',
+            itemId: id,
+          };
+        }
       });
     });
   }
@@ -753,10 +1230,11 @@ export class ModalsView {
                 .join(' · ');
               const canAfford = state.gold >= it.value;
               return `
-                <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-color:${rarityBorderColor(it.rarity)}">
-                  <div>
-                    <div style="font-size:13px;font-weight:700">${it.icon} ${it.name} <span class="badge">${it.rarity}</span></div>
-                    <div style="font-size:11px;color:var(--accent);margin-top:2px">${stats || it.slot}</div>
+                <div class="card shop-item-card" style="border-color:${rarityBorderColor(it.rarity)}">
+                  ${renderItemArtBox(it, { size: 'sm' })}
+                  <div style="flex:1;min-width:0">
+                    <div style="font-size:13px;font-weight:700">${it.name} <span class="badge ${rarityClass(it.rarity)}">${rarityLabel(it.rarity)}</span></div>
+                    <div style="font-size:11px;color:var(--accent);margin-top:2px">${stats || SLOT_DISPLAY[it.slot]} • ⚖️ ${getItemWeight(it.id)} lb</div>
                     ${it.passiveText ? `<div style="font-size:10.5px;color:#34d399">★ ${it.passiveText}</div>` : ''}
                     <div style="font-size:11px;color:var(--text-secondary)">${it.description}</div>
                   </div>
@@ -787,9 +1265,10 @@ export class ModalsView {
                     if (!it) return '';
                     const price = Math.max(1, Math.floor(it.value * 0.5));
                     return `
-                      <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-                        <div>
-                          <div style="font-size:13px;font-weight:700">${it.icon} ${it.name} ×${entry.qty}</div>
+                      <div class="card shop-item-card">
+                        ${renderItemArtBox(it, { size: 'sm', qty: entry.qty })}
+                        <div style="flex:1;min-width:0">
+                          <div style="font-size:13px;font-weight:700">${it.name} ${entry.qty > 1 ? `×${entry.qty}` : ''}</div>
                           <div style="font-size:11px;color:var(--text-secondary)">${it.description}</div>
                         </div>
                         <button class="btn btn-sm" data-sell-id="${it.id}">Sell +${price}g</button>
@@ -806,7 +1285,9 @@ export class ModalsView {
       const emberQty = gameStore.getItemQty('mat_black_hearth_ember');
       tabBody = `
         <div class="card" style="font-size:12px;color:var(--text-secondary)">
-          <strong>Forge Materials:</strong> ⛏️ Roman Silver Ore ×${oreQty} • 🔥 Black Hearth Ember ×${emberQty}
+          <strong>Forge Materials:</strong>
+          ${renderInlineItemThumb(ITEM_REGISTRY.mat_roman_silver_ore, 18)} Roman Silver Ore ×${oreQty} •
+          ${renderInlineItemThumb(ITEM_REGISTRY.mat_black_hearth_ember, 18)} Black Hearth Ember ×${emberQty}
           <div style="font-size:11px;margin-top:3px">+1 Steel (60g) → +2 Silver-Inlaid (140g + 2 Ore) → +3 Hearth-Blessed (260g + 1 Ember)</div>
         </div>
         <div class="grid-2">
@@ -822,9 +1303,10 @@ export class ModalsView {
                   ? '🔨 +2 (140g + 2 Ore)'
                   : '🔨 +3 (260g + 1 Ember)';
               return `
-                <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-                  <div>
-                    <div style="font-size:13px;font-weight:700">${item.icon} ${item.name} ${tier > 0 ? `<span class="badge">+${tier}</span>` : ''}</div>
+                <div class="card shop-item-card">
+                  ${renderItemArtBox(item, { size: 'sm', temperTier: tier })}
+                  <div style="flex:1;min-width:0">
+                    <div style="font-size:13px;font-weight:700">${item.name} ${tier > 0 ? `<span class="badge">+${tier}</span>` : ''}</div>
                     <div style="font-size:11px;color:var(--text-muted)">Equipped by ${heroName}</div>
                   </div>
                   <button class="btn btn-sm ${tier < 3 ? 'btn-primary' : ''}" data-temper-id="${item.id}" ${tier >= 3 ? 'disabled' : ''}>
@@ -841,7 +1323,9 @@ export class ModalsView {
       const root = gameStore.getItemQty('mat_ironroot');
       tabBody = `
         <div class="card" style="font-size:12px;color:var(--text-secondary)">
-          <strong>Gathered Herbs:</strong> 🌿 Frost-Lavender ×${lav} • 🌱 Alpine Ironroot ×${root}
+          <strong>Gathered Herbs:</strong>
+          ${renderInlineItemThumb(ITEM_REGISTRY.mat_frost_lavender, 18)} Frost-Lavender ×${lav} •
+          ${renderInlineItemThumb(ITEM_REGISTRY.mat_ironroot, 18)} Alpine Ironroot ×${root}
         </div>
         <div class="grid-2">
           ${BREW_RECIPES.map((rec) => {
@@ -850,9 +1334,10 @@ export class ModalsView {
             const matsText = rec.materials.map((m) => `${m.qty}× ${ITEM_REGISTRY[m.itemId]?.name}`).join(' + ');
             const hasMats = rec.materials.every((m) => gameStore.getItemQty(m.itemId) >= m.qty) && state.gold >= rec.goldCost;
             return `
-              <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-                <div>
-                  <div style="font-size:13px;font-weight:700">${res.icon} ${res.name} ×${rec.qty}</div>
+              <div class="card shop-item-card">
+                ${renderItemArtBox(res, { size: 'sm', qty: rec.qty })}
+                <div style="flex:1;min-width:0">
+                  <div style="font-size:13px;font-weight:700">${res.name} ×${rec.qty}</div>
                   <div style="font-size:11px;color:var(--accent)">Requires: ${rec.goldCost}g + ${matsText}</div>
                 </div>
                 <button class="btn btn-sm ${hasMats ? 'btn-primary' : ''}" data-brew-id="${rec.id}" ${hasMats ? '' : 'disabled'}>

@@ -1,4 +1,4 @@
-import type { HearthBlessingId, ItemDef, ShopId } from '../core/types';
+import type { HearthBlessingId, HeroClassId, HeroState, InventoryEntry, ItemDef, ShopId } from '../core/types';
 
 export const ITEM_REGISTRY: Record<string, ItemDef> = {
   // === WEAPONS ===
@@ -767,3 +767,111 @@ export const REGION_CHEST_LOOT: Record<string, { itemId: string; gold: number; b
   dungeon_mines: { itemId: 'wpn_silver_blade', gold: 95, bookId: 'book_07_miner_confession', bonusMat: 'mat_roman_silver_ore' },
   dungeon_crypt: { itemId: 'wpn_cathar_greatsword', gold: 140, bookId: 'book_14_bernards_confession', bonusMat: 'mat_black_hearth_ember' },
 };
+
+// Realistic medieval RPG item weights (in pounds / lb) for Equipment Load & Satchel Weight
+export const ITEM_WEIGHTS: Record<string, number> = {
+  // Weapons
+  wpn_foix_broadsword: 4.5,
+  wpn_lantern_staff: 3.5,
+  wpn_yew_longbow: 2.5,
+  wpn_sun_monstrance: 3.0,
+  wpn_twin_dirks: 2.0,
+  wpn_tempered_halberd: 5.0,
+  wpn_recurve_horn_bow: 2.8,
+  wpn_ley_crystal_rod: 3.2,
+  wpn_silver_blade: 4.2,
+  wpn_abbey_censer_flail: 4.8,
+  wpn_nightshade_stiletto: 1.8,
+  wpn_cathar_greatsword: 6.5,
+  wpn_penitent_censer: 3.5,
+  // Armors
+  arm_fluted_cuirass: 24.0,
+  arm_indigo_mantle: 4.5,
+  arm_wolf_fur_jerkin: 9.5,
+  arm_abbey_vestments: 6.5,
+  arm_shadow_leathers: 8.0,
+  arm_valfoix_brigandine: 17.5,
+  arm_silverweave_cloak: 5.0,
+  arm_bearhide_hauberk: 12.0,
+  arm_sentinel_plate: 29.0,
+  // Relics
+  rel_shepherd_charm: 0.4,
+  rel_locket_drowned: 0.5,
+  rel_abbey_rosary: 0.8,
+  rel_corvin_astrolabe: 1.8,
+  rel_hearth_crown: 1.6,
+  // Rings
+  ring_soot_sparks: 0.2,
+  ring_karst_signet: 0.2,
+  ring_warm_ash: 0.2,
+  ring_inquisitor_seal: 0.2,
+  ring_smuggler_band: 0.1,
+  // Consumables
+  con_hearth_bread: 0.8,
+  con_rowan_tonic: 0.6,
+  con_spiced_wine: 1.2,
+  con_elixir_saint: 0.5,
+  // Throwables
+  thr_pitch_oil: 1.0,
+  thr_holy_water: 0.7,
+  thr_frost_salt: 1.1,
+  thr_ash_chalk: 0.6,
+  // Materials
+  mat_roman_silver_ore: 2.5,
+  mat_black_hearth_ember: 1.5,
+  mat_frost_lavender: 0.2,
+  mat_ironroot: 0.4,
+  // Quest
+  qst_parish_pass: 0.1,
+  qst_parish_key: 0.3,
+  qst_smuggler_key: 0.4,
+  qst_gaston_cask: 8.0,
+};
+
+export const HERO_EQUIP_CAPACITY: Record<HeroClassId, number> = {
+  knight: 45,
+  cleric: 36,
+  ranger: 34,
+  rogue: 28,
+  mage: 26,
+};
+
+export function getItemImagePath(itemId: string): string {
+  return `./textures/items/${itemId}.png`;
+}
+
+export function getItemWeight(itemId: string): number {
+  return ITEM_WEIGHTS[itemId] ?? 1.0;
+}
+
+// Hydrate every registry item with its illustrated image path and RPG weight
+for (const [id, item] of Object.entries(ITEM_REGISTRY)) {
+  item.image = getItemImagePath(id);
+  item.weight = getItemWeight(id);
+}
+
+export interface HeroEquipLoadInfo {
+  current: number;
+  max: number;
+  pct: number;
+  tier: 'Light' | 'Balanced' | 'Heavy';
+  color: string;
+}
+
+export function computeHeroEquipLoad(hero: HeroState): HeroEquipLoadInfo {
+  const max = HERO_EQUIP_CAPACITY[hero.classId] ?? 32;
+  const ids = [hero.weaponId, hero.armorId, hero.relicId, hero.ringId].filter(
+    (x): x is string => Boolean(x)
+  );
+  const current = Math.round(ids.reduce((acc, id) => acc + getItemWeight(id), 0) * 10) / 10;
+  const pct = Math.min(100, Math.round((current / max) * 100));
+  const tier: HeroEquipLoadInfo['tier'] =
+    pct <= 45 ? 'Light' : pct <= 78 ? 'Balanced' : 'Heavy';
+  const color = tier === 'Light' ? '#34d399' : tier === 'Balanced' ? '#f59e0b' : '#f87171';
+  return { current, max, pct, tier, color };
+}
+
+export function computePartyPackWeight(inventory: InventoryEntry[]): number {
+  const total = inventory.reduce((sum, entry) => sum + getItemWeight(entry.itemId) * entry.qty, 0);
+  return Math.round(total * 10) / 10;
+}
