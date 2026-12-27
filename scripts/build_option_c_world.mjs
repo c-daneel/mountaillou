@@ -129,7 +129,7 @@ const REGION_TF = {
   wheat_farms:       { dx:  +6, dz:  +2, dy:  0.0, oldBox: [14, 130, 63, 169], oldCam: [43.5, 143.5], newSpawn: [40, 156] },
   valfoix:           { dx: -22, dz: +52, dy:  0.0, oldBox: [66, 128, 126, 170],oldCam: [96, 145],     newSpawn: [74, 204] },
   silver_mines:      { dx: -14, dz: +40, dy: +1.2, oldBox: [143, 145, 172, 168],oldCam:[160, 156],    newSpawn: [138, 192]},
-  sunken_abbey:      { dx: +30, dz: +48, dy:  0.0, oldBox: [154, 80, 176, 104],oldCam: [161.2, 97.2], newSpawn: [188, 146]},
+  sunken_abbey:      { dx: +30, dz: +48, dy:  0.0, oldBox: [154, 80, 176, 104],oldCam: [161.2, 97.2], newSpawn: [188, 144]},
   watchtower_ridge:  { dx: +42, dz: +168,dy: +1.2, oldBox: [149, 21, 176, 45], oldCam: [163, 32],     newSpawn: [198, 210]},
 };
 
@@ -1043,7 +1043,6 @@ const WALKABLE_ASSETS = new Set([
   'dng_crypt_ritual_floor_dais',
   'prop_mine_rail_track',
   'dng_mine_rail_curve_switch',
-  'kit_wheat_field_patch',
   'kit_blight_briar_patch',
   'dng_mine_wooden_pier',
   'foliage_sunlit_meadow_wildflowers',
@@ -1068,6 +1067,7 @@ const GATEWAY_ARCH_ASSETS = new Set([
 ]);
 
 function getCollisionMode(asset) {
+  if (asset === 'kit_wheat_field_patch') return 'wheat_fence';
   if (asset.startsWith('fantasy_') || asset.startsWith('npc_') || asset.startsWith('enemy_') || WALKABLE_ASSETS.has(asset)) return 'none';
   if (GATEWAY_ARCH_ASSETS.has(asset)) return 'arch_piers';
   if (asset === 'kit_abbey_cloister_arcade') return 'cloister_walls';
@@ -1154,6 +1154,26 @@ for (const inst of newInstances) {
   const b = boundsMap.get(inst.asset) || { minX: -0.6, maxX: 0.6, minY: 0, maxY: 1, minZ: -0.6, maxZ: 0.6 };
   const sc = inst.scale || 1, yaw = inst.yaw || 0;
 
+  if (mode === 'wheat_fence') {
+    // kit_wheat_field_patch.glb contains a 4m wooden split-rail fence (WF_FencePosts/Rails) at local x=[-2..+2], z=[-1.96..-1.76]!
+    // Keep the golden wheat rows walkable while blocking the entire split-rail fence cleanly with hero base clearance!
+    const lx0 = -2.0 * sc - 0.16;
+    const lx1 = 2.0 * sc + 0.16;
+    const fz = -1.86 * sc;
+    const halfThick = 0.62;
+    const lz0 = fz - halfThick;
+    const lz1 = fz + halfThick;
+    const r = Math.ceil(Math.hypot(Math.max(Math.abs(lx0), Math.abs(lx1)), Math.max(Math.abs(lz0), Math.abs(lz1))) + 1);
+    for (let gz = Math.max(1, Math.floor(inst.z - r)); gz <= Math.min(D - 2, Math.ceil(inst.z + r)); gz++) {
+      for (let gx = Math.max(1, Math.floor(inst.x - r)); gx <= Math.min(W - 2, Math.ceil(inst.x + r)); gx++) {
+        const [lx, lz] = worldToLocalXZ(gx - inst.x, gz - inst.z, yaw);
+        if (lx >= lx0 && lx <= lx1 && lz >= lz0 && lz <= lz1) {
+          mask[gz * W + gx] = 1;
+        }
+      }
+    }
+    continue;
+  }
   if (mode === 'trunk') {
     const rad = Math.max(0.76, Math.min(1.02, Math.min(b.maxX - b.minX, b.maxZ - b.minZ) * sc * 0.28));
     const r = Math.ceil(rad + 1);
@@ -1209,7 +1229,7 @@ for (const inst of newInstances) {
   const pad = isWall ? 0.24 : isBuilding ? 0.24 : isRock ? 0.14 : 0.28;
   let lx0 = b.minX * sc - pad, lx1 = b.maxX * sc + pad;
   let lz0 = b.minZ * sc - pad, lz1 = b.maxZ * sc + pad;
-  const minHalf = isWall ? 0.68 : 0.64;
+  const minHalf = isWall ? 0.72 : 0.64;
   if (lx1 - lx0 < minHalf * 2) { const mx = (b.minX + b.maxX) * 0.5 * sc; lx0 = mx - minHalf; lx1 = mx + minHalf; }
   if (lz1 - lz0 < minHalf * 2) { const mz = (b.minZ + b.maxZ) * 0.5 * sc; lz0 = mz - minHalf; lz1 = mz + minHalf; }
   const r = Math.ceil(Math.hypot(Math.max(Math.abs(lx0), Math.abs(lx1)), Math.max(Math.abs(lz0), Math.abs(lz1))) + 1);

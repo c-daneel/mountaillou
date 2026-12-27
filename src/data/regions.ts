@@ -94,7 +94,7 @@ export const REGION_CONFIG: Record<string, RegionMusicConfig> = {
     lighting: 'twilight',
     dangerLevel: 'Lv 4',
     spawnX: 188,
-    spawnZ: 146,
+    spawnZ: 144,
   },
   watchtower_ridge: {
     defaultTrackId: '06_whispering_pine_road',
