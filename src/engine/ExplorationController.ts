@@ -71,6 +71,13 @@ export class ExplorationController {
         this.sceneMgr.camState.desiredPitch = 0.62;
         this.sceneMgr.focusPoint(7.0, 0.7, 7.3, true);
       } else {
+        if (gameStore.state.settings.streetView) {
+          this.sceneMgr.camState.desiredDist = Math.min(this.sceneMgr.camState.desiredDist, 9.5);
+          this.sceneMgr.camState.desiredPitch = 0.24;
+        } else if (this.sceneMgr.camState.desiredPitch > 0.58) {
+          this.sceneMgr.camState.desiredDist = 24;
+          this.sceneMgr.camState.desiredPitch = 0.46;
+        }
         const y = getZoneHeight(zData, placed.x, placed.z);
         this.sceneMgr.focusPoint(placed.x, y, placed.z, true);
       }

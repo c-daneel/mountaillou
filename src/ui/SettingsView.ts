@@ -1,4 +1,3 @@
-import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
 import type {
   CustomLightingSettings,
@@ -158,10 +157,15 @@ export class SettingsView {
   private activeTab: SettingsTab = 'lighting';
   private mountedContainer: HTMLElement | null = null;
   private isDraggingSlider = false;
+  private readonly handlePointerEnd = () => {
+    this.isDraggingSlider = false;
+  };
 
   public unmount(): void {
     this.mountedContainer = null;
     this.isDraggingSlider = false;
+    window.removeEventListener('pointerup', this.handlePointerEnd);
+    window.removeEventListener('pointercancel', this.handlePointerEnd);
   }
 
   public render(container: HTMLElement): void {
@@ -176,6 +180,8 @@ export class SettingsView {
 
   private mount(container: HTMLElement): void {
     this.mountedContainer = container;
+    window.addEventListener('pointerup', this.handlePointerEnd, { passive: true });
+    window.addEventListener('pointercancel', this.handlePointerEnd, { passive: true });
     const tracks = audioSystem.getTracks();
 
     container.innerHTML = `
@@ -425,7 +431,11 @@ export class SettingsView {
     container.querySelectorAll<HTMLElement>('[data-set-quality]').forEach((el) => {
       el.addEventListener('click', () => {
         audioSystem.playSfx('click');
-        gameStore.updateSettings({ graphicsQuality: el.dataset.setQuality as GraphicsQuality });
+        const quality = el.dataset.setQuality as GraphicsQuality;
+        gameStore.updateSettings({
+          graphicsQuality: quality,
+          highQualityShadows: quality !== 'performance',
+        });
       });
     });
     container.querySelectorAll<HTMLElement>('[data-set-lighting]').forEach((el) => {
@@ -490,7 +500,7 @@ export class SettingsView {
       gameStore.updateSettings({ autoRegionMusic: !gameStore.state.settings.autoRegionMusic });
     });
     container.querySelector('#toggle-mute-btn')?.addEventListener('click', () => {
-      gameStore.updateSettings({ musicMuted: !gameStore.state.settings.musicMuted });
+      gameStore.toggleMusicMute();
     });
 
     // Smooth continuous volume sliders (silentUi during drag so DOM/HUD never churns mid-slide!)
@@ -523,16 +533,17 @@ export class SettingsView {
       gameStore.emitChange();
     });
 
-    // Soundtrack selection (emit playTrack BEFORE syncing so active track updates immediately!)
+    // Soundtrack selection (single atomic updateSettings persists + triggers AudioSystem once without double crossfade!)
     container.querySelectorAll<HTMLElement>('[data-play-track]').forEach((el) => {
       el.addEventListener('click', () => {
         const trackId = el.dataset.playTrack!;
-        gameStore.updateSettings(
-          { autoRegionMusic: false, preferredTrackOverride: trackId, musicMuted: false },
-          { silentUi: true }
-        );
-        eventBus.emit('audio:playTrack', { trackId, manual: true });
-        this.sync(container);
+        const curVol = gameStore.state.settings.musicVolume;
+        gameStore.updateSettings({
+          autoRegionMusic: false,
+          preferredTrackOverride: trackId,
+          musicMuted: false,
+          musicVolume: curVol <= 0.01 ? 0.5 : curVol,
+        });
       });
     });
 

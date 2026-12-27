@@ -64,6 +64,23 @@ function normalizeSettings(parsed?: Partial<GameSettings>): GameSettings {
   };
 }
 
+function cloneSettings(s: GameSettings): GameSettings {
+  return {
+    ...s,
+    lightingCustom: { ...s.lightingCustom },
+  };
+}
+
+function persistSettings(s: GameSettings): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 function loadPersistedSettings(): GameSettings {
   try {
     if (typeof localStorage === 'undefined') return normalizeSettings();
@@ -281,13 +298,16 @@ class GameStateStore {
         (slot === 1 ? localStorage.getItem(LEGACY_SAVE_KEY) : null);
       if (!raw) return false;
       const parsed = JSON.parse(raw) as Partial<GameState>;
+      const preservedSettings = cloneSettings(this.state.settings);
       const base = createInitialState();
       this.state = {
         ...base,
         ...parsed,
         activeSaveSlot: slot,
-        settings: normalizeSettings(parsed.settings),
+        activeModal: 'none',
+        settings: preservedSettings,
       };
+      persistSettings(preservedSettings);
       // Normalize legacy heroes missing ringId/wellFed
       this.state.party.forEach((h) => {
         if (h.ringId === undefined) h.ringId = null;
@@ -338,11 +358,14 @@ class GameStateStore {
     try {
       const parsed = JSON.parse(raw) as Partial<GameState>;
       if (!parsed.party || !Array.isArray(parsed.party) || parsed.party.length === 0) return false;
+      const preservedSettings = cloneSettings(this.state.settings);
       this.state = {
         ...createInitialState(),
         ...parsed,
-        settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
+        activeModal: 'none',
+        settings: preservedSettings,
       };
+      persistSettings(preservedSettings);
       this.state.party.forEach((h) => this.recomputeHeroStats(h));
       this.autoSave();
       this.applyTheme(this.state.settings.theme);
@@ -353,6 +376,9 @@ class GameStateStore {
         spawnZ: this.state.party[0].gridZ,
         regionId: this.state.currentRegionId,
       });
+      eventBus.emit('lighting:changed', { lighting: this.state.settings.lighting });
+      eventBus.emit('world:settingsChanged');
+      eventBus.emit('audio:contextChanged');
       this.notifyToast('Chronicle imported successfully!', 'quest');
       return true;
     } catch {
@@ -362,9 +388,10 @@ class GameStateStore {
   }
 
   public resetNewGame(classes: HeroClassId[]): void {
-    const preservedSettings = { ...this.state.settings };
+    const preservedSettings = cloneSettings(this.state.settings);
     this.state = createInitialState(classes);
     this.state.settings = preservedSettings;
+    persistSettings(preservedSettings);
     this.state.mode = 'exploration';
     this.applyTheme(this.state.settings.theme);
     this.emitChange();
@@ -375,6 +402,8 @@ class GameStateStore {
       spawnZ: 51,
       regionId: 'montaillou',
     });
+    eventBus.emit('lighting:changed', { lighting: this.state.settings.lighting });
+    eventBus.emit('world:settingsChanged');
     eventBus.emit('audio:contextChanged');
   }
 
@@ -640,22 +669,37 @@ class GameStateStore {
     this.selectLightingPreset(cur);
   }
 
+  public toggleMusicMute(): void {
+    const cur = this.state.settings;
+    if (cur.musicMuted) {
+      const restoredVol = cur.musicVolume <= 0.01 ? 0.5 : cur.musicVolume;
+      this.updateSettings({ musicMuted: false, musicVolume: restoredVol });
+    } else {
+      this.updateSettings({ musicMuted: true });
+    }
+  }
+
   public updateSettings(patch: Partial<GameSettings>, opts?: { silentUi?: boolean }): void {
     const prev = this.state.settings;
-    const next: GameSettings = { ...prev, ...patch };
+    const next: GameSettings = {
+      ...prev,
+      ...patch,
+      lightingCustom: patch.lightingCustom
+        ? { ...patch.lightingCustom }
+        : { ...prev.lightingCustom },
+    };
     this.state.settings = next;
-    try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-    } catch {
-      // ignore storage quota errors
-    }
+    persistSettings(next);
 
     if (patch.theme !== undefined && patch.theme !== prev.theme) {
       this.applyTheme(patch.theme);
       eventBus.emit('theme:changed', { theme: patch.theme });
     }
-    if (patch.lighting !== undefined && patch.lighting !== prev.lighting) {
-      eventBus.emit('lighting:changed', { lighting: patch.lighting });
+    if (
+      (patch.lighting !== undefined && patch.lighting !== prev.lighting) ||
+      patch.lightingCustom !== undefined
+    ) {
+      eventBus.emit('lighting:changed', { lighting: next.lighting });
     }
 
     const worldChanged =

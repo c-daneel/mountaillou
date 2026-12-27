@@ -26,6 +26,7 @@ export class AudioSystem {
   private currentTrackId: string | null = null;
   private activeAudio: HTMLAudioElement | null = null;
   private fadingAudio: HTMLAudioElement | null = null;
+  private pendingPlayAudio: HTMLAudioElement | null = null;
   private fadeRaf = 0;
   private unlocked = false;
   private audioCtx: AudioContext | null = null;
@@ -38,16 +39,30 @@ export class AudioSystem {
   public init(manifest: SoundtrackManifest): void {
     this.tracks = manifest.tracks;
 
-    const unlockOnce = () => {
-      if (this.unlocked) return;
-      this.unlocked = true;
-      this.syncContextTrack();
-      this.syncAmbientSoundscape();
-      window.removeEventListener('pointerdown', unlockOnce);
-      window.removeEventListener('keydown', unlockOnce);
+    const onUserGesture = () => {
+      if (!this.unlocked) {
+        this.unlocked = true;
+        this.syncContextTrack();
+        this.syncAmbientSoundscape();
+      } else if (this.pendingPlayAudio && this.pendingPlayAudio === this.activeAudio) {
+        if (!gameStore.state.settings.musicMuted) {
+          this.pendingPlayAudio
+            .play()
+            .then(() => {
+              this.pendingPlayAudio = null;
+            })
+            .catch(() => {});
+        } else {
+          this.pendingPlayAudio = null;
+        }
+      }
+      if (this.audioCtx && this.audioCtx.state === 'suspended') {
+        this.audioCtx.resume().catch(() => {});
+      }
     };
-    window.addEventListener('pointerdown', unlockOnce, { passive: true });
-    window.addEventListener('keydown', unlockOnce, { passive: true });
+    window.addEventListener('pointerdown', onUserGesture, { passive: true });
+    window.addEventListener('click', onUserGesture, { passive: true });
+    window.addEventListener('keydown', onUserGesture, { passive: true });
 
     eventBus.on('audio:contextChanged', () => {
       this.syncContextTrack();
@@ -55,7 +70,17 @@ export class AudioSystem {
     });
     eventBus.on('audio:playTrack', ({ trackId, manual }) => {
       if (manual) {
-        gameStore.state.settings.preferredTrackOverride = trackId;
+        const curVol = gameStore.state.settings.musicVolume;
+        gameStore.updateSettings(
+          {
+            autoRegionMusic: false,
+            preferredTrackOverride: trackId,
+            musicMuted: false,
+            musicVolume: curVol <= 0.01 ? 0.5 : curVol,
+          },
+          { silentUi: false }
+        );
+        return;
       }
       this.playTrack(trackId);
     });
@@ -85,10 +110,10 @@ export class AudioSystem {
   }
 
   private syncAmbientSoundscape(): void {
-    const { ambientAudio, musicMuted, sfxVolume } = gameStore.state.settings;
+    const { ambientAudio, sfxVolume } = gameStore.state.settings;
     if (!this.unlocked) return;
 
-    if (!ambientAudio || musicMuted || sfxVolume <= 0.02) {
+    if (!ambientAudio || sfxVolume <= 0.02) {
       if (this.ambientGain && this.audioCtx) {
         this.ambientGain.gain.setTargetAtTime(0.0001, this.audioCtx.currentTime, 0.25);
       }
@@ -161,11 +186,30 @@ export class AudioSystem {
     if (this.activeAudio) {
       this.activeAudio.muted = settings.musicMuted;
       if (!settings.musicMuted) {
-        this.activeAudio.volume = settings.musicVolume;
+        if (!this.fadeRaf) {
+          this.activeAudio.volume = Math.max(0, Math.min(1, settings.musicVolume));
+        }
+        if (this.activeAudio.paused && this.unlocked) {
+          this.activeAudio.play().catch(() => {
+            this.pendingPlayAudio = this.activeAudio;
+          });
+        }
       }
     }
 
     if (settings.musicMuted) {
+      if (this.fadingAudio) {
+        this.fadingAudio.muted = true;
+        this.fadingAudio.pause();
+        this.fadingAudio = null;
+      }
+      if (this.fadeRaf) {
+        cancelAnimationFrame(this.fadeRaf);
+        this.fadeRaf = 0;
+      }
+      if (this.activeAudio) {
+        this.activeAudio.volume = 0;
+      }
       return;
     }
 
@@ -197,7 +241,6 @@ export class AudioSystem {
     if (!found) return;
 
     this.currentTrackId = trackId;
-    const { musicVolume, musicMuted } = gameStore.state.settings;
 
     if (!this.unlocked) {
       return;
@@ -216,26 +259,36 @@ export class AudioSystem {
     const nextAudio = new Audio(`./audio/${trackId}.mp3`);
     nextAudio.loop = true;
     nextAudio.volume = 0;
-    nextAudio.muted = musicMuted;
+    nextAudio.muted = gameStore.state.settings.musicMuted;
 
     this.activeAudio = nextAudio;
     this.fadingAudio = oldAudio;
+    this.pendingPlayAudio = null;
 
-    nextAudio.play().catch(() => {});
+    if (!gameStore.state.settings.musicMuted) {
+      nextAudio.play().catch(() => {
+        if (this.activeAudio === nextAudio) {
+          this.pendingPlayAudio = nextAudio;
+        }
+      });
+    }
 
     const start = performance.now();
     const duration = 900;
     const startOldVol = oldAudio ? oldAudio.volume : 0;
 
     const step = (now: number) => {
+      const { musicVolume, musicMuted } = gameStore.state.settings;
       const t = Math.max(0, Math.min(1, (now - start) / duration));
       if (this.activeAudio === nextAudio) {
+        nextAudio.muted = musicMuted;
         nextAudio.volume = musicMuted ? 0 : Math.max(0, Math.min(1, musicVolume * t));
       }
       if (oldAudio) {
-        oldAudio.volume = Math.max(0, Math.min(1, startOldVol * (1 - t)));
+        oldAudio.muted = musicMuted;
+        oldAudio.volume = musicMuted ? 0 : Math.max(0, Math.min(1, startOldVol * (1 - t)));
       }
-      if (t < 1) {
+      if (t < 1 && !musicMuted) {
         this.fadeRaf = requestAnimationFrame(step);
       } else {
         if (oldAudio) oldAudio.pause();

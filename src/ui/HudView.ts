@@ -204,7 +204,7 @@ export class HudView {
       gameStore.save();
     });
     container.querySelector('#hud-mute-btn')?.addEventListener('click', () => {
-      gameStore.updateSettings({ musicMuted: !gameStore.state.settings.musicMuted });
+      gameStore.toggleMusicMute();
     });
     container.querySelector('#dismiss-hint-btn')?.addEventListener('click', () => {
       gameStore.state.dismissedControlsHint = true;

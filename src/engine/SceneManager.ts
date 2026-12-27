@@ -136,6 +136,14 @@ export class SceneManager {
     this.horizonMountains.renderOrder = 998;
     this.scene.add(this.horizonMountains);
 
+    this.lastStreetView = gameStore.state.settings.streetView;
+    if (this.lastStreetView) {
+      this.camState.dist = 9.5;
+      this.camState.desiredDist = 9.5;
+      this.camState.pitch = 0.24;
+      this.camState.desiredPitch = 0.24;
+    }
+
     this.applyGraphicsQuality(gameStore.state.settings.graphicsQuality);
     this.applyLighting(gameStore.state.settings.lighting);
     this.bindEvents();
@@ -208,7 +216,7 @@ export class SceneManager {
     const dpr = this.getTargetDpr();
     this.renderer.setPixelRatio(dpr);
 
-    const shadowsOn = gameStore.state.settings.highQualityShadows && quality !== 'performance';
+    const shadowsOn = gameStore.state.settings.highQualityShadows;
     this.renderer.shadowMap.enabled = shadowsOn;
     this.sunLight.castShadow = shadowsOn;
 
@@ -298,7 +306,11 @@ export class SceneManager {
       this.composer = composer;
       this.gtaoPass = gtaoPass;
       this.bloomPass = bloomPass;
-      this.applyLighting(gameStore.state.settings.lighting);
+      this.applyLighting(
+        this.activeLightingZoneMode === 'overworld'
+          ? gameStore.state.settings.lighting
+          : this.activeLightingZoneMode
+      );
     } finally {
       this.ultraLoading = false;
     }
