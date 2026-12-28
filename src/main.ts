@@ -43,6 +43,7 @@ function formatHoverTooltip(pick: PickedWorldEntity, streamer: WorldStreamer): s
     if (pk.kind === 'book') return done ? `📖 ${pk.label} (Read — Click to Open in Journal)` : `📖 ${pk.label} — Click to Take Book`;
     if (pk.kind === 'loot') return done ? `🔍 ${pk.label} (Searched — Click to Inspect)` : `🔍 ${pk.label} — Click to Search`;
     if (pk.kind === 'inspect') return `🕯️ ${pk.label} — Click to Inspect`;
+    if (pk.kind === 'bounty') return `📋 ${pk.label} — Click to Read Bounties`;
     return `${PICKUP_ICONS[pk.kind]} ${pk.label} — Click to Interact`;
   }
   if (pick.kind === 'npc' && pick.instance) return `💬 ${pick.instance.label || 'Villager'} — Click to Speak`;

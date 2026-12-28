@@ -31,7 +31,7 @@ const entryCode = `
   export { ENEMY_REGISTRY } from './src/data/enemies.ts';
   export { statusSystem, STATUS_META } from './src/systems/StatusSystem.ts';
   export { dialogueSystem } from './src/systems/DialogueSystem.ts';
-  export { questSystem } from './src/systems/QuestSystem.ts';
+  export { questSystem, BOUNTY_BOARD_QUEST_IDS } from './src/systems/QuestSystem.ts';
   export { getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta } from './src/ui/ModalsView.ts';
 `;
 
@@ -67,7 +67,7 @@ try {
     gameStore, WELL_ACTIONS, eventBus, loadAllGameData, getCachedGameData,
     HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility,
     ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad, ENEMY_REGISTRY,
-    statusSystem, STATUS_META, dialogueSystem, questSystem,
+    statusSystem, STATUS_META, dialogueSystem, questSystem, BOUNTY_BOARD_QUEST_IDS,
     getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta,
   } = mod;
 
@@ -400,6 +400,24 @@ try {
       assert.ok(dlg, `Missing dialogue for stall keeper ${name}`);
       assert.equal(dialogueSystem.getShopForDialogue(dlg.id), expectedShop, `Dialogue ${dlg.id} for ${name} should link to ${expectedShop}`);
     }
+  });
+
+  // 11. Valfoix Bounty Board activates posted contracts & distinguishes newly added vs repeat reads
+  check('Valfoix Bounty Board activates posted contracts and distinguishes newly added vs repeat reads', () => {
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+    assert.deepEqual([...BOUNTY_BOARD_QUEST_IDS], ['mq_04_weeping_ford', 'sq_01_herbs_for_winter', 'sq_02_gastons_cask']);
+    // Pre-activate one side quest to verify partial overlap reporting
+    assert.equal(questSystem.activateQuest('sq_01_herbs_for_winter', true), true);
+    assert.equal(questSystem.activateQuest('sq_01_herbs_for_winter', true), false);
+    const firstRead = questSystem.collectBountyBoard();
+    assert.deepEqual(firstRead.addedIds, ['mq_04_weeping_ford', 'sq_02_gastons_cask']);
+    assert.deepEqual(firstRead.allBoardIds, [...BOUNTY_BOARD_QUEST_IDS]);
+    for (const qid of BOUNTY_BOARD_QUEST_IDS) {
+      assert.equal(gameStore.state.questProgress[qid]?.status, 'active', `Bounty quest ${qid} should be active`);
+    }
+    const repeatRead = questSystem.collectBountyBoard();
+    assert.deepEqual(repeatRead.addedIds, [], 'Repeat read should report 0 newly added quests');
+    assert.deepEqual(repeatRead.allBoardIds, [...BOUNTY_BOARD_QUEST_IDS]);
   });
 
   console.log(`  Summary: ${passed} systems & data regression tests passed.`);

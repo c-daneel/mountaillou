@@ -3,6 +3,8 @@ import { gameStore } from '../core/gameState';
 import type { QuestDef, StoryData } from '../core/types';
 import { audioSystem } from './AudioSystem';
 
+export const BOUNTY_BOARD_QUEST_IDS = ['mq_04_weeping_ford', 'sq_01_herbs_for_winter', 'sq_02_gastons_cask'] as const;
+
 const REGION_QUEST_MAP: Record<string, string> = {
   shepherd_passes: 'mq_02_shepherd_stone', wheat_farms: 'mq_03_blighted_mill',
   river_shrine: 'mq_04_weeping_ford', silver_mines: 'mq_05_silver_mines',
@@ -71,8 +73,7 @@ export class QuestSystem {
         this.activateQuest('mq_05_silver_mines');
         this.completeObjective('mq_05_silver_mines', 0);
       } else if (kind === 'bounty') {
-        this.activateQuest('sq_01_herbs_for_winter');
-        this.activateQuest('sq_02_gastons_cask');
+        this.collectBountyBoard();
       }
     });
 
@@ -118,13 +119,20 @@ export class QuestSystem {
 
   public getAllQuests(): QuestDef[] { return this.quests; }
 
-  public activateQuest(questId: string): void {
-    if (gameStore.state.questProgress[questId]) return;
+  public collectBountyBoard(): { addedIds: string[]; allBoardIds: string[] } {
+    const addedIds: string[] = [];
+    for (const qid of BOUNTY_BOARD_QUEST_IDS) if (this.activateQuest(qid, true)) addedIds.push(qid);
+    if (addedIds.length > 0) gameStore.emitChange();
+    return { addedIds, allBoardIds: [...BOUNTY_BOARD_QUEST_IDS] };
+  }
+
+  public activateQuest(questId: string, silent = false): boolean {
+    if (gameStore.state.questProgress[questId]) return false;
     const def = this.quests.find((q) => q.id === questId);
-    if (!def) return;
+    if (!def) return false;
     gameStore.state.questProgress[questId] = { status: 'active', completedObjectives: [] };
-    gameStore.notifyToast(`📜 Quest Started: ${def.title}`, 'quest');
-    gameStore.emitChange();
+    if (!silent) { gameStore.notifyToast(`📜 Quest Started: ${def.title}`, 'quest'); gameStore.emitChange(); }
+    return true;
   }
 
   public completeObjective(questId: string, objIndex: number): void {

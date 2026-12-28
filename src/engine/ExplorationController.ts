@@ -5,6 +5,7 @@ import { gameStore } from '../core/gameState';
 import { ITEM_REGISTRY, REGION_CHEST_LOOT } from '../data/items';
 import { audioSystem } from '../systems/AudioSystem';
 import { dialogueSystem } from '../systems/DialogueSystem';
+import { questSystem } from '../systems/QuestSystem';
 import { getZonePhysics } from '../world/WorldPhysics';
 import { characterAnimator } from './CharacterAnimator';
 import { getInteriorMeta, isInteriorZone } from './InteriorZones';
@@ -283,9 +284,15 @@ export class ExplorationController {
       const pk = pick.pickup, key = `${this.streamer.activeZone.id}:${pk.id}`;
       const alreadyDone = gameStore.state.collectedPickupKeys.includes(key) || Boolean(pk.bookId && gameStore.state.unlockedBooks.includes(pk.bookId));
       if (pk.kind === 'bounty') {
+        characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup');
         audioSystem.playSfx('page');
+        const { addedIds, allBoardIds } = questSystem.collectBountyBoard();
         eventBus.emit('pickup:collected', { pickupId: pk.id, kind: 'bounty', regionId: pk.region });
-        gameStore.notifyToast('📋 Valfoix Bounty Board read! Side Quests logged in Journal.', 'quest');
+        eventBus.emit('journal:openQuests', {
+          questIds: addedIds.length > 0 ? addedIds : allBoardIds,
+          newlyAdded: addedIds.length > 0,
+          sourceLabel: pk.label || 'Valfoix Market Bounty Board',
+        });
         return;
       }
       if (pk.kind === 'brazier') { audioSystem.playSfx('hearth'); gameStore.notifyToast('🔥 You kindle the ancient Crypt Brazier — warm hearth-light fills the nave!', 'quest'); return; }

@@ -19,6 +19,7 @@ export interface GameEvents {
   'crypt:unsealed': void;
   'pickup:collected': { pickupId: string; kind: 'book' | 'ore' | 'herb' | 'cask' | 'bounty' | 'loot' | 'inspect'; regionId: string };
   'journal:openBook': { bookId: string };
+  'journal:openQuests': { questIds: string[]; newlyAdded: boolean; sourceLabel: string };
   'item:used': { itemId: string; heroIndex: number };
   'equipment:changed': { heroIndex?: number };
   'brazier:lit': void;

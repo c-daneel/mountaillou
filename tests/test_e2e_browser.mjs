@@ -129,38 +129,39 @@ try {
 
   // 2. Exploration Shot #1 (Montaillou) + Notification Stack + Walk + Well + Bench + Interior Enter/Exit + Save Slot 3
   await check('Exploration movement, notification stack, well, bench, interior enter/exit, save slot 3 & Montaillou QA screenshot', async () => {
-    // Verify center-screen notifications stack successively upward above controls hint and shift down on dismiss
+    // Wait for initial world shaders & streaming to settle, then verify center-screen notifications stack upward and shift down on dismiss
     await page.waitForSelector('#controls-hint-pill', { timeout: 10000 });
+    await page.waitForTimeout(1500);
     await page.evaluate(() => {
       const g = window.__MONT_GAME__;
       g.eventBus.emit('banter:show', { speaker: 'Alaric', text: 'Watch the square ahead.' });
-      g.store.notifyToast('First stacked notice', 'info');
-      g.store.notifyToast('Second stacked notice', 'info');
+      g.eventBus.emit('banter:show', { speaker: 'Mireille', text: 'Keep your eyes on the well and stalls.' });
+      g.store.notifyToast('Stacked toast notice', 'info');
     });
     const stacked = await page.evaluate(() => {
       const r = (el) => el ? { top: Math.round(el.getBoundingClientRect().top), bottom: Math.round(el.getBoundingClientRect().bottom) } : null;
-      const toasts = Array.from(document.querySelectorAll('.toast-banner'));
-      return { hint: r(document.querySelector('#controls-hint-pill')), banter: r(document.querySelector('.banter-ribbon')), t1: r(toasts[0]), t2: r(toasts[1]) };
+      const banters = Array.from(document.querySelectorAll('.banter-ribbon'));
+      return { hint: r(document.querySelector('#controls-hint-pill')), b0: r(banters[0]), b1: r(banters[1]), t0: r(document.querySelector('.toast-banner')) };
     });
-    assert.ok(stacked.hint && stacked.banter && stacked.t1 && stacked.t2, `Expected 4 stacked center notifications: ${JSON.stringify(stacked)}`);
-    assert.ok(stacked.banter.bottom <= stacked.hint.top - 4 && stacked.t1.bottom <= stacked.banter.top - 4 && stacked.t2.bottom <= stacked.t1.top - 4, `Center notifications overlapped: ${JSON.stringify(stacked)}`);
+    assert.ok(stacked.hint && stacked.b0 && stacked.b1 && stacked.t0, `Expected 4 stacked center notifications: ${JSON.stringify(stacked)}`);
+    assert.ok(stacked.b0.bottom <= stacked.hint.top - 4 && stacked.b1.bottom <= stacked.b0.top - 4 && stacked.t0.bottom <= stacked.b1.top - 4, `Center notifications overlapped: ${JSON.stringify(stacked)}`);
     await page.click('#dismiss-hint-btn', { force: true });
-    await page.click('.banter-ribbon .banter-close-btn', { force: true });
+    await page.locator('.banter-ribbon .banter-close-btn').first().click({ force: true });
     await page.waitForFunction(() => {
-      const t = document.querySelector('.toast-banner');
-      return Boolean(t && t.getBoundingClientRect().bottom >= window.innerHeight - 84);
-    }, null, { timeout: 3500 });
+      const b = document.querySelector('.banter-ribbon');
+      return Boolean(b && b.getBoundingClientRect().bottom >= window.innerHeight - 84);
+    }, null, { timeout: 5500 });
     const shifted = await page.evaluate(() => {
-      const toasts = Array.from(document.querySelectorAll('.toast-banner')).map((el) => ({ top: Math.round(el.getBoundingClientRect().top), bottom: Math.round(el.getBoundingClientRect().bottom) }));
-      return { toasts, vh: window.innerHeight };
+      const b = document.querySelector('.banter-ribbon');
+      return { top: b ? Math.round(b.getBoundingClientRect().top) : null, count: document.querySelectorAll('.banter-ribbon').length };
     });
-    assert.equal(shifted.toasts.length, 2, 'Expected both upper toasts to remain after dismissing lower items');
-    assert.ok(shifted.toasts[0].top > stacked.t1.top + 60 && shifted.toasts[1].bottom <= shifted.toasts[0].top - 4, `Upper toasts failed to shift down cleanly: ${JSON.stringify(shifted)}`);
+    assert.equal(shifted.count, 1, 'Expected remaining upper banter after dismissing lower items');
+    assert.ok(shifted.top !== null && shifted.top > stacked.b1.top + 60, `Upper banter failed to shift down cleanly: ${JSON.stringify(shifted)}`);
     await page.evaluate(() => {
-      document.querySelectorAll('.toast-banner').forEach((el) => el.click());
+      document.querySelectorAll('.banter-ribbon, .toast-banner').forEach((el) => el.click());
       window.__MONT_GAME__.eventBus.emit('camera:focusHero');
     });
-    await page.waitForTimeout(1800);
+    await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(ARTIFACT_DIR, 'refactor_qa_01_montaillou.png') });
 
     // Save clean exploration state to Slot 3 for Bug #2 test later
@@ -268,10 +269,19 @@ try {
       const s = sp.userData.stallTarget;
       g.sceneMgr.focusPoint(s.x, s.baseY - 0.1, s.z, true);
       g.sceneMgr.camState.yaw = g.sceneMgr.camState.desiredYaw = s.yaw - 0.38;
-      g.sceneMgr.camState.pitch = g.sceneMgr.camState.desiredPitch = 0.42;
-      g.sceneMgr.camState.dist = g.sceneMgr.camState.desiredDist = 6.2;
+      g.sceneMgr.camState.pitch = g.sceneMgr.camState.desiredPitch = 0.52;
+      g.sceneMgr.camState.dist = g.sceneMgr.camState.desiredDist = 4.6;
       g.sceneMgr.update(0.016);
-      const v = g.sceneMgr.camera.position.clone().set(s.x, s.baseY + 1.85, s.z).project(g.sceneMgr.camera);
+      const cosY = Math.cos(s.yaw), sinY = Math.sin(s.yaw);
+      let chosen = null;
+      for (const dy of [2.02, 1.65, 1.25]) {
+        for (const lx of [0, -0.7, 0.7, -0.4, 0.4]) {
+          const v = g.sceneMgr.camera.position.clone().set(s.x + lx * cosY, s.baseY + dy, s.z - lx * sinY).project(g.sceneMgr.camera);
+          if (g.streamer.pickAtNDC(v.x, v.y, g.sceneMgr.camera)?.kind === 'stall') { chosen = v; break; }
+        }
+        if (chosen) break;
+      }
+      const v = chosen ?? g.sceneMgr.camera.position.clone().set(s.x, s.baseY + 2.0, s.z).project(g.sceneMgr.camera);
       return {
         preGold: g.store.state.gold, preQty: g.store.getItemQty('con_hearth_bread'),
         sx: Math.round((v.x * 0.5 + 0.5) * window.innerWidth), sy: Math.round((-v.y * 0.5 + 0.5) * window.innerHeight),
@@ -399,6 +409,51 @@ try {
     await page.waitForTimeout(1600);
     await page.screenshot({ path: path.join(ARTIFACT_DIR, 'refactor_qa_02_valfoix_bridge.png') });
     console.log(`         Valfoix draw calls = ${perfInfo.calls}`);
+
+    // Read Valfoix Market Bounty Board -> verify Journal opens automatically highlighting newly added contracts
+    const bountyPt = await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      document.querySelectorAll('.toast-banner, .banter-ribbon').forEach((el) => el.click());
+      const b = g.streamer.activeZone.instances.find((i) => i.asset === 'terrain_bounty_board');
+      const pk = g.streamer.activeZone.pickups?.find((p) => p.kind === 'bounty');
+      if (!b || !pk) return null;
+      const by = g.streamer.activeZone.height[Math.round(b.z) * g.streamer.activeZone.width + Math.round(b.x)] ?? b.y ?? 0;
+      g.sceneMgr.focusPoint(b.x, by - 0.1, b.z, true);
+      g.sceneMgr.camState.yaw = g.sceneMgr.camState.desiredYaw = (b.yaw || 0) - 0.3;
+      g.sceneMgr.camState.pitch = g.sceneMgr.camState.desiredPitch = 0.52;
+      g.sceneMgr.camState.dist = g.sceneMgr.camState.desiredDist = 4.6;
+      g.sceneMgr.update(0.016);
+      let chosen = null;
+      for (const dy of [0.85, 0.55, 0.3]) {
+        for (const ox of [0, -0.3, 0.3]) {
+          const v = g.sceneMgr.camera.position.clone().set(pk.x + ox, by + dy, pk.z).project(g.sceneMgr.camera);
+          if (g.streamer.pickAtNDC(v.x, v.y, g.sceneMgr.camera)?.pickup?.kind === 'bounty') { chosen = v; break; }
+        }
+        if (chosen) break;
+      }
+      const v = chosen ?? g.sceneMgr.camera.position.clone().set(pk.x, by + 0.55, pk.z).project(g.sceneMgr.camera);
+      return { sx: Math.round((v.x * 0.5 + 0.5) * window.innerWidth), sy: Math.round((-v.y * 0.5 + 0.5) * window.innerHeight) };
+    });
+    assert.ok(bountyPt, 'Valfoix Market Bounty Board not found for E2E check');
+    await page.waitForTimeout(200);
+    await page.mouse.move(bountyPt.sx, bountyPt.sy);
+    await page.waitForTimeout(180);
+    const bountyTip = await page.evaluate(() => document.querySelector('.world-hover-tooltip')?.textContent || '');
+    assert.ok(bountyTip.includes('Valfoix Market Bounty Board') && bountyTip.includes('Click to Read Bounties'), `Unexpected bounty tooltip: "${bountyTip}"`);
+    await page.mouse.click(bountyPt.sx, bountyPt.sy);
+    await page.waitForSelector('.bounty-journal-banner', { timeout: 30000 });
+    const bountyRes = await page.evaluate(() => ({
+      modal: window.__MONT_GAME__.store.state.activeModal,
+      banner: document.querySelector('.bounty-journal-banner')?.textContent || '',
+      spotIds: Array.from(document.querySelectorAll('.quest-card-spotlight')).map((el) => el.getAttribute('data-quest-id')),
+      badges: Array.from(document.querySelectorAll('.quest-card-spotlight .quest-new-badge')).map((el) => el.textContent?.trim()),
+    }));
+    assert.equal(bountyRes.modal, 'journal', 'Reading Bounty Board did not open Journal');
+    assert.ok(bountyRes.banner.includes('New Contract'), `Expected Bounty Board banner to announce added contracts, got "${bountyRes.banner}"`);
+    assert.equal(bountyRes.spotIds.length, 3, `Expected 3 spotlighted Bounty Board quests, got ${JSON.stringify(bountyRes.spotIds)}`);
+    assert.ok(bountyRes.badges.every((b) => b === '✨ New Bounty'), `Expected New Bounty badges, got ${JSON.stringify(bountyRes.badges)}`);
+    await page.click('#modal-close-btn');
+    await page.waitForTimeout(200);
   });
 
   // 5. Tactical Combat Flow + Shot #3 + Bug #2 (mid-combat save reload scrub) + Bug #1 (wipe spawn)

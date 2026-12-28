@@ -50,6 +50,10 @@ export class UIManager {
     eventBus.on('combat:popup', ({ worldX, worldY, worldZ, text, tone }) => this.spawnCombatPopup(worldX, worldY, worldZ, text, tone));
     eventBus.on('combat:callout', ({ text, tone }) => this.showCombatCallout(text, tone ?? 'hero'));
     eventBus.on('journal:openBook', ({ bookId }) => { this.modalsView.openJournalBook(bookId); gameStore.setModal('journal'); });
+    eventBus.on('journal:openQuests', ({ questIds, newlyAdded, sourceLabel }) => {
+      this.modalsView.openJournalQuests(questIds, newlyAdded, sourceLabel);
+      if (gameStore.state.activeModal !== 'journal') gameStore.setModal('journal'); else this.render();
+    });
     window.addEventListener('keydown', (e) => this.handleKeydown(e));
     this.render();
   }
@@ -135,6 +139,7 @@ export class UIManager {
     if (activeModal !== 'settings') this.settingsView.unmount();
     if (activeModal !== 'bag') armoryPreview3D.unmount();
     if (activeModal !== 'shop') this.modalsView.resetShopSession();
+    if (activeModal !== 'journal') this.modalsView.resetQuestSpotlight();
     const modalMap: Record<string, () => void> = {
       none: () => { this.modalLayer.innerHTML = ''; }, settings: () => this.settingsView.render(this.modalLayer),
       bag: () => this.modalsView.renderBag(this.modalLayer), journal: () => this.modalsView.renderJournal(this.modalLayer),

@@ -86,8 +86,13 @@ export class ModalsView {
   private shopTab: 'buy' | 'sell' | 'forge' | 'brew' = 'buy';
   private lastShopId: string | null = null;
   private selectedBookId: string | null = null;
+  private spotlightQuestIds: string[] = []; private spotlightNewlyAdded = false; private spotlightSource = '';
   private cachedMapBase: { seed: number; img: ImageData } | null = null;
   public openJournalBook(bookId: string): void { this.journalTab = 'books'; this.selectedBookId = bookId; }
+  public openJournalQuests(questIds: string[], newlyAdded: boolean, sourceLabel: string): void {
+    this.journalTab = 'quests'; this.spotlightQuestIds = [...questIds]; this.spotlightNewlyAdded = newlyAdded; this.spotlightSource = sourceLabel;
+  }
+  public resetQuestSpotlight(): void { this.spotlightQuestIds = []; this.spotlightNewlyAdded = false; this.spotlightSource = ''; }
   public resetShopSession(): void { this.lastShopId = null; this.shopTab = 'buy'; }
   public renderBag(container: HTMLElement): void {
     const state = gameStore.state, heroIdx = Math.max(0, Math.min(state.party.length - 1, state.selectedHeroIndex));
@@ -251,10 +256,19 @@ export class ModalsView {
     if (!this.selectedBookId && books.length > 0) this.selectedBookId = books[0].id;
     let bodyHtml = '';
     if (this.journalTab === 'quests') {
-      bodyHtml = `<div style="display:flex;flex-direction:column;gap:8px">${quests.map((q) => {
-        const prog = state.questProgress[q.id], badge = prog?.status === 'completed' ? '✓ Completed' : prog?.status === 'active' ? '● Active' : q.type;
+      const spotSet = new Set(this.spotlightQuestIds);
+      const spotQuests = quests.filter((q) => spotSet.has(q.id));
+      const orderedQuests = spotQuests.length > 0 ? [...spotQuests, ...quests.filter((q) => !spotSet.has(q.id))] : quests;
+      const bannerHtml = spotQuests.length > 0
+        ? `<div class="card bounty-journal-banner"><div style="font-size:13.5px;font-weight:700;color:var(--accent)">📋 ${this.spotlightSource} — ${this.spotlightNewlyAdded ? `${spotQuests.length} New ${spotQuests.length === 1 ? 'Contract' : 'Contracts'} Added to Your Journal` : `Posted Valley Contracts (${spotQuests.length})`}</div>
+          <div style="font-size:12px;color:var(--text-secondary)">${this.spotlightNewlyAdded ? 'The newly posted contracts below have been logged and highlighted in your Journal:' : 'You have already logged these posted contracts — review their objectives below:'}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">${spotQuests.map((q) => `<button class="btn btn-sm btn-primary" data-scroll-quest="${q.id}">${this.spotlightNewlyAdded ? '✨' : '📋'} ${q.title}</button>`).join('')}</div></div>`
+        : '';
+      bodyHtml = `${bannerHtml}<div style="display:flex;flex-direction:column;gap:8px">${orderedQuests.map((q) => {
+        const prog = state.questProgress[q.id], badge = prog?.status === 'completed' ? '✓ Completed' : prog?.status === 'active' ? '● Active' : q.type, isSpot = spotSet.has(q.id);
         const objs = q.objectives.map((o, idx) => `<li style="${prog?.completedObjectives.includes(idx) ? 'text-decoration:line-through;opacity:0.65' : ''}">${o}</li>`).join('');
-        return `<div class="card ${prog?.status === 'active' ? 'highlight' : ''}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong class="font-display" style="font-size:14px">${q.title}</strong><span class="badge">${badge}</span></div>
+        const spotBadge = isSpot ? `<span class="badge quest-new-badge">${this.spotlightNewlyAdded ? '✨ New Bounty' : '📋 Posted Bounty'}</span>` : '';
+        return `<div class="card ${prog?.status === 'active' ? 'highlight' : ''} ${isSpot ? 'quest-card-spotlight' : ''}" data-quest-id="${q.id}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong class="font-display" style="font-size:14px">${q.title}</strong><div style="display:flex;gap:5px;align-items:center">${spotBadge}<span class="badge">${badge}</span></div></div>
           <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">${q.giver} • ${q.region}</div><div class="font-story" style="font-size:14.5px;color:var(--text-secondary);margin-top:6px;line-height:1.45">${q.summary}</div>
           <ul style="margin:6px 0 0 18px;font-size:12px;color:var(--text-primary);display:flex;flex-direction:column;gap:3px">${objs}</ul><div style="font-size:11px;color:var(--accent);margin-top:6px">Rewards: ${q.rewards}</div></div>`;
       }).join('')}</div>`;
@@ -291,6 +305,9 @@ export class ModalsView {
     container.innerHTML = modalShell('<h2 class="font-display" style="font-size:18px;color:var(--accent)">📜 Parish Journal & Lore Codex</h2>', `<div class="tabs-row">${tabs.map(([k, l]) => `<button class="btn btn-sm ${this.journalTab === k ? 'btn-primary' : ''}" data-jtab="${k}">${l}</button>`).join('')}</div>${bodyHtml}`);
     this.bindModalClose(container);
     container.querySelectorAll<HTMLElement>('[data-jtab]').forEach((el) => el.addEventListener('click', () => { this.journalTab = el.dataset.jtab as typeof this.journalTab; this.renderJournal(container); }));
+    container.querySelectorAll<HTMLElement>('[data-scroll-quest]').forEach((el) => el.addEventListener('click', () => {
+      container.querySelector<HTMLElement>(`[data-quest-id="${el.dataset.scrollQuest}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }));
     container.querySelectorAll<HTMLElement>('[data-select-book]').forEach((el) => el.addEventListener('click', () => { audioSystem.playSfx('page'); this.selectedBookId = el.dataset.selectBook!; this.renderJournal(container); }));
     container.querySelectorAll<HTMLElement>('[data-pick-blessing-hearth]').forEach((el) => el.addEventListener('click', () => { gameStore.state.pendingBlessingHearth = Number(el.dataset.pickBlessingHearth); gameStore.setModal('blessing'); }));
     container.querySelector('#btn-unlock-all-books')?.addEventListener('click', () => {
