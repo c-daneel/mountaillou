@@ -46,19 +46,12 @@ function unpackEntry(e: Record<string, unknown>, bin: ArrayBuffer): UnpackedMesh
 
 function loadRawDataTexture(url: string): Promise<THREE.Texture | null> {
   return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
+    const img = new Image(); img.crossOrigin = 'anonymous';
     img.onload = () => {
-      const tex = new THREE.Texture(img);
-      tex.colorSpace = THREE.NoColorSpace;
-      tex.minFilter = THREE.LinearMipmapLinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-      tex.anisotropy = 4;
-      tex.needsUpdate = true;
-      resolve(tex);
+      const tex = new THREE.Texture(img); tex.colorSpace = THREE.NoColorSpace;
+      tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = 4; tex.needsUpdate = true; resolve(tex);
     };
-    img.onerror = () => resolve(null);
-    img.src = url;
+    img.onerror = () => resolve(null); img.src = url;
   });
 }
 

@@ -606,6 +606,67 @@ try {
     assert.ok(tavernPropDiag.soundboardFwdDot > 0.75 && tavernPropDiag.lHandToNeck < 0.08, `Bard lute facing/fretting IK regressed: ${JSON.stringify(tavernPropDiag)}`);
     await page.click('#hud-exit-interior-btn');
     await page.waitForFunction(() => window.__MONT_GAME__.store.state.zone === 'overworld', null, { timeout: 10000 });
+    await page.waitForTimeout(450);
+
+    // Contrapposto idle stance & natural negative-space arm hang regression lock across party heroes
+    const heroStances = await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      return g.streamer.heroMeshes.map((hm) => {
+        hm.updateMatrixWorld(true);
+        const b = {}; hm.traverse((o) => { if (o.isBone) b[o.name] = o; });
+        const posOf = (o) => { const m = o.matrixWorld.elements; return { x: m[12], y: m[13], z: m[14] }; };
+        const pL = posOf(b.lFoot), pR = posOf(b.rFoot);
+        return {
+          footDist: Math.hypot(pL.x - pR.x, pL.z - pR.z),
+          armAsym: Math.abs(b.lUA.rotation.x - b.rUA.rotation.x) + Math.abs(b.lFA.rotation.x - b.rFA.rotation.x),
+          lUAz: b.lUA.rotation.z, rUAz: b.rUA.rotation.z,
+          lThy: b.lTh.rotation.y, rThy: b.rTh.rotation.y,
+        };
+      });
+    });
+    for (const hs of heroStances) {
+      assert.ok(hs.footDist >= 0.22, `Hero stance feet too narrow/parallel: ${JSON.stringify(hs)}`);
+      assert.ok(hs.armAsym > 0.05, `Hero idle arms mirrored/symmetric: ${JSON.stringify(hs)}`);
+      assert.ok(hs.lUAz >= 0.06 && hs.lUAz <= 0.28 && hs.rUAz <= -0.06 && hs.rUAz >= -0.28, `Hero arm abduction outside natural range: ${JSON.stringify(hs)}`);
+      assert.ok(hs.lThy > 0.08 && hs.rThy < -0.08, `Hero feet missing external turnout: ${JSON.stringify(hs)}`);
+    }
+
+    // Rebuilt anatomical skeleton mesh & undead pickaxe clearance regression lock
+    await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const sk = g.streamer.worldData.zones.overworld.instances.find((i) => i.asset === 'enemy_skeletal_miner');
+      if (sk) g.eventBus.emit('party:teleported', { x: Math.round(sk.x), z: Math.round(sk.z) + 4 });
+    });
+    await page.waitForFunction(() => {
+      const sp = Array.from(window.__MONT_GAME__.streamer.spawnedProps.values()).find((p) => p.inst?.asset === 'enemy_skeletal_miner');
+      if (!sp) return false;
+      let ok = false; sp.group.traverse((o) => { if (o.isBone && o.name === 'rHand' && o.children.length > 0) ok = true; });
+      return ok;
+    }, null, { timeout: 15000 });
+    const skelCheck = await page.evaluate(() => {
+      const sp = Array.from(window.__MONT_GAME__.streamer.spawnedProps.values()).find((p) => p.inst?.asset === 'enemy_skeletal_miner');
+      sp.group.updateMatrixWorld(true);
+      const b = {}; sp.group.traverse((o) => { if (o.isBone) b[o.name] = o; });
+      let skelVerts = 0, strayPubic = 0;
+      sp.group.traverse((o) => {
+        if (!o.isSkinnedMesh) return;
+        const pa = o.geometry.getAttribute('position');
+        skelVerts = pa.count;
+        for (let i = 0; i < pa.count; i++) {
+          const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
+          if (Math.abs(x) < 0.05 && y > 0.78 && y < 0.87 && z > 0.025) strayPubic++;
+        }
+      });
+      let wMinY = Infinity; const v = sp.group.position.clone();
+      b.rHand?.children?.[0]?.traverse((o) => {
+        if (!o.isMesh || !o.geometry) return;
+        const pa = o.geometry.getAttribute('position');
+        for (let i = 0; i < pa.count; i++) { v.set(pa.getX(i), pa.getY(i), pa.getZ(i)).applyMatrix4(o.matrixWorld); if (v.y < wMinY) wMinY = v.y; }
+      });
+      return { skelVerts, strayPubic, pickaxeMinRelY: wMinY - sp.group.position.y };
+    });
+    assert.ok(skelCheck.skelVerts >= 2600 && skelCheck.strayPubic === 0, `Skeleton mesh regressed: ${JSON.stringify(skelCheck)}`);
+    assert.ok(skelCheck.pickaxeMinRelY > 0.25, `Skeleton pickaxe clipping foot/ground: ${JSON.stringify(skelCheck)}`);
   });
 
   // 5. Tactical Combat Flow + Shot #3 + Bug #2 (mid-combat save reload scrub) + Bug #1 (wipe spawn)

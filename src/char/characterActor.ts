@@ -88,62 +88,35 @@ function loopCR(keys: Array<[number, number]>, u: number): number {
 
 const strideLen = (v: number) => 0.52 + 0.22 * v;
 
-const CLIP_SLASH: Array<[number, 'base' | PartialPose]> = [
-  [0, 'base'],
+type ClipTrack = Array<[number, 'base' | PartialPose]>;
+const CLIP_SLASH: ClipTrack = [[0, 'base'],
   [0.28, deg({ chest: [0, -42, 0], spine: [8, -12, 0], rUA: [-62, -18, -74], rFA: [-58, 0, 0], rHand: [10, 0, 0], lUA: [-24, 0, 20], hipY: -0.05 })],
   [0.48, deg({ chest: [6, 38, 0], spine: [14, 14, 0], rUA: [-82, 52, -26], rFA: [-12, 0, 0], rHand: [60, 0, 0], lUA: [10, 0, 26], hipY: -0.09, hipZ: 0.10 })],
-  [0.68, deg({ chest: [8, 48, 0], spine: [12, 14, 0], rUA: [-44, 78, 4], rFA: [-22, 0, 0], rHand: [64, 0, 0], hipY: -0.07, hipZ: 0.08 })],
-  [1, 'base'],
-];
-const CLIP_DUAL_SLASH: Array<[number, 'base' | PartialPose]> = [
-  [0, 'base'],
+  [0.68, deg({ chest: [8, 48, 0], spine: [12, 14, 0], rUA: [-44, 78, 4], rFA: [-22, 0, 0], rHand: [64, 0, 0], hipY: -0.07, hipZ: 0.08 })], [1, 'base']];
+const CLIP_DUAL_SLASH: ClipTrack = [[0, 'base'],
   [0.24, deg({ chest: [6, -38, 0], rUA: [-55, -18, -52], rFA: [-65, 0, 0], lUA: [-36, 10, 32], lFA: [-55, 0, 0], hipY: -0.10 })],
   [0.45, deg({ chest: [10, 42, 0], rUA: [-80, 48, -18], rFA: [-14, 0, 0], lUA: [-62, -22, 48], lFA: [-72, 0, 0], hipY: -0.12, hipZ: 0.12 })],
-  [0.68, deg({ chest: [12, -32, 0], lUA: [-82, -46, 18], lFA: [-14, 0, 0], rUA: [-42, 30, -34], rFA: [-44, 0, 0], hipY: -0.10, hipZ: 0.10 })],
-  [1, 'base'],
-];
-const CLIP_BOW_DRAW: Array<[number, 'base' | PartialPose]> = [
-  [0, 'base'],
+  [0.68, deg({ chest: [12, -32, 0], lUA: [-82, -46, 18], lFA: [-14, 0, 0], rUA: [-42, 30, -34], rFA: [-44, 0, 0], hipY: -0.10, hipZ: 0.10 })], [1, 'base']];
+const CLIP_BOW_DRAW: ClipTrack = [[0, 'base'],
   [0.18, deg({ spine: [0, -14, 0], chest: [0, -28, 0], head: [0, 38, 0], lUA: [-88, 0, 26], lFA: [-4, 0, 0], lHand: [0, 0, 0], rUA: [-68, 22, -26], rFA: [-68, 0, 0] })],
   [0.54, deg({ spine: [0, -16, 0], chest: [0, -34, 0], head: [0, 44, 0], lUA: [-88, 0, 28], lFA: [-4, 0, 0], lHand: [0, 0, 0], rUA: [-64, 24, -64], rFA: [-112, 0, 0] })],
   [0.68, deg({ spine: [0, -16, 0], chest: [0, -34, 0], head: [0, 44, 0], lUA: [-88, 0, 28], lFA: [-4, 0, 0], lHand: [0, 0, 0], rUA: [-62, 26, -68], rFA: [-116, 0, 0] })],
-  [0.80, deg({ spine: [0, -12, 0], chest: [0, -24, 0], head: [0, 32, 0], lUA: [-86, 0, 28], lFA: [-6, 0, 0], lHand: [0, 0, 0], rUA: [-34, 24, -46], rFA: [-64, 0, 0] })],
-  [1, 'base'],
-];
-const CLIP_CROSSBOW_FIRE: Array<[number, 'base' | PartialPose]> = [
-  [0, 'base'],
+  [0.80, deg({ spine: [0, -12, 0], chest: [0, -24, 0], head: [0, 32, 0], lUA: [-86, 0, 28], lFA: [-6, 0, 0], lHand: [0, 0, 0], rUA: [-34, 24, -46], rFA: [-64, 0, 0] })], [1, 'base']];
+const CLIP_CROSSBOW_FIRE: ClipTrack = [[0, 'base'],
   [0.24, deg({ chest: [-2, -16, 0], head: [0, 15, 0], rUA: [-48, 26, 4], rFA: [-66, 0, 0], rHand: [12, 0, 0] })],
   [0.42, deg({ chest: [-7, -14, 0], head: [-4, 13, 0], rUA: [-56, 26, 3], rFA: [-70, 0, 0], rHand: [6, 0, 0], hipZ: -0.04 })],
-  [0.74, deg({ chest: [2, -10, 0], rUA: [-42, 28, 4], rFA: [-64, 0, 0], rHand: [12, 0, 0] })],
-  [1, 'base'],
-];
-const CLIP_CAST: Array<[number, 'base' | PartialPose]> = [
-  [0, 'base'],
+  [0.74, deg({ chest: [2, -10, 0], rUA: [-42, 28, 4], rFA: [-64, 0, 0], rHand: [12, 0, 0] })], [1, 'base']];
+const CLIP_CAST: ClipTrack = [[0, 'base'],
   [0.32, deg({ chest: [-10, -12, 0], rUA: [-124, -10, -24], rFA: [-24, 0, 0], rHand: [10, 0, 0], lUA: [-78, 12, 32], lFA: [-45, 0, 0], head: [-8, 0, 0] })],
-  [0.58, deg({ chest: [12, 16, 0], spine: [8, 8, 0], rUA: [-92, 10, -10], rFA: [-8, 0, 0], rHand: [26, 0, 0], lUA: [-68, 8, 18], lFA: [-20, 0, 0], hipZ: 0.08 })],
-  [1, 'base'],
-];
-const CLIP_USE: Array<[number, 'base' | PartialPose]> = [
-  [0, 'base'], [0.28, deg({ lUA: [-62, 0, 14], lFA: [-118, -22, 0], head: [-8, 0, 0] })],
-  [0.72, deg({ lUA: [-68, 0, 14], lFA: [-124, -22, 0], head: [-14, 0, 0] })], [1, 'base'],
-];
-const CLIP_THROW: Array<[number, 'base' | PartialPose]> = [
-  [0, 'base'],
+  [0.58, deg({ chest: [12, 16, 0], spine: [8, 8, 0], rUA: [-92, 10, -10], rFA: [-8, 0, 0], rHand: [26, 0, 0], lUA: [-68, 8, 18], lFA: [-20, 0, 0], hipZ: 0.08 })], [1, 'base']];
+const CLIP_USE: ClipTrack = [[0, 'base'], [0.28, deg({ lUA: [-62, 0, 14], lFA: [-118, -22, 0], head: [-8, 0, 0] })], [0.72, deg({ lUA: [-68, 0, 14], lFA: [-124, -22, 0], head: [-14, 0, 0] })], [1, 'base']];
+const CLIP_THROW: ClipTrack = [[0, 'base'],
   [0.35, deg({ chest: [-10, -30, 0], rUA: [-155, 0, -22], rFA: [-78, 0, 0], lUA: [-44, 0, 22], lFA: [-30, 0, 0] })],
-  [0.56, deg({ chest: [16, 26, 0], spine: [10, 10, 0], rUA: [-60, 0, -10], rFA: [-8, 0, 0], hipZ: 0.10 })],
-  [1, 'base'],
-];
-const CLIP_TALK: Array<[number, 'base' | PartialPose]> = [
-  [0, 'base'], [0.30, deg({ head: [-5, 10, 4], lUA: [-38, 12, 20], lFA: [-62, 0, 0], chest: [2, 6, 0] })],
-  [0.65, deg({ head: [4, -8, -4], lUA: [-46, -6, 24], lFA: [-54, 0, 0], chest: [0, -6, 0] })], [1, 'base'],
-];
-const CLIP_HIT: Array<[number, 'base' | PartialPose]> = [
-  [0, 'base'], [0.32, deg({ spine: [-18, 0, 0], chest: [-14, 10, 0], head: [-20, 0, 8], lUA: [-24, 0, 32], rUA: [-24, 0, -32], hipY: -0.05 })], [1, 'base'],
-];
-const CLIP_DEATH: Array<[number, 'base' | PartialPose]> = [
-  [0, 'base'], [0.35, deg({ hips: [-28, 0, 0], spine: [12, 0, 0], lUA: [-40, 0, 50], rUA: [-40, 0, -50], hipY: -0.18 })],
-  [1.0, deg({ hips: [-86, 0, 0], spine: [10, 0, 0], head: [14, 24, 0], lUA: [-36, 0, 66], rUA: [-54, 0, -58], lFA: [-18, 0, 0], rFA: [-24, 0, 0], lTh: [-16, 0, 8], rTh: [-8, 0, -8], lSh: [22, 0, 0], rSh: [10, 0, 0], hipY: -0.80, hipZ: -0.10 })],
-];
+  [0.56, deg({ chest: [16, 26, 0], spine: [10, 10, 0], rUA: [-60, 0, -10], rFA: [-8, 0, 0], hipZ: 0.10 })], [1, 'base']];
+const CLIP_TALK: ClipTrack = [[0, 'base'], [0.30, deg({ head: [-5, 10, 4], lUA: [-38, 12, 20], lFA: [-62, 0, 0], chest: [2, 6, 0] })], [0.65, deg({ head: [4, -8, -4], lUA: [-46, -6, 24], lFA: [-54, 0, 0], chest: [0, -6, 0] })], [1, 'base']];
+const CLIP_HIT: ClipTrack = [[0, 'base'], [0.32, deg({ spine: [-18, 0, 0], chest: [-14, 10, 0], head: [-20, 0, 8], lUA: [-24, 0, 32], rUA: [-24, 0, -32], hipY: -0.05 })], [1, 'base']];
+const CLIP_DEATH: ClipTrack = [[0, 'base'], [0.35, deg({ hips: [-28, 0, 0], spine: [12, 0, 0], lUA: [-40, 0, 50], rUA: [-40, 0, -50], hipY: -0.18 })],
+  [1.0, deg({ hips: [-86, 0, 0], spine: [10, 0, 0], head: [14, 24, 0], lUA: [-36, 0, 66], rUA: [-54, 0, -58], lFA: [-18, 0, 0], rFA: [-24, 0, 0], lTh: [-16, 0, 8], rTh: [-8, 0, -8], lSh: [22, 0, 0], rSh: [10, 0, 0], hipY: -0.80, hipZ: -0.10 })]];
 
 const FIST = { yk: -0.098, ua: 0.034, um: -0.008, uf: 0, rf: 0.025, curl: 0.1, fan: 0.3 };
 
@@ -384,10 +357,10 @@ function getOrBuildRigMeta(body: ReturnType<typeof buildMorphedBody>, look: Char
 }
 
 function computeArmClearance(bodyPos: Float32Array, bodySi: Uint8Array, rest: Record<string, [number, number, number]>, parts: BuiltPart[], cfg: BipedPresetConfig): [number, number] {
-  if (cfg.look.kind) return [0.02, 0.02];
+  if (cfg.look.kind) return [0.06, 0.06];
   const ARM = new Set<number>([BI.lUA, BI.rUA, BI.lFA, BI.rFA, BI.lHand, BI.rHand, BI.head]), W = new Float32Array(120);
   parts.forEach((p, j) => {
-    const P = p.pos, S = p.si, pad = j === 0 ? 0.012 : 0.015;
+    const P = p.pos, S = p.si, pad = j === 0 ? 0.014 : 0.018;
     for (let v = 0; v < p.n; v++) {
       if (ARM.has(S[v * 4]) || S[v * 4] >= NB || P[v * 3 + 2] < -0.14 || P[v * 3 + 1] < 0.92) continue;
       const ax = Math.abs(P[v * 3]); if (ax > 0.25) continue;
@@ -397,18 +370,18 @@ function computeArmClearance(bodyPos: Float32Array, bodySi: Uint8Array, rest: Re
   const solveSide = (s: 1 | -1, extra: number) => {
     const sh = s > 0 ? rest.lUA : rest.rUA, bF = s > 0 ? BI.lFA : BI.rFA, bH = s > 0 ? BI.lHand : BI.rHand, vs: number[] = [];
     for (let v = 0; v < bodyPos.length / 3; v++) if ((bodySi[v * 4] === bF || bodySi[v * 4] === bH) && bodyPos[v * 3] * s > 0) vs.push(v);
-    for (let th = 0.02; th < 0.14; th += 0.01) {
+    for (let th = 0.02; th < 0.20; th += 0.01) {
       const c = Math.cos(th), sn = Math.sin(th); let ok = true;
       for (const v of vs) {
         const dx = (bodyPos[v * 3] - sh[0]) * s, dy = bodyPos[v * 3 + 1] - sh[1];
         const x = sh[0] * s + dx * c - dy * sn, y = sh[1] + dx * sn + dy * c, k = Math.floor(y / 0.02);
         if (k >= 0 && k < 120 && x < W[k] + (y > 0.72 && y < 1.04 ? extra : 0)) { ok = false; break; }
       }
-      if (ok) return clamp(th - 0.02, 0, 0.075);
+      if (ok) return clamp(th - 0.01, 0.015, 0.065);
     }
-    return 0.075;
+    return 0.065;
   };
-  return [solveSide(1, cfg.scabbard ? 0.020 : 0), solveSide(-1, cfg.quiver ? 0.028 : 0)];
+  return [solveSide(1, cfg.scabbard ? 0.016 : 0), solveSide(-1, cfg.quiver ? 0.024 : 0)];
 }
 
 function buildCachedBipedGeometry(bundle: CharAssetBundle, cfg: BipedPresetConfig, preRest?: Record<string, [number, number, number]>, preBody?: ReturnType<typeof buildMorphedBody>, preFist?: ReturnType<typeof buildFistMorph>, capeBase?: number) {
@@ -590,7 +563,7 @@ export class BipedActor implements CharacterActorHandle {
     if (cfg.relicId) attach('hips', buildRelicMesh(cfg.relicId, hipR));
     if (cfg.beltAccessory) attach('hips', buildBeltAccessory(cfg.beltAccessory, hipR));
     if (cfg.chestAttachment === 'hollow_shepherd') attach('chest', buildHollowShepherdMantle());
-    const openCurl = cfg.creatureStance === 'feral' ? 0.62 : cfg.creatureStance === 'gargoyle' ? 0.55 : 0.36;
+    const openCurl = cfg.creatureStance === 'feral' ? 0.62 : cfg.creatureStance === 'gargoyle' ? 0.55 : 0.24;
     this.baseFistL = fistL || openCurl; this.baseFistR = fistR || openCurl;
     this.mat.charUniforms.uFist.value.set(this.baseFistL, this.baseFistR);
   }
@@ -642,110 +615,126 @@ export class BipedActor implements CharacterActorHandle {
     const yawPelv = c2 * (0.095 * walkK + 0.075 * runK) * Math.min(1, aw);
     const rollPelv = s2 * (0.052 * walkK + 0.036 * runK);
     const bob = -(0.5 + 0.5 * Math.cos(4 * Math.PI * uL)) * 0.028 * walkK * aw - (0.5 + 0.5 * Math.cos(4 * Math.PI * (uL - 0.12))) * 0.055 * runK;
-    const ws = Math.sin(timeSec * 0.65 + this.seed * 1.7) * 0.6 + Math.sin(timeSec * 0.27 + this.seed) * 0.4;
-    const breath = Math.sin(timeSec * 1.75 + this.seed * 2.1), iroll = ws * 0.042 * idle;
-    setP(P, 'hips', 0, yawPelv, rollPelv + iroll);
-    const lean = 0.03 + 0.065 * walkK + 0.18 * runK;
-    setP(P, 'spine', lean + Math.cos(4 * Math.PI * uL) * 0.015 * move + breath * 0.01 * idle, -yawPelv * 0.6, -(rollPelv + iroll) * 0.6);
-    setP(P, 'chest', breath * 0.024 * idle + 0.02 * runK, -yawPelv * 0.85, -(rollPelv + iroll) * 0.35);
-    const lookIdle = idle * (Math.sin(timeSec * 0.36 + this.seed * 3.1) * 0.18 + Math.sin(timeSec * 0.92 + this.seed) * 0.05);
-    setP(P, 'head', -lean * 0.5 + breath * 0.01 * idle, yawPelv * 0.5 + lookIdle, (rollPelv + iroll) * 0.35);
-    const sk = idle * 0.065, addL = 0.018 * idle - (0.048 * walkK + 0.068 * runK);
-    setP(P, 'lTh', -hL - sk * (1 - ws) * 0.5, 0, addL - rollPelv - iroll);
-    setP(P, 'rTh', -hR - sk * (1 + ws) * 0.5, 0, -addL - rollPelv - iroll);
-    setP(P, 'lSh', kL + sk * (1 - ws), 0, 0); setP(P, 'rSh', kR + sk * (1 + ws), 0, 0);
-    const armA = 0.30 * walkK * Math.min(1.25, aw) + 0.52 * runK * ar;
-    for (const [u, side] of [[uL, 'l'], [uR, 'r']] as const) {
-      const ph = 2 * Math.PI * (u - 0.57), sw = Math.cos(ph), fwd = Math.max(0, sw), lfwd = Math.max(0, Math.cos(ph - 0.45));
-      const sg = side === 'l' ? 1 : -1;
-      const sh = -sw * armA - (0.05 * walkK + 0.09 * runK) - (side === 'l' ? 0.06 : 0.04) * idle + breath * 0.012 * idle;
-      const ab = 0.028 * idle + 0.065 * move + 0.04 * runK - fwd * (0.04 * walkK + 0.10 * runK) + breath * 0.006 * idle;
-      const elb = (side === 'l' ? 0.34 : 0.30) * idle + walkK * (0.24 + lfwd * 0.40) + runK * (1.18 + lfwd * 0.30);
-      setP(P, side + 'UA', sh, -sg * (0.12 * idle + fwd * 0.12), sg * ab);
-      setP(P, side + 'FA', -elb, 0, 0); setP(P, side + 'Hand', 0.06 * idle + 0.08 * move, 0, -sg * 0.12 * idle);
-    }
-    P[HY] = bob - 0.010 * idle * Math.abs(ws) - 0.018 * runK; P[HZ] = 0.035 * runK;
     const carry = this.weapon?.carry, combatW = this.inCombat ? 1 : 0, sPh = Math.sin(this.phase), cs = this.cfg.creatureStance;
+    const isGuard = this.cfg.ambientWork === 'guard', stSide = this.cfg.shield || carry ? (carry === 'bow' ? -1 : 1) : ((Math.floor(this.seed * 7) & 1) ? 1 : -1);
+    const wShift = stSide * (0.76 + 0.24 * (Math.sin(timeSec * 0.52 + this.seed * 1.7) * 0.65 + Math.sin(timeSec * 0.23 + this.seed) * 0.35));
+    const breath = Math.sin(timeSec * 1.75 + this.seed * 2.1), ic = idle * (1 - combatW), iroll = wShift * 0.068 * ic;
+    setP(P, 'hips', -0.015 * ic, yawPelv - stSide * 0.11 * ic, rollPelv + iroll);
+    const lean = 0.025 + 0.065 * walkK + 0.18 * runK;
+    setP(P, 'spine', lean + Math.cos(4 * Math.PI * uL) * 0.015 * move + breath * 0.01 * idle, -yawPelv * 0.6 + stSide * 0.055 * ic, -rollPelv * 0.6 - wShift * 0.048 * ic);
+    setP(P, 'chest', breath * 0.026 * idle + 0.02 * runK - (isGuard ? 0.04 * ic : 0), -yawPelv * 0.85 + stSide * 0.075 * ic, -rollPelv * 0.35 - wShift * 0.055 * ic);
+    const lookIdle = idle * (Math.sin(timeSec * 0.36 + this.seed * 3.1) * 0.18 + Math.sin(timeSec * 0.92 + this.seed) * 0.05);
+    setP(P, 'head', -lean * 0.4 + breath * 0.012 * idle, yawPelv * 0.5 - stSide * 0.02 * ic + lookIdle, rollPelv * 0.35 + wShift * 0.030 * ic);
+    const addL = -(0.048 * walkK + 0.068 * runK);
+    setP(P, 'lTh', -hL, 0, addL - rollPelv); setP(P, 'rTh', -hR, 0, -addL - rollPelv);
+    setP(P, 'lSh', kL, 0, 0); setP(P, 'rSh', kR, 0, 0);
+    P[HY] = bob - 0.018 * runK; P[HZ] = 0.035 * runK;
     if ((combatW > 0 || cs === 'feral' || cs === 'gargoyle') && idle > 0.05) {
       const prevLTh = P[IX.lTh], prevLSh = P[IX.lSh], prevRTh = P[IX.rTh], prevRSh = P[IX.rSh];
       const crouchY = cs === 'feral' ? -0.11 : cs === 'gargoyle' ? -0.10 : this.cfg.isRogue ? -0.14 : -0.055;
       P[HY] = lerp(P[HY], crouchY, idle);
-      if (this.cfg.isRogue) P[IX.spine] += 0.24 * idle;
-      else if (cs === 'feral') P[IX.spine] += 0.32 * idle;
-      else if (cs === 'gargoyle') P[IX.spine] += 0.24 * idle;
+      if (this.cfg.isRogue) P[IX.spine] += 0.24 * idle; else if (cs === 'feral') P[IX.spine] += 0.32 * idle; else if (cs === 'gargoyle') P[IX.spine] += 0.24 * idle;
       solveLeg2Bone(P, 'l', 0.18 - P[HZ], this.leg.an - (this.leg.hh + P[HY] + this.leg.hj), this.leg);
       solveLeg2Bone(P, 'r', -0.15 - P[HZ], this.leg.an - (this.leg.hh + P[HY] + this.leg.hj), this.leg);
       P[IX.lTh] = lerp(prevLTh, P[IX.lTh], idle); P[IX.lSh] = lerp(prevLSh, P[IX.lSh], idle);
       P[IX.rTh] = lerp(prevRTh, P[IX.rTh], idle); P[IX.rSh] = lerp(prevRSh, P[IX.rSh], idle);
+      P[IX.lTh + 1] = 0.14 * idle; P[IX.rTh + 1] = -0.22 * idle; P[IX.lTh + 2] += 0.06 * idle; P[IX.rTh + 2] -= 0.06 * idle;
+    } else if (ic > 0.02) {
+      const prevLTh = P[IX.lTh], prevLSh = P[IX.lSh], prevRTh = P[IX.rTh], prevRSh = P[IX.rSh];
+      const idleDrop = cs === 'undead' ? -0.065 : isGuard ? -0.020 : -0.024;
+      P[HY] = lerp(P[HY], idleDrop - 0.008 * Math.abs(wShift), ic);
+      const dzL = cs === 'undead' ? 0.15 : isGuard ? 0.06 : stSide > 0 ? -0.04 : 0.115;
+      const dzR = cs === 'undead' ? -0.11 : isGuard ? -0.05 : stSide > 0 ? 0.115 : -0.04;
+      const legDy = this.leg.an - (this.leg.hh + P[HY] + this.leg.hj);
+      solveLeg2Bone(P, 'l', dzL - P[HZ], legDy, this.leg); solveLeg2Bone(P, 'r', dzR - P[HZ], legDy, this.leg);
+      P[IX.lTh] = lerp(prevLTh, P[IX.lTh], ic); P[IX.lSh] = lerp(prevLSh, P[IX.lSh], ic);
+      P[IX.rTh] = lerp(prevRTh, P[IX.rTh], ic); P[IX.rSh] = lerp(prevRSh, P[IX.rSh], ic);
+      const spW = isGuard ? 0.095 : 0.058, spF = cs === 'undead' ? 0.105 : isGuard ? 0.105 : 0.096;
+      P[IX.lTh + 1] = (cs === 'undead' ? 0.22 : stSide > 0 ? 0.16 : 0.26) * ic; P[IX.rTh + 1] = -(cs === 'undead' ? 0.09 : stSide > 0 ? 0.26 : 0.16) * ic;
+      P[IX.lTh + 2] = lerp(P[IX.lTh + 2], (stSide > 0 ? spW : spF) - P[IX.hips + 2], ic);
+      P[IX.rTh + 2] = lerp(P[IX.rTh + 2], -(stSide > 0 ? spF : spW) - P[IX.hips + 2], ic);
+      P[IX.lFoot] = lerp(P[IX.lFoot], -(P[IX.hips] + P[IX.lTh] + P[IX.lSh]), ic); P[IX.rFoot] = lerp(P[IX.rFoot], -(P[IX.hips] + P[IX.rTh] + P[IX.rSh]), ic);
+    }
+    const armA = 0.30 * walkK * Math.min(1.25, aw) + 0.52 * runK * ar;
+    for (const [u, side] of [[uL, 'l'], [uR, 'r']] as const) {
+      const ph = 2 * Math.PI * (u - 0.57), sw = Math.cos(ph), fwd = Math.max(0, sw), lfwd = Math.max(0, Math.cos(ph - 0.45));
+      const sg = side === 'l' ? 1 : -1, isW = (side === 'l') === (stSide > 0);
+      const sh = -sw * armA - (0.05 * walkK + 0.09 * runK) + (isW ? 0.03 : -0.04) * idle + breath * 0.012 * idle;
+      const ab = (isW ? 0.072 : 0.092) * idle + 0.075 * move + 0.04 * runK - fwd * (0.03 * walkK + 0.08 * runK) + breath * 0.006 * idle;
+      const elb = (isW ? 0.15 : 0.23) * idle + walkK * (0.24 + lfwd * 0.40) + runK * (1.18 + lfwd * 0.30);
+      setP(P, side + 'UA', sh, -sg * (0.03 * idle + fwd * 0.10 * move), sg * ab);
+      setP(P, side + 'FA', -elb, 0, -sg * 0.035 * idle); setP(P, side + 'Hand', -0.02 * idle + 0.08 * move, 0, -sg * 0.02 * idle);
+    }
+    if (!carry && !this.cfg.shield && !cs && ic > 0.2) {
+      const pv = Math.floor(this.seed * 13) % 3, fSide = stSide > 0 ? 'r' : 'l', fSg = fSide === 'l' ? 1 : -1;
+      const bV = (b: string, x: number, y: number, z: number) => { const i = IX[b]; P[i] = lerp(P[i], x, ic * 0.85); P[i + 1] = lerp(P[i + 1], y, ic * 0.85); P[i + 2] = lerp(P[i + 2], z, ic * 0.85); };
+      if (pv === 1) { bV(fSide + 'UA', -0.26, -fSg * 0.24, fSg * 0.16); bV(fSide + 'FA', -0.88, 0, -fSg * 0.10); bV(fSide + 'Hand', 0.04, 0, -fSg * 0.04); }
+      else if (pv === 2) { bV(fSide + 'UA', -0.04, -fSg * 0.16, fSg * 0.26); bV(fSide + 'FA', -0.66, 0, -fSg * 0.20); bV(fSide + 'Hand', 0.06, 0, -fSg * 0.06); }
     }
     if (cs === 'feral') {
-      setP(P, 'lUA', -0.52 + breath * 0.03, -0.16, 0.12); setP(P, 'lFA', -0.88, 0, 0);
-      setP(P, 'rUA', -0.62 - breath * 0.03, 0.18, -0.12); setP(P, 'rFA', -0.96, 0, 0);
-      P[IX.head] -= 0.18 * idle;
+      setP(P, 'lUA', -0.52 + breath * 0.03, -0.16, 0.14); setP(P, 'lFA', -0.88, 0, 0);
+      setP(P, 'rUA', -0.62 - breath * 0.03, 0.18, -0.14); setP(P, 'rFA', -0.96, 0, 0); P[IX.head] -= 0.18 * idle;
     } else if (cs === 'gargoyle') {
-      setP(P, 'lUA', -0.44 + breath * 0.025, -0.18, 0.10); setP(P, 'lFA', -0.82, 0, 0);
-      setP(P, 'rUA', -0.46 - breath * 0.025, 0.18, -0.10); setP(P, 'rFA', -0.84, 0, 0);
-      P[IX.head] -= 0.14 * idle;
+      setP(P, 'lUA', -0.44 + breath * 0.025, -0.18, 0.12); setP(P, 'lFA', -0.82, 0, 0);
+      setP(P, 'rUA', -0.46 - breath * 0.025, 0.18, -0.12); setP(P, 'rFA', -0.84, 0, 0); P[IX.head] -= 0.14 * idle;
     } else if (cs === 'undead') {
-      P[IX.spine] += 0.16 * idle; P[IX.head + 2] += 0.10 * idle;
-      setP(P, 'lUA', -0.18 + breath * 0.02, -0.14, 0.05); setP(P, 'lFA', -0.52, 0, 0);
+      P[IX.spine] += 0.18 * idle; P[IX.spine + 2] -= 0.10 * ic; P[IX.chest + 2] -= 0.08 * ic; P[IX.head + 2] += 0.18 * idle;
+      setP(P, 'lUA', -0.12 + breath * 0.03, 0.08, 0.14); setP(P, 'lFA', -0.34, 0, -0.04); setP(P, 'lHand', 0.14, 0, 0.06);
     }
     if (carry === 'one') {
-      setP(P, 'rUA', (combatW ? -0.54 : -0.12) - sPh * 0.12 * move + breath * 0.015 * idle, combatW ? -0.04 : 0.06, combatW ? -0.12 : -0.05);
-      setP(P, 'rFA', (combatW ? -0.88 : -0.36) - Math.max(0, -sPh) * 0.10 * move, 0, 0);
-      setP(P, 'rHand', combatW ? 0.24 : 0.86, 0, 0);
+      if (cs === 'undead' && !combatW) {
+        setP(P, 'rUA', -0.38 - sPh * 0.12 * move - breath * 0.025 * idle, -0.08, -0.15); setP(P, 'rFA', -0.60, 0, 0.04); setP(P, 'rHand', 0.28, 0, 0);
+      } else {
+        setP(P, 'rUA', (combatW ? -0.54 : -0.05) - sPh * 0.14 * move + breath * 0.015 * idle, combatW ? -0.04 : -0.06 * idle, combatW ? -0.14 : -0.10);
+        setP(P, 'rFA', (combatW ? -0.88 : -0.24) - Math.max(0, -sPh) * 0.10 * move, 0, combatW ? 0 : 0.03 * idle);
+        setP(P, 'rHand', combatW ? 0.24 : 0.62, combatW ? 0 : 0.04, combatW ? 0 : -0.04);
+      }
     } else if (carry === 'censer') {
-      setP(P, 'rUA', (combatW ? -0.56 : -0.34) - sPh * 0.10 * move + breath * 0.015 * idle, -0.08, -0.06);
-      setP(P, 'rFA', (combatW ? -0.86 : -0.78) - Math.max(0, -sPh) * 0.08 * move, 0, 0);
-      setP(P, 'rHand', -0.12, 0, 0);
-      if (combatW > 0) { setP(P, 'lUA', -0.38, -0.14, 0.08); setP(P, 'lFA', -0.68, 0, 0); }
+      setP(P, 'rUA', (combatW ? -0.56 : -0.30) - sPh * 0.10 * move + breath * 0.015 * idle, -0.08, -0.12);
+      setP(P, 'rFA', (combatW ? -0.86 : -0.72) - Math.max(0, -sPh) * 0.08 * move, 0, 0); setP(P, 'rHand', -0.12, 0, 0);
+      if (combatW > 0) { setP(P, 'lUA', -0.38, -0.14, 0.12); setP(P, 'lFA', -0.68, 0, 0); }
     } else if (carry === 'torch') {
-      setP(P, 'rUA', -0.78 - sPh * 0.08 * move + breath * 0.015 * idle, 0.08, -0.10);
-      setP(P, 'rFA', -0.68, 0, 0); setP(P, 'rHand', -0.18, 0, 0);
+      setP(P, 'rUA', -0.78 - sPh * 0.08 * move + breath * 0.015 * idle, 0.08, -0.12); setP(P, 'rFA', -0.68, 0, 0); setP(P, 'rHand', -0.18, 0, 0);
     } else if (carry === 'basket') {
-      setP(P, 'rUA', -0.26 - sPh * 0.08 * move + breath * 0.012 * idle, -0.06, -0.16);
-      setP(P, 'rFA', -0.56, 0, 0); setP(P, 'rHand', 0, 0, 0);
+      setP(P, 'rUA', -0.22 - sPh * 0.08 * move + breath * 0.012 * idle, -0.06, -0.16); setP(P, 'rFA', -0.52, 0, 0); setP(P, 'rHand', 0, 0, 0);
     } else if (carry === 'tankard') {
       const rUA = -0.24 - sPh * 0.05 * move + breath * 0.010 * idle, rFA = -1.02 + sPh * 0.03 * move;
-      setP(P, 'rUA', rUA, 0.14, -0.08); setP(P, 'rFA', rFA, 0, 0);
-      setP(P, 'rHand', -Math.PI * 0.5 - rUA - rFA - P[IX.spine] - P[IX.chest], P[IX.rUA + 2], 0);
+      setP(P, 'rUA', rUA, 0.14, -0.11); setP(P, 'rFA', rFA, 0, 0);
+      setP(P, 'rHand', -Math.PI * 0.5 - (P[IX.hips] + P[IX.spine] + P[IX.chest] + rUA + rFA), 0, 0);
     } else if (carry === 'hammer') {
-      setP(P, 'rUA', -0.14 - sPh * 0.14 * move + breath * 0.012 * idle, 0.05, -0.06);
-      setP(P, 'rFA', -0.44 - Math.max(0, -sPh) * 0.10 * move, 0, 0); setP(P, 'rHand', 0.02, 0, 0);
+      setP(P, 'rUA', -0.12 - sPh * 0.14 * move + breath * 0.012 * idle, -0.04 * idle, -0.11);
+      setP(P, 'rFA', -0.36 - Math.max(0, -sPh) * 0.10 * move, 0, 0.03 * idle); setP(P, 'rHand', 0.04, 0, 0);
     } else if (carry === 'lute') {
       const strum = idle > 0.35 && !this.oneShotClip ? (Math.sin(timeSec * 5.6 + this.seed) * 0.11 + Math.sin(timeSec * 11.2 + this.seed) * 0.04) * idle : 0;
       setP(P, 'rUA', -0.56 - sPh * 0.03 * move, 0.44, -0.06); setP(P, 'rFA', -1.18 + strum, 0, 0); setP(P, 'rHand', 0.06, 0.28, strum * 0.65);
       if (idle > 0.5) { P[IX.chest + 2] += Math.sin(timeSec * 2.8 + this.seed) * 0.035 * idle; P[IX.head] += 0.08 * idle; }
     } else if (carry === 'tome') {
-      setP(P, 'rUA', -0.36 - sPh * 0.05 * move + breath * 0.012 * idle, 0.28, -0.06); setP(P, 'rFA', -1.08, -0.55, 0); setP(P, 'rHand', 0.06, 0.14, 0.16);
+      setP(P, 'rUA', -0.36 - sPh * 0.05 * move + breath * 0.012 * idle, 0.28, -0.08); setP(P, 'rFA', -1.08, -0.55, 0); setP(P, 'rHand', 0.06, 0.14, 0.16);
       if (this.cfg.ambientWork === 'priest' && idle > 0.6 && !this.oneShotClip) {
-        P[IX.head] += 0.12 * idle; setP(P, 'lUA', -0.34, -0.16, 0.08); setP(P, 'lFA', -0.82 + Math.sin(timeSec * 1.6 + this.seed) * 0.06, 0, 0);
+        P[IX.head] += 0.12 * idle; setP(P, 'lUA', -0.34, -0.16, 0.11); setP(P, 'lFA', -0.78 + Math.sin(timeSec * 1.6 + this.seed) * 0.06, 0, 0);
       }
     } else if (carry === 'upright') {
-      const walkBob = -sPh * 0.05 * move;
-      const rUA = (combatW ? -0.44 : -0.24) + walkBob + breath * 0.010 * idle;
-      const rFA = (combatW ? -0.86 : -0.82) - walkBob * 0.5;
-      setP(P, 'rUA', rUA, 0, combatW ? -0.16 : -0.10);
-      setP(P, 'rFA', rFA, 0, 0);
-      setP(P, 'rHand', combatW ? 0.02 : -Math.PI * 0.5 - rUA - rFA - P[IX.spine] - P[IX.chest], 0, 0);
+      const walkBob = -sPh * 0.05 * move, rUA = (combatW ? -0.44 : -0.26) + walkBob + breath * 0.010 * idle, rFA = (combatW ? -0.86 : -0.74) - walkBob * 0.5;
+      setP(P, 'rUA', rUA, 0, combatW ? -0.16 : -0.14); setP(P, 'rFA', rFA, 0, 0);
+      setP(P, 'rHand', combatW ? 0.02 : -Math.PI * 0.5 - (P[IX.hips] + P[IX.spine] + P[IX.chest] + rUA + rFA), 0, 0);
       if (combatW > 0) { setP(P, 'lUA', -0.46, 0.10, 0.18); setP(P, 'lFA', -0.78, 0, 0); }
+      else if (isGuard && ic > 0.2) {
+        const bG = (b: string, x: number, y: number, z: number) => { const i = IX[b]; P[i] = lerp(P[i], x, ic); P[i + 1] = lerp(P[i + 1], y, ic); P[i + 2] = lerp(P[i + 2], z, ic); };
+        bG('lUA', 0.02, -0.16, 0.25); bG('lFA', -0.62, 0, -0.36); bG('lHand', 0.06, 0, -0.08);
+      }
     } else if (carry === 'greatsword') {
       if (combatW > 0) {
         setP(P, 'rUA', -0.74 + breath * 0.015 * idle, 0.24, -0.12); setP(P, 'rFA', -0.62, 0, 0); setP(P, 'rHand', 0.16, -0.10, 0);
         setP(P, 'lUA', -0.62, -0.28, 0.14); setP(P, 'lFA', -0.78, 0, 0);
-      } else {
-        setP(P, 'rUA', -0.36 - sPh * 0.08 * move, -0.06, -0.12); setP(P, 'rFA', -0.94, 0, 0); setP(P, 'rHand', 0.04, -0.16, 0);
-      }
+      } else { setP(P, 'rUA', -0.34 - sPh * 0.08 * move, -0.06, -0.13); setP(P, 'rFA', -0.90, 0, 0); setP(P, 'rHand', 0.04, -0.16, 0); }
     } else if (carry === 'dual') {
-      setP(P, 'rUA', (combatW ? -0.62 : -0.14) - sPh * 0.16 * move, 0.06, combatW ? -0.14 : -0.06); setP(P, 'rFA', combatW ? -0.92 : -0.38, 0, 0); setP(P, 'rHand', combatW ? 0.22 : 0.68, 0, 0);
-      setP(P, 'lUA', (combatW ? -0.58 : -0.14) + sPh * 0.16 * move, -0.06, combatW ? 0.14 : 0.06); setP(P, 'lFA', combatW ? -0.88 : -0.38, 0, 0); setP(P, 'lHand', combatW ? 0.22 : 0.68, 0, 0);
+      setP(P, 'rUA', (combatW ? -0.62 : -0.10) - sPh * 0.16 * move, combatW ? 0.06 : -0.04, combatW ? -0.16 : -0.11); setP(P, 'rFA', combatW ? -0.92 : -0.28, 0, combatW ? 0 : 0.03 * idle); setP(P, 'rHand', combatW ? 0.22 : 0.60, 0, 0);
+      setP(P, 'lUA', (combatW ? -0.58 : -0.04) + sPh * 0.16 * move, combatW ? -0.06 : 0.05, combatW ? 0.16 : 0.10); setP(P, 'lFA', combatW ? -0.88 : -0.22, 0, combatW ? 0 : -0.03 * idle); setP(P, 'lHand', combatW ? 0.22 : 0.56, 0, 0);
     } else if (carry === 'bow') {
       if (combatW > 0) {
         setP(P, 'lUA', -0.88 + breath * 0.015 * idle, 0.14, 0.22); setP(P, 'lFA', -0.26, 0, 0); setP(P, 'lHand', 0, 0, 0.14);
         setP(P, 'rUA', -0.38, 0.24, -0.12); setP(P, 'rFA', -0.98, 0, 0);
-      } else {
-        setP(P, 'lUA', -0.12 + sPh * 0.10 * move, 0.08, 0.14); setP(P, 'lFA', -0.28 - Math.max(0, sPh) * 0.08 * move, 0, 0); setP(P, 'lHand', 0.22, 0, 0.18);
-      }
+      } else { setP(P, 'lUA', -0.08 + sPh * 0.10 * move, 0.10, 0.13); setP(P, 'lFA', -0.22 - Math.max(0, sPh) * 0.08 * move, 0, -0.02 * idle); setP(P, 'lHand', 0.20, 0, 0.16); }
     } else if (carry === 'crossbow') {
       if (combatW > 0) {
         P[IX.chest + 1] -= 0.20; P[IX.head + 1] += 0.18;
@@ -758,8 +747,8 @@ export class BipedActor implements CharacterActorHandle {
       }
     }
     if (this.cfg.shield && (!this.weapon || !this.weapon.hidesShield)) {
-      setP(P, 'lUA', (combatW ? -0.34 : -0.14) + sPh * 0.08 * move, combatW ? -0.42 : -0.10, combatW ? 0.20 : 0.14);
-      setP(P, 'lFA', combatW ? -0.64 : -0.46, 0, 0); setP(P, 'lHand', combatW ? 0.18 : 0.06, 0, 0);
+      setP(P, 'lUA', (combatW ? -0.34 : -0.14) + sPh * 0.08 * move - breath * 0.012 * idle, combatW ? -0.42 : -0.18, combatW ? 0.20 : 0.15);
+      setP(P, 'lFA', combatW ? -0.64 : -0.40, combatW ? 0 : 0.06, combatW ? 0 : -0.04); setP(P, 'lHand', combatW ? 0.18 : 0.06, 0, 0);
     }
     this.workBlend = damp(this.workBlend, this.working && carry === 'hammer' && !this.dead && !this.inCombat && !this.oneShotClip && !this.seated && move < 0.18 ? 1 : 0, 9, dt);
     const wb = this.workBlend;
@@ -785,6 +774,7 @@ export class BipedActor implements CharacterActorHandle {
       P[HY] = lerp(P[HY], sitHipY, sitK); P[HZ] = lerp(P[HZ], 0, sitK);
       P[IX.hips] = lerp(P[IX.hips], -0.04, sitK); P[IX.spine] = lerp(P[IX.spine], 0.05 + breath * 0.014, sitK); P[IX.chest] = lerp(P[IX.chest], 0.02 + breath * 0.024, sitK);
       P[IX.lTh] = lerp(pLTh, sLTh, sitK); P[IX.lSh] = lerp(pLSh, sLSh, sitK); P[IX.rTh] = lerp(pRTh, sRTh, sitK); P[IX.rSh] = lerp(pRSh, sRSh, sitK);
+      P[IX.lTh + 1] = lerp(P[IX.lTh + 1], 0.06, sitK); P[IX.rTh + 1] = lerp(P[IX.rTh + 1], -0.06, sitK);
       P[IX.lTh + 2] = lerp(P[IX.lTh + 2], 0.085, sitK); P[IX.rTh + 2] = lerp(P[IX.rTh + 2], -0.085, sitK);
       P[IX.lFoot] = lerp(P[IX.lFoot], -(P[IX.hips] + sLTh + sLSh), sitK); P[IX.rFoot] = lerp(P[IX.rFoot], -(P[IX.hips] + sRTh + sRSh), sitK);
       const blendB = (b: string, x: number, y: number, z: number) => { const i = IX[b]; P[i] = lerp(P[i], x, sitK); P[i + 1] = lerp(P[i + 1], y, sitK); P[i + 2] = lerp(P[i + 2], z, sitK); };
@@ -796,7 +786,10 @@ export class BipedActor implements CharacterActorHandle {
       else if (carry === 'one' || carry === 'greatsword' || carry === 'dual' || carry === 'censer') { blendB('rUA', -0.18, 0.08, -0.24); blendB('rFA', -0.74, 0, 0); blendB('rHand', -0.26, 0, 0); }
       else { blendB('rUA', -0.26, 0.12, -0.16); blendB('rFA', -0.68, 0, 0); blendB('rHand', 0.12, 0, 0.06); }
     }
-    if ((carry === 'upright' || carry === 'tankard') && !combatW) P[IX.rHand + 1] = P[IX.rUA + 2];
+    if ((carry === 'upright' || carry === 'tankard') && !combatW) {
+      P[IX.rHand] = -Math.PI * 0.5 - (P[IX.hips] + P[IX.spine] + P[IX.chest] + P[IX.rUA] + P[IX.rFA]);
+      P[IX.rHand + 1] = P[IX.hips + 2] + P[IX.spine + 2] + P[IX.chest + 2] + P[IX.rUA + 2];
+    }
     this.outPose.set(P);
     let bowDrawK = 0, showArrow = false;
     const clipMap: Partial<Record<ActorClipName, Array<[number, 'base' | PartialPose]>>> = { Cast: CLIP_CAST, UseItem: CLIP_USE, Throw: CLIP_THROW, Hit: CLIP_HIT, Talk: CLIP_TALK };
