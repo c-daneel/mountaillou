@@ -240,6 +240,14 @@ class GameStateStore {
     this.state.combatVictorySummary = summary; this.state.activeModal = 'combat_victory';
     this.autoSave(); this.emitChange(); eventBus.emit('modal:changed', { modal: 'combat_victory' });
   }
+  public claimVictoryLoot(lootIndex: number, action: 'take' | 'equip', heroIndex = this.state.selectedHeroIndex): boolean {
+    const sum = this.state.combatVictorySummary, itemId = sum?.lootItemIds[lootIndex], item = itemId ? ITEM_REGISTRY[itemId] : undefined;
+    if (!sum || !itemId || !item) return false;
+    if (action === 'equip' && !this.equipItem(itemId, heroIndex)) return false;
+    sum.lootItemIds.splice(lootIndex, 1);
+    if (action === 'take') this.notifyToast(`Took ${item.name} into satchel.`, 'info');
+    this.emitChange(); return true;
+  }
   public buyItem(itemId: string): boolean {
     const item = ITEM_REGISTRY[itemId];
     if (!item) return false;

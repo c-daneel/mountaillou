@@ -473,6 +473,33 @@ try {
     }
   });
 
+  // 13. Victory Spoils Take & Quick Equip remove only the claimed entry without duplicating inventory
+  check('Victory Spoils Take and Quick Equip remove claimed items cleanly without duplicating inventory', () => {
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+    const preOre = gameStore.getItemQty('mat_roman_silver_ore');
+    gameStore.addItem('rel_shepherd_charm', 2);
+    gameStore.addItem('mat_roman_silver_ore', 1);
+    gameStore.showCombatVictorySummary({
+      xpGained: 145, goldGained: 50,
+      lootItemIds: ['rel_shepherd_charm', 'rel_shepherd_charm', 'mat_roman_silver_ore'],
+      levelUps: [], defeatedNames: ['Corrupted Cave Bear'],
+    });
+    assert.equal(gameStore.claimVictoryLoot(0, 'equip', 0), true);
+    assert.equal(gameStore.state.party[0].relicId, 'rel_shepherd_charm');
+    assert.deepEqual(gameStore.state.combatVictorySummary?.lootItemIds, ['rel_shepherd_charm', 'mat_roman_silver_ore']);
+    assert.equal(gameStore.getItemQty('rel_shepherd_charm'), 1);
+
+    assert.equal(gameStore.claimVictoryLoot(1, 'take'), true);
+    assert.deepEqual(gameStore.state.combatVictorySummary?.lootItemIds, ['rel_shepherd_charm']);
+    assert.equal(gameStore.getItemQty('mat_roman_silver_ore'), preOre + 1);
+
+    assert.equal(gameStore.claimVictoryLoot(0, 'take'), true);
+    assert.deepEqual(gameStore.state.combatVictorySummary?.lootItemIds, []);
+    assert.equal(gameStore.getItemQty('rel_shepherd_charm'), 1);
+    assert.equal(gameStore.claimVictoryLoot(0, 'take'), false);
+    gameStore.closeModal();
+  });
+
   console.log(`  Summary: ${passed} systems & data regression tests passed.`);
 } finally {
   if (fs.existsSync(tmpBundle)) fs.unlinkSync(tmpBundle);

@@ -526,11 +526,11 @@ export class ModalsView {
   public renderCombatVictory(container: HTMLElement): void {
     const sum = gameStore.state.combatVictorySummary;
     if (!sum) return;
-    const lootHtml = sum.lootItemIds.length ? `<div><strong style="font-size:13px;color:var(--accent)">Spoils Recovered</strong><div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">${sum.lootItemIds.map((id) => {
-      const it = ITEM_REGISTRY[id];
-      if (!it) return '';
+    const lootHtml = sum.lootItemIds.length ? `<div><strong style="font-size:13px;color:var(--accent)">Spoils Recovered</strong><div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">${sum.lootItemIds.map((id, idx) => {
+      const it = ITEM_REGISTRY[id]; if (!it) return '';
       const canEq = ['weapon', 'armor', 'relic', 'ring'].includes(it.slot);
-      return `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-color:${RARITY_BORDER[it.rarity]}"><span style="font-size:12.5px"><strong>${it.icon} ${it.name}</strong> <span class="badge">${it.rarity}</span></span>${canEq ? `<button class="btn btn-sm btn-primary" data-quick-equip="${it.id}">Quick Equip</button>` : ''}</div>`;
+      const eqBtn = canEq ? `<button class="btn btn-sm btn-primary" data-quick-equip="${idx}">Quick Equip</button>` : '';
+      return `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-color:${RARITY_BORDER[it.rarity]}"><span style="font-size:12.5px"><strong>${it.icon} ${it.name}</strong> <span class="badge">${it.rarity}</span></span><div style="display:flex;gap:6px;align-items:center"><button class="btn btn-sm" data-take-loot="${idx}">Take</button>${eqBtn}</div></div>`;
     }).join('')}</div></div>` : '';
     const xpHtml = gameStore.state.party.map((h) => {
       const pct = Math.min(100, Math.round((h.xp / (h.level * 120)) * 100));
@@ -543,7 +543,8 @@ export class ModalsView {
       { boxStyle: 'max-width:580px', closeBtn: '<button class="btn btn-sm btn-primary" id="modal-close-btn">Continue →</button>' }
     );
     this.bindModalClose(container);
-    container.querySelectorAll<HTMLElement>('[data-quick-equip]').forEach((el) => el.addEventListener('click', () => { audioSystem.playSfx('click'); gameStore.equipItem(el.dataset.quickEquip!, gameStore.state.selectedHeroIndex); }));
+    container.querySelectorAll<HTMLElement>('[data-take-loot]').forEach((el) => el.addEventListener('click', () => { audioSystem.playSfx('click'); gameStore.claimVictoryLoot(Number(el.dataset.takeLoot), 'take'); }));
+    container.querySelectorAll<HTMLElement>('[data-quick-equip]').forEach((el) => el.addEventListener('click', () => { audioSystem.playSfx('click'); gameStore.claimVictoryLoot(Number(el.dataset.quickEquip), 'equip', gameStore.state.selectedHeroIndex); }));
   }
   public renderVictory(container: HTMLElement): void {
     const state = gameStore.state, completedQuests = Object.values(state.questProgress).filter((q) => q.status === 'completed').length;
