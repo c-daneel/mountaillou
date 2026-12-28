@@ -16,7 +16,7 @@ export interface RegionSite {
 }
 
 const REGION_META: Record<string, { badge: string; accent: string; name: string; summary: string; clues: string }> = {
-  montaillou: { badge: 'Hub 1 • Mountain Village', accent: '#f59e0b', name: 'Montaillou & Hilltop Château', summary: 'Terraced Pyrenean stone village clinging to a winding cobbled mountain lane beneath snow-dusted ridges and the ruined Château de Montaillou.', clues: 'Father Bernard guards the Parish Register in the upper rectory; Pierre tends his flock along the terrace; secrets sleep behind the château crag.' },
+  montaillou: { badge: 'Hub 1 • Mountain Village', accent: '#f59e0b', name: 'Montaillou & Hilltop Château', summary: 'Terraced Pyrenean stone village clinging to a winding cobbled mountain lane beneath snow-dusted ridges and the stone keep of Château de Montaillou.', clues: 'Father Bernard guards the Parish Register in the upper rectory; Pierre tends his flock along the terrace; secrets sleep behind the château crag.' },
   hamlet_switchback: { badge: 'Mountain Descent', accent: '#d97706', name: 'Switchback Shepherd Hamlet', summary: 'Winding mountain descent below Montaillou where a stone toll gatehouse, shepherd cottages, and grazing ewes overlook the pine valley.', clues: 'Peddlers report brigands taxing the King’s Road down in the Whispering Pine Crossroads.' },
   shepherd_passes: { badge: 'Hearth-Stone #1', accent: '#a855f7', name: 'High Shepherd Passes', summary: 'High alpine limestone hollow entered beneath a natural rock arch. Abandoned cheese bothies, dire wolves, and a corrupted Cave Bear surround Hearth-Stone #1.', clues: 'A tarnished silver Montaillou parish key lies wedged beside the stone cairn.' },
   pine_crossroads: { badge: 'Hearth-Stone #2', accent: '#22c55e', name: 'Whispering Pine Crossroads', summary: 'Sun-dappled valley crossroads of Pyrenean pines and golden birches where Captain Reynaud’s brigands ambush trade wagons near Hearth-Stone #2.', clues: 'Brigands carry antique Roman silver coins signed by "The Bell-Ringer".' },
@@ -427,32 +427,23 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     ['animal_town_rat', -11.0, 12.2, 0.3, 1.0, 'Woodshed Rat', { skipOcc: true }],
     ['animal_town_rat', 9.0, 7.2, -0.8, 1.0, 'Cellar Rat', { skipOcc: true }],
     ['terrain_cliff_arch', -10.0, -15.8, 0.75, 1.08, 'Château Switchback Rock Arch', { skipOcc: true }],
-    ['terrain_chateau_ruin', -0.5, -22.4, 0.12, 1.38, 'Château de Montaillou (Ruined Keep)', { occRadius: 3.3, padY: hCrag }],
+    ['bldg_montaillou_chateau', -0.5, -22.4, 0.12, 1.24, 'Château de Montaillou (Castellan Keep)', { registerDoorway: true, registerChimney: true, occRadius: 3.1, padY: hCrag }],
   ]);
-  ctx.chateauTop = [cx - 0.5, getH(ctx, cx - 0.5, cz - 22.4) + 2.2, cz - 22.4];
+  ctx.chateauTop = [cx - 0.5, getH(ctx, cx - 0.5, cz - 22.4) + 2.8, cz - 22.4];
   placeInst(ctx, 'kit_cliff_crypt_grate', cryptX, cryptZ, 0.42, 1.05, 'montaillou', 'Hidden Château Crypt Cleft (Dungeon Portal)', { occRadius: 2.0 });
   placeInst(ctx, 'rock_scree_talus_pile', cryptX + 0.9, cryptZ + 1.3, 0.35, 1.08, 'montaillou', 'Collapsed Château Masonry', { skipOcc: true });
   ctx.cryptCleft = [cryptX, getH(ctx, cryptX, cryptZ) + 1.6, cryptZ];
   ctx.cryptExit = [cryptX + 2.2, cryptZ + 3.4];
   placeBatch(ctx, cx, cz, 'montaillou', [
-    ['npc_village_priest', 4.8, -4.0, 0.0, 1.0, 'Father Bernard Clergue', { occRadius: 0.7 }],
-    ['npc_villager_man', -2.4, 5.2, 0.85, 1.0, 'Pierre Maury (Shepherd)', { occRadius: 0.7 }],
-    ['npc_villager_woman', -9.8, -3.6, 0.25, 1.0, 'Beatrice de Planissoles', { occRadius: 0.7 }],
-    ['npc_villager_woman', 5.2, 5.2, -0.5, 1.0, 'Village Baker', { occRadius: 0.7 }],
-    ['npc_villager_man', -10.6, 7.2, 1.1, 1.0, 'Montaillou Woodcutter', { occRadius: 0.7 }],
-    ['npc_villager_man', -4.0, -4.2, 0.2, 1.0, 'Pons Clergue', { skipOcc: true }],
-    ['npc_villager_woman', -6.0, -4.0, 0.6, 1.0, 'Mengarde Clergue', { skipOcc: true }],
-    ['npc_villager_woman', -6.0, 5.0, 0.9, 1.0, 'Guillemette Maury', { skipOcc: true }],
-    ['npc_villager_man', -14.0, 2.0, 0.7, 1.0, 'Jean Maury', { skipOcc: true }],
-    ['npc_villager_man', 9.0, -4.0, -0.4, 1.0, 'Raymond Maury (Parish Weaver)', { skipOcc: true }],
-    ['npc_villager_woman', 6.0, 8.2, -0.8, 1.0, 'Fabrisse Rives', { skipOcc: true }],
-    ['npc_villager_woman', 12.0, -3.0, -0.6, 1.0, 'Grazide Rives', { skipOcc: true }],
-    ['npc_villager_woman', 5.0, 7.0, -0.9, 1.0, 'Brune Pourcel', { skipOcc: true }],
-    ['npc_villager_woman', -4.0, 7.2, 1.2, 1.0, 'Alazaïs Azéma', { skipOcc: true }],
-    ['npc_villager_man', -3.0, 4.0, 0.3, 1.0, 'Pierre Azéma', { skipOcc: true }],
-    ['npc_villager_man', 9.0, 13.0, -0.5, 1.0, 'Raymond Belot', { skipOcc: true }],
-    ['npc_villager_woman', 11.0, 8.0, -0.9, 1.0, 'Guillemette Belot', { skipOcc: true }],
-    ['npc_villager_man', -7.0, 14.0, 0.5, 1.0, 'Arnaud Vital (Village Cobbler)', { skipOcc: true }],
+    ['npc_village_priest', 4.8, -4.0, 0.0, 1.0, 'Father Bernard Clergue', { occRadius: 0.7 }], ['npc_villager_man', -2.4, 5.2, 0.85, 1.0, 'Pierre Maury (Shepherd)', { occRadius: 0.7 }],
+    ['npc_villager_woman', -9.8, -3.6, 0.25, 1.0, 'Beatrice de Planissoles', { occRadius: 0.7 }], ['npc_villager_woman', 5.2, 5.2, -0.5, 1.0, 'Village Baker', { occRadius: 0.7 }],
+    ['npc_villager_man', -10.6, 7.2, 1.1, 1.0, 'Montaillou Woodcutter', { occRadius: 0.7 }], ['npc_villager_man', -4.0, -4.2, 0.2, 1.0, 'Pons Clergue', { skipOcc: true }],
+    ['npc_villager_woman', -6.0, -4.0, 0.6, 1.0, 'Mengarde Clergue', { skipOcc: true }], ['npc_villager_woman', -6.0, 5.0, 0.9, 1.0, 'Guillemette Maury', { skipOcc: true }],
+    ['npc_villager_man', -14.0, 2.0, 0.7, 1.0, 'Jean Maury', { skipOcc: true }], ['npc_villager_man', 9.0, -4.0, -0.4, 1.0, 'Raymond Maury (Parish Weaver)', { skipOcc: true }],
+    ['npc_villager_woman', 6.0, 8.2, -0.8, 1.0, 'Fabrisse Rives', { skipOcc: true }], ['npc_villager_woman', 12.0, -3.0, -0.6, 1.0, 'Grazide Rives', { skipOcc: true }],
+    ['npc_villager_woman', 5.0, 7.0, -0.9, 1.0, 'Brune Pourcel', { skipOcc: true }], ['npc_villager_woman', -4.0, 7.2, 1.2, 1.0, 'Alazaïs Azéma', { skipOcc: true }],
+    ['npc_villager_man', -3.0, 4.0, 0.3, 1.0, 'Pierre Azéma', { skipOcc: true }], ['npc_villager_man', 9.0, 13.0, -0.5, 1.0, 'Raymond Belot', { skipOcc: true }],
+    ['npc_villager_woman', 11.0, 8.0, -0.9, 1.0, 'Guillemette Belot', { skipOcc: true }], ['npc_villager_man', -7.0, 14.0, 0.5, 1.0, 'Arnaud Vital (Village Cobbler)', { skipOcc: true }],
     ['npc_villager_woman', 15.0, 3.0, -1.1, 1.0, 'Alazaïs Fauré', { skipOcc: true }],
     ['npc_villager_man', -11.0, -11.0, 0.4, 1.0, 'Bernard Marty (Highland Drover)', { skipOcc: true }],
   ]);
@@ -928,17 +919,23 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     paintTileDisc(ctx, s.x, s.z, 5.2, 5, true);
     flattenDisc(ctx.height, ctx.W, ctx.D, s.x - 3.6, s.z + 3.2, getH(ctx, s.x - 3.6, s.z + 3.2), 1.6, 2.5, ctx.rivers, ctx.padLock);
     placeBatch(ctx, s.x, s.z, 'hamlet_switchback', [
-      ['bldg_switchback_ostal', -5.2, -2.6, 0.9, 0.94, 'Switchback Shepherd Ostal', dr],
-      ['bldg_tollkeeper_cottage', 5.4, 2.2, -1.1, 0.92, "Toll-Keeper's Cottage", dr],
-      ['npc_merchant_peddler', -1.4, 2.6, 0.4, 1.0, 'Traveling Mountain Peddler', { occRadius: 0.7 }],
-      ['npc_villager_man', -3.6, -0.6, 0.8, 1.0, 'Prades Tavernier (Itinerant Weaver)', { skipOcc: true }],
-      ['npc_villager_man', 3.4, 2.8, -0.9, 1.0, 'Toll-Keeper Raimon', { skipOcc: true }],
-      ['npc_sheep_flock', 6.8, -4.4, -0.6, 1.0, 'Hillside Grazing Ewes', { skipOcc: true }],
-      ['npc_sheep_flock', 5.2, -5.8, 0.3, 0.96, 'Switchback Ewe', { skipOcc: true }],
-      ['animal_shepherd_dog', 4.6, -3.6, -0.4, 1.0, 'Switchback Patou', { skipOcc: true }],
-      ['animal_mountain_goat', -6.8, -5.8, 0.7, 1.0, 'Pass Crag Goat', { skipOcc: true }],
-      ['prop_campfire_traveler', -3.6, 3.2, 0.2, 0.95, undefined, { occRadius: 0.9 }],
+      ['bldg_switchback_ostal', -5.2, -2.6, 0.9, 0.94, 'Switchback Shepherd Ostal', dr], ['bldg_tollkeeper_cottage', 5.4, 2.2, -1.1, 0.92, "Toll-Keeper's Cottage", dr],
+      ['npc_merchant_peddler', -1.4, 2.6, 0.4, 1.0, 'Traveling Mountain Peddler', { occRadius: 0.7 }], ['npc_villager_man', -3.6, -0.6, 0.8, 1.0, 'Prades Tavernier (Itinerant Weaver)', { skipOcc: true }],
+      ['npc_villager_man', 3.4, 2.8, -0.9, 1.0, 'Toll-Keeper Raimon', { skipOcc: true }], ['npc_sheep_flock', 6.8, -4.4, -0.6, 1.0, 'Hillside Grazing Ewes', { skipOcc: true }],
+      ['npc_sheep_flock', 5.2, -5.8, 0.3, 0.96, 'Switchback Ewe', { skipOcc: true }], ['animal_shepherd_dog', 4.6, -3.6, -0.4, 1.0, 'Switchback Patou', { skipOcc: true }],
+      ['animal_mountain_goat', -6.8, -5.8, 0.7, 1.0, 'Pass Crag Goat', { skipOcc: true }], ['prop_campfire_traveler', -3.6, 3.2, 0.2, 0.95, undefined, { occRadius: 0.9 }],
     ]);
+    // Reuse the ruined keep asset as an older 1244 Albigensian Crusade frontier ruin overlooking Hamlet Switchback
+    const ruinCands: Array<[number, number]> = [[s.x + 0.4, s.z - 8.6], [s.x - 8.4, s.z + 5.8], [s.x + 8.6, s.z - 5.6], [s.x - 8.8, s.z - 6.2]];
+    for (const rad of [10.4, 12.6, 14.8, 17.0]) for (let a = 0; a < 16; a++) ruinCands.push([s.x + Math.cos((a / 16) * Math.PI * 2) * rad, s.z + Math.sin((a / 16) * Math.PI * 2) * rad]);
+    for (const [rx, rz] of ruinCands) {
+      if (rx < 8 || rx > ctx.W - 8 || rz < 8 || rz > ctx.D - 8 || ctx.rivers.waterDist(rx, rz) < 4.5 || ctx.roadDist[Math.round(rz) * ctx.W + Math.round(rx)] < 3.2 || ctx.occ.overlaps(rx, rz, 3.0)) continue;
+      const rh = clamp(getH(ctx, rx, rz), WATER_LEVEL + 0.8, 18.5);
+      if ([0, 1, 2, 3, 4, 5, 6, 7].some((k) => Math.abs(getH(ctx, rx + Math.cos(k * Math.PI / 4) * 3.4, rz + Math.sin(k * Math.PI / 4) * 3.4) - rh) > 1.15)) continue;
+      flattenDisc(ctx.height, ctx.W, ctx.D, rx, rz, rh, 3.6, 5.8, ctx.rivers, ctx.padLock);
+      placeInst(ctx, 'terrain_chateau_ruin', rx, rz, yawToward(rx, rz, s.x, s.z), 1.12, 'hamlet_switchback', 'Old Alion Border Keep (1244 Ruin)', { occRadius: 2.8, padY: rh });
+      paintTileDisc(ctx, rx, rz, 3.0, 7, true); break;
+    }
     addPickup(ctx, { id: 'pk_herb_ironroot_1', zone: 'overworld', region: 'hamlet_switchback', kind: 'herb', x: s.x + 4.4, z: s.z - 3.2, label: 'Alpine Ironroot Cluster', itemId: 'mat_ironroot', qty: 2 });
     s.spawnX = Math.round(s.x); s.spawnZ = Math.round(s.z + 0.5);
   }

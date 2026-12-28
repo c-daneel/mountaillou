@@ -42,6 +42,7 @@ const RAW_FOOTPRINTS: Record<string, Entry> = {
   bldg_herbalist_ostal: B(-1.784, 1.941, -1.324, 1.17, -0.005, 3.34, [1.94, 1.73, 3.35, 2.6]),
   bldg_maury_shepherd_ostal: B(-2.011, 2.174, -1.293, 1.385, 0, 3.14, [2.17, 1.38, 3.14, 2.58]),
   bldg_miller_farmhouse: B(-1.947, 1.642, -1.226, 1.878, -0.003, 3.9, [1.95, 1.89, 3.9, 2.72]),
+  bldg_montaillou_chateau: B(-1.92, 1.92, -1.76, 1.88, 0, 5.45, [2.06, 1.90, 6.13, 2.80]),
   bldg_parish_rectory: B(-1.56, 1.295, -1.445, 1.81, 0, 4.99),
   bldg_southeast_ostal: B(-2.05, 2.002, -1.278, 1.51, 0.003, 3.767),
   bldg_southwest_ostal: B(-1.875, 1.546, -1.361, 1.428, 0, 3.604, [1.88, 1.56, 3.6, 2.44]),

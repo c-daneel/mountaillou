@@ -544,7 +544,7 @@ export class ModalsView {
     const ending = state.endingChoice, epilogueBook = getCachedGameData()?.story.books.find((b) => b.id === 'book_22_epilogue_decree');
     const moralEntries = Object.entries(state.moralFlags).filter(([k]) => !k.startsWith('met_'));
     const storyHtml = !ending
-      ? `<div class="card font-story" style="font-size:16.5px;line-height:1.6">The wicker colossus collapses in a shower of violet sparks before the Seventh-Hearth Obelisk. Beneath the ruined Château de Montaillou, the ley-lines of the Pyrenees pulse awaiting your hand. Choose the fate of Montaillou:</div>
+      ? `<div class="card font-story" style="font-size:16.5px;line-height:1.6">The wicker colossus collapses in a shower of violet sparks before the Seventh-Hearth Obelisk. Beneath the hilltop Château de Montaillou, the ley-lines of the Pyrenees pulse awaiting your hand. Choose the fate of Montaillou:</div>
         <div class="grid-2"><button class="card highlight" id="ending-rekindle-btn" style="text-align:left;cursor:pointer;color:var(--text-primary)">
           <strong class="font-display" style="font-size:15px;color:var(--accent)">☀️ Rekindle the Seven Hearths</strong>
           <div class="font-story" style="font-size:14.5px;color:var(--text-secondary);margin-top:4px">Invert the Coven's ritual with Montaillou's Parish Seal, purifying every valley stone and restoring warmth to the Pyrenees.</div></button>

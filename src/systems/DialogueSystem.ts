@@ -35,7 +35,8 @@ const BG_NPC_DIALOGUES: Record<string, BgNpcLine> = {
   'guillemette belot': ['Belot Household', "Turnip greens, winter leeks, and rowan sprigs above the lintel—that's how a mountain house endures."],
   'arnaud vital (village cobbler)': ['Village Cobbler', "Hobnails and greased ox-hide! Bring me boots chewed by scree and I'll sole them stout enough for Watchtower Ridge."],
   'alazaïs fauré': ['East Meadow Villager', "Watch the red squirrels in the beech boughs—they've hoarded twice their usual acorns. A hard winter is coming."],
-  'bernard marty (highland drover)': ['Highland Drover', "Don't climb toward the ruined Château unprepared. Strange lights dance behind that fallen masonry after dusk."],
+  'bernard marty (highland drover)': ['Highland Drover', "Don't climb toward the Château crag unprepared. Strange lights dance behind the cliff cleft after dusk."],
+  'castellan bailiff of foix': ['Castellan Garrison of Foix', "The Count of Foix keeps this hilltop keep garrisoned tight—not like that old Alion border fort down by Hamlet Switchback, which the Crusaders pulled down back in '44.", 'Heard anything beneath the keep?', 'Aye—strange humming rises through the north cellar stones when the mist rolls in, and dry-stone rubble blocks the old outer cliff cleft.'],
   'montaillou woodcutter': ['Village Woodcutter', 'Beechwood splits clean if you season it dry. Lately the timber up by the standing stones smells of burnt pitch.'],
   // Bustling Valfoix Bastide citizens
   'master arnaut the draper': ['Cloth Merchant', 'Scarlet broadcloth from Carcassonne and fine dyed wool! Though with brigands choking Pine Crossroads, this bolt may be my last for a month.'],

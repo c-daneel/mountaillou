@@ -40,7 +40,7 @@
           "Montaillou Sunken Crypt"
         ],
         "summary": "Returning home beneath a sky laced with seven violet-amber ley-lines, you confront Father Bernard—the beloved priest who struck a desperate pact with The Hollow Shepherd to shield Montaillou from famine and the Valfoix Inquisition's tax-blade, never realizing the ancient spirit intends to swallow the entire valley.",
-        "turningPoint": "Choose whether to share your proof with Inquisitor Matthieu for city guard support or handle the parish quietly to spare Montaillou from Tribunal reprisals; confront Father Bernard to break the seal or fight through his zealots; then descend beneath the ruined château to face The Hollow Shepherd and decide the fate of the Seven Hearths."
+        "turningPoint": "Choose whether to share your proof with Inquisitor Matthieu for city guard support or handle the parish quietly to spare Montaillou from Tribunal reprisals; confront Father Bernard to break the seal or fight through his zealots; then descend beneath Château de Montaillou to face The Hollow Shepherd and decide the fate of the Seven Hearths."
       }
     ],
     "endings": [
@@ -250,7 +250,7 @@
         "personality": "Quiet, observant, speaks to wolves and snowstorms more comfortably than city magistrates; loyal to the bone.",
         "dialogueTag": "[Ranger — Track & Wilds]",
         "signatureLine": "\"Wolves don't abandon clean mutton to chew blackened pine bark. Something under these ridges is making the mountain sick.\"",
-        "secret": "Saw hooded figures entering the Château ruin six months ago and said nothing because one of them walked with Father Bernard's limp."
+        "secret": "Saw hooded figures creeping behind the Château keep six months ago and said nothing because one of them walked with Father Bernard's limp."
       },
       {
         "id": "fantasy_cleric",
@@ -573,7 +573,7 @@
         "n_safe": {
           "speaker": "Father Bernard",
           "mood": "Reassuring",
-          "text": "\"Montaillou has stood beneath its ruined château for three hundred winters, and not a single wolf has dared cross the cobbles of this well. Go earn your renown in the valley—just steer clear of the old château stairs at night. The stonework is rotten.\"",
+          "text": "\"Montaillou has stood beneath its hilltop château for three hundred winters, and not a single wolf has dared cross the cobbles of this well. Go earn your renown in the valley—just steer clear of the rear château crag at night. Strange draughts rise from that cliff cleft.\"",
           "choices": [
             {
               "label": "\"Understood. We'll report back once we reach Valfoix.\"",
@@ -1016,7 +1016,7 @@
         "n1": {
           "speaker": "Father Bernard",
           "mood": "Haunted & Exhausted, Holding the Open Parish Register",
-          "text": "*Seven violet-gold arcs of light roar overhead into the ruined château keep behind him. Bernard looks ten years older, soot smudged across his wine-crimson mozetta.* \"You came home too soon... Just one more hour! One more verse from the Register, and Montaillou would never starve, never bend to Valfoix's tax-knives, never freeze again!\"",
+          "text": "*Seven violet-gold arcs of light roar overhead into the stone château keep behind him. Bernard looks ten years older, soot smudged across his wine-crimson mozetta.* \"You came home too soon... Just one more hour! One more verse from the Register, and Montaillou would never starve, never bend to Valfoix's tax-knives, never freeze again!\"",
           "choices": [
             {
               "label": "\"Look down at the valley, Bernard! Blighted wheat, drowned guards, risen dead—the Shepherd lied to you!\"",
@@ -1577,7 +1577,7 @@
       "region": "Montaillou Village (Rectory Table)",
       "accent": "#9f1239",
       "clueTag": "Foreshadowing • Act I",
-      "body": "Year of Our Lord 1320, Feast of All Souls.\n\nThirty-nine hearths (ostals) keep smoke in Montaillou this autumn. Two winters past we counted forty-four. The frost came three weeks early over the Shepherd Passes, and Valfoix's tithe-cart took every third sack of rye before Martinmas.\n\n[Margin note in sharper, fresher ink:]\n\"Brother Matthieu rides the valley road asking after old mountain customs. He believes our silence is stubbornness. He does not see that starvation kills faster than any Tribunal. Tonight I unlocked the dry-stone cellar beneath the ruined château. The chalk walls are warm—and the oldest book in the vault is written in Occitan older than the church itself.\""
+      "body": "Year of Our Lord 1320, Feast of All Souls.\n\nThirty-nine hearths (ostals) keep smoke in Montaillou this autumn. Two winters past we counted forty-four. The frost came three weeks early over the Shepherd Passes, and Valfoix's tithe-cart took every third sack of rye before Martinmas.\n\n[Margin note in sharper, fresher ink:]\n\"Brother Matthieu rides the valley road asking after old mountain customs. He believes our silence is stubbornness. He does not see that starvation kills faster than any Tribunal. Tonight I unlocked the dry-stone cellar beneath the château crag. The chalk walls are warm—and the oldest book in the vault is written in Occitan older than the church itself.\""
     },
     {
       "id": "book_02_seven_warm_stones",
@@ -1694,7 +1694,7 @@
       "region": "Montaillou Sunken Crypt (Climax Chamber)",
       "accent": "#dc2626",
       "clueTag": "Emotional Epilogue • Act III",
-      "body": "To whoever survives to read this in Montaillou:\n\nI never wished harm upon a single valley child. When the winter of 1319 took little Jeannette from the Clergue ostal and the tax-riders laughed at our empty granaries, I prayed until my knees bled—and the only voice that answered came from beneath the ruined château.\n\nIt spoke with the sound of crackling firewood and promised Montaillou would never grow cold again. By the time I saw Corvin raising the dead in the silver mines, the seventh stone was already lit, and the Shepherd whispered my own parish's names back at me like hostages.\n\nIf you have ended what I began, bury my ring under the village well, and tell Pierre and Beatrice that their foolish priest tried—too late—to put out the fire he lit.\n\n— Bernard Clergue"
+      "body": "To whoever survives to read this in Montaillou:\n\nI never wished harm upon a single valley child. When the winter of 1319 took little Jeannette from the Clergue ostal and the tax-riders laughed at our empty granaries, I prayed until my knees bled—and the only voice that answered came from the ancient vault beneath the château.\n\nIt spoke with the sound of crackling firewood and promised Montaillou would never grow cold again. By the time I saw Corvin raising the dead in the silver mines, the seventh stone was already lit, and the Shepherd whispered my own parish's names back at me like hostages.\n\nIf you have ended what I began, bury my ring under the village well, and tell Pierre and Beatrice that their foolish priest tried—too late—to put out the fire he lit.\n\n— Bernard Clergue"
     },
     {
       "id": "book_15_shepherd_rubbing",

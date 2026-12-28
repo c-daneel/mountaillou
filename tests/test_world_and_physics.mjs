@@ -221,6 +221,10 @@ try {
       }
       const hearths = ow.instances.filter((i) => i.asset === 'terrain_hearth_stone');
       assert.equal(hearths.length, 7, `Seed #${seed} expected 7 Hearth-Stones, got ${hearths.length}`);
+      // Historical Montaillou Château lock: intact Castellan Keep in Montaillou, ruined 1244 keep reused at Hamlet Switchback
+      assert.equal(ow.instances.filter((i) => i.region === 'montaillou' && i.asset === 'bldg_montaillou_chateau').length, 1, `Seed #${seed} missing intact bldg_montaillou_chateau in Montaillou`);
+      assert.equal(ow.instances.filter((i) => i.region === 'montaillou' && i.asset === 'terrain_chateau_ruin').length, 0, `Seed #${seed} must not place terrain_chateau_ruin in Montaillou`);
+      assert.equal(ow.instances.filter((i) => i.region === 'hamlet_switchback' && i.asset === 'terrain_chateau_ruin').length, 1, `Seed #${seed} missing reused terrain_chateau_ruin at hamlet_switchback`);
       for (const h of hearths) {
         const p = phys.findWorldPath(sx, sz, h.x, h.z, 120000);
         assertIntegerGridPath(p, `Seed #${seed} Hearth (${h.x},${h.z})`);

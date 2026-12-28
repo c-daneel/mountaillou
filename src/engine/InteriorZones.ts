@@ -32,7 +32,7 @@ const MODEL_BY_ASSET: Record<string, string> = {
   bldg_miller_farmhouse: 'int_farmhouse_kitchen', bldg_tenant_farm_ostal: 'int_farmhouse_kitchen', bldg_west_field_farmhouse: 'int_farmhouse_kitchen',
   bldg_valfoix_carters_guildhall: 'int_merchant_guildhall', bldg_valfoix_counting_house: 'int_merchant_guildhall',
   bldg_valfoix_watch_barracks: 'int_watch_barracks_toll', bldg_tollkeeper_cottage: 'int_watch_barracks_toll',
-  bldg_ferryman_tollhouse: 'int_watch_barracks_toll', terrain_watchtower: 'int_watch_barracks_toll',
+  bldg_ferryman_tollhouse: 'int_watch_barracks_toll', terrain_watchtower: 'int_watch_barracks_toll', bldg_montaillou_chateau: 'int_watch_barracks_toll',
   bldg_weeping_river_sanctum: 'int_river_sanctum',
 };
 const SHEPHERD_BUILDINGS = new Set(['bldg_maury_shepherd_ostal', 'bldg_switchback_ostal', 'bldg_abandoned_shepherd_hut', 'bldg_cheesemaker_bothy']);
@@ -59,6 +59,7 @@ export function resolveIndoorNpcsForBuilding(inst: WorldInstance): InteriorNpcSp
   if (a === 'terrain_smithy_forge') return [{ asset: 'npc_blacksmith', label: 'Master Guilhem the Smith', x: 7, z: 6, yaw: 0.1, region: 'valfoix' }];
   if (a === 'bldg_valfoix_apothecary' || (lbl.includes('apothecary') && reg === 'valfoix')) return [{ asset: 'npc_apothecary', label: 'Valfoix Master Apothecary', x: 7, z: 6, yaw: 0, region: 'valfoix' }];
   if (a === 'bldg_valfoix_tribunal_courthouse') return [{ asset: 'npc_inquisitor', label: 'Brother Matthieu (Inquisitor)', x: 7, z: 6, yaw: 0, region: 'valfoix' }];
+  if (a === 'bldg_montaillou_chateau') return [{ asset: 'npc_city_guard', label: 'Castellan Bailiff of Foix', x: 7, z: 6, yaw: 0, region: 'montaillou' }];
   return [];
 }
 

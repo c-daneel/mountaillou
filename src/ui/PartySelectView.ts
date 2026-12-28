@@ -38,7 +38,7 @@ export class PartySelectView {
           <div class="badge">Alpha 0.1 • Original Pyrenean Tabletop RPG</div>
           <h1 class="ps-title font-display" style="margin-top:6px">Montaillou: The Seven Hearths</h1>
           <p class="ps-subtitle font-story">
-            Assemble your 3-hero company beneath the ruined Château de Montaillou and uncover the secret of the seven cursed Hearth-Stones.
+            Assemble your 3-hero company beneath the hilltop Château de Montaillou and uncover the secret of the seven cursed Hearth-Stones.
           </p>
         </div>
         <div style="display:flex;gap:8px;flex-shrink:0">

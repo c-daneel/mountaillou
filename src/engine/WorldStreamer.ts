@@ -835,8 +835,9 @@ export class WorldStreamer {
         if (!bucket) { bucket = { key: bKey, asset: inst.asset, cx: 0, cz: 0, radius: 0, placements: [], loaded: false, loading: false, visible: false, batchedHandles: [], fallbackMeshes: [] }; bucketMap.set(bKey, bucket); }
         bucket.placements.push({ x: inst.x, y: snappedY, z: inst.z, yaw: inst.yaw, scale: inst.scale || 1 });
         if (zone.id === 'overworld' && isEnterableBuildingAsset(inst.asset)) {
-          const proxy = new THREE.Mesh(this.buildingHitGeo, this.hitProxyMat);
-          proxy.layers.set(2); proxy.position.set(inst.x, snappedY, inst.z); proxy.rotation.y = inst.yaw || 0; proxy.scale.setScalar(inst.scale || 1);
+          const proxy = new THREE.Mesh(this.buildingHitGeo, this.hitProxyMat), psc = inst.scale || 1;
+          proxy.layers.set(2); proxy.position.set(inst.x, snappedY, inst.z); proxy.rotation.y = inst.yaw || 0;
+          if (inst.asset === 'bldg_montaillou_chateau') proxy.scale.set(psc * 1.15, psc * 1.65, psc * 1.15); else proxy.scale.setScalar(psc);
           proxy.userData = { entityKind: 'portal', instanceIndex: idx, instance: inst, portalTargetZone: getInteriorIdForBuilding(idx) };
           proxy.updateMatrixWorld(true); this.instancedPropsGroup.add(proxy); this.buildingHitProxies.push(proxy);
         }
