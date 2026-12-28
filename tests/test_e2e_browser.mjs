@@ -474,6 +474,138 @@ try {
     assert.ok(bountyRes.badges.every((b) => b === '✨ New Bounty'), `Expected New Bounty badges, got ${JSON.stringify(bountyRes.badges)}`);
     await page.click('#modal-close-btn');
     await page.waitForTimeout(200);
+
+    // Blacksmith anvil-station AI + forging strike & Tavern Keeper upright tankard + Troubadour chest-cradled lute IK regression locks
+    await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const idx = g.streamer.worldData.zones.overworld.instances.findIndex((i) => i.asset === 'terrain_smithy_forge');
+      g.store.setZone(`int_bldg_${idx}`, 7, 10, 'valfoix');
+    });
+    await page.waitForFunction(() => {
+      const sp = Array.from(window.__MONT_GAME__.streamer.spawnedProps.values()).find((p) => p.inst?.asset === 'npc_blacksmith');
+      if (!sp) return false;
+      let ok = false; sp.group.traverse((o) => { if (o.isBone && o.name === 'rHand' && o.children.length > 0) ok = true; });
+      return ok;
+    }, null, { timeout: 15000 });
+    await page.waitForTimeout(700);
+    const smithCycle = await page.evaluate(() => new Promise((resolve) => {
+      const t0 = performance.now();
+      let smithMinY = Infinity, smithMaxY = -Infinity, bestStrike = null, sawHigh = false;
+      const step = () => {
+        const sp = Array.from(window.__MONT_GAME__.streamer.spawnedProps.values()).find((p) => p.inst?.asset === 'npc_blacksmith');
+        if (sp) {
+          sp.group.updateMatrixWorld(true);
+          const bones = {}; sp.group.traverse((o) => { if (o.isBone) bones[o.name] = o; });
+          const wMesh = bones.rHand?.children?.[0];
+          if (wMesh) {
+            let minY = Infinity, maxY = -Infinity, sx = 0, sz = 0, cnt = 0;
+            const v = sp.group.position.clone();
+            wMesh.traverse((o) => {
+              if (!o.isMesh || !o.geometry) return;
+              const pa = o.geometry.getAttribute('position');
+              for (let i = 0; i < pa.count; i++) {
+                const lz = pa.getZ(i);
+                if (lz > 0.22) {
+                  v.set(pa.getX(i), pa.getY(i), lz).applyMatrix4(o.matrixWorld);
+                  if (v.y < minY) minY = v.y; if (v.y > maxY) maxY = v.y;
+                  sx += v.x; sz += v.z; cnt++;
+                }
+              }
+            });
+            const st = { index: sp.index, x: sp.group.position.x, z: sp.group.position.z, yaw: sp.group.rotation.y, minY, maxY, cx: sx / (cnt || 1), cz: sz / (cnt || 1) };
+            if (maxY > smithMaxY) smithMaxY = maxY;
+            if (maxY > 1.55) sawHigh = true;
+            if (sawHigh && minY < smithMinY) { smithMinY = minY; bestStrike = st; }
+          }
+        }
+        if ((sawHigh && bestStrike && smithMinY < 1.15) || performance.now() - t0 > 3600) {
+          resolve({ smithMinY, smithMaxY, bestStrike, sawHigh });
+          return;
+        }
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }));
+    const { smithMinY, smithMaxY, bestStrike: smithStrike } = smithCycle;
+    assert.ok(smithStrike && Math.cos(smithStrike.yaw) < -0.85, `Blacksmith not facing anvil at workstation: ${JSON.stringify(smithCycle)}`);
+    assert.ok(smithStrike.cx >= 6.65 && smithStrike.cx <= 7.40 && smithStrike.cz >= 4.80 && smithStrike.cz <= 5.38 && smithMinY >= 0.88 && smithMinY <= 1.28, `Blacksmith hammer strike missed anvil face: ${JSON.stringify(smithCycle)}`);
+    assert.ok(smithMaxY > 1.50, `Blacksmith forging cycle lacks high wind-up (maxY=${smithMaxY.toFixed(2)})`);
+    // Verify dialogue stops hammering & turns toward hero in resting stance
+    await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const sp = Array.from(g.streamer.spawnedProps.values()).find((p) => p.inst?.asset === 'npc_blacksmith');
+      if (sp) g.livingWorld?.setDialogueNpc?.(sp.index);
+      g.store.state.mode = 'dialogue';
+    });
+    await page.waitForFunction(() => {
+      const sp = Array.from(window.__MONT_GAME__.streamer.spawnedProps.values()).find((p) => p.inst?.asset === 'npc_blacksmith');
+      if (!sp) return false;
+      sp.group.updateMatrixWorld(true);
+      const bones = {}; sp.group.traverse((o) => { if (o.isBone) bones[o.name] = o; });
+      const wMesh = bones.rHand?.children?.[0];
+      let maxY = -Infinity; const v = sp.group.position.clone();
+      wMesh?.traverse((o) => { if (!o.isMesh || !o.geometry) return; const pa = o.geometry.getAttribute('position'); for (let i = 0; i < pa.count; i++) { v.set(pa.getX(i), pa.getY(i), pa.getZ(i)).applyMatrix4(o.matrixWorld); if (v.y > maxY) maxY = v.y; } });
+      return Math.cos(sp.group.rotation.y) > 0.35 && maxY < 1.18;
+    }, null, { timeout: 5000 });
+    const smithRest = await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const sp = Array.from(g.streamer.spawnedProps.values()).find((p) => p.inst?.asset === 'npc_blacksmith');
+      sp.group.updateMatrixWorld(true);
+      const bones = {}; sp.group.traverse((o) => { if (o.isBone) bones[o.name] = o; });
+      const wMesh = bones.rHand?.children?.[0];
+      let maxY = -Infinity; const v = sp.group.position.clone();
+      wMesh?.traverse((o) => { if (!o.isMesh || !o.geometry) return; const pa = o.geometry.getAttribute('position'); for (let i = 0; i < pa.count; i++) { v.set(pa.getX(i), pa.getY(i), pa.getZ(i)).applyMatrix4(o.matrixWorld); if (v.y > maxY) maxY = v.y; } });
+      g.store.state.mode = 'exploration'; g.livingWorld?.setDialogueNpc?.(null);
+      return { yaw: sp.group.rotation.y, maxY };
+    });
+    assert.ok(Math.cos(smithRest.yaw) > 0.35 && smithRest.maxY < 1.18, `Blacksmith did not settle into resting pose facing hero during dialogue: ${JSON.stringify(smithRest)}`);
+
+    // Golden Fleece Tavern: verify upright tankard & chest-cradled two-hand IK lute
+    await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const idx = g.streamer.worldData.zones.overworld.instances.findIndex((i) => i.asset === 'terrain_tavern_inn');
+      g.store.setZone(`int_bldg_${idx}`, 7, 10, 'valfoix');
+    });
+    await page.waitForFunction(() => {
+      const g = window.__MONT_GAME__;
+      const gsp = Array.from(g.streamer.spawnedProps.values()).find((p) => p.inst?.asset === 'npc_tavern_keeper');
+      const bsp = Array.from(g.streamer.spawnedProps.values()).find((p) => p.inst?.asset === 'npc_bard_troubadour');
+      if (!gsp || !bsp) return false;
+      let okG = false, okB = false;
+      gsp.group.traverse((o) => { if (o.isBone && o.name === 'rHand' && o.children.length > 0) okG = true; });
+      bsp.group.traverse((o) => { if (o.isBone && o.name === 'chest' && o.children.some((c) => c.type === 'Group')) okB = true; });
+      return okG && okB;
+    }, null, { timeout: 15000 });
+    await page.waitForTimeout(300);
+    const tavernPropDiag = await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const gsp = Array.from(g.streamer.spawnedProps.values()).find((p) => p.inst?.asset === 'npc_tavern_keeper');
+      const bsp = Array.from(g.streamer.spawnedProps.values()).find((p) => p.inst?.asset === 'npc_bard_troubadour');
+      gsp.group.updateMatrixWorld(true); bsp.group.updateMatrixWorld(true);
+      const gb = {}, bb = {};
+      gsp.group.traverse((o) => { if (o.isBone) gb[o.name] = o; });
+      bsp.group.traverse((o) => { if (o.isBone) bb[o.name] = o; });
+      const tankUp = gsp.group.position.clone().set(0, 0, 1).transformDirection(gb.rHand.children[0].matrixWorld);
+      const lute = bb.chest.children.find((c) => c.type === 'Group');
+      const posOf = (o) => { const m = o.matrixWorld.elements; return { x: m[12], y: m[13], z: m[14] }; };
+      const pChest = posOf(bb.chest), pLute = posOf(lute);
+      const nrm = bsp.group.position.clone().set(0, 0, 1).transformDirection(lute.matrixWorld);
+      const fwd = { x: Math.sin(bsp.group.rotation.y), z: Math.cos(bsp.group.rotation.y) };
+      const neckPt = bsp.group.position.clone().set(0.24, -0.008, 0.016).applyMatrix4(lute.matrixWorld);
+      const lGrip = bsp.group.position.clone().set(-0.034, -0.098, 0).applyMatrix4(bb.lHand.matrixWorld);
+      return {
+        tankUpY: tankUp.y,
+        luteY: pLute.y,
+        distToChest: Math.hypot(pLute.x - pChest.x, pLute.y - pChest.y, pLute.z - pChest.z),
+        soundboardFwdDot: nrm.x * fwd.x + nrm.z * fwd.z,
+        lHandToNeck: lGrip.distanceTo(neckPt),
+      };
+    });
+    assert.ok(tavernPropDiag.tankUpY > 0.94, `Tavern keeper tankard not upright (upY=${tavernPropDiag.tankUpY.toFixed(3)})`);
+    assert.ok(tavernPropDiag.luteY >= 1.02 && tavernPropDiag.luteY <= 1.35 && tavernPropDiag.distToChest < 0.28, `Bard lute not cradled at chest: ${JSON.stringify(tavernPropDiag)}`);
+    assert.ok(tavernPropDiag.soundboardFwdDot > 0.75 && tavernPropDiag.lHandToNeck < 0.08, `Bard lute facing/fretting IK regressed: ${JSON.stringify(tavernPropDiag)}`);
+    await page.click('#hud-exit-interior-btn');
+    await page.waitForFunction(() => window.__MONT_GAME__.store.state.zone === 'overworld', null, { timeout: 10000 });
   });
 
   // 5. Tactical Combat Flow + Shot #3 + Bug #2 (mid-combat save reload scrub) + Bug #1 (wipe spawn)

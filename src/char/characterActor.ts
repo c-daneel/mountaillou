@@ -31,15 +31,11 @@ export interface BipedPresetConfig {
 }
 
 export interface CharacterActorHandle {
-  readonly root: THREE.Group;
-  setCombatMode(inCombat: boolean): void;
-  setMoving(moving: boolean, speedScale?: number): void;
-  setSeated?(seated: boolean, seatHeight?: number): void;
-  playOneShot(clip: ActorClipName, onDone?: () => void): void;
-  setDead(dead: boolean): void;
+  readonly root: THREE.Group; setCombatMode(inCombat: boolean): void; setMoving(moving: boolean, speedScale?: number): void;
+  setSeated?(seated: boolean, seatHeight?: number): void; setWorking?(working: boolean): void;
+  playOneShot(clip: ActorClipName, onDone?: () => void): void; setDead(dead: boolean): void;
   update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void;
-  rebuildEquipment?(cfg: BipedPresetConfig): void;
-  dispose(): void;
+  rebuildEquipment?(cfg: BipedPresetConfig): void; dispose(): void;
 }
 
 const D = Math.PI / 180;
@@ -510,7 +506,7 @@ export class BipedActor implements CharacterActorHandle {
   private attachedNodes: THREE.Object3D[] = []; private _pendingCapeRest: Float32Array | null = null;
   private readonly basePose = new Float32Array(PL); private readonly outPose = new Float32Array(PL);
   private inCombat = false; private moving = false; private moveBlend = 0; private runBlend = 0;
-  private seated = false; private sitBlend = 0; private sitSeatH = 0.45;
+  private seated = false; private sitBlend = 0; private sitSeatH = 0.45; private working = false; private workBlend = 0;
   private phase = Math.random() * Math.PI * 2; private prevWorldX = NaN; private prevWorldZ = NaN;
   private smoothSpeed = 0; private dead = false; private deathT = 0;
   private oneShotClip: ActorClipName | null = null; private oneShotAge = 0; private oneShotDur = 0.7; private oneShotOnDone?: () => void;
@@ -583,8 +579,8 @@ export class BipedActor implements CharacterActorHandle {
         if (minZ < -0.2) w.buttDist = -minZ;
       }
       this.weapon = w; this.bow = w.bow ?? null; this.pendulum = w.pendulum ?? null;
-      const side = w.hand === 'lHand' ? 'l' : 'r'; w.mesh.position.copy(this.grip[side]); attach(w.hand, w.mesh);
-      if (side === 'l') fistL = 1; else fistR = 1;
+      if (w.hand === 'chest') { attach('chest', w.mesh); fistL = 0.82; fistR = 0.42; }
+      else { const side = w.hand === 'lHand' ? 'l' : 'r'; w.mesh.position.copy(this.grip[side]); attach(w.hand, w.mesh); if (side === 'l') fistL = 1; else fistR = w.carry === 'tome' ? 0.44 : 1; }
       if (w.offhandMesh) { w.offhandMesh.position.copy(this.grip.l); attach('lHand', w.offhandMesh); fistL = 1; }
     }
     if (cfg.shield && (!this.weapon || !this.weapon.hidesShield)) { attach('lHand', buildKnightShield(cfg.shieldVariant ?? 'foix', this.grip.l)); fistL = 1; }
@@ -611,6 +607,7 @@ export class BipedActor implements CharacterActorHandle {
   public setCombatMode(inCombat: boolean): void { this.inCombat = inCombat; }
   public setMoving(moving: boolean): void { this.moving = moving; }
   public setSeated(seated: boolean, seatHeight = 0.45): void { this.seated = seated; if (seated) { this.sitSeatH = seatHeight; this.moving = false; } }
+  public setWorking(working: boolean): void { this.working = working; }
   public setDead(dead: boolean): void { this.dead = dead; if (dead) this.deathT = 0; }
   public playOneShot(clip: ActorClipName, onDone?: () => void): void {
     if (clip === 'Death') { this.dead = true; this.deathT = 0; this.oneShotClip = null; return; }
@@ -709,8 +706,21 @@ export class BipedActor implements CharacterActorHandle {
       setP(P, 'rUA', -0.26 - sPh * 0.08 * move + breath * 0.012 * idle, -0.06, -0.16);
       setP(P, 'rFA', -0.56, 0, 0); setP(P, 'rHand', 0, 0, 0);
     } else if (carry === 'tankard') {
-      setP(P, 'rUA', -0.26 - sPh * 0.06 * move + breath * 0.012 * idle, 0.12, -0.10);
-      setP(P, 'rFA', -0.98, 0, 0); setP(P, 'rHand', -0.30, 0, 0);
+      const rUA = -0.24 - sPh * 0.05 * move + breath * 0.010 * idle, rFA = -1.02 + sPh * 0.03 * move;
+      setP(P, 'rUA', rUA, 0.14, -0.08); setP(P, 'rFA', rFA, 0, 0);
+      setP(P, 'rHand', -Math.PI * 0.5 - rUA - rFA - P[IX.spine] - P[IX.chest], P[IX.rUA + 2], 0);
+    } else if (carry === 'hammer') {
+      setP(P, 'rUA', -0.14 - sPh * 0.14 * move + breath * 0.012 * idle, 0.05, -0.06);
+      setP(P, 'rFA', -0.44 - Math.max(0, -sPh) * 0.10 * move, 0, 0); setP(P, 'rHand', 0.02, 0, 0);
+    } else if (carry === 'lute') {
+      const strum = idle > 0.35 && !this.oneShotClip ? (Math.sin(timeSec * 5.6 + this.seed) * 0.11 + Math.sin(timeSec * 11.2 + this.seed) * 0.04) * idle : 0;
+      setP(P, 'rUA', -0.56 - sPh * 0.03 * move, 0.44, -0.06); setP(P, 'rFA', -1.18 + strum, 0, 0); setP(P, 'rHand', 0.06, 0.28, strum * 0.65);
+      if (idle > 0.5) { P[IX.chest + 2] += Math.sin(timeSec * 2.8 + this.seed) * 0.035 * idle; P[IX.head] += 0.08 * idle; }
+    } else if (carry === 'tome') {
+      setP(P, 'rUA', -0.36 - sPh * 0.05 * move + breath * 0.012 * idle, 0.28, -0.06); setP(P, 'rFA', -1.08, -0.55, 0); setP(P, 'rHand', 0.06, 0.14, 0.16);
+      if (this.cfg.ambientWork === 'priest' && idle > 0.6 && !this.oneShotClip) {
+        P[IX.head] += 0.12 * idle; setP(P, 'lUA', -0.34, -0.16, 0.08); setP(P, 'lFA', -0.82 + Math.sin(timeSec * 1.6 + this.seed) * 0.06, 0, 0);
+      }
     } else if (carry === 'upright') {
       const walkBob = -sPh * 0.05 * move;
       const rUA = (combatW ? -0.44 : -0.24) + walkBob + breath * 0.010 * idle;
@@ -751,20 +761,20 @@ export class BipedActor implements CharacterActorHandle {
       setP(P, 'lUA', (combatW ? -0.34 : -0.14) + sPh * 0.08 * move, combatW ? -0.42 : -0.10, combatW ? 0.20 : 0.14);
       setP(P, 'lFA', combatW ? -0.64 : -0.46, 0, 0); setP(P, 'lHand', combatW ? 0.18 : 0.06, 0, 0);
     }
-    if (idle > 0.6 && !this.oneShotClip && !this.dead) {
-      if (this.cfg.ambientWork === 'smith') {
-        const beat = Math.sin(timeSec * 4.2 + this.seed);
-        setP(P, 'rUA', -0.45 - beat * 0.28, -0.15, -0.26); setP(P, 'rFA', -0.72 - beat * 0.25, 0, 0);
-      } else if (this.cfg.ambientWork === 'bard') {
-        setP(P, 'rUA', -0.62, 0.28, -0.18); setP(P, 'rFA', -1.05 + Math.sin(timeSec * 6.5 + this.seed) * 0.16, 0, 0);
-        setP(P, 'lUA', -0.68, -0.25, 0.22); setP(P, 'lFA', -0.95, 0, 0);
-      } else if (this.cfg.ambientWork === 'priest') {
-        setP(P, 'rUA', -0.36, 0.14, -0.14); setP(P, 'rFA', -1.10, 0, 0); setP(P, 'rHand', 0.08, 0.20, 0);
-      }
+    this.workBlend = damp(this.workBlend, this.working && carry === 'hammer' && !this.dead && !this.inCombat && !this.oneShotClip && !this.seated && move < 0.18 ? 1 : 0, 9, dt);
+    const wb = this.workBlend;
+    if (wb > 0.005) {
+      const u = (timeSec * 0.92 + this.seed * 0.07) % 1;
+      const h = u < 0.44 ? 0.22 + 0.78 * smoothstep(0.04, 0.42, u) : u < 0.53 ? 1 - Math.pow((u - 0.44) / 0.09, 1.7)
+        : u < 0.61 ? 0 : u < 0.72 ? 0.22 * Math.sin(((u - 0.61) / 0.11) * Math.PI) : 0.22 * smoothstep(0.72, 0.84, u);
+      const bW = (b: string, x: number, y: number, z: number) => { const i = IX[b]; P[i] = lerp(P[i], x, wb); P[i + 1] = lerp(P[i + 1], y, wb); P[i + 2] = lerp(P[i + 2], z, wb); };
+      P[HY] = lerp(P[HY], -0.015 - (1 - h) * 0.015, wb); P[HZ] = lerp(P[HZ], 0.01, wb);
+      bW('spine', 0.22 - h * 0.18, 0, 0); bW('chest', 0.12 - h * 0.16, -0.10 + h * 0.18, 0); bW('head', 0.22 + h * 0.08, 0, 0);
+      bW('lUA', -0.74, -0.22, 0.08); bW('lFA', -0.62, -0.18, 0); bW('lHand', 0.12, Math.sin(u * Math.PI * 2) * 0.08, 0);
+      bW('rUA', lerp(-1.04, -1.42, h), lerp(0.26, 0.14, h), lerp(-0.02, -0.14, h)); bW('rFA', lerp(-0.34, -0.96, h), 0, 0); bW('rHand', lerp(0.36, -0.14, h), 0, 0);
     }
-    // Apply per-body clothing/quiver/scabbard arm abduction clearance so resting arms never clip hips/robes/gear
-    P[IX.lUA + 2] += this.armOutL * clamp(1 - Math.abs(P[IX.lUA]) / 0.9, 0, 1);
-    P[IX.rUA + 2] -= this.armOutR * clamp(1 - Math.abs(P[IX.rUA]) / 0.9, 0, 1);
+    P[IX.lUA + 2] += this.armOutL * clamp(1 - Math.abs(P[IX.lUA]) / 0.9, 0, 1) * (1 - wb);
+    P[IX.rUA + 2] -= this.armOutR * clamp(1 - Math.abs(P[IX.rUA]) / 0.9, 0, 1) * (1 - wb);
     this.sitBlend = damp(this.sitBlend, this.seated && !this.dead && !this.inCombat && move < 0.15 ? 1 : 0, 14, dt);
     const sitK = this.sitBlend;
     if (sitK > 0.005) {
@@ -786,8 +796,7 @@ export class BipedActor implements CharacterActorHandle {
       else if (carry === 'one' || carry === 'greatsword' || carry === 'dual' || carry === 'censer') { blendB('rUA', -0.18, 0.08, -0.24); blendB('rFA', -0.74, 0, 0); blendB('rHand', -0.26, 0, 0); }
       else { blendB('rUA', -0.26, 0.12, -0.16); blendB('rFA', -0.68, 0, 0); blendB('rHand', 0.12, 0, 0.06); }
     }
-    // Keep upright staves/halberds/monstrances strictly vertical in XY regardless of right-arm abduction!
-    if (carry === 'upright' && !combatW) P[IX.rHand + 1] = P[IX.rUA + 2];
+    if ((carry === 'upright' || carry === 'tankard') && !combatW) P[IX.rHand + 1] = P[IX.rUA + 2];
     this.outPose.set(P);
     let bowDrawK = 0, showArrow = false;
     const clipMap: Partial<Record<ActorClipName, Array<[number, 'base' | PartialPose]>>> = { Cast: CLIP_CAST, UseItem: CLIP_USE, Throw: CLIP_THROW, Hit: CLIP_HIT, Talk: CLIP_TALK };
@@ -828,7 +837,8 @@ export class BipedActor implements CharacterActorHandle {
     this.bones[1].position.set(0, this.hipH + this.outPose[HY], this.outPose[HZ]);
     const twoHGreatsword = carry === 'greatsword' && combatW > 0 && !this.dead && !this.oneShotClip && this.weapon;
     const twoHCrossbow = carry === 'crossbow' && !this.dead && sitK < 0.5 && this.weapon;
-    this.mat.charUniforms.uFist.value.set(twoHGreatsword || twoHCrossbow ? 1 : this.baseFistL, this.baseFistR);
+    const twoHLute = carry === 'lute' && !this.dead && !this.oneShotClip && this.weapon;
+    this.mat.charUniforms.uFist.value.set(twoHGreatsword || twoHCrossbow ? 1 : twoHLute || wb > 0.5 ? 0.84 : this.baseFistL, this.baseFistR);
     if (this.bow) this.bow.setDraw(bowDrawK, showArrow);
     worldAnchor.updateWorldMatrix(true, false);
     this.root.updateWorldMatrix(false, true);
@@ -849,6 +859,11 @@ export class BipedActor implements CharacterActorHandle {
       _vT.set(0.014, -0.16, 0.014).applyMatrix4(this.weapon!.mesh.matrixWorld); _vA.set(0.14, 0, 0.99).transformDirection(this.weapon!.mesh.matrixWorld);
       this.boneMap.lFA.getWorldPosition(_vP); _vP.x += 0.06 * this.scale; _vP.y -= 0.12 * this.scale;
       solveArmIK(this.boneMap, _vT, _vA, _vP, this.grip.l); this.root.updateMatrixWorld(true);
+    } else if (twoHLute) {
+      const fretX = 0.24 + Math.sin(timeSec * 1.4 + this.seed) * 0.045 * idle;
+      _vT.set(fretX, -0.008, 0.016).applyMatrix4(this.weapon!.mesh.matrixWorld); _vA.set(1, 0, 0).transformDirection(this.weapon!.mesh.matrixWorld);
+      this.boneMap.lFA.getWorldPosition(_vP); _vF.set(0.14, -0.22, -0.04).transformDirection(this.boneMap.chest.matrixWorld);
+      _vP.addScaledVector(_vF, this.scale); solveArmIK(this.boneMap, _vT, _vA, _vP, this.grip.l); this.root.updateMatrixWorld(true);
     }
     if (this.capeSim) this.capeSim.update(this.capeContext(), dt, timeSec, wy + sitK * Math.max(0, this.sitSeatH - 0.02), sitK);
     if (this.pendulum) this.pendulum.update(dt);
@@ -888,8 +903,7 @@ export class QuadrupedActor implements CharacterActorHandle {
     this.mesh.add(built.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(built.bones));
     this.root.add(this.mesh); this.root.scale.setScalar(cfg.scale);
   }
-  public setCombatMode(c: boolean): void { this.inCombat = c; }
-  public setMoving(m: boolean): void { this.moving = m; }
+  public setCombatMode(c: boolean): void { this.inCombat = c; } public setMoving(m: boolean): void { this.moving = m; }
   public setDead(d: boolean): void { this.dead = d; if (d) this.deathT = 0; }
   public playOneShot(clip: ActorClipName, onDone?: () => void): void {
     if (clip === 'Death') { this.dead = true; this.deathT = 0; return; }
@@ -909,11 +923,8 @@ export class QuadrupedActor implements CharacterActorHandle {
     const mv = clamp(this.smoothSpeed / 2.2, 0, 1), B = this.B, body = B.body;
     if (!body) return;
     if (this.dead) {
-      this.deathT = Math.min(1, this.deathT + dt * 1.6);
-      const k = smoothstep(0, 1, this.deathT);
-      body.rotation.set(0, 0, k * Math.PI * 0.48);
-      body.position.copy(this.rest.body); body.position.y -= this.rest.body.y * 0.55 * k;
-      return;
+      this.deathT = Math.min(1, this.deathT + dt * 1.6); const k = smoothstep(0, 1, this.deathT);
+      body.rotation.set(0, 0, k * Math.PI * 0.48); body.position.copy(this.rest.body); body.position.y -= this.rest.body.y * 0.55 * k; return;
     }
     for (const [up, lo, off, dir] of [['lf', 'lf2', 0, 1], ['rf', 'rf2', Math.PI, 1], ['lb', 'lb2', Math.PI * 0.5, -1], ['rb', 'rb2', Math.PI * 1.5, -1]] as const) {
       const ph = this.phase + off, lift = Math.max(0, Math.cos(ph)) * 0.52 * mv;
@@ -932,12 +943,9 @@ export class QuadrupedActor implements CharacterActorHandle {
       const u = clamp(this.oneShotAge / this.oneShotDur, 0, 1);
       if (this.oneShotClip === 'Attack') {
         if (this.cfg.canRear) {
-          const rear = Math.sin(Math.PI * smoothstep(0, 0.72, u));
-          bodyPitch -= rear * 0.92; bodyYOff += rear * 0.22; jawOpen = 0.52 * rear;
+          const rear = Math.sin(Math.PI * smoothstep(0, 0.72, u)); bodyPitch -= rear * 0.92; bodyYOff += rear * 0.22; jawOpen = 0.52 * rear;
           if (B.lf) B.lf.rotation.x = -rear * 1.15; if (B.rf) B.rf.rotation.x = -rear * 1.15;
-        } else {
-          const snap = Math.sin(Math.PI * u); bodyPitch += snap * 0.24; neckPitch -= snap * 0.35; jawOpen = 0.55 * snap;
-        }
+        } else { const snap = Math.sin(Math.PI * u); bodyPitch += snap * 0.24; neckPitch -= snap * 0.35; jawOpen = 0.55 * snap; }
       } else if (this.oneShotClip === 'Hit') bodyPitch -= Math.sin(Math.PI * u) * 0.28;
       if (u >= 1) { const done = this.oneShotOnDone; this.oneShotClip = null; this.oneShotOnDone = undefined; done?.(); }
     }
@@ -974,8 +982,7 @@ export class ArachnidActor implements CharacterActorHandle {
     this.mesh.add(built.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(built.bones));
     this.root.add(this.mesh); this.root.scale.setScalar(cfg.scale);
   }
-  public setCombatMode(c: boolean): void { this.inCombat = c; }
-  public setMoving(m: boolean): void { this.moving = m; }
+  public setCombatMode(c: boolean): void { this.inCombat = c; } public setMoving(m: boolean): void { this.moving = m; }
   public setDead(d: boolean): void { this.dead = d; if (d) this.deathT = 0; }
   public playOneShot(clip: ActorClipName, onDone?: () => void): void {
     if (clip === 'Death') { this.dead = true; this.deathT = 0; return; }
@@ -995,12 +1002,10 @@ export class ArachnidActor implements CharacterActorHandle {
     const mv = clamp(this.smoothSpeed / 2.2, 0, 1), B = this.B, body = B.body;
     if (!body) return;
     if (this.dead) {
-      this.deathT = Math.min(1, this.deathT + dt * 2.0);
-      const k = smoothstep(0, 1, this.deathT);
+      this.deathT = Math.min(1, this.deathT + dt * 2.0); const k = smoothstep(0, 1, this.deathT);
       body.rotation.set(0, 0, k * Math.PI); body.position.copy(this.rest.body); body.position.y += 0.04 * k;
       for (let i = 1; i <= 4; i++) for (const [p, s] of [['l', 1], ['r', -1]] as const) {
-        if (B[`${p}${i}`]) B[`${p}${i}`].rotation.set(0, 0, s * 0.55 * k);
-        if (B[`${p}${i}b`]) B[`${p}${i}b`].rotation.set(0, 0, -s * 1.15 * k);
+        if (B[`${p}${i}`]) B[`${p}${i}`].rotation.set(0, 0, s * 0.55 * k); if (B[`${p}${i}b`]) B[`${p}${i}b`].rotation.set(0, 0, -s * 1.15 * k);
       }
       return;
     }
@@ -1032,11 +1037,9 @@ abstract class BipedDecorator implements CharacterActorHandle {
   protected readonly seed = Math.random() * 25;
   protected inCombat = false; protected moving = false; protected dead = false;
   constructor(bundle: CharAssetBundle, cfg: BipedPresetConfig) { this.inner = new BipedActor(bundle, cfg); this.root.add(this.inner.root); }
-  public setCombatMode(c: boolean): void { this.inCombat = c; this.inner.setCombatMode(c); }
-  public setMoving(m: boolean): void { this.moving = m; this.inner.setMoving(m); }
-  public setSeated(s: boolean, h?: number): void { this.inner.setSeated(s, h); }
-  public setDead(d: boolean): void { this.dead = d; this.inner.setDead(d); }
-  public playOneShot(clip: ActorClipName, onDone?: () => void): void { this.inner.playOneShot(clip, onDone); }
+  public setCombatMode(c: boolean): void { this.inCombat = c; this.inner.setCombatMode(c); } public setMoving(m: boolean): void { this.moving = m; this.inner.setMoving(m); }
+  public setSeated(s: boolean, h?: number): void { this.inner.setSeated(s, h); } public setWorking(w: boolean): void { this.inner.setWorking(w); }
+  public setDead(d: boolean): void { this.dead = d; this.inner.setDead(d); } public playOneShot(clip: ActorClipName, onDone?: () => void): void { this.inner.playOneShot(clip, onDone); }
   public abstract update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void;
   public dispose(): void { this.inner.dispose(); }
 }

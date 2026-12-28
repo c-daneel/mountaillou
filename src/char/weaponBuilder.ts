@@ -7,8 +7,8 @@ export interface BowController {
 }
 export interface PendulumController { pivot: THREE.Group; update(dt: number): void; }
 export interface BuiltWeapon {
-  mesh: THREE.Group; hand: 'rHand' | 'lHand'; offhandMesh?: THREE.Group;
-  carry: 'one' | 'upright' | 'greatsword' | 'bow' | 'dual' | 'censer' | 'crossbow' | 'torch' | 'basket' | 'tankard';
+  mesh: THREE.Group; hand: 'rHand' | 'lHand' | 'chest'; offhandMesh?: THREE.Group;
+  carry: 'one' | 'upright' | 'greatsword' | 'bow' | 'dual' | 'censer' | 'crossbow' | 'torch' | 'basket' | 'tankard' | 'hammer' | 'lute' | 'tome';
   hidesShield: boolean; buttDist?: number; bow?: BowController; pendulum?: PendulumController;
 }
 
@@ -742,24 +742,33 @@ function buildMiscProp(id: string): THREE.Group {
     const crookGeo = sharedGeo('npc_crook_arc', () => { const tg = new THREE.TorusGeometry(0.100, 0.015, 7, 14, Math.PI * 1.32); tg.rotateZ(-Math.PI * 0.52); tg.rotateY(-Math.PI / 2); return tg; });
     addPart(g, crookGeo, wood, [0, -0.085, 0.90]); addPart(g, gSph(0.020, 6, 6), brass, [0, -0.025, 0.84]);
   } else if (id === 'npc_hammer') {
-    addPart(g, gCyl(0.018, 0.021, 0.54, 8), wood, [0, 0, 0.14], [Math.PI / 2, 0, 0]); addPart(g, gCyl(0.022, 0.022, 0.15, 8), darkWood, [0, 0, -0.02], [Math.PI / 2, 0, 0]);
-    addPart(g, gBox(0.068, 0.14, 0.074), iron, [0, 0, 0.40]); addPart(g, gBox(0.064, 0.024, 0.070), steel, [0, -0.082, 0.40]);
-    addPart(g, gBox(0.062, 0.076, 0.026), iron, [0, 0.095, 0.40]); addPart(g, gBox(0.062, 0.016, 0.018), steel, [0, 0.138, 0.40]);
+    const hm = new THREE.Group(); hm.rotation.x = 0.64;
+    addPart(hm, gCyl(0.017, 0.020, 0.50, 8), wood, [0, 0, 0.19], [Math.PI / 2, 0, 0]); addPart(hm, gCyl(0.021, 0.022, 0.16, 8), darkWood, [0, 0, 0.01], [Math.PI / 2, 0, 0]);
+    addPart(hm, gBox(0.066, 0.132, 0.072), iron, [0, 0, 0.40]); addPart(hm, gBox(0.062, 0.026, 0.068), steel, [0, -0.078, 0.40]);
+    addPart(hm, gBox(0.060, 0.068, 0.026), iron, [0, 0.088, 0.40]); addPart(hm, gBox(0.058, 0.018, 0.016), steel, [0, 0.128, 0.40]);
+    addPart(hm, gBox(0.022, 0.032, 0.014), brass, [0, 0, 0.440]); g.add(hm);
   } else if (id === 'npc_lute') {
-    const lute = new THREE.Group(), spruce = mat(0xd8b47c, 0.72, 0.04);
-    addPart(lute, gSph(0.135, 12, 10), wood, [0, -0.01, 0.02], [0, 0, 0], [0.95, 0.50, 1.22]); addPart(lute, gCyl(0.120, 0.120, 0.012, 14), spruce, [0, 0.058, 0.02], [0, 0, 0], [0.96, 1, 1.22]);
-    addPart(lute, gCyl(0.040, 0.040, 0.016, 12), mat(0x28180e, 0.9, 0), [0, 0.060, 0.03]); addPart(lute, gTor(0.041, 0.005, 5, 12), brass, [0, 0.067, 0.03], [Math.PI / 2, 0, 0]);
-    addPart(lute, gBox(0.074, 0.014, 0.018), darkWood, [0, 0.068, -0.080]); addPart(lute, gBox(0.040, 0.018, 0.34), darkWood, [0, 0.052, 0.31]);
-    addPart(lute, gBox(0.038, 0.022, 0.13), wood, [0, 0.024, 0.51], [0.68, 0, 0]); lute.rotation.set(0.42, 0.68, 0.65); lute.position.set(0.085, -0.065, 0.115); g.add(lute);
+    const spruce = mat(0xd8b47c, 0.72, 0.04);
+    addPart(g, gSph(0.132, 14, 10), wood, [0, 0, -0.022], [0, 0, 0], [1.18, 0.94, 0.50]); addPart(g, gBox(0.024, 0.055, 0.020), darkWood, [-0.152, 0, 0.015]);
+    addPart(g, gCyl(0.122, 0.122, 0.012, 16), spruce, [0, 0, 0.038], [Math.PI / 2, 0, 0], [1.16, 1, 0.92]);
+    addPart(g, gCyl(0.038, 0.038, 0.015, 14), mat(0x24150c, 0.92, 0), [0.018, 0, 0.040], [Math.PI / 2, 0, 0]); addPart(g, gTor(0.039, 0.0045, 5, 14), brass, [0.018, 0, 0.045]);
+    addPart(g, gBox(0.016, 0.078, 0.014), darkWood, [-0.082, 0, 0.046]); addPart(g, gBox(0.32, 0.038, 0.020), wood, [0.27, 0, 0.028]);
+    addPart(g, gBox(0.33, 0.040, 0.007), darkWood, [0.26, 0, 0.040]); addPart(g, gBox(0.008, 0.040, 0.010), mat(0xefe6d0, 0.75, 0.04), [0.425, 0, 0.043]);
+    addPart(g, gBox(0.125, 0.036, 0.022), wood, [0.472, 0, 0.002], [0, 0.68, 0]);
+    for (let i = 0; i < 3; i++) addPart(g, gCyl(0.004, 0.004, 0.056, 5), darkWood, [0.455 + i * 0.022, 0, 0.002 - i * 0.018]);
+    for (const sy of [-0.015, -0.005, 0.005, 0.015]) addPart(g, gCyl(0.0018, 0.0018, 0.505, 4), brass, [0.172, sy, 0.047], [0, 0, Math.PI / 2]);
   } else if (id === 'npc_tankard') {
-    addPart(g, gTor(0.044, 0.0085, 6, 12, Math.PI * 1.1), brass, [0, -0.015, 0.038], [Math.PI / 2, Math.PI / 2, 0]); addPart(g, gCyl(0.064, 0.074, 0.175, 12), wood, [0, -0.015, 0.108]);
-    addPart(g, gTor(0.069, 0.0075, 6, 14), brass, [0, 0.048, 0.108], [Math.PI / 2, 0, 0]); addPart(g, gTor(0.075, 0.0075, 6, 14), brass, [0, -0.072, 0.108], [Math.PI / 2, 0, 0]);
-    addPart(g, gSph(0.060, 8, 6), mat(0xf4ecd8, 0.92, 0.02), [0, 0.075, 0.108], [0, 0, 0], [1, 0.44, 1]);
+    // Handle bar passes right through (0, 0.002, 0) inside closed fist; mug cylinder & foam run strictly along +Z (vertical when forearm is forward)
+    addPart(g, gCyl(0.0085, 0.0085, 0.082, 7), brass, [0, 0.002, 0], [Math.PI / 2, 0, 0]);
+    addPart(g, gBox(0.014, 0.038, 0.013), brass, [0, -0.017, 0.038]); addPart(g, gBox(0.014, 0.038, 0.013), brass, [0, -0.017, -0.038]);
+    addPart(g, gCyl(0.064, 0.072, 0.172, 12), wood, [0, -0.086, 0], [Math.PI / 2, 0, 0]);
+    addPart(g, gTor(0.067, 0.007, 6, 14), brass, [0, -0.086, 0.050]); addPart(g, gTor(0.072, 0.007, 6, 14), brass, [0, -0.086, -0.054]);
+    addPart(g, gSph(0.060, 10, 7), mat(0xf4ecd8, 0.92, 0.02), [0, -0.086, 0.086], [0, 0, 0], [1, 1, 0.42]); addPart(g, gSph(0.018, 6, 5), mat(0xf4ecd8, 0.92, 0.02), [0.048, -0.086, 0.072]);
   } else if (id === 'npc_tome') {
     const tome = new THREE.Group();
-    addPart(tome, gBox(0.19, 0.050, 0.25), mat(0x5c1a1c, 0.78, 0.08)); addPart(tome, gBox(0.16, 0.042, 0.22), mat(0xede2c8, 0.90, 0.02), [0.014, 0, 0]);
-    addPart(tome, gBox(0.020, 0.056, 0.040), brass, [0.092, 0, 0]); addPart(tome, gBox(0.016, 0.054, 0.105), brass, [-0.01, 0.003, 0]);
-    addPart(tome, gBox(0.068, 0.054, 0.016), brass, [-0.01, 0.003, 0.018]); tome.rotation.set(0.16, 0.24, 0.14); tome.position.set(0.012, 0.018, 0.048); g.add(tome);
+    addPart(tome, gBox(0.050, 0.19, 0.24), mat(0x5c1a1c, 0.78, 0.08)); addPart(tome, gBox(0.042, 0.165, 0.215), mat(0xede2c8, 0.90, 0.02), [0, -0.012, 0]);
+    addPart(tome, gBox(0.056, 0.022, 0.040), brass, [0, -0.090, 0]); addPart(tome, gBox(0.054, 0.016, 0.105), brass, [0.002, 0.008, 0]);
+    addPart(tome, gBox(0.054, 0.068, 0.016), brass, [0.002, 0.008, 0.018]); tome.position.set(0.048, -0.024, 0.038); tome.rotation.set(0.08, 0.18, -0.12); g.add(tome);
   } else if (id === 'boss_crook') {
     const briar = mat(0x282224, 0.72, 0.42), ember = mat(0xff8c24, 0.18, 0.1, 0xff5a1a, 2.3);
     addPart(g, gCyl(0.026, 0.034, 2.18, 8), briar, [0, 0, 0.11], [Math.PI / 2, 0, 0]);
@@ -812,13 +821,13 @@ export function buildWeaponById(weaponId: string, temperLevel = 0): BuiltWeapon 
     const b = buildPendulumBasketMesh();
     res = { mesh: b.mesh, hand: 'rHand', carry: 'basket', hidesShield: true, pendulum: b.pendulum };
   } else if (weaponId.startsWith('enemy_') || weaponId.startsWith('npc_') || weaponId === 'boss_crook') {
-    const carry: BuiltWeapon['carry'] = weaponId === 'enemy_crossbow' ? 'crossbow'
-      : weaponId === 'enemy_torch' ? 'torch'
-      : weaponId === 'npc_tankard' ? 'tankard'
+    const carry: BuiltWeapon['carry'] = weaponId === 'enemy_crossbow' ? 'crossbow' : weaponId === 'enemy_torch' ? 'torch' : weaponId === 'npc_tankard' ? 'tankard'
+      : weaponId === 'npc_hammer' ? 'hammer' : weaponId === 'npc_lute' ? 'lute' : weaponId === 'npc_tome' ? 'tome'
       : weaponId === 'enemy_halberd' || weaponId === 'npc_halberd' || weaponId === 'npc_crook' || weaponId === 'boss_crook' ? 'upright' : 'one';
-    const buttDist = weaponId === 'enemy_halberd' || weaponId === 'npc_halberd' ? 1.07
-      : weaponId === 'npc_crook' ? 0.96 : weaponId === 'boss_crook' ? 0.98 : undefined;
-    res = { mesh: cachedBakedGroup(`prop5_${weaponId}`, () => buildMiscProp(weaponId)), hand: 'rHand', carry, hidesShield: true, buttDist };
+    const buttDist = weaponId === 'enemy_halberd' || weaponId === 'npc_halberd' ? 1.07 : weaponId === 'npc_crook' ? 0.96 : weaponId === 'boss_crook' ? 0.98 : undefined;
+    const mesh = cachedBakedGroup(`prop6_${weaponId}`, () => buildMiscProp(weaponId));
+    if (weaponId === 'npc_lute') { mesh.position.set(-0.045, -0.135, 0.218); mesh.rotation.set(0.06, -0.22, 0.54); }
+    res = { mesh, hand: weaponId === 'npc_lute' ? 'chest' : 'rHand', carry, hidesShield: true, buttDist };
   } else {
     res = { mesh: cachedBakedGroup('wpn2_foix_broadsword', () => buildSwordMesh(SWORD_DESIGNS.wpn_foix_broadsword)), hand: 'rHand', carry: 'one', hidesShield: false };
   }
@@ -834,32 +843,23 @@ export function buildRelicMesh(relicId: string, beltR = 0.185): THREE.Group {
     const g = new THREE.Group();
     const gold = mat(0xdfa632, 0.26, 0.84), silver = mat(0xd0dce8, 0.22, 0.88), wood = mat(0x6e4726, 0.78, 0.06);
     if (relicId === 'rel_shepherd_charm') {
-      addPart(g, gTor(0.036, 0.008, 6, 12), wood);
-      addPart(g, gBox(0.010, 0.068, 0.008), wood); addPart(g, gBox(0.068, 0.010, 0.008), wood);
+      addPart(g, gTor(0.036, 0.008, 6, 12), wood); addPart(g, gBox(0.010, 0.068, 0.008), wood); addPart(g, gBox(0.068, 0.010, 0.008), wood);
       addPart(g, gSph(0.014, 6, 6), mat(0x34d399, 0.2, 0.1, 0x10b981, 1.4), [0, 0, 0.010]);
     } else if (relicId === 'rel_locket_drowned') {
       addPart(g, gCyl(0.034, 0.034, 0.015, 10), silver, [0, -0.02, 0], [Math.PI / 2, 0, 0], [0.85, 1, 1.25]);
       addPart(g, gOct(0.022, 0), mat(0x38bdf8, 0.16, 0.15, 0x38bdf8, 1.8), [0, -0.02, 0.012], [0, 0, 0], [0.8, 1.25, 0.6]);
     } else if (relicId === 'rel_abbey_rosary') {
       for (let i = 0; i < 5; i++) addPart(g, gSph(0.009, 6, 5), gold, [Math.sin(i * 0.45) * 0.012, -i * 0.022, 0]);
-      addPart(g, gBox(0.012, 0.068, 0.010), gold, [0, -0.14, 0]);
-      addPart(g, gBox(0.044, 0.012, 0.010), gold, [0, -0.125, 0]);
+      addPart(g, gBox(0.012, 0.068, 0.010), gold, [0, -0.14, 0]); addPart(g, gBox(0.044, 0.012, 0.010), gold, [0, -0.125, 0]);
     } else if (relicId === 'rel_corvin_astrolabe') {
-      addPart(g, gTor(0.048, 0.008, 6, 16), gold);
-      addPart(g, gTor(0.036, 0.006, 5, 14), gold, [0, 0, 0], [0.6, 0.8, 0]);
+      addPart(g, gTor(0.048, 0.008, 6, 16), gold); addPart(g, gTor(0.036, 0.006, 5, 14), gold, [0, 0, 0], [0.6, 0.8, 0]);
       addPart(g, gOct(0.020, 0), mat(0xc084fc, 0.16, 0.2, 0xa855f7, 2.0));
     } else {
       addPart(g, gCyl(0.042, 0.038, 0.026, 12), gold, [0, -0.01, 0]);
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2;
-        addPart(g, gCone(0.008, 0.028, 4), gold, [Math.cos(a) * 0.038, 0.018, Math.sin(a) * 0.038]);
-      }
+      for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; addPart(g, gCone(0.008, 0.028, 4), gold, [Math.cos(a) * 0.038, 0.018, Math.sin(a) * 0.038]); }
       addPart(g, gOct(0.024, 0), mat(0xff8c24, 0.16, 0.15, 0xff6b1a, 2.1), [0, 0.008, 0]);
     }
-    const az = -0.68, r = beltR + 0.018;
-    g.position.set(Math.sin(az) * r, 0.025, Math.cos(az) * r);
-    g.rotation.y = az;
-    return g;
+    const az = -0.68, r = beltR + 0.018; g.position.set(Math.sin(az) * r, 0.025, Math.cos(az) * r); g.rotation.y = az; return g;
   });
 }
 
@@ -869,9 +869,7 @@ export function buildBeltAccessory(kind: 'scholar_satchel' | 'ranger_pouch' | 'm
   return cachedBakedGroup(k, () => {
     const g = new THREE.Group();
     const leath = mat(0x422818, 0.84, 0.06), darkL = mat(0x221b1d, 0.86, 0.06), brass = mat(0xd4a238, 0.30, 0.82);
-    const placeOnBelt = (az: number, dy: number, node: THREE.Object3D) => {
-      const r = beltR + 0.022; node.position.set(Math.sin(az) * r, dy, Math.cos(az) * r); node.rotation.y = az; g.add(node);
-    };
+    const placeOnBelt = (az: number, dy: number, node: THREE.Object3D) => { const r = beltR + 0.022; node.position.set(Math.sin(az) * r, dy, Math.cos(az) * r); node.rotation.y = az; g.add(node); };
     if (kind === 'scholar_satchel') {
       const p = new THREE.Group();
       addPart(p, gBox(0.088, 0.105, 0.044), leath, [0, -0.045, 0.016]); addPart(p, gBox(0.092, 0.044, 0.048), darkL, [0, -0.008, 0.018]);

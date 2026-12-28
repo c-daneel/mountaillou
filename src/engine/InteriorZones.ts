@@ -56,7 +56,7 @@ export function resolveIndoorNpcsForBuilding(inst: WorldInstance): InteriorNpcSp
     { asset: 'npc_tavern_keeper', label: 'Gaston of the Golden Fleece', x: 8, z: 6, yaw: -0.25, region: 'valfoix' },
     { asset: 'npc_bard_troubadour', label: 'Occitan Tavern Troubadour', x: 9, z: 8, yaw: -1.1, region: 'valfoix' },
   ];
-  if (a === 'terrain_smithy_forge') return [{ asset: 'npc_blacksmith', label: 'Master Guilhem the Smith', x: 7, z: 6, yaw: 0.1, region: 'valfoix' }];
+  if (a === 'terrain_smithy_forge') return [{ asset: 'npc_blacksmith', label: 'Master Guilhem the Smith', x: 7, z: 6, yaw: Math.PI, region: 'valfoix' }];
   if (a === 'bldg_valfoix_apothecary' || (lbl.includes('apothecary') && reg === 'valfoix')) return [{ asset: 'npc_apothecary', label: 'Valfoix Master Apothecary', x: 7, z: 6, yaw: 0, region: 'valfoix' }];
   if (a === 'bldg_valfoix_tribunal_courthouse') return [{ asset: 'npc_inquisitor', label: 'Brother Matthieu (Inquisitor)', x: 7, z: 6, yaw: 0, region: 'valfoix' }];
   if (a === 'bldg_montaillou_chateau') return [{ asset: 'npc_city_guard', label: 'Castellan Bailiff of Foix', x: 7, z: 6, yaw: 0, region: 'montaillou' }];

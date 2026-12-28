@@ -17,11 +17,11 @@ interface ActiveVisitor { instanceIndex: number; asset: string; label: string; r
 interface WanderAgent {
   prop: LivingEntityRef; homeX: number; homeZ: number; curX: number; curZ: number;
   wanderRadius: number; moveSpeed: number; canVisitBuildings: boolean; isTownNpc: boolean;
-  state: 'idle' | 'walking' | 'interacting' | 'entering_door' | 'inside_building' | 'exiting_door';
-  timer: number; path: GridPoint[]; pathIdx: number;
-  faceX: number; faceZ: number; hasFace: boolean; gestureTimer: number;
+  state: 'idle' | 'walking' | 'interacting' | 'working' | 'entering_door' | 'inside_building' | 'exiting_door';
+  timer: number; path: GridPoint[]; pathIdx: number; faceX: number; faceZ: number; hasFace: boolean; gestureTimer: number;
   assignedDoors: BuildingDoorway[]; pendingDoor: BuildingDoorway | null; activeDoor: BuildingDoorway | null;
   doorT: number; visitCooldown: number; interactTarget: 'poi' | 'npc' | null; partnerIdx: number | null;
+  workStation: { tileX: number; tileZ: number; faceX: number; faceZ: number } | null;
 }
 
 const POI_ASSETS = new Set([
@@ -33,42 +33,27 @@ const ANCHOR_NPC_KEYWORDS = ['pierre maury', 'sergeant arnaud', 'caravan silk tr
 const TOWN_REGIONS = new Set(['montaillou', 'valfoix', 'hamlet_switchback', 'wheat_farms']);
 
 function dampYaw(cur: number, target: number, lambda: number, dt: number): number {
-  let d = target - cur;
-  while (d > Math.PI) d -= Math.PI * 2;
-  while (d < -Math.PI) d += Math.PI * 2;
+  let d = target - cur; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
   return cur + d * (1 - Math.exp(-lambda * dt));
 }
-
 function hashId(n: number): number {
-  let h = (Math.imul(n | 0, 2654435761) ^ 0x9e3779b9) >>> 0;
-  h = Math.imul(h ^ (h >>> 16), 2246822519) >>> 0;
-  return (h >>> 0) / 4294967296;
+  let h = (Math.imul(n | 0, 2654435761) ^ 0x9e3779b9) >>> 0; h = Math.imul(h ^ (h >>> 16), 2246822519) >>> 0; return (h >>> 0) / 4294967296;
 }
 
 function resolveWanderSpec(inst: WorldInstance, kind: LivingEntityRef['kind'], isInterior: boolean): { radius: number; speed: number; canVisit: boolean; isTown: boolean } {
   const a = inst.asset, lbl = (inst.label || '').toLowerCase(), reg = inst.region || '';
   if (lbl.includes('rampart') || a === 'enemy_wicker_fiend' || a === 'enemy_coven_warlock') return { radius: 0, speed: 0, canVisit: false, isTown: false };
   if (isInterior) {
-    const isShopkeeper = /gaston|guilhem|apothecary|matthieu|bernard|beatrice|baker/.test(lbl);
+    const isShopkeeper = /gaston|apothecary|matthieu|bernard|beatrice|baker/.test(lbl);
     return { radius: isShopkeeper ? 1 : 2, speed: 1.35, canVisit: false, isTown: true };
   }
   if (kind === 'wildlife') {
-    if (a === 'animal_pasture_cow') return { radius: 4, speed: 1.12, canVisit: false, isTown: false };
-    if (a === 'npc_sheep_flock') return { radius: 5, speed: 1.32, canVisit: false, isTown: false };
-    if (a === 'animal_shepherd_dog') return { radius: 6, speed: 2.05, canVisit: false, isTown: false };
-    if (a === 'animal_mountain_goat') return { radius: 6, speed: 1.95, canVisit: false, isTown: false };
-    if (a === 'animal_red_deer') return { radius: 7, speed: 2.20, canVisit: false, isTown: false };
-    if (a === 'animal_red_squirrel') return { radius: 6, speed: 2.65, canVisit: false, isTown: false };
-    if (a === 'animal_town_rat') return { radius: 5, speed: 2.55, canVisit: false, isTown: false };
-    return { radius: 4, speed: 2.40, canVisit: false, isTown: false }; // animal_wood_spider
+    const wMap: Record<string, [number, number]> = { animal_pasture_cow: [4, 1.12], npc_sheep_flock: [5, 1.32], animal_shepherd_dog: [6, 2.05], animal_mountain_goat: [6, 1.95], animal_red_deer: [7, 2.20], animal_red_squirrel: [6, 2.65], animal_town_rat: [5, 2.55] };
+    const [radius, speed] = wMap[a] ?? [4, 2.40]; return { radius, speed, canVisit: false, isTown: false };
   }
   if (kind === 'enemy') {
-    if (a === 'enemy_coven_acolyte' || a === 'enemy_coven_witch' || a === 'enemy_stone_gargoyle') return { radius: 2, speed: 1.45, canVisit: false, isTown: false };
-    if (a === 'enemy_brigand_archer') return { radius: 3, speed: 1.55, canVisit: false, isTown: false };
-    if (a === 'enemy_mountain_bear' || a === 'enemy_skeletal_miner' || a === 'enemy_abbey_penitent') return { radius: 4, speed: 1.55, canVisit: false, isTown: false };
-    if (a === 'enemy_dire_wolf') return { radius: 6, speed: 2.15, canVisit: false, isTown: false };
-    if (a === 'enemy_giant_spider' || a === 'enemy_plague_rat') return { radius: 5, speed: 2.35, canVisit: false, isTown: false };
-    return { radius: 5, speed: 1.75, canVisit: false, isTown: false };
+    const eMap: Record<string, [number, number]> = { enemy_coven_acolyte: [2, 1.45], enemy_coven_witch: [2, 1.45], enemy_stone_gargoyle: [2, 1.45], enemy_brigand_archer: [3, 1.55], enemy_mountain_bear: [4, 1.55], enemy_skeletal_miner: [4, 1.55], enemy_abbey_penitent: [4, 1.55], enemy_dire_wolf: [6, 2.15], enemy_giant_spider: [5, 2.35], enemy_plague_rat: [5, 2.35] };
+    const [radius, speed] = eMap[a] ?? [5, 1.75]; return { radius, speed, canVisit: false, isTown: false };
   }
   // NPCs
   if (ANCHOR_NPC_KEYWORDS.some((k) => lbl.includes(k))) return { radius: 2, speed: 1.55, canVisit: false, isTown: TOWN_REGIONS.has(reg) };
@@ -97,9 +82,8 @@ export class LivingWorldSystem {
       if (mode === 'combat') {
         this.wasInCombat = true;
         for (const ag of this.agents) {
-          ag.path = []; ag.pathIdx = 0;
-          if (ag.state === 'walking') ag.state = 'idle';
-          characterAnimator.setMoving(`ent_${ag.prop.index}`, false);
+          ag.path = []; ag.pathIdx = 0; if (ag.state === 'walking' || ag.state === 'working') ag.state = 'idle';
+          characterAnimator.setMoving(`ent_${ag.prop.index}`, false); characterAnimator.setWorking(`ent_${ag.prop.index}`, false);
         }
       } else if (this.wasInCombat) {
         this.wasInCombat = false;
@@ -124,6 +108,7 @@ export class LivingWorldSystem {
       const nowSec = this.clockSec;
       for (const ag of this.agents) {
         if (ag.state === 'walking') { ag.path = []; ag.pathIdx = 0; ag.state = 'idle'; characterAnimator.setMoving(`ent_${ag.prop.index}`, false); }
+        characterAnimator.setWorking(`ent_${ag.prop.index}`, ag.state === 'working');
         if (zone.id === 'overworld') {
           const vis = this.activeVisitors.get(ag.prop.index);
           if (ag.state === 'inside_building' && (!vis || vis.untilTimeSec <= nowSec)) {
@@ -141,17 +126,12 @@ export class LivingWorldSystem {
       for (const r of worldData.regions) if (r.zone === 'overworld') this.safeSpawns.push([r.spawnX ?? r.cam.x, r.spawnZ ?? r.cam.z]);
       zone.instances.forEach((inst, idx) => {
         if (isEnterableBuildingAsset(inst.asset)) {
-          const yaw = inst.yaw || 0;
-          const pt = findNearestWalkable(zone, Math.round(inst.x + Math.sin(yaw) * 3.6), Math.round(inst.z + Math.cos(yaw) * 3.6), 3);
-          if (isTileWalkable(zone, pt.x, pt.z)) {
-            this.doorways.push({ buildingIndex: idx, doorX: pt.x, doorZ: pt.z, bldgX: inst.x, bldgZ: inst.z, name: inst.label || inst.asset });
-          }
+          const yaw = inst.yaw || 0, pt = findNearestWalkable(zone, Math.round(inst.x + Math.sin(yaw) * 3.6), Math.round(inst.z + Math.cos(yaw) * 3.6), 3);
+          if (isTileWalkable(zone, pt.x, pt.z)) this.doorways.push({ buildingIndex: idx, doorX: pt.x, doorZ: pt.z, bldgX: inst.x, bldgZ: inst.z, name: inst.label || inst.asset });
         }
         if (POI_ASSETS.has(inst.asset)) this.pois.push({ x: inst.x, z: inst.z, kind: inst.asset });
       });
-    } else if (!isInt) {
-      this.safeSpawns.push([14, 22]);
-    }
+    } else if (!isInt) this.safeSpawns.push([14, 22]);
     const nowSec = this.clockSec;
     for (const sp of spawnedProps) {
       if (sp.kind !== 'npc' && sp.kind !== 'enemy' && sp.kind !== 'wildlife') continue;
@@ -163,15 +143,18 @@ export class LivingWorldSystem {
       const existingVis = zone.id === 'overworld' ? this.activeVisitors.get(sp.index) : undefined;
       const startInside = Boolean(existingVis && existingVis.untilTimeSec > nowSec);
       const activeDoor = startInside ? assignedDoors.find((d) => d.buildingIndex === existingVis!.buildingIndex) ?? this.doorways.find((d) => d.buildingIndex === existingVis!.buildingIndex) ?? null : null;
+      const workStation = isInt && sp.inst.asset === 'npc_blacksmith' ? { tileX: 7, tileZ: 6, faceX: 7.0, faceZ: 5.05 } : null;
+      const startWorking = Boolean(workStation && hx === workStation.tileX && hz === workStation.tileZ);
       const ag: WanderAgent = {
         prop: sp, homeX: hx, homeZ: hz, curX: hx, curZ: hz,
         wanderRadius: spec.radius, moveSpeed: spec.speed, canVisitBuildings: spec.canVisit, isTownNpc: spec.isTown,
-        state: startInside && activeDoor ? 'inside_building' : 'idle',
-        timer: startInside && existingVis ? Math.max(2, existingVis.untilTimeSec - nowSec) : 0.6 + h0 * 4.2,
-        path: [], pathIdx: 0, faceX: 0, faceZ: 0, hasFace: false, gestureTimer: 1.5,
-        assignedDoors, pendingDoor: null, activeDoor, doorT: 0, visitCooldown: 6 + h0 * 14, interactTarget: null, partnerIdx: null,
+        state: startInside && activeDoor ? 'inside_building' : startWorking ? 'working' : 'idle',
+        timer: startInside && existingVis ? Math.max(2, existingVis.untilTimeSec - nowSec) : startWorking ? 7.5 + h0 * 5.0 : 0.6 + h0 * 4.2,
+        path: [], pathIdx: 0, faceX: 0, faceZ: 0, hasFace: false, gestureTimer: 1.5, assignedDoors, pendingDoor: null, activeDoor,
+        doorT: 0, visitCooldown: 6 + h0 * 14, interactTarget: null, partnerIdx: null, workStation,
       };
       if (ag.state === 'inside_building') sp.group.visible = false;
+      if (startWorking) characterAnimator.setWorking(`ent_${sp.index}`, true);
       this.agents.push(ag); this.agentByIndex.set(sp.index, ag);
     }
     this.zoneCache.set(zone.id, { zone, agents: this.agents, agentByIndex: this.agentByIndex, doorways: this.doorways, pois: this.pois, safeSpawns: this.safeSpawns });
@@ -180,15 +163,13 @@ export class LivingWorldSystem {
   public isEntityInsideBuilding(instanceIndex: number): boolean { return this.agentByIndex.get(instanceIndex)?.state === 'inside_building'; }
   public setDialogueNpc(instanceIndex: number | null): void {
     this.dialogueNpcIdx = instanceIndex;
-    if (instanceIndex !== null) {
-      const ag = this.agentByIndex.get(instanceIndex);
-      if (ag && ag.state === 'walking') { ag.path = []; ag.pathIdx = 0; ag.state = 'idle'; ag.timer = 2.0; characterAnimator.setMoving(`ent_${instanceIndex}`, false); }
-    }
+    const ag = instanceIndex !== null ? this.agentByIndex.get(instanceIndex) : undefined;
+    if (ag) { characterAnimator.setWorking(`ent_${instanceIndex}`, false); if (ag.state === 'walking') { ag.path = []; ag.pathIdx = 0; ag.state = 'idle'; ag.timer = 2.0; characterAnimator.setMoving(`ent_${instanceIndex}`, false); } }
   }
   public notifyPlayerApproaching(instanceIndex: number): void {
     this.approachingNpcIdx = instanceIndex; this.approachingUntil = this.clockSec + 5.0;
     const ag = this.agentByIndex.get(instanceIndex);
-    if (ag && ag.state === 'walking') { ag.path = []; ag.pathIdx = 0; ag.state = 'idle'; ag.timer = 3.0; characterAnimator.setMoving(`ent_${instanceIndex}`, false); }
+    if (ag) { characterAnimator.setWorking(`ent_${instanceIndex}`, false); if (ag.state === 'walking') { ag.path = []; ag.pathIdx = 0; ag.state = 'idle'; ag.timer = 3.0; characterAnimator.setMoving(`ent_${instanceIndex}`, false); } }
   }
   public getIndoorVisitorsForBuilding(buildingIndex: number, meta: InteriorMeta): InteriorNpcSpec[] {
     const now = this.clockSec, result: InteriorNpcSpec[] = [];
@@ -202,9 +183,7 @@ export class LivingWorldSystem {
   public getDebugStats() {
     let walking = 0, interacting = 0, inside = 0, movedFromHome = 0;
     for (const a of this.agents) {
-      if (a.state === 'walking') walking++;
-      else if (a.state === 'interacting') interacting++;
-      else if (a.state === 'inside_building') inside++;
+      if (a.state === 'walking') walking++; else if (a.state === 'interacting') interacting++; else if (a.state === 'inside_building') inside++;
       if (Math.hypot(a.prop.group.position.x - a.homeX, a.prop.group.position.z - a.homeZ) > 0.35) movedFromHome++;
     }
     return { total: this.agents.length, walking, interacting, inside, movedFromHome, totalDoorVisits: this.totalDoorVisits, totalInteractions: this.totalInteractions, activeVisitors: this.activeVisitors.size };
@@ -234,12 +213,10 @@ export class LivingWorldSystem {
     const leader = gameStore.state.party[gameStore.state.selectedHeroIndex] ?? gameStore.state.party[0];
     if (this.approachingNpcIdx !== null && this.clockSec > this.approachingUntil) this.approachingNpcIdx = null;
     let goalPicksLeft = 3;
-    // Build live reserved tile set from party + all visible active entities
     const occupied = new Set<string>();
     for (const h of gameStore.state.party) occupied.add(`${Math.round(h.gridX)},${Math.round(h.gridZ)}`);
     for (const ag of this.agents) {
-      if (ag.state === 'inside_building') continue;
-      if (ag.prop.kind === 'enemy' && gameStore.state.defeatedEnemyKeys.includes(`${zone.id}:${ag.prop.index}`)) continue;
+      if (ag.state === 'inside_building' || (ag.prop.kind === 'enemy' && gameStore.state.defeatedEnemyKeys.includes(`${zone.id}:${ag.prop.index}`))) continue;
       occupied.add(`${ag.curX},${ag.curZ}`);
     }
     for (const ag of this.agents) {
@@ -271,7 +248,7 @@ export class LivingWorldSystem {
       // Pause speaking or player-targeted NPC and gently face the hero
       const isPausedForPlayer = (gameStore.state.mode === 'dialogue' && ag.prop.index === this.dialogueNpcIdx) || ag.prop.index === this.approachingNpcIdx;
       if (isPausedForPlayer && leader) {
-        characterAnimator.setMoving(`ent_${ag.prop.index}`, false);
+        characterAnimator.setMoving(`ent_${ag.prop.index}`, false); characterAnimator.setWorking(`ent_${ag.prop.index}`, false);
         ag.prop.group.rotation.y = dampYaw(ag.prop.group.rotation.y, Math.atan2(leader.gridX - pos.x, leader.gridZ - pos.z), 10, safeDt);
         continue;
       }
@@ -323,6 +300,15 @@ export class LivingWorldSystem {
         }
         continue;
       }
+      if (ag.state === 'working' && ag.workStation) {
+        const wantYaw = Math.atan2(ag.workStation.faceX - pos.x, ag.workStation.faceZ - pos.z);
+        ag.prop.group.rotation.y = dampYaw(ag.prop.group.rotation.y, wantYaw, 9, safeDt);
+        let dYaw = wantYaw - ag.prop.group.rotation.y; while (dYaw > Math.PI) dYaw -= Math.PI * 2; while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+        characterAnimator.setWorking(`ent_${ag.prop.index}`, Math.abs(dYaw) < 0.30);
+        ag.timer -= safeDt;
+        if (ag.timer <= 0) { characterAnimator.setWorking(`ent_${ag.prop.index}`, false); ag.state = 'idle'; ag.timer = 2.4 + Math.random() * 2.6; }
+        continue;
+      }
       if (ag.state === 'interacting') {
         if (ag.hasFace) ag.prop.group.rotation.y = dampYaw(ag.prop.group.rotation.y, Math.atan2(ag.faceX - pos.x, ag.faceZ - pos.z), 8, safeDt);
         ag.gestureTimer -= safeDt;
@@ -361,13 +347,23 @@ export class LivingWorldSystem {
       }
       return;
     }
-    ag.state = 'idle';
-    ag.timer = ag.prop.kind === 'wildlife' ? 2.0 + Math.random() * 4.5 : 2.6 + Math.random() * 5.0;
+    if (ag.workStation && ag.curX === ag.workStation.tileX && ag.curZ === ag.workStation.tileZ) {
+      ag.state = 'working'; ag.timer = 8.0 + Math.random() * 6.0; return;
+    }
+    ag.state = 'idle'; ag.timer = ag.prop.kind === 'wildlife' ? 2.0 + Math.random() * 4.5 : 2.6 + Math.random() * 5.0;
   }
 
   private pickNextGoal(ag: WanderAgent, zone: WorldZoneData, occupied: Set<string>, isInt: boolean): void {
     ag.pendingDoor = null; ag.interactTarget = null; ag.partnerIdx = null; ag.hasFace = false;
     const roll = Math.random();
+    if (ag.workStation) {
+      const ws = ag.workStation, atWs = ag.curX === ws.tileX && ag.curZ === ws.tileZ;
+      if (atWs && roll < 0.55) { ag.state = 'working'; ag.timer = 8.0 + Math.random() * 6.0; return; }
+      if (!atWs && roll < 0.72 && !occupied.has(`${ws.tileX},${ws.tileZ}`)) {
+        const path = findPathAStar(zone, ag.curX, ag.curZ, ws.tileX, ws.tileZ, 80);
+        if (path.length > 0 && path[path.length - 1].x === ws.tileX && path[path.length - 1].z === ws.tileZ) { ag.path = path; ag.pathIdx = 0; ag.state = 'walking'; return; }
+      }
+    }
     // 1. Town NPC visiting a house or shop doorway
     if (!isInt && ag.canVisitBuildings && ag.assignedDoors.length > 0 && ag.visitCooldown <= 0 && roll < 0.24) {
       const door = ag.assignedDoors[Math.floor(Math.random() * ag.assignedDoors.length)];

@@ -96,11 +96,8 @@ export class CharacterAnimator {
     if (!entry || entry.dead) return;
     entry.moving = moving; entry.actor.setMoving(moving, timeScale);
   }
-  public setSeated(key: string, seated: boolean, seatHeight = 0.45): void {
-    const entry = this.mapFor(key).get(key);
-    if (!entry || entry.dead) return;
-    entry.actor.setSeated?.(seated, seatHeight);
-  }
+  public setSeated(key: string, seated: boolean, seatHeight = 0.45): void { const e = this.mapFor(key).get(key); if (e && !e.dead) e.actor.setSeated?.(seated, seatHeight); }
+  public setWorking(key: string, working: boolean): void { const e = this.mapFor(key).get(key); if (e && !e.dead) e.actor.setWorking?.(working); }
   public playOneShot(key: string, clipName: AnimClipName, opts?: { timeScale?: number; onDone?: () => void; holdFinalFrame?: boolean }): number {
     const entry = this.mapFor(key).get(key);
     if (!entry || (entry.dead && clipName !== 'Death')) { opts?.onDone?.(); return 0; }
