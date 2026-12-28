@@ -158,7 +158,7 @@ const RAW_FOOTPRINTS: Record<string, Entry> = {
   npc_village_priest: G(0.39, 0.28, 1.5, 0.48),
   npc_villager_man: G(0.32, 0.28, 1.46, 0.43),
   npc_villager_woman: G(0.27, 0.35, 1.4, 0.44),
-  prop_campfire_traveler: B(-1.045, 1.069, -0.895, 0.766, -0.01, 1.315, [1.1, 1.03, 1.32, 1.51]),
+  prop_campfire_traveler: B(-1.01, 1.02, -0.944, 0.949, 0, 1.246, [1.1, 1.03, 1.32, 1.51]),
   prop_crates_barrels_cluster: B(-0.792, 0.883, -0.592, 0.697, 0, 1.125, [0.92, 0.75, 1.13, 1.18]),
   prop_crypt_chandelier_brazier: B(-0.569, 0.569, -0.64, 0.61, 0, 2.052),
   prop_crypt_iron_gate: B(-1.643, 1.641, -0.523, 0.791, 0, 3.135, [1.65, 0.79, 3.13, 1.83]),

@@ -1478,30 +1478,6 @@ export class WorldStreamer {
       }
       return;
     }
-    if (assetName === 'prop_campfire_traveler') {
-      root.traverse((o) => {
-        const m = o as THREE.Mesh; if (!m.isMesh || !m.geometry) return;
-        const mName = (!Array.isArray(m.material) && m.material?.name || '').toLowerCase();
-        if (mName.includes('emissive') || mName.includes('metal')) return;
-        if (m.geometry.index) m.geometry = m.geometry.toNonIndexed();
-        const pa = m.geometry.getAttribute('position'), ca = m.geometry.getAttribute('color'); if (!pa) return;
-        for (let i = 0; i + 2 < pa.count; i += 3) {
-          const y0 = pa.getY(i), y1 = pa.getY(i + 1), y2 = pa.getY(i + 2);
-          if (Math.max(y0, y1, y2) <= 0.012 && Math.min(y0, y1, y2) >= -0.015) {
-            const cHash = ca ? Math.round(ca.getX(i) * 40) + Math.round(ca.getY(i) * 40) : 0;
-            const lift = 0.008 + (cHash % 3) * 0.004;
-            for (let k = 0; k < 3; k++) {
-              const x = pa.getX(i + k), z = pa.getZ(i + k), r = Math.hypot(x, z);
-              pa.setY(i + k, r > 0.72 ? -0.028 : lift);
-            }
-          } else if (Math.min(y0, y1, y2) > 0.56 && Math.max(y0, y1, y2) < 0.605 && ca && ca.getX(i) > 0.105) {
-            for (let k = 0; k < 3; k++) pa.setY(i + k, pa.getY(i + k) + 0.007);
-          }
-        }
-        pa.needsUpdate = true; m.geometry.computeBoundingSphere();
-      });
-      return;
-    }
     if (!assetName.startsWith('int_') && !assetName.startsWith('dng_')) return;
     // Deconflict coplanar different-color floor, wall, beam & trim patches inside house/dungeon GLBs (0 z-fighting!)
     root.traverse((o) => {

@@ -21,10 +21,7 @@ export function computeSnappedY(zone: WorldZoneData, inst: WorldInstance): numbe
   let snappedY = keepExplicitY ? inst.y : getTerrainHeightExact(zone, inst.x, inst.z);
   if (keepExplicitY) return snappedY;
   const sc = inst.scale || 1;
-  if (a === 'prop_campfire_traveler') {
-    const r = 0.85 * sc, d = r * 0.7071;
-    return Math.max(snappedY, getTerrainHeightExact(zone, inst.x - r, inst.z), getTerrainHeightExact(zone, inst.x + r, inst.z), getTerrainHeightExact(zone, inst.x, inst.z - r), getTerrainHeightExact(zone, inst.x, inst.z + r), getTerrainHeightExact(zone, inst.x - d, inst.z - d), getTerrainHeightExact(zone, inst.x + d, inst.z - d), getTerrainHeightExact(zone, inst.x - d, inst.z + d), getTerrainHeightExact(zone, inst.x + d, inst.z + d)) + 0.016;
-  }
+  if (a === 'prop_campfire_traveler') return snappedY;
   let sr = 0, sinkExtra = 0, maxSink = 0, baseEmbed = 0;
   if (a === 'terrain_cliff_arch') { sr = 1.95 * sc; sinkExtra = 0.18; maxSink = 2.6; baseEmbed = 0.05; }
   else if (a === 'kit_cliff_crypt_grate') { sr = 1.85 * sc; sinkExtra = 0.14; maxSink = 1.8; }
