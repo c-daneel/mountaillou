@@ -110,7 +110,7 @@ export class ExplorationController {
     window.addEventListener('keydown', (e) => {
       if (gameStore.state.activeModal !== 'none' || gameStore.state.mode === 'party_select' || (e.target as HTMLElement | null)?.matches?.('input,textarea')) return;
       const k = e.key.toLowerCase();
-      if (PAN_KEYS.has(k)) this.heldKeys.add(k);
+      if (PAN_KEYS.has(k)) { if (k.startsWith('arrow')) e.preventDefault(); this.heldKeys.add(k); }
     });
     window.addEventListener('keyup', (e) => this.heldKeys.delete(e.key.toLowerCase()));
     window.addEventListener('blur', () => this.heldKeys.clear());
@@ -454,13 +454,15 @@ export class ExplorationController {
     if (this.heldKeys.size > 0 && gameStore.state.activeModal === 'none') {
       const cam = this.sceneMgr.camState, sinY = Math.sin(cam.yaw), cosY = Math.cos(cam.yaw);
       let mx = 0, mz = 0;
-      if (this.heldKeys.has('w') || this.heldKeys.has('arrowup')) { mx -= sinY; mz -= cosY; }
-      if (this.heldKeys.has('s') || this.heldKeys.has('arrowdown')) { mx += sinY; mz += cosY; }
-      if (this.heldKeys.has('a') || this.heldKeys.has('arrowleft')) { mx -= cosY; mz += sinY; }
-      if (this.heldKeys.has('d') || this.heldKeys.has('arrowright')) { mx += cosY; mz -= sinY; }
+      if (this.heldKeys.has('w')) { mx -= sinY; mz -= cosY; }
+      if (this.heldKeys.has('s')) { mx += sinY; mz += cosY; }
+      if (this.heldKeys.has('a')) { mx -= cosY; mz += sinY; }
+      if (this.heldKeys.has('d')) { mx += cosY; mz -= sinY; }
       if (mx !== 0 || mz !== 0) { const len = Math.hypot(mx, mz) || 1; cam.desiredTarget.x += (mx / len) * 16 * dt; cam.desiredTarget.z += (mz / len) * 16 * dt; this.followingMove = false; }
-      if (this.heldKeys.has('q')) cam.desiredYaw -= 1.45 * dt;
-      if (this.heldKeys.has('e')) cam.desiredYaw += 1.45 * dt;
+      if (this.heldKeys.has('q') || this.heldKeys.has('arrowleft')) cam.desiredYaw -= 1.85 * dt;
+      if (this.heldKeys.has('e') || this.heldKeys.has('arrowright')) cam.desiredYaw += 1.85 * dt;
+      if (this.heldKeys.has('arrowup')) cam.desiredPitch = THREE.MathUtils.clamp(cam.desiredPitch + 1.15 * dt, 0.16, 1.28);
+      if (this.heldKeys.has('arrowdown')) cam.desiredPitch = THREE.MathUtils.clamp(cam.desiredPitch - 1.15 * dt, 0.16, 1.28);
     }
     const party = gameStore.state.party, leadIdx = Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex));
     if (this.markerLife > 0) {

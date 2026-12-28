@@ -164,6 +164,30 @@ try {
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(ARTIFACT_DIR, 'refactor_qa_01_montaillou.png') });
 
+    // Verify RuneScape-style arrow-key camera rotation (ArrowLeft/Right yaw, ArrowUp/Down pitch, 0 target pan)
+    const waitFrames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))));
+    const camBefore = await page.evaluate(() => {
+      const cs = window.__MONT_GAME__.sceneMgr.camState;
+      return { yaw: cs.desiredYaw, pitch: cs.desiredPitch, tx: cs.desiredTarget.x, tz: cs.desiredTarget.z };
+    });
+    await page.keyboard.down('ArrowLeft'); await waitFrames(); await page.keyboard.up('ArrowLeft');
+    const camAfterLeft = await page.evaluate(() => {
+      const cs = window.__MONT_GAME__.sceneMgr.camState;
+      return { yaw: cs.desiredYaw, pitch: cs.desiredPitch, tx: cs.desiredTarget.x, tz: cs.desiredTarget.z };
+    });
+    await page.keyboard.down('ArrowUp'); await waitFrames(); await page.keyboard.up('ArrowUp');
+    const camAfterUp = await page.evaluate(() => {
+      const cs = window.__MONT_GAME__.sceneMgr.camState;
+      return { yaw: cs.desiredYaw, pitch: cs.desiredPitch, tx: cs.desiredTarget.x, tz: cs.desiredTarget.z };
+    });
+    assert.ok(camAfterLeft.yaw < camBefore.yaw - 0.08, `ArrowLeft did not rotate yaw clockwise: ${camBefore.yaw} -> ${camAfterLeft.yaw}`);
+    assert.ok(camAfterUp.pitch > camAfterLeft.pitch + 0.05, `ArrowUp did not raise camera pitch: ${camAfterLeft.pitch} -> ${camAfterUp.pitch}`);
+    assert.ok(Math.hypot(camAfterUp.tx - camBefore.tx, camAfterUp.tz - camBefore.tz) < 0.01, `Arrow keys unexpectedly panned camera target: (${camBefore.tx},${camBefore.tz}) -> (${camAfterUp.tx},${camAfterUp.tz})`);
+    await page.evaluate(({ yaw, pitch }) => {
+      const cs = window.__MONT_GAME__.sceneMgr.camState;
+      cs.desiredYaw = cs.yaw = yaw; cs.desiredPitch = cs.pitch = pitch;
+    }, camBefore);
+
     // Verify character plate tiny XP bars render directly under Lv and reflect XP progress
     const xpBarCheck = await page.evaluate(() => {
       const g = window.__MONT_GAME__;

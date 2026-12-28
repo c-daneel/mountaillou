@@ -159,7 +159,7 @@ export class UIManager {
     if (wantHint && !this.hintPillEl) {
       const el = document.createElement('div');
       el.className = 'panel controls-hint-pill ui-interactive'; el.id = 'controls-hint-pill';
-      el.innerHTML = '<span>🧭 Click ground/party/NPCs • Shift+Drag to pan • Middle-Drag to rotate • Scroll to zoom</span><button class="btn btn-sm" id="dismiss-hint-btn" style="padding:2px 7px;font-size:11px" aria-label="Dismiss controls hint">✕</button>';
+      el.innerHTML = '<span>🧭 Click ground/party/NPCs • Arrow Keys / Middle-Drag to rotate • WASD / Shift+Drag to pan • Scroll to zoom</span><button class="btn btn-sm" id="dismiss-hint-btn" style="padding:2px 7px;font-size:11px" aria-label="Dismiss controls hint">✕</button>';
       el.querySelector('#dismiss-hint-btn')?.addEventListener('click', () => { gameStore.state.dismissedControlsHint = true; const h = this.hintPillEl; this.hintPillEl = null; if (h) this.removeNotifEl(h); });
       this.hintPillEl = el; this.notifStackLayer.prepend(el);
     } else if (!wantHint && this.hintPillEl) { const h = this.hintPillEl; this.hintPillEl = null; this.removeNotifEl(h); }
