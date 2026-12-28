@@ -52,8 +52,10 @@ export class ExplorationController {
       const zData = this.streamer.activeZone, placed = this.placePartySafely(zData, spawnX, spawnZ), cs = this.sceneMgr.camState;
       this.streamer.syncPartyForZoneChange();
       if (isInteriorZone(zone)) {
-        cs.desiredDist = window.innerWidth < 768 ? 16.2 : 13.4; cs.desiredYaw = 0; cs.desiredPitch = 0.62;
-        this.sceneMgr.focusPoint(7.0, 0.7, 7.3, true); this.streamer.forceStreamNow(7.0, 7.3, cs.dist);
+        const baseDist = getInteriorMeta(zone, this.streamer.worldData)?.camDist ?? 13.4;
+        const focusZ = baseDist < 12.2 ? 8.0 : baseDist > 14.0 ? 6.6 : 7.3;
+        cs.desiredDist = window.innerWidth < 768 ? baseDist + 2.6 : baseDist; cs.desiredYaw = 0; cs.desiredPitch = 0.62;
+        this.sceneMgr.focusPoint(7.0, 0.7, focusZ, true); this.streamer.forceStreamNow(7.0, focusZ, cs.dist);
       } else {
         if (zone === 'overworld' && this.savedOverworldCam) { cs.desiredDist = this.savedOverworldCam.dist; cs.desiredYaw = this.savedOverworldCam.yaw; cs.desiredPitch = this.savedOverworldCam.pitch; this.savedOverworldCam = null; }
         else if (gameStore.state.settings.streetView) { cs.desiredDist = Math.min(cs.desiredDist, 9.5); cs.desiredPitch = 0.24; }

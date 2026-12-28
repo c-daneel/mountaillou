@@ -482,26 +482,39 @@ try {
       assert.equal(outdoorBooks.length, 0, `Seed #${seed} still has ${outdoorBooks.length} outdoor floor books`);
       const foundBooks = new Set();
       let enterableCount = 0;
+      const seenInteriorModels = new Set();
       for (let idx = 0; idx < ow.instances.length; idx++) {
         if (!isEnterableBuildingAsset(ow.instances[idx].asset)) continue;
         enterableCount++;
         const intZone = buildInteriorZoneData(getInteriorIdForBuilding(idx), world);
         assert.ok(intZone && intZone.instances.length >= 2, `Seed #${seed} interior #${idx} failed to build`);
+        const modelAsset = intZone.instances[0].asset;
+        seenInteriorModels.add(modelAsset);
         const pks = intZone.pickups || [];
         assert.ok(pks.length >= 3, `Seed #${seed} interior #${idx} (${ow.instances[idx].label}) has only ${pks.length} fixtures`);
         const intPhys = getZonePhysics(intZone);
         assert.equal(intPhys.isPointWalkable(7, 10, HERO_RADIUS), true, `Seed #${seed} interior #${idx} doorway (7,10) blocked`);
-        for (const pk of pks) {
+        for (let i = 0; i < pks.length; i++) {
+          const pk = pks[i];
           assert.ok(pk.fixture, `Seed #${seed} interior #${idx} pickup ${pk.id} missing 3D fixture`);
           if (pk.kind === 'book' && pk.bookId) foundBooks.add(pk.bookId);
+          for (let j = i + 1; j < pks.length; j++) {
+            assert.ok(Math.hypot(pk.x - pks[j].x, pk.z - pks[j].z) >= 1.15, `Seed #${seed} interior #${idx} fixtures ${pk.id} & ${pks[j].id} overlap`);
+          }
+          if (pk.fixture === 'bookshelf' || pk.fixture === 'larder' || pk.fixture === 'shrine_cabinet') {
+            const yaw = pk.yaw ?? 0;
+            const isCardinalNWE = Math.abs(yaw) < 0.05 || Math.abs(Math.abs(yaw) - 1.57) < 0.05;
+            assert.ok(isCardinalNWE, `Seed #${seed} ${modelAsset} tall fixture ${pk.fixture} must sit on N/W/E wall, not South cutaway (yaw=${yaw})`);
+            assert.ok(pk.z < 9.5, `Seed #${seed} ${modelAsset} tall fixture ${pk.fixture} placed too close to South cutaway (z=${pk.z})`);
+          }
           const fx = Math.round(pk.x), fz = Math.round(pk.z);
-          if (fx >= 5 && fx <= 9 && fz >= 6 && fz <= 10) {
+          if (fx >= 1 && fx <= 12 && fz >= 1 && fz <= 12) {
             assert.equal(intPhys.isTileWalkable(fx, fz), false, `Seed #${seed} interior #${idx} fixture ${pk.id} at (${fx},${fz}) must not be walkable`);
           }
           // Every indoor fixture must have a walkable approach tile <= 2.35m reachable from (7,10)
           let reachable = false;
-          for (let tz = 6; tz <= 10 && !reachable; tz++) {
-            for (let tx = 5; tx <= 9 && !reachable; tx++) {
+          for (let tz = 1; tz <= 12 && !reachable; tz++) {
+            for (let tx = 1; tx <= 12 && !reachable; tx++) {
               if (!intPhys.isTileWalkable(tx, tz) || Math.hypot(tx - pk.x, tz - pk.z) > 2.35) continue;
               const p = intPhys.findWorldPath(7, 10, tx, tz, 400);
               const last = p.at(-1);
@@ -516,6 +529,7 @@ try {
         }
       }
       assert.ok(enterableCount >= 40, `Seed #${seed} expected >= 40 enterable houses, got ${enterableCount}`);
+      assert.equal(seenInteriorModels.size, enterableCount, `Seed #${seed} expected 100% unique interior GLBs (${enterableCount}), got ${seenInteriorModels.size}`);
       for (const bid of EXPECTED_INDOOR_BOOKS) {
         assert.ok(foundBooks.has(bid), `Seed #${seed} missing indoor book ${bid}`);
       }

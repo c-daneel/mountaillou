@@ -795,8 +795,8 @@ export class WorldStreamer {
     this.activeZone = zone; this.activeVisitorSig = visitorSig;
     characterAnimator.setActiveZone(zoneId);
     if (isInt) {
-      const floorPlane = new THREE.Mesh(new THREE.PlaneGeometry(10.0, 8.8).rotateX(-Math.PI / 2), this.hitProxyMat);
-      floorPlane.layers.set(2); floorPlane.position.set(7.0, 0, 7.0); floorPlane.updateMatrixWorld(true);
+      const floorPlane = new THREE.Mesh(new THREE.PlaneGeometry(12.6, 10.8).rotateX(-Math.PI / 2), this.hitProxyMat);
+      floorPlane.layers.set(2); floorPlane.position.set(7.0, 0, 6.2); floorPlane.updateMatrixWorld(true);
       this.interiorFloorPickMesh = floorPlane; this.zoneContainer.add(floorPlane); this.terrainMeshes = [floorPlane];
     } else {
       const built = buildTabletopTerrainChunks(zone, gameStore.state.settings.showGrid, this.lastFocusX, this.lastFocusZ);
@@ -1828,10 +1828,11 @@ export class WorldStreamer {
       for (const sx of [-0.58, 0.58]) b(new THREE.BoxGeometry(0.07, 1.78, 0.42), oak, sx, 0.874, 0);
       b(new THREE.BoxGeometry(1.28, 0.08, 0.46), dOak, 0, 1.78, 0.01);
       for (const sy of [0.46, 0.88, 1.30, 1.70]) b(new THREE.BoxGeometry(1.10, 0.04, 0.36), oak, 0, sy, 0.01);
-      const cols = [0x7a2b24, 0x284166, 0x2f5a38, 0x9c6e2f, 0x6b3556, 0x5a4632];
+      const cols = [0x6e261e, 0x4a321f, 0xcbbfa3, 0x7d5628, 0x2f3b4c, 0x59442e];
       for (const [sy, row] of [[0.48, 0], [0.90, 1], [1.32, 2]] as const) {
         for (let i = 0; i < 8; i++) {
           if (row === 1 && (i === 3 || i === 4)) continue;
+          if (row === 2 && (i === 5 || i === 6)) { b(new THREE.CylinderGeometry(0.032, 0.032, 0.24, 8), parch, -0.45 + i * 0.125, sy + 0.04, 0.02, Math.PI / 2); continue; }
           const h = 0.24 + ((i * 3 + row) % 3) * 0.04, bx = -0.45 + i * 0.125;
           b(new THREE.BoxGeometry(0.08, h, 0.24), cols[(i + row * 2) % cols.length], bx, sy + h * 0.5, 0.02);
         }

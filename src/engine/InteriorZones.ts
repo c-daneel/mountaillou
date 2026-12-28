@@ -4,13 +4,10 @@ export interface InteriorNpcSpec { asset: string; label: string; x: number; z: n
 export interface InteriorLightSpec { hex: number; x: number; y: number; z: number; intensity: number; dist: number; flicker?: boolean; }
 export interface InteriorMeta {
   zoneId: ZoneId; buildingIndex: number; name: string; modelAsset: string; parentRegion: string;
-  exitX: number; exitZ: number; npcs: InteriorNpcSpec[]; lights: InteriorLightSpec[];
+  camDist: number; exitX: number; exitZ: number; npcs: InteriorNpcSpec[]; lights: InteriorLightSpec[];
 }
 
-export const ENTERABLE_TERRAIN_BUILDINGS = new Set([
-  'terrain_cottage', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_watermill', 'terrain_watchtower',
-]);
-
+export const ENTERABLE_TERRAIN_BUILDINGS = new Set(['terrain_cottage', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_watermill', 'terrain_watchtower']);
 export const isInteriorZone = (zoneId: ZoneId | string): boolean => typeof zoneId === 'string' && zoneId.startsWith('int_bldg_');
 export const isEnterableBuildingAsset = (asset: string): boolean => asset.startsWith('bldg_') || ENTERABLE_TERRAIN_BUILDINGS.has(asset);
 export const getInteriorIdForBuilding = (buildingIndex: number): ZoneId => `int_bldg_${buildingIndex}`;
@@ -21,27 +18,30 @@ export function getBuildingIndexFromInteriorId(zoneId: ZoneId): number | null {
 }
 
 const MODEL_BY_ASSET: Record<string, string> = {
-  terrain_tavern_inn: 'int_golden_fleece_tavern',
-  terrain_smithy_forge: 'int_blacksmith_smithy', bldg_valfoix_armorer_house: 'int_blacksmith_smithy',
-  bldg_parish_rectory: 'int_parish_rectory', bldg_valfoix_apothecary: 'int_valfoix_apothecary',
-  bldg_valfoix_tribunal_courthouse: 'int_tribunal_courthouse', bldg_valfoix_chancellery: 'int_tribunal_courthouse',
-  bldg_village_bakery: 'int_village_bakery', bldg_valfoix_south_bakery: 'int_village_bakery',
-  terrain_watermill: 'int_watermill_interior', bldg_grain_barn: 'int_watermill_interior',
-  bldg_upper_weaver_ostal: 'int_weaver_silk_house', bldg_valfoix_silk_weaver: 'int_weaver_silk_house',
-  bldg_woodcutter_cottage: 'int_woodcutter_forester', bldg_forester_cabin: 'int_woodcutter_forester',
-  bldg_miller_farmhouse: 'int_farmhouse_kitchen', bldg_tenant_farm_ostal: 'int_farmhouse_kitchen', bldg_west_field_farmhouse: 'int_farmhouse_kitchen',
-  bldg_valfoix_carters_guildhall: 'int_merchant_guildhall', bldg_valfoix_counting_house: 'int_merchant_guildhall',
-  bldg_valfoix_watch_barracks: 'int_watch_barracks_toll', bldg_tollkeeper_cottage: 'int_watch_barracks_toll',
-  bldg_ferryman_tollhouse: 'int_watch_barracks_toll', terrain_watchtower: 'int_watch_barracks_toll', bldg_montaillou_chateau: 'int_watch_barracks_toll',
-  bldg_weeping_river_sanctum: 'int_river_sanctum',
+  terrain_cottage: 'int_clergue_ostal', terrain_tavern_inn: 'int_golden_fleece_tavern', terrain_smithy_forge: 'int_blacksmith_smithy',
+  terrain_watermill: 'int_watermill_interior', terrain_watchtower: 'int_signal_watchtower', bldg_parish_rectory: 'int_parish_rectory',
+  bldg_woodcutter_cottage: 'int_woodcutter_forester', bldg_east_pasture_ostal: 'int_ostal_beekeeper_orchard', bldg_montaillou_chateau: 'int_montaillou_chateau',
+  bldg_valfoix_carters_guildhall: 'int_carters_guildhall', bldg_valfoix_armorer_house: 'int_armorer_townhouse', bldg_valfoix_counting_house: 'int_merchant_guildhall',
+  bldg_valfoix_apothecary: 'int_valfoix_apothecary', bldg_valfoix_silk_weaver: 'int_weaver_silk_house', bldg_valfoix_south_bakery: 'int_valfoix_south_bakery',
+  bldg_valfoix_tribunal_courthouse: 'int_tribunal_courthouse', bldg_valfoix_chancellery: 'int_valfoix_chancellery', bldg_valfoix_watch_barracks: 'int_watch_barracks_toll',
+  bldg_miller_farmhouse: 'int_farmhouse_kitchen', bldg_grain_barn: 'int_grain_barn', bldg_tenant_farm_ostal: 'int_tenant_farm_ostal',
+  bldg_west_field_farmhouse: 'int_west_field_farmhouse', bldg_switchback_ostal: 'int_switchback_ostal', bldg_abandoned_shepherd_hut: 'int_abandoned_shepherd_hut',
+  bldg_cheesemaker_bothy: 'int_cheesemaker_bothy', bldg_forester_cabin: 'int_forester_cabin', bldg_ferryman_tollhouse: 'int_ferryman_tollhouse',
 };
-const SHEPHERD_BUILDINGS = new Set(['bldg_maury_shepherd_ostal', 'bldg_switchback_ostal', 'bldg_abandoned_shepherd_hut', 'bldg_cheesemaker_bothy']);
 
 export function resolveInteriorModelAsset(inst: WorldInstance): string {
-  const lbl = (inst.label || '').toLowerCase();
-  if (inst.asset === 'bldg_herbalist_ostal') return lbl.includes('scribe') ? 'int_merchant_guildhall' : 'int_herbalist_ostal';
-  if (SHEPHERD_BUILDINGS.has(inst.asset)) return lbl.includes('merchant') ? 'int_merchant_guildhall' : 'int_shepherd_ostal';
-  return MODEL_BY_ASSET[inst.asset] ?? 'int_peasant_ostal';
+  const a = inst.asset, r = inst.region || '', lbl = (inst.label || '').toLowerCase();
+  if (a === 'bldg_herbalist_ostal') return r === 'valfoix' || lbl.includes('scribe') ? 'int_scribe_house' : 'int_herbalist_ostal';
+  if (a === 'bldg_upper_weaver_ostal') return r === 'valfoix' ? 'int_townhouse_draper_tailor' : 'int_montaillou_weaver';
+  if (a === 'bldg_maury_shepherd_ostal') return r === 'valfoix' || lbl.includes('merchant') ? 'int_townhouse_spice_merchant' : 'int_shepherd_ostal';
+  if (a === 'bldg_southwest_ostal') return r === 'valfoix' ? 'int_townhouse_dyer_fuller' : 'int_peasant_ostal';
+  if (a === 'bldg_west_pasture_ostal') return r === 'valfoix' ? 'int_suburb_market_gardener' : 'int_ostal_dairy_pasture';
+  if (a === 'bldg_village_bakery') return r === 'valfoix' || lbl.includes('chandler') ? 'int_chandler_house' : 'int_village_bakery';
+  if (a === 'bldg_east_lane_ostal') return r === 'valfoix' ? 'int_suburb_cobbler_leather' : 'int_ostal_cooper_cellar';
+  if (a === 'bldg_southeast_ostal') return r === 'valfoix' ? 'int_suburb_stonemason' : 'int_ostal_potter_kiln';
+  if (a === 'bldg_tollkeeper_cottage') return r === 'silver_mines' || lbl.includes('assay') ? 'int_quarry_assay_hut' : 'int_tollkeeper_cottage';
+  if (a === 'bldg_weeping_river_sanctum') return r === 'sunken_abbey' || lbl.includes('abbey') ? 'int_abbey_scriptorium' : 'int_river_sanctum';
+  return MODEL_BY_ASSET[a] ?? 'int_peasant_ostal';
 }
 
 export function resolveIndoorNpcsForBuilding(inst: WorldInstance): InteriorNpcSpec[] {
@@ -52,10 +52,7 @@ export function resolveIndoorNpcsForBuilding(inst: WorldInstance): InteriorNpcSp
   if (a === 'bldg_forester_cabin') return [{ asset: 'npc_villager_man', label: 'Forest Woodcutter', x: 7, z: 7, yaw: 0, region: 'pine_crossroads' }];
   if (a === 'bldg_miller_farmhouse') return [{ asset: 'npc_villager_woman', label: "Miller's Wife", x: 7, z: 7, yaw: 0.1, region: 'wheat_farms' }];
   if (a === 'bldg_ferryman_tollhouse') return [{ asset: 'npc_villager_man', label: 'Old River Ferryman', x: 8, z: 7, yaw: -0.2, region: 'river_shrine' }];
-  if (a === 'terrain_tavern_inn') return [
-    { asset: 'npc_tavern_keeper', label: 'Gaston of the Golden Fleece', x: 8, z: 6, yaw: -0.25, region: 'valfoix' },
-    { asset: 'npc_bard_troubadour', label: 'Occitan Tavern Troubadour', x: 9, z: 8, yaw: -1.1, region: 'valfoix' },
-  ];
+  if (a === 'terrain_tavern_inn') return [{ asset: 'npc_tavern_keeper', label: 'Gaston of the Golden Fleece', x: 8, z: 6, yaw: -0.25, region: 'valfoix' }, { asset: 'npc_bard_troubadour', label: 'Occitan Tavern Troubadour', x: 9, z: 8, yaw: -1.1, region: 'valfoix' }];
   if (a === 'terrain_smithy_forge') return [{ asset: 'npc_blacksmith', label: 'Master Guilhem the Smith', x: 7, z: 6, yaw: Math.PI, region: 'valfoix' }];
   if (a === 'bldg_valfoix_apothecary' || (lbl.includes('apothecary') && reg === 'valfoix')) return [{ asset: 'npc_apothecary', label: 'Valfoix Master Apothecary', x: 7, z: 6, yaw: 0, region: 'valfoix' }];
   if (a === 'bldg_valfoix_tribunal_courthouse') return [{ asset: 'npc_inquisitor', label: 'Brother Matthieu (Inquisitor)', x: 7, z: 6, yaw: 0, region: 'valfoix' }];
@@ -64,89 +61,101 @@ export function resolveIndoorNpcsForBuilding(inst: WorldInstance): InteriorNpcSp
 }
 
 export const MOVED_INDOOR_NPC_LABELS = new Set<string>([
-  'Father Bernard Clergue', 'Beatrice de Planissoles', 'Village Baker', 'Forest Woodcutter', "Miller's Wife",
-  'Old River Ferryman', 'Gaston of the Golden Fleece', 'Occitan Tavern Troubadour', 'Master Guilhem the Smith',
-  'Valfoix Master Apothecary', 'Brother Matthieu (Inquisitor)',
+  'Father Bernard Clergue', 'Beatrice de Planissoles', 'Village Baker', 'Forest Woodcutter', "Miller's Wife", 'Old River Ferryman',
+  'Gaston of the Golden Fleece', 'Occitan Tavern Troubadour', 'Master Guilhem the Smith', 'Valfoix Master Apothecary', 'Brother Matthieu (Inquisitor)',
 ]);
 
+const mkL = (hex: number, x: number, y: number, z: number, intensity: number, dist: number, flicker = false): InteriorLightSpec => ({ hex, x, y, z, intensity, dist, flicker });
 const LIGHTS_BY_MODEL: Record<string, InteriorLightSpec[]> = {
-  int_blacksmith_smithy: [{ hex: 0xff6b24, x: 7, y: 2.2, z: 4.2, intensity: 28, dist: 16, flicker: true }, { hex: 0xffb866, x: 7, y: 3.2, z: 8.2, intensity: 14, dist: 14, flicker: false }],
-  int_valfoix_apothecary: [{ hex: 0x38e8ff, x: 5, y: 2.0, z: 5.5, intensity: 16, dist: 12, flicker: false }, { hex: 0xffb85c, x: 7.8, y: 2.9, z: 7.4, intensity: 18, dist: 15, flicker: true }],
-  int_river_sanctum: [{ hex: 0x67e8f9, x: 7, y: 1.8, z: 5.4, intensity: 16, dist: 12, flicker: false }, { hex: 0xffb454, x: 7, y: 2.6, z: 8.0, intensity: 16, dist: 14, flicker: true }],
-  int_tribunal_courthouse: [{ hex: 0xffb85c, x: 7, y: 2.8, z: 4.6, intensity: 22, dist: 15, flicker: true }, { hex: 0xffe4b5, x: 7, y: 3.4, z: 8.4, intensity: 15, dist: 14, flicker: false }],
-  int_parish_rectory: [{ hex: 0xffb85c, x: 7, y: 2.8, z: 4.6, intensity: 22, dist: 15, flicker: true }, { hex: 0xffe4b5, x: 7, y: 3.4, z: 8.4, intensity: 15, dist: 14, flicker: false }],
+  int_abandoned_shepherd_hut: [mkL(0x8fb8d8, 7.4, 3.1, 6.4, 16, 14), mkL(0x6b849e, 6.2, 2.2, 9.2, 10, 12)],
+  int_signal_watchtower: [mkL(0xa855f7, 4.5, 2.1, 7.6, 22, 14, true), mkL(0xffb85c, 8.6, 3.0, 5.5, 14, 14)],
+  int_abbey_scriptorium: [mkL(0xa6c4d8, 9.2, 3.4, 4.0, 14, 14), mkL(0xffc66e, 6.4, 2.6, 6.8, 18, 15, true)],
+  int_montaillou_chateau: [mkL(0xff9436, 7, 2.4, 3.2, 28, 18, true), mkL(0xffe0a8, 7, 3.7, 7.6, 18, 17)],
+  int_blacksmith_smithy: [mkL(0xff6b24, 7, 2.2, 4.2, 28, 16, true), mkL(0xffb866, 7, 3.2, 8.2, 14, 14)],
+  int_quarry_assay_hut: [mkL(0xff6f24, 4.4, 2.0, 5.0, 24, 15, true), mkL(0xcfe2f0, 8.4, 3.0, 8.2, 13, 13)],
+  int_valfoix_apothecary: [mkL(0x38e8ff, 5, 2.0, 5.5, 16, 12), mkL(0xffb85c, 7.8, 2.9, 7.4, 18, 15, true)],
+  int_river_sanctum: [mkL(0x67e8f9, 7, 1.8, 5.4, 16, 12), mkL(0xffb454, 7, 2.6, 8.0, 16, 14, true)],
+  int_chandler_house: [mkL(0xffc858, 6.6, 2.2, 4.6, 26, 15, true), mkL(0xffe2a0, 7.2, 3.1, 8.0, 16, 14)],
+  int_ostal_potter_kiln: [mkL(0xff6e28, 4.4, 2.0, 5.2, 24, 15, true), mkL(0xffd292, 7.8, 3.0, 8.0, 15, 14)],
+  int_valfoix_south_bakery: [mkL(0xff7828, 5.8, 2.2, 4.6, 26, 16, true), mkL(0xffd89c, 7.4, 3.2, 8.2, 15, 14)],
+  int_tribunal_courthouse: [mkL(0xffb85c, 7, 2.8, 4.6, 22, 15, true), mkL(0xffe4b5, 7, 3.4, 8.4, 15, 14)],
+  int_parish_rectory: [mkL(0xffb85c, 7, 2.8, 4.6, 22, 15, true), mkL(0xffe4b5, 7, 3.4, 8.4, 15, 14)],
 };
-const DEFAULT_LIGHTS: InteriorLightSpec[] = [
-  { hex: 0xff9a3c, x: 6.4, y: 2.0, z: 4.5, intensity: 24, dist: 15, flicker: true },
-  { hex: 0xffcf88, x: 7.4, y: 3.2, z: 8.2, intensity: 15, dist: 14, flicker: false },
-];
+const DEFAULT_LIGHTS: InteriorLightSpec[] = [mkL(0xff9a3c, 6.4, 2.0, 4.5, 24, 15, true), mkL(0xffcf88, 7.4, 3.2, 8.2, 15, 14)];
+
+type SlotSpec = [number, number, number, FurnitureStyle];
+type InteriorDef = [number, number[], [SlotSpec, SlotSpec, SlotSpec]];
+const INTERIOR_DEFS: Record<string, InteriorDef> = {
+  int_abandoned_shepherd_hut: [11.6, [0,0,0,0,0x20,0x1a0,0x1e0,0x1c0,0x3c0,0x1c0], [[4.08,7.2,1.57,'study_table'],[5.2,5.47,0,'workbench'],[8.9,10.58,3.14,'chest_coffer']]],
+  int_abbey_scriptorium: [14.2, [0,0xff8,0xff8,0x3e0,0x3e0,0x3e0,0x3e0,0xff8,0xff8,0x1c0], [[7,2.82,0,'lectern'],[4.4,2.74,0,'bookshelf'],[11.84,4.45,-1.57,'shrine_cabinet']]],
+  int_armorer_townhouse: [13.2, [0,0,0,0x7f0,0xff8,0xff8,0xff8,0xff8,0xff8,0x1c0], [[2.77,7.4,1.57,'workbench'],[11.22,7.4,-1.57,'study_table'],[9.8,10.58,3.14,'chest_coffer']]],
+  int_blacksmith_smithy: [13.4, [0,0,0x200,0x230,0x3f0,0x3f0,0x3e0,0x3f0,0x3f0,0x1c0], [[4.55,10.42,3.14,'workbench'],[8.55,10.42,3.14,'study_table'],[3.15,10.48,3.14,'chest_coffer']]],
+  int_carters_guildhall: [14, [0,0xf88,0xff0,0xff8,0x618,0x618,0x638,0xff8,0xff8,0x1c0], [[9.8,2.88,0,'study_table'],[2.27,7.8,1.57,'workbench'],[10.1,10.58,3.14,'chest_coffer']]],
+  int_chandler_house: [12.8, [0,0,0x630,0x7f0,0x7f0,0x7f0,0x7f0,0x7f0,0x7f0,0x1c0], [[10.93,6.4,-1.57,'workbench'],[9.2,3.75,0,'larder'],[4.5,10.58,3.14,'chest_coffer']]],
+  int_cheesemaker_bothy: [11.8, [0,0,0,0,0x7e0,0x7e0,0x1c0,0x3e0,0x7f0,0x1c0], [[8.85,5.08,0,'study_table'],[10.35,6.05,-1.57,'larder'],[4.9,10.58,3.14,'chest_coffer']]],
+  int_clergue_ostal: [13.8, [0,0xe38,0x7f8,0x7f8,0x7f8,0xe38,0xe38,0x7f8,0xff8,0x1c0], [[4.2,2.74,0,'bookshelf'],[2.38,7.6,1.57,'study_table'],[10,10.58,3.14,'chest_coffer']]],
+  int_farmhouse_kitchen: [13.4, [0,0,0,0x3e0,0x3e0,0x7e0,0x7e0,0x3e0,0x3e0,0x1c0], [[4.95,10.42,3.14,'study_table'],[9,10.48,3.14,'chest_coffer'],[9.95,7.8,-1.57,'chest_coffer']]],
+  int_ferryman_tollhouse: [12.4, [0,0,0,0x7e0,0x7e0,0x7e0,0x7f0,0x7f0,0x7f0,0x1c0], [[10.72,6.6,-1.57,'study_table'],[9,4.15,0,'larder'],[4.6,10.58,3.14,'chest_coffer']]],
+  int_forester_cabin: [12.4, [0,0,0,0x710,0x7e0,0x7e0,0x7e0,0x3f0,0x3f0,0x1c0], [[8.8,4.28,0,'study_table'],[10.63,8,-1.57,'workbench'],[4.7,10.58,3.14,'chest_coffer']]],
+  int_golden_fleece_tavern: [13.4, [0,0,0,0xe0,0x7e0,0x3e0,0x3e0,0x7e0,0x3f0,0x1c0], [[4.5,10.42,3.14,'study_table'],[9.35,10.48,3.14,'chest_coffer'],[3.35,10.48,3.14,'chest_coffer']]],
+  int_grain_barn: [14, [0,0x888,0x808,0x360,0xff0,0xff8,0xff8,0x7f8,0x7f8,0x1c0], [[2.37,7.8,1.57,'workbench'],[11.75,6.1,-1.57,'larder'],[4,10.58,3.14,'chest_coffer']]],
+  int_herbalist_ostal: [13.4, [0,0,0,0x3e0,0x3e0,0x3e0,0x7e0,0x3e0,0x3e8,0x1c0], [[2.84,4.75,1.57,'bookshelf'],[4.95,10.42,3.14,'study_table'],[9.65,10.48,3.14,'chest_coffer']]],
+  int_merchant_guildhall: [13.4, [0,0,0x308,0x308,0x3e0,0x3e0,0x3e0,0x7e0,0x3e0,0x1c0], [[8.35,4.1,0,'bookshelf'],[4.9,10.42,3.14,'study_table'],[9.15,10.48,3.14,'chest_coffer']]],
+  int_montaillou_chateau: [14.6, [0,0xc18,0x1c1c,0x1c1c,0x1ffc,0xff8,0xff8,0xff8,0x1ffc,0x1c0], [[1.74,5.2,1.57,'bookshelf'],[12.12,5.2,-1.57,'study_table'],[10.4,10.58,3.14,'chest_coffer']]],
+  int_montaillou_weaver: [12.8, [0,0,0x730,0x7f0,0x7e0,0x7e0,0x7e0,0x7f0,0x7f0,0x1c0], [[9.1,3.88,0,'study_table'],[10.93,8,-1.57,'workbench'],[4.5,10.58,3.14,'chest_coffer']]],
+  int_ostal_beekeeper_orchard: [12.4, [0,0,0,0x720,0x7e0,0x7f0,0x7f0,0x3f0,0x7f0,0x1c0], [[9,4.15,0,'larder'],[3.27,7.4,1.57,'workbench'],[9.4,10.58,3.14,'chest_coffer']]],
+  int_ostal_cooper_cellar: [12.6, [0,0,0,0x7f0,0x7e0,0x7f0,0x7f0,0x7f0,0x7f0,0x1c0], [[9.1,4.08,0,'study_table'],[10.83,7.8,-1.57,'workbench'],[4.6,10.58,3.14,'chest_coffer']]],
+  int_ostal_dairy_pasture: [12.4, [0,0,0,0x720,0x3e0,0x3f0,0x3f0,0x7f0,0x7f0,0x1c0], [[9,4.15,0,'larder'],[3.28,7.4,1.57,'study_table'],[9.4,10.58,3.14,'chest_coffer']]],
+  int_ostal_potter_kiln: [12.6, [0,0,0,0x7c0,0x7f0,0x790,0x790,0x7f0,0x7f0,0x1c0], [[10.83,6.4,-1.57,'workbench'],[9.1,3.95,0,'larder'],[4.6,10.58,3.14,'chest_coffer']]],
+  int_parish_rectory: [13.4, [0,0,0x638,0x678,0x7c0,0x9c0,0x1c0,0x9c0,0xbe0,0x1c0], [[4.15,3.7,0,'bookshelf'],[8.75,5.15,-0.35,'lectern'],[4.55,10.48,3.14,'chest_coffer']]],
+  int_peasant_ostal: [13.4, [0,0,0x210,0x3f0,0x3c0,0x3c0,0x7c0,0x3e0,0x7f8,0x1c0], [[4.75,10.42,3.14,'study_table'],[9.75,10.48,3.14,'chest_coffer'],[3.35,10.48,3.14,'chest_coffer']]],
+  int_quarry_assay_hut: [12.2, [0,0,0,0x7e0,0x7e0,0x7e0,0x7e0,0x3e0,0x3f0,0x1c0], [[10.52,6.6,-1.57,'study_table'],[8.8,4.47,0,'workbench'],[4.8,10.58,3.14,'chest_coffer']]],
+  int_river_sanctum: [13.4, [0,0,0x220,0x770,0x3e0,0x3e0,0x3e0,0x7f0,0x3e0,0x1c0], [[5.25,5.15,0.35,'lectern'],[8.75,5.15,-0.35,'lectern'],[8.95,10.48,3.14,'chest_coffer']]],
+  int_scribe_house: [12.8, [0,0,0x630,0x7f0,0x7f0,0x7f0,0x3f0,0x3f0,0x7f0,0x1c0], [[5,3.74,0,'bookshelf'],[10.92,6.6,-1.57,'study_table'],[4.5,10.58,3.14,'chest_coffer']]],
+  int_shepherd_ostal: [13.4, [0,0,0x210,0x3f0,0x3f0,0x3f0,0x3e0,0x3e0,0x3f0,0x1c0], [[4.8,10.42,3.14,'study_table'],[3.45,10.48,3.14,'chest_coffer'],[9,10.48,3.14,'chest_coffer']]],
+  int_signal_watchtower: [13, [0,0,0x3c0,0x7c0,0x7c0,0x7f0,0x7e0,0x7f0,0x7f0,0x1c0], [[10.62,6.6,-1.57,'study_table'],[7.2,3.14,0,'bookshelf'],[4.6,10.58,3.14,'chest_coffer']]],
+  int_suburb_cobbler_leather: [12.2, [0,0,0,0x710,0x7f0,0x7f0,0x3f0,0x3f0,0x3f0,0x1c0], [[10.63,6.6,-1.57,'workbench'],[8.9,4.48,0,'study_table'],[4.7,10.58,3.14,'chest_coffer']]],
+  int_suburb_market_gardener: [12.2, [0,0,0,0x230,0x3e0,0x3e0,0x7e0,0x7e0,0x7f0,0x1c0], [[8.9,4.35,0,'larder'],[10.63,8.4,-1.57,'workbench'],[4.7,10.58,3.14,'chest_coffer']]],
+  int_suburb_stonemason: [12.4, [0,0,0,0x730,0x7e0,0x7e0,0x7e0,0x7e0,0x7f0,0x1c0], [[10.73,6.6,-1.57,'workbench'],[9,4.28,0,'study_table'],[4.6,10.58,3.14,'chest_coffer']]],
+  int_switchback_ostal: [12.4, [0,0,0,0x630,0x6a0,0x7e0,0x7e0,0x7f0,0x7f0,0x1c0], [[5,4.15,0,'larder'],[10.72,6.6,-1.57,'study_table'],[4.6,10.58,3.14,'chest_coffer']]],
+  int_tenant_farm_ostal: [12, [0,0,0,0x320,0x3e0,0x370,0x270,0x7f0,0x7f0,0x1c0], [[8.8,4.75,0,'larder'],[3.58,7.4,1.57,'study_table'],[9.2,10.58,3.14,'chest_coffer']]],
+  int_tollkeeper_cottage: [12.2, [0,0,0,0x710,0x7e0,0x7e0,0x7e0,0x3e0,0x3f0,0x1c0], [[8.9,4.48,0,'study_table'],[10.63,8,-1.57,'workbench'],[4.7,10.58,3.14,'chest_coffer']]],
+  int_townhouse_draper_tailor: [13, [0,0,0xf38,0x7f0,0xff0,0xf30,0xf38,0xff8,0xff8,0x1c0], [[9.2,3.68,0,'study_table'],[11.03,7.8,-1.57,'workbench'],[4.4,10.58,3.14,'chest_coffer']]],
+  int_townhouse_dyer_fuller: [12.8, [0,0,0x7f0,0x7e0,0x7e0,0x7e0,0x7f0,0x7f0,0x7f0,0x1c0], [[9.2,3.88,0,'study_table'],[10.93,7.8,-1.57,'alchemy_table'],[4.5,10.58,3.14,'chest_coffer']]],
+  int_townhouse_spice_merchant: [13.2, [0,0,0xe38,0xff0,0xff0,0xe30,0xe38,0xff8,0xff8,0x1c0], [[4.6,3.34,0,'bookshelf'],[11.12,6.6,-1.57,'study_table'],[9.7,10.58,3.14,'chest_coffer']]],
+  int_tribunal_courthouse: [13.4, [0,0,0x800,0,0x1f0,0x1f0,0x3f0,0x3e0,0x3e0,0x1c0], [[4.75,10.42,3.14,'study_table'],[8.85,5.85,-0.35,'lectern'],[9.05,10.48,3.14,'chest_coffer']]],
+  int_valfoix_apothecary: [13.4, [0,0,0x600,0x200,0x3e0,0x3f0,0x7e0,0x3e0,0x7e0,0x1c0], [[10.75,4.65,-1.57,'bookshelf'],[4.85,10.42,3.14,'study_table'],[9.3,10.48,3.14,'chest_coffer']]],
+  int_valfoix_chancellery: [13.5, [0,0,0xff8,0xff8,0xe38,0xe30,0xff0,0xff0,0xff8,0x1c0], [[7,3.28,0,'study_table'],[2.54,6.2,1.57,'bookshelf'],[11.46,6.2,-1.57,'bookshelf']]],
+  int_valfoix_south_bakery: [13, [0,0,0xe08,0xfe0,0xfe0,0xfe0,0xff8,0x3f8,0xff8,0x1c0], [[11.25,6.6,-1.57,'larder'],[2.87,7.8,1.57,'workbench'],[9.6,10.58,3.14,'chest_coffer']]],
+  int_village_bakery: [13.4, [0,0,0x400,0x400,0x3e0,0x3e0,0x3e0,0x3f0,0x3e0,0x1c0], [[4.95,10.42,3.14,'study_table'],[9.15,10.48,3.14,'chest_coffer'],[10.2,5.05,-1.57,'workbench']]],
+  int_watch_barracks_toll: [13.4, [0,0,0,0x7e0,0x3e0,0x1e0,0x3e0,0x3e0,0x7f0,0x1c0], [[4.75,10.42,3.14,'study_table'],[10.1,10.48,3.14,'chest_coffer'],[3.45,10.48,3.14,'chest_coffer']]],
+  int_watermill_interior: [13.4, [0,0,0x200,0x380,0x380,0x3e0,0x3e0,0x3e0,0x3e0,0x1c0], [[5.1,10.42,3.14,'study_table'],[3.55,10.48,3.14,'chest_coffer'],[9.15,10.42,3.14,'workbench']]],
+  int_weaver_silk_house: [13.4, [0,0,0x8,0x230,0x3f0,0x3e0,0x3e0,0x3e0,0x3e0,0x1c0], [[4.95,10.42,3.14,'study_table'],[9.1,10.48,3.14,'chest_coffer'],[4.35,7.6,1.57,'workbench']]],
+  int_west_field_farmhouse: [12.6, [0,0,0,0x7f0,0x7f0,0x7f0,0x7e0,0x7e0,0x7f0,0x1c0], [[9.2,3.95,0,'larder'],[10.92,7.8,-1.57,'study_table'],[4.5,10.58,3.14,'chest_coffer']]],
+  int_woodcutter_forester: [13.4, [0,0,0x208,0x220,0x3e0,0x3e0,0xbe8,0x3e0,0x3f0,0x1c0], [[4.8,10.42,3.14,'study_table'],[11.04,7.8,-1.57,'workbench'],[9,10.48,3.14,'chest_coffer']]],
+};
 
 export function getInteriorMeta(zoneId: ZoneId, worldData: WorldData): InteriorMeta | null {
-  const idx = getBuildingIndexFromInteriorId(zoneId);
-  const inst = idx !== null ? worldData.zones.overworld?.instances[idx] : undefined;
+  const idx = getBuildingIndexFromInteriorId(zoneId), inst = idx !== null ? worldData.zones.overworld?.instances[idx] : undefined;
   if (idx === null || !inst) return null;
   const name = inst.label?.trim() || inst.asset.replace(/^(bldg_|terrain_)/, '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   const modelAsset = resolveInteriorModelAsset(inst);
-  return {
-    zoneId, buildingIndex: idx, name, modelAsset, parentRegion: inst.region || 'montaillou',
-    exitX: Math.round(inst.x + Math.sin(inst.yaw || 0) * 3.4), exitZ: Math.round(inst.z + Math.cos(inst.yaw || 0) * 3.4),
-    npcs: resolveIndoorNpcsForBuilding(inst), lights: LIGHTS_BY_MODEL[modelAsset] ?? DEFAULT_LIGHTS,
-  };
+  return { zoneId, buildingIndex: idx, name, modelAsset, parentRegion: inst.region || 'montaillou', camDist: INTERIOR_DEFS[modelAsset]?.[0] ?? 13.4, exitX: Math.round(inst.x + Math.sin(inst.yaw || 0) * 3.4), exitZ: Math.round(inst.z + Math.cos(inst.yaw || 0) * 3.4), npcs: resolveIndoorNpcsForBuilding(inst), lights: LIGHTS_BY_MODEL[modelAsset] ?? DEFAULT_LIGHTS };
 }
 
-const INTERIOR_FURNITURE_BLOCKS: Record<string, Array<[number, number]>> = {
-  int_farmhouse_kitchen: [[5, 6], [5, 8]], int_golden_fleece_tavern: [[5, 7], [5, 8], [5, 9]],
-  int_parish_rectory: [[5, 6], [5, 7], [5, 8], [5, 9], [9, 7], [9, 9]], int_peasant_ostal: [[5, 6], [5, 7], [5, 8]],
-  int_tribunal_courthouse: [[9, 6], [9, 7], [9, 8]], int_valfoix_apothecary: [[9, 6]], int_village_bakery: [[9, 6], [9, 10]],
-  int_watch_barracks_toll: [[5, 6], [5, 8], [5, 9], [9, 7]], int_watermill_interior: [[5, 6], [6, 6]],
+type BookPlacement = [0 | 1, string, string];
+const BOOKS_BY_MODEL: Record<string, BookPlacement[]> = {
+  int_parish_rectory: [[0, 'book_01_parish_register', 'Parish Bookshelf — Montaillou Parish Register']], int_clergue_ostal: [[0, 'book_13_hearth_craft', 'Clergue Bookshelf — Treatise on Hearth-Craft']],
+  int_abandoned_shepherd_hut: [[0, 'book_02_seven_warm_stones', "Shepherd's Table — Seven Warm Stones Ballad"]], int_cheesemaker_bothy: [[0, 'book_15_shepherd_rubbing', 'Bothy Table — Charcoal Rubbing of Stone #1']],
+  int_forester_cabin: [[0, 'book_03_brigand_orders', 'Cabin Desk — Sealed Brigand Orders']], int_farmhouse_kitchen: [[0, 'book_04_coven_herbal_ledger', 'Farmhouse Table — Coven Herbal Ledger']],
+  int_watermill_interior: [[0, 'book_16_millers_harvest_log', "Mill Tally Desk — Miller's Harvest Log"]], int_river_sanctum: [[0, 'book_05_drowned_locket', 'Sanctum Lectern — Drowned Locket Inscription']],
+  int_ferryman_tollhouse: [[0, 'book_17_ferryman_tollbook', "Tollhouse Desk — Ferryman's Tollbook"]], int_quarry_assay_hut: [[0, 'book_06_roman_quarry_tablet', 'Assay Table — Roman Quarry Survey Tablet']],
+  int_abbey_scriptorium: [[0, 'book_08_abbey_chronicle', 'Scriptorium Lectern — Chronicle of Sainte-Croix']], int_tribunal_courthouse: [[0, 'book_10_tribunal_dossier', 'Tribunal Desk — Inquisitor Tribunal Dossier']],
+  int_signal_watchtower: [[0, 'book_09_watchtower_chart', 'Beacon Table — Watchtower Acoustic Chart'], [1, 'book_21_corvin_ritual_notes', "Watchtower Shelf — Corvin's Ritual Notes"]],
+  int_valfoix_chancellery: [[0, 'book_11_valfoix_charter', 'Chancellery Desk — Charter of Valfoix']], int_blacksmith_smithy: [[0, 'book_12_smith_treatise', "Forge Workbench — Master Guilhem's Smithing Treatise"]],
+  int_valfoix_apothecary: [[0, 'book_18_apothecary_compendium', "Apothecary Bookshelf — Anselme's Compendium"]], int_golden_fleece_tavern: [[0, 'book_19_troubadour_songbook', "Tavern Table — Jaufre's Troubadour Songbook"]],
+  int_watch_barracks_toll: [[0, 'book_20_arnaud_watch_log', "Guard Desk — Sergeant Arnaud's Watch Log"]],
 };
-
-type SlotSpec = [number, number, number, FurnitureStyle];
-const INTERIOR_SLOTS: Record<string, [SlotSpec, SlotSpec, SlotSpec]> = {
-  int_parish_rectory: [[4.5, 4.5, 0.15, 'bookshelf'], [8.8, 5.4, -0.4, 'lectern'], [5.3, 9.7, 0.25, 'chest_coffer']],
-  int_golden_fleece_tavern: [[5.2, 9.8, 0.1, 'study_table'], [7.15, 4.45, 0, 'bookshelf'], [9.2, 9.8, -0.4, 'chest_coffer']],
-  int_blacksmith_smithy: [[9.1, 6.2, -1.57, 'study_table'], [5.0, 5.5, 0.3, 'workbench'], [5.0, 9.6, 0.35, 'chest_coffer']],
-  int_valfoix_apothecary: [[9.2, 4.9, -0.3, 'bookshelf'], [5.0, 7.6, 1.57, 'alchemy_table'], [9.1, 8.8, -0.7, 'chest_coffer']],
-  int_tribunal_courthouse: [[5.0, 9.2, 0.3, 'study_table'], [5.0, 6.4, 1.57, 'bookshelf'], [9.1, 9.6, -0.6, 'chest_coffer']],
-  int_watch_barracks_toll: [[6.2, 5.2, 0, 'study_table'], [8.6, 5.1, -0.2, 'bookshelf'], [9.1, 8.8, -0.7, 'chest_coffer']],
-  int_woodcutter_forester: [[5.3, 5.3, 0.3, 'study_table'], [9.0, 6.4, -1.57, 'workbench'], [5.1, 8.8, 0.4, 'chest_coffer']],
-  int_shepherd_ostal: [[8.9, 5.3, -0.25, 'study_table'], [5.0, 6.2, 1.57, 'bookshelf'], [9.0, 8.8, -0.6, 'chest_coffer']],
-  int_farmhouse_kitchen: [[9.0, 7.4, -1.57, 'study_table'], [9.0, 5.2, -0.2, 'larder'], [5.1, 9.4, 0.4, 'chest_coffer']],
-  int_watermill_interior: [[7.8, 5.4, 0, 'study_table'], [5.1, 8.2, 1.57, 'workbench'], [8.9, 8.6, -0.6, 'chest_coffer']],
-  int_river_sanctum: [[5.3, 5.3, 0.35, 'lectern'], [8.7, 5.2, -0.35, 'shrine_cabinet'], [9.0, 8.4, -0.6, 'chest_coffer']],
-  int_herbalist_ostal: [[9.0, 6.3, -1.57, 'bookshelf'], [5.1, 6.8, 1.57, 'alchemy_table'], [9.0, 9.2, -0.6, 'chest_coffer']],
-  int_merchant_guildhall: [[8.6, 5.0, -0.15, 'bookshelf'], [5.1, 6.6, 1.57, 'study_table'], [9.0, 8.8, -0.6, 'chest_coffer']],
-  int_village_bakery: [[5.1, 7.2, 1.57, 'study_table'], [5.1, 9.4, 0.35, 'workbench'], [8.8, 9.6, -0.5, 'chest_coffer']],
-  int_weaver_silk_house: [[9.0, 5.4, -0.35, 'bookshelf'], [5.1, 6.6, 1.57, 'workbench'], [9.0, 8.6, -0.6, 'chest_coffer']],
-  int_peasant_ostal: [[8.9, 5.2, -0.25, 'bookshelf'], [5.1, 9.4, 0.35, 'chest_coffer'], [9.0, 7.6, -1.57, 'study_table']],
-};
-
-interface BookPlacement { slot: 0 | 1; bookId: string; label: string; }
-function resolveHouseBooks(inst: WorldInstance): BookPlacement[] {
-  const a = inst.asset, r = inst.region || '', lbl = (inst.label || '').toLowerCase();
-  if (a === 'bldg_parish_rectory' && r === 'montaillou') return [{ slot: 0, bookId: 'book_01_parish_register', label: 'Parish Bookshelf — Montaillou Parish Register' }];
-  if (a === 'terrain_cottage' && r === 'montaillou') return [{ slot: 0, bookId: 'book_13_hearth_craft', label: 'Clergue Bookshelf — Treatise on Hearth-Craft' }];
-  if (a === 'bldg_abandoned_shepherd_hut') return [{ slot: 0, bookId: 'book_02_seven_warm_stones', label: "Shepherd's Table — Seven Warm Stones Ballad" }];
-  if (a === 'bldg_cheesemaker_bothy') return [{ slot: 0, bookId: 'book_15_shepherd_rubbing', label: 'Bothy Table — Charcoal Rubbing of Stone #1' }];
-  if (a === 'bldg_forester_cabin') return [{ slot: 0, bookId: 'book_03_brigand_orders', label: 'Cabin Desk — Sealed Brigand Orders' }];
-  if (a === 'bldg_miller_farmhouse') return [{ slot: 0, bookId: 'book_04_coven_herbal_ledger', label: 'Farmhouse Table — Coven Herbal Ledger' }];
-  if (a === 'terrain_watermill') return [{ slot: 0, bookId: 'book_16_millers_harvest_log', label: "Mill Tally Desk — Miller's Harvest Log" }];
-  if (a === 'bldg_weeping_river_sanctum' && r === 'river_shrine') return [{ slot: 0, bookId: 'book_05_drowned_locket', label: 'Sanctum Lectern — Drowned Locket Inscription' }];
-  if (a === 'bldg_ferryman_tollhouse') return [{ slot: 0, bookId: 'book_17_ferryman_tollbook', label: "Tollhouse Desk — Ferryman's Tollbook" }];
-  if (a === 'bldg_tollkeeper_cottage' && (r === 'silver_mines' || lbl.includes('assay'))) return [{ slot: 0, bookId: 'book_06_roman_quarry_tablet', label: 'Assay Table — Roman Quarry Survey Tablet' }];
-  if (a === 'bldg_weeping_river_sanctum' && (r === 'sunken_abbey' || lbl.includes('abbey'))) return [{ slot: 0, bookId: 'book_08_abbey_chronicle', label: 'Scriptorium Lectern — Chronicle of Sainte-Croix' }];
-  if (a === 'terrain_watchtower') return [
-    { slot: 0, bookId: 'book_09_watchtower_chart', label: 'Beacon Table — Watchtower Acoustic Chart' },
-    { slot: 1, bookId: 'book_21_corvin_ritual_notes', label: "Watchtower Shelf — Corvin's Ritual Notes" },
-  ];
-  if (a === 'bldg_valfoix_tribunal_courthouse') return [{ slot: 0, bookId: 'book_10_tribunal_dossier', label: 'Tribunal Desk — Inquisitor Tribunal Dossier' }];
-  if (a === 'bldg_valfoix_chancellery') return [{ slot: 0, bookId: 'book_11_valfoix_charter', label: 'Chancellery Desk — Charter of Valfoix' }];
-  if (a === 'terrain_smithy_forge') return [{ slot: 0, bookId: 'book_12_smith_treatise', label: "Forge Workbench — Master Guilhem's Smithing Treatise" }];
-  if (a === 'bldg_valfoix_apothecary') return [{ slot: 0, bookId: 'book_18_apothecary_compendium', label: "Apothecary Bookshelf — Anselme's Compendium" }];
-  if (a === 'terrain_tavern_inn') return [{ slot: 0, bookId: 'book_19_troubadour_songbook', label: "Tavern Table — Jaufre's Troubadour Songbook" }];
-  if (a === 'bldg_valfoix_watch_barracks') return [{ slot: 0, bookId: 'book_20_arnaud_watch_log', label: "Guard Desk — Sergeant Arnaud's Watch Log" }];
-  return [];
-}
 
 const HOUSE_LORE_POOL: Array<[string, string]> = [
   ['Ostal Hearth Ledger', 'Charcoal tallies mark sheep sheared on Saint-Jean’s Eve and salt owed to the bailiff of Foix.'],
@@ -159,65 +168,53 @@ const HOUSE_LORE_POOL: Array<[string, string]> = [
   ['Watchman’s Signal Roster', 'Chalk marks count bell-watches along the Valfoix ramparts and note strange violet mist drifting down from the watchtower ridge.'],
 ];
 
-const LOOT_BY_STYLE: Record<FurnitureStyle, Array<{ itemId?: string; qty?: number; gold: number; label: string; after: string }>> = {
-  larder: [
-    { itemId: 'con_hearth_bread', qty: 1, gold: 8, label: 'Pantry & Provision Cupboard', after: 'Only clay crocks of coarse salt, dried thyme, and empty flour sacks remain on the oak shelves.' },
-    { itemId: 'con_spiced_wine', qty: 1, gold: 10, label: 'Cellar Spice & Wine Hutch', after: 'The remaining stoppered jugs hold vinegar and tallow wax.' },
-    { itemId: 'con_hearth_bread', qty: 2, gold: 6, label: 'Oak Bread & Cheese Larder', after: 'A rind of mountain ewe-cheese and a linen crumb cloth sit neatly folded inside.' },
-  ],
-  alchemy_table: [
-    { itemId: 'mat_frost_lavender', qty: 1, gold: 10, label: 'Herb-Drying & Mortar Bench', after: 'Crushed lavender petals and mortar dust scent the warm timber tabletop.' },
-    { itemId: 'con_rowan_tonic', qty: 1, gold: 12, label: 'Apothecary Distillation Table', after: 'Clean glass phials and brass balance weights stand in orderly rows.' },
-    { itemId: 'mat_ironroot', qty: 1, gold: 10, label: 'Tincture & Root Workbench', after: 'Only bitter ironroot peelings and beeswax corks remain.' },
-  ],
-  workbench: [
-    { itemId: 'thr_pitch_oil', qty: 1, gold: 14, label: 'Artisan Tool & Supply Bench', after: 'Chisels, linen twine, and wood-shavings litter the scarred worktable.' },
-    { itemId: 'mat_roman_silver_ore', qty: 1, gold: 12, label: 'Craftsman’s Ingot & Fitting Bench', after: 'Tongs, iron nails, and charcoal dust rest beside the vise.' },
-    { itemId: 'con_rowan_tonic', qty: 1, gold: 14, label: 'Weaver & Artisan Worktable', after: 'Spindles of undyed Pyrenean wool and bone needles sit neatly coiled.' },
-  ],
+type LootTuple = [string, number, number, string, string];
+const LOOT_BY_STYLE: Record<FurnitureStyle, LootTuple[]> = {
+  larder: [['con_hearth_bread', 1, 8, 'Pantry & Provision Cupboard', 'Only clay crocks of coarse salt, dried thyme, and empty flour sacks remain on the oak shelves.'], ['con_spiced_wine', 1, 10, 'Cellar Spice & Wine Hutch', 'The remaining stoppered jugs hold vinegar and tallow wax.'], ['con_hearth_bread', 2, 6, 'Oak Bread & Cheese Larder', 'A rind of mountain ewe-cheese and a linen crumb cloth sit neatly folded inside.']],
+  alchemy_table: [['mat_frost_lavender', 1, 10, 'Herb-Drying & Mortar Bench', 'Crushed lavender petals and mortar dust scent the warm timber tabletop.'], ['con_rowan_tonic', 1, 12, 'Apothecary Distillation Table', 'Clean glass phials and brass balance weights stand in orderly rows.'], ['mat_ironroot', 1, 10, 'Tincture & Root Workbench', 'Only bitter ironroot peelings and beeswax corks remain.']],
+  workbench: [['thr_pitch_oil', 1, 14, 'Artisan Tool & Supply Bench', 'Chisels, linen twine, and wood-shavings litter the scarred worktable.'], ['mat_roman_silver_ore', 1, 12, 'Craftsman’s Ingot & Fitting Bench', 'Tongs, iron nails, and charcoal dust rest beside the vise.'], ['con_rowan_tonic', 1, 14, 'Weaver & Artisan Worktable', 'Spindles of undyed Pyrenean wool and bone needles sit neatly coiled.']],
   chest_coffer: [
-    { itemId: 'con_rowan_tonic', qty: 1, gold: 16, label: 'Iron-Strapped Oak Coffer', after: 'Neatly folded homespun blankets and lavender sachets line the cedar bottom.' },
-    { itemId: 'thr_holy_water', qty: 1, gold: 18, label: 'Family Hope-Chest', after: 'A tarnished silver baptismal spoon and linen shifts rest undisturbed inside.' },
-    { itemId: 'thr_ash_chalk', qty: 1, gold: 15, label: 'Locked Household Strongbox', after: 'Only wax seals, old quit-rent receipts, and iron hinges remain.' },
-    { itemId: 'thr_frost_salt', qty: 1, gold: 14, label: 'Cedar Dowry Coffer', after: 'Scented pine shavings and folded woolen cloaks fill the chest.' },
+    ['con_rowan_tonic', 1, 16, 'Iron-Strapped Oak Coffer', 'Neatly folded homespun blankets and lavender sachets line the cedar bottom.'], ['thr_holy_water', 1, 18, 'Family Hope-Chest', 'A tarnished silver baptismal spoon and linen shifts rest undisturbed inside.'],
+    ['thr_ash_chalk', 1, 15, 'Locked Household Strongbox', 'Only wax seals, old quit-rent receipts, and iron hinges remain.'], ['thr_frost_salt', 1, 14, 'Cedar Dowry Coffer', 'Scented pine shavings and folded woolen cloaks fill the chest.'],
   ],
-  shrine_cabinet: [
-    { itemId: 'thr_holy_water', qty: 1, gold: 16, label: 'Consecrated Reliquary Ambry', after: 'Beeswax tapers burn softly beside a carved wooden Pyrenean sun-cross.' },
-    { itemId: 'con_elixir_saint', qty: 1, gold: 12, label: 'Sanctuary Credence Cabinet', after: 'Linen altar cloths and bronze censers rest reverently inside.' },
-  ],
-  bookshelf: [{ itemId: 'con_hearth_bread', qty: 1, gold: 10, label: 'Oak Bookshelf', after: 'Rows of stitched parchment folios and parish tax rolls.' }],
-  study_table: [{ itemId: 'thr_ash_chalk', qty: 1, gold: 14, label: 'Writing & Ledger Desk', after: 'Quill nibs, dried oak-gall ink, and blotter sand cover the desk.' }],
-  lectern: [{ itemId: 'thr_holy_water', qty: 1, gold: 12, label: 'Carved Reading Lectern', after: 'Smoothly worn oak desk bearing Latin marginalia.' }],
+  shrine_cabinet: [['thr_holy_water', 1, 16, 'Consecrated Reliquary Ambry', 'Beeswax tapers burn softly beside a carved wooden Pyrenean sun-cross.'], ['con_elixir_saint', 1, 12, 'Sanctuary Credence Cabinet', 'Linen altar cloths and bronze censers rest reverently inside.']],
+  bookshelf: [['con_hearth_bread', 1, 10, 'Oak Bookshelf', 'Rows of stitched parchment folios and parish tax rolls.']],
+  study_table: [['thr_ash_chalk', 1, 14, 'Writing & Ledger Desk', 'Quill nibs, dried oak-gall ink, and blotter sand cover the desk.']],
+  lectern: [['thr_holy_water', 1, 12, 'Carved Reading Lectern', 'Smoothly worn oak desk bearing Latin marginalia.']],
 };
 
-function buildInteriorPickups(meta: InteriorMeta, inst: WorldInstance): WorldPickupData[] {
-  const slots = INTERIOR_SLOTS[meta.modelAsset] ?? INTERIOR_SLOTS.int_peasant_ostal, books = resolveHouseBooks(inst), bIdx = meta.buildingIndex, pickups: WorldPickupData[] = [];
+const STYLE_TAG: Record<FurnitureStyle, string> = { bookshelf: 'Bookshelf', lectern: 'Lectern', larder: 'Larder', workbench: 'Workbench', alchemy_table: 'Bench', shrine_cabinet: 'Cabinet', chest_coffer: 'Coffer', study_table: 'Table' };
+function buildInteriorPickups(meta: InteriorMeta): WorldPickupData[] {
+  const slots = (INTERIOR_DEFS[meta.modelAsset] ?? INTERIOR_DEFS.int_peasant_ostal)[2], books = BOOKS_BY_MODEL[meta.modelAsset] ?? [], bIdx = meta.buildingIndex, pickups: WorldPickupData[] = [];
   slots.forEach(([x, z, yaw, style], si) => {
-    const book = books.find((b) => b.slot === si), id = `int_${bIdx}_slot_${si}`;
-    if (book) { pickups.push({ id, zone: meta.zoneId, region: meta.parentRegion, kind: 'book', x, z, yaw, fixture: style, label: book.label, bookId: book.bookId, inspectText: `You already collected this volume from ${meta.name}. Opening it in your Parish Journal.` }); return; }
+    const book = books.find((b) => b[0] === si), id = `int_${bIdx}_slot_${si}`;
+    if (book) { pickups.push({ id, zone: meta.zoneId, region: meta.parentRegion, kind: 'book', x, z, yaw, fixture: style, label: book[2], bookId: book[1], inspectText: `You already collected this volume from ${meta.name}. Opening it in your Parish Journal.` }); return; }
     if (si === 0 || (si === 1 && (style === 'bookshelf' || style === 'lectern'))) {
       const [loreTitle, loreBody] = HOUSE_LORE_POOL[(bIdx * 3 + si * 5) % HOUSE_LORE_POOL.length];
-      pickups.push({ id, zone: meta.zoneId, region: meta.parentRegion, kind: 'inspect', x, z, yaw, fixture: style, label: `${loreTitle} (${style === 'bookshelf' ? 'Bookshelf' : style === 'lectern' ? 'Lectern' : 'Table'})`, inspectText: loreBody, clueText: si === 0 && bIdx % 4 === 0 ? `${meta.name}: ${loreBody}` : undefined });
+      pickups.push({ id, zone: meta.zoneId, region: meta.parentRegion, kind: 'inspect', x, z, yaw, fixture: style, label: `${loreTitle} (${STYLE_TAG[style]})`, inspectText: loreBody, clueText: si === 0 && bIdx % 4 === 0 ? `${meta.name}: ${loreBody}` : undefined });
       return;
     }
-    const pool = LOOT_BY_STYLE[style] ?? LOOT_BY_STYLE.chest_coffer, pick = pool[(bIdx + si * 2) % pool.length];
-    pickups.push({ id, zone: meta.zoneId, region: meta.parentRegion, kind: 'loot', x, z, yaw, fixture: style, label: pick.label, itemId: pick.itemId, qty: pick.qty ?? 1, gold: pick.gold, inspectText: pick.after });
+    const pool = LOOT_BY_STYLE[style] ?? LOOT_BY_STYLE.chest_coffer, [itemId, qty, gold, label, after] = pool[(bIdx + si * 2) % pool.length];
+    pickups.push({ id, zone: meta.zoneId, region: meta.parentRegion, kind: 'loot', x, z, yaw, fixture: style, label, itemId, qty, gold, inspectText: after });
   });
   return pickups;
 }
 
 export function buildInteriorZoneData(zoneId: ZoneId, worldData: WorldData, extraNpcs: InteriorNpcSpec[] = []): WorldZoneData | null {
-  const meta = getInteriorMeta(zoneId, worldData), bInst = meta ? worldData.zones.overworld?.instances[meta.buildingIndex] : undefined;
-  if (!meta || !bInst) return null;
+  const meta = getInteriorMeta(zoneId, worldData);
+  if (!meta) return null;
   const W = 14, D = 14, height = new Array<number>(W * D).fill(0), tileType = new Array<number>(W * D).fill(12), blockedSet = new Set<number>();
-  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { if ((x >= 5 && x <= 9 && z >= 6 && z <= 10) || (x >= 6 && x <= 8 && z === 11)) tileType[z * W + x] = 4; else blockedSet.add(z * W + x); }
+  const rows = (INTERIOR_DEFS[meta.modelAsset] ?? INTERIOR_DEFS.int_peasant_ostal)[1];
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
+    if ((z >= 2 && z <= 11 && (((rows[z - 2] ?? 0) >> x) & 1) === 1) || (x === 7 && (z === 9 || z === 10)) || (z === 11 && x >= 6 && x <= 8)) tileType[z * W + x] = 4; else blockedSet.add(z * W + x);
+  }
   const npcTiles = new Set(meta.npcs.map((n) => `${Math.round(n.x)},${Math.round(n.z)}`));
-  for (const [fx, fz] of INTERIOR_FURNITURE_BLOCKS[meta.modelAsset] ?? []) if (!npcTiles.has(`${fx},${fz}`)) blockedSet.add(fz * W + fx);
-  const pickups = buildInteriorPickups(meta, bInst);
-  for (const pk of pickups) { const fx = Math.round(pk.x), fz = Math.round(pk.z); if (fx >= 5 && fx <= 9 && fz >= 6 && fz <= 10 && !npcTiles.has(`${fx},${fz}`)) blockedSet.add(fz * W + fx); }
+  for (const n of meta.npcs) { const nx = Math.round(n.x), nz = Math.round(n.z); blockedSet.delete(nz * W + nx); tileType[nz * W + nx] = 4; }
+  const pickups = buildInteriorPickups(meta);
+  for (const pk of pickups) { const fx = Math.round(pk.x), fz = Math.round(pk.z); if (fx >= 1 && fx <= 12 && fz >= 1 && fz <= 12 && !npcTiles.has(`${fx},${fz}`)) blockedSet.add(fz * W + fx); }
   const placedExtras: InteriorNpcSpec[] = [];
   for (const ex of extraNpcs) {
-    const chosen = ([[6, 7], [8, 7], [6, 8], [8, 8], [7, 7], [9, 8], [5, 7], [6, 6], [8, 6]] as const).find(([tx, tz]) => !blockedSet.has(tz * W + tx) && !npcTiles.has(`${tx},${tz}`));
+    const chosen = ([[6, 7], [8, 7], [6, 8], [8, 8], [7, 7], [9, 8], [5, 7], [6, 6], [8, 6], [5, 8], [9, 7], [7, 8]] as const).find(([tx, tz]) => !blockedSet.has(tz * W + tx) && !npcTiles.has(`${tx},${tz}`));
     if (chosen) { npcTiles.add(`${chosen[0]},${chosen[1]}`); placedExtras.push({ ...ex, x: chosen[0], z: chosen[1], yaw: Math.atan2(7 - chosen[0], 9 - chosen[1]) }); }
   }
   const exitName = meta.parentRegion.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), allNpcs = [...meta.npcs, ...placedExtras];
