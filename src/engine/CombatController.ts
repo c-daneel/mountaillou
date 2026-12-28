@@ -782,7 +782,7 @@ export class CombatController {
   private applyMireilleLeyResonance(hero: { classId: string; cooldowns: Record<string, number> }, unit: CombatUnit): void {
     if (hero.classId !== 'mage') return;
     const zone = this.streamer.activeZone;
-    if (getZoneHeight(zone, unit.gridX, unit.gridZ) <= 5.0 && zone.id !== 'dungeon_crypt') return;
+    if (getZoneHeight(zone, unit.gridX, unit.gridZ) <= 5.0 && !zone.id.startsWith('dungeon_')) return;
     for (const k of Object.keys(hero.cooldowns)) if (hero.cooldowns[k] > 0) { hero.cooldowns[k] -= 1; break; }
   }
   private markEnemySlain(victim: CombatUnit): void {

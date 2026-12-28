@@ -990,10 +990,13 @@ try {
     assert.equal(doorCheck.minScale, 1, `Villager shrank below 1.0 during building transition (${doorCheck.minScale})`);
     assert.equal(doorCheck.maxScale, 1, `Villager scaled above 1.0 during building transition (${doorCheck.maxScale})`);
 
-    // Rebuilt Catacomb Ghoul (goblin slot) manifold geometry & normal sanity lock
+    // Rebuilt Catacomb Ghoul (goblin slot) manifold geometry & 8-dungeon Hearth relocation lock
     const ghoulMeshDiag = await page.evaluate(async () => {
       const g = window.__MONT_GAME__;
-      g.store.setZone('dungeon_mines', 14, 22, 'dungeon_mines');
+      const owHearths = g.streamer.worldData.zones.overworld.instances.filter((i) => i.asset === 'terrain_hearth_stone').length;
+      const dngCount = Object.keys(g.streamer.worldData.zones).filter((k) => k.startsWith('dungeon_')).length;
+      const mReg = g.streamer.worldData.regions.find((r) => r.id === 'dungeon_mines');
+      g.store.setZone('dungeon_mines', mReg?.spawnX ?? 45, mReg?.spawnZ ?? 79, 'dungeon_mines');
       const sp = g.streamer.spawnedProps.find((p) => p.inst.asset === 'enemy_crypt_ghoul');
       if (!sp) return null;
       g.streamer.forceStreamNow(sp.group.position.x, sp.group.position.z, 12);
@@ -1004,9 +1007,9 @@ try {
       let bad = 0;
       for (let i = 0; i < pos.length; i++) if (!Number.isFinite(pos[i])) bad++;
       for (let i = 0; i < nrm.length; i++) if (!Number.isFinite(nrm[i])) bad++;
-      return { verts: pos.length / 3, tris: mesh.geometry.index.count / 3, bad };
+      return { verts: pos.length / 3, tris: mesh.geometry.index.count / 3, bad, owHearths, dngCount };
     });
-    assert.ok(ghoulMeshDiag && ghoulMeshDiag.verts >= 3000 && ghoulMeshDiag.tris >= 5500 && ghoulMeshDiag.bad === 0, `Bad rebuilt Catacomb Ghoul mesh: ${JSON.stringify(ghoulMeshDiag)}`);
+    assert.ok(ghoulMeshDiag && ghoulMeshDiag.verts >= 3000 && ghoulMeshDiag.tris >= 5500 && ghoulMeshDiag.bad === 0 && ghoulMeshDiag.owHearths === 0 && ghoulMeshDiag.dngCount === 8, `Bad dungeon/Ghoul check: ${JSON.stringify(ghoulMeshDiag)}`);
   });
 
   // 6. Zero errors & Bug #7 Lock (no wasted foe_dwarf/foe_imp/foe_ogre HTTP requests)

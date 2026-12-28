@@ -4,7 +4,7 @@ import { gameStore, WELL_ACTIONS } from '../core/gameState';
 import type { HeroState, HearthBlessingId, ItemDef } from '../core/types';
 import { getHeroBand, HERO_CLASSES } from '../data/classes';
 import { BREW_RECIPES, computeHeroEquipLoad, computePartyPackWeight, getItemWeight, HEARTH_BLESSING_CHOICES, ITEM_REGISTRY, SHOP_REGISTRY } from '../data/items';
-import { getRegionConfig } from '../data/regions';
+import { DUNGEON_PARENT_REGION, getRegionConfig, isDungeonZone } from '../data/regions';
 import { audioSystem } from '../systems/AudioSystem';
 import { dialogueSystem } from '../systems/DialogueSystem';
 import { questSystem } from '../systems/QuestSystem';
@@ -328,7 +328,7 @@ export class ModalsView {
     container.innerHTML = modalShell(
       `<div><h2 class="font-display" style="font-size:18px;color:var(--accent)">🗺️ Province of Montaillou & Valfoix</h2><div style="font-size:11.5px;color:var(--text-muted)">Illustrated 240×240 Pyrenean Topographic Map — Click any pin or region card to Fast Travel</div></div>`,
       `<div class="card" style="padding:8px;display:flex;flex-direction:column;gap:6px;align-items:center"><div style="position:relative;width:100%;max-width:460px;aspect-ratio:1/1;border-radius:10px;overflow:hidden;border:1px solid var(--border-strong)"><canvas id="world-map-canvas" width="384" height="384" style="width:100%;height:100%;display:block;cursor:pointer"></canvas></div>
-        <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;font-size:11px;color:var(--text-secondary)"><span><strong style="color:#facc15">●</strong> Your Company</span><span><strong style="color:#f97316">◆</strong> Cursed Hearth</span><span><strong style="color:#38bdf8">◆</strong> Cleansed Hearth</span><span><strong style="color:#34d399">★</strong> Active Quest</span></div></div><div class="grid-2">${cardsHtml}</div>`
+        <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;font-size:11px;color:var(--text-secondary)"><span><strong style="color:#facc15">●</strong> Your Company</span><span><strong style="color:#f97316">◆</strong> Hearth Dungeon</span><span><strong style="color:#38bdf8">◆</strong> Cleansed Hearth</span><span><strong style="color:#34d399">★</strong> Active Quest</span></div></div><div class="grid-2">${cardsHtml}</div>`
     );
     this.bindModalClose(container);
     const canvas = container.querySelector<HTMLCanvasElement>('#world-map-canvas');
@@ -336,6 +336,9 @@ export class ModalsView {
     const travel = (regId: string) => {
       const reg = regions.find((x) => x.id === regId);
       if (!reg) return;
+      if (reg.id === 'dungeon_crypt' && !gameStore.isCryptUnlocked()) {
+        gameStore.notifyToast(`Cleanse all 7 Hearth-Stones to unseal the Montaillou Sunken Catacombs (${gameStore.state.cleansedHearths.length}/7).`, 'clue'); return;
+      }
       const cfg = getRegionConfig(reg.id);
       audioSystem.playSfx('magic'); gameStore.closeModal();
       if (reg.zone !== gameStore.state.zone) gameStore.setZone(reg.zone, cfg.spawnX, cfg.spawnZ, reg.id);
@@ -396,8 +399,11 @@ export class ModalsView {
         ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.5; ctx.stroke();
       }
     }
-    const leader = gameStore.state.party[0], hasPlayer = Boolean(leader && gameStore.state.zone === 'overworld');
-    const plx = hasPlayer ? (leader.gridX / mapW) * 384 : -999, plz = hasPlayer ? (leader.gridZ / mapD) * 384 : -999;
+    const leader = gameStore.state.party[0], inDng = isDungeonZone(gameStore.state.zone);
+    const parentReg = inDng ? regions.find((r) => r.id === DUNGEON_PARENT_REGION[gameStore.state.zone]) : undefined;
+    const hasPlayer = Boolean(leader && (gameStore.state.zone === 'overworld' || parentReg));
+    const plx = hasPlayer ? ((inDng && parentReg ? parentReg.cam.x : leader!.gridX) / mapW) * 384 : -999;
+    const plz = hasPlayer ? ((inDng && parentReg ? parentReg.cam.z : leader!.gridZ) / mapD) * 384 : -999;
     ctx.font = 'bold 10px Inter, sans-serif'; ctx.textAlign = 'center';
     for (const r of regions.filter((x) => x.zone === 'overworld')) {
       const rx = (r.cam.x / mapW) * 384, rz = (r.cam.z / mapD) * 384, label = MAP_SHORT_LABELS[r.id] || r.name.split(' ')[0];

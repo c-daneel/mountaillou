@@ -6,10 +6,12 @@ import { audioSystem } from './AudioSystem';
 export const BOUNTY_BOARD_QUEST_IDS = ['mq_04_weeping_ford', 'sq_01_herbs_for_winter', 'sq_02_gastons_cask'] as const;
 
 const REGION_QUEST_MAP: Record<string, string> = {
-  shepherd_passes: 'mq_02_shepherd_stone', wheat_farms: 'mq_03_blighted_mill',
-  river_shrine: 'mq_04_weeping_ford', silver_mines: 'mq_05_silver_mines',
-  dungeon_mines: 'mq_05_silver_mines', sunken_abbey: 'mq_06_sunken_abbey',
-  watchtower_ridge: 'mq_07_beacon_ridge', dungeon_crypt: 'mq_08_hollow_shepherd',
+  shepherd_passes: 'mq_02_shepherd_stone', dungeon_pass_cavern: 'mq_02_shepherd_stone',
+  dungeon_crossroads_hideout: 'mq_01_mountain_road', wheat_farms: 'mq_03_blighted_mill', dungeon_mill_cellars: 'mq_03_blighted_mill',
+  river_shrine: 'mq_04_weeping_ford', dungeon_river_grotto: 'mq_04_weeping_ford',
+  silver_mines: 'mq_05_silver_mines', dungeon_mines: 'mq_05_silver_mines',
+  sunken_abbey: 'mq_06_sunken_abbey', dungeon_abbey_crypt: 'mq_06_sunken_abbey',
+  watchtower_ridge: 'mq_07_beacon_ridge', dungeon_watchtower_vault: 'mq_07_beacon_ridge', dungeon_crypt: 'mq_08_hollow_shepherd',
 };
 
 const HEARTH_QUEST_OBJ: Record<number, [string, number]> = {
@@ -80,27 +82,27 @@ export class QuestSystem {
     eventBus.on('combat:end', ({ victory, defeatedAssets, regionId }) => {
       if (!victory) return;
       const has = (...ids: string[]) => ids.some((id) => defeatedAssets.includes(id));
-      if (regionId === 'pine_crossroads' || has('enemy_brigand')) {
+      if (regionId === 'pine_crossroads' || regionId === 'dungeon_crossroads_hideout' || has('enemy_brigand')) {
         this.completeObjective('mq_01_mountain_road', 1);
         this.completeObjective('sq_02_gastons_cask', 0);
       }
-      if (has('enemy_mountain_bear') || (regionId === 'shepherd_passes' && has('enemy_dire_wolf'))) {
+      if (has('enemy_mountain_bear') || ((regionId === 'shepherd_passes' || regionId === 'dungeon_pass_cavern') && has('enemy_dire_wolf'))) {
         this.activateQuest('mq_02_shepherd_stone'); this.completeObjective('mq_02_shepherd_stone', 1);
       }
-      if (regionId === 'wheat_farms' && has('enemy_coven_witch', 'enemy_coven_acolyte')) {
+      if ((regionId === 'wheat_farms' || regionId === 'dungeon_mill_cellars') && has('enemy_coven_witch', 'enemy_coven_acolyte')) {
         this.activateQuest('mq_03_blighted_mill'); this.completeObjective('mq_03_blighted_mill', 1);
       }
-      if (regionId === 'river_shrine' && has('enemy_river_wraith')) {
+      if ((regionId === 'river_shrine' || regionId === 'dungeon_river_grotto') && has('enemy_river_wraith')) {
         this.activateQuest('mq_04_weeping_ford'); this.completeObjective('mq_04_weeping_ford', 1);
       }
       if ((regionId === 'silver_mines' || regionId === 'dungeon_mines') && has('enemy_skeletal_miner')) {
         this.activateQuest('mq_05_silver_mines'); this.completeObjective('mq_05_silver_mines', 1);
       }
-      if (regionId === 'sunken_abbey' && has('enemy_stone_gargoyle', 'enemy_abbey_penitent')) {
+      if ((regionId === 'sunken_abbey' || regionId === 'dungeon_abbey_crypt') && has('enemy_stone_gargoyle', 'enemy_abbey_penitent')) {
         this.activateQuest('mq_06_sunken_abbey');
         this.completeObjective('mq_06_sunken_abbey', 0); this.completeObjective('mq_06_sunken_abbey', 1);
       }
-      if (regionId === 'watchtower_ridge' && has('enemy_coven_warlock')) {
+      if ((regionId === 'watchtower_ridge' || regionId === 'dungeon_watchtower_vault') && has('enemy_coven_warlock')) {
         this.activateQuest('mq_07_beacon_ridge'); this.completeObjective('mq_07_beacon_ridge', 1);
         this.activateQuest('mq_08_hollow_shepherd');
       }

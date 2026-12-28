@@ -183,7 +183,7 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
   const W = zone.width, D = zone.depth, isOverworld = zone.id === 'overworld';
   const uniforms = {
     uBiomeAtlas: { value: getBiomeAtlasTexture() }, uBiomeMap: { value: buildPackedBiomeMapTexture(zone) }, uZoneSize: { value: new THREE.Vector2(W, D) },
-    uGrid: { value: showTileGrid ? 1.0 : 0.0 }, uWaterLevel: { value: zone.id === 'dungeon_mines' ? 0.06 : zone.waterLevel }, uIsOverworld: { value: isOverworld ? 1.0 : 0.0 },
+    uGrid: { value: showTileGrid ? 1.0 : 0.0 }, uWaterLevel: { value: zone.waterLevel }, uIsOverworld: { value: isOverworld ? 1.0 : 0.0 },
   };
   const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
   material.customProgramCacheKey = () => 'mont_terrain_lambert_v6_fast';
@@ -208,6 +208,7 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
           return texture2D(uBiomeAtlas, vec2((col + localUV.x) / 4.0, 1.0 - (row + 1.0 - localUV.y) / 3.0)).rgb;
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        if (uIsOverworld < 0.5 && vWPos.y < -1.8) discard;
         vec2 c0 = floor(vWPos.xz), f = fract(vWPos.xz), w = f * f * (3.0 - 2.0 * f);
         vec4 slots = floor(texture2D(uBiomeMap, (clamp(c0, vec2(0.0), uZoneSize - vec2(1.0)) + 0.5) / uZoneSize) * 255.0 + 0.5);
         float s00 = slots.r, s10 = slots.g, s01 = slots.b, s11 = slots.a; vec3 groundCol;
@@ -237,19 +238,15 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
     }
     geo.computeVertexNormals(); geo.computeBoundingSphere(); return geo;
   };
-  if (!isOverworld) {
-    const minC = 4, maxC = Math.min(W - 4, 24), span = maxC - minC, geo = buildChunkGeo(minC, minC, span, span, 1, 0.4), mesh = new THREE.Mesh(geo, material);
+  const CHUNK = 48;
+  for (let cz = 0; cz < D - 1; cz += CHUNK) for (let cx = 0; cx < W - 1; cx += CHUNK) {
+    const segX = Math.min(CHUNK, W - 1 - cx), segZ = Math.min(CHUNK, D - 1 - cz), midX = cx + segX * 0.5, midZ = cz + segZ * 0.5;
+    const startLow = isOverworld && Math.hypot(midX - initialFocusX, midZ - initialFocusZ) > 68, initGeo = buildChunkGeo(cx, cz, segX, segZ, startLow ? 2 : 1, 0.4), mesh = new THREE.Mesh(initGeo, material);
     mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); group.add(mesh); terrainMeshes.push(mesh);
-    terrainChunks.push({ mesh, cx: (minC + maxC) * 0.5, cz: (minC + maxC) * 0.5, highGeo: geo, lowGeo: null, isLow: false, ensureHigh: () => {}, ensureLow: () => {} });
-  } else {
-    const CHUNK = 48;
-    for (let cz = 0; cz < D - 1; cz += CHUNK) for (let cx = 0; cx < W - 1; cx += CHUNK) {
-      const segX = Math.min(CHUNK, W - 1 - cx), segZ = Math.min(CHUNK, D - 1 - cz), midX = cx + segX * 0.5, midZ = cz + segZ * 0.5;
-      const startLow = Math.hypot(midX - initialFocusX, midZ - initialFocusZ) > 68, initGeo = buildChunkGeo(cx, cz, segX, segZ, startLow ? 2 : 1), mesh = new THREE.Mesh(initGeo, material);
-      mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); group.add(mesh); terrainMeshes.push(mesh);
-      const chunk: TerrainChunkLOD = { mesh, cx: midX, cz: midZ, highGeo: startLow ? null : initGeo, lowGeo: startLow ? initGeo : null, isLow: startLow, ensureHigh: () => { chunk.highGeo ??= buildChunkGeo(cx, cz, segX, segZ, 1); }, ensureLow: () => { chunk.lowGeo ??= buildChunkGeo(cx, cz, segX, segZ, 2); } };
-      terrainChunks.push(chunk);
-    }
+    const chunk: TerrainChunkLOD = { mesh, cx: midX, cz: midZ, highGeo: startLow ? null : initGeo, lowGeo: startLow ? initGeo : null, isLow: startLow, ensureHigh: () => { chunk.highGeo ??= buildChunkGeo(cx, cz, segX, segZ, 1, 0.4); }, ensureLow: () => { chunk.lowGeo ??= buildChunkGeo(cx, cz, segX, segZ, 2, 0.4); } };
+    terrainChunks.push(chunk);
+  }
+  if (isOverworld) {
     const skirtMesh = buildOuterSkirt(zone); group.add(skirtMesh);
     terrainChunks.push({ mesh: skirtMesh, cx: W * 0.5, cz: D * 0.5, highGeo: skirtMesh.geometry, lowGeo: null, isLow: false, ensureHigh: () => {}, ensureLow: () => {} });
   }

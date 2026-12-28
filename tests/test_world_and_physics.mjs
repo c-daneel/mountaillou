@@ -51,9 +51,9 @@ try {
   } = await import(pathToFileURL(tmpBundle).href);
 
   const baseWorld = JSON.parse(fs.readFileSync(path.join(ROOT, 'world/world_data.json'), 'utf8'));
+  const dungeonZones = Object.fromEntries(Object.entries(baseWorld.zones).filter(([k]) => k !== 'overworld'));
   const dungeonOpts = {
-    dungeon_mines: baseWorld.zones.dungeon_mines,
-    dungeon_crypt: baseWorld.zones.dungeon_crypt,
+    zones: dungeonZones,
     dungeonRegions: baseWorld.regions.filter((r) => r.zone !== 'overworld'),
     assetManifest: baseWorld.assetManifest,
   };
@@ -220,14 +220,20 @@ try {
         assert.ok(Math.hypot(end.x - gx, end.z - gz) <= 12, `Seed #${seed} path to ${r.id} stopped too far (${Math.hypot(end.x - gx, end.z - gz).toFixed(1)}m)`);
       }
       const hearths = ow.instances.filter((i) => i.asset === 'terrain_hearth_stone');
-      assert.equal(hearths.length, 7, `Seed #${seed} expected 7 Hearth-Stones, got ${hearths.length}`);
+      assert.equal(hearths.length, 0, `Seed #${seed} must have 0 outdoor Hearth-Stones, got ${hearths.length}`);
       // Historical Montaillou Château lock: intact Castellan Keep in Montaillou, ruined 1244 keep reused at Hamlet Switchback
       assert.equal(ow.instances.filter((i) => i.region === 'montaillou' && i.asset === 'bldg_montaillou_chateau').length, 1, `Seed #${seed} missing intact bldg_montaillou_chateau in Montaillou`);
       assert.equal(ow.instances.filter((i) => i.region === 'montaillou' && i.asset === 'terrain_chateau_ruin').length, 0, `Seed #${seed} must not place terrain_chateau_ruin in Montaillou`);
       assert.equal(ow.instances.filter((i) => i.region === 'hamlet_switchback' && i.asset === 'terrain_chateau_ruin').length, 1, `Seed #${seed} missing reused terrain_chateau_ruin at hamlet_switchback`);
-      for (const h of hearths) {
-        const p = phys.findWorldPath(sx, sz, h.x, h.z, 120000);
-        assertIntegerGridPath(p, `Seed #${seed} Hearth (${h.x},${h.z})`);
+      // All 7 Hearth-Stone dungeon entrances on the overworld must exist & be A*-reachable from Montaillou spawn
+      const hearthRegions = ['shepherd_passes', 'pine_crossroads', 'wheat_farms', 'river_shrine', 'silver_mines', 'sunken_abbey', 'watchtower_ridge'];
+      for (const hReg of hearthRegions) {
+        const portal = ow.instances.find((i) => i.region === hReg && ((i.label || '').toLowerCase().includes('(dungeon)') || i.asset === 'terrain_mine_entrance'));
+        assert.ok(portal, `Seed #${seed} missing overworld dungeon portal in ${hReg}`);
+        const ax = portal.x + Math.sin(portal.yaw) * 3.0, az = portal.z + Math.cos(portal.yaw) * 3.0;
+        const p = phys.findWorldPath(sx, sz, ax, az, 120000);
+        assertIntegerGridPath(p, `Seed #${seed} ${hReg} dungeon portal (${portal.x},${portal.z})`);
+        assert.ok(Math.hypot(p.at(-1).x - portal.x, p.at(-1).z - portal.z) <= 4.2, `Seed #${seed} ${hReg} portal unreachable (dist=${Math.hypot(p.at(-1).x - portal.x, p.at(-1).z - portal.z).toFixed(2)})`);
       }
 
       // Valfoix watertight walls (0 gaps > 0.05m), 0 exterior West cobble, and realistic mixed grass/street town ground
@@ -362,19 +368,61 @@ try {
     });
   }
 
-  // 3. Port-snapped Silver Mines overworld railway continuity (<= 0.05m), dungeons & building interiors
-  check('Silver Mines port-snapped railway connects cleanly (<= 0.05m gap) across seeds & dungeon/interior physics valid', () => {
-    const mines = baseWorld.zones.dungeon_mines;
-    const crypt = baseWorld.zones.dungeon_crypt;
-    const minesPhys = getZonePhysics(mines);
-    const cryptPhys = getZonePhysics(crypt);
-    assert.ok(minesPhys.colliders.length > 0 && cryptPhys.colliders.length > 0);
-    const minePath = minesPhys.findWorldPath(14, 22, 14, 8, 4000);
-    assertIntegerGridPath(minePath, 'dungeon_mines main tunnel');
-    assert.ok(Math.hypot(minePath.at(-1).x - 14, minePath.at(-1).z - 8) <= 2, `dungeon_mines path stopped at (${minePath.at(-1).x},${minePath.at(-1).z})`);
-    const cryptPath = cryptPhys.findWorldPath(14, 22, 14, 11, 4000);
-    assertIntegerGridPath(cryptPath, 'dungeon_crypt nave');
-    assert.ok(Math.hypot(cryptPath.at(-1).x - 14, cryptPath.at(-1).z - 11) <= 2, `dungeon_crypt path stopped at (${cryptPath.at(-1).x},${cryptPath.at(-1).z})`);
+  // 3. All 8 expansive 90×90 Hearth & Convergence dungeons, port-snapped rails (<= 0.05m), natural cave floors & building interiors
+  check('All 8 expansive 90×90 dungeons, connected mine rails (<= 0.05m), non-brick caves & interiors valid', () => {
+    const EXPECTED_DUNGEONS = [
+      ['dungeon_pass_cavern', 1, true], ['dungeon_crossroads_hideout', 2, true], ['dungeon_mill_cellars', 3, true],
+      ['dungeon_river_grotto', 4, true], ['dungeon_mines', 5, true], ['dungeon_abbey_crypt', 6, false],
+      ['dungeon_watchtower_vault', 7, false], ['dungeon_crypt', 99, false],
+    ];
+    for (const [dId, hearthNum, isNaturalCave] of EXPECTED_DUNGEONS) {
+      const dz = baseWorld.zones[dId], dReg = baseWorld.regions.find((r) => r.id === dId);
+      assert.ok(dz && dReg, `Missing dungeon zone or region ${dId}`);
+      assert.ok(dz.width * dz.depth >= 7800, `${dId} grid area ${dz.width * dz.depth} < 7800 (must be >= 10x old 784)`);
+      const dp = getZonePhysics(dz);
+      let walkable = 0;
+      for (let i = 0; i < dp.navMask.length; i++) if (dp.navMask[i] === 1) walkable++;
+      assert.ok(walkable >= 1800, `${dId} walkable tiles ${walkable} < 1800`);
+      assert.ok(dz.instances.length / walkable <= 0.075, `${dId} too cluttered: ${dz.instances.length} inst / ${walkable} tiles`);
+      if (isNaturalCave) {
+        const bricks = dz.tileType.filter((t) => t === 4 || t === 6 || t === 11 || t === 14).length;
+        assert.equal(bricks, 0, `${dId} must have 0 brick/flagstone tiles, got ${bricks}`);
+      }
+      const hs = dz.instances.filter((i) => i.asset === 'terrain_hearth_stone');
+      assert.equal(hs.length, 1, `${dId} must contain exactly 1 Hearth-Stone, got ${hs.length}`);
+      assert.ok((hs[0].label || '').includes(`#${hearthNum}`), `${dId} Hearth-Stone label "${hs[0].label}" missing #${hearthNum}`);
+      const sx = dReg.spawnX, sz = dReg.spawnZ;
+      assert.ok(dp.isTileWalkable(sx, sz), `${dId} spawn (${sx},${sz}) not walkable`);
+      const hp = dp.findWorldPath(sx, sz, Math.round(hs[0].x), Math.round(hs[0].z), 40000);
+      assertIntegerGridPath(hp, `${dId} path to Hearth #${hearthNum}`);
+      assert.ok(Math.hypot(hp.at(-1).x - hs[0].x, hp.at(-1).z - hs[0].z) <= 3.2, `${dId} Hearth #${hearthNum} unreachable`);
+      const ex = dz.instances.find((i) => (i.label || '').toLowerCase().includes('exit'));
+      assert.ok(ex, `${dId} missing exit portal`);
+      const ep = dp.findWorldPath(sx, sz, Math.round(ex.x), Math.round(ex.z), 40000);
+      assertIntegerGridPath(ep, `${dId} path to exit`);
+      assert.ok(Math.hypot(ep.at(-1).x - ex.x, ep.at(-1).z - ex.z) <= 3.8, `${dId} exit portal unreachable`);
+      for (const ch of dz.instances.filter((i) => i.asset === 'terrain_loot_chest')) {
+        const cp = dp.findWorldPath(sx, sz, Math.round(ch.x), Math.round(ch.z), 40000);
+        assert.ok(Math.hypot(cp.at(-1).x - ch.x, cp.at(-1).z - ch.z) <= 2.6, `${dId} chest ${ch.label} unreachable`);
+      }
+      for (const pk of dz.pickups || []) {
+        const pp = dp.findWorldPath(sx, sz, Math.round(pk.x), Math.round(pk.z), 40000);
+        assert.ok(Math.hypot(pp.at(-1).x - pk.x, pp.at(-1).z - pk.z) <= 2.35, `${dId} pickup ${pk.id} unreachable`);
+      }
+    }
+    // Verify dungeon_mines underground port-snapped railway continuity (<= 0.05m at every joint) & sparse ore veins (<= 4)
+    const dm = baseWorld.zones.dungeon_mines;
+    const dmOreCount = dm.instances.filter((i) => i.asset === 'prop_mine_ore_vein').length;
+    assert.ok(dmOreCount >= 2 && dmOreCount <= 4, `dungeon_mines expected 2..4 deliberate ore veins, got ${dmOreCount}`);
+    const dmRails = dm.instances.filter((i) => i.asset === 'prop_mine_rail_track' || i.asset === 'dng_mine_rail_curve_switch');
+    assert.ok(dmRails.length >= 16, `dungeon_mines expected >= 16 connected rail pieces, got ${dmRails.length}`);
+    const dmPorts = dm.poiAnchors?.mineRailPorts || [];
+    assert.ok(dmPorts.length >= 16, `dungeon_mines missing mineRailPorts metadata (${dmPorts.length})`);
+    for (let i = 1; i < dmPorts.length; i++) {
+      const cur = dmPorts[i], prevMatches = dmPorts.slice(0, i).some((p) => Math.hypot(p.to[0] - cur.from[0], p.to[1] - cur.from[1]) <= 0.05 || Math.hypot(p.from[0] - cur.from[0], p.from[1] - cur.from[1]) <= 0.05);
+      if (cur.piece.startsWith('East Drift Rail_1')) continue; // Independent East drift line origin
+      assert.ok(prevMatches, `dungeon_mines rail piece ${cur.piece} disconnected from upstream rail network`);
+    }
 
     const localToW = (cx, cz, yaw, lx, lz) => {
       const c = Math.cos(yaw), s = Math.sin(yaw);
@@ -543,8 +591,7 @@ try {
     );
     const checkZones = [
       ...SEEDS.map((s) => [`Seed #${s}`, s === 1308 ? baseWorld.zones.overworld : generateProceduralOverworld(s, dungeonOpts).zones.overworld]),
-      ['dungeon_mines', baseWorld.zones.dungeon_mines],
-      ['dungeon_crypt', baseWorld.zones.dungeon_crypt],
+      ...Object.entries(dungeonZones),
     ];
     for (const [label, zData] of checkZones) {
       const zp = getZonePhysics(zData);

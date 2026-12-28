@@ -3,6 +3,7 @@ import { getCachedGameData } from '../core/dataLoader';
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
 import { ITEM_REGISTRY, REGION_CHEST_LOOT } from '../data/items';
+import { DUNGEON_PARENT_REGION, getRegionConfig, isDungeonZone } from '../data/regions';
 import { audioSystem } from '../systems/AudioSystem';
 import { dialogueSystem } from '../systems/DialogueSystem';
 import { questSystem } from '../systems/QuestSystem';
@@ -124,7 +125,7 @@ export class ExplorationController {
       const trig = b.trigger.toLowerCase();
       return (regionId === 'valfoix' && trig.includes('valfoix'))
         || ((regionId === 'silver_mines' || regionId === 'dungeon_mines') && trig.includes('silver mines'))
-        || (regionId === 'sunken_abbey' && trig.includes('sunken abbey'))
+        || ((regionId === 'sunken_abbey' || regionId === 'dungeon_abbey_crypt') && trig.includes('sunken abbey'))
         || (regionId === 'hamlet_switchback' && trig.includes('montaillou'));
     });
     if (!match || match.lines.length === 0) return;
@@ -420,29 +421,29 @@ export class ExplorationController {
         const meta = getInteriorMeta(target, this.streamer.worldData);
         audioSystem.playSfx('click'); gameStore.setZone(target, 7, 9, meta?.parentRegion ?? gameStore.state.currentRegionId);
         gameStore.notifyToast(`🚪 Entered ${meta?.name ?? 'Building'}.`, 'info');
-      } else if (target === 'dungeon_mines') {
-        audioSystem.playSfx('magic'); gameStore.setZone('dungeon_mines', 14, 22, 'dungeon_mines');
-        gameStore.notifyToast('Descended into the Roman Silver Mines Cavern.', 'info');
-      } else if (target === 'dungeon_crypt') {
-        if (!gameStore.isCryptUnlocked()) {
+      } else if (isDungeonZone(target)) {
+        if (target === 'dungeon_crypt' && !gameStore.isCryptUnlocked()) {
           audioSystem.playSfx('click');
           gameStore.notifyToast(`Collapsed dry-stone rubble chokes a cleft behind the Château. Cleanse all 7 Hearth-Stones to break its seal (${gameStore.state.cleansedHearths.length}/7).`, 'clue');
           return;
         }
-        audioSystem.playSfx('magic'); gameStore.setZone('dungeon_crypt', 14, 22, 'dungeon_crypt');
-        gameStore.notifyToast('Entered the Montaillou Sunken Crypt!', 'combat');
+        const cfg = getRegionConfig(target), dReg = this.streamer.worldData.regions.find((r) => r.id === target);
+        audioSystem.playSfx('magic'); gameStore.setZone(target, cfg.spawnX, cfg.spawnZ, target);
+        gameStore.notifyToast(`Descended into ${dReg?.name ?? target}.`, target === 'dungeon_crypt' ? 'combat' : 'info');
       } else {
         audioSystem.playSfx('click');
-        const anchors = this.streamer.worldData.zones.overworld.poiAnchors;
+        const ow = this.streamer.worldData.zones.overworld, anchors = ow.poiAnchors;
         if (isInteriorZone(gameStore.state.zone)) {
           const meta = getInteriorMeta(gameStore.state.zone, this.streamer.worldData);
           const fallback = anchors?.montaillouSpawn ?? [168, 65], reg = meta?.parentRegion ?? 'montaillou';
           gameStore.setZone('overworld', meta ? meta.exitX : fallback[0], meta ? meta.exitZ : fallback[1], reg);
           gameStore.notifyToast(`Stepped back outside into ${reg.replace(/_/g, ' ')}.`, 'info');
         } else {
-          const isMine = gameStore.state.zone === 'dungeon_mines';
-          const pt = isMine ? anchors?.mineExit ?? [152, 198] : anchors?.cryptExit ?? [162, 37];
-          gameStore.setZone('overworld', pt[0], pt[1], isMine ? 'silver_mines' : 'montaillou');
+          const curZ = gameStore.state.zone, parentReg = DUNGEON_PARENT_REGION[curZ] ?? 'montaillou';
+          const portal = ow.instances.find((i) => i.region === parentReg && ((i.label || '').toLowerCase().includes('(dungeon)') || i.asset === 'terrain_mine_entrance' || (curZ === 'dungeon_crypt' && i.asset === 'kit_cliff_crypt_grate')));
+          const fb = curZ === 'dungeon_mines' ? anchors?.mineExit : curZ === 'dungeon_crypt' ? anchors?.cryptExit : undefined;
+          const pt = fb ? { x: Math.round(fb[0]), z: Math.round(fb[1]) } : portal ? findNearestWalkable(ow, Math.round(portal.x + Math.sin(portal.yaw) * 3.6), Math.round(portal.z + Math.cos(portal.yaw) * 3.6), 5) : findNearestWalkable(ow, ...(anchors?.montaillouSpawn ?? [168, 65]) as [number, number], 5);
+          gameStore.setZone('overworld', pt.x, pt.z, parentReg);
           gameStore.notifyToast('Returned to the Pyrenean surface.', 'info');
         }
       }

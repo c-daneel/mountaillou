@@ -92,7 +92,7 @@ export class AudioSystem {
     }
     if (this.ambientFilter && this.ambientGain) {
       const reg = gameStore.state.currentRegionId;
-      const [freq, g] = reg === 'river_shrine' || reg === 'wheat_farms' ? [620, 0.042] : reg === 'shepherd_passes' || reg === 'watchtower_ridge' ? [480, 0.045] : reg === 'dungeon_mines' || reg === 'dungeon_crypt' ? [160, 0.032] : [320, 0.035];
+      const [freq, g] = reg === 'river_shrine' || reg === 'wheat_farms' ? [620, 0.042] : reg === 'shepherd_passes' || reg === 'watchtower_ridge' ? [480, 0.045] : reg.startsWith('dungeon_') ? [160, 0.032] : [320, 0.035];
       this.ambientFilter.frequency.setTargetAtTime(freq, ctx.currentTime, 0.5);
       this.ambientGain.gain.setTargetAtTime(g * sfxVolume, ctx.currentTime, 0.5);
     }

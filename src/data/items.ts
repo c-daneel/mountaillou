@@ -138,7 +138,13 @@ export const REGION_CHEST_LOOT: Record<string, { itemId: string; gold: number; b
   sunken_abbey: { itemId: 'wpn_abbey_censer_flail', gold: 75, bookId: 'book_08_abbey_chronicle' },
   silver_mines: { itemId: 'ring_karst_signet', gold: 65, bookId: 'book_06_roman_quarry_tablet', bonusMat: 'mat_roman_silver_ore' },
   watchtower_ridge: { itemId: 'arm_sentinel_plate', gold: 90, bookId: 'book_21_corvin_ritual_notes', bonusMat: 'mat_black_hearth_ember' },
+  dungeon_pass_cavern: { itemId: 'arm_shepherd_wool_mail', gold: 55, bonusMat: 'mat_frost_lavender' },
+  dungeon_crossroads_hideout: { itemId: 'ring_soot_sparks', gold: 62, bonusMat: 'mat_ironroot' },
+  dungeon_mill_cellars: { itemId: 'arm_valfoix_brigandine', gold: 68, bonusMat: 'mat_frost_lavender' },
+  dungeon_river_grotto: { itemId: 'rel_locket_drowned', gold: 74, bonusMat: 'mat_ironroot' },
   dungeon_mines: { itemId: 'wpn_silver_blade', gold: 95, bookId: 'book_07_miner_confession', bonusMat: 'mat_roman_silver_ore' },
+  dungeon_abbey_crypt: { itemId: 'wpn_abbey_censer_flail', gold: 105, bonusMat: 'mat_black_hearth_ember' },
+  dungeon_watchtower_vault: { itemId: 'arm_sentinel_plate', gold: 118, bonusMat: 'mat_black_hearth_ember' },
   dungeon_crypt: { itemId: 'wpn_cathar_greatsword', gold: 140, bookId: 'book_14_bernards_confession', bonusMat: 'mat_black_hearth_ember' },
 };
 export const HERO_EQUIP_CAPACITY: Record<HeroClassId, number> = { knight: 45, cleric: 36, ranger: 34, rogue: 28, mage: 26 };

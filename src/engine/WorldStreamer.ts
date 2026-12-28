@@ -8,6 +8,7 @@ import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
 import type { FurnitureStyle, StallTarget, WellTarget, WorldData, WorldInstance, WorldPickupData, WorldRegionData, WorldZoneData, ZoneId } from '../core/types';
 import { MARKET_STALL_ASSETS, resolveStallShopId } from '../data/items';
+import { OVERWORLD_REGION_DUNGEON } from '../data/regions';
 import { DEFAULT_WORLD_SEED } from '../world/ProceduralWorldGenerator';
 import { buildRiverSystem } from '../world/worldMath';
 import { computeSnappedY, getZonePhysics, type WalkSurfaceInstance } from '../world/WorldPhysics';
@@ -247,14 +248,6 @@ const TREE_LOD_SPECS: Record<string, { kind: 'conifer' | 'broadleaf'; color: num
   tree_blossoming_apple_orchard: { kind: 'broadleaf', color: 0xd99aa6, sx: 0.95, sy: 0.82 },
   kit_weeping_willow_tree: { kind: 'broadleaf', color: 0x5f8c3f, sx: 1.15, sy: 1.02 },
 };
-
-const DUNGEON_PICKUPS: WorldPickupDef[] = [
-  { id: 'pk_book_07', zone: 'dungeon_mines', region: 'dungeon_mines', kind: 'book', x: 9, z: 22, yaw: 0.4, fixture: 'study_table', label: "Miner's Assay Table", bookId: 'book_07_miner_confession' },
-  { id: 'pk_book_14', zone: 'dungeon_crypt', region: 'dungeon_crypt', kind: 'book', x: 14, z: 16, yaw: 0, fixture: 'lectern', label: "Father Bernard's Lectern", bookId: 'book_14_bernards_confession' },
-  { id: 'pk_ore_cavern', zone: 'dungeon_mines', region: 'dungeon_mines', kind: 'ore', x: 7.5, z: 18.2, label: 'Pure Argentite Vein', itemId: 'mat_roman_silver_ore', qty: 2 },
-  { id: 'pk_crypt_brazier_w', zone: 'dungeon_crypt', region: 'dungeon_crypt', kind: 'brazier', x: 13, z: 16, label: 'Ancient Crypt Hearth Brazier' },
-  { id: 'pk_crypt_brazier_e', zone: 'dungeon_crypt', region: 'dungeon_crypt', kind: 'brazier', x: 15, z: 16, label: 'Ancient Crypt Hearth Brazier' },
-];
 
 const PICKUP_RING_COLORS: Record<WorldPickupDef['kind'], number> = {
   book: 0xeab308, ore: 0x38bdf8, herb: 0xa855f7, cask: 0xd97706, bounty: 0xf59e0b, brazier: 0xf97316, loot: 0x34d399, inspect: 0x93c5fd,
@@ -717,9 +710,9 @@ export class WorldStreamer {
         ['emissive', mats.emissive, false, false, 16, 8192, 16384], ['water', mats.water, false, true, 8, 4096, 8192],
       ],
       dungeon: [
-        ['matteShadow', mats.matte, true, true, 320, 131072, 262144], ['matteNoShadow', mats.matte, false, true, 128, 32768, 65536],
-        ['flock', mats.flock, true, true, 64, 16384, 32768], ['metal', mats.metal, true, true, 128, 32768, 65536],
-        ['emissive', mats.emissive, false, false, 128, 24576, 49152], ['water', mats.water, false, true, 32, 8192, 16384],
+        ['matteShadow', mats.matte, true, true, 640, 196608, 393216], ['matteNoShadow', mats.matte, false, true, 160, 48000, 96000],
+        ['flock', mats.flock, true, true, 64, 16384, 32768], ['metal', mats.metal, true, true, 160, 48000, 96000],
+        ['emissive', mats.emissive, false, false, 160, 32768, 65536], ['water', mats.water, false, true, 32, 8192, 16384],
       ],
     };
     for (const [key, material, castShadow, receiveShadow, capInstances, capVerts, capIndices] of caps[zoneKind]) {
@@ -830,7 +823,7 @@ export class WorldStreamer {
       if (zone.id === 'overworld' && inst.asset.startsWith('npc_') && inst.label && MOVED_INDOOR_NPC_LABELS.has(inst.label)) return;
       const kind = this.classifyInstance(inst), snappedY = computeSnappedY(zone, inst);
       if (kind === 'prop') {
-        const bKey = `${inst.asset}|${zone.id === 'overworld' ? Math.floor(inst.x / QUAD) : 0}_${zone.id === 'overworld' ? Math.floor(inst.z / QUAD) : 0}`;
+        const bKey = `${inst.asset}|${!isInt ? Math.floor(inst.x / QUAD) : 0}_${!isInt ? Math.floor(inst.z / QUAD) : 0}`;
         let bucket = bucketMap.get(bKey);
         if (!bucket) { bucket = { key: bKey, asset: inst.asset, cx: 0, cz: 0, radius: 0, placements: [], loaded: false, loading: false, visible: false, batchedHandles: [], fallbackMeshes: [] }; bucketMap.set(bKey, bucket); }
         bucket.placements.push({ x: inst.x, y: snappedY, z: inst.z, yaw: inst.yaw, scale: inst.scale || 1 });
@@ -992,17 +985,17 @@ export class WorldStreamer {
     if (broDirty && this.distantBroadleafLod) this.distantBroadleafLod.instanceMatrix.needsUpdate = true;
   }
   private buildChunkedWater(zone: WorldZoneData): void {
-    if (zone.id !== 'overworld' && zone.id !== 'dungeon_mines') return;
-    const isMine = zone.id === 'dungeon_mines', waterY = isMine ? 0.06 : zone.waterLevel, uTime = { value: 0 };
+    if (isInteriorZone(zone.id) || zone.waterLevel <= -1.5) return;
+    const isSub = zone.id !== 'overworld', waterY = zone.waterLevel, uTime = { value: 0 };
     this.waterUniforms = { uTime };
     const wMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
       uniforms: {
         uTime, uNoiseTex: { value: getDetailTexture() },
-        uDeepCol: { value: new THREE.Color(isMine ? 0x0a3b50 : 0x0e4760) },
-        uShallowCol: { value: new THREE.Color(isMine ? 0x1aa8ad : 0x2a8f9f) },
-        uFoamCol: { value: new THREE.Color(isMine ? 0x9cf5ff : 0xdbf2f8) },
-        uAlpha: { value: isMine ? 0.86 : 0.85 },
+        uDeepCol: { value: new THREE.Color(isSub ? 0x0a3b50 : 0x0e4760) },
+        uShallowCol: { value: new THREE.Color(isSub ? 0x1aa8ad : 0x2a8f9f) },
+        uFoamCol: { value: new THREE.Color(isSub ? 0x9cf5ff : 0xdbf2f8) },
+        uAlpha: { value: isSub ? 0.86 : 0.85 },
       },
       vertexShader: `attribute vec2 aFlow; attribute float aDepth; varying vec3 vWPos; varying vec2 vFlow; varying float vDepth;
         void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWPos = wp.xyz; vFlow = aFlow; vDepth = aDepth; gl_Position = projectionMatrix * viewMatrix * wp; }`,
@@ -1023,23 +1016,13 @@ export class WorldStreamer {
         }`,
     });
     this.waterMaterial = wMat;
-    if (isMine) {
-      const geo = new THREE.PlaneGeometry(19.2, 19.2).rotateX(-Math.PI / 2);
-      const n = geo.getAttribute('position').count, fl = new Float32Array(n * 2), dp = new Float32Array(n).fill(0.75);
-      for (let i = 0; i < fl.length; i += 2) { fl[i] = 0; fl[i + 1] = 1; }
-      geo.setAttribute('aFlow', new THREE.BufferAttribute(fl, 2));
-      geo.setAttribute('aDepth', new THREE.BufferAttribute(dp, 1));
-      const m = new THREE.Mesh(geo, wMat); m.position.set(zone.width * 0.5, waterY, zone.depth * 0.5); m.matrixAutoUpdate = false; m.updateMatrix();
-      this.waterGroup.add(m); return;
-    }
     const W = zone.width, D = zone.depth, pos: number[] = [], flow: number[] = [], depth: number[] = [], idxArr: number[] = [];
-    const rivers = buildRiverSystem(this.worldData.seed || DEFAULT_WORLD_SEED, W, D);
+    const rivers = isSub ? null : buildRiverSystem(this.worldData.seed || DEFAULT_WORLD_SEED, W, D);
     const pushV = (vx: number, vz: number) => {
       pos.push(vx, waterY, vz);
-      const s = rivers.nearestSample(vx, vz).sample;
-      flow.push(s.tx, s.tz);
+      if (rivers) { const s = rivers.nearestSample(vx, vz).sample; flow.push(s.tx, s.tz); } else flow.push(0.25, 0.97);
       const h = zone.height[Math.min(D - 1, Math.max(0, vz)) * W + Math.min(W - 1, Math.max(0, vx))];
-      depth.push(Math.max(0, Math.min(1, (waterY - h) / 1.45)));
+      depth.push(Math.max(0, Math.min(1, (waterY - Math.max(-1.4, h)) / 1.45)));
     };
     let vBase = 0;
     for (let cz = 0; cz < D - 1; cz += 2) for (let cx = 0; cx < W - 1; cx += 2) {
@@ -1047,7 +1030,8 @@ export class WorldStreamer {
       let hasWater = false;
       for (let z = Math.max(0, cz - 1); z <= Math.min(D - 1, zEnd + 1) && !hasWater; z++) {
         for (let x = Math.max(0, cx - 1); x <= Math.min(W - 1, xEnd + 1); x++) {
-          if (zone.tileType[z * W + x] === 8 || zone.height[z * W + x] < waterY + 0.04) { hasWater = true; break; }
+          const idx = z * W + x, tt = zone.tileType[idx], h = zone.height[idx];
+          if (tt === 8 || tt === 13 || (!isSub && h < waterY + 0.04) || (isSub && h > -1.6 && h < waterY + 0.04)) { hasWater = true; break; }
         }
       }
       if (!hasWater) continue;
@@ -1062,6 +1046,7 @@ export class WorldStreamer {
       geo.setIndex(idxArr); geo.computeBoundingSphere();
       const m = new THREE.Mesh(geo, wMat); m.matrixAutoUpdate = false; m.updateMatrix(); this.waterGroup.add(m);
     }
+    if (isSub) return;
     // Animated flowing fountain water jets, rippling basin pool & splash rings for every town fountain
     const fountains = zone.instances.filter((i) => i.asset === 'prop_town_fountain_plaza');
     if (fountains.length > 0) {
@@ -1109,7 +1094,7 @@ export class WorldStreamer {
     }
     const mills = zone.instances.filter((i) => i.asset === 'terrain_watermill');
     for (const mi of mills) {
-      const sc = mi.scale || 1, my = computeSnappedY(zone, mi), s = rivers.nearestSample(mi.x, mi.z).sample;
+      const sc = mi.scale || 1, my = computeSnappedY(zone, mi), s = rivers!.nearestSample(mi.x, mi.z).sample;
       const dir = s.tx * Math.sin(mi.yaw) + s.tz * Math.cos(mi.yaw) >= 0 ? 1 : -1, speed = -dir * 1.25;
       const splashMat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { uTime, uDir: { value: dir } },
@@ -1334,8 +1319,9 @@ export class WorldStreamer {
     const streamStart = performance.now(), isOverworld = this.activeZone.id === 'overworld';
     const perfMode = gameStore.state.settings.graphicsQuality === 'performance';
     const isPartySelect = gameStore.state.mode === 'party_select', zoomBoost = Math.max(0, (camDist - 24) * 1.35);
-    const loadRadius = radiusOverride ?? (isOverworld ? (isPartySelect ? 54 : (perfMode ? 88 : 112) + zoomBoost) : 48);
-    const hideRadius = isOverworld ? (perfMode ? 104 : 132) + zoomBoost : 56;
+    const isInt = isInteriorZone(this.activeZone.id);
+    const loadRadius = radiusOverride ?? (isOverworld ? (isPartySelect ? 54 : (perfMode ? 88 : 112) + zoomBoost) : isInt ? 48 : 82 + zoomBoost);
+    const hideRadius = isOverworld ? (perfMode ? 104 : 132) + zoomBoost : isInt ? 56 : 98 + zoomBoost;
     let queued = 0, moreWork = false;
     this.updateActiveLightPool(focusX, focusZ); this.updateMicroFloraVisibility(focusX, focusZ, zoomBoost);
     if (isOverworld) {
@@ -1399,7 +1385,7 @@ export class WorldStreamer {
     const wildHide = isOverworld && !radiusOverride ? Math.min(entHide, wildLoad + 8) : entHide;
     const pendingEntities: Array<{ entry: SpawnedProp; prio: number }> = [];
     for (const entry of this.spawnedProps) {
-      if ((entry.inst.asset === 'kit_cliff_crypt_grate' && !gameStore.isCryptUnlocked())
+      if ((entry.inst.asset === 'kit_cliff_crypt_grate' && entry.inst.region === 'montaillou' && !gameStore.isCryptUnlocked())
         || (entry.inst.label === 'Collapsed Château Masonry' && gameStore.isCryptUnlocked())
         || ((entry.kind === 'enemy' || entry.kind === 'wildlife') && gameStore.state.defeatedEnemyKeys.includes(`${this.activeZone.id}:${entry.index}`))
         || livingWorld.isEntityInsideBuilding(entry.index)) { entry.group.visible = false; continue; }
@@ -1559,14 +1545,13 @@ export class WorldStreamer {
     if (inst.asset.startsWith('npc_')) return 'npc'; if (inst.asset.startsWith('enemy_')) return 'enemy';
     if (inst.asset === 'terrain_hearth_stone') return 'hearth'; if (inst.asset === 'terrain_loot_chest') return 'chest';
     const lbl = (inst.label || '').toLowerCase();
-    if (inst.asset === 'terrain_mine_entrance' || inst.asset === 'kit_cliff_crypt_grate' || inst.asset === 'dng_crypt_south_gate_wall' || inst.label === 'Collapsed Château Masonry' || (inst.asset === 'terrain_chateau_ruin' && lbl.includes('crypt')) || lbl.includes('dungeon portal') || lbl.includes('exit')) return 'portal';
+    if (inst.asset === 'terrain_mine_entrance' || (inst.asset === 'kit_cliff_crypt_grate' && inst.region === 'montaillou') || inst.asset === 'dng_crypt_south_gate_wall' || inst.label === 'Collapsed Château Masonry' || (inst.asset === 'terrain_chateau_ruin' && lbl.includes('crypt')) || lbl.includes('(dungeon)') || lbl.includes('(dungeon exit)') || lbl.includes('dungeon portal') || lbl.includes('exit')) return 'portal';
     return 'prop';
   }
-  private extractHearthNumber(inst: WorldInstance): number | undefined { const m = (inst.label || '').match(/#(\d+)/); return m ? Number(m[1]) : this.activeZone?.id === 'dungeon_mines' ? 5 : this.activeZone?.id === 'dungeon_crypt' ? 99 : undefined; }
+  private extractHearthNumber(inst: WorldInstance): number | undefined { const m = (inst.label || '').match(/#(\d+)/); return m ? Number(m[1]) : undefined; }
   private extractPortalZone(inst: WorldInstance): ZoneId | undefined {
     if (this.activeZone.id !== 'overworld') return 'overworld';
-    const lbl = (inst.label || '').toLowerCase();
-    return inst.asset === 'terrain_mine_entrance' || lbl.includes('mine') ? 'dungeon_mines' : inst.asset === 'kit_cliff_crypt_grate' || inst.label === 'Collapsed Château Masonry' || lbl.includes('crypt') ? 'dungeon_crypt' : undefined;
+    return OVERWORLD_REGION_DUNGEON[inst.region || ''] ?? (inst.asset === 'terrain_mine_entrance' ? 'dungeon_mines' : undefined);
   }
   private loadModelTemplate(assetName: string): Promise<CachedModelTemplate> {
     let p = this.modelCache.get(assetName);
@@ -1902,7 +1887,7 @@ export class WorldStreamer {
     this.cachedFixtureGeos.set(k, res); return res;
   }
   private buildInteractivePickups(zone: WorldZoneData): void {
-    const list: WorldPickupDef[] = zone.pickups?.length ? (zone.pickups as WorldPickupDef[]) : DUNGEON_PICKUPS;
+    const list: WorldPickupDef[] = (zone.pickups ?? []) as WorldPickupDef[];
     for (const def of list) {
       if (def.zone !== zone.id) continue;
       const grp = new THREE.Group(), visualRoot = new THREE.Group();
@@ -1935,14 +1920,11 @@ export class WorldStreamer {
   }
   private buildZoneLights(zone: WorldZoneData): void {
     const addA = (hex: number, x: number, y: number, z: number, baseIntensity: number, dist: number, flicker = true) => this.lightAnchors.push({ hex, x, y, z, baseIntensity, dist, flicker, phase: x * 0.7 + z * 1.1 });
-    if (zone.id === 'overworld') {
+    if (isInteriorZone(zone.id)) for (const l of getInteriorMeta(zone.id, this.worldData)?.lights ?? []) addA(l.hex, l.x, l.y, l.z, l.intensity, l.dist, l.flicker ?? true);
+    else {
       for (const a of zone.poiAnchors?.lightAnchors ?? []) addA(a.hex, a.x, a.y, a.z, a.intensity, a.dist, a.flicker ?? true);
-      if (gameStore.isCryptUnlocked()) { const cc = zone.poiAnchors?.cryptCleft ?? [160, 14, 34]; addA(0xc048ff, cc[0], cc[1], cc[2], 18, 15, false); }
-    } else if (zone.id === 'dungeon_mines') {
-      for (const l of [[0xffa43b, 14, 3.2, 20.5, 16, 15, 1], [0xff9c38, 10.5, 2.8, 15.5, 12, 13, 1], [0xff9c38, 17.5, 2.8, 15.5, 12, 13, 1], [0x38e8ff, 14, 3.2, 6.2, 22, 18, 0], [0x22d3ee, 9.2, 1.8, 13.5, 10, 12, 0], [0x22d3ee, 18.8, 1.8, 13.5, 10, 12, 0]] as const) addA(l[0], l[1], l[2], l[3], l[4], l[5], Boolean(l[6]));
-    } else if (zone.id === 'dungeon_crypt') {
-      for (const l of [[0xffad42, 9.2, 3.4, 18.5, 18, 16, 1], [0xffad42, 18.8, 3.4, 18.5, 18, 16, 1], [0xff9e36, 8.2, 3.6, 11.5, 16, 15, 1], [0xff9e36, 19.8, 3.6, 11.5, 16, 15, 1], [0xff5e1a, 14, 2.2, 12.6, 26, 16, 1], [0xc048ff, 14, 4.6, 6.2, 24, 18, 0]] as const) addA(l[0], l[1], l[2], l[3], l[4], l[5], Boolean(l[6]));
-    } else if (isInteriorZone(zone.id)) for (const l of getInteriorMeta(zone.id, this.worldData)?.lights ?? []) addA(l.hex, l.x, l.y, l.z, l.intensity, l.dist, l.flicker ?? true);
+      if (zone.id === 'overworld' && gameStore.isCryptUnlocked()) { const cc = zone.poiAnchors?.cryptCleft ?? [160, 14, 34]; addA(0xc048ff, cc[0], cc[1], cc[2], 18, 15, false); }
+    }
     this.updateActiveLightPool(this.lastFocusX, this.lastFocusZ);
   }
   private updateMicroFloraVisibility(focusX: number, focusZ: number, zoomBoost = 0): void {

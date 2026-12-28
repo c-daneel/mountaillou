@@ -21,21 +21,30 @@ export const REGION_CONFIG: Record<string, RegionMusicConfig> = {
   silver_mines: r('07_roman_silver_vein', '06_whispering_pine_road', '10_shieldwall_valfoix', 'twilight', 'Lv 3–4', 138, 192),
   sunken_abbey: r('08_vespers_sainte_croix', '02_thirty_nine_hearths', '10_shieldwall_valfoix', 'twilight', 'Lv 4', 188, 144),
   watchtower_ridge: r('06_whispering_pine_road', '11_seventh_beacon_burns', '11_seventh_beacon_burns', 'twilight', 'Boss (Lv 4–5)', 198, 210),
-  dungeon_mines: r('07_roman_silver_vein', '08_vespers_sainte_croix', '10_shieldwall_valfoix', 'crypt', 'Dungeon Lv 3–4', 14, 22),
-  dungeon_crypt: r('08_vespers_sainte_croix', '12_hollow_shepherd_requiem', '12_hollow_shepherd_requiem', 'crypt', 'Final Boss (Lv 5)', 14, 22),
+  dungeon_pass_cavern: r('05_high_shepherd_passes', '08_vespers_sainte_croix', '09_steel_on_crossroads', 'crypt', 'Dungeon Lv 1–2', 20, 77),
+  dungeon_crossroads_hideout: r('06_whispering_pine_road', '08_vespers_sainte_croix', '09_steel_on_crossroads', 'crypt', 'Dungeon Lv 1–3', 45, 79),
+  dungeon_mill_cellars: r('07_roman_silver_vein', '08_vespers_sainte_croix', '10_shieldwall_valfoix', 'crypt', 'Dungeon Lv 2–3', 72, 77),
+  dungeon_river_grotto: r('08_vespers_sainte_croix', '07_roman_silver_vein', '09_steel_on_crossroads', 'crypt', 'Dungeon Lv 3', 45, 79),
+  dungeon_mines: r('07_roman_silver_vein', '08_vespers_sainte_croix', '10_shieldwall_valfoix', 'crypt', 'Dungeon Lv 3–4', 45, 79),
+  dungeon_abbey_crypt: r('08_vespers_sainte_croix', '02_thirty_nine_hearths', '10_shieldwall_valfoix', 'crypt', 'Dungeon Lv 4', 45, 79),
+  dungeon_watchtower_vault: r('06_whispering_pine_road', '11_seventh_beacon_burns', '11_seventh_beacon_burns', 'crypt', 'Dungeon Boss (Lv 4–5)', 45, 79),
+  dungeon_crypt: r('08_vespers_sainte_croix', '12_hollow_shepherd_requiem', '12_hollow_shepherd_requiem', 'crypt', 'Final Boss (Lv 5)', 45, 79),
 };
 
-export const getRegionConfig = (regionId: string): RegionMusicConfig =>
-  REGION_CONFIG[regionId] ?? REGION_CONFIG.montaillou;
+export const OVERWORLD_REGION_DUNGEON: Record<string, string> = {
+  shepherd_passes: 'dungeon_pass_cavern', pine_crossroads: 'dungeon_crossroads_hideout', wheat_farms: 'dungeon_mill_cellars',
+  river_shrine: 'dungeon_river_grotto', silver_mines: 'dungeon_mines', sunken_abbey: 'dungeon_abbey_crypt',
+  watchtower_ridge: 'dungeon_watchtower_vault', montaillou: 'dungeon_crypt',
+};
+export const DUNGEON_PARENT_REGION: Record<string, string> = Object.fromEntries(Object.entries(OVERWORLD_REGION_DUNGEON).map(([k, v]) => [v, k]));
+export const isDungeonZone = (zoneId: string): boolean => zoneId.startsWith('dungeon_');
 
-export function syncRegionSpawnsFromWorld(
-  regions: Array<{ id: string; zone: string; spawnX?: number; spawnZ?: number; cam?: { x: number; z: number } }>
-): void {
+export const getRegionConfig = (regionId: string): RegionMusicConfig => REGION_CONFIG[regionId] ?? REGION_CONFIG.montaillou;
+
+export function syncRegionSpawnsFromWorld(regions: Array<{ id: string; zone: string; spawnX?: number; spawnZ?: number; cam?: { x: number; z: number } }>): void {
   for (const reg of regions) {
-    const cfg = REGION_CONFIG[reg.id];
-    if (!cfg || reg.zone !== 'overworld') continue;
-    const sx = reg.spawnX ?? reg.cam?.x;
-    const sz = reg.spawnZ ?? reg.cam?.z;
+    const cfg = REGION_CONFIG[reg.id]; if (!cfg) continue;
+    const sx = reg.spawnX ?? (reg.zone === 'overworld' ? reg.cam?.x : undefined), sz = reg.spawnZ ?? (reg.zone === 'overworld' ? reg.cam?.z : undefined);
     if (typeof sx === 'number' && Number.isFinite(sx)) cfg.spawnX = sx;
     if (typeof sz === 'number' && Number.isFinite(sz)) cfg.spawnZ = sz;
   }

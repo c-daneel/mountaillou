@@ -787,10 +787,15 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
     paintTileDisc(ctx, wx, wz, 2.3, 3, true);
     placeInst(ctx, 'kit_wheat_field_patch', wx, wz, 0.08, 0.96, 'wheat_farms', undefined, { occRadius: 2.0 });
   }
-  const hearthX = cx - 4.5, hearthZ = cz + 1.2;
-  const h3 = placeInst(ctx, 'terrain_hearth_stone', hearthX, hearthZ, 0.4, 1.14, 'wheat_farms', 'Hearth-Stone #3 (Blighted Field)', { occRadius: 1.5 });
-  paintTileDisc(ctx, h3.x, h3.z, 3.4, 10, true);
-  ctx.hearthCoords.set(3, [h3.x, h3.y + 1.8, h3.z]);
+  const portal3X = cx - 5.2, portal3Z = cz + 1.8, p3Yaw = yawToward(portal3X, portal3Z, cx + 0.5, cz - 1.5);
+  const p3 = placeSafeDry(ctx, 'kit_cliff_crypt_grate', portal3X, portal3Z, p3Yaw, 1.0, 'wheat_farms', 'Sunken Millrace Cisterns (Dungeon)', { occRadius: 2.2, minWater: 2.8 });
+  if (p3) {
+    placeSafeDry(ctx, 'kit_limestone_cliff_face', p3.x - Math.sin(p3Yaw) * 1.9, p3.z - Math.cos(p3Yaw) * 1.9, p3Yaw, 1.05, 'wheat_farms', undefined, { skipOcc: true, minWater: 2.0 });
+    paintTileDisc(ctx, p3.x + Math.sin(p3Yaw) * 2.6, p3.z + Math.cos(p3Yaw) * 2.6, 2.4, 5, true);
+    ctx.hearthCoords.set(3, [p3.x, p3.y + 1.8, p3.z]);
+    ctx.lightAnchors.push({ hex: 0xc084fc, x: +(p3.x + Math.sin(p3Yaw) * 2.0).toFixed(2), y: +(p3.y + 2.2).toFixed(2), z: +(p3.z + Math.cos(p3Yaw) * 2.0).toFixed(2), intensity: 11, dist: 11, flicker: false });
+  }
+  const hearthX = p3 ? p3.x : cx - 4.5, hearthZ = p3 ? p3.z : cz + 1.2;
   const dryRows: Array<[string, number, number, number, number, string?, { occRadius?: number; skipOcc?: boolean; minWater?: number }?]> = [
     ['prop_haystack_pitchfork', cx + 3.8, cz - 1.2, 0.4, 0.96, undefined, { occRadius: 1.2, minWater: 2.6 }],
     ['terrain_hay_cart', cx + 4.4, cz + 2.8, -0.6, 0.96, undefined, { occRadius: 1.4, minWater: 2.6 }],
@@ -811,7 +816,6 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
     ['enemy_wild_boar', hearthX + 2.2, hearthZ + 3.2, -0.4, 0.96, 'Tusker Boar', { occRadius: 0.9, minWater: 2.2 }],
     ['enemy_coven_acolyte', hearthX - 1.4, hearthZ - 2.4, 0.3, 1.0, 'Blight-Sowing Acolyte', { occRadius: 0.8, minWater: 2.2 }],
     ['enemy_brigand', cx + 5.2, cz + 4.8, -0.8, 1.0, 'Mill Raider Brigand', { occRadius: 0.8, minWater: 2.2 }],
-    ['enemy_coven_witch', hearthX - 3.2, hearthZ - 0.8, 0.9, 1.02, 'Harvest Hex Witch', { occRadius: 0.8, minWater: 2.2 }],
   ];
   for (const [asset, x, z, yaw, sc, lbl, o] of dryRows) placeSafeDry(ctx, asset, x, z, yaw, sc, 'wheat_farms', lbl, o);
   addPickup(ctx, { id: 'pk_herb_lavender_2', zone: 'overworld', region: 'wheat_farms', kind: 'herb', x: cx + 8.6, z: cz + 2.2, label: 'Meadow Frost-Lavender', itemId: 'mat_frost_lavender', qty: 2 });
@@ -875,10 +879,8 @@ function buildSilverMinesQuarry(ctx: GeneratorContext, site: RegionSite): void {
   placeInst(ctx, 'kit_mine_scaffolding_chute', p3BX + dfx * 2.1, p3BZ + dfz * 2.1, spurYaw + Math.PI, 1.0, 'silver_mines', 'Silver Ore Loading Chute', { yOverride: hMine, occRadius: 2.3 });
   ctx.occ.addClearBox(cx, cz, theta, 8.5, 8.5, 'mine_yard');
   const h5X = cx - rightX * 6.4 + fwdX * 5.2, h5Z = cz - rightZ * 6.4 + fwdZ * 5.2;
-  paintTileDisc(ctx, h5X, h5Z, 3.6, 10, true);
-  placeInst(ctx, 'kit_standing_stone_ring', h5X, h5Z, 0.4, 1.08, 'silver_mines', 'Quarry Hearth Ritual Circle', { skipOcc: true });
-  const h5 = placeInst(ctx, 'terrain_hearth_stone', h5X, h5Z, 0.4, 1.15, 'silver_mines', 'Hearth-Stone #5 (Mine Mouth)', { occRadius: 1.4 });
-  ctx.hearthCoords.set(5, [h5.x, h5.y + 1.8, h5.z]); placeBlightedSnagNear(ctx, h5X, h5Z, -3.6, 2.2, 'silver_mines', 'Quarry Hearth Deadwood');
+  ctx.hearthCoords.set(5, [mineX, hMine + 1.8, mineZ]);
+  ctx.lightAnchors.push({ hex: 0x38bdf8, x: +(mineX + fwdX * 2.0).toFixed(2), y: +(hMine + 2.2).toFixed(2), z: +(mineZ + fwdZ * 2.0).toFixed(2), intensity: 11, dist: 12, flicker: false });
   const mineProps: BatchRow[] = [
     ['prop_mine_ore_vein', cx + rightX * 6.8 + fwdX * 4.5, cz + rightZ * 6.8 + fwdZ * 4.5, -0.5, 1.05, undefined, { occRadius: 1.3 }],
     ['prop_crates_barrels_cluster', p3AX - rightX * 4.2, p3AZ - rightZ * 4.2, 0.3, 1.0, undefined, { occRadius: 1.0 }],
@@ -944,20 +946,21 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     const s = sites.shepherd_passes;
     flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z, clamp(Math.round(s.h * 2) / 2, 7.5, 12.0), 13.5, 9.0, ctx.rivers, ctx.padLock);
     paintTileDisc(ctx, s.x, s.z, 7.5, 1, true);
+    const p1Yaw = yawToward(s.x - 6.8, s.z - 7.2, s.x, s.z);
+    const p1 = placeInst(ctx, 'kit_limestone_cave_den', s.x - 6.8, s.z - 7.2, p1Yaw, 1.12, 'shepherd_passes', 'Frostwind Karst Caverns (Dungeon)', { occRadius: 2.6 });
+    paintTileDisc(ctx, p1.x + Math.sin(p1Yaw) * 2.8, p1.z + Math.cos(p1Yaw) * 2.8, 2.5, 5, true);
+    ctx.hearthCoords.set(1, [p1.x, p1.y + 1.8, p1.z]);
+    ctx.lightAnchors.push({ hex: 0x7dd3fc, x: +(p1.x + Math.sin(p1Yaw) * 2.2).toFixed(2), y: +(p1.y + 2.2).toFixed(2), z: +(p1.z + Math.cos(p1Yaw) * 2.2).toFixed(2), intensity: 11, dist: 12, flicker: false });
     placeBatch(ctx, s.x, s.z, 'shepherd_passes', [
-      ['kit_limestone_cave_den', -6.8, -7.2, 0.55, 1.12, 'Cave Bear Den', { occRadius: 2.6 }],
       ['bldg_abandoned_shepherd_hut', 7.2, -5.4, -0.7, 0.94, 'Abandoned Shepherd Hut', dr],
       ['bldg_cheesemaker_bothy', 8.4, 3.6, -1.8, 0.90, "Summer Cheese-Maker's Bothy", dr],
       ['terrain_cliff_arch', -0.5, 9.2, 0.1, 1.14, 'High Pass Natural Limestone Arch', { skipOcc: true }],
     ]);
     ctx.occ.addClearBox(s.x - 0.5, s.z + 9.2, 0.1, 4.2, 2.8, 'arch');
-    placeInst(ctx, 'kit_standing_stone_ring', s.x - 3.2, s.z - 1.2, 0.3, 1.05, 'shepherd_passes', undefined, { skipOcc: true });
-    paintTileDisc(ctx, s.x - 3.2, s.z - 1.2, 3.2, 10, true);
-    const h1 = placeInst(ctx, 'terrain_hearth_stone', s.x - 3.2, s.z - 1.2, 0.2, 1.14, 'shepherd_passes', 'Hearth-Stone #1 (Shepherd Pass)', { occRadius: 1.4 });
-    ctx.hearthCoords.set(1, [h1.x, h1.y + 1.8, h1.z]);
+    placeInst(ctx, 'kit_standing_stone_ring', s.x - 3.2, s.z - 1.2, 0.3, 1.05, 'shepherd_passes', 'Ancient Shepherd Cairn Ring', { skipOcc: true });
     placeBlightedSnagNear(ctx, s.x - 3.2, s.z - 1.2, -3.4, 2.6, 'shepherd_passes', 'Hearth-Blighted Alpine Snag');
     placeBatch(ctx, s.x, s.z, 'shepherd_passes', [
-      ['terrain_loot_chest', -4.8, -4.6, 0.55, 1.0, "Shepherd's Hidden Cache", { occRadius: 0.9 }],
+      ['terrain_loot_chest', -7.2, 0.8, 0.55, 1.0, "Shepherd's Hidden Cache", { occRadius: 0.9 }],
       ['npc_villager_man', 4.4, 4.4, -0.8, 1.0, 'Stranded Alpine Shepherd', { occRadius: 0.7 }],
       ['npc_villager_man', 6.2, 1.4, -1.1, 1.0, 'Guillaume Baille (Shepherd)', { skipOcc: true }],
       ['npc_sheep_flock', 6.4, 6.4, -0.4, 1.0, 'Surviving Alpine Flock', { skipOcc: true }],
@@ -966,7 +969,6 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       ['animal_mountain_goat', -4.2, 7.6, 0.4, 1.0, 'High Pass Izard', { skipOcc: true }],
       ['animal_mountain_goat', 3.6, -7.2, -0.8, 1.0, 'Ridge Horned Goat', { skipOcc: true }],
       ['enemy_giant_spider', -6.8, -2.6, 0.7, 1.0, 'Limestone Den Web-Spinner', { skipOcc: true }],
-      ['enemy_mountain_bear', -4.4, -3.8, 0.6, 1.08, 'Corrupted Cave Bear (Miniboss)', { occRadius: 1.0 }],
       ['enemy_dire_wolf', -1.6, 2.4, 0.2, 1.0, 'Alpha Pyrenean Dire Wolf', { occRadius: 0.8 }],
       ['enemy_dire_wolf', 2.4, -3.2, -0.5, 0.98, 'Pack Dire Wolf', { occRadius: 0.8 }],
       ['enemy_dire_wolf', -6.2, 3.8, 0.9, 0.98, 'Stalking Dire Wolf', { occRadius: 0.8 }],
@@ -992,16 +994,16 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       ['terrain_merchant_wagon', -3.6, -5.2, 0.5, 1.0, 'Overturned Wine Wagon', { occRadius: 1.7 }],
       ['terrain_road_signpost', -3.0, 2.8, 0.4, 1.0, 'Crossroads Signpost', { occRadius: 0.8 }],
     ]);
-    paintTileDisc(ctx, h2X, h2Z, 3.3, 10, true);
-    placeInst(ctx, 'kit_standing_stone_ring', h2X, h2Z, 0.2, 1.04, 'pine_crossroads', undefined, { skipOcc: true });
-    const h2 = placeInst(ctx, 'terrain_hearth_stone', h2X, h2Z, 0.3, 1.14, 'pine_crossroads', 'Hearth-Stone #2 (Pine Crossroads)', { occRadius: 1.4 });
-    ctx.hearthCoords.set(2, [h2.x, h2.y + 1.8, h2.z]);
-    placeBlightedSnagNear(ctx, h2X, h2Z, -3.4, -1.8, 'pine_crossroads', 'Hearth-Ring Blighted Snag');
+    const p2Yaw = yawToward(h2X, h2Z, s.x, s.z);
+    const p2 = placeInst(ctx, 'kit_limestone_cave_den', h2X, h2Z, p2Yaw, 1.06, 'pine_crossroads', "Smugglers' Root-Warren (Dungeon)", { occRadius: 2.5 });
+    paintTileDisc(ctx, p2.x + Math.sin(p2Yaw) * 2.8, p2.z + Math.cos(p2Yaw) * 2.8, 2.4, 5, true);
+    ctx.hearthCoords.set(2, [p2.x, p2.y + 1.8, p2.z]);
+    ctx.lightAnchors.push({ hex: 0xf59e0b, x: +(p2.x + Math.sin(p2Yaw) * 2.2).toFixed(2), y: +(p2.y + 2.2).toFixed(2), z: +(p2.z + Math.cos(p2Yaw) * 2.2).toFixed(2), intensity: 11, dist: 11, flicker: true });
+    placeBlightedSnagNear(ctx, h2X, h2Z, -3.4, -1.8, 'pine_crossroads', 'Warren Blighted Snag');
     placeInst(ctx, 'npc_villager_man', s.x - 5.6, s.z + 5.2, 0.7, 1.0, 'pine_crossroads', 'Forest Woodcutter', { skipOcc: true });
-    placeInst(ctx, 'enemy_brigand', campX - 1.4, campZ - 0.6, -1.2, 1.04, 'pine_crossroads', 'Captain Reynaud (Brigand)', { occRadius: 0.8 });
+    placeInst(ctx, 'enemy_brigand', campX - 1.4, campZ - 0.6, -1.2, 1.04, 'pine_crossroads', 'Highway Brigand Cutthroat', { occRadius: 0.8 });
     placeInst(ctx, 'enemy_brigand_archer', campX + 0.4, campZ + 2.6, -0.8, 1.0, 'pine_crossroads', 'Brigand Crossbowman', { occRadius: 0.8 });
     placeInst(ctx, 'enemy_brigand_archer', s.x + 5.6, s.z - 6.6, -0.5, 1.0, 'pine_crossroads', 'Chapel Sniper Crossbowman', { occRadius: 0.8 });
-    placeInst(ctx, 'enemy_coven_witch', h2X + 1.8, h2Z + 2.0, 0.5, 1.02, 'pine_crossroads', 'Mother Sybille (Coven Witch)', { occRadius: 0.8 });
     placeInst(ctx, 'enemy_wild_boar', s.x - 4.4, s.z + 8.2, 0.4, 1.0, 'pine_crossroads', 'Pyrenean Great Boar', { occRadius: 0.85 });
     placeInst(ctx, 'animal_red_deer', s.x - 9.0, s.z + 1.0, 0.6, 1.0, 'pine_crossroads', 'Whispering Pine Stag', { skipOcc: true });
     placeInst(ctx, 'animal_red_squirrel', s.x - 6.0, s.z + 6.4, 0.3, 1.0, 'pine_crossroads', 'Pine Red Squirrel', { skipOcc: true });
@@ -1009,16 +1011,17 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     addPickup(ctx, { id: 'pk_cask_gaston', zone: 'overworld', region: 'pine_crossroads', kind: 'cask', x: s.x - 2.4, z: s.z - 3.8, label: "Gaston's Mulled-Wine Cask", itemId: 'qst_gaston_cask', qty: 1 });
     s.spawnX = Math.round(s.x); s.spawnZ = Math.round(s.z + 1.2);
   }
-  // 4. Weeping River Shrine (Hearth #4)
+  // 4. Weeping River Shrine (Hearth #4 -> Drowned River Grotto)
   {
-    const s = sites.river_shrine, h4X = s.x - 2.4, h4Z = s.z + 2.6;
+    const s = sites.river_shrine, h4X = s.x - 3.6, h4Z = s.z + 4.4, p4Yaw = yawToward(h4X, h4Z, s.x + 1.2, s.z + 0.5);
     flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z, clamp(Math.round(s.h * 2) / 2, 2.2, 4.8), 10.6, 7.0, ctx.rivers, ctx.padLock);
     paintTileDisc(ctx, s.x, s.z, 5.2, 6, true);
     placeInst(ctx, 'bldg_weeping_river_sanctum', s.x - 4.8, s.z - 3.8, 0.65, 1.12, 'river_shrine', 'Weeping River Sanctum', dr);
     placeInst(ctx, 'bldg_ferryman_tollhouse', s.x + 4.8, s.z + 4.6, -0.85, 0.92, 'river_shrine', "Ferryman's Tollhouse", dr);
-    const h4 = placeInst(ctx, 'terrain_hearth_stone', h4X, h4Z, 0.5, 1.14, 'river_shrine', 'Hearth-Stone #4 (Tainted Ford)', { occRadius: 1.4 });
-    paintTileDisc(ctx, h4.x, h4.z, 2.9, 10, true);
-    ctx.hearthCoords.set(4, [h4.x, h4.y + 1.8, h4.z]);
+    const p4 = placeInst(ctx, 'kit_limestone_cave_den', h4X, h4Z, p4Yaw, 1.06, 'river_shrine', 'Drowned River Grotto (Dungeon)', { occRadius: 2.4 });
+    paintTileDisc(ctx, p4.x + Math.sin(p4Yaw) * 2.8, p4.z + Math.cos(p4Yaw) * 2.8, 2.4, 5, true);
+    ctx.hearthCoords.set(4, [p4.x, p4.y + 1.8, p4.z]);
+    ctx.lightAnchors.push({ hex: 0x38bdf8, x: +(p4.x + Math.sin(p4Yaw) * 2.2).toFixed(2), y: +(p4.y + 2.2).toFixed(2), z: +(p4.z + Math.cos(p4Yaw) * 2.2).toFixed(2), intensity: 11, dist: 12, flicker: false });
     placeInst(ctx, 'terrain_loot_chest', s.x - 4.8, s.z - 0.6, 0.8, 1.0, 'river_shrine', 'River Sanctum Relic Chest', { occRadius: 0.9 });
     const rs = ctx.rivers.nearestSample(s.x, s.z, 'trib').sample;
     const dLen = Math.hypot(s.x - rs.x, s.z - rs.z) || 1, ux = (s.x - rs.x) / dLen, uz = (s.z - rs.z) / dLen;
@@ -1035,10 +1038,8 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       ['npc_villager_woman', -1.8, 4.8, 0.5, 1.0, 'Pilgrim Ermengarde', { skipOcc: true }],
       ['animal_red_deer', 4.4, -4.6, -0.7, 1.0, 'Riverbank Red Stag', { skipOcc: true }],
       ['animal_red_squirrel', -5.2, -1.6, 0.6, 1.0, 'Sanctum Red Squirrel', { skipOcc: true }],
-      ['enemy_river_wraith', -1.2, -2.6, 0.5, 1.02, 'Weeping River Wraith', { occRadius: 0.8 }],
       ['enemy_river_wraith', 2.2, -1.8, -0.5, 0.98, 'Mistbound Spirit', { occRadius: 0.8 }],
     ]);
-    placeInst(ctx, 'enemy_coven_acolyte', h4X - 2.2, h4Z + 1.2, 0.8, 1.0, 'river_shrine', 'Stream-Poisoning Cultist', { occRadius: 0.8 });
     s.spawnX = Math.round(s.x + 1.2); s.spawnZ = Math.round(s.z + 0.5);
   }
   // 5. Sunken Abbey of Sainte-Croix (Hearth #6)
@@ -1054,13 +1055,14 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       ['kit_iron_cemetery_fence', -5.2, 7.2, 0.08, 1.0, undefined, { occRadius: 1.6 }],
       ['kit_iron_cemetery_fence', 5.4, 7.2, -0.08, 1.0, undefined, { occRadius: 1.6 }],
     ]);
-    const h6 = placeInst(ctx, 'terrain_hearth_stone', h6X, h6Z, -0.8, 1.15, 'sunken_abbey', 'Hearth-Stone #6 (Cloister Relic)', { occRadius: 1.4 });
-    paintTileDisc(ctx, h6.x, h6.z, 3.0, 10, true);
-    ctx.hearthCoords.set(6, [h6.x, h6.y + 1.8, h6.z]);
+    const p6Yaw = yawToward(h6X, h6Z, s.x - 0.5, s.z + 6.2);
+    const p6 = placeInst(ctx, 'kit_cliff_crypt_grate', h6X, h6Z, p6Yaw, 1.04, 'sunken_abbey', 'Undercroft of Sainte-Croix (Dungeon)', { occRadius: 2.2 });
+    placeInst(ctx, 'kit_limestone_cliff_face', p6.x - Math.sin(p6Yaw) * 1.9, p6.z - Math.cos(p6Yaw) * 1.9, p6Yaw, 1.06, 'sunken_abbey', undefined, { skipOcc: true });
+    ctx.hearthCoords.set(6, [p6.x, p6.y + 1.8, p6.z]);
+    ctx.lightAnchors.push({ hex: 0xc084fc, x: +(p6.x + Math.sin(p6Yaw) * 2.0).toFixed(2), y: +(p6.y + 2.2).toFixed(2), z: +(p6.z + Math.cos(p6Yaw) * 2.0).toFixed(2), intensity: 11, dist: 12, flicker: false });
     placeBlightedSnagNear(ctx, h6X, h6Z, 5.0, 2.0, 'sunken_abbey', 'Abbey Hearth Blighted Snag');
     placeBatch(ctx, s.x, s.z, 'sunken_abbey', [
       ['terrain_loot_chest', 2.8, -2.6, -1.2, 1.0, "Abbot's Reliquary Chest", { occRadius: 0.9 }],
-      ['enemy_stone_gargoyle', 1.2, -0.8, -0.6, 1.12, 'Awakened Abbey Gargoyle', { occRadius: 0.95 }],
       ['enemy_abbey_penitent', -2.4, 1.4, 0.4, 1.04, 'Risen Abbey Penitent Captain', { occRadius: 0.8 }],
       ['enemy_abbey_penitent', 2.4, 1.8, -0.6, 1.0, 'Cursed Cloister Knight', { occRadius: 0.8 }],
       ['enemy_skeletal_miner', -1.8, 4.2, 0.2, 0.98, 'Risen Grave-Digger', { occRadius: 0.8 }],
@@ -1094,12 +1096,12 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       ['kit_ridge_parapet_wall', 5.6, 3.2, -0.45, 1.0, undefined, { occRadius: 1.8 }],
       ['kit_ridge_parapet_wall', 1.2, 6.6, -0.1, 1.0, undefined, { occRadius: 1.8 }],
     ]);
-    paintTileDisc(ctx, h7X, h7Z, 3.4, 10, true);
-    placeInst(ctx, 'kit_standing_stone_ring', h7X, h7Z, 0.2, 1.05, 'watchtower_ridge', undefined, { skipOcc: true });
-    const h7 = placeInst(ctx, 'terrain_hearth_stone', h7X, h7Z, -0.5, 1.18, 'watchtower_ridge', 'Hearth-Stone #7 (Beacon Stone)', { occRadius: 1.4 });
-    ctx.hearthCoords.set(7, [h7.x, h7.y + 1.8, h7.z]);
+    const p7Yaw = yawToward(h7X, h7Z, s.x - 3.6, s.z + 2.4);
+    const p7 = placeInst(ctx, 'kit_cliff_crypt_grate', h7X, h7Z, p7Yaw, 1.06, 'watchtower_ridge', 'Black Hearth Bastion Vaults (Dungeon)', { occRadius: 2.2 });
+    placeInst(ctx, 'kit_limestone_cliff_face', p7.x - Math.sin(p7Yaw) * 1.9, p7.z - Math.cos(p7Yaw) * 1.9, p7Yaw, 1.08, 'watchtower_ridge', undefined, { skipOcc: true });
+    ctx.hearthCoords.set(7, [p7.x, p7.y + 1.8, p7.z]);
+    ctx.lightAnchors.push({ hex: 0xf97316, x: +(p7.x + Math.sin(p7Yaw) * 2.0).toFixed(2), y: +(p7.y + 2.2).toFixed(2), z: +(p7.z + Math.cos(p7Yaw) * 2.0).toFixed(2), intensity: 12, dist: 12, flicker: true });
     placeBlightedSnagNear(ctx, h7X, h7Z, -6.0, -4.2, 'watchtower_ridge');
-    placeInst(ctx, 'enemy_coven_warlock', h7X + 1.4, h7Z + 2.4, -0.5, 1.08, 'watchtower_ridge', 'Master Corvin (Black Hearth Warlock)', { occRadius: 0.85 });
     placeInst(ctx, 'enemy_coven_acolyte', h7X - 2.2, h7Z + 1.6, 0.4, 1.0, 'watchtower_ridge', 'Beacon Chanter Acolyte', { occRadius: 0.8 });
     placeInst(ctx, 'enemy_brigand_archer', s.x + 3.2, s.z + 2.6, -0.9, 1.0, 'watchtower_ridge', 'Ridge Crossbowman Sentry', { occRadius: 0.8 });
     placeInst(ctx, 'animal_mountain_goat', s.x - 6.0, s.z + 3.0, 0.7, 1.0, 'watchtower_ridge', 'Precipice Izard', { skipOcc: true });
@@ -1209,7 +1211,7 @@ function harmonizeTerrainAndSyncInstances(ctx: GeneratorContext): void {
   for (const ch of ctx.chimneys) { const b = ctx.instances.find((i) => Math.hypot(i.x - ch[0], i.z - ch[2]) < 0.2 && isGradedBuilding(i.asset)); if (b) ch[1] = +(b.y + getModelFootprint(b.asset, b.scale).h * 0.92).toFixed(2); }
 }
 
-export function generateProceduralOverworld(seed = DEFAULT_WORLD_SEED, existingDungeons?: { dungeon_mines?: WorldZoneData; dungeon_crypt?: WorldZoneData; dungeonRegions?: WorldRegionData[]; assetManifest?: Record<string, unknown> }): WorldData {
+export function generateProceduralOverworld(seed = DEFAULT_WORLD_SEED, existingDungeons?: { zones?: Record<string, WorldZoneData>; dungeon_mines?: WorldZoneData; dungeon_crypt?: WorldZoneData; dungeonRegions?: WorldRegionData[]; assetManifest?: Record<string, unknown> }): WorldData {
   const cleanSeed = Number.isFinite(seed) ? Math.floor(Math.abs(seed)) || DEFAULT_WORLD_SEED : DEFAULT_WORLD_SEED;
   const rivers = buildRiverSystem(cleanSeed, WORLD_W, WORLD_D), { height, tileType } = buildBaseTerrain(cleanSeed, WORLD_W, WORLD_D, rivers);
   const ctx: GeneratorContext = {
@@ -1254,7 +1256,8 @@ export function generateProceduralOverworld(seed = DEFAULT_WORLD_SEED, existingD
   for (let i = 0; i < height.length; i++) roundedHeight[i] = Math.round(height[i] * 100) / 100;
   const overworld: WorldZoneData = { id: 'overworld', name: `Pyrenean Valley of Montaillou (Seed #${cleanSeed})`, width: WORLD_W, depth: WORLD_D, chunkSize: 32, waterLevel: WATER_LEVEL, height: roundedHeight, tileType: Array.from(tileType), instances: ctx.instances, leyLines, pickups: ctx.pickups, poiAnchors };
   const zones: Record<string, WorldZoneData> = { overworld };
-  if (existingDungeons?.dungeon_mines) zones.dungeon_mines = existingDungeons.dungeon_mines;
-  if (existingDungeons?.dungeon_crypt) zones.dungeon_crypt = existingDungeons.dungeon_crypt;
+  if (existingDungeons?.zones) for (const [zid, zd] of Object.entries(existingDungeons.zones)) if (zid !== 'overworld' && zd) zones[zid] = zd;
+  if (existingDungeons?.dungeon_mines && !zones.dungeon_mines) zones.dungeon_mines = existingDungeons.dungeon_mines;
+  if (existingDungeons?.dungeon_crypt && !zones.dungeon_crypt) zones.dungeon_crypt = existingDungeons.dungeon_crypt;
   return { version: '4.0-procedural', generatedAt: new Date().toISOString(), seed: cleanSeed, zones, regions, assetManifest: existingDungeons?.assetManifest };
 }

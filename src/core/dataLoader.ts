@@ -48,16 +48,9 @@ export async function loadAllGameData(): Promise<LoadedGameData> {
  */
 export function regenerateWorldForSeed(seed = DEFAULT_WORLD_SEED): WorldData | null {
   if (!cachedData) return null;
-  const prev = cachedData.world;
-  const fresh = generateProceduralOverworld(seed, {
-    dungeon_mines: prev.zones.dungeon_mines,
-    dungeon_crypt: prev.zones.dungeon_crypt,
-    dungeonRegions: prev.regions.filter((r) => r.zone !== 'overworld'),
-    assetManifest: prev.assetManifest,
-  });
-  syncRegionSpawnsFromWorld(fresh.regions);
-  cachedData.world = fresh;
-  return fresh;
+  const prev = cachedData.world, zones = Object.fromEntries(Object.entries(prev.zones).filter(([k]) => k !== 'overworld'));
+  const fresh = generateProceduralOverworld(seed, { zones, dungeonRegions: prev.regions.filter((r) => r.zone !== 'overworld'), assetManifest: prev.assetManifest });
+  syncRegionSpawnsFromWorld(fresh.regions); cachedData.world = fresh; return fresh;
 }
 
 export function getCachedGameData(): LoadedGameData | null {
