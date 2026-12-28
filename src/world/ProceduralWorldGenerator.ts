@@ -535,12 +535,12 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
       placeInst(ctx, asset, sx, sz, yaw, 1.02, 'valfoix', label, dr);
     }
   }
-  const ramp: PlaceOpts = { yOverride: hCity + 2.38, skipOcc: true };
+  const rampN: PlaceOpts = { yOverride: +(hCity + 2.93).toFixed(2), skipOcc: true }, rampEW: PlaceOpts = { yOverride: +(hCity + 2.87).toFixed(2), skipOcc: true };
   placeBatch(ctx, cx, cz, 'valfoix', [
-    ['npc_city_guard', -12, -hd, Math.PI, 1.0, 'NW Rampart Halberdier', ramp],
-    ['npc_city_guard', 12, -hd, Math.PI, 1.0, 'NE Rampart Halberdier', ramp],
-    ['npc_city_guard', -hw, -6, -Math.PI / 2, 1.0, 'West Rampart Sentry', ramp],
-    ['npc_city_guard', hw, 10, Math.PI / 2, 1.0, 'East Rampart Sentry', ramp],
+    ['npc_city_guard', -12, -hd + 0.23, Math.PI, 1.0, 'NW Rampart Halberdier', rampN],
+    ['npc_city_guard', 12, -hd + 0.23, Math.PI, 1.0, 'NE Rampart Halberdier', rampN],
+    ['npc_city_guard', -hw - 0.22, -6, -Math.PI / 2, 1.0, 'West Rampart Sentry', rampEW],
+    ['npc_city_guard', hw + 0.22, 10, Math.PI / 2, 1.0, 'East Rampart Sentry', rampEW],
     ['npc_city_guard', -2.2, -hd + 3.0, 0.3, 1.0, 'Sergeant Arnaud (North Gate)', { occRadius: 0.7 }],
     ['npc_city_guard', 2.4, 3.2, -0.4, 1.0, 'Valfoix Halberdier', { occRadius: 0.7 }],
     ['npc_city_guard', 2.2, hd - 2.8, Math.PI - 0.3, 1.0, 'South Gate Watchman', { occRadius: 0.7 }],

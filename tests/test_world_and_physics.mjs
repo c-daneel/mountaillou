@@ -273,6 +273,21 @@ try {
       assert.ok(paddleBotY < ow.waterLevel && paddleBotY > wheelBedY + 0.25, `Seed #${seed} paddle bottom ${paddleBotY.toFixed(2)} not cleanly submerged above riverbed ${wheelBedY.toFixed(2)}`);
       const [dx, dz] = toW(0, 2.8);
       assert.equal(phys.isPointWalkable(dx, dz, HERO_RADIUS), true, `Seed #${seed} watermill front doorway (${dx.toFixed(1)},${dz.toFixed(1)}) not walkable`);
+
+      // Rampart wall guards must stand flush on the oak catwalk planks (no sinking, no floating, centered on walkway)
+      const rampGuards = ow.instances.filter((i) => i.asset === 'npc_city_guard' && (i.label || '').includes('Rampart'));
+      const catwalks = ow.instances.filter((i) => i.asset === 'kit_city_wall_catwalk');
+      assert.equal(rampGuards.length, 4, `Seed #${seed} expected 4 Rampart guards, got ${rampGuards.length}`);
+      for (const g of rampGuards) {
+        const wall = catwalks.reduce((b, w) => (Math.hypot(w.x - g.x, w.z - g.z) < Math.hypot(b.x - g.x, b.z - g.z) ? w : b));
+        assert.ok(Math.hypot(wall.x - g.x, wall.z - g.z) < 2.2, `Seed #${seed} ${g.label} has no catwalk beneath it`);
+        const plankTopY = computeSnappedY(ow, wall) + 2.782 * (wall.scale || 1);
+        const guardY = computeSnappedY(ow, g);
+        assert.ok(guardY >= plankTopY + 0.01 && guardY <= plankTopY + 0.06, `Seed #${seed} ${g.label} Y=${guardY.toFixed(3)} off plankTop=${plankTopY.toFixed(3)}`);
+        const wCos = Math.cos(wall.yaw), wSin = Math.sin(wall.yaw), wSc = wall.scale || 1;
+        const lz = ((g.x - wall.x) * wSin + (g.z - wall.z) * wCos) / wSc;
+        assert.ok(lz >= -0.55 && lz <= 0.05, `Seed #${seed} ${g.label} lateral lz=${lz.toFixed(2)} off catwalk aisle`);
+      }
     });
   }
 

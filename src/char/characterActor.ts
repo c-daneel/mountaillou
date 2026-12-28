@@ -775,7 +775,7 @@ export class BipedActor implements CharacterActorHandle {
       }
       if (u >= 1) { const done = this.oneShotOnDone; this.oneShotClip = null; this.oneShotOnDone = undefined; done?.(); }
     }
-    if (!this.dead && groundFn) {
+    if (!this.dead && groundFn && Math.abs(groundFn(wx, wz) - wy) < 0.55) {
       const cosY = Math.cos(worldAnchor.rotation.y), sinY = Math.sin(worldAnchor.rotation.y), s = this.scale;
       let minFootDrop = 0;
       const footGrounds: [number, number] = [0, 0];
