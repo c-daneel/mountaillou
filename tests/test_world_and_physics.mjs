@@ -288,6 +288,40 @@ try {
         const lz = ((g.x - wall.x) * wSin + (g.z - wall.z) * wCos) / wSc;
         assert.ok(lz >= -0.55 && lz <= 0.05, `Seed #${seed} ${g.label} lateral lz=${lz.toFixed(2)} off catwalk aisle`);
       }
+
+      // Building foundation flatness (<= 0.05m at all 9 footprint points + 3 front-step points) & natural apron continuity
+      const GRADED_EXTRA = new Set(['terrain_cottage', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_watchtower', 'terrain_chateau_ruin', 'kit_abbey_cloister_arcade', 'kit_abbey_rose_window_wall', 'kit_watch_chapel_knoll']);
+      const DOORWAY_EXTRA = new Set(['terrain_cottage', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_watchtower']);
+      const cliffWalls = ow.instances.filter((i) => i.asset === 'kit_retaining_wall_straight' || i.asset === 'kit_limestone_cliff_face' || i.asset === 'kit_stone_staircase_wide');
+      let gradedChecked = 0;
+      for (const b of ow.instances) {
+        if (!b.asset.startsWith('bldg_') && !GRADED_EXTRA.has(b.asset)) continue;
+        const spec = getAssetFootprint(b.asset);
+        if (!spec || spec.kind !== 'obb') continue;
+        gradedChecked++;
+        const baseY = computeSnappedY(ow, b), sc = b.scale || 1, cosY = Math.cos(b.yaw), sinY = Math.sin(b.yaw);
+        const x0 = spec.x0 * sc, x1 = spec.x1 * sc, z0 = spec.z0 * sc, z1 = spec.z1 * sc, xm = (x0 + x1) * 0.5, zm = (z0 + z1) * 0.5;
+        const pts = [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [xm, z0], [xm, z1], [x0, zm], [x1, zm], [0, 0]];
+        if (b.asset.startsWith('bldg_') || DOORWAY_EXTRA.has(b.asset)) pts.push([x0 * 0.5, z1 + 0.45], [0, z1 + 0.45], [x1 * 0.5, z1 + 0.45]);
+        for (const [lx, lz] of pts) {
+          const wx = b.x + lx * cosY + lz * sinY, wz = b.z - lx * sinY + lz * cosY;
+          const th = getTerrainHeightExact(ow, wx, wz);
+          assert.ok(Math.abs(th - baseY) <= 0.05, `Seed #${seed} ${b.label || b.asset} at (${b.x},${b.z}) local (${lx.toFixed(2)},${lz.toFixed(2)}) terrY=${th.toFixed(3)} vs baseY=${baseY.toFixed(3)}`);
+        }
+        const halfR = Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)), Math.max(Math.abs(z0), Math.abs(z1)));
+        for (let a = 0; a < 8; a++) {
+          const ang = (a * Math.PI) / 4, dx = Math.cos(ang), dz = Math.sin(ang);
+          for (const d0 of [1.5, 2.5]) {
+            const p0x = b.x + dx * (halfR + d0), p0z = b.z + dz * (halfR + d0), p1x = b.x + dx * (halfR + d0 + 1.0), p1z = b.z + dz * (halfR + d0 + 1.0);
+            if (p0x < 2 || p0x > ow.width - 3 || p0z < 2 || p0z > ow.depth - 3 || p1x < 2 || p1x > ow.width - 3 || p1z < 2 || p1z > ow.depth - 3) continue;
+            if (ow.tileType[Math.round(p0z) * ow.width + Math.round(p0x)] === 8 || ow.tileType[Math.round(p1z) * ow.width + Math.round(p1x)] === 8) continue;
+            if (cliffWalls.some((w) => Math.hypot(w.x - p0x, w.z - p0z) < 3.0 || Math.hypot(w.x - p1x, w.z - p1z) < 3.0)) continue;
+            const delta = Math.abs(getTerrainHeightExact(ow, p1x, p1z) - getTerrainHeightExact(ow, p0x, p0z));
+            assert.ok(delta <= 0.72, `Seed #${seed} ${b.label || b.asset} steep apron step ${delta.toFixed(2)}m at d=${d0}m ang=${a}`);
+          }
+        }
+      }
+      assert.ok(gradedChecked >= 40, `Seed #${seed} expected >= 40 graded buildings, got ${gradedChecked}`);
     });
   }
 

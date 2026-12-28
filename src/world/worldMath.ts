@@ -149,28 +149,48 @@ export function terrainRoughness(height: Float32Array, W: number, D: number, cx:
   }
   return maxH - minH;
 }
-export function flattenDisc(height: Float32Array, W: number, D: number, cx: number, cz: number, targetH: number, flatR: number, blendR: number, rivers?: RiverSystem): void {
+export function flattenDisc(height: Float32Array, W: number, D: number, cx: number, cz: number, targetH: number, flatR: number, blendR: number, rivers?: RiverSystem, lockMask?: Uint8Array, strength = 1): void {
   const outer = flatR + blendR;
   for (let z = Math.max(1, Math.floor(cz - outer)); z <= Math.min(D - 2, Math.ceil(cz + outer)); z++) {
     const row = z * W;
     for (let x = Math.max(1, Math.floor(cx - outer)); x <= Math.min(W - 2, Math.ceil(cx + outer)); x++) {
-      if (rivers && rivers.waterDistGrid[row + x] < 1.2) continue;
+      const idx = row + x;
+      if (lockMask?.[idx] || (rivers && rivers.waterDistGrid[idx] < 1.2)) continue;
       const d = Math.hypot(x - cx, z - cz);
       if (d >= outer) continue;
-      const t = d <= flatR ? 1 : 1 - smoothstep(flatR, outer, d);
-      height[row + x] = lerp(height[row + x], targetH, t * (rivers ? smoothstep(1.2, 4.2, rivers.waterDistGrid[row + x]) : 1));
+      const t = (d <= flatR ? 1 : 1 - smoothstep(flatR, outer, d)) * strength;
+      height[idx] = lerp(height[idx], targetH, t * (rivers ? smoothstep(1.2, 4.2, rivers.waterDistGrid[idx]) : 1));
     }
   }
 }
-export function flattenRect(height: Float32Array, W: number, D: number, cx: number, cz: number, hx: number, hz: number, targetH: number, blendR: number, rivers?: RiverSystem): void {
+export function flattenRect(height: Float32Array, W: number, D: number, cx: number, cz: number, hx: number, hz: number, targetH: number, blendR: number, rivers?: RiverSystem, lockMask?: Uint8Array): void {
   for (let z = Math.max(1, Math.floor(cz - hz - blendR)); z <= Math.min(D - 2, Math.ceil(cz + hz + blendR)); z++) {
     const row = z * W;
     for (let x = Math.max(1, Math.floor(cx - hx - blendR)); x <= Math.min(W - 2, Math.ceil(cx + hx + blendR)); x++) {
-      if (rivers && rivers.waterDistGrid[row + x] < 1.2) continue;
+      const idx = row + x;
+      if (lockMask?.[idx] || (rivers && rivers.waterDistGrid[idx] < 1.2)) continue;
       const d = Math.hypot(Math.max(0, Math.abs(x - cx) - hx), Math.max(0, Math.abs(z - cz) - hz));
       if (d >= blendR) continue;
       const t = d <= 0 ? 1 : 1 - smoothstep(0, blendR, d);
-      height[row + x] = lerp(height[row + x], targetH, t * (rivers ? smoothstep(1.2, 4.0, rivers.waterDistGrid[row + x]) : 1));
+      height[idx] = lerp(height[idx], targetH, t * (rivers ? smoothstep(1.2, 4.0, rivers.waterDistGrid[idx]) : 1));
+    }
+  }
+}
+export function gradeOrientedPad(
+  height: Float32Array, lockMask: Uint8Array, W: number, D: number, cx: number, cz: number, yaw: number,
+  lx0: number, lx1: number, lz0: number, lz1: number, padY: number, coreR: number, apronR: number, rivers?: RiverSystem
+): void {
+  const cosY = Math.cos(yaw), sinY = Math.sin(yaw), rad = Math.ceil(Math.hypot(Math.max(-lx0, lx1), Math.max(-lz0, lz1)) + apronR + 1);
+  for (let gz = Math.max(1, Math.floor(cz - rad)); gz <= Math.min(D - 2, Math.ceil(cz + rad)); gz++) {
+    const row = gz * W, dz = gz - cz;
+    for (let gx = Math.max(1, Math.floor(cx - rad)); gx <= Math.min(W - 2, Math.ceil(cx + rad)); gx++) {
+      const idx = row + gx;
+      if (rivers && rivers.waterDistGrid[idx] < 0.85) continue;
+      const dx = gx - cx, lx = dx * cosY - dz * sinY, lz = dx * sinY + dz * cosY;
+      const d = Math.hypot(lx < lx0 ? lx0 - lx : lx > lx1 ? lx - lx1 : 0, lz < lz0 ? lz0 - lz : lz > lz1 ? lz - lz1 : 0);
+      if (d >= apronR) continue;
+      if (d <= coreR) { if (lockMask[idx] !== 2) { height[idx] = padY; lockMask[idx] = 1; } }
+      else if (!lockMask[idx]) height[idx] = lerp(height[idx], padY, (1 - smoothstep(coreR, apronR, d)) * (rivers ? smoothstep(0.85, 4.2, rivers.waterDistGrid[idx]) : 1));
     }
   }
 }
