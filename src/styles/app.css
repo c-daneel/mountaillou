@@ -97,7 +97,11 @@ html, body, #app { width: 100%; height: 100%; overflow: hidden; background: #0d0
 .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .card { padding: 11px 12px; border-radius: var(--radius-card); background: var(--bg-card); border: 1px solid var(--border-muted); }
 .card.highlight { border-color: var(--accent); background: var(--accent-soft); }
-.toast-banner { position: fixed; top: max(72px, calc(env(safe-area-inset-top) + 64px)); left: 50%; transform: translateX(-50%); padding: 7px 14px; border-radius: var(--radius-pill); font-size: 12.5px; font-weight: 600; z-index: 60; max-width: min(520px, calc(100vw - 24px)); text-align: center; cursor: pointer; border: 1px solid var(--accent); }
+.center-notif-stack { position: fixed; left: 50%; bottom: max(78px, calc(env(safe-area-inset-bottom) + 70px)); transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: 8px; z-index: 60; pointer-events: none; width: min(580px, calc(100vw - 20px)); transition: bottom 0.18s ease; }
+.center-notif-stack.above-combat { bottom: max(188px, calc(env(safe-area-inset-bottom) + 180px)); }
+.center-notif-stack.above-dialogue { bottom: max(268px, calc(env(safe-area-inset-bottom) + 260px)); }
+@keyframes montNotifIn { from { opacity: 0; } to { opacity: 1; } }
+.toast-banner { position: relative; display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 12px 7px 14px; border-radius: var(--radius-pill); font-size: 12.5px; font-weight: 600; max-width: min(540px, calc(100vw - 24px)); text-align: left; pointer-events: auto; cursor: pointer; border: 1px solid var(--accent); flex-shrink: 0; animation: montNotifIn 0.15s ease-out; }
 
 /* ================= RESPONSIVE MOBILE & TABLET RULES (<= 900px) ================= */
 @media (max-width: 900px) {
@@ -181,7 +185,7 @@ html, body, #app { width: 100%; height: 100%; overflow: hidden; background: #0d0
 .combat-prompt-enemy { border-color: rgba(239, 68, 68, 0.8); color: #fecaca; font-weight: 700; }
 .end-turn-ready { box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.75), 0 0 14px rgba(245, 158, 11, 0.55); }
 @keyframes montFloatUp { 0% { opacity: 0; transform: translate(-50%, -20%) scale(0.85); } 18% { opacity: 1; transform: translate(-50%, -65%) scale(1.08); } 100% { opacity: 0; transform: translate(-50%, -175%) scale(0.96); } }
-.banter-ribbon { position: fixed; left: 50%; bottom: max(76px, calc(env(safe-area-inset-bottom) + 68px)); transform: translateX(-50%); width: min(560px, calc(100vw - 20px)); padding: 9px 12px; font-size: 12.5px; z-index: 42; pointer-events: auto; cursor: pointer; text-align: left; border: 1px solid var(--border-subtle); }
+.banter-ribbon { position: relative; width: min(560px, calc(100vw - 24px)); padding: 9px 12px; font-size: 12.5px; pointer-events: auto; cursor: pointer; text-align: left; border: 1px solid var(--border-subtle); flex-shrink: 0; animation: montNotifIn 0.15s ease-out; }
 .banter-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; margin-bottom: 3px; }
 .banter-close-btn { border: 1px solid var(--border-subtle); background: var(--bg-card); color: var(--text-secondary); border-radius: 6px; padding: 1px 6px; font-size: 11px; cursor: pointer; line-height: 1.3; }
 .banter-body { font-size: 13px; line-height: 1.35; color: var(--text-primary); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
@@ -192,7 +196,7 @@ html, body, #app { width: 100%; height: 100%; overflow: hidden; background: #0d0
 .combat-unit-plate { position: fixed; transform: translate(-50%, -100%); min-width: 82px; padding: 3px 6px; border-radius: 7px; background: rgba(14, 12, 22, 0.84); border: 1px solid var(--border-subtle); color: #f8fafc; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55); }
 .combat-unit-plate.plate-hero { border-color: rgba(16, 185, 129, 0.72); }
 .combat-unit-plate.plate-enemy { border-color: rgba(239, 68, 68, 0.75); }
-.controls-hint-pill { position: fixed; left: 50%; bottom: 78px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 11.5px; color: var(--text-secondary); max-width: calc(100vw - 24px); z-index: 20; }
+.controls-hint-pill { position: relative; display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 11.5px; color: var(--text-secondary); max-width: calc(100vw - 24px); pointer-events: auto; flex-shrink: 0; }
 .autosave-pill { position: fixed; top: max(50px, calc(env(safe-area-inset-top) + 44px)); right: 12px; padding: 3px 10px; font-size: 11px; font-weight: 600; color: var(--accent); z-index: 55; pointer-events: none; }
 @media (max-width: 420px) {
   .controls-hint-pill { display: none; }

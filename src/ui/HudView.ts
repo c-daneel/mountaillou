@@ -17,12 +17,15 @@ import { shortItemName, shortUnitName } from './nameFormat';
 const shortHero = (name: string) => shortUnitName(name, true);
 const onClick = (root: HTMLElement, sel: string, fn: (el: HTMLElement) => void) =>
   root.querySelectorAll<HTMLElement>(sel).forEach((el) => el.addEventListener('click', () => fn(el)));
+const toggleCameraFollow = () => {
+  audioSystem.playSfx('click'); const next = !gameStore.state.settings.cameraFollowOnMove;
+  gameStore.updateSettings({ cameraFollowOnMove: next });
+  gameStore.notifyToast(next ? '🎯 Recenter Camera on Move: ON' : '🔓 Free Camera: Move won’t recenter camera', 'info');
+};
 
 export class HudView {
-  private mobileMenuOpen = false;
-  private mobileCombatTab: 'skills' | 'items' | 'party' = 'skills';
-  private mobileBoardPeek = false;
-  private mobileFoesOpen = false;
+  private mobileMenuOpen = false; private mobileCombatTab: 'skills' | 'items' | 'party' = 'skills';
+  private mobileBoardPeek = false; private mobileFoesOpen = false;
   constructor(private readonly combatCtrl: CombatController, private readonly explorationCtrl: ExplorationController, private readonly streamer: WorldStreamer) {}
   public closeMobileMenu(): void { this.mobileMenuOpen = false; }
 
@@ -38,68 +41,41 @@ export class HudView {
     const partyHtml = state.party.map((h, i) => {
       const pct = Math.max(0, Math.min(100, Math.round((h.hp / h.maxHp) * 100))), band = getHeroBand(h.hp, h.maxHp, h.classId);
       return `<div class="panel party-chip ${i === state.selectedHeroIndex ? 'active' : ''}" data-party-idx="${i}" title="${band.summary}">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:4px">
-          <span style="font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${HERO_CLASSES[h.classId].portraitEmoji} ${shortHero(h.name)}${h.wellFed ? '🍖' : ''}</span>
-          <span style="font-size:10px;color:var(--accent);font-weight:700">Lv${h.level}</span>
-        </div>
-        <div class="hp-bar-track hp-bar-banded"><div class="hp-bar-fill" style="width:${pct}%;background:${band.badgeColor}"></div><i class="hp-notch" style="left:33.3%"></i><i class="hp-notch" style="left:66.6%"></i></div>
-        <div class="party-chip-meta"><span>${h.hp}/${h.maxHp}</span><span class="party-chip-vigor" style="color:${band.badgeColor};font-weight:700">${band.label}</span></div>
-      </div>`;
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:4px"><span style="font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${HERO_CLASSES[h.classId].portraitEmoji} ${shortHero(h.name)}${h.wellFed ? '🍖' : ''}</span><span style="font-size:10px;color:var(--accent);font-weight:700">Lv${h.level}</span></div>
+        <div class="hp-bar-track hp-bar-banded"><div class="hp-bar-fill" style="width:${pct}%;background:${band.badgeColor}"></div><i class="hp-notch" style="left:33.3%"></i><i class="hp-notch" style="left:66.6%"></i></div><div class="party-chip-meta"><span>${h.hp}/${h.maxHp}</span><span class="party-chip-vigor" style="color:${band.badgeColor};font-weight:700">${band.label}</span></div></div>`;
     }).join('');
     container.innerHTML = `<div class="hud-top">
-        <div class="panel region-pill ui-interactive" id="hud-region-btn" title="Open World Map (M)">
-          <div class="region-name font-display">${interior ? interior.name : region?.name ?? 'Montaillou'}</div>
-          <div class="region-meta">${interior ? `Inside • ${region?.name ?? interior.parentRegion}` : regionCfg.dangerLevel} • Hearths ${state.cleansedHearths.length}/7 • 💰 ${state.gold}g</div>
-        </div>
-        <div class="hud-top-right">
-          ${interior ? `<button class="btn btn-sm btn-primary ui-interactive" id="hud-exit-interior-btn" title="Step back outside">🚪 Exit</button>` : ''}
-          ${activeQuest ? `<div class="panel quest-tracker-box ui-interactive" id="hud-quest-box" title="Open Journal (J)"><div style="font-size:10px;text-transform:uppercase;color:var(--accent);font-weight:700">Active Quest</div><div style="font-size:12.5px;font-weight:700;margin-top:2px">${activeQuest.title}</div><div style="font-size:11px;color:var(--text-secondary);margin-top:2px;line-height:1.3">${nextObj || activeQuest.summary.slice(0, 65)}</div></div>` : ''}
-          <button class="btn btn-sm ui-interactive" id="hud-map-btn" title="Open World Map (M)" aria-label="Open World Map">🗺️</button>
-          <button class="btn btn-sm ui-interactive" id="hud-focus-btn" title="Center Camera on Party (Space)" aria-label="Center Camera on Party">🧭</button>
-          <button class="btn btn-sm ${state.settings.cameraFollowOnMove ? 'btn-primary' : ''} ui-interactive" id="hud-cam-follow-btn" title="Recenter Camera on Move: ${state.settings.cameraFollowOnMove ? 'ON' : 'OFF'} (Click to toggle)" aria-label="Toggle Recenter Camera on Move" aria-pressed="${state.settings.cameraFollowOnMove ? 'true' : 'false'}">${state.settings.cameraFollowOnMove ? '🎯' : '🔓'}</button>
-          <button class="btn btn-sm ui-interactive" id="hud-save-btn" title="Save Chronicle">💾</button>
-          <button class="btn btn-sm ui-interactive" id="hud-mute-btn" title="${track ? `Now Playing: ${track.title}` : 'Toggle Music'}">${state.settings.musicMuted ? '🔇' : '🎵'}</button>
-        </div>
-      </div>
-      ${!state.dismissedControlsHint ? `<div class="panel controls-hint-pill ui-interactive" id="controls-hint-pill"><span>🧭 Click ground/party/NPCs • Shift+Drag to pan • Middle-Drag to rotate • Scroll to zoom</span><button class="btn btn-sm" id="dismiss-hint-btn" style="padding:2px 7px;font-size:11px">✕</button></div>` : ''}
+      <div class="panel region-pill ui-interactive" id="hud-region-btn" title="Open World Map (M)"><div class="region-name font-display">${interior ? interior.name : region?.name ?? 'Montaillou'}</div><div class="region-meta">${interior ? `Inside • ${region?.name ?? interior.parentRegion}` : regionCfg.dangerLevel} • Hearths ${state.cleansedHearths.length}/7 • 💰 ${state.gold}g</div></div>
+      <div class="hud-top-right">
+        ${interior ? `<button class="btn btn-sm btn-primary ui-interactive" id="hud-exit-interior-btn" title="Step back outside">🚪 Exit</button>` : ''}
+        ${activeQuest ? `<div class="panel quest-tracker-box ui-interactive" id="hud-quest-box" title="Open Journal (J)"><div style="font-size:10px;text-transform:uppercase;color:var(--accent);font-weight:700">Active Quest</div><div style="font-size:12.5px;font-weight:700;margin-top:2px">${activeQuest.title}</div><div style="font-size:11px;color:var(--text-secondary);margin-top:2px;line-height:1.3">${nextObj || activeQuest.summary.slice(0, 65)}</div></div>` : ''}
+        <button class="btn btn-sm ui-interactive" id="hud-map-btn" title="Open World Map (M)" aria-label="Open World Map">🗺️</button>
+        <button class="btn btn-sm ui-interactive" id="hud-focus-btn" title="Center Camera on Party (Space)" aria-label="Center Camera on Party">🧭</button>
+        <button class="btn btn-sm ${state.settings.cameraFollowOnMove ? 'btn-primary' : ''} ui-interactive" id="hud-cam-follow-btn" title="Recenter Camera on Move: ${state.settings.cameraFollowOnMove ? 'ON' : 'OFF'} (Click to toggle)" aria-label="Toggle Recenter Camera on Move" aria-pressed="${state.settings.cameraFollowOnMove ? 'true' : 'false'}">${state.settings.cameraFollowOnMove ? '🎯' : '🔓'}</button>
+        <button class="btn btn-sm ui-interactive" id="hud-save-btn" title="Save Chronicle">💾</button>
+        <button class="btn btn-sm ui-interactive" id="hud-mute-btn" title="${track ? `Now Playing: ${track.title}` : 'Toggle Music'}">${state.settings.musicMuted ? '🔇' : '🎵'}</button>
+      </div></div>
       <div class="hud-bottom">
         <div class="party-strip ui-interactive">${partyHtml}</div>
         <div class="panel desktop-action-dock ui-interactive">
-          <button class="btn btn-sm" data-open-modal="bag" title="Bag & Party (I / B)">🎒 Bag</button>
-          <button class="btn btn-sm" data-open-modal="journal" title="Journal & Codex (J)">📜 Journal</button>
-          <button class="btn btn-sm" data-open-modal="map" title="World Map (M)">🗺️ Map</button>
-          <button class="btn btn-sm" id="desk-skirmish-btn" title="Start Nearest Skirmish">⚔️ Fight</button>
-          <button class="btn btn-sm" id="desk-camp-btn" title="Rest at Camp & Campfire Banter">🔥 Rest</button>
-          <button class="btn btn-sm" data-open-modal="settings" title="Settings & Themes">⚙️ Settings</button>
-        </div>
-        <div class="mobile-menu-wrap ui-interactive">
-          ${this.mobileMenuOpen ? `<div class="panel mobile-menu-popover" id="mobile-menu-popover">
-            <button class="btn" data-open-modal="bag">🎒 Party & Bag</button><button class="btn" data-open-modal="journal">📜 Journal, Bestiary & Books</button>
-            <button class="btn" data-open-modal="map">🗺️ World Map & Travel</button><button class="btn" id="mob-skirmish-btn">⚔️ Engage Nearby Foe</button>
-            <button class="btn" id="mob-camp-btn">🔥 Camp & Rest</button><button class="btn" id="mob-save-btn">💾 Save Chronicle</button>
-            <button class="btn btn-primary" data-open-modal="settings">⚙️ Settings & Themes</button>
-          </div>` : ''}
-          <button class="btn btn-primary mobile-menu-trigger" id="mobile-menu-toggle" aria-expanded="${this.mobileMenuOpen ? 'true' : 'false'}">${this.mobileMenuOpen ? '✕' : '☰ Menu'}</button>
-        </div>
+          <button class="btn btn-sm" data-open-modal="bag" title="Bag & Party (I / B)">🎒 Bag</button><button class="btn btn-sm" data-open-modal="journal" title="Journal & Codex (J)">📜 Journal</button><button class="btn btn-sm" data-open-modal="map" title="World Map (M)">🗺️ Map</button>
+          <button class="btn btn-sm" id="desk-skirmish-btn" title="Start Nearest Skirmish">⚔️ Fight</button><button class="btn btn-sm" id="desk-camp-btn" title="Rest at Camp & Campfire Banter">🔥 Rest</button><button class="btn btn-sm" data-open-modal="settings" title="Settings & Themes">⚙️ Settings</button></div>
+        <div class="mobile-menu-wrap ui-interactive">${this.mobileMenuOpen ? `<div class="panel mobile-menu-popover" id="mobile-menu-popover">
+          <button class="btn" data-open-modal="bag">🎒 Party & Bag</button><button class="btn" data-open-modal="journal">📜 Journal, Bestiary & Books</button><button class="btn" data-open-modal="map">🗺️ World Map & Travel</button>
+          <button class="btn" id="mob-skirmish-btn">⚔️ Engage Nearby Foe</button><button class="btn" id="mob-camp-btn">🔥 Camp & Rest</button><button class="btn" id="mob-save-btn">💾 Save Chronicle</button><button class="btn btn-primary" data-open-modal="settings">⚙️ Settings & Themes</button></div>` : ''}
+          <button class="btn btn-primary mobile-menu-trigger" id="mobile-menu-toggle" aria-expanded="${this.mobileMenuOpen ? 'true' : 'false'}">${this.mobileMenuOpen ? '✕' : '☰ Menu'}</button></div>
       </div>`;
     onClick(container, '#hud-exit-interior-btn', () => { if (!interior) return; audioSystem.playSfx('click'); gameStore.setZone('overworld', interior.exitX, interior.exitZ, interior.parentRegion); gameStore.notifyToast('Stepped back outside.', 'info'); });
     onClick(container, '#hud-region-btn, #hud-map-btn', () => { audioSystem.playSfx('click'); gameStore.setModal('map'); });
     onClick(container, '#hud-quest-box', () => { audioSystem.playSfx('click'); gameStore.setModal('journal'); });
-    const toggleCamFollow = () => {
-      audioSystem.playSfx('click'); const next = !gameStore.state.settings.cameraFollowOnMove;
-      gameStore.updateSettings({ cameraFollowOnMove: next });
-      gameStore.notifyToast(next ? '🎯 Recenter Camera on Move: ON' : '🔓 Free Camera: Move won’t recenter camera', 'info');
-    };
     onClick(container, '#hud-focus-btn', () => { audioSystem.playSfx('click'); eventBus.emit('camera:focusHero'); });
-    onClick(container, '#hud-cam-follow-btn', toggleCamFollow);
+    onClick(container, '#hud-cam-follow-btn', toggleCameraFollow);
     onClick(container, '#hud-save-btn, #mob-save-btn', () => { this.mobileMenuOpen = false; audioSystem.playSfx('hearth'); gameStore.save(); });
     onClick(container, '#hud-mute-btn', () => gameStore.toggleMusicMute());
-    onClick(container, '#dismiss-hint-btn', () => { gameStore.state.dismissedControlsHint = true; gameStore.emitChange(); });
     onClick(container, '[data-party-idx]', (el) => { audioSystem.playSfx('click'); gameStore.selectHero(Number(el.dataset.partyIdx)); });
     onClick(container, '[data-open-modal]', (el) => { this.mobileMenuOpen = false; audioSystem.playSfx('click'); gameStore.setModal(el.dataset.openModal as 'bag' | 'journal' | 'map' | 'settings'); });
     onClick(container, '#desk-skirmish-btn, #mob-skirmish-btn', () => {
-      this.mobileMenuOpen = false;
-      const leader = gameStore.state.party[0]; if (!leader) return;
+      this.mobileMenuOpen = false; const leader = gameStore.state.party[0]; if (!leader) return;
       const near = this.streamer.findNearbyEnemies(leader.gridX, leader.gridZ, 28);
       if (!near.length) { gameStore.notifyToast('No hostiles nearby. Travel outside towns to skirmish!', 'info'); return; }
       audioSystem.playSfx('sword'); eventBus.emit('combat:start', { enemyInstanceIndices: near.slice(0, 3), regionId: gameStore.state.currentRegionId });
@@ -109,13 +85,11 @@ export class HudView {
   }
 
   public renderCombat(container: HTMLElement): void {
-    const combat = gameStore.state.combat;
-    if (!combat) return;
+    const combat = gameStore.state.combat; if (!combat) return;
     const activeUnit = combat.units.find((u) => u.isHero && u.heroIndex === combat.activeHeroIndex && u.hp > 0);
     const activeHero = gameStore.state.party[combat.activeHeroIndex], band = activeHero ? getHeroBand(activeHero.hp, activeHero.maxHp, activeHero.classId) : null;
     const allAbilities = activeHero ? getActiveHeroAbilities(activeHero) : [], freeAbility = activeHero ? getHeroFreeAbility(activeHero) : null;
-    const hideCd = gameStore.state.settings.hideCooldownAbilities;
-    const rechargingCount = allAbilities.filter((ab) => (activeHero?.cooldowns[ab.id] ?? 0) > 0).length;
+    const hideCd = gameStore.state.settings.hideCooldownAbilities, rechargingCount = allAbilities.filter((ab) => (activeHero?.cooldowns[ab.id] ?? 0) > 0).length;
     const visibleAbilities = hideCd ? allAbilities.filter((ab) => (activeHero?.cooldowns[ab.id] ?? 0) === 0) : allAbilities;
     const enemiesAlive = combat.units.filter((u) => !u.isHero && u.hp > 0);
     const consumables = gameStore.state.inventory.filter((e) => ITEM_REGISTRY[e.itemId]?.slot === 'consumable' && e.qty > 0);
@@ -126,34 +100,28 @@ export class HudView {
     const allHeroesActed = aliveHeroes.length > 0 && aliveHeroes.every((u) => this.combatCtrl.isHeroTurnExhausted(u));
     let promptBanner = combat.log[0] ?? 'Tap a highlighted tile to move or an enemy to strike.';
     let promptTone: 'action' | 'move' | 'done' | 'enemy' = 'move';
-    if (combat.turn !== 'party') {
-      promptBanner = summary.actingEnemyName ? `🔴 Enemy Turn — ${shortUnitName(summary.actingEnemyName, false)} is acting…` : '🔴 Enemy Turn — watch foes act…';
-      promptTone = 'enemy';
-    } else if (combat.autoEndingTurn) { promptBanner = '✓ Party turn complete — passing to foes… (tap any hero to cancel)'; promptTone = 'done'; }
+    if (combat.turn !== 'party') { promptBanner = summary.actingEnemyName ? `🔴 Enemy Turn — ${shortUnitName(summary.actingEnemyName, false)} is acting…` : '🔴 Enemy Turn — watch foes act…'; promptTone = 'enemy'; }
+    else if (combat.autoEndingTurn) { promptBanner = '✓ Party turn complete — passing to foes… (tap any hero to cancel)'; promptTone = 'done'; }
     else if (combat.comboPendingTarget && activeUnit) { promptBanner = `⚡ ${activeHeroShort} moved into strike range — tap a gold-ringed foe to finish ${selAbility?.name ?? 'Combo'}!`; promptTone = 'action'; }
     else if (activeUnit) {
       if (selAbility?.freeAction) {
         const allyFree = selAbility.tacticalTarget === 'ally' || selAbility.kind === 'buff' || selAbility.kind === 'heal';
         promptBanner = allyFree ? `⚡ FREE: Tap a green-ringed ally (or yourself) to cast ${selAbility.name} — keeps your main Attack!`
-          : summary.attackTargets > 0 ? `⚡ FREE: Tap a red-ringed foe to cast ${selAbility.name} — keeps your main Attack!`
-          : `⚡ FREE: Move closer first or pick another skill (${selAbility.name} range ${selAbility.range}).`;
+          : summary.attackTargets > 0 ? `⚡ FREE: Tap a red-ringed foe to cast ${selAbility.name} — keeps your main Attack!` : `⚡ FREE: Move closer first or pick another skill (${selAbility.name} range ${selAbility.range}).`;
         promptTone = 'action';
       } else if (activeUnit.hasActed) {
         const ready = aliveHeroes.filter((u) => !this.combatCtrl.isHeroTurnExhausted(u) && u.uid !== activeUnit.uid);
-        promptBanner = ready.length ? `✓ ${activeHeroShort} acted! Advancing to ${shortHero(ready[0].name)}…` : '✓ Whole party has acted — End Turn →';
-        promptTone = 'done';
+        promptBanner = ready.length ? `✓ ${activeHeroShort} acted! Advancing to ${shortHero(ready[0].name)}…` : '✓ Whole party has acted — End Turn →'; promptTone = 'done';
       } else if (shoveActive) { promptBanner = summary.attackTargets > 0 ? '🤲 Tap an orange-ringed adjacent foe to Shove!' : '🤲 No adjacent foe to Shove — move closer or pick a skill.'; promptTone = summary.attackTargets > 0 ? 'action' : 'move'; }
       else if (combat.selectedThrowableId) { promptBanner = `🎯 Tap any amber tile within 5 spaces to hurl ${ITEM_REGISTRY[combat.selectedThrowableId]?.name ?? 'item'}!`; promptTone = 'action'; }
       else if (selAbility && (selAbility.kind === 'heal' || selAbility.kind === 'buff')) { promptBanner = `💚 Tap a green-ringed ally to cast ${selAbility.name}!`; promptTone = 'action'; }
       else if (selAbility?.kind === 'trap') { promptBanner = `🪤 Tap any amber tile within ${selAbility.range} spaces to deploy ${selAbility.name}!`; promptTone = 'action'; }
       else if (summary.attackTargets > 0) {
         const freeReady = !activeUnit.hasUsedFreeAction && freeAbility && (activeHero?.cooldowns[freeAbility.id] ?? 0) === 0;
-        promptBanner = `🎯 ${summary.attackTargets} ${summary.attackTargets === 1 ? 'foe' : 'foes'} in range — tap a red-ringed foe for ${selAbility?.name ?? 'Attack'}${freeReady ? ` (or ⚡ ${freeAbility!.name} FREE!)` : '!'}`;
-        promptTone = 'action';
+        promptBanner = `🎯 ${summary.attackTargets} ${summary.attackTargets === 1 ? 'foe' : 'foes'} in range — tap a red-ringed foe for ${selAbility?.name ?? 'Attack'}${freeReady ? ` (or ⚡ ${freeAbility!.name} FREE!)` : '!'}`; promptTone = 'action';
       } else if (summary.comboTiles > 0) {
         const isCombo = selAbility?.kind === 'combo_charge' || selAbility?.kind === 'combo_strafe';
-        promptBanner = isCombo ? `⚡ Tap a green tile to rush & strike with ${selAbility?.name ?? 'Combo'} (hover to preview targets)!` : `🟢 Green tiles put a foe in range of ${selAbility?.name ?? 'Attack'} — hover to preview targets!`;
-        promptTone = 'action';
+        promptBanner = isCombo ? `⚡ Tap a green tile to rush & strike with ${selAbility?.name ?? 'Combo'} (hover to preview targets)!` : `🟢 Green tiles put a foe in range of ${selAbility?.name ?? 'Attack'} — hover to preview targets!`; promptTone = 'action';
       } else if (!activeUnit.hasMoved && summary.moveTiles > 0) { promptBanner = `👟 Out of range (${selAbility?.range ?? 1} tiles) — tap a blue tile to close in!`; promptTone = 'move'; }
       else { promptBanner = '⚠️ No target in range — switch skill, Guard, or End Turn →'; promptTone = 'done'; }
     }
@@ -170,23 +138,19 @@ export class HudView {
     const disabledAct = !activeUnit || activeUnit.hasActed || combat.turn !== 'party' ? 'disabled' : '';
     const endReadyCls = allHeroesActed && combat.turn === 'party' ? 'end-turn-ready' : '';
     container.innerHTML = `<div class="combat-top">
-        <div class="panel combat-banner ui-interactive">
-          <div class="combat-top-row">
-            <span class="badge">R${combat.round}</span><strong class="font-display combat-turn-label">${combat.turn === 'party' ? 'Your Turn' : 'Enemy Turn…'}</strong>
-            <button class="btn btn-sm mobile-only-inline combat-foes-toggle" id="mob-foes-toggle">💀 ${enemiesAlive.length} ${enemiesAlive.length === 1 ? 'Foe' : 'Foes'} ${this.mobileFoesOpen ? '▴' : '▾'}</button>
-            <span class="desktop-only-inline" style="font-size:11.5px;color:var(--text-secondary)">${enemiesAlive.map((e) => `${shortUnitName(e.name, false)} ${e.hp}/${e.maxHp}${e.statuses.length ? ' ' + statusSystem.renderBadgesHtml(e.statuses) : ''}`).join(' · ')}</span>
-          </div>
-          ${combat.telegraphs.length > 0 ? `<div style="margin-top:4px;font-size:11px;font-weight:700;color:#fca5a5">⚠️ ${combat.telegraphs.map((t) => `${shortUnitName(t.casterName, false)}: ${t.abilityName} — move off red tiles!`).join(' • ')}</div>`
-            : `<div class="combat-legend ${this.mobileFoesOpen ? 'mob-expanded' : ''}"><span><i class="dot" style="background:#10b981"></i>Move+Hit</span><span><i class="dot" style="background:#f59e0b"></i>Cover Hit</span><span><i class="dot" style="background:#38bdf8"></i>Move</span><span><i class="dot" style="background:#ef4444"></i>Target</span></div>`}
-          ${this.mobileFoesOpen ? `<div class="mobile-foes-drawer">${enemiesAlive.map((e) => `<span class="mobile-foe-chip">${shortUnitName(e.name, false)} <strong>${e.hp}/${e.maxHp}</strong>${e.statuses.length ? ' ' + statusSystem.renderBadgesHtml(e.statuses) : ''}</span>`).join('')}</div>` : ''}
-        </div>
-        <div class="combat-top-actions">
-          <button class="btn btn-sm ui-interactive" id="combat-focus-btn" title="Center Camera on Active Hero">🧭</button>
-          <button class="btn btn-sm ${gameStore.state.settings.cameraFollowOnMove ? 'btn-primary' : ''} ui-interactive" id="combat-cam-follow-btn" title="Recenter Camera on Move: ${gameStore.state.settings.cameraFollowOnMove ? 'ON' : 'OFF'} (Click to toggle)" aria-label="Toggle Recenter Camera on Move" aria-pressed="${gameStore.state.settings.cameraFollowOnMove ? 'true' : 'false'}">${gameStore.state.settings.cameraFollowOnMove ? '🎯' : '🔓'}</button>
-          <button class="btn btn-sm ui-interactive desktop-only-inline" id="combat-hide-cd-btn" title="Toggle Hiding Cooldown Skills">${hideCd ? `👁️ Show All (${rechargingCount} ⏳)` : '⏳ Active Only'}</button>
-          <button class="btn btn-sm ui-interactive" id="combat-settings-btn" title="Settings">⚙️</button>
-        </div>
+      <div class="panel combat-banner ui-interactive">
+        <div class="combat-top-row"><span class="badge">R${combat.round}</span><strong class="font-display combat-turn-label">${combat.turn === 'party' ? 'Your Turn' : 'Enemy Turn…'}</strong><button class="btn btn-sm mobile-only-inline combat-foes-toggle" id="mob-foes-toggle">💀 ${enemiesAlive.length} ${enemiesAlive.length === 1 ? 'Foe' : 'Foes'} ${this.mobileFoesOpen ? '▴' : '▾'}</button>
+          <span class="desktop-only-inline" style="font-size:11.5px;color:var(--text-secondary)">${enemiesAlive.map((e) => `${shortUnitName(e.name, false)} ${e.hp}/${e.maxHp}${e.statuses.length ? ' ' + statusSystem.renderBadgesHtml(e.statuses) : ''}`).join(' · ')}</span></div>
+        ${combat.telegraphs.length > 0 ? `<div style="margin-top:4px;font-size:11px;font-weight:700;color:#fca5a5">⚠️ ${combat.telegraphs.map((t) => `${shortUnitName(t.casterName, false)}: ${t.abilityName} — move off red tiles!`).join(' • ')}</div>`
+          : `<div class="combat-legend ${this.mobileFoesOpen ? 'mob-expanded' : ''}"><span><i class="dot" style="background:#10b981"></i>Move+Hit</span><span><i class="dot" style="background:#f59e0b"></i>Cover Hit</span><span><i class="dot" style="background:#38bdf8"></i>Move</span><span><i class="dot" style="background:#ef4444"></i>Target</span></div>`}
+        ${this.mobileFoesOpen ? `<div class="mobile-foes-drawer">${enemiesAlive.map((e) => `<span class="mobile-foe-chip">${shortUnitName(e.name, false)} <strong>${e.hp}/${e.maxHp}</strong>${e.statuses.length ? ' ' + statusSystem.renderBadgesHtml(e.statuses) : ''}</span>`).join('')}</div>` : ''}
       </div>
+      <div class="combat-top-actions">
+        <button class="btn btn-sm ui-interactive" id="combat-focus-btn" title="Center Camera on Active Hero">🧭</button>
+        <button class="btn btn-sm ${gameStore.state.settings.cameraFollowOnMove ? 'btn-primary' : ''} ui-interactive" id="combat-cam-follow-btn" title="Recenter Camera on Move: ${gameStore.state.settings.cameraFollowOnMove ? 'ON' : 'OFF'} (Click to toggle)" aria-label="Toggle Recenter Camera on Move" aria-pressed="${gameStore.state.settings.cameraFollowOnMove ? 'true' : 'false'}">${gameStore.state.settings.cameraFollowOnMove ? '🎯' : '🔓'}</button>
+        <button class="btn btn-sm ui-interactive desktop-only-inline" id="combat-hide-cd-btn" title="Toggle Hiding Cooldown Skills">${hideCd ? `👁️ Show All (${rechargingCount} ⏳)` : '⏳ Active Only'}</button>
+        <button class="btn btn-sm ui-interactive" id="combat-settings-btn" title="Settings">⚙️</button>
+      </div></div>
       <div class="combat-bottom ${this.mobileBoardPeek ? 'board-peek' : ''}">
         <div class="panel combat-log-strip combat-prompt-${promptTone} ui-interactive">${promptBanner}</div>
         <div class="panel combat-bar ui-interactive" data-mob-tab="${this.mobileCombatTab}">
@@ -194,12 +158,8 @@ export class HudView {
             <div class="mobile-tab-pills">
               <button class="btn btn-sm ${!this.mobileBoardPeek && this.mobileCombatTab === 'skills' ? 'btn-primary' : ''}" data-mob-tab-btn="skills">⚔️ Skills</button>
               <button class="btn btn-sm ${!this.mobileBoardPeek && this.mobileCombatTab === 'items' ? 'btn-primary' : ''}" data-mob-tab-btn="items">🎒 Items</button>
-              <button class="btn btn-sm ${!this.mobileBoardPeek && this.mobileCombatTab === 'party' ? 'btn-primary' : ''}" data-mob-tab-btn="party">👥 Party</button>
-            </div>
-            <div class="mobile-tab-right">
-              <button class="btn btn-sm ${this.mobileBoardPeek ? 'btn-primary' : ''}" id="mob-board-peek-btn" title="Collapse tray to view the 3D battlefield">${this.mobileBoardPeek ? '⚔️ Actions' : '👁️ Board'}</button>
-              <button class="btn btn-sm btn-primary ${endReadyCls}" id="mob-end-turn-btn" ${combat.turn !== 'party' ? 'disabled' : ''}>${allHeroesActed ? 'End ✓ →' : 'End →'}</button>
-            </div>
+              <button class="btn btn-sm ${!this.mobileBoardPeek && this.mobileCombatTab === 'party' ? 'btn-primary' : ''}" data-mob-tab-btn="party">👥 Party</button></div>
+            <div class="mobile-tab-right"><button class="btn btn-sm ${this.mobileBoardPeek ? 'btn-primary' : ''}" id="mob-board-peek-btn" title="Collapse tray to view the 3D battlefield">${this.mobileBoardPeek ? '⚔️ Actions' : '👁️ Board'}</button><button class="btn btn-sm btn-primary ${endReadyCls}" id="mob-end-turn-btn" ${combat.turn !== 'party' ? 'disabled' : ''}>${allHeroesActed ? 'End ✓ →' : 'End →'}</button></div>
           </div>
           ${activeUnit && band ? `<div class="mobile-active-hero-line"><div class="mobile-quick-heroes">${combat.units.filter((u) => u.isHero).map((u) => { const isSel = u.heroIndex === combat.activeHeroIndex; return `<button class="btn btn-sm mobile-quick-hero-btn ${isSel ? 'btn-primary' : ''} ${u.hasActed && !isSel ? 'hero-acted' : ''}" data-combat-hero="${u.heroIndex}" ${u.hp <= 0 ? 'disabled' : ''}>${shortHero(u.name)} ${u.hasActed ? '✓' : '⚔️'}</button>`; }).join('')}</div>
             <span class="action-pips"><span class="action-pip ${activeUnit.hasMoved ? 'spent' : 'ready-move'}">${activeUnit.hasMoved ? '👟✓' : '👟 Move'}</span><span class="action-pip ${activeUnit.hasActed ? 'spent' : 'ready-act'}">${activeUnit.hasActed ? '⚔️✓' : '⚔️ Atk'}</span></span></div>` : ''}
@@ -229,13 +189,9 @@ export class HudView {
               ${throwables.slice(0, 2).map((t) => { const it = ITEM_REGISTRY[t.itemId]; return it ? `<button class="btn btn-sm ${combat.selectedThrowableId === it.id ? 'btn-primary' : ''}" data-combat-throw="${it.id}" title="${it.name}: ${it.description}" ${disabledAct}>${renderInlineItemThumb(it, 18)} ${shortItemName(it.id, it.name)} ×${t.qty}</button>` : ''; }).join('')}
               <button class="btn btn-sm mobile-only-inline" id="mob-hide-cd-btn">${hideCd ? `👁️ All (${rechargingCount})` : '⏳ Active Only'}</button>
             </div>
-            <div class="combat-controls-row" style="display:flex;gap:6px">
-              <button class="btn btn-sm btn-danger" id="combat-retreat-btn">Retreat</button>
-              <button class="btn btn-sm btn-primary desktop-only-inline ${endReadyCls}" id="combat-end-turn-btn" ${combat.turn !== 'party' ? 'disabled' : ''}>${allHeroesActed ? 'End Turn ✓ →' : 'End Turn →'}</button>
-            </div>
+            <div class="combat-controls-row" style="display:flex;gap:6px"><button class="btn btn-sm btn-danger" id="combat-retreat-btn">Retreat</button><button class="btn btn-sm btn-primary desktop-only-inline ${endReadyCls}" id="combat-end-turn-btn" ${combat.turn !== 'party' ? 'disabled' : ''}>${allHeroesActed ? 'End Turn ✓ →' : 'End Turn →'}</button></div>
           </div>
-        </div>
-      </div>`;
+        </div></div>`;
     onClick(container, '#mob-foes-toggle', () => { audioSystem.playSfx('click'); this.mobileFoesOpen = !this.mobileFoesOpen; this.renderCombat(container); });
     onClick(container, '#mob-board-peek-btn', () => { audioSystem.playSfx('click'); this.mobileBoardPeek = !this.mobileBoardPeek; this.renderCombat(container); });
     onClick(container, '[data-mob-tab-btn]', (el) => { audioSystem.playSfx('click'); this.mobileCombatTab = el.dataset.mobTabBtn as 'skills' | 'items' | 'party'; this.mobileBoardPeek = false; this.renderCombat(container); });
@@ -243,11 +199,7 @@ export class HudView {
     onClick(container, '#combat-hide-cd-btn, #mob-hide-cd-btn', () => gameStore.updateSettings({ hideCooldownAbilities: !hideCd }));
     onClick(container, '#combat-skip-combo-btn', () => { audioSystem.playSfx('click'); this.combatCtrl.skipComboAttack(); });
     onClick(container, '#combat-focus-btn', () => { audioSystem.playSfx('click'); this.combatCtrl.focusActiveHero(false); });
-    onClick(container, '#combat-cam-follow-btn', () => {
-      audioSystem.playSfx('click'); const next = !gameStore.state.settings.cameraFollowOnMove;
-      gameStore.updateSettings({ cameraFollowOnMove: next });
-      gameStore.notifyToast(next ? '🎯 Recenter Camera on Move: ON' : '🔓 Free Camera: Move won’t recenter camera', 'info');
-    });
+    onClick(container, '#combat-cam-follow-btn', toggleCameraFollow);
     onClick(container, '#combat-settings-btn', () => gameStore.setModal('settings'));
     onClick(container, '#combat-shove-btn', () => this.combatCtrl.toggleShoveMode());
     onClick(container, '#combat-guard-btn', () => this.combatCtrl.executeGuardAction());

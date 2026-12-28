@@ -25,21 +25,22 @@ function makeLayer(root: HTMLElement, className?: string, hidden = false): HTMLD
 export class UIManager {
   private readonly sceneMgr: SceneManager; private readonly combatCtrl: CombatController;
   private readonly primaryLayer: HTMLDivElement; private readonly nameplateLayer: HTMLDivElement;
-  private readonly modalLayer: HTMLDivElement; private readonly toastLayer: HTMLDivElement;
-  private readonly autosaveBadge: HTMLDivElement; private readonly banterLayer: HTMLDivElement;
-  private readonly popupLayer: HTMLDivElement; private readonly calloutLayer: HTMLDivElement;
-  private readonly tooltipEl: HTMLDivElement; private readonly partySelectView = new PartySelectView();
-  private readonly hudView: HudView; private readonly dialogueView = new DialogueView();
-  private readonly modalsView = new ModalsView(); private readonly settingsView = new SettingsView();
-  private timers = { toast: 0, callout: 0, autosave: 0, banter: 0 }; private lastNameplateMs = 0;
-  private lastRenderedModal = 'none'; private nameplateEls = new Map<string, { el: HTMLDivElement; sig: string }>();
+  private readonly modalLayer: HTMLDivElement; private readonly notifStackLayer: HTMLDivElement;
+  private readonly autosaveBadge: HTMLDivElement; private readonly popupLayer: HTMLDivElement;
+  private readonly calloutLayer: HTMLDivElement; private readonly tooltipEl: HTMLDivElement;
+  private readonly partySelectView = new PartySelectView(); private readonly hudView: HudView;
+  private readonly dialogueView = new DialogueView(); private readonly modalsView = new ModalsView();
+  private readonly settingsView = new SettingsView(); private timers = { callout: 0, autosave: 0 };
+  private notifTimers = new Map<HTMLElement, number>(); private hintPillEl: HTMLDivElement | null = null;
+  private lastNameplateMs = 0; private lastRenderedModal = 'none';
+  private nameplateEls = new Map<string, { el: HTMLDivElement; sig: string }>();
 
   constructor(root: HTMLElement, combatCtrl: CombatController, explorationCtrl: ExplorationController, streamer: WorldStreamer, sceneMgr: SceneManager) {
     this.sceneMgr = sceneMgr; this.combatCtrl = combatCtrl;
     this.hudView = new HudView(combatCtrl, explorationCtrl, streamer);
     this.nameplateLayer = makeLayer(root, 'combat-nameplate-layer'); this.primaryLayer = makeLayer(root);
     this.popupLayer = makeLayer(root, 'combat-popup-layer'); this.calloutLayer = makeLayer(root);
-    this.banterLayer = makeLayer(root); this.modalLayer = makeLayer(root); this.toastLayer = makeLayer(root);
+    this.modalLayer = makeLayer(root); this.notifStackLayer = makeLayer(root, 'center-notif-stack');
     this.autosaveBadge = makeLayer(root, 'panel autosave-pill', true); this.autosaveBadge.textContent = '💾 Saved';
     this.tooltipEl = makeLayer(root, 'panel world-hover-tooltip', true);
     eventBus.on('state:changed', () => this.render());
@@ -82,7 +83,7 @@ export class UIManager {
   }
 
   public setHoverTooltip(text: string | null, clientX: number, clientY: number): void {
-    if (!text) { this.tooltipEl.style.display = 'none'; return; }
+    if (!text) { this.tooltipEl.style.display = 'none'; this.tooltipEl.textContent = ''; return; }
     this.tooltipEl.textContent = text; this.tooltipEl.style.display = 'block';
     const w = this.tooltipEl.offsetWidth || 260;
     this.tooltipEl.style.left = `${Math.max(12, Math.min(window.innerWidth - w - 14, clientX + 14))}px`;
@@ -146,6 +147,40 @@ export class UIManager {
       if (nextScrollEl) nextScrollEl.scrollTop = savedScroll;
     }
     this.lastRenderedModal = activeModal;
+    const liftCls = mode === 'combat' ? ' above-combat' : (mode === 'dialogue' || activeModal === 'well') ? ' above-dialogue' : '';
+    this.notifStackLayer.className = `center-notif-stack${liftCls}`;
+    const wantHint = mode === 'exploration' && !gameStore.state.dismissedControlsHint;
+    if (wantHint && !this.hintPillEl) {
+      const el = document.createElement('div');
+      el.className = 'panel controls-hint-pill ui-interactive'; el.id = 'controls-hint-pill';
+      el.innerHTML = '<span>🧭 Click ground/party/NPCs • Shift+Drag to pan • Middle-Drag to rotate • Scroll to zoom</span><button class="btn btn-sm" id="dismiss-hint-btn" style="padding:2px 7px;font-size:11px" aria-label="Dismiss controls hint">✕</button>';
+      el.querySelector('#dismiss-hint-btn')?.addEventListener('click', () => { gameStore.state.dismissedControlsHint = true; const h = this.hintPillEl; this.hintPillEl = null; if (h) this.removeNotifEl(h); });
+      this.hintPillEl = el; this.notifStackLayer.prepend(el);
+    } else if (!wantHint && this.hintPillEl) { const h = this.hintPillEl; this.hintPillEl = null; this.removeNotifEl(h); }
+  }
+
+  private removeNotifEl(el: HTMLDivElement): void {
+    const tid = this.notifTimers.get(el);
+    if (tid) { window.clearTimeout(tid); this.notifTimers.delete(el); }
+    if (!el.isConnected) return;
+    const beforeTop = new Map<HTMLElement, number>();
+    for (const child of Array.from(this.notifStackLayer.children) as HTMLElement[]) if (child !== el) beforeTop.set(child, child.getBoundingClientRect().top);
+    el.remove();
+    for (const [child, oldTop] of beforeTop) {
+      child.style.transition = 'none'; child.style.transform = '';
+      const dy = oldTop - child.getBoundingClientRect().top;
+      if (Math.abs(dy) > 0.5) {
+        child.style.transform = `translateY(${dy}px)`; void child.offsetHeight;
+        child.style.transition = 'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1)'; child.style.transform = 'translateY(0px)';
+      }
+    }
+  }
+
+  private pushNotifEl(el: HTMLDivElement, ttlMs: number): void {
+    const transients = (Array.from(this.notifStackLayer.children) as HTMLDivElement[]).filter((c) => c !== this.hintPillEl);
+    if (transients.length >= 6) this.removeNotifEl(transients[0]);
+    this.notifStackLayer.appendChild(el);
+    this.notifTimers.set(el, window.setTimeout(() => this.removeNotifEl(el), ttlMs));
   }
 
   private spawnCombatPopup(wx: number, wy: number, wz: number, text: string, tone: 'damage' | 'crit' | 'heal' | 'status'): void {
@@ -156,13 +191,13 @@ export class UIManager {
   }
 
   private showBanter(speaker: string, text: string): void {
-    if (this.timers.banter) window.clearTimeout(this.timers.banter);
     const title = speaker && speaker !== 'undefined' ? speaker : 'Party Banter', body = (text || '').replace(/\bundefined:\s*/g, '');
-    this.banterLayer.innerHTML = `<div class="panel banter-ribbon ui-interactive" id="banter-dismiss-box" title="Tap to dismiss"><div class="banter-header"><strong style="color:var(--accent)">🔥 ${title}</strong><button class="banter-close-btn" id="banter-close-btn" aria-label="Close">✕</button></div><div class="font-story banter-body">${body}</div></div>`;
-    const dismiss = () => { if (this.timers.banter) window.clearTimeout(this.timers.banter); this.timers.banter = 0; this.banterLayer.innerHTML = ''; };
-    this.banterLayer.querySelector('#banter-close-btn')?.addEventListener('click', (e) => { e.stopPropagation(); dismiss(); });
-    this.banterLayer.querySelector('#banter-dismiss-box')?.addEventListener('click', dismiss);
-    this.timers.banter = window.setTimeout(dismiss, 6200);
+    const el = document.createElement('div');
+    el.className = 'panel banter-ribbon ui-interactive'; el.title = 'Tap to dismiss';
+    el.innerHTML = `<div class="banter-header"><strong style="color:var(--accent)">🔥 ${title}</strong><button class="banter-close-btn" aria-label="Close">✕</button></div><div class="font-story banter-body">${body}</div>`;
+    el.querySelector('.banter-close-btn')?.addEventListener('click', (e) => { e.stopPropagation(); this.removeNotifEl(el); });
+    el.addEventListener('click', () => this.removeNotifEl(el));
+    this.pushNotifEl(el, 6400);
   }
 
   private flashAutosave(): void {
@@ -178,10 +213,11 @@ export class UIManager {
   }
 
   private showToast(text: string): void {
-    if (this.timers.toast) window.clearTimeout(this.timers.toast);
-    this.toastLayer.innerHTML = `<div class="panel toast-banner ui-interactive" id="toast-dismiss-pill" title="Tap to dismiss">${text}</div>`;
-    const dismiss = () => { if (this.timers.toast) window.clearTimeout(this.timers.toast); this.timers.toast = 0; this.toastLayer.innerHTML = ''; };
-    this.toastLayer.querySelector('#toast-dismiss-pill')?.addEventListener('click', dismiss);
-    this.timers.toast = window.setTimeout(dismiss, 3600);
+    const el = document.createElement('div');
+    el.className = 'panel toast-banner ui-interactive'; el.title = 'Click to dismiss';
+    el.innerHTML = `<span>${text}</span><button class="banter-close-btn" aria-label="Close">✕</button>`;
+    el.querySelector('.banter-close-btn')?.addEventListener('click', (e) => { e.stopPropagation(); this.removeNotifEl(el); });
+    el.addEventListener('click', () => this.removeNotifEl(el));
+    this.pushNotifEl(el, 3800);
   }
 }

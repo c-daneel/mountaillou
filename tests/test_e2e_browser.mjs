@@ -127,14 +127,38 @@ try {
     assert.equal(volPct, 35, `Expected musicVolume 35% to persist after entering game, got ${volPct}%`);
   });
 
-  // 2. Exploration Shot #1 (Montaillou) + Walk + Interior Enter/Exit + Save Slot 3
-  await check('Exploration movement, interior enter/exit, save slot 3 & Montaillou QA screenshot', async () => {
-    // Wait for world & heroes to finish streaming cleanly
-    await page.evaluate(async () => {
+  // 2. Exploration Shot #1 (Montaillou) + Notification Stack + Walk + Well + Bench + Interior Enter/Exit + Save Slot 3
+  await check('Exploration movement, notification stack, well, bench, interior enter/exit, save slot 3 & Montaillou QA screenshot', async () => {
+    // Verify center-screen notifications stack successively upward above controls hint and shift down on dismiss
+    await page.waitForSelector('#controls-hint-pill', { timeout: 10000 });
+    await page.evaluate(() => {
       const g = window.__MONT_GAME__;
-      g.store.state.dismissedControlsHint = true;
-      g.store.emitChange();
-      g.eventBus.emit('camera:focusHero');
+      g.eventBus.emit('banter:show', { speaker: 'Alaric', text: 'Watch the square ahead.' });
+      g.store.notifyToast('First stacked notice', 'info');
+      g.store.notifyToast('Second stacked notice', 'info');
+    });
+    const stacked = await page.evaluate(() => {
+      const r = (el) => el ? { top: Math.round(el.getBoundingClientRect().top), bottom: Math.round(el.getBoundingClientRect().bottom) } : null;
+      const toasts = Array.from(document.querySelectorAll('.toast-banner'));
+      return { hint: r(document.querySelector('#controls-hint-pill')), banter: r(document.querySelector('.banter-ribbon')), t1: r(toasts[0]), t2: r(toasts[1]) };
+    });
+    assert.ok(stacked.hint && stacked.banter && stacked.t1 && stacked.t2, `Expected 4 stacked center notifications: ${JSON.stringify(stacked)}`);
+    assert.ok(stacked.banter.bottom <= stacked.hint.top - 4 && stacked.t1.bottom <= stacked.banter.top - 4 && stacked.t2.bottom <= stacked.t1.top - 4, `Center notifications overlapped: ${JSON.stringify(stacked)}`);
+    await page.click('#dismiss-hint-btn', { force: true });
+    await page.click('.banter-ribbon .banter-close-btn', { force: true });
+    await page.waitForFunction(() => {
+      const t = document.querySelector('.toast-banner');
+      return Boolean(t && t.getBoundingClientRect().bottom >= window.innerHeight - 84);
+    }, null, { timeout: 3500 });
+    const shifted = await page.evaluate(() => {
+      const toasts = Array.from(document.querySelectorAll('.toast-banner')).map((el) => ({ top: Math.round(el.getBoundingClientRect().top), bottom: Math.round(el.getBoundingClientRect().bottom) }));
+      return { toasts, vh: window.innerHeight };
+    });
+    assert.equal(shifted.toasts.length, 2, 'Expected both upper toasts to remain after dismissing lower items');
+    assert.ok(shifted.toasts[0].top > stacked.t1.top + 60 && shifted.toasts[1].bottom <= shifted.toasts[0].top - 4, `Upper toasts failed to shift down cleanly: ${JSON.stringify(shifted)}`);
+    await page.evaluate(() => {
+      document.querySelectorAll('.toast-banner').forEach((el) => el.click());
+      window.__MONT_GAME__.eventBus.emit('camera:focusHero');
     });
     await page.waitForTimeout(1800);
     await page.screenshot({ path: path.join(ARTIFACT_DIR, 'refactor_qa_01_montaillou.png') });
@@ -212,7 +236,7 @@ try {
       const bp = proxies[0];
       if (!bp) return null;
       const s = bp.userData.benchTarget;
-      g.sceneMgr.focusPoint(s.seatX, s.groundY + 0.65, s.seatZ, true);
+      g.sceneMgr.focusPoint(s.seatX, s.groundY - 0.35, s.seatZ, true);
       g.sceneMgr.camState.yaw = g.sceneMgr.camState.desiredYaw = s.seatYaw + 0.55;
       g.sceneMgr.camState.pitch = g.sceneMgr.camState.desiredPitch = 0.48;
       g.sceneMgr.camState.dist = g.sceneMgr.camState.desiredDist = 5.5;
