@@ -7,7 +7,7 @@ import { getCachedGameData, regenerateWorldForSeed } from './dataLoader';
 import { eventBus } from './eventBus';
 import type {
   ActiveModal, CombatVictorySummary, CustomLightingSettings, GameMode, GameSettings, GameState,
-  HearthBlessingId, HeroClassId, HeroState, LightingPreset, SaveSlotMeta, ShopId, UIThemeId, ZoneId,
+  HearthBlessingId, HeroClassId, HeroState, LightingPreset, SaveSlotMeta, ShopId, UIThemeId, WellTarget, ZoneId,
 } from './types';
 
 const SAVE_PREFIX = 'montaillou_chronicle_slot_', LEGACY_SAVE_KEY = 'montaillou_chronicle_save_v1', SETTINGS_KEY = 'montaillou_settings_v1';
@@ -71,7 +71,7 @@ export function createInitialState(selectedClasses: HeroClassId[] = ['knight', '
     unlockedBooks: ['book_01_parish_register', 'book_13_hearth_craft'],
     discoveredClues: ['Thirty-nine hearths burn in Montaillou, yet the Parish Register lists forty.'],
     moralFlags: {}, questProgress: { mq_01_mountain_road: { status: 'active', completedObjectives: [] } },
-    activeDialogueId: null, activeDialogueNodeId: null, activeShopId: null, endingChoice: null,
+    activeDialogueId: null, activeDialogueNodeId: null, activeShopId: null, activeWell: null, endingChoice: null,
     enemiesSlainCount: 0, seenBanterIds: [], dismissedControlsHint: false, activeSaveSlot: 1,
     combatVictorySummary: null, combat: null, settings: loadPersistedSettings(), toastMessage: null,
   };
@@ -116,7 +116,7 @@ class GameStateStore {
   }
   private buildSerializable(slot: number) {
     return {
-      ...this.state, activeSaveSlot: slot, activeModal: 'none' as ActiveModal, activeDialogueId: null, activeDialogueNodeId: null,
+      ...this.state, activeSaveSlot: slot, activeModal: 'none' as ActiveModal, activeDialogueId: null, activeDialogueNodeId: null, activeWell: null,
       combatVictorySummary: null, combat: null, mode: (this.state.mode === 'party_select' ? 'party_select' : 'exploration') as GameMode,
       _savedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
@@ -143,7 +143,7 @@ class GameStateStore {
     const prevMode = this.state.mode, base = createInitialState(undefined, savedSeed);
     this.state = {
       ...base, ...parsed, worldSeed: savedSeed, activeSaveSlot: slot, activeModal: 'none', activeDialogueId: null,
-      activeDialogueNodeId: null, combat: null, combatVictorySummary: null, mode: 'exploration', settings: preservedSettings,
+      activeDialogueNodeId: null, activeWell: null, combat: null, combatVictorySummary: null, mode: 'exploration', settings: preservedSettings,
     };
     persistSettings(preservedSettings);
     for (const h of this.state.party) {
@@ -213,12 +213,28 @@ class GameStateStore {
   }
   public closeModal(): void {
     if (this.state.activeModal === 'none') return;
-    this.state.activeModal = 'none'; this.state.activeShopId = null; this.state.combatVictorySummary = null;
+    this.state.activeModal = 'none'; this.state.activeShopId = null; this.state.activeWell = null; this.state.combatVictorySummary = null;
     this.emitChange(); eventBus.emit('modal:changed', { modal: 'none' });
   }
   public openShop(shopId: ShopId): void {
     this.state.activeShopId = shopId; this.state.activeModal = 'shop';
     this.emitChange(); eventBus.emit('modal:changed', { modal: 'shop' });
+  }
+  public openWell(well: WellTarget): void {
+    this.state.activeWell = well; this.state.activeModal = 'well';
+    this.emitChange(); eventBus.emit('modal:changed', { modal: 'well' });
+  }
+  public getWellDrinkHeal(hero: HeroState): number {
+    return Math.round(Math.max(10, Math.round(hero.maxHp * 0.35)) * (this.hasBlessing('benediction') ? 1.25 : 1.0));
+  }
+  public runWellAction(actionId: string, heroIndex = this.state.selectedHeroIndex): boolean {
+    const well = this.state.activeWell, hero = this.state.party[heroIndex];
+    if (!well || !hero) return false;
+    const act = WELL_ACTIONS.find((a) => a.id === actionId && (!a.isAvailable || a.isAvailable(hero, well)));
+    if (!act) return false;
+    if (act.closeOnRun !== false) this.closeModal();
+    act.run(this, heroIndex, well);
+    return true;
   }
   public showCombatVictorySummary(summary: CombatVictorySummary): void {
     this.state.combatVictorySummary = summary; this.state.activeModal = 'combat_victory';
@@ -441,5 +457,32 @@ class GameStateStore {
   public notifyToast(text: string, tone: 'info' | 'clue' | 'combat' | 'quest' = 'info'): void { this.state.toastMessage = text; eventBus.emit('toast', { text, tone }); }
   public emitChange(): void { eventBus.emit('state:changed'); }
 }
+
+export interface WellActionDef {
+  id: string; icon: string; closeOnRun?: boolean;
+  label: (hero: HeroState, well: WellTarget) => string;
+  detail: (hero: HeroState, well: WellTarget) => string;
+  isAvailable?: (hero: HeroState, well: WellTarget) => boolean;
+  run: (store: GameStateStore, heroIndex: number, well: WellTarget) => void;
+}
+
+export const WELL_ACTIONS: WellActionDef[] = [
+  {
+    id: 'drink', icon: '💧', closeOnRun: true,
+    label: (hero) => `Drink Cold Spring Water (${hero.name})`,
+    detail: (hero) => {
+      const pot = gameStore.getWellDrinkHeal(hero), miss = Math.max(0, hero.maxHp - hero.hp);
+      return miss > 0 ? `Restores +${Math.min(pot, miss)} HP (${hero.hp}/${hero.maxHp} HP)` : `Full Vigor (${hero.hp}/${hero.maxHp} HP) — take a cool, refreshing draught`;
+    },
+    run: (store, heroIndex, well) => {
+      const hero = store.state.party[heroIndex]; if (!hero) return;
+      const healed = Math.min(Math.max(0, hero.maxHp - hero.hp), store.getWellDrinkHeal(hero));
+      hero.hp += healed;
+      eventBus.emit('well:action', { actionId: 'drink', heroIndex, well });
+      store.notifyToast(healed > 0 ? `💧 ${hero.name} drinks cold spring water from the ${well.label} (+${healed} HP)!` : `💧 ${hero.name} drinks deeply from the ${well.label} — cold, pure mountain water!`, 'info');
+      store.emitChange();
+    },
+  },
+];
 
 export const gameStore = new GameStateStore();

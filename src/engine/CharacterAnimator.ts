@@ -4,10 +4,10 @@ import type { ActorClipName, CharacterActorHandle } from '../char/characterActor
 export type AnimClipName = ActorClipName;
 
 interface ActorEntry { key: string; actor: CharacterActorHandle; worldAnchor: THREE.Object3D; inCombat: boolean; moving: boolean; dead: boolean; }
-interface ItemUsePropVfx { group: THREE.Group; anchor: THREE.Object3D; age: number; duration: number; kind: 'potion' | 'food' | 'elixir' | 'wine' | 'pickup'; }
+interface ItemUsePropVfx { group: THREE.Group; anchor: THREE.Object3D; age: number; duration: number; kind: 'potion' | 'food' | 'elixir' | 'wine' | 'water' | 'pickup'; }
 
 const CLIP_BASE_DUR: Record<string, number> = { Attack: 0.65, Cast: 0.65, Throw: 0.55, UseItem: 0.85, Hit: 0.36, Death: 0.90, Talk: 0.95 };
-const ITEM_COLORS: Record<ItemUsePropVfx['kind'], number> = { potion: 0x34d399, food: 0xf59e0b, elixir: 0xfef08a, wine: 0xe11d48, pickup: 0x38bdf8 };
+const ITEM_COLORS: Record<ItemUsePropVfx['kind'], number> = { potion: 0x34d399, food: 0xf59e0b, elixir: 0xfef08a, wine: 0xe11d48, water: 0x38bdf8, pickup: 0x38bdf8 };
 
 export class CharacterAnimator {
   private readonly globalRigs = new Map<string, ActorEntry>();
@@ -20,12 +20,15 @@ export class CharacterAnimator {
 
   private readonly bottleBodyGeo = new THREE.SphereGeometry(0.085, 8, 6);
   private readonly bottleNeckGeo = new THREE.CylinderGeometry(0.028, 0.036, 0.075, 6);
+  private readonly cupGeo = new THREE.CylinderGeometry(0.058, 0.046, 0.11, 8);
+  private readonly cupWaterGeo = new THREE.CircleGeometry(0.052, 8);
   private readonly breadGeo = new THREE.SphereGeometry(0.11, 8, 6);
   private readonly moteGeo = new THREE.OctahedronGeometry(0.042, 0);
 
   constructor() {
     this.vfxRoot.name = 'CharacterItemUseVfxRoot';
     this.breadGeo.scale(1.25, 0.65, 0.9);
+    this.cupWaterGeo.rotateX(-Math.PI / 2);
   }
 
   public attachScene(scene: THREE.Scene): void {
@@ -112,6 +115,10 @@ export class CharacterAnimator {
     const grp = new THREE.Group(), hex = ITEM_COLORS[itemKind];
     if (itemKind === 'food') {
       grp.add(new THREE.Mesh(this.breadGeo, new THREE.MeshBasicMaterial({ color: 0xd99b43 })));
+    } else if (itemKind === 'water') {
+      const top = new THREE.Mesh(this.cupWaterGeo, new THREE.MeshBasicMaterial({ color: hex }));
+      top.position.y = 0.056;
+      grp.add(new THREE.Mesh(this.cupGeo, new THREE.MeshBasicMaterial({ color: 0x7c4e29 })), top);
     } else if (itemKind !== 'pickup') {
       const neck = new THREE.Mesh(this.bottleNeckGeo, new THREE.MeshBasicMaterial({ color: 0xeadbc0 }));
       neck.position.y = 0.085;

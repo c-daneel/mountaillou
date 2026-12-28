@@ -6,7 +6,7 @@ import type { CharacterActorHandle } from '../char/characterActor';
 import { createCharacterActor, isEntityGeometryCached, prewarmEntityGeometry } from '../char/characterPresets';
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
-import type { FurnitureStyle, WorldData, WorldInstance, WorldPickupData, WorldRegionData, WorldZoneData, ZoneId } from '../core/types';
+import type { FurnitureStyle, WellTarget, WorldData, WorldInstance, WorldPickupData, WorldRegionData, WorldZoneData, ZoneId } from '../core/types';
 import { DEFAULT_WORLD_SEED } from '../world/ProceduralWorldGenerator';
 import { buildRiverSystem } from '../world/worldMath';
 import { computeSnappedY, getZonePhysics, type WalkSurfaceInstance } from '../world/WorldPhysics';
@@ -24,9 +24,9 @@ export interface BenchSeatTarget {
   seatX: number; groundY: number; seatSurfaceY: number; seatZ: number; seatYaw: number; baseY: number;
 }
 export interface PickedWorldEntity {
-  kind: 'ground' | 'hero' | 'npc' | 'enemy' | 'hearth' | 'chest' | 'portal' | 'pickup' | 'bench';
+  kind: 'ground' | 'hero' | 'npc' | 'enemy' | 'hearth' | 'chest' | 'portal' | 'pickup' | 'bench' | 'well';
   point: THREE.Vector3; instanceIndex?: number; instance?: WorldInstance;
-  hearthNumber?: number; portalTargetZone?: ZoneId; pickup?: WorldPickupDef; heroIndex?: number; bench?: BenchSeatTarget;
+  hearthNumber?: number; portalTargetZone?: ZoneId; pickup?: WorldPickupDef; heroIndex?: number; bench?: BenchSeatTarget; well?: WellTarget;
 }
 interface BenchSeatSpec { seatIndex: number; label: string; lx: number; ly: number; lz: number; localYaw: number; hx: number; hy: number; hz: number; hw: number; hh: number; hd: number; }
 const BENCH_SEATS_BY_ASSET: Record<string, BenchSeatSpec[]> = {
@@ -86,7 +86,7 @@ interface ZoneSceneCacheEntry {
   instancedPropsGroup: THREE.Group; waterwheels: Array<{ mesh: THREE.Object3D; speed: number }>;
   distantTreeLodGroup: THREE.Group; distantConiferLod: THREE.InstancedMesh | null; distantBroadleafLod: THREE.InstancedMesh | null;
   batchedPools: Map<BatchPoolKey, BatchedPool>; propsGroup: THREE.Group; spawnedProps: SpawnedProp[]; instancedBuckets: InstancedPropBucket[];
-  walkSurfaceProxies: THREE.Mesh[]; buildingHitProxies: THREE.Mesh[]; benchHitProxies: THREE.Mesh[]; interiorFloorPickMesh: THREE.Mesh | null;
+  walkSurfaceProxies: THREE.Mesh[]; buildingHitProxies: THREE.Mesh[]; benchHitProxies: THREE.Mesh[]; wellHitProxies: THREE.Mesh[]; interiorFloorPickMesh: THREE.Mesh | null;
 }
 
 function normalizeGeometryForBatch(src: THREE.BufferGeometry): THREE.BufferGeometry | null {
@@ -305,7 +305,8 @@ export class WorldStreamer {
   private readonly pickupHitGeo = new THREE.CylinderGeometry(0.55, 0.55, 1.05, 8);
   private readonly buildingHitGeo = new THREE.BoxGeometry(3.2, 2.8, 3.2);
   private readonly benchUnitBoxGeo = new THREE.BoxGeometry(1, 1, 1); private benchOutlineGeo: THREE.BufferGeometry | null = null;
-  private buildingHitProxies: THREE.Mesh[] = []; private benchHitProxies: THREE.Mesh[] = []; private interiorFloorPickMesh: THREE.Mesh | null = null;
+  private readonly wellHitGeo = new THREE.CylinderGeometry(0.86, 0.96, 2.35, 10);
+  private buildingHitProxies: THREE.Mesh[] = []; private benchHitProxies: THREE.Mesh[] = []; private wellHitProxies: THREE.Mesh[] = []; private interiorFloorPickMesh: THREE.Mesh | null = null;
   private readonly seatedHeroes = new Map<number, BenchSeatTarget>();
   private readonly cachedPickupGeos = new Map<string, THREE.BufferGeometry>();
   private readonly cachedFixtureGeos = new Map<string, { base: THREE.BufferGeometry; removable?: THREE.BufferGeometry }>();
@@ -316,7 +317,7 @@ export class WorldStreamer {
     this.dracoLoader.setDecoderPath('./draco/'); this.dracoLoader.setDecoderConfig({ type: 'wasm' });
     this.dracoLoader.setWorkerLimit(4); this.dracoLoader.preload(); this.loader.setDRACOLoader(this.dracoLoader);
     this.raycaster.layers.enable(2);
-    this.entityHitGeo.translate(0, 0.92, 0); this.heroHitGeo.translate(0, 0.86, 0); this.pickupHitGeo.translate(0, 0.48, 0); this.buildingHitGeo.translate(0, 1.4, 0);
+    this.entityHitGeo.translate(0, 0.92, 0); this.heroHitGeo.translate(0, 0.86, 0); this.pickupHitGeo.translate(0, 0.48, 0); this.buildingHitGeo.translate(0, 1.4, 0); this.wellHitGeo.translate(0, 1.175, 0);
     this.zoneContainer.add(this.smokeGroup, this.snowGroup, this.pickupsGroup, this.instancedPropsGroup, this.distantTreeLodGroup, this.propsGroup, this.waterGroup);
     this.worldRoot.add(this.zoneContainer, this.partyGroup, this.combatOverlayGroup, ...this.sharedPointLights);
     this.hoverTileMesh = createTerrainTileOutlineMesh(0xfbbf24, 0.92);
@@ -397,7 +398,7 @@ export class WorldStreamer {
     this.hoverTileMesh.visible = this.hoverDoorFrameMesh.visible = false;
     const styleMap: Record<string, [number, number]> = {
       enemy: [0xf87171, 0.046], npc: [0xfbbf24, 0.042], portal: [0x38bdf8, 0.068],
-      hearth: [0xfb923c, 0.056], chest: [0xfde047, 0.048], bench: [0xfbbf24, 0.042],
+      hearth: [0xfb923c, 0.056], chest: [0xfde047, 0.048], bench: [0xfbbf24, 0.042], well: [0x38bdf8, 0.046],
     };
     let [outlineColor, outlineWidth] = styleMap[pick.kind] ?? [0xfbbf24, 0.048];
     if (pick.kind === 'hero' && pick.heroIndex !== undefined) {
@@ -424,6 +425,10 @@ export class WorldStreamer {
       const entry = this.pickupMeshes.get(def.id);
       if (entry?.group.visible) { this.applyLiveObjectOutline(def.fixture ? null : `pickup:${def.kind}`, entry.visualRoot); return; }
       this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = false;
+      return;
+    }
+    if (pick.kind === 'well' && pick.well && pick.instance) {
+      this.applyStaticAssetOutline(`asset:${pick.instance.asset}`, pick.instance.asset, pick.instance.x, pick.well.baseY, pick.instance.z, pick.instance.yaw || 0, pick.instance.scale || 1);
       return;
     }
     if (pick.kind === 'bench' && pick.bench && pick.instance) {
@@ -604,7 +609,7 @@ export class WorldStreamer {
       waterwheels: this.waterwheels, distantTreeLodGroup: this.distantTreeLodGroup, distantConiferLod: this.distantConiferLod,
       distantBroadleafLod: this.distantBroadleafLod, batchedPools: this.batchedPools, propsGroup: this.propsGroup,
       spawnedProps: this.spawnedProps, instancedBuckets: this.instancedBuckets, walkSurfaceProxies: this.walkSurfaceProxies,
-      buildingHitProxies: this.buildingHitProxies, benchHitProxies: this.benchHitProxies, interiorFloorPickMesh: this.interiorFloorPickMesh,
+      buildingHitProxies: this.buildingHitProxies, benchHitProxies: this.benchHitProxies, wellHitProxies: this.wellHitProxies, interiorFloorPickMesh: this.interiorFloorPickMesh,
     };
   }
   private restoreZoneEntry(e: ZoneSceneCacheEntry): void {
@@ -618,7 +623,7 @@ export class WorldStreamer {
     this.waterwheels = e.waterwheels; this.distantTreeLodGroup = e.distantTreeLodGroup; this.distantConiferLod = e.distantConiferLod;
     this.distantBroadleafLod = e.distantBroadleafLod; this.batchedPools = e.batchedPools; this.propsGroup = e.propsGroup;
     this.spawnedProps = e.spawnedProps; this.instancedBuckets = e.instancedBuckets; this.walkSurfaceProxies = e.walkSurfaceProxies;
-    this.buildingHitProxies = e.buildingHitProxies; this.benchHitProxies = e.benchHitProxies; this.interiorFloorPickMesh = e.interiorFloorPickMesh;
+    this.buildingHitProxies = e.buildingHitProxies; this.benchHitProxies = e.benchHitProxies; this.wellHitProxies = e.wellHitProxies; this.interiorFloorPickMesh = e.interiorFloorPickMesh;
     this.worldRoot.add(this.zoneContainer);
   }
   private allocateFreshZoneContainer(): void {
@@ -629,7 +634,7 @@ export class WorldStreamer {
     this.pickupsGroup = new THREE.Group(); this.pickupMeshes = new Map(); this.snowGroup = new THREE.Group(); this.snowInstanced = null; this.snowMotes = [];
     this.instancedPropsGroup = new THREE.Group(); this.waterwheels = []; this.distantTreeLodGroup = new THREE.Group(); this.distantConiferLod = this.distantBroadleafLod = null;
     this.batchedPools = new Map(); this.propsGroup = new THREE.Group(); this.spawnedProps = []; this.instancedBuckets = [];
-    this.walkSurfaceProxies = []; this.buildingHitProxies = []; this.benchHitProxies = []; this.interiorFloorPickMesh = null;
+    this.walkSurfaceProxies = []; this.buildingHitProxies = []; this.benchHitProxies = []; this.wellHitProxies = []; this.interiorFloorPickMesh = null;
     this.zoneContainer.add(this.smokeGroup, this.snowGroup, this.pickupsGroup, this.instancedPropsGroup, this.distantTreeLodGroup, this.propsGroup, this.waterGroup);
     this.worldRoot.add(this.zoneContainer);
   }
@@ -828,6 +833,15 @@ export class WorldStreamer {
           proxy.layers.set(2); proxy.position.set(inst.x, snappedY, inst.z); proxy.rotation.y = inst.yaw || 0; proxy.scale.setScalar(inst.scale || 1);
           proxy.userData = { entityKind: 'portal', instanceIndex: idx, instance: inst, portalTargetZone: getInteriorIdForBuilding(idx) };
           proxy.updateMatrixWorld(true); this.instancedPropsGroup.add(proxy); this.buildingHitProxies.push(proxy);
+        }
+        if (inst.asset === 'terrain_stone_well') {
+          const sc = inst.scale || 1, yaw = inst.yaw || 0, cY = Math.cos(yaw), sY = Math.sin(yaw);
+          const wx = inst.x + (0.055 * cY + 0.095 * sY) * sc, wz = inst.z + (-0.055 * sY + 0.095 * cY) * sc;
+          const wellTarget: WellTarget = { wellKey: `${zone.id}:${idx}`, label: inst.label || 'Stone Village Well', region: inst.region || zone.id, instanceIndex: idx, x: wx, baseY: snappedY, z: wz };
+          const wp = new THREE.Mesh(this.wellHitGeo, this.hitProxyMat);
+          wp.layers.set(2); wp.position.set(wx, snappedY, wz); wp.scale.setScalar(sc);
+          wp.userData = { entityKind: 'well', instanceIndex: idx, instance: inst, wellTarget };
+          wp.updateMatrixWorld(true); this.instancedPropsGroup.add(wp); this.wellHitProxies.push(wp);
         }
         const benchSeats = BENCH_SEATS_BY_ASSET[inst.asset];
         if (benchSeats) {
@@ -1476,6 +1490,12 @@ export class WorldStreamer {
       for (const bp of this.benchHitProxies) if (Math.hypot(bp.position.x - cx, bp.position.z - cz) <= 45) this.pickProxyBuf.push(bp);
       const hit = this.pickProxyBuf.length ? this.raycaster.intersectObjects(this.pickProxyBuf, false)[0] : undefined;
       if (hit?.object.userData?.benchTarget) { const ud = hit.object.userData; return { kind: 'bench', point: hit.point, instanceIndex: ud.instanceIndex, instance: ud.instance, bench: ud.benchTarget }; }
+    }
+    if (this.wellHitProxies.length > 0 && gameStore.state.mode === 'exploration') {
+      this.pickProxyBuf.length = 0;
+      for (const wp of this.wellHitProxies) if (Math.hypot(wp.position.x - cx, wp.position.z - cz) <= 48) this.pickProxyBuf.push(wp);
+      const hit = this.pickProxyBuf.length ? this.raycaster.intersectObjects(this.pickProxyBuf, false)[0] : undefined;
+      if (hit?.object.userData?.wellTarget) { const ud = hit.object.userData; return { kind: 'well', point: hit.point, instanceIndex: ud.instanceIndex, instance: ud.instance, well: ud.wellTarget }; }
     }
     if (this.buildingHitProxies.length > 0) {
       this.pickProxyBuf.length = 0;

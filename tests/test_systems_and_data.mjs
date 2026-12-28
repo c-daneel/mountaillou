@@ -23,7 +23,7 @@ globalThis.document = {
 
 const tmpBundle = path.join(os.tmpdir(), `mont_systems_${process.pid}_${Date.now()}.mjs`);
 const entryCode = `
-  export { gameStore } from './src/core/gameState.ts';
+  export { gameStore, WELL_ACTIONS } from './src/core/gameState.ts';
   export { eventBus } from './src/core/eventBus.ts';
   export { getCachedGameData, loadAllGameData } from './src/core/dataLoader.ts';
   export { HERO_CLASSES, HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility } from './src/data/classes.ts';
@@ -64,7 +64,7 @@ try {
 
   const mod = await import(pathToFileURL(tmpBundle).href);
   const {
-    gameStore, eventBus, loadAllGameData, getCachedGameData,
+    gameStore, WELL_ACTIONS, eventBus, loadAllGameData, getCachedGameData,
     HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility,
     ITEM_REGISTRY, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad, ENEMY_REGISTRY,
     statusSystem, STATUS_META, dialogueSystem, questSystem,
@@ -330,6 +330,38 @@ try {
       q.objectives.forEach((_, idx) => questSystem.completeObjective(q.id, idx));
       assert.equal(gameStore.state.questProgress[q.id]?.status, 'completed', `Quest ${q.id} failed to complete`);
     }
+  });
+
+  // 9. Extensible Well Interactions (openWell, drink healing, benediction bonus, full-HP drink, closeOnRun)
+  check('Well interactions support drinking HP recovery, Benediction bonus, full-HP draught & extensible WELL_ACTIONS', () => {
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+    assert.ok(WELL_ACTIONS.some((a) => a.id === 'drink'), 'WELL_ACTIONS missing drink action');
+    const well = { wellKey: 'overworld:10', label: 'Montaillou Village Well', region: 'montaillou', instanceIndex: 10, x: 168, baseY: 8, z: 68 };
+    const ranger = gameStore.state.party[2];
+    ranger.hp = 10;
+    let lastEvent = null;
+    const unsub = eventBus.on('well:action', (ev) => { lastEvent = ev; });
+
+    gameStore.openWell(well);
+    assert.equal(gameStore.state.activeModal, 'well');
+    assert.equal(gameStore.state.activeWell?.wellKey, well.wellKey);
+    const baseHeal = gameStore.getWellDrinkHeal(ranger);
+    assert.ok(baseHeal >= 10, `Expected base well heal >= 10, got ${baseHeal}`);
+    assert.equal(gameStore.runWellAction('drink', 2), true);
+    assert.equal(gameStore.state.activeModal, 'none', 'Drink action should close well card');
+    assert.equal(ranger.hp, 10 + baseHeal);
+    assert.equal(lastEvent?.actionId, 'drink');
+    assert.equal(lastEvent?.heroIndex, 2);
+
+    // Benediction (+25%) bonus & no overheal past maxHp
+    gameStore.state.hearthBlessings[6] = 'benediction';
+    const blessedHeal = gameStore.getWellDrinkHeal(ranger);
+    assert.ok(blessedHeal > baseHeal, `Expected Benediction to boost well heal (${baseHeal} -> ${blessedHeal})`);
+    ranger.hp = ranger.maxHp;
+    gameStore.openWell(well);
+    assert.equal(gameStore.runWellAction('drink', 2), true);
+    assert.equal(ranger.hp, ranger.maxHp, 'Well drink must not overheal past maxHp');
+    unsub();
   });
 
   console.log(`  Summary: ${passed} systems & data regression tests passed.`);

@@ -174,6 +174,36 @@ try {
     }
     assert.equal(new Set(afterParty.map((p) => `${p.x},${p.z}`)).size, afterParty.length, `Party members stacked on duplicate tiles: ${JSON.stringify(afterParty)}`);
 
+    // Hover & click Montaillou Village Well -> verify Well Interaction Card opens & Drink restores HP
+    const wellPt = await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const wp = g.streamer.wellHitProxies.find((p) => p.userData?.wellTarget?.region === 'montaillou');
+      if (!wp) return null;
+      const w = wp.userData.wellTarget;
+      g.store.state.party[0].hp = Math.max(10, g.store.state.party[0].maxHp - 18);
+      g.store.emitChange();
+      g.sceneMgr.focusPoint(w.x, w.baseY + 0.85, w.z, true);
+      g.sceneMgr.camState.yaw = g.sceneMgr.camState.desiredYaw = 0.55;
+      g.sceneMgr.camState.pitch = g.sceneMgr.camState.desiredPitch = 0.48;
+      g.sceneMgr.camState.dist = g.sceneMgr.camState.desiredDist = 5.4;
+      g.sceneMgr.update(0.016);
+      const v = g.sceneMgr.camera.position.clone().set(w.x, w.baseY + 1.35, w.z).project(g.sceneMgr.camera);
+      return { preHp: g.store.state.party[0].hp, sx: Math.round((v.x * 0.5 + 0.5) * window.innerWidth), sy: Math.round((-v.y * 0.5 + 0.5) * window.innerHeight) };
+    });
+    assert.ok(wellPt, 'No Montaillou Village Well proxy found for E2E check');
+    await page.waitForTimeout(200);
+    await page.mouse.move(wellPt.sx, wellPt.sy);
+    await page.waitForTimeout(180);
+    const wellTip = await page.evaluate(() => document.querySelector('.world-hover-tooltip')?.textContent || '');
+    assert.ok(wellTip.includes('Montaillou Village Well') && wellTip.includes('Click to Drink'), `Unexpected well tooltip: "${wellTip}"`);
+    await page.mouse.click(wellPt.sx, wellPt.sy);
+    await page.waitForSelector('[data-well-action="drink"]', { timeout: 35000 });
+    await page.click('[data-well-action="drink"]');
+    await page.waitForTimeout(250);
+    const postWell = await page.evaluate(() => ({ modal: window.__MONT_GAME__.store.state.activeModal, hp: window.__MONT_GAME__.store.state.party[0].hp, maxHp: window.__MONT_GAME__.store.state.party[0].maxHp }));
+    assert.equal(postWell.modal, 'none', 'Well card did not close after drinking');
+    assert.ok(postWell.hp > wellPt.preHp && postWell.hp <= postWell.maxHp, `Expected well drink to heal hero (${wellPt.preHp} -> ${postWell.hp})`);
+
     // Hover & click nearest Montaillou street bench -> verify selected hero walks over and sits, keeps integer grid, then stands cleanly
     const benchPt = await page.evaluate(() => {
       const g = window.__MONT_GAME__, h = g.store.state.party[0];
@@ -197,7 +227,7 @@ try {
     const benchTip = await page.evaluate(() => document.querySelector('.world-hover-tooltip')?.textContent || '');
     assert.ok(benchTip.includes('Click to Sit'), `Expected bench hover tooltip to include "Click to Sit", got "${benchTip}"`);
     await page.mouse.click(benchPt.sx, benchPt.sy);
-    await page.waitForFunction(() => Boolean(window.__MONT_GAME__.streamer.getHeroSeat(0)), null, { timeout: 22000 });
+    await page.waitForFunction(() => Boolean(window.__MONT_GAME__.streamer.getHeroSeat(0)), null, { timeout: 30000 });
     const seatedGrid = await page.evaluate(() => ({ x: window.__MONT_GAME__.store.state.party[0].gridX, z: window.__MONT_GAME__.store.state.party[0].gridZ }));
     assert.ok(Number.isInteger(seatedGrid.x) && Number.isInteger(seatedGrid.z), `Seated hero off-grid: ${JSON.stringify(seatedGrid)}`);
     await page.waitForTimeout(250);

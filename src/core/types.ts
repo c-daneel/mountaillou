@@ -3,7 +3,7 @@ export type ToneMappingMode = 'neutral' | 'agx' | 'aces';
 export type LightingPreset = 'tabletop' | 'alpine' | 'golden' | 'soft' | 'twilight' | 'clean_tabletop' | 'classic' | 'crypt';
 export type GraphicsQuality = 'performance' | 'balanced' | 'ultra';
 export type GameMode = 'party_select' | 'exploration' | 'combat' | 'dialogue';
-export type ActiveModal = 'none' | 'bag' | 'journal' | 'map' | 'settings' | 'camp' | 'shop' | 'blessing' | 'combat_victory' | 'victory';
+export type ActiveModal = 'none' | 'bag' | 'journal' | 'map' | 'settings' | 'camp' | 'shop' | 'well' | 'blessing' | 'combat_victory' | 'victory';
 export type HeroClassId = 'knight' | 'mage' | 'ranger' | 'cleric' | 'rogue';
 export type ZoneId = 'overworld' | 'dungeon_mines' | 'dungeon_crypt' | (string & {});
 export type VitalityBand = 'stalwart' | 'bloodied' | 'last_stand';
@@ -86,6 +86,11 @@ export interface GameSettings {
   lighting: LightingPreset; lightingCustom: CustomLightingSettings; lightingCustomized: boolean;
   showGrid: boolean; streetView: boolean; highQualityShadows: boolean; cameraFollowOnMove: boolean;
   graphicsQuality: GraphicsQuality; hideCooldownAbilities: boolean; snowFlurries: boolean;
+}
+
+export interface WellTarget {
+  wellKey: string; label: string; region: string; instanceIndex: number;
+  x: number; baseY: number; z: number;
 }
 
 export interface WorldInstance {
@@ -213,7 +218,7 @@ export interface GameState {
   defeatedEnemyKeys: string[]; openedChestKeys: string[]; collectedPickupKeys: string[];
   unlockedBooks: string[]; discoveredClues: string[]; moralFlags: Record<string, string>;
   questProgress: Record<string, QuestProgress>;
-  activeDialogueId: string | null; activeDialogueNodeId: string | null; activeShopId: ShopId | null;
+  activeDialogueId: string | null; activeDialogueNodeId: string | null; activeShopId: ShopId | null; activeWell: WellTarget | null;
   endingChoice: 'rekindle' | 'black_ember' | null; enemiesSlainCount: number; seenBanterIds: string[];
   dismissedControlsHint: boolean; activeSaveSlot: number;
   combatVictorySummary: CombatVictorySummary | null; combat: CombatState | null;

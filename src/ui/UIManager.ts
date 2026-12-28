@@ -136,7 +136,7 @@ export class UIManager {
     const modalMap: Record<string, () => void> = {
       none: () => { this.modalLayer.innerHTML = ''; }, settings: () => this.settingsView.render(this.modalLayer),
       bag: () => this.modalsView.renderBag(this.modalLayer), journal: () => this.modalsView.renderJournal(this.modalLayer),
-      map: () => this.modalsView.renderWorldMap(this.modalLayer), shop: () => this.modalsView.renderShop(this.modalLayer),
+      map: () => this.modalsView.renderWorldMap(this.modalLayer), shop: () => this.modalsView.renderShop(this.modalLayer), well: () => this.modalsView.renderWell(this.modalLayer),
       blessing: () => this.modalsView.renderHearthBlessing(this.modalLayer), combat_victory: () => this.modalsView.renderCombatVictory(this.modalLayer),
       victory: () => this.modalsView.renderVictory(this.modalLayer),
     };

@@ -1,4 +1,4 @@
-import type { ActiveModal, GameMode, LightingPreset, ShopId, UIThemeId, ZoneId } from './types';
+import type { ActiveModal, GameMode, LightingPreset, ShopId, UIThemeId, WellTarget, ZoneId } from './types';
 
 export interface GameEvents {
   'state:changed': void;
@@ -14,6 +14,7 @@ export interface GameEvents {
   'dialogue:close': void;
   'dialogue:choice': { dialogueId: string; nodeId: string; choiceLabel: string; tag?: string };
   'shop:open': { shopId: ShopId };
+  'well:action': { actionId: string; heroIndex: number; well: WellTarget };
   'hearth:cleansed': { hearthNumber: number };
   'crypt:unsealed': void;
   'pickup:collected': { pickupId: string; kind: 'book' | 'ore' | 'herb' | 'cask' | 'bounty' | 'loot' | 'inspect'; regionId: string };

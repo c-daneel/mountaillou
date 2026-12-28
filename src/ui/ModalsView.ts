@@ -1,6 +1,6 @@
 import { getCachedGameData } from '../core/dataLoader';
 import { eventBus } from '../core/eventBus';
-import { gameStore } from '../core/gameState';
+import { gameStore, WELL_ACTIONS } from '../core/gameState';
 import type { HeroState, HearthBlessingId, ItemDef } from '../core/types';
 import { getHeroBand, HERO_CLASSES } from '../data/classes';
 import { BREW_RECIPES, computeHeroEquipLoad, computePartyPackWeight, getItemWeight, HEARTH_BLESSING_CHOICES, ITEM_REGISTRY, SHOP_REGISTRY } from '../data/items';
@@ -459,6 +459,30 @@ export class ModalsView {
     container.querySelectorAll<HTMLElement>('[data-temper-id]').forEach((el) => el.addEventListener('click', () => { if (gameStore.temperItem(el.dataset.temperId!)) audioSystem.playSfx('bell'); }));
     container.querySelectorAll<HTMLElement>('[data-brew-id]').forEach((el) => el.addEventListener('click', () => { if (gameStore.brewRecipe(el.dataset.brewId!)) audioSystem.playSfx('heal'); }));
     container.querySelector('#btn-tavern-feast')?.addEventListener('click', () => { if (gameStore.buyTavernFeast()) audioSystem.playSfx('hearth'); });
+  }
+  public renderWell(container: HTMLElement): void {
+    const state = gameStore.state, well = state.activeWell;
+    if (!well) return;
+    const heroIdx = Math.max(0, Math.min(state.party.length - 1, state.selectedHeroIndex)), hero = state.party[heroIdx] ?? state.party[0];
+    if (!hero) return;
+    const regName = getCachedGameData()?.world.regions.find((r) => r.id === well.region)?.name ?? well.region.replace(/_/g, ' ');
+    const desc = well.region === 'valfoix'
+      ? 'Clear cistern water from the Ariège limestone aquifer fills the West Quarter masonry well, a banded oak bucket swaying from its iron windlass.'
+      : 'Ice-cold mountain spring water drawn from deep beneath the Pyrenean crag glints inside the mossy stone curb.';
+    const actions = WELL_ACTIONS.filter((a) => !a.isAvailable || a.isAvailable(hero, well));
+    const heroesHtml = state.party.map((h, i) => `<button class="btn btn-sm ${i === heroIdx ? 'btn-primary' : ''}" data-well-hero="${i}">${shortUnitName(h.name, true)} (${h.hp}/${h.maxHp})</button>`).join('');
+    const actsHtml = actions.map((a) => `<button class="dialogue-choice tag-matched" data-well-action="${a.id}"><div style="font-weight:700">${a.icon} ${a.label(hero, well)}</div><div style="font-size:11.5px;color:var(--text-secondary);margin-top:2px">${a.detail(hero, well)}</div></button>`).join('');
+    container.innerHTML = `<div class="dialogue-backdrop" id="modal-backdrop" style="pointer-events:auto"><div class="panel dialogue-card" style="width:min(540px,100%)">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px"><div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong class="font-display" style="font-size:17px;color:var(--accent)">🪣 ${well.label}</strong><span class="badge">Fresh Spring</span></div>
+        <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">${regName}</div></div>
+        <button class="btn btn-sm" id="modal-close-btn">✕ Step Back</button></div>
+      <div class="font-story" style="font-size:16px;line-height:1.5;color:var(--text-primary)">${desc}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span style="font-size:11.5px;color:var(--text-muted)">Drinker:</span>${heroesHtml}</div>
+      <div style="display:flex;flex-direction:column;gap:7px;margin-top:2px">${actsHtml}</div></div></div>`;
+    this.bindModalClose(container);
+    container.querySelectorAll<HTMLElement>('[data-well-hero]').forEach((el) => el.addEventListener('click', () => { audioSystem.playSfx('click'); gameStore.selectHero(Number(el.dataset.wellHero)); }));
+    container.querySelectorAll<HTMLElement>('[data-well-action]').forEach((el) => el.addEventListener('click', () => { gameStore.runWellAction(el.dataset.wellAction!, heroIdx); }));
   }
   public renderHearthBlessing(container: HTMLElement): void {
     const num = gameStore.state.pendingBlessingHearth, cfg = num ? HEARTH_BLESSING_CHOICES[num] : undefined;

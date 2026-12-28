@@ -60,86 +60,43 @@ export class SettingsView {
     window.addEventListener('pointercancel', this.handlePointerEnd, { passive: true });
     const tracks = audioSystem.getTracks();
     container.innerHTML = `<div class="modal-backdrop" id="modal-backdrop"><div class="panel modal-box" id="settings-modal-root">
-      <div class="modal-header">
-        <div><h2 class="font-display" style="font-size:17px;color:var(--accent)">⚙️ Settings & Chronicles</h2>
-          <div id="settings-header-sub" style="font-size:11px;color:var(--text-muted)">Live preview — middle-drag to rotate, Shift+drag to pan, scroll to zoom</div></div>
-        <button class="btn btn-sm" id="modal-close-btn">✕ Close</button>
-      </div>
-      <div class="settings-tab-bar">
-        <button class="btn btn-sm" data-settings-tab="lighting">☀️ Lighting</button>
-        <button class="btn btn-sm" data-settings-tab="display">🎨 Display</button>
-        <button class="btn btn-sm" data-settings-tab="audio">🎻 Audio</button>
-        <button class="btn btn-sm" data-settings-tab="saves">💾 Saves</button>
-      </div>
+      <div class="modal-header"><div><h2 class="font-display" style="font-size:17px;color:var(--accent)">⚙️ Settings & Chronicles</h2>
+        <div id="settings-header-sub" style="font-size:11px;color:var(--text-muted)">Live preview — middle-drag to rotate, Shift+drag to pan, scroll to zoom</div></div><button class="btn btn-sm" id="modal-close-btn">✕ Close</button></div>
+      <div class="settings-tab-bar"><button class="btn btn-sm" data-settings-tab="lighting">☀️ Lighting</button><button class="btn btn-sm" data-settings-tab="display">🎨 Display</button><button class="btn btn-sm" data-settings-tab="audio">🎻 Audio</button><button class="btn btn-sm" data-settings-tab="saves">💾 Saves</button></div>
       <div class="modal-body" id="settings-scroll-body">
         <div data-settings-pane="lighting" style="display:flex;flex-direction:column;gap:12px">
-          <section>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><h3 class="font-display" style="font-size:14px;color:var(--accent)">☀️ Lighting Style</h3><span class="badge" id="lighting-active-badge"></span></div>
-              <button class="btn btn-sm" id="btn-lighting-reset" title="Reset sliders to selected preset">↺ Reset</button>
-            </div>
+          <section><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><h3 class="font-display" style="font-size:14px;color:var(--accent)">☀️ Lighting Style</h3><span class="badge" id="lighting-active-badge"></span></div><button class="btn btn-sm" id="btn-lighting-reset" title="Reset sliders to selected preset">↺ Reset</button></div>
             <div class="lighting-preset-grid">${LIGHTING_PRESET_ORDER.map((id) => { const p = LIGHTING_PRESETS[id]; return `<button class="btn btn-sm lighting-preset-btn" data-set-lighting="${p.id}"><span>${p.icon} ${p.label}</span></button>`; }).join('')}</div>
-            <div id="lighting-preset-desc" style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.35;min-height:2.7em"></div>
-          </section>
+            <div id="lighting-preset-desc" style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.35;min-height:2.7em"></div></section>
           <section class="card" style="display:flex;flex-direction:column;gap:10px">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
-              <span style="font-size:12px;font-weight:700;color:var(--text-primary)">Tone Mapping</span>
-              <div style="display:flex;gap:5px;flex-wrap:wrap">${TONE_MODES.map((tm) => `<button class="btn btn-sm" data-set-tonemap="${tm.id}">${tm.label}</button>`).join('')}</div>
-            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><span style="font-size:12px;font-weight:700;color:var(--text-primary)">Tone Mapping</span><div style="display:flex;gap:5px;flex-wrap:wrap">${TONE_MODES.map((tm) => `<button class="btn btn-sm" data-set-tonemap="${tm.id}">${tm.label}</button>`).join('')}</div></div>
             <div class="lighting-sliders-grid">${LIGHTING_SLIDERS.map((sl) => `<label class="lighting-slider-row"><div class="lighting-slider-head"><span class="lighting-slider-name">${sl.label}</span><strong class="lighting-slider-val" data-light-val="${sl.key}"></strong></div><input type="range" min="${sl.min}" max="${sl.max}" step="${sl.step}" data-light-slider="${sl.key}" class="lighting-range-input" /><span class="lighting-slider-hint">${sl.hint}</span></label>`).join('')}</div>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border-muted)">
-              <button class="btn btn-sm" id="lighting-grid-toggle-btn"></button>
-              <span style="font-size:10.5px;color:var(--text-muted)">Tactical grid always shows during combat</span>
-            </div>
-          </section>
-        </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border-muted)"><button class="btn btn-sm" id="lighting-grid-toggle-btn"></button><span style="font-size:10.5px;color:var(--text-muted)">Tactical grid always shows during combat</span></div></section></div>
         <div data-settings-pane="display" style="display:flex;flex-direction:column;gap:14px">
-          <section>
-            <h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🎨 Interface Theme</h3>
+          <section><h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🎨 Interface Theme</h3>
             <div class="grid-3">${THEMES.map((t) => `<button class="card" data-set-theme="${t.id}" style="text-align:left;cursor:pointer;color:var(--text-primary)">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px"><span class="badge">${t.badge}</span><span style="width:18px;height:18px;border-radius:50%;background:${t.swatch};border:1px solid var(--border-strong);flex-shrink:0"></span></div>
-              <div style="font-size:13px;font-weight:700">${t.title}</div><div style="font-size:11px;color:var(--text-secondary);margin-top:3px;line-height:1.35">${t.desc}</div><div data-theme-status="${t.id}" style="font-size:11px;font-weight:700;margin-top:6px"></div></button>`).join('')}</div>
-          </section>
-          <section>
-            <h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🌄 World, Visuals & Combat</h3>
+              <div style="font-size:13px;font-weight:700">${t.title}</div><div style="font-size:11px;color:var(--text-secondary);margin-top:3px;line-height:1.35">${t.desc}</div><div data-theme-status="${t.id}" style="font-size:11px;font-weight:700;margin-top:6px"></div></button>`).join('')}</div></section>
+          <section><h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🌄 World, Visuals & Combat</h3>
             <div class="card" style="display:flex;flex-direction:column;gap:10px">
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Graphics:</span>${(['performance', 'balanced', 'ultra'] as GraphicsQuality[]).map((q) => `<button class="btn btn-sm" data-set-quality="${q}">${q === 'performance' ? '⚡ Performance' : q === 'balanced' ? '⚖️ Balanced' : '✨ Ultra (GTAO + Bloom)'}</button>`).join('')}</div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Lighting:</span>${LIGHTING_PRESET_ORDER.slice(0, 6).map((id) => { const p = LIGHTING_PRESETS[id]; return `<button class="btn btn-sm" data-set-lighting="${p.id}">${p.icon} ${p.label}</button>`; }).join('')}<button class="btn btn-sm" id="btn-open-lighting-tab">🎛️ Custom Sliders →</button></div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap">${TOGGLE_DEFS.map((t) => `<button class="btn btn-sm" id="${t.id}" data-toggle-key="${t.key}"></button>`).join('')}</div>
-            </div>
-          </section>
-        </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">${TOGGLE_DEFS.map((t) => `<button class="btn btn-sm" id="${t.id}" data-toggle-key="${t.key}"></button>`).join('')}</div></div></section></div>
         <div data-settings-pane="audio" style="display:flex;flex-direction:column;gap:14px">
-          <section>
-            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px">
-              <h3 class="font-display" style="font-size:14px;color:var(--accent)">🎻 Medieval Soundtrack (${tracks.length} Tracks)</h3>
-              <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-sm" id="toggle-automusic-btn"></button><button class="btn btn-sm" id="toggle-mute-btn"></button></div>
-            </div>
-            <div class="card" style="display:flex;flex-direction:column;gap:12px;margin-bottom:10px">
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px">
+          <section><div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px"><h3 class="font-display" style="font-size:14px;color:var(--accent)">🎻 Medieval Soundtrack (${tracks.length} Tracks)</h3>
+              <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-sm" id="toggle-automusic-btn"></button><button class="btn btn-sm" id="toggle-mute-btn"></button></div></div>
+            <div class="card" style="display:flex;flex-direction:column;gap:12px;margin-bottom:10px"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px">
                 <label style="font-size:12px;color:var(--text-secondary);display:flex;flex-direction:column;gap:6px"><span>Music Volume: <strong id="music-vol-pct" style="color:var(--accent)"></strong></span><input type="range" min="0" max="100" id="slider-music-vol" style="width:100%;accent-color:var(--accent);cursor:pointer" /></label>
-                <label style="font-size:12px;color:var(--text-secondary);display:flex;flex-direction:column;gap:6px"><span>SFX Volume: <strong id="sfx-vol-pct" style="color:var(--accent)"></strong></span><input type="range" min="0" max="100" id="slider-sfx-vol" style="width:100%;accent-color:var(--accent);cursor:pointer" /></label>
-              </div>
-              <div id="active-track-banner" style="font-size:12px;color:var(--text-secondary)"></div>
-            </div>
+                <label style="font-size:12px;color:var(--text-secondary);display:flex;flex-direction:column;gap:6px"><span>SFX Volume: <strong id="sfx-vol-pct" style="color:var(--accent)"></strong></span><input type="range" min="0" max="100" id="slider-sfx-vol" style="width:100%;accent-color:var(--accent);cursor:pointer" /></label></div>
+              <div id="active-track-banner" style="font-size:12px;color:var(--text-secondary)"></div></div>
             <div class="grid-2" id="settings-track-list">${tracks.map((tr) => `<button class="card" data-play-track="${tr.id}" style="text-align:left;cursor:pointer;color:var(--text-primary);display:flex;flex-direction:column;gap:3px">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><strong style="font-size:12.5px" data-track-title="${tr.id}">${tr.title}</strong><span class="badge" style="text-transform:capitalize">${tr.category}</span></div>
-              <div style="font-size:11px;color:var(--text-secondary)">${tr.where}</div><div style="font-size:10.5px;color:var(--text-muted)">${tr.instruments.slice(0, 3).join(' • ')}</div></button>`).join('')}</div>
-          </section>
-        </div>
+              <div style="font-size:11px;color:var(--text-secondary)">${tr.where}</div><div style="font-size:10.5px;color:var(--text-muted)">${tr.instruments.slice(0, 3).join(' • ')}</div></button>`).join('')}</div></section></div>
         <div data-settings-pane="saves" style="display:flex;flex-direction:column;gap:14px">
-          <section>
-            <h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">💾 Chronicle Save Slots (Auto-Save Enabled)</h3>
+          <section><h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">💾 Chronicle Save Slots (Auto-Save Enabled)</h3>
             <div class="grid-3" id="settings-save-slots"></div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-              <button class="btn btn-sm" id="btn-export-json">📤 Export Save JSON</button>
-              <button class="btn btn-sm" id="btn-import-json">📥 Import Save JSON</button>
-              <button class="btn btn-sm btn-danger" id="btn-party-select">🛡️ Return to Party Select</button>
-            </div>
-          </section>
-        </div>
-      </div>
-    </div></div>`;
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-sm" id="btn-export-json">📤 Export Save JSON</button><button class="btn btn-sm" id="btn-import-json">📥 Import Save JSON</button><button class="btn btn-sm btn-danger" id="btn-party-select">🛡️ Return to Party Select</button></div></section></div>
+      </div></div></div>`;
     this.bindEvents(container);
   }
   private bindEvents(container: HTMLElement): void {
@@ -237,12 +194,10 @@ export class SettingsView {
     this.syncAudioButtons(container);
     const mVal = Math.round(s.musicVolume * 100), sVal = Math.round(s.sfxVolume * 100);
     const mPct = container.querySelector<HTMLElement>('#music-vol-pct'), sPct = container.querySelector<HTMLElement>('#sfx-vol-pct');
-    if (mPct) mPct.textContent = `${mVal}%`;
-    if (sPct) sPct.textContent = `${sVal}%`;
+    if (mPct) mPct.textContent = `${mVal}%`; if (sPct) sPct.textContent = `${sVal}%`;
     if (!this.isDraggingSlider) {
       const ms = container.querySelector<HTMLInputElement>('#slider-music-vol'), ss = container.querySelector<HTMLInputElement>('#slider-sfx-vol');
-      if (ms) ms.value = String(mVal);
-      if (ss) ss.value = String(sVal);
+      if (ms) ms.value = String(mVal); if (ss) ss.value = String(sVal);
     }
     const activeTrack = audioSystem.getCurrentTrack(), banner = container.querySelector<HTMLElement>('#active-track-banner');
     if (banner) banner.innerHTML = activeTrack ? `Now Active: <strong style="color:var(--accent)">${activeTrack.title}</strong> (${activeTrack.mode}) — ${activeTrack.where}` : 'Select any track below to audition, or enable Auto-Region Music.';

@@ -78,36 +78,21 @@ export interface ShopDef {
 }
 
 export const SHOP_REGISTRY: Record<ShopId, ShopDef> = {
-  blacksmith: {
-    id: 'blacksmith', name: "Master Guilhem's Forge & Armory", keeper: 'Master Guilhem', location: 'Valfoix NE Quarter',
+  blacksmith: { id: 'blacksmith', name: "Master Guilhem's Forge & Armory", keeper: 'Master Guilhem', location: 'Valfoix NE Quarter', hasForge: true,
     greeting: 'Fine Pyrenean steel, silver-quenched blades, and 3-tier tempering. Bring Roman Silver Ore for +2 Silver-Inlaid work!',
-    stock: ['wpn_tempered_halberd', 'wpn_recurve_horn_bow', 'wpn_silver_blade', 'wpn_nightshade_stiletto', 'arm_valfoix_brigandine', 'arm_bearhide_hauberk', 'arm_sentinel_plate', 'ring_karst_signet'],
-    hasForge: true,
-  },
-  apothecary: {
-    id: 'apothecary', name: "Anselme's Apothecary & Alchemy", keeper: 'Master Anselme', location: 'Valfoix SW Quarter',
+    stock: ['wpn_tempered_halberd', 'wpn_recurve_horn_bow', 'wpn_silver_blade', 'wpn_nightshade_stiletto', 'arm_valfoix_brigandine', 'arm_bearhide_hauberk', 'arm_sentinel_plate', 'ring_karst_signet'] },
+  apothecary: { id: 'apothecary', name: "Anselme's Apothecary & Alchemy", keeper: 'Master Anselme', location: 'Valfoix SW Quarter', hasBrewing: true,
     greeting: 'Tinctures, tactical throwable flasks, and silver-woven wards—or bring mountain herbs to brew fresh elixirs.',
-    stock: ['con_rowan_tonic', 'con_elixir_saint', 'thr_pitch_oil', 'thr_holy_water', 'thr_frost_salt', 'thr_ash_chalk', 'wpn_ley_crystal_rod', 'arm_silverweave_cloak', 'ring_warm_ash'],
-    hasBrewing: true,
-  },
-  herbalist: {
-    id: 'herbalist', name: "Beatrice's Mountain Herbary", keeper: 'Beatrice de Planissoles', location: 'Montaillou Village',
+    stock: ['con_rowan_tonic', 'con_elixir_saint', 'thr_pitch_oil', 'thr_holy_water', 'thr_frost_salt', 'thr_ash_chalk', 'wpn_ley_crystal_rod', 'arm_silverweave_cloak', 'ring_warm_ash'] },
+  herbalist: { id: 'herbalist', name: "Beatrice's Mountain Herbary", keeper: 'Beatrice de Planissoles', location: 'Montaillou Village', hasBrewing: true,
     greeting: 'Take rowan tonic and frost-salt before descending the switchbacks—and bring me Frost-Lavender & Ironroot!',
-    stock: ['con_hearth_bread', 'con_rowan_tonic', 'thr_pitch_oil', 'thr_frost_salt', 'rel_shepherd_charm'],
-    hasBrewing: true,
-  },
-  tavern: {
-    id: 'tavern', name: 'The Golden Fleece Tavern & Kitchen', keeper: 'Gaston of Valfoix', location: 'Valfoix NW Square',
+    stock: ['con_hearth_bread', 'con_rowan_tonic', 'thr_pitch_oil', 'thr_frost_salt', 'rel_shepherd_charm'] },
+  tavern: { id: 'tavern', name: 'The Golden Fleece Tavern & Kitchen', keeper: 'Gaston of Valfoix', location: 'Valfoix NW Square', hasFeast: true,
     greeting: 'Sit by the hearth for a hot Pyrenean Hearth-Feast (+6 Max HP & +1 ATK!) or stock up on mulled claret!',
-    stock: ['con_hearth_bread', 'con_spiced_wine', 'con_rowan_tonic', 'thr_pitch_oil', 'arm_wolf_fur_jerkin'],
-    hasFeast: true,
-  },
-  peddler: {
-    id: 'peddler', name: "Bertran's Mountain Caravan", keeper: 'Bertran the Peddler', location: 'Switchback Road & Market',
+    stock: ['con_hearth_bread', 'con_spiced_wine', 'con_rowan_tonic', 'thr_pitch_oil', 'arm_wolf_fur_jerkin'] },
+  peddler: { id: 'peddler', name: "Bertran's Mountain Caravan", keeper: 'Bertran the Peddler', location: 'Switchback Road & Market', hasBulkSell: true,
     greeting: 'Rare rings, road relics, and quick coin for any surplus gear weighing down your pack!',
-    stock: ['ring_soot_sparks', 'ring_warm_ash', 'ring_karst_signet', 'thr_ash_chalk', 'thr_holy_water', 'wpn_tempered_halberd', 'rel_shepherd_charm'],
-    hasBulkSell: true,
-  },
+    stock: ['ring_soot_sparks', 'ring_warm_ash', 'ring_karst_signet', 'thr_ash_chalk', 'thr_holy_water', 'wpn_tempered_halberd', 'rel_shepherd_charm'] },
 };
 
 export interface BrewRecipe { id: string; resultItemId: string; qty: number; goldCost: number; materials: Array<{ itemId: string; qty: number }>; }
@@ -122,34 +107,13 @@ export const BREW_RECIPES: BrewRecipe[] = [
 export interface HearthBlessingOption { id: HearthBlessingId; icon: string; name: string; effect: string; }
 
 export const HEARTH_BLESSING_CHOICES: Record<number, { regionName: string; options: [HearthBlessingOption, HearthBlessingOption] }> = {
-  1: { regionName: 'High Shepherd Passes (Hearth #1)', options: [
-    { id: 'surefooted', icon: '🏔️', name: 'Surefooted', effect: '+1 Move on Turn 1 of every combat for all heroes.' },
-    { id: 'hunters_blood', icon: '🐺', name: "Hunter's Blood", effect: '+3 bonus damage against Beasts (Wolves, Boars, Bears).' },
-  ] },
-  2: { regionName: 'Whispering Pine Crossroads (Hearth #2)', options: [
-    { id: 'hearth_spark', icon: '🔥', name: 'Hearth-Spark', effect: '+2 bonus damage on all Fire & Radiant abilities.' },
-    { id: 'trail_craft', icon: '🌲', name: 'Trail-Craft', effect: 'Resting at Camp brews +1 free Rowan & Honey Tonic.' },
-  ] },
-  3: { regionName: 'Golden Wheat Farms (Hearth #3)', options: [
-    { id: 'harvest_vigor', icon: '🌾', name: 'Harvest Vigor', effect: '+8 permanent Max HP to every hero in your company.' },
-    { id: 'iron_reap', icon: '🛡️', name: 'Iron Reap', effect: '+1 permanent Defense to every hero in your company.' },
-  ] },
-  4: { regionName: 'Weeping River Shrine (Hearth #4)', options: [
-    { id: 'clear_waters', icon: '💧', name: 'Clear Waters', effect: 'Party ignores Chilled and Oil movement slows.' },
-    { id: 'winters_edge', icon: '❄️', name: "Winter's Edge", effect: '+2 bonus damage against Chilled or Bleeding foes.' },
-  ] },
-  5: { regionName: 'Old Roman Silver Mines (Hearth #5)', options: [
-    { id: 'silver_tempered', icon: '⛏️', name: 'Silver-Tempered', effect: '+2 Armor Penetration (bonus damage) on all attacks.' },
-    { id: 'prospectors_eye', icon: '💰', name: "Prospector's Eye", effect: '+35% Silver Deniers earned from fights and chests.' },
-  ] },
-  6: { regionName: 'Sunken Abbey of Sainte-Croix (Hearth #6)', options: [
-    { id: 'benediction', icon: '☀️', name: 'Benediction', effect: '+25% Healing received from all spells and tonics.' },
-    { id: 'unshaken', icon: '🔔', name: 'Unshaken', effect: 'Party becomes immune to Hexed and cooldown drain.' },
-  ] },
-  7: { regionName: 'Watchtower Ridge (Hearth #7)', options: [
-    { id: 'beacons_fury', icon: '⚡', name: "Beacon's Fury", effect: 'All abilities start with -1 Cooldown (minimum 0) in the Crypt!' },
-    { id: 'warm_hearth_aura', icon: '🔥', name: 'Seventh Flame', effect: 'All heroes regenerate +3 HP at the start of every combat round.' },
-  ] },
+  1: { regionName: 'High Shepherd Passes (Hearth #1)', options: [{ id: 'surefooted', icon: '🏔️', name: 'Surefooted', effect: '+1 Move on Turn 1 of every combat for all heroes.' }, { id: 'hunters_blood', icon: '🐺', name: "Hunter's Blood", effect: '+3 bonus damage against Beasts (Wolves, Boars, Bears).' }] },
+  2: { regionName: 'Whispering Pine Crossroads (Hearth #2)', options: [{ id: 'hearth_spark', icon: '🔥', name: 'Hearth-Spark', effect: '+2 bonus damage on all Fire & Radiant abilities.' }, { id: 'trail_craft', icon: '🌲', name: 'Trail-Craft', effect: 'Resting at Camp brews +1 free Rowan & Honey Tonic.' }] },
+  3: { regionName: 'Golden Wheat Farms (Hearth #3)', options: [{ id: 'harvest_vigor', icon: '🌾', name: 'Harvest Vigor', effect: '+8 permanent Max HP to every hero in your company.' }, { id: 'iron_reap', icon: '🛡️', name: 'Iron Reap', effect: '+1 permanent Defense to every hero in your company.' }] },
+  4: { regionName: 'Weeping River Shrine (Hearth #4)', options: [{ id: 'clear_waters', icon: '💧', name: 'Clear Waters', effect: 'Party ignores Chilled and Oil movement slows.' }, { id: 'winters_edge', icon: '❄️', name: "Winter's Edge", effect: '+2 bonus damage against Chilled or Bleeding foes.' }] },
+  5: { regionName: 'Old Roman Silver Mines (Hearth #5)', options: [{ id: 'silver_tempered', icon: '⛏️', name: 'Silver-Tempered', effect: '+2 Armor Penetration (bonus damage) on all attacks.' }, { id: 'prospectors_eye', icon: '💰', name: "Prospector's Eye", effect: '+35% Silver Deniers earned from fights and chests.' }] },
+  6: { regionName: 'Sunken Abbey of Sainte-Croix (Hearth #6)', options: [{ id: 'benediction', icon: '☀️', name: 'Benediction', effect: '+25% Healing received from all spells and tonics.' }, { id: 'unshaken', icon: '🔔', name: 'Unshaken', effect: 'Party becomes immune to Hexed and cooldown drain.' }] },
+  7: { regionName: 'Watchtower Ridge (Hearth #7)', options: [{ id: 'beacons_fury', icon: '⚡', name: "Beacon's Fury", effect: 'All abilities start with -1 Cooldown (minimum 0) in the Crypt!' }, { id: 'warm_hearth_aura', icon: '🔥', name: 'Seventh Flame', effect: 'All heroes regenerate +3 HP at the start of every combat round.' }] },
 };
 
 export const REGION_CHEST_LOOT: Record<string, { itemId: string; gold: number; bookId?: string; bonusMat?: string }> = {
