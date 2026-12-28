@@ -174,11 +174,11 @@ export class ZonePhysics {
     const h = getTerrainHeightExact(this.zone, x, z);
     return this.zone.id === 'overworld' ? h >= this.zone.waterLevel + waterMargin && h <= maxH : tt !== 12 && tt !== 13 && tt !== 15 && h <= (maxH > 5 ? 2.2 : maxH);
   }
-  public isPointWalkable(x: number, z: number, radius = HERO_NAV_RADIUS): boolean {
+  public isPointWalkable(x: number, z: number, radius = HERO_NAV_RADIUS, surfApron = 0.28): boolean {
     if (x < 1.0 || z < 1.0 || x >= this.width - 1.0 || z >= this.depth - 1.0) return false;
     if (this.isInterior && this.interiorBlocked) { const rx = Math.round(x), rz = Math.round(z); return rx >= 0 && rz >= 0 && rx < this.width && rz < this.depth && this.interiorBlocked[rz * this.width + rx] === 0; }
     if (this.hitsSolidCollider(x, z, radius)) return false;
-    return Boolean(this.sampleWalkSurface(x, z, 0.28)) || this.isTerrainDryAndLevel(x, z, 0.08, 19.5);
+    return Boolean(this.sampleWalkSurface(x, z, surfApron)) || this.isTerrainDryAndLevel(x, z, 0.08, 19.5);
   }
   private bakeNavGrid(): void {
     const W = this.width, D = this.depth;
@@ -197,13 +197,13 @@ export class ZonePhysics {
     if (x1 < 1 || z1 < 1 || x1 >= W - 1 || z1 >= this.depth - 1) return false;
     const i0 = z0 * W + x0, i1 = z1 * W + x1;
     if (!this.navMask[i1]) return false;
-    const onSurf = this.surfaceMask[i0] === 1 || this.surfaceMask[i1] === 1;
-    if (dx !== 0 && dz !== 0 && !onSurf && (!this.navMask[z0 * W + x1] || !this.navMask[z1 * W + x0])) return false;
-    const maxStep = onSurf ? 0.65 : 0.46;
+    const onSurf = this.surfaceMask[i0] === 1 || this.surfaceMask[i1] === 1, isDiag = dx !== 0 && dz !== 0;
+    if (isDiag && !onSurf && (!this.navMask[z0 * W + x1] || !this.navMask[z1 * W + x0])) return false;
+    const maxStep = onSurf ? 0.65 : 0.46, edgeR = isDiag && onSurf ? TILE_NAV_RADIUS : 0.06, apr = onSurf ? 0.38 : 0.28;
     let py = this.navHeight[i0];
     for (let s = 1; s <= 4; s++) {
       const px = x0 + dx * s * 0.25, pz = z0 + dz * s * 0.25;
-      if (!this.isPointWalkable(px, pz, TILE_NAV_RADIUS)) return false;
+      if (s < 4 && !this.isPointWalkable(px, pz, edgeR, apr)) return false;
       const ny = this.groundH(px, pz);
       if (Math.abs(ny - py) > maxStep) return false;
       py = ny;

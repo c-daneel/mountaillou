@@ -499,6 +499,50 @@ try {
     assert.equal(testedOpen, deltas.length, `Expected to test ${deltas.length} open shallow-angle paths, only found ${testedOpen}`);
   });
 
+  // 14. Cardinal walkable-to-walkable step consistency lock (no phantom lateral collider walls between adjacent walkable tiles)
+  check('Zero phantom lateral-collider walls between cardinally-adjacent walkable tiles across 5 seeds + dungeons', () => {
+    const basePhys = getZonePhysics(baseWorld.zones.overworld);
+    assert.deepEqual(basePhys.findWorldPath(108, 183, 107, 183), [{ x: 107, z: 183 }], 'Valfoix Armorer/Woodpile-Shed alley (108,183)->(107,183) must be a direct 1-tile step');
+    assert.deepEqual(
+      basePhys.findWorldPath(109, 183, 105, 183),
+      [{ x: 108, z: 183 }, { x: 107, z: 183 }, { x: 106, z: 183 }, { x: 105, z: 183 }],
+      'Valfoix Armorer alley (109,183)->(105,183) must path straight through in 4 tiles'
+    );
+    const checkZones = [
+      ...SEEDS.map((s) => [`Seed #${s}`, s === 1308 ? baseWorld.zones.overworld : generateProceduralOverworld(s, dungeonOpts).zones.overworld]),
+      ['dungeon_mines', baseWorld.zones.dungeon_mines],
+      ['dungeon_crypt', baseWorld.zones.dungeon_crypt],
+    ];
+    for (const [label, zData] of checkZones) {
+      const zp = getZonePhysics(zData);
+      let phantomBlocks = 0, colliderBlocked = 0;
+      for (let z = 2; z < zp.depth - 2; z++) {
+        for (let x = 2; x < zp.width - 2; x++) {
+          if (!zp.isTileWalkable(x, z)) continue;
+          for (const [dx, dz] of [[1, 0], [0, 1]]) {
+            const nx = x + dx, nz = z + dz;
+            if (!zp.isTileWalkable(nx, nz) || zp.canStepTile(x, z, dx, dz)) continue;
+            // Verify any remaining block is a real cliff or water barrier, with 0 lateral collider blocks between walkable tiles
+            const i0 = z * zp.width + x, i1 = nz * zp.width + nx;
+            const onSurf = zp.surfaceMask[i0] === 1 || zp.surfaceMask[i1] === 1, maxStep = onSurf ? 0.65 : 0.46, apr = onSurf ? 0.38 : 0.28;
+            let py = zp.navHeight[i0], realBarrier = false;
+            for (let s = 1; s <= 4; s++) {
+              const px = x + dx * s * 0.25, pz = z + dz * s * 0.25;
+              if (s < 4 && zp.hitsSolidCollider(px, pz, 0.06)) { colliderBlocked++; realBarrier = true; break; }
+              if (s < 4 && !zp.isPointWalkable(px, pz, 0.06, apr)) { realBarrier = true; break; }
+              const ny = zp.groundH(px, pz);
+              if (Math.abs(ny - py) > maxStep) { realBarrier = true; break; }
+              py = ny;
+            }
+            if (!realBarrier) phantomBlocks++;
+          }
+        }
+      }
+      assert.equal(phantomBlocks, 0, `${label} had ${phantomBlocks} phantom cardinal blocks between walkable tiles`);
+      assert.equal(colliderBlocked, 0, `${label} had ${colliderBlocked} collider-blocked cardinal steps between walkable tiles`);
+    }
+  });
+
   console.log(`  Summary: ${passed} world & physics regression checks passed across ${SEEDS.length} seeds + dungeons + interiors.`);
 } finally {
   if (fs.existsSync(tmpBundle)) fs.unlinkSync(tmpBundle);
