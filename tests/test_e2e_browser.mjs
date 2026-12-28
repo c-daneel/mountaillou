@@ -164,6 +164,26 @@ try {
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(ARTIFACT_DIR, 'refactor_qa_01_montaillou.png') });
 
+    // Verify character plate tiny XP bars render directly under Lv and reflect XP progress
+    const xpBarCheck = await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      g.store.state.party[0].xp = 60;
+      g.store.emitChange();
+      const chips = Array.from(document.querySelectorAll('.party-chip')).map((chip) => {
+        const b = chip.querySelector('.party-chip-lvl b')?.getBoundingClientRect();
+        const tr = chip.querySelector('.party-chip-xp-track')?.getBoundingClientRect();
+        const hp = chip.querySelector('.hp-bar-track')?.getBoundingClientRect();
+        const fillW = chip.querySelector('.party-chip-xp-fill')?.style.width || '';
+        return { okPos: Boolean(b && tr && hp && tr.top >= b.bottom - 1 && tr.bottom <= hp.top && tr.width >= 20), fillW };
+      });
+      g.store.state.party[0].xp = 0;
+      g.store.emitChange();
+      return chips;
+    });
+    assert.equal(xpBarCheck.length, 3, 'Expected 3 party character plates');
+    assert.ok(xpBarCheck.every((c) => c.okPos), `Character plate XP bar positioning failed: ${JSON.stringify(xpBarCheck)}`);
+    assert.equal(xpBarCheck[0].fillW, '50%', `Expected 60/120 XP to render 50% width, got ${xpBarCheck[0].fillW}`);
+
     // Save clean exploration state to Slot 3 for Bug #2 test later
     const saved = await page.evaluate(() => window.__MONT_GAME__.store.save(3, true));
     assert.equal(saved, true);

@@ -40,8 +40,10 @@ export class HudView {
     const track = audioSystem.getCurrentTrack();
     const partyHtml = state.party.map((h, i) => {
       const pct = Math.max(0, Math.min(100, Math.round((h.hp / h.maxHp) * 100))), band = getHeroBand(h.hp, h.maxHp, h.classId);
-      return `<div class="panel party-chip ${i === state.selectedHeroIndex ? 'active' : ''}" data-party-idx="${i}" title="${band.summary}">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:4px"><span style="font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${HERO_CLASSES[h.classId].portraitEmoji} ${shortHero(h.name)}${h.wellFed ? '🍖' : ''}</span><span style="font-size:10px;color:var(--accent);font-weight:700">Lv${h.level}</span></div>
+      const xpNext = h.level * 120, xpPct = h.level >= 5 ? 100 : Math.max(0, Math.min(100, Math.round((h.xp / Math.max(1, xpNext)) * 100)));
+      const xpTip = h.level >= 5 ? `Lv${h.level} (MAX)` : `Lv${h.level} • ${h.xp}/${xpNext} XP`;
+      return `<div class="panel party-chip ${i === state.selectedHeroIndex ? 'active' : ''}" data-party-idx="${i}" title="${xpTip} • ${band.summary}">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:4px"><span style="font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${HERO_CLASSES[h.classId].portraitEmoji} ${shortHero(h.name)}${h.wellFed ? '🍖' : ''}</span><span class="party-chip-lvl" title="${xpTip}"><b>Lv${h.level}</b><span class="party-chip-xp-track"><i class="party-chip-xp-fill" style="width:${xpPct}%"></i></span></span></div>
         <div class="hp-bar-track hp-bar-banded"><div class="hp-bar-fill" style="width:${pct}%;background:${band.badgeColor}"></div><i class="hp-notch" style="left:33.3%"></i><i class="hp-notch" style="left:66.6%"></i></div><div class="party-chip-meta"><span>${h.hp}/${h.maxHp}</span><span class="party-chip-vigor" style="color:${band.badgeColor};font-weight:700">${band.label}</span></div></div>`;
     }).join('');
     container.innerHTML = `<div class="hud-top">
