@@ -525,6 +525,7 @@ export class ExplorationController {
         this.executeInteraction(pi.pick);
       } else if (leadDone) this.pendingInteraction = null;
     }
+    if (gameStore.state.mode !== 'exploration') { this.pathMesh.visible = false; return; }
     this.syncPathVisual();
     for (let idx = 0; idx < party.length; idx++) characterAnimator.setMoving(`hero_${idx}`, movingFlags[idx], 1.0);
   }

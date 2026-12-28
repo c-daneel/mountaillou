@@ -980,6 +980,25 @@ try {
     assert.ok(wildTip.includes('Click to Attack'), `Unexpected wildlife hover tooltip: "${wildTip}"`);
     await page.mouse.click(wildHover.sx, wildHover.sy);
     await page.waitForFunction(() => window.__MONT_GAME__.store.state.mode === 'combat', null, { timeout: 15000 });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
+    const animStopCheck = await page.evaluate(() => {
+      const g = window.__MONT_GAME__, ca = g.characterAnimator;
+      const heroes = [];
+      for (let i = 0; i < g.store.state.party.length; i++) {
+        const e = ca.globalRigs.get(`hero_${i}`);
+        heroes.push({ idx: i, moving: Boolean(e?.moving), actorMoving: Boolean(e?.actor?.moving), moveBlend: Number((e?.actor?.moveBlend ?? 0).toFixed(4)) });
+      }
+      const bgMoving = [];
+      const zm = ca.zoneRigs.get(ca.activeZoneId);
+      if (zm) for (const [k, e] of zm.entries()) if (e.moving) bgMoving.push(k);
+      return { heroes, bgMoving };
+    });
+    for (const h of animStopCheck.heroes) {
+      assert.equal(h.moving, false, `Hero ${h.idx} stayed moving=true in combat before attacking: ${JSON.stringify(animStopCheck)}`);
+      assert.equal(h.actorMoving, false, `Hero ${h.idx} actor.moving=true in combat before attacking: ${JSON.stringify(animStopCheck)}`);
+      assert.ok(h.moveBlend < 0.01, `Hero ${h.idx} retained moveBlend=${h.moveBlend} on combat start`);
+    }
+    assert.equal(animStopCheck.bgMoving.length, 0, `Background actors stayed stuck running in combat: ${JSON.stringify(animStopCheck.bgMoving)}`);
     const wildCombat = await page.evaluate((idx) => {
       const g = window.__MONT_GAME__;
       const stag = g.store.state.combat?.units.find((u) => !u.isHero && u.worldInstanceIndex === idx);
@@ -987,6 +1006,31 @@ try {
       g.combatCtrl.retreatFromCombat();
       return res;
     }, wildPt.idx);
+    // Regression lock: pendingInteraction entering combat inside ExplorationController.update() while companions are mid-stride must never re-enable moving=true
+    const midStrideLock = await page.evaluate((idx) => {
+      const g = window.__MONT_GAME__, ca = g.characterAnimator, p = g.streamer.getPropEntry(idx);
+      if (!p) return null;
+      const party = g.store.state.party;
+      g.explorationCtrl.heroPaths = party.map((h, i) => (i === 0 ? [] : [{ x: h.gridX + 1, z: h.gridZ }]));
+      g.explorationCtrl.heroCursors = party.map(() => 0);
+      g.explorationCtrl.pendingInteraction = {
+        pick: { kind: 'wildlife', point: p.group.position.clone(), instance: p.inst, instanceIndex: idx },
+        targetX: p.group.position.x, targetZ: p.group.position.z, interactRadius: 6.0,
+      };
+      g.explorationCtrl.update(0.016, performance.now() * 0.001);
+      const states = party.map((_, i) => {
+        const e = ca.globalRigs.get(`hero_${i}`);
+        return { i, moving: Boolean(e?.moving), actorMoving: Boolean(e?.actor?.moving), moveBlend: Number((e?.actor?.moveBlend ?? 0).toFixed(4)) };
+      });
+      const mode = g.store.state.mode;
+      g.combatCtrl.retreatFromCombat();
+      return { mode, states };
+    }, wildPt.idx);
+    assert.ok(midStrideLock && midStrideLock.mode === 'combat', `Mid-stride pendingInteraction failed to start combat: ${JSON.stringify(midStrideLock)}`);
+    for (const s of midStrideLock.states) {
+      assert.equal(s.moving, false, `Companion ${s.i} left running in combat after mid-stride pendingInteraction: ${JSON.stringify(midStrideLock)}`);
+      assert.equal(s.actorMoving, false, `Companion ${s.i} actor left running in combat after mid-stride pendingInteraction: ${JSON.stringify(midStrideLock)}`);
+    }
     assert.ok(wildCombat, 'Clicked wildlife did not join combat units');
     assert.equal(wildCombat.asset, 'animal_red_deer');
     assert.equal(wildCombat.maxHp, 24);

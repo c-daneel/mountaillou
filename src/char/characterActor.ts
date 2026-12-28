@@ -640,7 +640,7 @@ export class BipedActor implements CharacterActorHandle {
     this.mesh.customDepthMaterial = low ? undefined : this.depthMat;
     for (const n of this.attachedNodes) n.visible = !low;
   }
-  public setCombatMode(inCombat: boolean): void { this.inCombat = inCombat; }
+  public setCombatMode(inCombat: boolean): void { this.inCombat = inCombat; this.moving = false; this.smoothSpeed = 0; this.moveBlend = 0; this.runBlend = 0; this.prevWorldX = NaN; this.prevWorldZ = NaN; }
   public setMoving(moving: boolean): void { this.moving = moving; }
   public setSeated(seated: boolean, seatHeight = 0.45): void { this.seated = seated; if (seated) { this.sitSeatH = seatHeight; this.moving = false; } }
   public setWorking(working: boolean): void { this.working = working; }
@@ -961,7 +961,7 @@ export class QuadrupedActor implements CharacterActorHandle {
     this.mesh.add(built.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(built.bones));
     this.root.add(this.mesh); this.root.scale.setScalar(cfg.scale);
   }
-  public setCombatMode(c: boolean): void { this.inCombat = c; } public setMoving(m: boolean): void { this.moving = m; }
+  public setCombatMode(c: boolean): void { this.inCombat = c; this.moving = false; this.smoothSpeed = 0; this.prevX = NaN; this.prevZ = NaN; } public setMoving(m: boolean): void { this.moving = m; }
   public setDead(d: boolean): void { this.dead = d; if (d) this.deathT = 0; }
   public playOneShot(clip: ActorClipName, onDone?: () => void): void {
     if (clip === 'Death') { this.dead = true; this.deathT = 0; return; }
@@ -1040,7 +1040,7 @@ export class ArachnidActor implements CharacterActorHandle {
     this.mesh.add(built.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(built.bones));
     this.root.add(this.mesh); this.root.scale.setScalar(cfg.scale);
   }
-  public setCombatMode(c: boolean): void { this.inCombat = c; } public setMoving(m: boolean): void { this.moving = m; }
+  public setCombatMode(c: boolean): void { this.inCombat = c; this.moving = false; this.smoothSpeed = 0; this.prevX = NaN; this.prevZ = NaN; } public setMoving(m: boolean): void { this.moving = m; }
   public setDead(d: boolean): void { this.dead = d; if (d) this.deathT = 0; }
   public playOneShot(clip: ActorClipName, onDone?: () => void): void {
     if (clip === 'Death') { this.dead = true; this.deathT = 0; return; }

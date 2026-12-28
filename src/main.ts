@@ -141,7 +141,7 @@ async function bootstrap(): Promise<void> {
 
   (window as unknown as Record<string, unknown>).__MONT_GAME__ = {
     store: gameStore, eventBus, audioSystem, dialogueSystem, questSystem,
-    streamer, sceneMgr, explorationCtrl, combatCtrl, uiMgr, livingWorld,
+    streamer, sceneMgr, explorationCtrl, combatCtrl, uiMgr, livingWorld, characterAnimator,
   };
 
   let lastNow = performance.now();

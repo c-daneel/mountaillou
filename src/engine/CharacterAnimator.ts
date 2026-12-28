@@ -47,7 +47,10 @@ export class CharacterAnimator {
   }
   public setCombatStance(key: string, inCombat: boolean): void { const e = this.mapFor(key).get(key); if (e && !e.dead && e.inCombat !== inCombat) { e.inCombat = inCombat; e.actor.setCombatMode(inCombat); } }
   public setCombatParticipants(activeKeys: Set<string> | null): void {
-    for (const m of [this.globalRigs, this.zoneRigs.get(this.activeZoneId)]) if (m) for (const [key, e] of m.entries()) if (!e.dead) this.setCombatStance(key, activeKeys !== null && activeKeys.has(key));
+    for (const m of [this.globalRigs, this.zoneRigs.get(this.activeZoneId)]) if (m) for (const [key, e] of m.entries()) if (!e.dead) {
+      if (activeKeys !== null) { e.moving = false; e.actor.setMoving(false); }
+      this.setCombatStance(key, activeKeys !== null && activeKeys.has(key));
+    }
   }
   public setMoving(key: string, moving: boolean, timeScale = 1.0): void { const e = this.mapFor(key).get(key); if (e && !e.dead) { e.moving = moving; e.actor.setMoving(moving, timeScale); } }
   public setSeated(key: string, seated: boolean, seatHeight = 0.45): void { const e = this.mapFor(key).get(key); if (e && !e.dead) e.actor.setSeated?.(seated, seatHeight); }
