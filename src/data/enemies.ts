@@ -24,6 +24,14 @@ export const ENEMY_REGISTRY: Record<string, EnemyDef> = Object.fromEntries(
     e('enemy_stone_gargoyle', 'Cloister Stone Gargoyle', 'Winged Sentinel', 'miniboss', 52, 6, 2.0, 10, 16, 15, 115, 48, { lootItemId: 'rel_abbey_rosary' }),
     e('enemy_coven_warlock', 'Master Corvin of the Black Hearth', 'Watchtower Ritual Boss', 'boss', 82, 5, 7.0, 12, 19, 15, 240, 120, { lootItemId: 'rel_corvin_astrolabe', isBoss: true, bossTrackId: '11_seventh_beacon_burns' }),
     e('enemy_wicker_fiend', 'The Hollow Shepherd', 'Final Boss of Montaillou', 'boss', 115, 5, 3.5, 14, 22, 16, 500, 250, { lootItemId: 'rel_hearth_crown', isBoss: true, bossTrackId: '12_hollow_shepherd_requiem' }),
+    e('animal_red_deer', 'Pyrenean Red Stag', 'Wildlife', 'beast', 24, 6, 1.7, 5, 8, 10, 26, 8, { lootItemId: 'con_hearth_bread' }),
+    e('animal_mountain_goat', 'Pyrenean Izard', 'Wildlife', 'beast', 18, 6, 1.6, 4, 7, 10, 20, 6),
+    e('animal_pasture_cow', 'Gascon Pasture Cow', 'Wildlife', 'beast', 30, 4, 1.7, 5, 9, 11, 24, 7, { lootItemId: 'con_hearth_bread' }),
+    e('animal_shepherd_dog', 'Pyrenean Shepherd Dog', 'Wildlife', 'beast', 20, 6, 1.6, 5, 8, 10, 20, 5),
+    e('npc_sheep_flock', 'Montaillou Ewe', 'Wildlife', 'beast', 14, 4, 1.5, 3, 5, 9, 14, 4, { lootItemId: 'con_hearth_bread' }),
+    e('animal_red_squirrel', 'Pine Red Squirrel', 'Wildlife', 'beast', 7, 6, 1.4, 2, 4, 8, 8, 2),
+    e('animal_town_rat', 'Town Rat', 'Wildlife', 'beast', 9, 6, 1.4, 2, 5, 8, 10, 3),
+    e('animal_wood_spider', 'Forest Wood Spider', 'Wildlife', 'beast', 11, 5, 1.5, 3, 6, 9, 12, 4),
   ].map((x) => [x.asset, x])
 );
 

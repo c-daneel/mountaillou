@@ -25,7 +25,7 @@ export interface BenchSeatTarget {
   seatX: number; groundY: number; seatSurfaceY: number; seatZ: number; seatYaw: number; baseY: number;
 }
 export interface PickedWorldEntity {
-  kind: 'ground' | 'hero' | 'npc' | 'enemy' | 'hearth' | 'chest' | 'portal' | 'pickup' | 'bench' | 'well' | 'stall';
+  kind: 'ground' | 'hero' | 'npc' | 'enemy' | 'wildlife' | 'hearth' | 'chest' | 'portal' | 'pickup' | 'bench' | 'well' | 'stall';
   point: THREE.Vector3; instanceIndex?: number; instance?: WorldInstance;
   hearthNumber?: number; portalTargetZone?: ZoneId; pickup?: WorldPickupDef; heroIndex?: number; bench?: BenchSeatTarget; well?: WellTarget; stall?: StallTarget;
 }
@@ -399,7 +399,7 @@ export class WorldStreamer {
     if (pick.kind === 'portal' && pick.portalTargetZone && pick.portalTargetZone !== 'overworld') this.prefetchZoneAssets(pick.portalTargetZone);
     this.hoverTileMesh.visible = this.hoverDoorFrameMesh.visible = false;
     const styleMap: Record<string, [number, number]> = {
-      enemy: [0xf87171, 0.046], npc: [0xfbbf24, 0.042], portal: [0x38bdf8, 0.068],
+      enemy: [0xf87171, 0.046], wildlife: [0xf97316, 0.044], npc: [0xfbbf24, 0.042], portal: [0x38bdf8, 0.068],
       hearth: [0xfb923c, 0.056], chest: [0xfde047, 0.048], bench: [0xfbbf24, 0.042], well: [0x38bdf8, 0.046], stall: [0xfbbf24, 0.046],
     };
     let [outlineColor, outlineWidth] = styleMap[pick.kind] ?? [0xfbbf24, 0.048];
@@ -459,7 +459,7 @@ export class WorldStreamer {
           this.hoverDoorFrameMesh.position.set(sp.inst.x, 1.1, sp.inst.z); this.hoverDoorFrameMesh.visible = true;
           return;
         }
-        if (sp.loaded) { this.applyLiveObjectOutline(sp.kind === 'npc' || sp.kind === 'enemy' ? null : `asset:${sp.inst.asset}`, sp.group); return; }
+        if (sp.loaded) { this.applyLiveObjectOutline(sp.kind === 'npc' || sp.kind === 'enemy' || sp.kind === 'wildlife' ? null : `asset:${sp.inst.asset}`, sp.group); return; }
       }
       const bProxy = this.buildingHitProxies.find((bp) => bp.userData?.instanceIndex === pick.instanceIndex);
       if (bProxy && pick.instance) {
@@ -897,6 +897,10 @@ export class WorldStreamer {
       const hitProxy = new THREE.Mesh(this.entityHitGeo, this.hitProxyMat);
       hitProxy.layers.set(2); hitProxy.userData = { entityKind: kind, instanceIndex: idx, instance: placedInst };
       if (kind === 'portal' || kind === 'hearth') hitProxy.scale.set(1.6, 1.4, 1.6);
+      else if (kind === 'wildlife') {
+        const a = placedInst.asset, lg = a === 'animal_red_deer' || a === 'animal_pasture_cow', md = a === 'animal_mountain_goat' || a === 'npc_sheep_flock' || a === 'animal_shepherd_dog';
+        hitProxy.scale.set(lg ? 1.55 : md ? 1.25 : 1.05, lg ? 1.05 : md ? 0.72 : 0.45, lg ? 1.55 : md ? 1.25 : 1.05);
+      }
       holder.add(hitProxy); this.propsGroup.add(holder);
       const spEntry: SpawnedProp = { index: idx, inst: placedInst, group: holder, hitProxy, baseY: entityY, loaded: isInteriorDoor, loading: false, kind };
       this.spawnedProps.push(spEntry);
@@ -1397,7 +1401,7 @@ export class WorldStreamer {
     for (const entry of this.spawnedProps) {
       if ((entry.inst.asset === 'kit_cliff_crypt_grate' && !gameStore.isCryptUnlocked())
         || (entry.inst.label === 'Collapsed Château Masonry' && gameStore.isCryptUnlocked())
-        || (entry.kind === 'enemy' && gameStore.state.defeatedEnemyKeys.includes(`${this.activeZone.id}:${entry.index}`))
+        || ((entry.kind === 'enemy' || entry.kind === 'wildlife') && gameStore.state.defeatedEnemyKeys.includes(`${this.activeZone.id}:${entry.index}`))
         || livingWorld.isEntityInsideBuilding(entry.index)) { entry.group.visible = false; continue; }
       const d = Math.hypot(entry.group.position.x - focusX, entry.group.position.z - focusZ);
       const isSmallWild = entry.kind === 'wildlife' && entry.inst.asset !== 'animal_red_deer' && entry.inst.asset !== 'animal_pasture_cow';
@@ -1492,7 +1496,7 @@ export class WorldStreamer {
     for (const p of this.pickupMeshes.values()) if (p.group.visible) this.pickProxyBuf.push(p.hitProxy);
     if (this.pickProxyBuf.length > 0) { const hits = this.raycaster.intersectObjects(this.pickProxyBuf, false), def = hits[0]?.object.userData?.pickupDef as WorldPickupDef | undefined; if (def) return { kind: 'pickup', point: hits[0].point, pickup: def }; }
     this.pickProxyBuf.length = 0;
-    for (const p of this.spawnedProps) if (p.kind !== 'prop' && p.kind !== 'wildlife' && p.group.visible) this.pickProxyBuf.push(p.hitProxy);
+    for (const p of this.spawnedProps) if (p.kind !== 'prop' && p.group.visible) this.pickProxyBuf.push(p.hitProxy);
     const combat = gameStore.state.mode === 'combat' ? gameStore.state.combat : null;
     for (let i = 0; i < this.heroHitProxies.length; i++) if (this.heroMeshes[i]?.visible && (!combat?.active || (combat.units.find((u) => u.isHero && u.heroIndex === i)?.hp ?? 0) > 0)) this.pickProxyBuf.push(this.heroHitProxies[i]);
     if (this.pickProxyBuf.length > 0) {
@@ -1543,10 +1547,10 @@ export class WorldStreamer {
     for (const r of zoneRegions) { const d = Math.hypot(r.cam.x - x, r.cam.z - z); if (d < bestD) { bestD = d; best = r; } }
     return best;
   }
-  public findNearbyEnemies(centerX: number, centerZ: number, radius: number): number[] {
-    const res: number[] = [];
+  public findNearbyEnemies(centerX: number, centerZ: number, radius: number, wildlifeAsset?: string): number[] {
+    const res: number[] = [], kind = wildlifeAsset ? 'wildlife' : 'enemy';
     for (const e of this.spawnedProps) {
-      if (e.kind === 'enemy' && e.group.visible && !livingWorld.isEntityInsideBuilding(e.index) && !gameStore.state.defeatedEnemyKeys.includes(`${this.activeZone.id}:${e.index}`) && Math.hypot(e.group.position.x - centerX, e.group.position.z - centerZ) <= radius) res.push(e.index);
+      if (e.kind === kind && (!wildlifeAsset || e.inst.asset === wildlifeAsset) && e.group.visible && !livingWorld.isEntityInsideBuilding(e.index) && !gameStore.state.defeatedEnemyKeys.includes(`${this.activeZone.id}:${e.index}`) && Math.hypot(e.group.position.x - centerX, e.group.position.z - centerZ) <= radius) res.push(e.index);
     }
     return res;
   }

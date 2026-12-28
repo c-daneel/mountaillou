@@ -229,7 +229,7 @@ export class ExplorationController {
     }
     if (pick.kind === 'portal' && pick.portalTargetZone && pick.portalTargetZone !== 'overworld') this.streamer.prefetchZoneAssets(pick.portalTargetZone);
     if (pick.kind === 'npc' && pick.instanceIndex !== undefined) livingWorld.notifyPlayerApproaching(pick.instanceIndex);
-    const approach = this.findApproachTile(tx, tz, leader.gridX, leader.gridZ, interactRadius, pick.kind === 'npc' || pick.kind === 'enemy' || pick.kind === 'well' || Boolean(pick.pickup?.fixture));
+    const approach = this.findApproachTile(tx, tz, leader.gridX, leader.gridZ, interactRadius, pick.kind === 'npc' || pick.kind === 'enemy' || pick.kind === 'wildlife' || pick.kind === 'well' || Boolean(pick.pickup?.fixture));
     const otherSeated = (pick.kind === 'well' || pick.kind === 'stall') && party.some((_, i) => i !== leadIdx && Boolean(this.streamer.getHeroSeat(i)));
     if (otherSeated) this.standHeroUp(leadIdx);
     const dest = otherSeated ? this.planSingleHeroPath(leadIdx, approach.x, approach.z) : this.planIndependentPartyPaths(approach.x, approach.z);
@@ -246,7 +246,7 @@ export class ExplorationController {
     if (pick.kind === 'npc' && lx !== undefined && lz !== undefined) return { tx: lx, tz: lz, interactRadius: 2.7 };
     if (pick.kind === 'chest' && pick.instance) return { tx: pick.instance.x, tz: pick.instance.z, interactRadius: 2.8 };
     if (pick.kind === 'hearth' && pick.instance) return { tx: pick.instance.x, tz: pick.instance.z, interactRadius: 3.4 };
-    if (pick.kind === 'enemy' && lx !== undefined && lz !== undefined) return { tx: lx, tz: lz, interactRadius: 4.5 };
+    if ((pick.kind === 'enemy' || pick.kind === 'wildlife') && lx !== undefined && lz !== undefined) return { tx: lx, tz: lz, interactRadius: 4.5 };
     if (pick.kind === 'portal') {
       if (pick.portalTargetZone && isInteriorZone(pick.portalTargetZone) && pick.instance) {
         const yaw = pick.instance.yaw || 0;
@@ -355,6 +355,11 @@ export class ExplorationController {
       const dlg = dialogueSystem.findDialogueForNpc(pick.instance.asset, pick.instance.label, pick.instance.region);
       if (dlg) { audioSystem.playSfx('click'); eventBus.emit('dialogue:open', { dialogueId: dlg.id }); }
       return;
+    }
+    if (pick.kind === 'wildlife' && pick.instance && pick.instanceIndex !== undefined) {
+      const wProp = this.streamer.getPropEntry(pick.instanceIndex), wx = wProp ? wProp.group.position.x : pick.instance.x, wz = wProp ? wProp.group.position.z : pick.instance.z;
+      const targets = [pick.instanceIndex, ...this.streamer.findNearbyEnemies(wx, wz, 5.0, pick.instance.asset).filter((i) => i !== pick.instanceIndex).slice(0, 2), ...this.streamer.findNearbyEnemies(wx, wz, 6.5)].slice(0, 4);
+      audioSystem.playSfx('sword'); eventBus.emit('combat:start', { enemyInstanceIndices: targets, regionId: pick.instance.region || gameStore.state.currentRegionId }); return;
     }
     if (pick.kind === 'enemy' && pick.instance && pick.instanceIndex !== undefined) {
       const eProp = this.streamer.getPropEntry(pick.instanceIndex);
@@ -499,7 +504,7 @@ export class ExplorationController {
     } else this.followingMove = false;
     if (this.pendingInteraction) {
       const pi = this.pendingInteraction;
-      if (pi.pick.instanceIndex !== undefined && (pi.pick.kind === 'npc' || pi.pick.kind === 'enemy')) {
+      if (pi.pick.instanceIndex !== undefined && (pi.pick.kind === 'npc' || pi.pick.kind === 'enemy' || pi.pick.kind === 'wildlife')) {
         const live = this.streamer.getPropEntry(pi.pick.instanceIndex);
         if (live?.group.visible) { pi.targetX = live.group.position.x; pi.targetZ = live.group.position.z; }
       }

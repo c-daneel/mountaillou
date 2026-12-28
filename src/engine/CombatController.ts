@@ -305,7 +305,7 @@ export class CombatController {
     const isAllySkill = ability.tacticalTarget === 'ally' || ability.kind === 'heal' || ability.kind === 'buff';
     if (combat.comboPendingTarget) {
       const clickedEnemy =
-        (pick.kind === 'enemy' && pick.instanceIndex !== undefined ? combat.units.find((u) => !u.isHero && u.worldInstanceIndex === pick.instanceIndex && u.hp > 0) : undefined)
+        ((pick.kind === 'enemy' || pick.kind === 'wildlife') && pick.instanceIndex !== undefined ? combat.units.find((u) => !u.isHero && u.worldInstanceIndex === pick.instanceIndex && u.hp > 0) : undefined)
         ?? combat.units.find((u) => !u.isHero && u.hp > 0 && Math.hypot(u.gridX - gx, u.gridZ - gz) <= 1.2);
       if (clickedEnemy && this.highlights.some((h) => h.kind === 'attack_target' && h.targetUid === clickedEnemy.uid)) {
         const hindered = Boolean(combat.comboPendingHindered);
@@ -342,7 +342,7 @@ export class CombatController {
       for (const u of list) { const d = Math.hypot(u.gridX - pick.point.x, u.gridZ - pick.point.z); if (d <= maxD && d < bestD) { bestD = d; best = u; } }
       return best;
     };
-    const clickedEnemy = (pick.kind === 'enemy' && pick.instanceIndex !== undefined ? combat.units.find((u) => !u.isHero && u.worldInstanceIndex === pick.instanceIndex && u.hp > 0) : undefined)
+    const clickedEnemy = ((pick.kind === 'enemy' || pick.kind === 'wildlife') && pick.instanceIndex !== undefined ? combat.units.find((u) => !u.isHero && u.worldInstanceIndex === pick.instanceIndex && u.hp > 0) : undefined)
       ?? nearestUnit(combat.units.filter((u) => !u.isHero && u.hp > 0));
     const clickedAlly = (directHero && (directHero.hp > 0 || Boolean(ability.reviveAllies)) ? directHero : undefined) ?? nearestUnit(combat.units.filter((u) => u.isHero && (u.hp > 0 || Boolean(ability.reviveAllies))));
     if (isAllySkill && canCastCurrent && clickedAlly) { this.cancelAutoTimers(); this.clearHoverPreview(); this.tryExecuteAbilityOnTarget(activeUnit, ability, clickedAlly); return; }
@@ -1573,7 +1573,7 @@ export class CombatController {
       }
       return;
     }
-    const hoveredEnemy = (pick.kind === 'enemy' && pick.instanceIndex !== undefined ? combat.units.find((u) => !u.isHero && u.worldInstanceIndex === pick.instanceIndex && u.hp > 0) : undefined)
+    const hoveredEnemy = ((pick.kind === 'enemy' || pick.kind === 'wildlife') && pick.instanceIndex !== undefined ? combat.units.find((u) => !u.isHero && u.worldInstanceIndex === pick.instanceIndex && u.hp > 0) : undefined)
       ?? combat.units.find((u) => !u.isHero && u.hp > 0 && Math.hypot(u.gridX - gx, u.gridZ - gz) <= 1.1);
     if (directHero && (ability.tacticalTarget === 'ally' || ability.kind === 'heal' || ability.kind === 'buff') && (ability.freeAction ? !activeUnit.hasUsedFreeAction : !activeUnit.hasActed) && Math.hypot(directHero.gridX - activeUnit.gridX, directHero.gridZ - activeUnit.gridZ) <= ability.range + 0.45) {
       if (directHero.uid !== activeUnit.uid) addSightline(activeUnit.gridX, activeUnit.gridZ, directHero.gridX, directHero.gridZ, 0x34d399);

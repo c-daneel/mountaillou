@@ -216,12 +216,12 @@ export class LivingWorldSystem {
     const occupied = new Set<string>();
     for (const h of gameStore.state.party) occupied.add(`${Math.round(h.gridX)},${Math.round(h.gridZ)}`);
     for (const ag of this.agents) {
-      if (ag.state === 'inside_building' || (ag.prop.kind === 'enemy' && gameStore.state.defeatedEnemyKeys.includes(`${zone.id}:${ag.prop.index}`))) continue;
+      if (ag.state === 'inside_building' || ((ag.prop.kind === 'enemy' || ag.prop.kind === 'wildlife') && gameStore.state.defeatedEnemyKeys.includes(`${zone.id}:${ag.prop.index}`))) continue;
       occupied.add(`${ag.curX},${ag.curZ}`);
     }
     for (const ag of this.agents) {
       if (ag.wanderRadius <= 0) continue;
-      if (ag.prop.kind === 'enemy' && gameStore.state.defeatedEnemyKeys.includes(`${zone.id}:${ag.prop.index}`)) continue;
+      if ((ag.prop.kind === 'enemy' || ag.prop.kind === 'wildlife') && gameStore.state.defeatedEnemyKeys.includes(`${zone.id}:${ag.prop.index}`)) continue;
       if (ag.visitCooldown > 0) ag.visitCooldown -= safeDt;
       const pos = ag.prop.group.position;
       // Handle NPCs currently inside a house/shop even if hidden

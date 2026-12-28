@@ -900,6 +900,60 @@ try {
     assert.equal(wipeResult.region, 'montaillou');
     assert.ok(wipeResult.distToMontSpawn <= 4.0, `Party wipe landed ${wipeResult.distToMontSpawn.toFixed(1)}m from procedural Montaillou spawn`);
     assert.ok(wipeResult.leaderHp > 0, 'Party wipe should revive heroes with positive HP');
+
+    // Passive wildlife attackability lock: non-aggressive on proximity, directly pickable/hoverable, enters beast combat on click
+    const wildPt = await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const deer = g.streamer.spawnedProps.find((p) => p.kind === 'wildlife' && p.inst.asset === 'animal_red_deer');
+      if (!deer) return null;
+      const dx = deer.group.position.x, dz = deer.group.position.z;
+      g.eventBus.emit('party:teleported', { x: Math.round(dx) + 3, z: Math.round(dz) + 2 });
+      g.streamer.forceStreamNow(dx, dz, 10);
+      return { idx: deer.index };
+    });
+    assert.ok(wildPt, 'No animal_red_deer spawned in overworld for wildlife E2E check');
+    await page.waitForFunction((idx) => {
+      const p = window.__MONT_GAME__.streamer.getPropEntry(idx);
+      return Boolean(p && p.loaded && p.group.visible);
+    }, wildPt.idx, { timeout: 15000 });
+    await page.waitForTimeout(300);
+    const wildHover = await page.evaluate((idx) => {
+      const g = window.__MONT_GAME__;
+      const p = g.streamer.getPropEntry(idx), pos = p.group.position;
+      g.sceneMgr.focusPoint(pos.x, pos.y + 0.85, pos.z, true);
+      g.sceneMgr.camState.yaw = g.sceneMgr.camState.desiredYaw = 0.65;
+      g.sceneMgr.camState.pitch = g.sceneMgr.camState.desiredPitch = 0.44;
+      g.sceneMgr.camState.dist = g.sceneMgr.camState.desiredDist = 7.2;
+      g.sceneMgr.update(0.016);
+      const v = g.sceneMgr.camera.position.clone().set(pos.x, pos.y + 0.9, pos.z).project(g.sceneMgr.camera);
+      const pick = g.streamer.pickAtNDC(v.x, v.y, g.sceneMgr.camera);
+      return {
+        modeBeforeClick: g.store.state.mode,
+        pickKind: pick?.kind, pickIdx: pick?.instanceIndex,
+        sx: Math.round((v.x * 0.5 + 0.5) * window.innerWidth), sy: Math.round((-v.y * 0.5 + 0.5) * window.innerHeight),
+      };
+    }, wildPt.idx);
+    assert.equal(wildHover.modeBeforeClick, 'exploration', 'Passive wildlife should not auto-ambush on proximity');
+    assert.equal(wildHover.pickKind, 'wildlife', `Expected pickAtNDC to return wildlife, got ${wildHover.pickKind}`);
+    assert.equal(wildHover.pickIdx, wildPt.idx);
+    await page.mouse.move(wildHover.sx, wildHover.sy);
+    await page.waitForTimeout(220);
+    const wildTip = await page.evaluate(() => document.querySelector('.world-hover-tooltip')?.textContent || '');
+    assert.ok(wildTip.includes('Click to Attack'), `Unexpected wildlife hover tooltip: "${wildTip}"`);
+    await page.mouse.click(wildHover.sx, wildHover.sy);
+    await page.waitForFunction(() => window.__MONT_GAME__.store.state.mode === 'combat', null, { timeout: 15000 });
+    const wildCombat = await page.evaluate((idx) => {
+      const g = window.__MONT_GAME__;
+      const stag = g.store.state.combat?.units.find((u) => !u.isHero && u.worldInstanceIndex === idx);
+      const res = stag ? { asset: stag.asset, maxHp: stag.maxHp, tier: stag.def?.tier, role: stag.def?.role } : null;
+      g.combatCtrl.retreatFromCombat();
+      return res;
+    }, wildPt.idx);
+    assert.ok(wildCombat, 'Clicked wildlife did not join combat units');
+    assert.equal(wildCombat.asset, 'animal_red_deer');
+    assert.equal(wildCombat.maxHp, 24);
+    assert.equal(wildCombat.tier, 'beast');
+    assert.equal(wildCombat.role, 'Wildlife');
   });
 
   // 6. Zero errors & Bug #7 Lock (no wasted foe_dwarf/foe_imp/foe_ogre HTTP requests)

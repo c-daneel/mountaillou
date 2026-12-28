@@ -48,6 +48,7 @@ function formatHoverTooltip(pick: PickedWorldEntity, streamer: WorldStreamer): s
   }
   if (pick.kind === 'npc' && pick.instance) return `💬 ${pick.instance.label || 'Villager'} — Click to Speak`;
   if (pick.kind === 'enemy' && pick.instance) return `⚔️ ${pick.instance.label || 'Hostile'} — Click to Engage`;
+  if (pick.kind === 'wildlife' && pick.instance) return `⚔️ ${pick.instance.label || 'Wildlife'} — Click to Attack`;
   if (pick.kind === 'hearth' && pick.hearthNumber) {
     const clean = gameStore.state.cleansedHearths.includes(pick.hearthNumber);
     return `🔥 Hearth-Stone #${pick.hearthNumber} (${clean ? 'Cleansed' : 'Click to Cleanse'})`;
@@ -119,7 +120,7 @@ async function bootstrap(): Promise<void> {
     streamer.clearHoverHighlight(); combatCtrl.clearHoverPreview();
     canvas.style.cursor = 'default'; uiMgr.setHoverTooltip(null, 0, 0);
   };
-  eventBus.on('zone:changed', clearHover);
+  eventBus.on('zone:changed', clearHover); eventBus.on('combat:start', clearHover);
 
   sceneMgr.onHoverWorld = (ndcX, ndcY) => {
     if (!worldInited || gameStore.state.activeModal !== 'none' || gameStore.state.mode === 'party_select') { clearHover(); return; }
