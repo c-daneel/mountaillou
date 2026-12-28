@@ -310,12 +310,33 @@ try {
       return [cx + lx * c + lz * s, cz - lx * s + lz * c];
     };
     for (const seed of SEEDS) {
-      const ow = generateProceduralOverworld(seed, dungeonOpts).zones.overworld;
+      const world = generateProceduralOverworld(seed, dungeonOpts);
+      const ow = world.zones.overworld;
+      const owPhys = getZonePhysics(ow);
+      const mine = ow.instances.find((i) => i.asset === 'terrain_mine_entrance');
       const t1 = ow.instances.find((i) => i.label === 'Mine Main Rail #1');
       const sw = ow.instances.find((i) => i.asset === 'dng_mine_rail_curve_switch');
       const t2a = ow.instances.find((i) => i.label === 'Mine Winch Spur Rail');
       const t2b = ow.instances.find((i) => i.label === 'Mine Chute Spur Rail');
-      assert.ok(t1 && sw && t2a && t2b, `Seed #${seed} missing Silver Mines railway pieces`);
+      assert.ok(mine && t1 && sw && t2a && t2b, `Seed #${seed} missing Silver Mines portal or railway pieces`);
+      const fwdX = Math.sin(mine.yaw), fwdZ = Math.cos(mine.yaw), rightX = Math.cos(mine.yaw), rightZ = -Math.sin(mine.yaw);
+      assert.ok(Math.abs(computeSnappedY(ow, mine) - computeSnappedY(ow, t1)) <= 0.01, `Seed #${seed} mine portal & rail Y mismatch`);
+      const frontH = getTerrainHeightExact(ow, mine.x + fwdX * 2.2, mine.z + fwdZ * 2.2);
+      assert.ok(Math.abs(frontH - mine.y) <= 0.08, `Seed #${seed} mine front approach height ${frontH.toFixed(2)} off mine.y ${mine.y}`);
+      const rearH = getTerrainHeightExact(ow, mine.x - fwdX * 3.0, mine.z - fwdZ * 3.0);
+      assert.ok(rearH >= mine.y + 1.8, `Seed #${seed} hillside behind mine too low (${rearH.toFixed(2)} vs ${mine.y}+1.8)`);
+      const cliffs = ow.instances.filter((i) => i.region === 'silver_mines' && i.asset === 'kit_limestone_cliff_face');
+      assert.ok(cliffs.length >= 3, `Seed #${seed} expected >= 3 Silver Mines headwall cliffs, got ${cliffs.length}`);
+      const hasRearCenter = cliffs.some((c) => {
+        const dx = c.x - mine.x, dz = c.z - mine.z;
+        return Math.abs(dx * rightX + dz * rightZ) <= 1.2 && (dx * fwdX + dz * fwdZ) <= -1.5;
+      });
+      assert.ok(hasRearCenter, `Seed #${seed} missing rear-center cliff sealing gap behind mine entrance`);
+      const [exitX, exitZ] = ow.poiAnchors.mineExit;
+      const montReg = world.regions.find((r) => r.id === 'montaillou');
+      const portalPath = owPhys.findWorldPath(montReg.spawnX, montReg.spawnZ, exitX, exitZ, 120000);
+      assertIntegerGridPath(portalPath, `Seed #${seed} mine portal approach`);
+      assert.ok(Math.hypot(portalPath.at(-1).x - exitX, portalPath.at(-1).z - exitZ) <= 3.5, `Seed #${seed} mine portal approach unreachable`);
       const t1End = [t1.x + Math.sin(t1.yaw) * 1.46, t1.z + Math.cos(t1.yaw) * 1.46];
       const swIn = localToW(sw.x, sw.z, sw.yaw, -2.062, 1.180);
       const swOutA = localToW(sw.x, sw.z, sw.yaw, 2.062, 1.180);

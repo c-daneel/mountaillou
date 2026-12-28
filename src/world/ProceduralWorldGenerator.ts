@@ -609,7 +609,9 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
 
 // Stage 5: A* Terrain-Following Roads & Perpendicular River Bridges
 function buildRoadAndBridgeNetwork(ctx: GeneratorContext, sites: Record<string, RegionSite>): void {
-  const pt = (id: string): [number, number] => [sites[id].x, sites[id].z];
+  const sm = sites.silver_mines, mFx = Math.sin(-0.35), mFz = Math.cos(-0.35);
+  markNoGoDisc(ctx, sm.x - mFx * 11.2, sm.z - mFz * 11.2, 8.8);
+  const pt = (id: string): [number, number] => (id === 'silver_mines' ? [sm.x + mFx * 4.5, sm.z + mFz * 4.5] : [sites[id].x, sites[id].z]);
   const routes: Array<{ from: [number, number]; to: [number, number]; cobble: boolean }> = [
     { from: sites.montaillou.gates[0], to: pt('hamlet_switchback'), cobble: true },
     { from: pt('hamlet_switchback'), to: pt('pine_crossroads'), cobble: true },
@@ -808,22 +810,33 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
 
 // Stage 7: Port-Snapped Roman Silver Mine Railway
 function buildSilverMinesQuarry(ctx: GeneratorContext, site: RegionSite): void {
-  const { x: cx, z: cz } = site;
-  const hMine = clamp(Math.round(site.h * 2) / 2, 4.5, 8.0);
-  flattenDisc(ctx.height, ctx.W, ctx.D, cx, cz, hMine, 13.0, 8.5, ctx.rivers);
-  paintTileDisc(ctx, cx, cz, 10.5, 5, true); paintTileDisc(ctx, cx, cz, 7.0, 6, true);
+  const { x: cx, z: cz } = site, hMine = clamp(Math.round(site.h * 2) / 2, 4.5, 8.0);
   const theta = -0.35, fwdX = Math.sin(theta), fwdZ = Math.cos(theta), rightX = Math.cos(theta), rightZ = -Math.sin(theta);
   const mineX = cx - fwdX * 6.5, mineZ = cz - fwdZ * 6.5;
-  flattenDisc(ctx.height, ctx.W, ctx.D, mineX - fwdX * 4.5, mineZ - fwdZ * 4.5, hMine + 3.2, 4.5, 6.0, ctx.rivers);
-  flattenDisc(ctx.height, ctx.W, ctx.D, cx, cz, hMine, 9.8, 3.0, ctx.rivers);
+  flattenDisc(ctx.height, ctx.W, ctx.D, cx + fwdX * 1.2, cz + fwdZ * 1.2, hMine, 11.5, 7.5, ctx.rivers);
+  flattenDisc(ctx.height, ctx.W, ctx.D, cx, cz, hMine, 9.2, 3.0, ctx.rivers);
+  paintTileDisc(ctx, cx + fwdX * 1.0, cz + fwdZ * 1.0, 9.8, 5, true); paintTileDisc(ctx, cx + fwdX * 0.8, cz + fwdZ * 0.8, 6.8, 6, true);
+  // Sculpt elevated limestone mountain headwall behind portal line (along < -0.60) after flattening yard
+  const hillCX = mineX - fwdX * 5.0, hillCZ = mineZ - fwdZ * 5.0;
+  for (let gz = Math.max(2, Math.floor(hillCZ - 15)); gz <= Math.min(ctx.D - 3, Math.ceil(hillCZ + 15)); gz++) {
+    for (let gx = Math.max(2, Math.floor(hillCX - 15)); gx <= Math.min(ctx.W - 3, Math.ceil(hillCX + 15)); gx++) {
+      const dx = gx - mineX, dz = gz - mineZ, along = dx * fwdX + dz * fwdZ, across = dx * rightX + dz * rightZ, idx = gz * ctx.W + gx;
+      if (along >= -0.60 || Math.abs(across) >= 12.2 || ctx.rivers.waterDist(gx, gz) <= 3.0) continue;
+      if ((along < -6.5 || Math.abs(across) > 7.5) && ctx.roadDist[idx] <= 2.0) continue;
+      const w = smoothstep(-0.60, -3.2, along) * (1 - smoothstep(-7.5, -13.5, along)) * (1 - smoothstep(6.8, 12.0, Math.abs(across)));
+      if (w <= 0) continue;
+      ctx.height[idx] = Math.max(ctx.height[idx], hMine + 2.95 * w);
+      if (w > 0.22) ctx.tileType[idx] = w > 0.58 ? 0 : 7;
+    }
+  }
   placeInst(ctx, 'terrain_mine_entrance', mineX, mineZ, theta, 1.28, 'silver_mines', 'Roman Silver Mine Portal (Dungeon)', { yOverride: hMine, occRadius: 2.3 });
-  ctx.minePortal = [mineX, mineZ];
-  ctx.mineExit = [mineX + fwdX * 3.8 + rightX * 1.8, mineZ + fwdZ * 3.8 + rightZ * 1.8];
-  placeInst(ctx, 'kit_limestone_cliff_face', mineX - rightX * 4.4 - fwdX * 1.4, mineZ - rightZ * 4.4 - fwdZ * 1.4, theta + 0.15, 1.12, 'silver_mines', undefined, { occRadius: 2.2 });
-  placeInst(ctx, 'kit_limestone_cliff_face', mineX + rightX * 4.4 - fwdX * 1.4, mineZ + rightZ * 4.4 - fwdZ * 1.4, theta - 0.15, 1.12, 'silver_mines', undefined, { occRadius: 2.2 });
-  const cragX = mineX + rightX * 7.8 - fwdX * 3.8, cragZ = mineZ + rightZ * 7.8 - fwdZ * 3.8;
-  if (ctx.rivers.waterDist(cragX, cragZ) > 3.5 && ctx.roadDist[Math.round(cragZ) * ctx.W + Math.round(cragX)] > 2.5) {
-    placeInst(ctx, 'rock_silver_vein_quarry_crag', cragX, cragZ, theta - 0.5, 1.1, 'silver_mines', undefined, { occRadius: 1.8 });
+  ctx.minePortal = [mineX, mineZ]; ctx.mineExit = [mineX + fwdX * 3.8 + rightX * 1.8, mineZ + fwdZ * 3.8 + rightZ * 1.8];
+  placeInst(ctx, 'kit_limestone_cliff_face', mineX - rightX * 4.35 - fwdX * 1.25, mineZ - rightZ * 4.35 - fwdZ * 1.25, theta + 0.12, 1.15, 'silver_mines', undefined, { occRadius: 2.3 });
+  placeInst(ctx, 'kit_limestone_cliff_face', mineX + rightX * 4.38 - fwdX * 1.25, mineZ + rightZ * 4.38 - fwdZ * 1.25, theta - 0.12, 1.15, 'silver_mines', undefined, { occRadius: 2.3 });
+  placeInst(ctx, 'kit_limestone_cliff_face', mineX - fwdX * 2.78, mineZ - fwdZ * 2.78, theta, 1.18, 'silver_mines', undefined, { occRadius: 2.3 });
+  for (const sgn of [-1, 1]) {
+    const crX = mineX + rightX * sgn * 7.4 - fwdX * 2.6, crZ = mineZ + rightZ * sgn * 7.4 - fwdZ * 2.6;
+    if (ctx.rivers.waterDist(crX, crZ) > 3.5 && ctx.roadDist[Math.round(crZ) * ctx.W + Math.round(crX)] > 2.5) placeInst(ctx, 'rock_silver_vein_quarry_crag', crX, crZ, theta - sgn * 0.45, 1.12, 'silver_mines', undefined, { occRadius: 1.8 });
   }
   // Exact port-snapped rail chain: Portal -> Track 1 -> Y-Switch -> Straight Spur (Winch) & Diagonal Spur (Chute)
   const port0X = mineX + fwdX * 1.32, port0Z = mineZ + fwdZ * 1.32;
@@ -853,17 +866,19 @@ function buildSilverMinesQuarry(ctx: GeneratorContext, site: RegionSite): void {
   paintTileDisc(ctx, h5X, h5Z, 3.6, 10, true);
   placeInst(ctx, 'kit_standing_stone_ring', h5X, h5Z, 0.4, 1.08, 'silver_mines', 'Quarry Hearth Ritual Circle', { skipOcc: true });
   const h5 = placeInst(ctx, 'terrain_hearth_stone', h5X, h5Z, 0.4, 1.15, 'silver_mines', 'Hearth-Stone #5 (Mine Mouth)', { occRadius: 1.4 });
-  ctx.hearthCoords.set(5, [h5.x, h5.y + 1.8, h5.z]);
-  placeBlightedSnagNear(ctx, h5X, h5Z, -3.6, 2.2, 'silver_mines', 'Quarry Hearth Deadwood');
-  placeInst(ctx, 'prop_mine_ore_vein', cx + rightX * 6.8 + fwdX * 4.5, cz + rightZ * 6.8 + fwdZ * 4.5, -0.5, 1.05, 'silver_mines', undefined, { occRadius: 1.3 });
-  placeInst(ctx, 'prop_crates_barrels_cluster', p3AX - rightX * 4.2, p3AZ - rightZ * 4.2, 0.3, 1.0, 'silver_mines', undefined, { occRadius: 1.0 });
-  placeInst(ctx, 'enemy_skeletal_miner', cx - rightX * 2.6 + fwdX * 4.8, cz - rightZ * 2.6 + fwdZ * 4.8, 0.4, 1.0, 'silver_mines', 'Risen Roman Miner', { occRadius: 0.8 });
-  placeInst(ctx, 'enemy_skeletal_miner', cx + rightX * 3.8 + fwdX * 4.6, cz + rightZ * 3.8 + fwdZ * 4.6, -0.6, 1.0, 'silver_mines', 'Skeletal Pickman', { occRadius: 0.8 });
-  placeInst(ctx, 'enemy_coven_acolyte', h5X + 2.2, h5Z - 1.6, 0.8, 1.0, 'silver_mines', 'Mine Overseer Acolyte', { occRadius: 0.8 });
-  placeInst(ctx, 'enemy_plague_rat', h5X - 2.4, h5Z - 2.0, 0.5, 1.0, 'silver_mines', 'Blighted Quarry Rat', { skipOcc: true });
-  placeInst(ctx, 'enemy_giant_spider', mineX + rightX * 3.8 + fwdX * 2.2, mineZ + rightZ * 3.8 + fwdZ * 2.2, -0.4, 1.0, 'silver_mines', 'Quarry Web-Spinner', { skipOcc: true });
-  placeInst(ctx, 'animal_mountain_goat', cx + rightX * 7.2 - fwdX * 1.6, cz + rightZ * 7.2 - fwdZ * 1.6, -0.7, 1.0, 'silver_mines', 'Quarry Ridge Goat', { skipOcc: true });
-  placeInst(ctx, 'animal_town_rat', p3AX - rightX * 3.2, p3AZ - rightZ * 3.2, 0.4, 1.0, 'silver_mines', 'Mine Yard Rat', { skipOcc: true });
+  ctx.hearthCoords.set(5, [h5.x, h5.y + 1.8, h5.z]); placeBlightedSnagNear(ctx, h5X, h5Z, -3.6, 2.2, 'silver_mines', 'Quarry Hearth Deadwood');
+  const mineProps: BatchRow[] = [
+    ['prop_mine_ore_vein', cx + rightX * 6.8 + fwdX * 4.5, cz + rightZ * 6.8 + fwdZ * 4.5, -0.5, 1.05, undefined, { occRadius: 1.3 }],
+    ['prop_crates_barrels_cluster', p3AX - rightX * 4.2, p3AZ - rightZ * 4.2, 0.3, 1.0, undefined, { occRadius: 1.0 }],
+    ['enemy_skeletal_miner', cx - rightX * 2.6 + fwdX * 4.8, cz - rightZ * 2.6 + fwdZ * 4.8, 0.4, 1.0, 'Risen Roman Miner', { occRadius: 0.8 }],
+    ['enemy_skeletal_miner', cx + rightX * 3.8 + fwdX * 4.6, cz + rightZ * 3.8 + fwdZ * 4.6, -0.6, 1.0, 'Skeletal Pickman', { occRadius: 0.8 }],
+    ['enemy_coven_acolyte', h5X + 2.2, h5Z - 1.6, 0.8, 1.0, 'Mine Overseer Acolyte', { occRadius: 0.8 }],
+    ['enemy_plague_rat', h5X - 2.4, h5Z - 2.0, 0.5, 1.0, 'Blighted Quarry Rat', { skipOcc: true }],
+    ['enemy_giant_spider', mineX + rightX * 3.8 + fwdX * 2.2, mineZ + rightZ * 3.8 + fwdZ * 2.2, -0.4, 1.0, 'Quarry Web-Spinner', { skipOcc: true }],
+    ['animal_mountain_goat', cx + rightX * 7.2 - fwdX * 1.6, cz + rightZ * 7.2 - fwdZ * 1.6, -0.7, 1.0, 'Quarry Ridge Goat', { skipOcc: true }],
+    ['animal_town_rat', p3AX - rightX * 3.2, p3AZ - rightZ * 3.2, 0.4, 1.0, 'Mine Yard Rat', { skipOcc: true }],
+  ];
+  for (const [a, x, z, yw, sc, lb, op] of mineProps) placeInst(ctx, a, x, z, yw, sc, 'silver_mines', lb, op);
   addPickup(ctx, { id: 'pk_book_06', zone: 'overworld', region: 'silver_mines', kind: 'book', x: cx - rightX * 3.8 + fwdX * 1.6, z: cz - rightZ * 3.8 + fwdZ * 1.6, label: 'Roman Quarry Survey Tablet', bookId: 'book_06_roman_quarry_tablet' });
   addPickup(ctx, { id: 'pk_ore_surface', zone: 'overworld', region: 'silver_mines', kind: 'ore', x: cx + rightX * 5.2 + fwdX * 5.4, z: cz + rightZ * 5.2 + fwdZ * 5.4, label: 'Roman Silver Ore Vein', itemId: 'mat_roman_silver_ore', qty: 2 });
   site.spawnX = Math.round(cx + fwdX * 8.2); site.spawnZ = Math.round(cz + fwdZ * 8.2);
@@ -1134,89 +1149,58 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
   // Wild Pyrenean fauna across meadows, forests & high crags (strictly dry & collision-free)
   const scatterWild = (asset: string, count: number, minH: number, maxH: number, prefForest = false) => {
     for (let attempt = 0, n = 0; attempt < count * 22 && n < count; attempt++) {
-      const x = Math.round(10 + ctx.rng() * (W - 20)), z = Math.round(10 + ctx.rng() * (D - 20));
-      const idx = z * W + x, tt = ctx.tileType[idx], h = getH(ctx, x, z);
-      if (h < minH || h > maxH || tt === 8 || tt === 4 || tt === 10) continue;
-      if (prefForest && tt !== 2 && ctx.rng() > 0.25) continue;
+      const x = Math.round(10 + ctx.rng() * (W - 20)), z = Math.round(10 + ctx.rng() * (D - 20)), idx = z * W + x, tt = ctx.tileType[idx], h = getH(ctx, x, z);
+      if (h < minH || h > maxH || tt === 8 || tt === 4 || tt === 10 || (prefForest && tt !== 2 && ctx.rng() > 0.25)) continue;
       if (ctx.rivers.waterDist(x, z) < 2.4 || ctx.roadDist[idx] < 2.2 || ctx.occ.overlaps(x, z, 1.2)) continue;
-      placeInst(ctx, asset, x, z, ctx.rng() * Math.PI * 2, 1.0, 'wild_flora', undefined, { skipOcc: true });
-      n++;
+      placeInst(ctx, asset, x, z, ctx.rng() * Math.PI * 2, 1.0, 'wild_flora', undefined, { skipOcc: true }); n++;
     }
   };
-  scatterWild('animal_red_deer', 14, 1.8, 10.5, false); scatterWild('animal_red_squirrel', 16, 1.8, 12.0, true);
-  scatterWild('animal_mountain_goat', 8, 8.2, 16.5, false); scatterWild('animal_wood_spider', 8, 2.0, 11.0, true);
+  scatterWild('animal_red_deer', 14, 1.8, 10.5); scatterWild('animal_red_squirrel', 16, 1.8, 12.0, true); scatterWild('animal_mountain_goat', 8, 8.2, 16.5); scatterWild('animal_wood_spider', 8, 2.0, 11.0, true);
 }
 
-export function generateProceduralOverworld(
-  seed = DEFAULT_WORLD_SEED,
-  existingDungeons?: { dungeon_mines?: WorldZoneData; dungeon_crypt?: WorldZoneData; dungeonRegions?: WorldRegionData[]; assetManifest?: Record<string, unknown> }
-): WorldData {
+export function generateProceduralOverworld(seed = DEFAULT_WORLD_SEED, existingDungeons?: { dungeon_mines?: WorldZoneData; dungeon_crypt?: WorldZoneData; dungeonRegions?: WorldRegionData[]; assetManifest?: Record<string, unknown> }): WorldData {
   const cleanSeed = Number.isFinite(seed) ? Math.floor(Math.abs(seed)) || DEFAULT_WORLD_SEED : DEFAULT_WORLD_SEED;
   const rivers = buildRiverSystem(cleanSeed, WORLD_W, WORLD_D), { height, tileType } = buildBaseTerrain(cleanSeed, WORLD_W, WORLD_D, rivers);
   const ctx: GeneratorContext = {
     seed: cleanSeed, rng: mulberry32(cleanSeed), W: WORLD_W, D: WORLD_D, height, tileType, rivers,
-    occ: new OccupancyMap(WORLD_W, WORLD_D), roadMask: new Uint8Array(WORLD_W * WORLD_D),
-    roadNoGo: new Uint8Array(WORLD_W * WORLD_D), roadDist: new Float32Array(WORLD_W * WORLD_D).fill(99),
-    bridges: [], instances: [], pickups: [], hearthCoords: new Map(), chimneys: [], lightAnchors: [],
-    doorwayPoints: [], mineRailPorts: [], cryptCleft: [160, 14, 34], cryptExit: [162, 37],
-    minePortal: [152, 196], mineExit: [152, 200], chateauTop: [168, 15, 36],
+    occ: new OccupancyMap(WORLD_W, WORLD_D), roadMask: new Uint8Array(WORLD_W * WORLD_D), roadNoGo: new Uint8Array(WORLD_W * WORLD_D), roadDist: new Float32Array(WORLD_W * WORLD_D).fill(99),
+    bridges: [], instances: [], pickups: [], hearthCoords: new Map(), chimneys: [], lightAnchors: [], doorwayPoints: [], mineRailPorts: [],
+    cryptCleft: [160, 14, 34], cryptExit: [162, 37], minePortal: [152, 196], mineExit: [152, 200], chateauTop: [168, 15, 36],
   };
   const sites = planAllRegions(ctx);
-  buildMontaillouVillage(ctx, sites.montaillou); buildValfoixCity(ctx, sites.valfoix);
-  buildRoadAndBridgeNetwork(ctx, sites); buildWheatFarmsAndWatermill(ctx, sites.wheat_farms);
-  buildSilverMinesQuarry(ctx, sites.silver_mines);
-  buildRemainingPois(ctx, sites);
-  // Stage 8B: Re-seat every bridge & approach pad flush against final post-POI terrain
+  buildMontaillouVillage(ctx, sites.montaillou); buildValfoixCity(ctx, sites.valfoix); buildRoadAndBridgeNetwork(ctx, sites); buildWheatFarmsAndWatermill(ctx, sites.wheat_farms); buildSilverMinesQuarry(ctx, sites.silver_mines); buildRemainingPois(ctx, sites);
   for (const b of ctx.bridges) {
-    const cosY = Math.cos(b.yaw), sinY = Math.sin(b.yaw), reach = b.halfLen + 0.6;
-    const endAX = b.x - cosY * reach, endAZ = b.z + sinY * reach, endBX = b.x + cosY * reach, endBZ = b.z - sinY * reach;
-    const finalBankY = Math.max(WATER_LEVEL + 1.05, (getH(ctx, endAX, endAZ) + getH(ctx, endBX, endBZ)) * 0.5);
-    b.bankY = finalBankY;
-    flattenDisc(ctx.height, ctx.W, ctx.D, endAX, endAZ, finalBankY, 2.6, 4.8, ctx.rivers);
-    flattenDisc(ctx.height, ctx.W, ctx.D, endBX, endBZ, finalBankY, 2.6, 4.8, ctx.rivers);
+    const cosY = Math.cos(b.yaw), sinY = Math.sin(b.yaw), reach = b.halfLen + 0.6, endAX = b.x - cosY * reach, endAZ = b.z + sinY * reach, endBX = b.x + cosY * reach, endBZ = b.z - sinY * reach;
+    b.bankY = Math.max(WATER_LEVEL + 1.05, (getH(ctx, endAX, endAZ) + getH(ctx, endBX, endBZ)) * 0.5);
+    flattenDisc(ctx.height, ctx.W, ctx.D, endAX, endAZ, b.bankY, 2.6, 4.8, ctx.rivers); flattenDisc(ctx.height, ctx.W, ctx.D, endBX, endBZ, b.bankY, 2.6, 4.8, ctx.rivers);
     const bInst = ctx.instances.find((inst) => inst.asset === 'terrain_stone_bridge' && Math.hypot(inst.x - b.x, inst.z - b.z) < 0.25);
-    if (bInst) bInst.y = +(finalBankY - 0.30 * b.scale).toFixed(2);
+    if (bInst) bInst.y = +(b.bankY - 0.30 * b.scale).toFixed(2);
   }
-  ctx.roadDist = computeDistanceField(ctx.roadMask, ctx.W, ctx.D);
-  scatterWildernessBiomes(ctx);
-  const leyNames = [
-    'Stone #1 — High Shepherd Passes', 'Stone #2 — Whispering Pine Crossroads', 'Stone #3 — Golden Wheat Farms & Mill',
-    'Stone #4 — Weeping River Shrine', 'Stone #5 — Old Roman Silver Mines', 'Stone #6 — Sunken Abbey of Sainte-Croix', 'Stone #7 — Watchtower Ridge',
-  ];
+  ctx.roadDist = computeDistanceField(ctx.roadMask, ctx.W, ctx.D); scatterWildernessBiomes(ctx);
+  const leyNames = ['Stone #1 — High Shepherd Passes', 'Stone #2 — Whispering Pine Crossroads', 'Stone #3 — Golden Wheat Farms & Mill', 'Stone #4 — Weeping River Shrine', 'Stone #5 — Old Roman Silver Mines', 'Stone #6 — Sunken Abbey of Sainte-Croix', 'Stone #7 — Watchtower Ridge'];
   const leyLines: WorldLeyLine[] = leyNames.map((name, i) => {
     const from = ctx.hearthCoords.get(i + 1) ?? [120, 6, 120];
     return { id: i + 1, name, from: [+from[0].toFixed(2), +from[1].toFixed(2), +from[2].toFixed(2)], to: [+ctx.chateauTop[0].toFixed(2), +ctx.chateauTop[1].toFixed(2), +ctx.chateauTop[2].toFixed(2)] };
   });
   const poiAnchors: WorldPoiAnchors = {
-    montaillouSpawn: [sites.montaillou.spawnX, sites.montaillou.spawnZ],
-    valfoixSpawn: [sites.valfoix.spawnX, sites.valfoix.spawnZ],
+    montaillouSpawn: [sites.montaillou.spawnX, sites.montaillou.spawnZ], valfoixSpawn: [sites.valfoix.spawnX, sites.valfoix.spawnZ],
     cryptCleft: ctx.cryptCleft, cryptExit: ctx.cryptExit, minePortal: ctx.minePortal, mineExit: ctx.mineExit,
     snowZones: [[sites.shepherd_passes.x, sites.shepherd_passes.z, 22], [sites.montaillou.x, Math.max(16, sites.montaillou.z - 22), 18], [sites.watchtower_ridge.x, sites.watchtower_ridge.z, 16]],
-    chimneys: ctx.chimneys, lightAnchors: ctx.lightAnchors,
+    chimneys: ctx.chimneys, lightAnchors: ctx.lightAnchors, watermill: ctx.watermillInfo, mineRailPorts: ctx.mineRailPorts,
     bridges: ctx.bridges.map((b) => ({ x: +b.x.toFixed(2), z: +b.z.toFixed(2), yaw: +b.yaw.toFixed(3), scale: +b.scale.toFixed(2), halfLen: +b.halfLen.toFixed(2), halfW: +b.halfW.toFixed(2) })),
-    watermill: ctx.watermillInfo, mineRailPorts: ctx.mineRailPorts,
   };
-  const regionOrder = ['montaillou', 'hamlet_switchback', 'shepherd_passes', 'pine_crossroads', 'valfoix', 'wheat_farms', 'river_shrine', 'silver_mines', 'sunken_abbey', 'watchtower_ridge'];
-  const regions: WorldRegionData[] = regionOrder.map((id) => {
+  const regions: WorldRegionData[] = ['montaillou', 'hamlet_switchback', 'shepherd_passes', 'pine_crossroads', 'valfoix', 'wheat_farms', 'river_shrine', 'silver_mines', 'sunken_abbey', 'watchtower_ridge'].map((id) => {
     const s = sites[id], meta = REGION_META[id];
     return {
-      id, zone: 'overworld', badge: meta.badge, accent: meta.accent, name: meta.name,
-      chunks: `${Math.floor(s.x / 32)},${Math.floor(s.z / 32)}`, spawnX: s.spawnX, spawnZ: s.spawnZ,
+      id, zone: 'overworld', badge: meta.badge, accent: meta.accent, name: meta.name, chunks: `${Math.floor(s.x / 32)},${Math.floor(s.z / 32)}`, spawnX: s.spawnX, spawnZ: s.spawnZ,
       cam: { x: s.spawnX, y: +(getH(ctx, s.spawnX, s.spawnZ) + 1.0).toFixed(2), z: s.spawnZ, dist: id === 'valfoix' || id === 'montaillou' ? 28 : 24, yaw: 0.25, pitch: 0.48 },
       summary: meta.summary, clues: meta.clues,
     };
   });
-  if (existingDungeons?.dungeonRegions) {
-    for (const dr of existingDungeons.dungeonRegions) if (dr.zone !== 'overworld') regions.push(dr);
-  }
+  if (existingDungeons?.dungeonRegions) for (const dr of existingDungeons.dungeonRegions) if (dr.zone !== 'overworld') regions.push(dr);
   const roundedHeight = new Array<number>(WORLD_W * WORLD_D);
   for (let i = 0; i < height.length; i++) roundedHeight[i] = Math.round(height[i] * 100) / 100;
-  const overworld: WorldZoneData = {
-    id: 'overworld', name: `Pyrenean Valley of Montaillou (Seed #${cleanSeed})`,
-    width: WORLD_W, depth: WORLD_D, chunkSize: 32, waterLevel: WATER_LEVEL,
-    height: roundedHeight, tileType: Array.from(tileType),
-    instances: ctx.instances, leyLines, pickups: ctx.pickups, poiAnchors,
-  };
+  const overworld: WorldZoneData = { id: 'overworld', name: `Pyrenean Valley of Montaillou (Seed #${cleanSeed})`, width: WORLD_W, depth: WORLD_D, chunkSize: 32, waterLevel: WATER_LEVEL, height: roundedHeight, tileType: Array.from(tileType), instances: ctx.instances, leyLines, pickups: ctx.pickups, poiAnchors };
   const zones: Record<string, WorldZoneData> = { overworld };
   if (existingDungeons?.dungeon_mines) zones.dungeon_mines = existingDungeons.dungeon_mines;
   if (existingDungeons?.dungeon_crypt) zones.dungeon_crypt = existingDungeons.dungeon_crypt;

@@ -13,7 +13,7 @@ export interface WalkSurfaceInstance {
 }
 export interface WorldPoint2D { x: number; z: number; }
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
-const EXPLICIT_Y_ASSETS = new Set(['kit_stone_staircase_wide', 'kit_retaining_wall_straight', 'terrain_stone_bridge', 'terrain_river_rowboat', 'prop_wooden_dock_pier', 'terrain_watermill', 'kit_mill_waterfall_weir', 'kit_river_cascade_falls', 'kit_stepping_stone_ford', 'foliage_river_reeds_lilies']);
+const EXPLICIT_Y_ASSETS = new Set(['kit_stone_staircase_wide', 'kit_retaining_wall_straight', 'terrain_stone_bridge', 'terrain_river_rowboat', 'prop_wooden_dock_pier', 'terrain_watermill', 'kit_mill_waterfall_weir', 'kit_river_cascade_falls', 'kit_stepping_stone_ford', 'foliage_river_reeds_lilies', 'terrain_mine_entrance', 'prop_mine_rail_track', 'dng_mine_rail_curve_switch']);
 const TREE_SNAP_ASSETS = new Set(['terrain_pine_cluster', 'terrain_autumn_birch', 'terrain_oak_wheat', 'kit_weeping_willow_tree']);
 
 export function computeSnappedY(zone: WorldZoneData, inst: WorldInstance): number {
@@ -24,6 +24,7 @@ export function computeSnappedY(zone: WorldZoneData, inst: WorldInstance): numbe
   if (a === 'prop_campfire_traveler') return snappedY;
   let sr = 0, sinkExtra = 0, maxSink = 0, baseEmbed = 0;
   if (a === 'terrain_cliff_arch') { sr = 1.95 * sc; sinkExtra = 0.18; maxSink = 2.6; baseEmbed = 0.05; }
+  else if (a === 'kit_limestone_cliff_face' || a === 'kit_limestone_cave_den') { sr = 2.05 * sc; sinkExtra = 0.12; maxSink = 2.5; baseEmbed = 0.06; }
   else if (a === 'kit_cliff_crypt_grate') { sr = 1.85 * sc; sinkExtra = 0.14; maxSink = 1.8; }
   else if (a === 'kit_retaining_wall_curved') { sr = 2.0 * sc; sinkExtra = 0.14; maxSink = 1.8; }
   else if (a === 'terrain_boulder_outcrop' || a.startsWith('rock_')) { sr = 1.55 * sc; sinkExtra = 0.16; maxSink = 2.4; baseEmbed = 0.04; }
