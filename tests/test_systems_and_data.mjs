@@ -33,6 +33,7 @@ const entryCode = `
   export { dialogueSystem } from './src/systems/DialogueSystem.ts';
   export { questSystem, BOUNTY_BOARD_QUEST_IDS } from './src/systems/QuestSystem.ts';
   export { getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta } from './src/ui/ModalsView.ts';
+  export { buildProceduralAnimal, buildProceduralSpider } from './src/char/animalBuilder.ts';
 `;
 
 await esbuild.build({
@@ -69,6 +70,7 @@ try {
     ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad, ENEMY_REGISTRY,
     statusSystem, STATUS_META, dialogueSystem, questSystem, BOUNTY_BOARD_QUEST_IDS,
     getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta,
+    buildProceduralAnimal, buildProceduralSpider,
   } = mod;
 
   await loadAllGameData();
@@ -418,6 +420,57 @@ try {
     const repeatRead = questSystem.collectBountyBoard();
     assert.deepEqual(repeatRead.addedIds, [], 'Repeat read should report 0 newly added quests');
     assert.deepEqual(repeatRead.allBoardIds, [...BOUNTY_BOARD_QUEST_IDS]);
+  });
+
+  // 12. Procedural animal outward triangle winding & normal sanity lock across all 11 species
+  check('All 11 procedural animal meshes have finite normals and outward-facing CCW winding on every shell', () => {
+    const quadSpecs = [
+      { kind: 'wolf', scale: 1, main: [0.48, 0.47, 0.48], dark: [0.22, 0.22, 0.25], light: [0.78, 0.76, 0.72] },
+      { kind: 'bear', scale: 1, main: [0.42, 0.28, 0.18], dark: [0.22, 0.14, 0.09], light: [0.62, 0.48, 0.34] },
+      { kind: 'boar', scale: 1, main: [0.40, 0.28, 0.20], dark: [0.18, 0.13, 0.10], light: [0.56, 0.44, 0.34] },
+      { kind: 'sheep', scale: 0.88, main: [0.92, 0.90, 0.84], dark: [0.18, 0.16, 0.15], light: [0.96, 0.94, 0.90] },
+      { kind: 'squirrel', scale: 0.52, main: [0.72, 0.30, 0.12], dark: [0.40, 0.16, 0.07], light: [0.93, 0.89, 0.82] },
+      { kind: 'rat', scale: 0.40, main: [0.38, 0.34, 0.31], dark: [0.20, 0.18, 0.17], light: [0.62, 0.58, 0.54] },
+      { kind: 'deer', scale: 1.08, main: [0.62, 0.38, 0.20], dark: [0.34, 0.20, 0.12], light: [0.90, 0.85, 0.75] },
+      { kind: 'goat', scale: 0.92, main: [0.58, 0.50, 0.40], dark: [0.20, 0.17, 0.15], light: [0.88, 0.85, 0.78] },
+      { kind: 'cow', scale: 1.16, main: [0.55, 0.31, 0.17], dark: [0.26, 0.15, 0.10], light: [0.88, 0.82, 0.72] },
+      { kind: 'dog', scale: 0.86, main: [0.91, 0.88, 0.81], dark: [0.66, 0.55, 0.42], light: [0.97, 0.95, 0.90] },
+    ];
+    const animals = [
+      ...quadSpecs.map((cfg) => [cfg.kind, buildProceduralAnimal(cfg).geometry]),
+      ['spider', buildProceduralSpider({ scale: 0.38, main: [0.24, 0.18, 0.13], dark: [0.13, 0.10, 0.08], mark: [0.74, 0.52, 0.18], eye: [0.06, 0.05, 0.05] }).geometry],
+    ];
+    for (const [name, geo] of animals) {
+      const pos = geo.getAttribute('position').array, nrm = geo.getAttribute('normal').array, idx = geo.getIndex().array;
+      const vCount = pos.length / 3;
+      assert.ok(vCount > 200 && idx.length > 300, `${name} mesh unexpectedly tiny`);
+      for (let i = 0; i < pos.length; i++) assert.ok(Number.isFinite(pos[i]) && Number.isFinite(nrm[i]), `${name} non-finite vertex/normal`);
+      // Union-find connected sub-shells so even a single inside-out blob/cone fails immediately
+      const parent = Int32Array.from({ length: vCount }, (_, i) => i);
+      const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+      const unite = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[ra] = rb; };
+      for (let t = 0; t < idx.length; t += 3) { unite(idx[t], idx[t + 1]); unite(idx[t + 1], idx[t + 2]); }
+      const shells = new Map();
+      for (let v = 0; v < vCount; v++) {
+        const r = find(v);
+        let s = shells.get(r);
+        if (!s) { s = { cx: 0, cy: 0, cz: 0, n: 0, orient: 0 }; shells.set(r, s); }
+        s.cx += pos[v * 3]; s.cy += pos[v * 3 + 1]; s.cz += pos[v * 3 + 2]; s.n++;
+      }
+      for (const s of shells.values()) { s.cx /= s.n; s.cy /= s.n; s.cz /= s.n; }
+      for (let t = 0; t < idx.length; t += 3) {
+        const a = idx[t], b = idx[t + 1], c = idx[t + 2], s = shells.get(find(a));
+        const ax = pos[a * 3], ay = pos[a * 3 + 1], az = pos[a * 3 + 2];
+        const e1x = pos[b * 3] - ax, e1y = pos[b * 3 + 1] - ay, e1z = pos[b * 3 + 2] - az;
+        const e2x = pos[c * 3] - ax, e2y = pos[c * 3 + 1] - ay, e2z = pos[c * 3 + 2] - az;
+        const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+        const rx = (ax + pos[b * 3] + pos[c * 3]) / 3 - s.cx, ry = (ay + pos[b * 3 + 1] + pos[c * 3 + 1]) / 3 - s.cy, rz = (az + pos[b * 3 + 2] + pos[c * 3 + 2]) / 3 - s.cz;
+        s.orient += rx * nx + ry * ny + rz * nz;
+      }
+      let badShells = 0;
+      for (const s of shells.values()) if (s.n >= 6 && s.orient <= 0) badShells++;
+      assert.equal(badShells, 0, `${name} has ${badShells} inside-out (inverted winding) sub-shells!`);
+    }
   });
 
   console.log(`  Summary: ${passed} systems & data regression tests passed.`);

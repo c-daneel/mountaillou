@@ -152,7 +152,7 @@ class AnimalMeshBuilder {
     }
     for (let j = 0; j < segV; j++) for (let i = 0; i < segU; i++) {
       const i2 = (i + 1) % segU, a = base + j * segU + i, b = base + j * segU + i2, c = base + (j + 1) * segU + i, d = base + (j + 1) * segU + i2;
-      this.idx.push(a, c, b, b, c, d);
+      this.idx.push(a, b, c, b, d, c);
     }
   }
 
@@ -178,10 +178,10 @@ class AnimalMeshBuilder {
     const tip = this.pushV(x1, y1, z1, col1, w, 0.98);
     for (let r = 0; r < rings; r++) {
       const a0 = base + r * segs, b0 = a0 + segs;
-      for (let s = 0; s < segs; s++) { const s2 = (s + 1) % segs; this.idx.push(a0 + s, b0 + s, a0 + s2, a0 + s2, b0 + s, b0 + s2); }
+      for (let s = 0; s < segs; s++) { const s2 = (s + 1) % segs; this.idx.push(a0 + s, a0 + s2, b0 + s, a0 + s2, b0 + s2, b0 + s); }
     }
     const last = base + rings * segs;
-    for (let s = 0; s < segs; s++) this.idx.push(last + s, tip, last + (s + 1) % segs);
+    for (let s = 0; s < segs; s++) this.idx.push(last + s, last + (s + 1) % segs, tip);
   }
 
   public finalize(): THREE.BufferGeometry {
@@ -600,49 +600,47 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
     return { geometry: b.finalize(), ...makeRig(bp) };
   }
 
-  // Pyrenean Sheep: lush cloud-sculpted curly fleece, dark gentle face, drooping ears, slender hooves
-  const main: RGB3 = cfg.main, dark: RGB3 = cfg.dark, light: RGB3 = cfg.light;
+  // Pyrenean Sheep: continuous curly-fleece body, soft wool poll crown, dark gentle face, drooping ears, slender hooves
+  const main: RGB3 = cfg.main, dark: RGB3 = cfg.dark, light: RGB3 = cfg.light, underWool: RGB3 = mix3(main, [0.74, 0.70, 0.63], 0.55);
   const bp: Record<string, [number, number, number]> = {
-    body: [0, 0.48, 0.0], neck: [0, 0.56, 0.32], head: [0, 0.60, 0.46], jaw: [0, 0.54, 0.56], tail: [0, 0.49, -0.36],
-    lf: [0.125, 0.38, 0.20], lf2: [0.125, 0.19, 0.20], rf: [-0.125, 0.38, 0.20], rf2: [-0.125, 0.19, 0.20],
-    lb: [0.125, 0.38, -0.22], lb2: [0.125, 0.19, -0.25], rb: [-0.125, 0.38, -0.22], rb2: [-0.125, 0.19, -0.25],
+    body: [0, 0.48, 0.0], neck: [0, 0.56, 0.30], head: [0, 0.61, 0.46], jaw: [0, 0.55, 0.56], tail: [0, 0.48, -0.37],
+    lf: [0.118, 0.38, 0.21], lf2: [0.118, 0.19, 0.20], rf: [-0.118, 0.38, 0.21], rf2: [-0.118, 0.19, 0.20],
+    lb: [0.120, 0.38, -0.22], lb2: [0.120, 0.19, -0.25], rb: [-0.120, 0.38, -0.22], rb2: [-0.120, 0.19, -0.25],
   };
-  // Compact inner wool core completely enveloped by the 14 plump outer wool clouds (0 coplanar specks!)
+  // Single seamless sculpted fleece torso & woolly neck collar (organic curl bump, zero overlapping bubble seams)
   b.loft([
-    { c: [0, 0.49, -0.34], rx: 0.11, ry: 0.11, col: main, w: [[BI.body, 1]] },
-    { c: [0, 0.50, -0.18], rx: 0.16, ry: 0.145, col: main, w: [[BI.body, 1]] },
-    { c: [0, 0.50, 0.02], rx: 0.165, ry: 0.15, col: light, w: [[BI.body, 1]] },
-    { c: [0, 0.51, 0.22], rx: 0.155, ry: 0.145, col: main, w: [[BI.body, 0.8], [BI.neck, 0.2]] },
-    { c: [0, 0.55, 0.35], rx: 0.125, ry: 0.125, col: light, w: [[BI.neck, 0.75], [BI.body, 0.25]] },
-  ], 12, main, light);
-  // 14 overlapping plump curly wool clouds forming an unmistakably fluffy Pyrenean fleece!
-  for (const [x, y, z, r, bn] of [
-    [0, 0.60, -0.18, 0.16, BI.body], [0, 0.62, 0.04, 0.17, BI.body], [0, 0.62, 0.24, 0.15, BI.neck],
-    [0.16, 0.54, -0.22, 0.14, BI.body], [-0.16, 0.54, -0.22, 0.14, BI.body],
-    [0.18, 0.52, 0.0, 0.15, BI.body], [-0.18, 0.52, 0.0, 0.15, BI.body],
-    [0.15, 0.53, 0.20, 0.14, BI.body], [-0.15, 0.53, 0.20, 0.14, BI.body],
-    [0.11, 0.42, -0.10, 0.13, BI.body], [-0.11, 0.42, -0.10, 0.13, BI.body],
-    [0.11, 0.42, 0.12, 0.13, BI.body], [-0.11, 0.42, 0.12, 0.13, BI.body],
-    [0, 0.67, 0.47, 0.072, BI.head],
-  ] as const) {
-    b.blob(x, y, z, r, r * 0.90, r * 1.02, light, [[bn, 1]], 10, 7, 0, 0, 0, 0.98);
-  }
+    { c: [0, 0.49, -0.40], rx: 0.115, ry: 0.118, col: main, w: [[BI.body, 1]], bump: 0.038 },
+    { c: [0, 0.51, -0.29], rx: 0.205, ry: 0.200, col: main, w: [[BI.body, 1]], bump: 0.052 },
+    { c: [0, 0.51, -0.11], rx: 0.232, ry: 0.222, col: light, w: [[BI.body, 1]], yBias: 0.10, bump: 0.056 },
+    { c: [0, 0.50, 0.08], rx: 0.230, ry: 0.224, col: light, w: [[BI.body, 1]], yBias: 0.14, bump: 0.056 },
+    { c: [0, 0.52, 0.24], rx: 0.202, ry: 0.208, col: main, w: [[BI.body, 0.72], [BI.neck, 0.28]], yBias: 0.16, bump: 0.050 },
+    { c: [0, 0.57, 0.35], rx: 0.142, ry: 0.150, col: light, w: [[BI.body, 0.20], [BI.neck, 0.80]], bump: 0.044 },
+    { c: [0, 0.61, 0.43], rx: 0.098, ry: 0.102, col: light, w: [[BI.neck, 0.42], [BI.head, 0.58]], bump: 0.036 },
+  ], 20, underWool, light);
+  // Subtle woolly topknot nestled flush into the crown of the dark Pyrenean skull
+  b.blob(0, 0.675, 0.465, 0.068, 0.042, 0.066, light, [[BI.head, 1]], 12, 8, -0.15, 0, 0, 0.97, 0.05);
+  // Dark Pyrenean face & gentle Roman-nosed muzzle emerging cleanly from the fleece ruff
   b.loft([
-    { c: [0, 0.60, 0.42], rx: 0.088, ry: 0.085, col: dark, w: [[BI.head, 1]] },
-    { c: [0, 0.59, 0.53], rx: 0.072, ry: 0.074, col: dark, w: [[BI.head, 1]] },
-    { c: [0, 0.565, 0.64], rx: 0.048, ry: 0.046, col: dark, w: [[BI.head, 1]] },
-    { c: [0, 0.555, 0.69], rx: 0.036, ry: 0.032, col: noseCol, w: [[BI.head, 1]] },
-  ], 12);
-  b.blob(0, 0.538, 0.61, 0.040, 0.022, 0.068, dark, [[BI.jaw, 1]], 8, 5);
+    { c: [0, 0.605, 0.41], rx: 0.084, ry: 0.082, col: dark, w: [[BI.head, 1]] },
+    { c: [0, 0.600, 0.51], rx: 0.072, ry: 0.072, col: dark, w: [[BI.head, 1]] },
+    { c: [0, 0.575, 0.61], rx: 0.050, ry: 0.048, col: dark, w: [[BI.head, 1]] },
+    { c: [0, 0.558, 0.68], rx: 0.036, ry: 0.032, col: noseCol, w: [[BI.head, 1]] },
+  ], 14);
+  b.blob(0, 0.542, 0.60, 0.038, 0.022, 0.066, dark, [[BI.jaw, 1]], 8, 5);
   for (const s of [-1, 1]) {
-    b.blob(s * 0.065, 0.610, 0.545, 0.013, 0.013, 0.015, [0.05, 0.04, 0.03], [[BI.head, 1]], 7, 5);
-    b.blob(s * 0.125, 0.605, 0.47, 0.065, 0.024, 0.030, dark, [[BI.head, 1]], 8, 5, 0.1, -s * 0.25, -s * 0.38);
+    b.blob(s * 0.062, 0.612, 0.545, 0.014, 0.014, 0.015, [0.05, 0.04, 0.03], [[BI.head, 1]], 8, 6);
+    b.cone(s * 0.064, 0.630, 0.465, s * 0.158, 0.575, 0.455, 0.034, 0.010, dark, dark, [[BI.head, 1]], 6, 0.52);
   }
-  b.blob(0, 0.46, -0.41, 0.065, 0.070, 0.078, light, [[BI.tail, 1]], 9, 6, 0.35, 0, 0, 0.96);
+  // Natural hanging woolly sheep tail lofted cleanly from the rump
+  b.loft([
+    { c: [0, 0.48, -0.36], rx: 0.060, ry: 0.058, col: main, w: [[BI.body, 0.35], [BI.tail, 0.65]], bump: 0.04 },
+    { c: [0, 0.42, -0.45], rx: 0.054, ry: 0.052, col: light, w: [[BI.tail, 1]], bump: 0.04 },
+    { c: [0, 0.35, -0.48], rx: 0.034, ry: 0.032, col: main, w: [[BI.tail, 1]] },
+  ], 10);
   for (const s of [-1, 1]) {
     const fUp = s > 0 ? BI.lf : BI.rf, fLo = s > 0 ? BI.lf2 : BI.rf2, bUp = s > 0 ? BI.lb : BI.rb, bLo = s > 0 ? BI.lb2 : BI.rb2;
-    b.leg(s * 0.125, 0.38, 0.20, 0.19, -0.01, 0.044, 0.028, 0.022, 0.058, 0.028, 0.034, fUp, fLo, dark, dark, hoofCol, 0);
-    b.leg(s * 0.125, 0.38, -0.22, 0.19, -0.030, 0.046, 0.028, 0.022, 0.058, 0.028, 0.034, bUp, bLo, dark, dark, hoofCol, 0);
+    b.leg(s * 0.118, 0.38, 0.21, 0.19, -0.012, 0.062, 0.027, 0.021, 0.058, 0.028, 0.034, fUp, fLo, main, dark, hoofCol, 0);
+    b.leg(s * 0.120, 0.38, -0.22, 0.19, -0.030, 0.066, 0.027, 0.021, 0.058, 0.028, 0.034, bUp, bLo, main, dark, hoofCol, 0);
   }
   return { geometry: b.finalize(), ...makeRig(bp) };
 }
