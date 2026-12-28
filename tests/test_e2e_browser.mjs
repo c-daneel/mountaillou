@@ -572,6 +572,56 @@ try {
     });
     assert.deepEqual(floatingRocks, [], `Found floating low-elevation rock shards: ${JSON.stringify(floatingRocks)}`);
 
+    // Sculpted blacksmith & interior weapon-rack halberd + flush bellows rivet regression lock
+    const rackDiag = await page.evaluate(async () => {
+      const s = window.__MONT_GAME__.streamer;
+      const scanMetal = async (assetName) => {
+        const tpl = await s.loadModelTemplate(assetName);
+        const islands = [];
+        tpl.scene.traverse((o) => {
+          if (!o.isMesh || !o.geometry || !/metal/i.test(o.material?.name || '')) return;
+          const pa = o.geometry.getAttribute('position'); if (!pa || !pa.count) return;
+          const n = pa.count, p = new Int32Array(n).map((_, i) => i), wm = new Map();
+          const fn = (a) => { while (p[a] !== a) a = p[a] = p[p[a]]; return a; };
+          const un = (a, b) => { const ra = fn(a), rb = fn(b); if (ra !== rb) p[rb] = ra; };
+          for (let i = 0; i < n; i++) { const k = `${Math.round(pa.getX(i) * 500)},${Math.round(pa.getY(i) * 500)},${Math.round(pa.getZ(i) * 500)}`; if (wm.has(k)) un(wm.get(k), i); else wm.set(k, i); }
+          const ix = o.geometry.getIndex(), tl = ix ? ix.count : n;
+          for (let t = 0; t + 2 < tl; t += 3) { const a = ix ? ix.getX(t) : t, b = ix ? ix.getX(t + 1) : t + 1, c = ix ? ix.getX(t + 2) : t + 2; un(a, b); un(b, c); }
+          const mp = new Map();
+          for (let i = 0; i < n; i++) {
+            const r = fn(i); let u = mp.get(r);
+            if (!u) { u = { minX: 1e9, maxX: -1e9, minY: 1e9, maxY: -1e9, minZ: 1e9, maxZ: -1e9, tris: 0 }; mp.set(r, u); islands.push(u); }
+            const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
+            if (x < u.minX) u.minX = x; if (x > u.maxX) u.maxX = x; if (y < u.minY) u.minY = y; if (y > u.maxY) u.maxY = y; if (z < u.minZ) u.minZ = z; if (z > u.maxZ) u.maxZ = z;
+          }
+          for (let t = 0; t + 2 < tl; t += 3) mp.get(fn(ix ? ix.getX(t) : t)).tris++;
+        });
+        return islands;
+      };
+      const extIsl = await scanMetal('terrain_smithy_forge');
+      const extHalb = extIsl.filter((u) => u.minX > 0.78 && u.minY > 1.18 && u.minZ > 0.62);
+      const extRivets = extIsl.filter((u) => u.maxZ < -0.10 && u.minZ > -0.60 && u.minX > 0.10 && u.maxX < 0.56 && (u.maxX - u.minX) < 0.05 && (u.maxY - u.minY) < 0.05);
+      const intIsl = await scanMetal('int_blacksmith_smithy');
+      const intHalb = intIsl.filter((u) => u.maxX < -3.85 && u.minY > 1.80 && u.minZ > -1.30 && u.maxZ < -0.95);
+      const barIsl = await scanMetal('bldg_valfoix_watch_barracks');
+      const barLeftBlade = barIsl.filter((u) => u.minZ > 1.24 && u.minX < -0.95 && u.maxX > -1.05 && (u.maxX - u.minX) > 0.10);
+      return {
+        extTris: extHalb.reduce((a, u) => a + u.tris, 0),
+        extBoxes: extHalb.filter((u) => u.tris === 12 && (u.maxX - u.minX) > 0.08).length,
+        extRivetCount: extRivets.length,
+        extRivetMaxY: Math.max(...extRivets.map((u) => u.maxY)),
+        extInnerRivetMinY: Math.min(...extRivets.filter((u) => u.maxX < 0.25).map((u) => u.minY)),
+        extOuterRivetY: Math.max(...extRivets.filter((u) => u.minX > 0.45).map((u) => u.minY)),
+        intTris: intHalb.reduce((a, u) => a + u.tris, 0),
+        intBoxes: intHalb.filter((u) => u.tris === 12 && (u.maxX - u.minX) > 0.10).length,
+        barLeftMaxX: barLeftBlade.length ? Math.max(...barLeftBlade.map((u) => u.maxX)) : 0,
+      };
+    });
+    assert.ok(rackDiag.extTris >= 120 && rackDiag.extBoxes === 0, `Smithy exterior rack halberd still blocky: ${JSON.stringify(rackDiag)}`);
+    assert.ok(rackDiag.extRivetCount === 6 && rackDiag.extRivetMaxY <= 1.23 && rackDiag.extOuterRivetY <= 1.13 && rackDiag.extInnerRivetMinY > rackDiag.extOuterRivetY + 0.05, `Smithy bellows rivets floating: ${JSON.stringify(rackDiag)}`);
+    assert.ok(rackDiag.intTris >= 240 && rackDiag.intBoxes === 0, `Smithy interior rack polearms still blocky: ${JSON.stringify(rackDiag)}`);
+    assert.ok(rackDiag.barLeftMaxX < -0.865 && rackDiag.barLeftMaxX > -1.00, `Barracks left halberd touches adjacent spearhead: ${JSON.stringify(rackDiag)}`);
+
     const started = await page.evaluate(() => {
       const g = window.__MONT_GAME__;
       const leader = g.store.state.party[0];
