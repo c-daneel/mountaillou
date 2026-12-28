@@ -153,10 +153,8 @@ function buildProceduralVehicleGeo(isWagon: boolean): THREE.BufferGeometry {
     parts.push({ geo: g, colorHex });
   };
   const addWheel = (wx: number, wy: number, wz: number, r: number) => {
-    add(new THREE.TorusGeometry(r - 0.03, 0.036, 7, 16), 0x5c3a21, wx, wy, wz);
-    add(new THREE.TorusGeometry(r, 0.014, 6, 16), 0x2f333a, wx, wy, wz);
-    add(new THREE.CylinderGeometry(0.065, 0.065, 0.11, 10), 0x472c18, wx, wy, wz, Math.PI / 2);
-    add(new THREE.CylinderGeometry(0.036, 0.036, 0.13, 8), 0x383c44, wx, wy, wz, Math.PI / 2);
+    add(new THREE.TorusGeometry(r - 0.03, 0.036, 7, 16), 0x5c3a21, wx, wy, wz); add(new THREE.TorusGeometry(r, 0.014, 6, 16), 0x2f333a, wx, wy, wz);
+    add(new THREE.CylinderGeometry(0.065, 0.065, 0.11, 10), 0x472c18, wx, wy, wz, Math.PI / 2); add(new THREE.CylinderGeometry(0.036, 0.036, 0.13, 8), 0x383c44, wx, wy, wz, Math.PI / 2);
     for (let s = 0; s < 4; s++) add(new THREE.BoxGeometry(0.034, (r - 0.04) * 2, 0.026), 0x6b4528, wx, wy, wz, 0, 0, (s * Math.PI) / 4);
   };
   const oak = 0x734b2a, darkOak = 0x4f321c, iron = 0x353942;
@@ -165,61 +163,43 @@ function buildProceduralVehicleGeo(isWagon: boolean): THREE.BufferGeometry {
       for (const sz of [-0.74, 0.74]) addWheel(wx, r, sz, r);
       add(new THREE.CylinderGeometry(0.045, 0.045, 1.56, 8), darkOak, wx, r, 0, Math.PI / 2);
     }
-    // Undercarriage & planked wagon bed
     add(new THREE.BoxGeometry(2.26, 0.09, 1.28), darkOak, -0.02, 0.56, 0);
     for (let p = -2; p <= 2; p++) add(new THREE.BoxGeometry(2.24, 0.03, 0.22), oak, -0.02, 0.62, p * 0.245);
     for (const sz of [-0.63, 0.63]) {
-      add(new THREE.BoxGeometry(2.26, 0.12, 0.055), oak, -0.02, 0.74, sz);
-      add(new THREE.BoxGeometry(2.26, 0.12, 0.055), oak, -0.02, 0.92, sz);
+      add(new THREE.BoxGeometry(2.26, 0.12, 0.055), oak, -0.02, 0.74, sz); add(new THREE.BoxGeometry(2.26, 0.12, 0.055), oak, -0.02, 0.92, sz);
       for (const px of [-1.08, -0.36, 0.36, 1.06]) add(new THREE.BoxGeometry(0.07, 0.44, 0.07), darkOak, px, 0.80, sz);
     }
-    add(new THREE.BoxGeometry(0.06, 0.38, 1.26), darkOak, -1.12, 0.80, 0);
-    add(new THREE.BoxGeometry(0.32, 0.07, 1.24), darkOak, 0.96, 0.98, 0); // Driver bench
-    for (const sz of [-0.36, 0.36]) add(new THREE.BoxGeometry(0.62, 0.055, 0.055), darkOak, 1.38, 0.56, sz); // Front shafts
-    // Curved oak bows + arched cream linen tilt with crimson heraldic stripe
-    for (const bx of [-1.06, -0.50, 0.06, 0.62]) {
-      add(new THREE.TorusGeometry(0.64, 0.026, 6, 14, Math.PI), darkOak, bx, 0.98, 0, 0, Math.PI / 2);
-    }
-    const tiltGeo = new THREE.CylinderGeometry(0.66, 0.66, 1.72, 16, 1, true, 0, Math.PI);
-    tiltGeo.rotateZ(Math.PI / 2);
+    add(new THREE.BoxGeometry(0.06, 0.38, 1.26), darkOak, -1.12, 0.80, 0); add(new THREE.BoxGeometry(0.32, 0.07, 1.24), darkOak, 0.96, 0.98, 0);
+    for (const sz of [-0.36, 0.36]) add(new THREE.BoxGeometry(0.62, 0.055, 0.055), darkOak, 1.38, 0.56, sz);
+    for (const bx of [-1.06, -0.50, 0.06, 0.62]) add(new THREE.TorusGeometry(0.64, 0.026, 6, 14, Math.PI), darkOak, bx, 0.98, 0, 0, Math.PI / 2);
+    const tiltGeo = new THREE.CylinderGeometry(0.66, 0.66, 1.72, 16, 1, true, 0, Math.PI).rotateZ(Math.PI / 2);
     add(tiltGeo, 0xe2d8c5, -0.22, 0.98, 0);
-    const innerTilt = new THREE.CylinderGeometry(0.642, 0.642, 1.70, 14, 1, true, 0, Math.PI);
-    innerTilt.rotateZ(Math.PI / 2);
+    const innerTilt = new THREE.CylinderGeometry(0.642, 0.642, 1.70, 14, 1, true, 0, Math.PI).rotateZ(Math.PI / 2);
     const itIdx = innerTilt.getIndex();
     if (itIdx) { for (let i = 0; i < itIdx.count; i += 3) { const b = itIdx.getX(i + 1); itIdx.setX(i + 1, itIdx.getX(i + 2)); itIdx.setX(i + 2, b); } innerTilt.computeVertexNormals(); }
-    add(innerTilt, 0xc9beaa, -0.22, 0.98, 0);
-    add(new THREE.BoxGeometry(1.74, 0.04, 0.18), 0x8e2424, -0.22, 1.65, 0);
-    // Cargo crates, wine barrel & linen grain sacks inside bed
-    add(new THREE.BoxGeometry(0.56, 0.44, 0.48), 0x8a5c34, -0.68, 0.85, -0.24);
-    add(new THREE.BoxGeometry(0.58, 0.05, 0.50), iron, -0.68, 0.85, -0.24);
+    add(innerTilt, 0xc9beaa, -0.22, 0.98, 0); add(new THREE.BoxGeometry(1.74, 0.04, 0.18), 0x8e2424, -0.22, 1.65, 0);
+    add(new THREE.BoxGeometry(0.56, 0.44, 0.48), 0x8a5c34, -0.68, 0.85, -0.24); add(new THREE.BoxGeometry(0.58, 0.05, 0.50), iron, -0.68, 0.85, -0.24);
     add(new THREE.CylinderGeometry(0.24, 0.24, 0.54, 10), 0x6b4222, -0.58, 0.88, 0.28, 0, 0, Math.PI / 2);
     add(new THREE.CylinderGeometry(0.252, 0.252, 0.05, 10), iron, -0.72, 0.88, 0.28, 0, 0, Math.PI / 2);
     add(new THREE.CylinderGeometry(0.252, 0.252, 0.05, 10), iron, -0.44, 0.88, 0.28, 0, 0, Math.PI / 2);
     add(new THREE.IcosahedronGeometry(0.28, 1), 0xd2c4a3, 0.08, 0.84, 0.18, 0, 0, 0, 1.25, 0.82, 0.95);
     add(new THREE.IcosahedronGeometry(0.25, 1), 0xc7b793, 0.26, 0.82, -0.20, 0, 0, 0, 1.15, 0.78, 0.95);
   } else {
-    // 2-wheeled medieval hay cart with clean 8-spoke wheels & lush golden hay mound
     for (const sz of [-0.70, 0.70]) addWheel(-0.14, 0.48, sz, 0.48);
     add(new THREE.CylinderGeometry(0.048, 0.048, 1.48, 8), darkOak, -0.14, 0.48, 0, Math.PI / 2);
     add(new THREE.BoxGeometry(1.76, 0.08, 1.18), darkOak, -0.14, 0.56, 0);
     for (const sz of [-0.57, 0.57]) {
-      add(new THREE.BoxGeometry(1.78, 0.11, 0.05), oak, -0.14, 0.72, sz);
-      add(new THREE.BoxGeometry(1.78, 0.11, 0.05), oak, -0.14, 0.92, sz);
+      add(new THREE.BoxGeometry(1.78, 0.11, 0.05), oak, -0.14, 0.72, sz); add(new THREE.BoxGeometry(1.78, 0.11, 0.05), oak, -0.14, 0.92, sz);
       for (const px of [-0.96, -0.42, 0.14, 0.68]) add(new THREE.BoxGeometry(0.065, 0.46, 0.065), darkOak, px, 0.80, sz);
     }
-    add(new THREE.BoxGeometry(0.06, 0.44, 1.18), darkOak, -1.00, 0.80, 0);
-    add(new THREE.BoxGeometry(0.06, 0.44, 1.18), darkOak, 0.72, 0.80, 0);
-    for (const sz of [-0.34, 0.34]) {
-      add(new THREE.BoxGeometry(0.86, 0.055, 0.055), darkOak, 1.02, 0.48, sz, 0, 0, -0.20);
-    }
-    add(new THREE.BoxGeometry(0.05, 0.46, 0.05), darkOak, 0.88, 0.23, 0); // Resting prop leg
-    // Richly layered golden medieval hay mound + hemp tie-down straps + pitchfork
-    add(new THREE.IcosahedronGeometry(0.62, 1), 0xc79a38, -0.14, 1.02, 0, 0, 0.2, 0, 1.32, 0.72, 0.88);
-    add(new THREE.IcosahedronGeometry(0.46, 1), 0xdcb44e, -0.52, 1.18, 0.14, 0.1, 0.6, 0, 1.05, 0.74, 0.85);
-    add(new THREE.IcosahedronGeometry(0.44, 1), 0xd2a642, -0.44, 1.16, -0.22, -0.1, -0.4, 0, 1.08, 0.72, 0.82);
-    add(new THREE.IcosahedronGeometry(0.48, 1), 0xe2be5a, 0.02, 1.24, -0.02, 0, 0.5, 0.1, 1.15, 0.76, 0.88);
-    add(new THREE.IcosahedronGeometry(0.40, 1), 0xbd8e30, 0.34, 1.12, 0.16, 0.1, -0.3, 0, 0.95, 0.68, 0.80);
-    add(new THREE.IcosahedronGeometry(0.38, 1), 0xd8b04a, 0.30, 1.10, -0.18, -0.1, 0.4, 0, 0.95, 0.66, 0.78);
+    add(new THREE.BoxGeometry(0.06, 0.44, 1.18), darkOak, -1.00, 0.80, 0); add(new THREE.BoxGeometry(0.06, 0.44, 1.18), darkOak, 0.72, 0.80, 0);
+    for (const sz of [-0.34, 0.34]) add(new THREE.BoxGeometry(0.86, 0.055, 0.055), darkOak, 1.02, 0.48, sz, 0, 0, -0.20);
+    add(new THREE.BoxGeometry(0.05, 0.46, 0.05), darkOak, 0.88, 0.23, 0);
+    for (const [r, c, x, y, z, rx, ry, rz, sx, sy, sz] of [
+      [0.62, 0xc79a38, -0.14, 1.02, 0, 0, 0.2, 0, 1.32, 0.72, 0.88], [0.46, 0xdcb44e, -0.52, 1.18, 0.14, 0.1, 0.6, 0, 1.05, 0.74, 0.85],
+      [0.44, 0xd2a642, -0.44, 1.16, -0.22, -0.1, -0.4, 0, 1.08, 0.72, 0.82], [0.48, 0xe2be5a, 0.02, 1.24, -0.02, 0, 0.5, 0.1, 1.15, 0.76, 0.88],
+      [0.40, 0xbd8e30, 0.34, 1.12, 0.16, 0.1, -0.3, 0, 0.95, 0.68, 0.80], [0.38, 0xd8b04a, 0.30, 1.10, -0.18, -0.1, 0.4, 0, 0.95, 0.66, 0.78],
+    ] as const) add(new THREE.IcosahedronGeometry(r, 1), c, x, y, z, rx, ry, rz, sx, sy, sz);
     add(new THREE.TorusGeometry(0.56, 0.018, 5, 14, Math.PI), 0x8a6d43, -0.34, 0.96, 0, 0, Math.PI / 2);
     add(new THREE.TorusGeometry(0.54, 0.018, 5, 14, Math.PI), 0x8a6d43, 0.14, 0.96, 0, 0, Math.PI / 2);
     add(new THREE.CylinderGeometry(0.022, 0.024, 1.15, 6), 0x6b4728, 0.24, 1.56, 0.24, 0.25, 0, -0.42);
@@ -301,6 +281,7 @@ export class WorldStreamer {
   private hoverOutlineReqId = 0;
   private hoverDoorFrameMesh: THREE.LineSegments;
   private instancedPropsGroup = new THREE.Group();
+  private waterwheels: Array<{ mesh: THREE.Object3D; speed: number }> = [];
   private distantTreeLodGroup = new THREE.Group();
   private distantConiferLod: THREE.InstancedMesh | null = null;
   private distantBroadleafLod: THREE.InstancedMesh | null = null;
@@ -709,7 +690,7 @@ export class WorldStreamer {
     this.pickupsGroup.clear(); this.pickupMeshes.clear();
     this.clearHoverHighlight(); this.combatOverlayGroup.clear();
     this.disposeBatchedPools(); this.disposeDistantTreeLods();
-    this.instancedPropsGroup.clear(); this.instancedBuckets = []; this.buildingHitProxies = [];
+    this.instancedPropsGroup.clear(); this.instancedBuckets = []; this.buildingHitProxies = []; this.waterwheels = [];
     for (const wp of this.walkSurfaceProxies) { this.worldRoot.remove(wp); wp.geometry.dispose(); }
     this.walkSurfaceProxies = [];
     if (this.interiorFloorPickMesh) { this.worldRoot.remove(this.interiorFloorPickMesh); this.interiorFloorPickMesh.geometry.dispose(); this.interiorFloorPickMesh = null; }
@@ -994,20 +975,41 @@ export class WorldStreamer {
       const poolGeo = new THREE.CircleGeometry(0.82, 8).rotateX(-Math.PI / 2).rotateY(Math.PI / 8);
       const jetCurves = [0, 1, 2, 3].map((k) => {
         const a = (k * Math.PI) / 2, ca = Math.cos(a), sa = Math.sin(a);
-        return new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(
-          new THREE.Vector3(ca * 0.25, 1.38, sa * 0.25),
-          new THREE.Vector3(ca * 0.46, 1.32, sa * 0.46),
-          new THREE.Vector3(ca * 0.56, 0.70, sa * 0.56)
-        ), 12, 0.028, 6, false);
+        return new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(ca * 0.25, 1.38, sa * 0.25), new THREE.Vector3(ca * 0.46, 1.32, sa * 0.46), new THREE.Vector3(ca * 0.56, 0.70, sa * 0.56)), 12, 0.028, 6, false);
       });
       for (const fi of fountains) {
-        const sc = fi.scale || 1, fy = computeSnappedY(zone, fi);
-        const fg = new THREE.Group();
-        fg.position.set(fi.x, fy, fi.z); fg.rotation.y = fi.yaw || 0; fg.scale.setScalar(sc);
-        const pm = new THREE.Mesh(poolGeo, poolMat); pm.position.y = 0.72; fg.add(pm);
+        const sc = fi.scale || 1, fg = new THREE.Group(), pm = new THREE.Mesh(poolGeo, poolMat);
+        fg.position.set(fi.x, computeSnappedY(zone, fi), fi.z); fg.rotation.y = fi.yaw || 0; fg.scale.setScalar(sc); pm.position.y = 0.72; fg.add(pm);
         for (const jg of jetCurves) fg.add(new THREE.Mesh(jg, jetMat));
         this.waterGroup.add(fg);
       }
+    }
+    const mills = zone.instances.filter((i) => i.asset === 'terrain_watermill');
+    for (const mi of mills) {
+      const sc = mi.scale || 1, my = computeSnappedY(zone, mi), s = rivers.nearestSample(mi.x, mi.z).sample;
+      const dir = s.tx * Math.sin(mi.yaw) + s.tz * Math.cos(mi.yaw) >= 0 ? 1 : -1, speed = -dir * 1.25;
+      const splashMat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { uTime, uDir: { value: dir } },
+        vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `uniform float uTime, uDir; varying vec2 vUv; void main() {
+          vec2 p = vUv * 2.0 - 1.0; float env = smoothstep(1.0, 0.2, abs(p.x)) * smoothstep(1.0, 0.15, abs(p.y));
+          float wake = 0.5 + 0.5 * sin(p.y * 14.0 - uTime * 8.2 * uDir + sin(p.x * 6.0) * 1.2);
+          float churn = smoothstep(0.55, 0.0, length(vec2(p.x * 1.3, p.y * 1.7))) * (0.55 + 0.45 * sin(uTime * 11.0 + p.y * 18.0));
+          float a = env * clamp(churn * 0.95 + smoothstep(0.32, 0.92, wake) * 0.52 * smoothstep(-0.9, 0.5, p.y * uDir), 0.0, 0.9);
+          gl_FragColor = vec4(mix(vec3(0.45, 0.82, 0.92), vec3(0.95, 0.99, 1.0), clamp(churn + 0.35, 0.0, 1.0)), a * 0.85);
+        }`,
+      });
+      const sg = new THREE.Group(); sg.position.set(mi.x, waterY + 0.024, mi.z); sg.rotation.y = mi.yaw;
+      const sm = new THREE.Mesh(new THREE.PlaneGeometry(0.88 * sc, 2.35 * sc).rotateX(-Math.PI / 2), splashMat);
+      sm.position.set(1.08 * sc, 0, -0.02 * sc); sg.add(sm); this.waterGroup.add(sg);
+      this.loadModelTemplate('terrain_watermill').then(({ scene }) => {
+        const rotorSrc = this.activeZone === zone ? scene.getObjectByName('Waterwheel_Rotor') : null;
+        if (!rotorSrc) return;
+        const rotor = rotorSrc.clone(true), holder = new THREE.Group();
+        rotor.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = m.receiveShadow = true; });
+        holder.position.set(mi.x, my, mi.z); holder.rotation.y = mi.yaw; holder.scale.setScalar(sc);
+        holder.add(rotor); this.instancedPropsGroup.add(holder); this.waterwheels.push({ mesh: rotor, speed }); eventBus.emit('scene:shadowsDirty');
+      });
     }
   }
   public rebuildPartyMiniatures(): void {
@@ -1062,6 +1064,7 @@ export class WorldStreamer {
     if (!this.activeZone) return;
     if (this.waterUniforms) this.waterUniforms.uTime.value = timeSec;
     setBatchedWaterTime(timeSec);
+    for (const ww of this.waterwheels) ww.mesh.rotation.x = timeSec * ww.speed;
     for (const slot of this.activeLights) {
       if (slot.anchor?.flicker) slot.light.intensity = slot.anchor.baseIntensity * (0.92 + 0.08 * Math.sin(timeSec * 6.5 + slot.anchor.phase));
     }
@@ -1612,6 +1615,7 @@ export class WorldStreamer {
         root.traverse((child) => {
           const m = child as THREE.Mesh;
           if (!m.isMesh || !m.geometry) return;
+          if (assetName === 'terrain_watermill' && (m.name.includes('Waterwheel_Rotor') || m.parent?.name === 'Waterwheel_Rotor')) return;
           const bucket = classifyMaterialBucket(m.material);
           list.push({ subKey: `${assetName}#${subIdx++}`, geometry: m.geometry, batchedGeo: bucket !== 'special' ? normalizeGeometryForBatch(m.geometry) : null, material: m.material, bucket, localMatrix: m.matrixWorld.clone(), castShadow: m.castShadow, receiveShadow: m.receiveShadow });
         });

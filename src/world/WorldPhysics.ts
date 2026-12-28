@@ -13,7 +13,7 @@ export interface WalkSurfaceInstance {
 }
 export interface WorldPoint2D { x: number; z: number; }
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
-const EXPLICIT_Y_ASSETS = new Set(['kit_stone_staircase_wide', 'kit_retaining_wall_straight', 'terrain_stone_bridge', 'terrain_river_rowboat', 'prop_wooden_dock_pier', 'kit_mill_waterfall_weir', 'kit_river_cascade_falls', 'kit_stepping_stone_ford', 'foliage_river_reeds_lilies']);
+const EXPLICIT_Y_ASSETS = new Set(['kit_stone_staircase_wide', 'kit_retaining_wall_straight', 'terrain_stone_bridge', 'terrain_river_rowboat', 'prop_wooden_dock_pier', 'terrain_watermill', 'kit_mill_waterfall_weir', 'kit_river_cascade_falls', 'kit_stepping_stone_ford', 'foliage_river_reeds_lilies']);
 const TREE_SNAP_ASSETS = new Set(['terrain_pine_cluster', 'terrain_autumn_birch', 'terrain_oak_wheat', 'kit_weeping_willow_tree']);
 
 export function computeSnappedY(zone: WorldZoneData, inst: WorldInstance): number {

@@ -258,6 +258,21 @@ try {
         const gap = (westWalls[i + 1].z - westWalls[i].z) - 2.109 * (westWalls[i].scale + westWalls[i + 1].scale);
         assert.ok(gap <= 0.05, `Seed #${seed} Valfoix West wall gap ${gap.toFixed(2)}m`);
       }
+
+      // Watermill shoreline placement lock: wheel submerged in real water, riverbed clear, front doorway walkable
+      const mill = ow.instances.find((i) => i.asset === 'terrain_watermill');
+      assert.ok(mill, `Seed #${seed} missing terrain_watermill`);
+      const mCos = Math.cos(mill.yaw), mSin = Math.sin(mill.yaw), mSc = mill.scale || 1;
+      const toW = (lx, lz) => [mill.x + lx * mCos + lz * mSin, mill.z - lx * mSin + lz * mCos];
+      const [wx, wz] = toW(1.08 * mSc, -0.02 * mSc);
+      const wheelBedY = getTerrainHeightExact(ow, wx, wz);
+      const wheelTile = ow.tileType[Math.round(wz) * ow.width + Math.round(wx)];
+      assert.equal(wheelTile, 8, `Seed #${seed} waterwheel at (${wx.toFixed(1)},${wz.toFixed(1)}) not on water tile (got ${wheelTile})`);
+      assert.ok(wheelBedY <= ow.waterLevel - 0.30, `Seed #${seed} riverbed under wheel too shallow (${wheelBedY.toFixed(2)} vs water ${ow.waterLevel})`);
+      const paddleBotY = computeSnappedY(ow, mill) + (0.84 - 1.00) * mSc;
+      assert.ok(paddleBotY < ow.waterLevel && paddleBotY > wheelBedY + 0.25, `Seed #${seed} paddle bottom ${paddleBotY.toFixed(2)} not cleanly submerged above riverbed ${wheelBedY.toFixed(2)}`);
+      const [dx, dz] = toW(0, 2.8);
+      assert.equal(phys.isPointWalkable(dx, dz, HERO_RADIUS), true, `Seed #${seed} watermill front doorway (${dx.toFixed(1)},${dz.toFixed(1)}) not walkable`);
     });
   }
 

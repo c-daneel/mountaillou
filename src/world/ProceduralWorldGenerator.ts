@@ -708,38 +708,47 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
   const { x: cx, z: cz } = site;
   flattenDisc(ctx.height, ctx.W, ctx.D, cx, cz, clamp(Math.round(site.h * 2) / 2, 2.0, 3.8), 14.5, 9.0, ctx.rivers);
   let bestMill: { x: number; z: number; yaw: number; wheelX: number; wheelZ: number; dryX: number; dryZ: number; score: number } | null = null;
-  for (const s of ctx.rivers.all) {
-    const distToFarm = Math.hypot(s.x - cx, s.z - cz);
-    if (distToFarm < 10 || distToFarm > 44 || ctx.bridges.some((b) => Math.hypot(b.x - s.x, b.z - s.z) < 13)) continue;
-    for (const side of [1, -1]) {
-      const bnx = s.nx * side, bnz = s.nz * side;
-      let marchD = s.w - 0.5, sx = s.x + bnx * marchD, sz = s.z + bnz * marchD;
-      while (marchD < s.w + 5.0 && ctx.rivers.waterDist(sx, sz) < 0.0) { marchD += 0.2; sx = s.x + bnx * marchD; sz = s.z + bnz * marchD; }
-      const mx = sx + bnx * 1.48, mz = sz + bnz * 1.48;
-      if (mx < 10 || mx > ctx.W - 10 || mz < 10 || mz > ctx.D - 10 || ctx.roadDist[Math.round(mz) * ctx.W + Math.round(mx)] < 3.6 || ctx.occ.overlaps(mx, mz, 3.2)) continue;
-      const yaw = Math.atan2(bnz, -bnx);
-      const [wheelX, wheelZ] = localToWorld(mx, mz, yaw, 1.72, 0);
-      const [dryX, dryZ] = localToWorld(mx, mz, yaw, -1.25, 0);
-      const [doorX, doorZ] = localToWorld(mx, mz, yaw, 0, 2.8);
-      const wheelWd = ctx.rivers.waterDist(wheelX, wheelZ);
-      if (wheelWd > 0.05 || wheelWd < -1.4 || ctx.rivers.waterDist(dryX, dryZ) < 1.8 || ctx.rivers.waterDist(doorX, doorZ) < 1.2) continue;
-      const score = distToFarm + Math.abs(wheelWd + 0.35) * 10 + (s.riverId === 'trib' ? 0 : 8);
-      if (!bestMill || score < bestMill.score) bestMill = { x: mx, z: mz, yaw, wheelX, wheelZ, dryX, dryZ, score };
+  for (const maxD of [58, 95]) {
+    if (bestMill) break;
+    for (const s of ctx.rivers.all) {
+      const distToFarm = Math.hypot(s.x - cx, s.z - cz);
+      if (distToFarm < 8 || distToFarm > maxD || ctx.bridges.some((b) => Math.hypot(b.x - s.x, b.z - s.z) < 12)) continue;
+      for (const side of [1, -1]) {
+        const bnx = s.nx * side, bnz = s.nz * side;
+        let marchD = s.w - 0.5, sx = s.x + bnx * marchD, sz = s.z + bnz * marchD;
+        while (marchD < s.w + 5.0 && ctx.rivers.waterDist(sx, sz) < 0.0) { marchD += 0.2; sx = s.x + bnx * marchD; sz = s.z + bnz * marchD; }
+        const mx = sx + bnx * 0.62, mz = sz + bnz * 0.62;
+        if (mx < 10 || mx > ctx.W - 10 || mz < 10 || mz > ctx.D - 10 || ctx.roadDist[Math.round(mz) * ctx.W + Math.round(mx)] < 3.0 || ctx.occ.overlaps(mx, mz, 3.0)) continue;
+        const yaw = Math.atan2(bnz, -bnx);
+        const [wheelX, wheelZ] = localToWorld(mx, mz, yaw, 1.08 * 1.12, -0.02 * 1.12);
+        const [dryX, dryZ] = localToWorld(mx, mz, yaw, -0.95, 0);
+        const [doorX, doorZ] = localToWorld(mx, mz, yaw, 0, 2.8);
+        const wheelWd = ctx.rivers.waterDist(wheelX, wheelZ);
+        if (wheelWd > -0.22 || wheelWd < -1.9 || ctx.rivers.waterDist(dryX, dryZ) < 0.85 || ctx.rivers.waterDist(doorX, doorZ) < 0.65) continue;
+        const score = distToFarm + Math.abs(wheelWd + 0.65) * 8 + (s.riverId === 'trib' ? 0 : 8);
+        if (!bestMill || score < bestMill.score) bestMill = { x: mx, z: mz, yaw, wheelX, wheelZ, dryX, dryZ, score };
+      }
     }
   }
   if (bestMill) {
-    const millH = clamp(getH(ctx, bestMill.dryX, bestMill.dryZ), WATER_LEVEL + 0.45, WATER_LEVEL + 1.15);
-    flattenDisc(ctx.height, ctx.W, ctx.D, bestMill.dryX, bestMill.dryZ, millH, 2.6, 4.5, ctx.rivers);
-    placeInst(ctx, 'terrain_watermill', bestMill.x, bestMill.z, bestMill.yaw, 1.12, 'wheat_farms', "L'Hers Countryside Watermill", { yOverride: millH, occRadius: 2.5, registerDoorway: true });
-    const [doorX, doorZ] = localToWorld(bestMill.x, bestMill.z, bestMill.yaw, 0, 3.1);
-    for (let s = 0; s <= 14; s++) {
-      const lx = lerp(doorX, cx, s / 14), lz = lerp(doorZ, cz, s / 14);
-      if (ctx.rivers.waterDist(lx, lz) > 1.2) paintRoadDisc(ctx, lx, lz, 1.35, 5, true);
+    const millY = +(WATER_LEVEL + 0.10).toFixed(2), bankH = WATER_LEVEL + 0.12, cosY = Math.cos(bestMill.yaw), sinY = Math.sin(bestMill.yaw);
+    for (let gz = Math.max(2, Math.floor(bestMill.z - 8.5)); gz <= Math.min(ctx.D - 3, Math.ceil(bestMill.z + 8.5)); gz++) {
+      for (let gx = Math.max(2, Math.floor(bestMill.x - 8.5)); gx <= Math.min(ctx.W - 3, Math.ceil(bestMill.x + 8.5)); gx++) {
+        const dx = gx - bestMill.x, dz = gz - bestMill.z, lx = dx * cosY - dz * sinY, lz = dx * sinY + dz * cosY, idx = gz * ctx.W + gx;
+        if (lx >= 0.72 && lx <= 2.35 && Math.abs(lz) <= 2.55) { ctx.height[idx] = Math.min(ctx.height[idx], WATER_LEVEL - 0.58); ctx.tileType[idx] = 8; }
+        else if (lx >= -6.8 && lx <= 0.50 && Math.abs(lz) <= 6.8) {
+          const blend = smoothstep(2.0, 6.6, Math.hypot(Math.max(0, Math.abs(lx + 0.5) - 1.1), Math.max(0, Math.abs(lz - 0.5) - 1.3)));
+          if (blend < 1) {
+            ctx.height[idx] = Math.max(bankH, lerp(bankH, ctx.height[idx], blend));
+            if (ctx.tileType[idx] === 8 || (blend < 0.25 && lz > 0.8 && Math.abs(lx + 0.2) < 1.8)) ctx.tileType[idx] = 5;
+          }
+        }
+      }
     }
-    ctx.watermillInfo = {
-      x: +bestMill.x.toFixed(2), z: +bestMill.z.toFixed(2), yaw: +bestMill.yaw.toFixed(3),
-      wheelX: +bestMill.wheelX.toFixed(2), wheelZ: +bestMill.wheelZ.toFixed(2), dryX: +bestMill.dryX.toFixed(2), dryZ: +bestMill.dryZ.toFixed(2),
-    };
+    placeInst(ctx, 'terrain_watermill', bestMill.x, bestMill.z, bestMill.yaw, 1.12, 'wheat_farms', "L'Hers Countryside Watermill", { yOverride: millY, occRadius: 2.35, registerDoorway: true });
+    const [doorX, doorZ] = localToWorld(bestMill.x, bestMill.z, bestMill.yaw, 0, 2.8);
+    for (let s = 0; s <= 14; s++) { const lx = lerp(doorX, cx, s / 14), lz = lerp(doorZ, cz, s / 14); if (ctx.rivers.waterDist(lx, lz) > 1.0) paintRoadDisc(ctx, lx, lz, 1.35, 5, true); }
+    ctx.watermillInfo = { x: +bestMill.x.toFixed(2), z: +bestMill.z.toFixed(2), yaw: +bestMill.yaw.toFixed(3), wheelX: +bestMill.wheelX.toFixed(2), wheelZ: +bestMill.wheelZ.toFixed(2), dryX: +bestMill.dryX.toFixed(2), dryZ: +bestMill.dryZ.toFixed(2) };
   }
   const tryFarmBldg = (asset: string, ox: number, oz: number, label: string, scale = 0.98, required = false) => {
     const cands: Array<[number, number]> = [[ox, oz]];
@@ -1134,22 +1143,16 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
       n++;
     }
   };
-  scatterWild('animal_red_deer', 14, 1.8, 10.5, false);
-  scatterWild('animal_red_squirrel', 16, 1.8, 12.0, true);
-  scatterWild('animal_mountain_goat', 8, 8.2, 16.5, false);
-  scatterWild('animal_wood_spider', 8, 2.0, 11.0, true);
+  scatterWild('animal_red_deer', 14, 1.8, 10.5, false); scatterWild('animal_red_squirrel', 16, 1.8, 12.0, true);
+  scatterWild('animal_mountain_goat', 8, 8.2, 16.5, false); scatterWild('animal_wood_spider', 8, 2.0, 11.0, true);
 }
 
 export function generateProceduralOverworld(
   seed = DEFAULT_WORLD_SEED,
-  existingDungeons?: {
-    dungeon_mines?: WorldZoneData; dungeon_crypt?: WorldZoneData;
-    dungeonRegions?: WorldRegionData[]; assetManifest?: Record<string, unknown>;
-  }
+  existingDungeons?: { dungeon_mines?: WorldZoneData; dungeon_crypt?: WorldZoneData; dungeonRegions?: WorldRegionData[]; assetManifest?: Record<string, unknown> }
 ): WorldData {
   const cleanSeed = Number.isFinite(seed) ? Math.floor(Math.abs(seed)) || DEFAULT_WORLD_SEED : DEFAULT_WORLD_SEED;
-  const rivers = buildRiverSystem(cleanSeed, WORLD_W, WORLD_D);
-  const { height, tileType } = buildBaseTerrain(cleanSeed, WORLD_W, WORLD_D, rivers);
+  const rivers = buildRiverSystem(cleanSeed, WORLD_W, WORLD_D), { height, tileType } = buildBaseTerrain(cleanSeed, WORLD_W, WORLD_D, rivers);
   const ctx: GeneratorContext = {
     seed: cleanSeed, rng: mulberry32(cleanSeed), W: WORLD_W, D: WORLD_D, height, tileType, rivers,
     occ: new OccupancyMap(WORLD_W, WORLD_D), roadMask: new Uint8Array(WORLD_W * WORLD_D),
@@ -1159,10 +1162,8 @@ export function generateProceduralOverworld(
     minePortal: [152, 196], mineExit: [152, 200], chateauTop: [168, 15, 36],
   };
   const sites = planAllRegions(ctx);
-  buildMontaillouVillage(ctx, sites.montaillou);
-  buildValfoixCity(ctx, sites.valfoix);
-  buildRoadAndBridgeNetwork(ctx, sites);
-  buildWheatFarmsAndWatermill(ctx, sites.wheat_farms);
+  buildMontaillouVillage(ctx, sites.montaillou); buildValfoixCity(ctx, sites.valfoix);
+  buildRoadAndBridgeNetwork(ctx, sites); buildWheatFarmsAndWatermill(ctx, sites.wheat_farms);
   buildSilverMinesQuarry(ctx, sites.silver_mines);
   buildRemainingPois(ctx, sites);
   // Stage 8B: Re-seat every bridge & approach pad flush against final post-POI terrain
