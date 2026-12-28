@@ -78,7 +78,7 @@ async function bootstrap(): Promise<void> {
   dialogueSystem.init(data.story);
   questSystem.init(data.story);
 
-  let lastHoverMs = 0, lastMouseX = 0, lastMouseY = 0;
+  let lastHoverMs = 0, lastMouseX = 0, lastMouseY = 0, hasPointer = false, lastNdcX = 0, lastNdcY = 0;
   canvas.addEventListener('pointermove', (e) => { lastMouseX = e.clientX; lastMouseY = e.clientY; });
 
   const sceneMgr = new SceneManager(canvas);
@@ -116,17 +116,13 @@ async function bootstrap(): Promise<void> {
   uiRoot.innerHTML = '';
   const uiMgr = new UIManager(uiRoot, combatCtrl, explorationCtrl, streamer, sceneMgr);
 
-  const clearHover = () => {
+  const clearHover = (resetPointer = false) => {
+    if (resetPointer) hasPointer = false;
     streamer.clearHoverHighlight(); combatCtrl.clearHoverPreview();
     canvas.style.cursor = 'default'; uiMgr.setHoverTooltip(null, 0, 0);
   };
-  eventBus.on('zone:changed', clearHover); eventBus.on('combat:start', clearHover);
-
-  sceneMgr.onHoverWorld = (ndcX, ndcY) => {
+  const runHoverPick = (ndcX: number, ndcY: number) => {
     if (!worldInited || gameStore.state.activeModal !== 'none' || gameStore.state.mode === 'party_select') { clearHover(); return; }
-    const now = performance.now();
-    if (now - lastHoverMs < 40) return;
-    lastHoverMs = now;
     const pick = streamer.pickAtNDC(ndcX, ndcY, sceneMgr.camera);
     if (gameStore.state.mode === 'combat') combatCtrl.handleWorldHover(pick); else combatCtrl.clearHoverPreview();
     if (pick) {
@@ -135,7 +131,13 @@ async function bootstrap(): Promise<void> {
       uiMgr.setHoverTooltip(formatHoverTooltip(pick, streamer), lastMouseX, lastMouseY);
     } else clearHover();
   };
-  canvas.addEventListener('pointerleave', clearHover);
+  eventBus.on('zone:changed', () => clearHover()); eventBus.on('combat:start', () => clearHover());
+  sceneMgr.onHoverWorld = (ndcX, ndcY) => {
+    hasPointer = true; lastNdcX = ndcX; lastNdcY = ndcY;
+    const now = performance.now(); if (now - lastHoverMs < 40) return;
+    lastHoverMs = now; runHoverPick(ndcX, ndcY);
+  };
+  canvas.addEventListener('pointerleave', () => clearHover(true));
 
   (window as unknown as Record<string, unknown>).__MONT_GAME__ = {
     store: gameStore, eventBus, audioSystem, dialogueSystem, questSystem,
@@ -155,7 +157,12 @@ async function bootstrap(): Promise<void> {
     characterAnimator.update(dt, sceneMgr.camState.target.x, sceneMgr.camState.target.z, timeSec, (x, z) => (streamer.activeZone ? getZoneHeight(streamer.activeZone, x, z) : 0), sceneMgr.camState.dist);
     heroEquipmentVisuals.update(timeSec);
     streamer.updateStreaming(sceneMgr.camState.target.x, sceneMgr.camState.target.z, now, 28, undefined, sceneMgr.camState.dist);
-    sceneMgr.update(dt);
+    sceneMgr.updateCamera(dt);
+    if (hasPointer && worldInited && !sceneMgr.isDraggingCamera() && gameStore.state.activeModal === 'none' && gameStore.state.mode !== 'party_select' && now - lastHoverMs >= 45) {
+      lastHoverMs = now; runHoverPick(lastNdcX, lastNdcY);
+    }
+    streamer.syncHoverOutline(timeSec);
+    sceneMgr.render();
     uiMgr.updateCombatNameplates(now);
     requestAnimationFrame(loop);
   };

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { type CharAssetBundle, getCharAssetsSync, preloadCharacterAssets } from '../char/charAssets';
+import { CHAR_LEGS_GLSL, type CharAssetBundle, type CharMaterialUniforms, getCharAssetsSync, preloadCharacterAssets } from '../char/charAssets';
 import type { CharacterActorHandle } from '../char/characterActor';
 import { createCharacterActor, isEntityGeometryCached, prewarmEntityGeometry } from '../char/characterPresets';
 import { eventBus } from '../core/eventBus';
@@ -270,6 +270,14 @@ export class WorldStreamer {
   private readonly animDummy = new THREE.Object3D(); private readonly batchDummy = new THREE.Object3D(); private readonly batchFinalMat = new THREE.Matrix4();
   private hoverTileMesh: THREE.Mesh; private lastHoverTileKey = ''; private hoverStencilMesh: THREE.Mesh;
   private hoverOutlineMesh: THREE.Mesh; private hoverOutlineMat: THREE.ShaderMaterial; private hoverOutlineCache = new Map<string, THREE.BufferGeometry>();
+  private readonly smoothOutlineGeos = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+  private hoverLiveGroup = new THREE.Group(); private liveStencilMat!: THREE.MeshBasicMaterial; private liveOutlineMat!: THREE.MeshBasicMaterial;
+  private hoverLiveProxies: Array<{ src: THREE.Mesh; srcGeo: THREE.BufferGeometry; stencil: THREE.Mesh; outline: THREE.Mesh; charUniforms: CharMaterialUniforms | null }> = [];
+  private readonly liveSrcBuf: THREE.Mesh[] = [];
+  private readonly liveCharUniforms = {
+    uColor: { value: new THREE.Color(0xfbbf24) }, uOpacity: { value: 0.94 }, uOutlineWidth: { value: 0.048 },
+    uFist: { value: new THREE.Vector2(0, 0) }, uLegP: { value: Array.from({ length: 6 }, () => new THREE.Vector3(0, -9, 0)) }, uLegR: { value: new THREE.Vector4(0.11, 0.09, 0.07, 0.03) },
+  };
   private hoverOutlineFollowObj: THREE.Object3D | null = null; private hoverOutlineReqId = 0; private hoverDoorFrameMesh: THREE.LineSegments;
   private instancedPropsGroup = new THREE.Group(); private waterwheels: Array<{ mesh: THREE.Object3D; speed: number }> = [];
   private treeLodSubmeshes: Map<string, { lod1: ExtractedSubmesh[]; lod2: ExtractedSubmesh[] }> | null = null;
@@ -308,28 +316,47 @@ export class WorldStreamer {
     this.worldRoot.add(this.zoneContainer, this.partyGroup, this.combatOverlayGroup, ...this.sharedPointLights);
     this.hoverTileMesh = createTerrainTileOutlineMesh(0xfbbf24, 0.92);
     this.worldRoot.add(this.hoverTileMesh);
-    const stencilMat = new THREE.MeshBasicMaterial({
-      colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
-      stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc,
-      stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.ReplaceStencilOp,
-    });
-    this.hoverStencilMesh = new THREE.Mesh(new THREE.BufferGeometry(), stencilMat);
+    const stencilOpts = { transparent: true, colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.ReplaceStencilOp } as const;
+    this.hoverStencilMesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(stencilOpts));
     this.hoverStencilMesh.visible = false; this.hoverStencilMesh.frustumCulled = false; this.hoverStencilMesh.renderOrder = 24;
-    this.worldRoot.add(this.hoverStencilMesh);
     this.hoverOutlineMat = new THREE.ShaderMaterial({
       side: THREE.BackSide, transparent: true, depthTest: true, depthWrite: false,
-      stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc,
-      stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.ReplaceStencilOp,
+      stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.ReplaceStencilOp,
       uniforms: { uColor: { value: new THREE.Color(0xfbbf24) }, uOpacity: { value: 0.94 }, uOutlineWidth: { value: 0.048 } },
       vertexShader: `uniform float uOutlineWidth; void main() { vec3 n = length(normal) > 1e-4 ? normalize(normal) : vec3(0.0, 1.0, 0.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position + n * uOutlineWidth, 1.0); }`,
       fragmentShader: `uniform vec3 uColor; uniform float uOpacity; void main() { gl_FragColor = vec4(uColor, uOpacity); }`,
     });
     this.hoverOutlineMesh = new THREE.Mesh(new THREE.BufferGeometry(), this.hoverOutlineMat);
     this.hoverOutlineMesh.visible = false; this.hoverOutlineMesh.frustumCulled = false; this.hoverOutlineMesh.renderOrder = 25;
-    this.worldRoot.add(this.hoverOutlineMesh);
+    this.liveStencilMat = new THREE.MeshBasicMaterial(stencilOpts);
+    this.liveStencilMat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, this.liveCharUniforms);
+      sh.vertexShader = (`attribute float aCol; attribute vec4 aFist; uniform vec2 uFist;\n` + sh.vertexShader)
+        .replace('#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + CHAR_LEGS_GLSL)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat fistK = aFist.w > 0.5 ? uFist.x : aFist.w < -0.5 ? uFist.y : 0.0;\ntransformed += aFist.xyz * fistK;')
+        .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nif (aCol > 0.0) transformed = mix(transformed, legPush(transformed), aCol);');
+    };
+    this.liveStencilMat.customProgramCacheKey = () => 'montaillou_live_stencil_v1';
+    this.liveOutlineMat = new THREE.MeshBasicMaterial({
+      side: THREE.BackSide, transparent: true, depthTest: true, depthWrite: false, fog: false, toneMapped: false,
+      stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.ReplaceStencilOp,
+    });
+    this.liveOutlineMat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, this.liveCharUniforms);
+      sh.vertexShader = (`attribute float aCol; attribute vec4 aFist; attribute vec3 aFistN; uniform vec2 uFist; uniform float uOutlineWidth;\n` + sh.vertexShader)
+        .replace('#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + CHAR_LEGS_GLSL)
+        .replace('#if defined ( USE_ENVMAP ) || defined ( USE_SKINNING )', '#if 1')
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nfloat fistK = aFist.w > 0.5 ? uFist.x : aFist.w < -0.5 ? uFist.y : 0.0;\nobjectNormal = length(objectNormal + aFistN * fistK) > 1e-4 ? normalize(objectNormal + aFistN * fistK) : vec3(0.0, 1.0, 0.0);')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += aFist.xyz * fistK;')
+        .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nif (aCol > 0.0) transformed = mix(transformed, legPush(transformed), aCol);')
+        .replace('#include <project_vertex>', `vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);\nvec3 outN = normalMatrix * objectNormal; float tnL = length(outN);\nmvPosition.xyz += (tnL > 1e-5 ? outN / tnL : vec3(0.0, 1.0, 0.0)) * uOutlineWidth;\ngl_Position = projectionMatrix * mvPosition;`);
+      sh.fragmentShader = 'uniform vec3 uColor; uniform float uOpacity; void main() { gl_FragColor = vec4(uColor, uOpacity); }';
+    };
+    this.liveOutlineMat.customProgramCacheKey = () => 'montaillou_live_outline_v1';
+    this.hoverLiveGroup.visible = false;
     this.hoverDoorFrameMesh = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2.1, 2.2, 0.45)), new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.95 }));
     this.hoverDoorFrameMesh.visible = false; this.hoverDoorFrameMesh.renderOrder = 26;
-    this.worldRoot.add(this.hoverDoorFrameMesh);
+    this.worldRoot.add(this.hoverStencilMesh, this.hoverOutlineMesh, this.hoverLiveGroup, this.hoverDoorFrameMesh);
     this.scene.add(this.worldRoot);
     characterAnimator.attachScene(this.scene);
     eventBus.on('world:settingsChanged', () => {
@@ -369,16 +396,14 @@ export class WorldStreamer {
     this.hoverTileMesh.visible = true;
   }
   public clearHoverHighlight(): void {
-    this.hoverTileMesh.visible = this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = this.hoverDoorFrameMesh.visible = false;
+    this.hoverTileMesh.visible = this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = this.hoverDoorFrameMesh.visible = this.hoverLiveGroup.visible = false;
     this.hoverOutlineFollowObj = null; this.hoverOutlineReqId++; this.lastHoverTileKey = '';
   }
   public setHoverPick(pick: PickedWorldEntity | null): void {
     if (!pick || !this.activeZone) { this.clearHoverHighlight(); return; }
     if (pick.kind === 'ground') {
-      this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = this.hoverDoorFrameMesh.visible = false;
-      this.hoverOutlineFollowObj = null; this.hoverOutlineReqId++;
-      this.setHoverTile(pick.point.x, pick.point.z);
-      return;
+      this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = this.hoverDoorFrameMesh.visible = this.hoverLiveGroup.visible = false;
+      this.hoverOutlineFollowObj = null; this.hoverOutlineReqId++; this.setHoverTile(pick.point.x, pick.point.z); return;
     }
     if (pick.kind === 'portal' && pick.portalTargetZone && pick.portalTargetZone !== 'overworld') this.prefetchZoneAssets(pick.portalTargetZone);
     this.hoverTileMesh.visible = this.hoverDoorFrameMesh.visible = false;
@@ -387,48 +412,39 @@ export class WorldStreamer {
       hearth: [0xfb923c, 0.056], chest: [0xfde047, 0.048], bench: [0xfbbf24, 0.042], well: [0x38bdf8, 0.046], stall: [0xfbbf24, 0.046],
     };
     let [outlineColor, outlineWidth] = styleMap[pick.kind] ?? [0xfbbf24, 0.048];
+    const setStyle = (c: number, w: number) => {
+      this.hoverOutlineMat.uniforms.uColor.value.setHex(c); this.hoverOutlineMat.uniforms.uOutlineWidth.value = w;
+      this.liveCharUniforms.uColor.value.setHex(c); this.liveCharUniforms.uOutlineWidth.value = w;
+    };
     if (pick.kind === 'hero' && pick.heroIndex !== undefined) {
       const hero = gameStore.state.party[pick.heroIndex], heroRoot = this.heroVisualRoots[pick.heroIndex];
-      this.hoverOutlineMat.uniforms.uColor.value.setHex(hero?.accentColor ? new THREE.Color(hero.accentColor).getHex() : 0x38bdf8);
-      this.hoverOutlineMat.uniforms.uOutlineWidth.value = 0.042;
-      if (heroRoot) this.applyLiveObjectOutline(null, heroRoot); else this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = false;
+      setStyle(hero?.accentColor ? new THREE.Color(hero.accentColor).getHex() : 0x38bdf8, 0.042);
+      if (heroRoot) this.applyLiveObjectOutline(heroRoot); else this.clearHoverHighlight();
       return;
     }
     if (pick.kind === 'pickup' && pick.pickup) {
-      const def = pick.pickup, key = `${this.activeZone.id}:${def.id}`;
-      const done = gameStore.state.collectedPickupKeys.includes(key) || Boolean(def.bookId && gameStore.state.unlockedBooks.includes(def.bookId));
+      const def = pick.pickup, done = gameStore.state.collectedPickupKeys.includes(`${this.activeZone.id}:${def.id}`) || Boolean(def.bookId && gameStore.state.unlockedBooks.includes(def.bookId));
       outlineColor = def.kind === 'book' ? (done ? 0x93c5fd : 0xfde047) : def.kind === 'loot' ? (done ? 0x93c5fd : 0x34d399) : def.kind === 'inspect' ? 0x93c5fd : def.kind === 'herb' ? 0x34d399 : def.kind === 'ore' ? 0x38bdf8 : 0xfbbf24;
       outlineWidth = def.kind === 'bounty' ? 0.052 : 0.036;
     }
-    this.hoverOutlineMat.uniforms.uColor.value.setHex(outlineColor);
-    this.hoverOutlineMat.uniforms.uOutlineWidth.value = outlineWidth;
+    setStyle(outlineColor, outlineWidth);
     if (pick.kind === 'pickup' && pick.pickup) {
       const def = pick.pickup;
       if (def.kind === 'bounty') {
-        const b = this.activeZone.instances.find((i) => i.asset === 'terrain_bounty_board');
+        const b = this.activeZone.instances.filter((i) => i.asset === 'terrain_bounty_board').sort((a, c) => Math.hypot(a.x - def.x, a.z - def.z) - Math.hypot(c.x - def.x, c.z - def.z))[0];
         if (b) { this.applyStaticAssetOutline('asset:terrain_bounty_board', 'terrain_bounty_board', b.x, computeSnappedY(this.activeZone, b), b.z, b.yaw || 0, b.scale || 1); return; }
       }
       const entry = this.pickupMeshes.get(def.id);
-      if (entry?.group.visible) { this.applyLiveObjectOutline(def.fixture ? null : `pickup:${def.kind}`, entry.visualRoot); return; }
-      this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = false;
-      return;
+      if (entry?.group.visible) { this.applyLiveObjectOutline(entry.visualRoot); return; }
+      this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = this.hoverLiveGroup.visible = false; return;
     }
-    if (pick.kind === 'well' && pick.well && pick.instance) {
-      this.applyStaticAssetOutline(`asset:${pick.instance.asset}`, pick.instance.asset, pick.instance.x, pick.well.baseY, pick.instance.z, pick.instance.yaw || 0, pick.instance.scale || 1);
-      return;
-    }
-    if (pick.kind === 'stall' && pick.stall && pick.instance) {
-      this.applyStaticAssetOutline(`asset:${pick.instance.asset}`, pick.instance.asset, pick.instance.x, pick.stall.baseY, pick.instance.z, pick.instance.yaw || 0, pick.instance.scale || 1);
-      return;
-    }
+    if (pick.kind === 'well' && pick.well && pick.instance) { this.applyStaticAssetOutline(`asset:${pick.instance.asset}`, pick.instance.asset, pick.instance.x, pick.well.baseY, pick.instance.z, pick.instance.yaw || 0, pick.instance.scale || 1); return; }
+    if (pick.kind === 'stall' && pick.stall && pick.instance) { this.applyStaticAssetOutline(`asset:${pick.instance.asset}`, pick.instance.asset, pick.instance.x, pick.stall.baseY, pick.instance.z, pick.instance.yaw || 0, pick.instance.scale || 1); return; }
     if (pick.kind === 'bench' && pick.bench && pick.instance) {
-      if (!pick.instance.asset.startsWith('int_')) {
-        this.applyStaticAssetOutline(`asset:${pick.instance.asset}`, pick.instance.asset, pick.instance.x, pick.bench.baseY, pick.instance.z, pick.instance.yaw || 0, pick.instance.scale || 1);
-        return;
-      }
+      if (!pick.instance.asset.startsWith('int_')) { this.applyStaticAssetOutline(`asset:${pick.instance.asset}`, pick.instance.asset, pick.instance.x, pick.bench.baseY, pick.instance.z, pick.instance.yaw || 0, pick.instance.scale || 1); return; }
       const bProxy = this.benchHitProxies.find((bp) => bp.userData?.benchTarget?.seatKey === pick.bench!.seatKey);
       if (bProxy) {
-        this.hoverOutlineReqId++; this.hoverOutlineFollowObj = null;
+        this.hoverOutlineReqId++; this.hoverOutlineFollowObj = null; this.hoverLiveGroup.visible = false;
         if (!this.benchOutlineGeo) this.benchOutlineGeo = this.buildSmoothOutlineGeometry(new THREE.Mesh(this.benchUnitBoxGeo));
         if (this.hoverOutlineMesh.geometry !== this.benchOutlineGeo) this.hoverOutlineMesh.geometry = this.hoverStencilMesh.geometry = this.benchOutlineGeo;
         for (const m of [this.hoverStencilMesh, this.hoverOutlineMesh]) { m.position.copy(bProxy.position); m.rotation.copy(bProxy.rotation); m.scale.copy(bProxy.scale); m.updateMatrixWorld(true); m.visible = true; }
@@ -439,85 +455,99 @@ export class WorldStreamer {
       const sp = this.spawnedProps.find((p) => p.index === pick.instanceIndex);
       if (sp?.group.visible) {
         if (sp.kind === 'portal' && sp.inst.y < -5) {
-          this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = false; this.hoverOutlineFollowObj = null;
-          this.hoverDoorFrameMesh.position.set(sp.inst.x, 1.1, sp.inst.z); this.hoverDoorFrameMesh.visible = true;
-          return;
+          this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = this.hoverLiveGroup.visible = false; this.hoverOutlineFollowObj = null;
+          this.hoverDoorFrameMesh.position.set(sp.inst.x, 1.1, sp.inst.z); this.hoverDoorFrameMesh.visible = true; return;
         }
-        if (sp.kind === 'npc' || sp.kind === 'enemy' || sp.kind === 'wildlife') { if (sp.loaded) { this.applyLiveObjectOutline(null, sp.group); return; } }
+        if (sp.kind === 'npc' || sp.kind === 'enemy' || sp.kind === 'wildlife') { if (sp.loaded) { this.applyLiveObjectOutline(sp.group); return; } }
         else { this.applyStaticAssetOutline(`asset:${sp.inst.asset}`, sp.inst.asset, sp.group.position.x, sp.group.position.y, sp.group.position.z, sp.group.rotation.y, sp.inst.scale || 1); return; }
       }
       const bProxy = this.buildingHitProxies.find((bp) => bp.userData?.instanceIndex === pick.instanceIndex);
-      if (bProxy && pick.instance) {
-        this.applyStaticAssetOutline(`asset:${pick.instance.asset}`, pick.instance.asset, bProxy.position.x, bProxy.position.y, bProxy.position.z, bProxy.rotation.y, pick.instance.scale || 1);
-        return;
-      }
+      if (bProxy && pick.instance) { this.applyStaticAssetOutline(`asset:${pick.instance.asset}`, pick.instance.asset, bProxy.position.x, bProxy.position.y, bProxy.position.z, bProxy.rotation.y, pick.instance.scale || 1); return; }
     }
-    this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = false;
+    this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = this.hoverLiveGroup.visible = false;
+  }
+  private computeWeldedSmoothNormals(posArr: ArrayLike<number>, vertCount: number, idxGet: (i: number) => number, idxCount: number): Float32Array {
+    const normArr = new Float32Array(vertCount * 3), sums = new Map<string, [number, number, number]>(), keys = new Array<string>(vertCount);
+    for (let i = 0; i < vertCount; i++) { const o = i * 3, k = `${Math.round(posArr[o] * 1000)},${Math.round(posArr[o + 1] * 1000)},${Math.round(posArr[o + 2] * 1000)}`; keys[i] = k; if (!sums.has(k)) sums.set(k, [0, 0, 0]); }
+    const pA = new THREE.Vector3(), pB = new THREE.Vector3(), pC = new THREE.Vector3(), ab = new THREE.Vector3(), ac = new THREE.Vector3(), fn = new THREE.Vector3();
+    for (let i = 0; i + 2 < idxCount; i += 3) {
+      const ia = idxGet(i), ib = idxGet(i + 1), ic = idxGet(i + 2);
+      pA.set(posArr[ia * 3], posArr[ia * 3 + 1], posArr[ia * 3 + 2]); pB.set(posArr[ib * 3], posArr[ib * 3 + 1], posArr[ib * 3 + 2]); pC.set(posArr[ic * 3], posArr[ic * 3 + 1], posArr[ic * 3 + 2]);
+      fn.crossVectors(ab.subVectors(pB, pA), ac.subVectors(pC, pA)); if (fn.lengthSq() < 1e-12) continue; fn.normalize();
+      for (const id of [ia, ib, ic]) { const s = sums.get(keys[id])!; s[0] += fn.x; s[1] += fn.y; s[2] += fn.z; }
+    }
+    for (let i = 0; i < vertCount; i++) {
+      const s = sums.get(keys[i])!, len = Math.hypot(s[0], s[1], s[2]), o = i * 3;
+      if (len > 1e-5) { normArr[o] = s[0] / len; normArr[o + 1] = s[1] / len; normArr[o + 2] = s[2] / len; } else { normArr[o] = 0; normArr[o + 1] = 1; normArr[o + 2] = 0; }
+    }
+    return normArr;
+  }
+  private getSmoothOutlineGeo(srcGeo: THREE.BufferGeometry): THREE.BufferGeometry {
+    const hit = this.smoothOutlineGeos.get(srcGeo); if (hit) return hit;
+    const posAttr = srcGeo.getAttribute('position') as THREE.BufferAttribute, idx = srcGeo.getIndex(), out = new THREE.BufferGeometry();
+    if (!posAttr || posAttr.count === 0) return out;
+    const posArr = posAttr.array as Float32Array;
+    const normArr = this.computeWeldedSmoothNormals(posArr, posAttr.count, idx ? (i) => idx.getX(i) : (i) => i, idx ? idx.count : posAttr.count);
+    out.setAttribute('position', posAttr); out.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+    if (idx) out.setIndex(idx);
+    for (const k of ['skinIndex', 'skinWeight', 'aFist', 'aFistN', 'aCol']) { const a = srcGeo.getAttribute(k); if (a) out.setAttribute(k, a); }
+    out.boundingSphere = srcGeo.boundingSphere;
+    this.smoothOutlineGeos.set(srcGeo, out); return out;
   }
   private buildSmoothOutlineGeometry(root: THREE.Object3D): THREE.BufferGeometry {
     root.updateMatrixWorld(true);
-    const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert(), relMat = new THREE.Matrix4(), invMesh = new THREE.Matrix4();
-    const vTmp = new THREE.Vector3(), vBase = new THREE.Vector3(), vAcc = new THREE.Vector3(), posChunks: number[] = [], idxChunks: number[] = [];
+    const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert(), relMat = new THREE.Matrix4(), vTmp = new THREE.Vector3(), posChunks: number[] = [], idxChunks: number[] = [];
     let vertOffset = 0;
     root.traverse((child) => {
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh || !mesh.visible || !mesh.geometry || (mesh.layers.mask & 1) === 0 || mesh === this.hoverOutlineMesh || mesh === this.hoverStencilMesh) return;
       const mat = mesh.material as THREE.Material | THREE.Material[] | undefined; if (!mat || (!Array.isArray(mat) && mat.visible === false)) return;
       const posAttr = mesh.geometry.getAttribute('position'); if (!posAttr || posAttr.count === 0) return;
-      const sm = (mesh as THREE.SkinnedMesh).isSkinnedMesh ? (mesh as THREE.SkinnedMesh) : null;
       relMat.multiplyMatrices(invRoot, mesh.matrixWorld);
-      if (sm && sm.skeleton) {
-        invMesh.copy(sm.matrixWorld).invert();
-        const boneMats = sm.skeleton.bones.map((bn, bi) => new THREE.Matrix4().multiplyMatrices(invMesh, bn.matrixWorld).multiply(sm.skeleton.boneInverses[bi]));
-        const si = mesh.geometry.getAttribute('skinIndex'), sw = mesh.geometry.getAttribute('skinWeight'), aFist = mesh.geometry.getAttribute('aFist');
-        const uFist = (!Array.isArray(mat) && (mat as { charUniforms?: { uFist?: { value: THREE.Vector2 } } }).charUniforms?.uFist?.value) || null;
-        for (let i = 0; i < posAttr.count; i++) {
-          vBase.fromBufferAttribute(posAttr, i);
-          if (aFist && uFist) { const fw = aFist.getW(i), fk = fw > 0.5 ? uFist.x : fw < -0.5 ? uFist.y : 0; if (fk) { vBase.x += aFist.getX(i) * fk; vBase.y += aFist.getY(i) * fk; vBase.z += aFist.getZ(i) * fk; } }
-          if (si && sw) {
-            const w0 = sw.getX(i), w1 = sw.getY(i), w2 = sw.getZ(i), w3 = sw.getW(i), wSum = w0 + w1 + w2 + w3, invW = wSum > 1e-6 ? 1 / wSum : 0;
-            vAcc.set(0, 0, 0);
-            const ws = [w0 * invW, w1 * invW, w2 * invW, w3 * invW], is = [si.getX(i), si.getY(i), si.getZ(i), si.getW(i)];
-            for (let k = 0; k < 4; k++) { const wk = ws[k], bm = boneMats[is[k]]; if (wk > 1e-6 && bm) { vTmp.copy(vBase).applyMatrix4(bm); vAcc.addScaledVector(vTmp, wk); } }
-            vTmp.copy(wSum > 1e-6 ? vAcc : vBase);
-          } else vTmp.copy(vBase);
-          vTmp.applyMatrix4(relMat); posChunks.push(vTmp.x, vTmp.y, vTmp.z);
-        }
-      } else for (let i = 0; i < posAttr.count; i++) { vTmp.fromBufferAttribute(posAttr, i).applyMatrix4(relMat); posChunks.push(vTmp.x, vTmp.y, vTmp.z); }
+      for (let i = 0; i < posAttr.count; i++) { vTmp.fromBufferAttribute(posAttr, i).applyMatrix4(relMat); posChunks.push(vTmp.x, vTmp.y, vTmp.z); }
       const index = mesh.geometry.getIndex();
       for (let i = 0; i < (index ? index.count : posAttr.count); i++) idxChunks.push((index ? index.getX(i) : i) + vertOffset);
       vertOffset += posAttr.count;
     });
     const out = new THREE.BufferGeometry(); if (vertOffset === 0) return out;
-    const posArr = new Float32Array(posChunks), normArr = new Float32Array(posArr.length), smoothSums = new Map<string, [number, number, number]>(), vertKeys = new Array<string>(vertOffset);
-    for (let i = 0; i < vertOffset; i++) { const o = i * 3, k = `${Math.round(posArr[o] * 1000)},${Math.round(posArr[o + 1] * 1000)},${Math.round(posArr[o + 2] * 1000)}`; vertKeys[i] = k; if (!smoothSums.has(k)) smoothSums.set(k, [0, 0, 0]); }
-    const pA = new THREE.Vector3(), pB = new THREE.Vector3(), pC = new THREE.Vector3(), ab = new THREE.Vector3(), ac = new THREE.Vector3(), fn = new THREE.Vector3();
-    for (let i = 0; i + 2 < idxChunks.length; i += 3) {
-      const ia = idxChunks[i], ib = idxChunks[i + 1], ic = idxChunks[i + 2];
-      pA.set(posArr[ia * 3], posArr[ia * 3 + 1], posArr[ia * 3 + 2]); pB.set(posArr[ib * 3], posArr[ib * 3 + 1], posArr[ib * 3 + 2]); pC.set(posArr[ic * 3], posArr[ic * 3 + 1], posArr[ic * 3 + 2]);
-      fn.crossVectors(ab.subVectors(pB, pA), ac.subVectors(pC, pA)); if (fn.lengthSq() < 1e-12) continue; fn.normalize();
-      for (const idx of [ia, ib, ic]) { const s = smoothSums.get(vertKeys[idx])!; s[0] += fn.x; s[1] += fn.y; s[2] += fn.z; }
-    }
-    for (let i = 0; i < vertOffset; i++) {
-      const s = smoothSums.get(vertKeys[i])!, len = Math.hypot(s[0], s[1], s[2]), o = i * 3;
-      if (len > 1e-5) { normArr[o] = s[0] / len; normArr[o + 1] = s[1] / len; normArr[o + 2] = s[2] / len; } else { normArr[o] = 0; normArr[o + 1] = 1; normArr[o + 2] = 0; }
-    }
-    out.setAttribute('position', new THREE.BufferAttribute(posArr, 3)); out.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+    const posArr = new Float32Array(posChunks);
+    out.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(this.computeWeldedSmoothNormals(posArr, vertOffset, (i) => idxChunks[i], idxChunks.length), 3));
     out.setIndex(vertOffset > 65535 ? new THREE.Uint32BufferAttribute(idxChunks, 1) : new THREE.Uint16BufferAttribute(idxChunks, 1)); out.computeBoundingSphere(); return out;
   }
-  private applyLiveObjectOutline(cacheKey: string | null, targetObj: THREE.Object3D): void {
-    this.hoverOutlineReqId++;
-    let geo = cacheKey ? this.hoverOutlineCache.get(cacheKey) : undefined;
-    if (!geo) {
-      geo = this.buildSmoothOutlineGeometry(targetObj);
-      if (cacheKey) this.hoverOutlineCache.set(cacheKey, geo);
-      else if (this.hoverOutlineMesh.geometry && !Array.from(this.hoverOutlineCache.values()).includes(this.hoverOutlineMesh.geometry)) this.hoverOutlineMesh.geometry.dispose();
+  private collectVisibleMeshes(node: THREE.Object3D, out: THREE.Mesh[]): void {
+    if (!node.visible) return;
+    const m = node as THREE.Mesh;
+    if (m.isMesh && m.geometry && (m.layers.mask & 1) !== 0 && m !== this.hoverOutlineMesh && m !== this.hoverStencilMesh) {
+      const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+      if (mat && (Array.isArray(mat) || mat.visible !== false)) out.push(m);
     }
-    if (this.hoverOutlineMesh.geometry !== geo) this.hoverOutlineMesh.geometry = this.hoverStencilMesh.geometry = geo;
-    this.hoverOutlineFollowObj = targetObj; this.syncHoverOutlineTransform(); this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = true;
+    for (const c of node.children) this.collectVisibleMeshes(c, out);
+  }
+  private rebuildLiveOutlineProxies(sources: THREE.Mesh[]): void {
+    this.hoverLiveGroup.clear(); this.hoverLiveProxies = [];
+    for (const src of sources) {
+      const geo = this.getSmoothOutlineGeo(src.geometry), sm = (src as THREE.SkinnedMesh).isSkinnedMesh ? (src as THREE.SkinnedMesh) : null;
+      const mk = (mat: THREE.Material, ro: number): THREE.Mesh => {
+        const p = sm?.skeleton ? new THREE.SkinnedMesh(geo, mat) : new THREE.Mesh(geo, mat);
+        if (sm?.skeleton) { (p as THREE.SkinnedMesh).bindMode = sm.bindMode; (p as THREE.SkinnedMesh).bind(sm.skeleton, sm.bindMatrix); }
+        p.frustumCulled = false; p.matrixAutoUpdate = false; p.renderOrder = ro; return p;
+      };
+      const stencil = mk(this.liveStencilMat, 24), outline = mk(this.liveOutlineMat, 25);
+      const charUniforms = (!Array.isArray(src.material) && (src.material as { charUniforms?: CharMaterialUniforms }).charUniforms) || null;
+      this.hoverLiveGroup.add(stencil, outline); this.hoverLiveProxies.push({ src, srcGeo: src.geometry, stencil, outline, charUniforms });
+    }
+  }
+  private applyLiveObjectOutline(targetObj: THREE.Object3D): void {
+    this.hoverOutlineReqId++; this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = false;
+    if (this.hoverOutlineFollowObj !== targetObj) {
+      this.hoverOutlineFollowObj = targetObj; this.liveSrcBuf.length = 0; this.collectVisibleMeshes(targetObj, this.liveSrcBuf);
+      this.rebuildLiveOutlineProxies(this.liveSrcBuf);
+    }
+    this.syncHoverOutline(performance.now() * 0.001);
   }
   private applyStaticAssetOutline(cacheKey: string, assetName: string, x: number, y: number, z: number, yaw: number, scale: number): void {
-    const reqId = ++this.hoverOutlineReqId; this.hoverOutlineFollowObj = null;
+    const reqId = ++this.hoverOutlineReqId; this.hoverOutlineFollowObj = null; this.hoverLiveGroup.visible = false;
     const showGeo = (geo: THREE.BufferGeometry) => {
       if (reqId !== this.hoverOutlineReqId) return;
       if (this.hoverOutlineMesh.geometry !== geo) this.hoverOutlineMesh.geometry = this.hoverStencilMesh.geometry = geo;
@@ -528,43 +558,52 @@ export class WorldStreamer {
       let geo = this.hoverOutlineCache.get(cacheKey); if (!geo) { geo = this.buildSmoothOutlineGeometry(tpl.scene); this.hoverOutlineCache.set(cacheKey, geo); } showGeo(geo);
     }).catch(() => { if (reqId === this.hoverOutlineReqId) this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = false; });
   }
-  private syncHoverOutlineTransform(): void {
+  public syncHoverOutline(timeSec: number): void {
+    const pulse = 0.84 + Math.sin(timeSec * 5.2) * 0.14;
+    if (this.hoverOutlineMesh.visible) this.hoverOutlineMat.uniforms.uOpacity.value = pulse;
     const target = this.hoverOutlineFollowObj;
-    if (!target || !target.visible) { if (target && !target.visible) this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = false; return; }
-    target.updateMatrixWorld(true);
-    target.matrixWorld.decompose(this.hoverOutlineMesh.position, this.hoverOutlineMesh.quaternion, this.hoverOutlineMesh.scale);
-    this.hoverStencilMesh.position.copy(this.hoverOutlineMesh.position); this.hoverStencilMesh.quaternion.copy(this.hoverOutlineMesh.quaternion); this.hoverStencilMesh.scale.copy(this.hoverOutlineMesh.scale);
+    if (!target) { this.hoverLiveGroup.visible = false; return; }
+    for (let o: THREE.Object3D | null = target; o; o = o.parent) if (!o.visible) { this.hoverLiveGroup.visible = false; return; }
+    this.liveSrcBuf.length = 0; this.collectVisibleMeshes(target, this.liveSrcBuf);
+    if (this.liveSrcBuf.length !== this.hoverLiveProxies.length || this.hoverLiveProxies.some((p, i) => p.src !== this.liveSrcBuf[i] || p.srcGeo !== this.liveSrcBuf[i].geometry)) {
+      this.rebuildLiveOutlineProxies(this.liveSrcBuf);
+    }
+    if (this.hoverLiveProxies.length === 0) { this.hoverLiveGroup.visible = false; return; }
+    target.updateWorldMatrix(true, true);
+    const cu = this.hoverLiveProxies.find((p) => p.charUniforms)?.charUniforms;
+    this.liveCharUniforms.uOpacity.value = pulse;
+    if (cu) {
+      this.liveCharUniforms.uFist.value.copy(cu.uFist.value); this.liveCharUniforms.uLegR.value.copy(cu.uLegR.value);
+      for (let i = 0; i < 6; i++) this.liveCharUniforms.uLegP.value[i].copy(cu.uLegP.value[i]);
+    } else {
+      this.liveCharUniforms.uFist.value.set(0, 0); for (let i = 0; i < 6; i++) this.liveCharUniforms.uLegP.value[i].set(0, -9, 0);
+    }
+    for (const p of this.hoverLiveProxies) {
+      p.stencil.matrix.copy(p.src.matrixWorld); p.stencil.updateMatrixWorld(true);
+      p.outline.matrix.copy(p.src.matrixWorld); p.outline.updateMatrixWorld(true);
+    }
+    this.hoverLiveGroup.visible = true;
   }
   public getCombatOverlayGroup(): THREE.Group { return this.combatOverlayGroup; }
   public getHeroGroup(index: number): THREE.Group | undefined { return this.heroMeshes[index]; }
   public getPropEntry(instanceIndex: number): SpawnedProp | undefined { return this.spawnedProps.find((p) => p.index === instanceIndex); }
   private initWithWorld(worldData: WorldData, batchLimit: number, radius: number): void {
-    this.worldData = worldData;
-    const montSpawn = worldData.zones.overworld.poiAnchors?.montaillouSpawn, leader = gameStore.state.party[0];
+    this.worldData = worldData; const montSpawn = worldData.zones.overworld.poiAnchors?.montaillouSpawn, leader = gameStore.state.party[0];
     this.lastFocusX = leader?.gridX ?? montSpawn?.[0] ?? 168; this.lastFocusZ = leader?.gridZ ?? montSpawn?.[1] ?? 65;
-    this.loadZone(gameStore.state.zone, undefined, undefined, true);
-    this.rebuildPartyMiniatures();
-    this.lastStreamCheck = -1e9;
-    this.updateStreaming(this.lastFocusX, this.lastFocusZ, performance.now(), batchLimit, radius);
+    this.loadZone(gameStore.state.zone, undefined, undefined, true); this.rebuildPartyMiniatures();
+    this.lastStreamCheck = -1e9; this.updateStreaming(this.lastFocusX, this.lastFocusZ, performance.now(), batchLimit, radius);
   }
   public init(worldData: WorldData): void { this.initWithWorld(worldData, 64, 68); }
   public reloadWorld(worldData: WorldData): void { this.clearAllZoneCaches(); this.initWithWorld(worldData, 96, 80); }
   private enqueueCharPrewarm(asset: string, label?: string): void {
-    const k = `${asset}|${label || ''}`;
-    if (this.charPrewarmSeen.has(k) || isEntityGeometryCached(asset, label)) return;
+    const k = `${asset}|${label || ''}`; if (this.charPrewarmSeen.has(k) || isEntityGeometryCached(asset, label)) return;
     this.charPrewarmSeen.add(k); this.charPrewarmQueue.push([asset, label]);
     if (!this.charPrewarmTimer) this.charPrewarmTimer = window.setTimeout(() => this.drainCharPrewarm(), 6);
   }
   private drainCharPrewarm(): void {
-    this.charPrewarmTimer = 0;
-    const bundle = getCharAssetsSync();
+    this.charPrewarmTimer = 0; const bundle = getCharAssetsSync();
     if (!bundle) { if (this.charPrewarmQueue.length) preloadCharacterAssets().then(() => { if (!this.charPrewarmTimer && this.charPrewarmQueue.length) this.charPrewarmTimer = window.setTimeout(() => this.drainCharPrewarm(), 6); }); return; }
-    while (this.charPrewarmQueue.length > 0) {
-      const [asset, label] = this.charPrewarmQueue.shift()!;
-      if (isEntityGeometryCached(asset, label)) continue;
-      prewarmEntityGeometry(bundle, asset, label);
-      break;
-    }
+    while (this.charPrewarmQueue.length > 0) { const [asset, label] = this.charPrewarmQueue.shift()!; if (!isEntityGeometryCached(asset, label)) { prewarmEntityGeometry(bundle, asset, label); break; } }
     if (this.charPrewarmQueue.length > 0) this.charPrewarmTimer = window.setTimeout(() => this.drainCharPrewarm(), 6);
   }
   public prefetchZoneAssets(zoneId: ZoneId): void {
@@ -578,13 +617,11 @@ export class WorldStreamer {
       return;
     }
     const z = this.worldData.zones[zoneId]; if (!z) return;
-    this.prefetchedZones.add(zoneId);
-    const seen = new Set<string>();
+    this.prefetchedZones.add(zoneId); const seen = new Set<string>();
     for (const inst of z.instances) {
       if (inst.asset.startsWith('fantasy_')) continue;
       if (inst.asset.startsWith('npc_') || inst.asset.startsWith('enemy_') || inst.asset.startsWith('animal_')) { this.enqueueCharPrewarm(inst.asset, inst.label); continue; }
-      if (seen.has(inst.asset)) continue;
-      seen.add(inst.asset); void this.loadAssetSubmeshes(inst.asset);
+      if (!seen.has(inst.asset)) { seen.add(inst.asset); void this.loadAssetSubmeshes(inst.asset); }
     }
   }
   private snapshotCurrentZone(): ZoneSceneCacheEntry {
@@ -635,9 +672,7 @@ export class WorldStreamer {
   }
   private disposeZoneEntry(e: ZoneSceneCacheEntry): void {
     if (e.disposed) return;
-    e.disposed = true;
-    this.worldRoot.remove(e.zoneContainer);
-    e.microFlora?.dispose();
+    e.disposed = true; this.worldRoot.remove(e.zoneContainer); e.microFlora?.dispose();
     if (e.entityRingsInstanced) { e.entityRingsInstanced.geometry.dispose(); (e.entityRingsInstanced.material as THREE.Material).dispose(); }
     for (const tc of e.terrainChunks) tc.dispose();
     e.terrainMaterial?.dispose();
@@ -645,10 +680,8 @@ export class WorldStreamer {
     e.waterMaterial?.dispose();
     for (const pool of e.batchedPools.values()) pool.mesh.dispose();
     for (const wp of e.walkSurfaceProxies) wp.geometry.dispose();
-    e.interiorFloorPickMesh?.geometry.dispose();
-    e.zoneContainer.clear();
-    characterAnimator.disposeZone(e.zoneId);
-    livingWorld.evictZone(e.zoneId);
+    e.interiorFloorPickMesh?.geometry.dispose(); e.zoneContainer.clear();
+    characterAnimator.disposeZone(e.zoneId); livingWorld.evictZone(e.zoneId);
   }
   public clearAllZoneCaches(): void {
     if (this.charPrewarmTimer) { window.clearTimeout(this.charPrewarmTimer); this.charPrewarmTimer = 0; }
@@ -656,34 +689,24 @@ export class WorldStreamer {
     if (this.activeZone) this.suspendCurrentZone();
     for (const e of this.zoneCache.values()) this.disposeZoneEntry(e);
     this.zoneCache.clear(); this.interiorLru = []; this.prefetchedZones.clear();
-    characterAnimator.clearAllZones(); livingWorld.clearCache();
-    this.activeZone = undefined as unknown as WorldZoneData;
+    characterAnimator.clearAllZones(); livingWorld.clearCache(); this.activeZone = undefined as unknown as WorldZoneData;
   }
   private touchInteriorLru(zoneId: ZoneId): void {
-    this.interiorLru = this.interiorLru.filter((id) => id !== zoneId);
-    this.interiorLru.push(zoneId);
+    this.interiorLru = this.interiorLru.filter((id) => id !== zoneId); this.interiorLru.push(zoneId);
     while (this.interiorLru.length > 8) {
-      const evictId = this.interiorLru.shift()!;
-      if (evictId === this.activeZone?.id) { this.interiorLru.push(evictId); break; }
-      const old = this.zoneCache.get(evictId);
-      if (old) { this.zoneCache.delete(evictId); this.disposeZoneEntry(old); }
+      const evictId = this.interiorLru.shift()!; if (evictId === this.activeZone?.id) { this.interiorLru.push(evictId); break; }
+      const old = this.zoneCache.get(evictId); if (old) { this.zoneCache.delete(evictId); this.disposeZoneEntry(old); }
     }
   }
   private scheduleOverworldMicroFlora(zoneRef: WorldZoneData): void {
     if (this.microFlora || this.microFloraTimer || zoneRef.id !== 'overworld') return;
     this.microFloraTimer = window.setTimeout(() => {
-      this.microFloraTimer = 0;
-      if (this.activeZone !== zoneRef || this.microFlora) return;
-      const flora = buildBatchedMicroFlora(zoneRef);
-      flora.group.matrixAutoUpdate = false; flora.group.updateMatrix();
-      this.microFlora = flora; this.zoneContainer.add(flora.group);
-      this.updateMicroFloraVisibility(this.lastFocusX, this.lastFocusZ);
+      this.microFloraTimer = 0; if (this.activeZone !== zoneRef || this.microFlora) return;
+      const flora = buildBatchedMicroFlora(zoneRef); flora.group.matrixAutoUpdate = false; flora.group.updateMatrix();
+      this.microFlora = flora; this.zoneContainer.add(flora.group); this.updateMicroFloraVisibility(this.lastFocusX, this.lastFocusZ);
     }, 180);
   }
-  private disposeBatchedPools(): void {
-    for (const pool of this.batchedPools.values()) { this.instancedPropsGroup.remove(pool.mesh); pool.mesh.dispose(); }
-    this.batchedPools.clear();
-  }
+  private disposeBatchedPools(): void { for (const pool of this.batchedPools.values()) { this.instancedPropsGroup.remove(pool.mesh); pool.mesh.dispose(); } this.batchedPools.clear(); }
   private initBatchedPools(zoneKind: 'overworld' | 'dungeon' | 'interior'): void {
     this.disposeBatchedPools();
     const mats = getBatchedWorldMaterials();
@@ -706,45 +729,30 @@ export class WorldStreamer {
     };
     for (const [key, material, castShadow, receiveShadow, capInstances, capVerts, capIndices] of caps[zoneKind]) {
       const bm = new THREE.BatchedMesh(capInstances, capVerts, capIndices, material);
-      bm.castShadow = castShadow; bm.receiveShadow = receiveShadow;
-      bm.perObjectFrustumCulled = true; bm.sortObjects = key === 'water';
-      bm.frustumCulled = bm.visible = bm.matrixAutoUpdate = false;
-      bm.updateMatrix();
-      this.instancedPropsGroup.add(bm);
-      this.batchedPools.set(key, { key, mesh: bm, geoIds: new Map(), capInstances, capVerts, capIndices, usedInstances: 0, usedVerts: 0, usedIndices: 0 });
+      bm.castShadow = castShadow; bm.receiveShadow = receiveShadow; bm.perObjectFrustumCulled = true; bm.sortObjects = key === 'water';
+      bm.frustumCulled = bm.visible = bm.matrixAutoUpdate = false; bm.updateMatrix();
+      this.instancedPropsGroup.add(bm); this.batchedPools.set(key, { key, mesh: bm, geoIds: new Map(), capInstances, capVerts, capIndices, usedInstances: 0, usedVerts: 0, usedIndices: 0 });
     }
   }
   private getOrAddBatchedGeometry(pool: BatchedPool, subKey: string, geo: THREE.BufferGeometry): number {
-    const existing = pool.geoIds.get(subKey);
-    if (existing !== undefined) return existing;
+    const existing = pool.geoIds.get(subKey); if (existing !== undefined) return existing;
     const vCount = geo.getAttribute('position').count, iCount = geo.getIndex()!.count;
     if (pool.usedVerts + vCount > pool.capVerts || pool.usedIndices + iCount > pool.capIndices) {
-      pool.capVerts = Math.max(pool.capVerts * 2, pool.usedVerts + vCount + 16384);
-      pool.capIndices = Math.max(pool.capIndices * 2, pool.usedIndices + iCount + 32768);
+      pool.capVerts = Math.max(pool.capVerts * 2, pool.usedVerts + vCount + 16384); pool.capIndices = Math.max(pool.capIndices * 2, pool.usedIndices + iCount + 32768);
       pool.mesh.setGeometrySize(pool.capVerts, pool.capIndices);
     }
-    const geoId = pool.mesh.addGeometry(geo);
-    pool.usedVerts += vCount; pool.usedIndices += iCount; pool.geoIds.set(subKey, geoId);
-    return geoId;
+    const geoId = pool.mesh.addGeometry(geo); pool.usedVerts += vCount; pool.usedIndices += iCount; pool.geoIds.set(subKey, geoId); return geoId;
   }
   private addBatchedInstances(pool: BatchedPool, geoId: number, placements: StaticPlacement[], localMatrix: THREE.Matrix4): number[] {
     const count = placements.length;
-    if (pool.usedInstances + count > pool.capInstances) {
-      pool.capInstances = Math.max(pool.capInstances * 2, pool.usedInstances + count + 128);
-      pool.mesh.setInstanceCount(pool.capInstances);
-    }
+    if (pool.usedInstances + count > pool.capInstances) { pool.capInstances = Math.max(pool.capInstances * 2, pool.usedInstances + count + 128); pool.mesh.setInstanceCount(pool.capInstances); }
     const ids = new Array<number>(count), dummy = this.batchDummy, finalMat = this.batchFinalMat;
     for (let i = 0; i < count; i++) {
-      const p = placements[i];
-      dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(0, p.yaw, 0); dummy.scale.setScalar(p.scale); dummy.updateMatrix();
-      finalMat.multiplyMatrices(dummy.matrix, localMatrix);
-      const id = pool.mesh.addInstance(geoId);
-      pool.mesh.setMatrixAt(id, finalMat); pool.mesh.setVisibleAt(id, true);
-      ids[i] = id;
+      const p = placements[i]; dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(0, p.yaw, 0); dummy.scale.setScalar(p.scale); dummy.updateMatrix();
+      finalMat.multiplyMatrices(dummy.matrix, localMatrix); const id = pool.mesh.addInstance(geoId);
+      pool.mesh.setMatrixAt(id, finalMat); pool.mesh.setVisibleAt(id, true); ids[i] = id;
     }
-    pool.usedInstances += count;
-    if (pool.usedInstances > 0) pool.mesh.visible = true;
-    return ids;
+    pool.usedInstances += count; if (pool.usedInstances > 0) pool.mesh.visible = true; return ids;
   }
   public loadZone(zoneId: ZoneId, focusX?: number, focusZ?: number, deferStream = false): void {
     if (focusX !== undefined && focusZ !== undefined) { this.lastFocusX = focusX; this.lastFocusZ = focusZ; }
@@ -1124,11 +1132,9 @@ export class WorldStreamer {
     if (seat) {
       this.seatedHeroes.set(heroIndex, seat);
       if (holder) { holder.position.set(seat.seatX, seat.groundY, seat.seatZ); holder.rotation.y = seat.seatYaw; }
-      characterAnimator.setMoving(`hero_${heroIndex}`, false);
-      characterAnimator.setSeated(`hero_${heroIndex}`, true, Math.max(0.26, seat.seatSurfaceY - seat.groundY));
+      characterAnimator.setMoving(`hero_${heroIndex}`, false); characterAnimator.setSeated(`hero_${heroIndex}`, true, Math.max(0.26, seat.seatSurfaceY - seat.groundY));
     } else {
-      this.seatedHeroes.delete(heroIndex);
-      characterAnimator.setSeated(`hero_${heroIndex}`, false);
+      this.seatedHeroes.delete(heroIndex); characterAnimator.setSeated(`hero_${heroIndex}`, false);
       if (holder && hero && this.activeZone) {
         holder.position.set(hero.gridX, isInteriorZone(this.activeZone.id) ? 0 : getZoneHeight(this.activeZone, hero.gridX, hero.gridZ), hero.gridZ);
         this.lastHeroCoords[heroIndex] = { x: hero.gridX, z: hero.gridZ };
@@ -1136,46 +1142,33 @@ export class WorldStreamer {
     }
     eventBus.emit('scene:shadowsDirty');
   }
-  public clearAllSeatedHeroes(): void {
-    for (const idx of Array.from(this.seatedHeroes.keys())) this.setHeroSeated(idx, null);
-  }
+  public clearAllSeatedHeroes(): void { for (const idx of Array.from(this.seatedHeroes.keys())) this.setHeroSeated(idx, null); }
   public syncPartyForZoneChange(): void {
     this.seatedHeroes.clear();
     const party = gameStore.state.party, sig = party.map((h) => `${h.classId}:${h.modelAsset}`).join('|');
     if (!this.activeZone || this.heroMeshes.length !== party.length || sig !== this.spawnedPartySig) { this.rebuildPartyMiniatures(); return; }
     const isInt = isInteriorZone(this.activeZone.id), selIdx = gameStore.state.selectedHeroIndex;
     for (let idx = 0; idx < party.length; idx++) {
-      const hero = party[idx], holder = this.heroMeshes[idx];
-      if (!holder) continue;
-      const y = isInt ? 0 : getZoneHeight(this.activeZone, hero.gridX, hero.gridZ);
-      holder.position.set(hero.gridX, y, hero.gridZ);
-      this.lastHeroCoords[idx] = { x: hero.gridX, z: hero.gridZ };
-      characterAnimator.setMoving(`hero_${idx}`, false);
-      characterAnimator.setSeated(`hero_${idx}`, false);
-      const ring = this.heroRings[idx];
-      if (ring) { ring.position.z = 0; ring.visible = idx === selIdx; (ring.material as THREE.MeshBasicMaterial).opacity = idx === selIdx ? 0.58 : 0; }
+      const hero = party[idx], holder = this.heroMeshes[idx]; if (!holder) continue;
+      holder.position.set(hero.gridX, isInt ? 0 : getZoneHeight(this.activeZone, hero.gridX, hero.gridZ), hero.gridZ);
+      this.lastHeroCoords[idx] = { x: hero.gridX, z: hero.gridZ }; characterAnimator.setMoving(`hero_${idx}`, false); characterAnimator.setSeated(`hero_${idx}`, false);
+      const ring = this.heroRings[idx]; if (ring) { ring.position.z = 0; ring.visible = idx === selIdx; (ring.material as THREE.MeshBasicMaterial).opacity = idx === selIdx ? 0.58 : 0; }
     }
-    this.syncHeroEquipment();
-    eventBus.emit('scene:shadowsDirty');
+    this.syncHeroEquipment(); eventBus.emit('scene:shadowsDirty');
   }
   public rebuildPartyMiniatures(): void {
-    const gen = ++this.partyRebuildGen;
-    this.spawnedPartySig = gameStore.state.party.map((h) => `${h.classId}:${h.modelAsset}`).join('|');
-    characterAnimator.clearByPrefix('hero_');
-    for (const vr of this.heroVisualRoots) if (vr) heroEquipmentVisuals.disposeHero(vr);
-    this.partyGroup.clear();
-    this.heroMeshes = []; this.heroVisualRoots = []; this.heroRings = []; this.heroHitProxies = []; this.lastHeroCoords = [];
+    const gen = ++this.partyRebuildGen; this.spawnedPartySig = gameStore.state.party.map((h) => `${h.classId}:${h.modelAsset}`).join('|');
+    characterAnimator.clearByPrefix('hero_'); for (const vr of this.heroVisualRoots) if (vr) heroEquipmentVisuals.disposeHero(vr);
+    this.partyGroup.clear(); this.heroMeshes = []; this.heroVisualRoots = []; this.heroRings = []; this.heroHitProxies = []; this.lastHeroCoords = [];
     const syncBundle = getCharAssetsSync();
     gameStore.state.party.forEach((hero, idx) => {
       const holder = new THREE.Group(), y = this.activeZone ? (isInteriorZone(this.activeZone.id) ? 0 : getZoneHeight(this.activeZone, hero.gridX, hero.gridZ)) : 7.5;
       holder.position.set(hero.gridX, y, hero.gridZ);
-      const hitProxy = new THREE.Mesh(this.heroHitGeo, this.hitProxyMat);
-      hitProxy.layers.set(2); hitProxy.userData = { entityKind: 'hero', heroIndex: idx };
+      const hitProxy = new THREE.Mesh(this.heroHitGeo, this.hitProxyMat); hitProxy.layers.set(2); hitProxy.userData = { entityKind: 'hero', heroIndex: idx };
       holder.add(hitProxy); this.heroHitProxies.push(hitProxy);
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(hero.accentColor), side: THREE.DoubleSide, transparent: true, opacity: idx === gameStore.state.selectedHeroIndex ? 0.58 : 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.025;
-      holder.add(ring); this.heroRings.push(ring); this.partyGroup.add(holder); this.heroMeshes.push(holder); this.heroVisualRoots.push(null);
-      this.lastHeroCoords.push({ x: hero.gridX, z: hero.gridZ });
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.025; holder.add(ring); this.heroRings.push(ring);
+      this.partyGroup.add(holder); this.heroMeshes.push(holder); this.heroVisualRoots.push(null); this.lastHeroCoords.push({ x: hero.gridX, z: hero.gridZ });
       const attach = (bundle: CharAssetBundle) => {
         if (gen !== this.partyRebuildGen) return;
         const liveHero = gameStore.state.party[idx] ?? hero, actor = createCharacterActor(bundle, liveHero.modelAsset, liveHero, gameStore.state.temperedLevels);
@@ -1191,16 +1184,12 @@ export class WorldStreamer {
   public syncHeroEquipment(heroIndex?: number): void {
     const party = gameStore.state.party;
     for (const idx of heroIndex !== undefined ? [heroIndex] : party.map((_, i) => i)) {
-      const hero = party[idx], root = this.heroVisualRoots[idx];
-      if (hero && root) heroEquipmentVisuals.syncHero(root, hero, gameStore.state.temperedLevels, () => eventBus.emit('scene:shadowsDirty'));
+      const hero = party[idx], root = this.heroVisualRoots[idx]; if (hero && root) heroEquipmentVisuals.syncHero(root, hero, gameStore.state.temperedLevels, () => eventBus.emit('scene:shadowsDirty'));
     }
   }
   public setHeroAnimLock(heroIndex: number, locked: boolean, finalX?: number, finalZ?: number): void {
     if (locked) this.heroAnimLocks.add(heroIndex);
-    else {
-      this.heroAnimLocks.delete(heroIndex);
-      if (finalX !== undefined && finalZ !== undefined) this.lastHeroCoords[heroIndex] = { x: finalX, z: finalZ };
-    }
+    else { this.heroAnimLocks.delete(heroIndex); if (finalX !== undefined && finalZ !== undefined) this.lastHeroCoords[heroIndex] = { x: finalX, z: finalZ }; }
   }
   public syncPartyPositions(timeSec: number): void {
     if (!this.activeZone) return;
@@ -1243,10 +1232,6 @@ export class WorldStreamer {
           this.snowInstanced.instanceMatrix.needsUpdate = true;
         }
       }
-    }
-    if (this.hoverOutlineMesh.visible) {
-      if (this.hoverOutlineFollowObj) this.syncHoverOutlineTransform();
-      this.hoverOutlineMat.uniforms.uOpacity.value = 0.84 + Math.sin(timeSec * 5.2) * 0.14;
     }
     const party = gameStore.state.party, selIdx = gameStore.state.selectedHeroIndex, inCombat = gameStore.state.mode === 'combat';
     for (let idx = 0; idx < party.length; idx++) {
@@ -1487,9 +1472,11 @@ export class WorldStreamer {
     for (const p of this.pickupMeshes.values()) if (p.group.visible) this.pickProxyBuf.push(p.hitProxy);
     if (this.pickProxyBuf.length > 0) { const hits = this.raycaster.intersectObjects(this.pickProxyBuf, false), def = hits[0]?.object.userData?.pickupDef as WorldPickupDef | undefined; if (def) return { kind: 'pickup', point: hits[0].point, pickup: def }; }
     this.pickProxyBuf.length = 0;
-    for (const p of this.spawnedProps) if (p.kind !== 'prop' && p.group.visible) this.pickProxyBuf.push(p.hitProxy);
+    for (const p of this.spawnedProps) if (p.kind !== 'prop' && p.group.visible) { p.group.updateMatrixWorld(false); p.hitProxy.updateMatrixWorld(false); this.pickProxyBuf.push(p.hitProxy); }
     const combat = gameStore.state.mode === 'combat' ? gameStore.state.combat : null;
-    for (let i = 0; i < this.heroHitProxies.length; i++) if (this.heroMeshes[i]?.visible && (!combat?.active || (combat.units.find((u) => u.isHero && u.heroIndex === i)?.hp ?? 0) > 0)) this.pickProxyBuf.push(this.heroHitProxies[i]);
+    for (let i = 0; i < this.heroHitProxies.length; i++) if (this.heroMeshes[i]?.visible && (!combat?.active || (combat.units.find((u) => u.isHero && u.heroIndex === i)?.hp ?? 0) > 0)) {
+      this.heroMeshes[i].updateMatrixWorld(false); this.heroHitProxies[i].updateMatrixWorld(false); this.pickProxyBuf.push(this.heroHitProxies[i]);
+    }
     if (this.pickProxyBuf.length > 0) {
       const hit = this.raycaster.intersectObjects(this.pickProxyBuf, false)[0];
       if (hit?.object.userData?.entityKind) {

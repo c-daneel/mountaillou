@@ -193,7 +193,10 @@ export class SceneManager {
   public triggerCameraShake(intensity = 0.14, duration = 0.18): void {
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity); this.shakeDuration = Math.max(0.08, duration); this.shakeTime = this.shakeDuration;
   }
-  public update(dt: number): void {
+  public isDraggingCamera(): boolean { return this.isPointerDown && (this.dragMode === 'orbit' || this.dragMode === 'pan'); }
+  public update(dt: number): void { this.updateCamera(dt); this.render(); }
+  public render(): void { if (this.currentQuality === 'ultra' && this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera); }
+  public updateCamera(dt: number): void {
     const s = Math.min(1, dt * 8.5), cs = this.camState;
     cs.target.lerp(cs.desiredTarget, s); cs.dist += (cs.desiredDist - cs.dist) * s; cs.yaw += (cs.desiredYaw - cs.yaw) * s; cs.pitch += (cs.desiredPitch - cs.pitch) * s;
     let shakeX = 0, shakeY = 0;
@@ -245,7 +248,6 @@ export class SceneManager {
     this.sunLight.shadow.normalBias = THREE.MathUtils.clamp(tx * 0.88, 0.044, 0.115);
     this.sunLight.position.copy(this.shadowC).addScaledVector(this.shadowL, sunDist); this.sunLight.target.position.copy(this.shadowC);
     this.sunLight.target.updateMatrixWorld(); this.sunLight.updateMatrixWorld();
-    if (this.currentQuality === 'ultra' && this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
   }
   private eventToNdc(e: PointerEvent): [number, number] {
     const r = this.canvas.getBoundingClientRect();

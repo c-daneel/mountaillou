@@ -524,7 +524,6 @@ export class ExplorationController {
       } else if (leadDone) this.pendingInteraction = null;
     }
     this.syncPathVisual();
-    this.streamer.syncPartyPositions(timeSec);
     for (let idx = 0; idx < party.length; idx++) characterAnimator.setMoving(`hero_${idx}`, movingFlags[idx], 1.0);
   }
   private clearAllPaths(snapHeroes = false): void {

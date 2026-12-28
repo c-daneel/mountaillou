@@ -326,7 +326,7 @@ export function buildMorphedBody(bundle: CharAssetBundle, look: CharacterLook): 
 }
 
 const glf = (x: number) => x.toFixed(4);
-const CHAR_LEGS_GLSL = `
+export const CHAR_LEGS_GLSL = `
 uniform vec3 uLegP[6]; uniform vec4 uLegR;
 #ifdef USE_SKINNING
 vec3 jointAt(float b, vec3 rest){ return (bindMatrixInverse * getBoneMatrix(b) * bindMatrix * vec4(rest, 1.0)).xyz; }

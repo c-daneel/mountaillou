@@ -196,4 +196,15 @@ check('Camera follow-on-move setting/HUD buttons and 3D party member picking are
   console.log('         Verified cameraFollowOnMove setting/HUD controls & 3D party picking');
 });
 
+// 10. Live GPU-skinned hover outline & zero-lag end-of-frame sync lock
+check('Live hover outlines use GPU SkinnedMesh binding & sync after animation/camera before render', () => {
+  const streamSrc = fs.readFileSync(path.join(ROOT, 'src/engine/WorldStreamer.ts'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(ROOT, 'src/main.ts'), 'utf8');
+  assert.ok(streamSrc.includes('smoothOutlineGeos = new WeakMap') && streamSrc.includes('syncHoverOutline('), 'WorldStreamer missing GPU live outline cache/sync');
+  assert.ok(streamSrc.includes('bind(sm.skeleton, sm.bindMatrix)'), 'WorldStreamer live outlines must bind directly to live SkinnedMesh skeleton');
+  const iAnim = mainSrc.indexOf('characterAnimator.update('), iCam = mainSrc.indexOf('sceneMgr.updateCamera(');
+  const iSync = mainSrc.indexOf('streamer.syncHoverOutline('), iRen = mainSrc.indexOf('sceneMgr.render(');
+  assert.ok(iAnim > 0 && iCam > iAnim && iSync > iCam && iRen > iSync, 'main.ts must sync hover outlines after characterAnimator + camera and before render');
+});
+
 console.log(`  Summary: ${passed} codebase health checks passed.`);
