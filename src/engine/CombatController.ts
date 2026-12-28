@@ -206,11 +206,17 @@ export class CombatController {
       const prop = this.streamer.getPropEntry(idx);
       if (!prop || !prop.group.visible) continue;
       const def = getEnemyDef(prop.inst.asset, prop.inst.label);
+      let ex = Math.round(prop.group.position.x), ez = Math.round(prop.group.position.z);
+      if (!isTileWalkable(zone, ex, ez) || occupiedStart.has(`${ex},${ez}`)) {
+        const pt = findNearestWalkable(zone, ex, ez, 3); ex = pt.x; ez = pt.z;
+      }
+      occupiedStart.add(`${ex},${ez}`);
+      prop.group.position.set(ex, getZoneHeight(zone, ex, ez), ez);
       units.push({
         uid: `enemy_${idx}`, isHero: false, worldInstanceIndex: idx, name: def.name, asset: prop.inst.asset,
         hp: def.maxHp, maxHp: def.maxHp, moveRange: def.moveRange, attackRange: def.attackRange,
         damageMin: def.damageMin, damageMax: def.damageMax, defense: def.defense,
-        gridX: Math.round(prop.inst.x), gridZ: Math.round(prop.inst.z), hasMoved: false, hasActed: false,
+        gridX: ex, gridZ: ez, hasMoved: false, hasActed: false,
         statuses: [], isBoss: def.isBoss, def, harmonicWard: prop.inst.asset === 'enemy_coven_warlock',
         undyingGritUsed: false, petrifiedShell: false,
       });

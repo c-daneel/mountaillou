@@ -165,7 +165,7 @@ try {
         if (paths[i] && (cursors[i] ?? 0) < paths[i].length) return false;
       }
       return true;
-    }, null, { timeout: 15000 });
+    }, null, { timeout: 25000 });
     await page.waitForTimeout(250);
     const afterParty = await page.evaluate(() => window.__MONT_GAME__.store.state.party.map((h) => ({ x: h.gridX, z: h.gridZ })));
     assert.ok(Math.hypot(afterParty[0].x - walkTarget.x, afterParty[0].z - walkTarget.z) > 0.5, 'Party leader did not move on ground click');

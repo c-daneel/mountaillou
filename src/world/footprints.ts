@@ -24,6 +24,13 @@ const K = (minY: number, maxY: number, bs: BoxTuple[], walkSurface?: WalkSurface
 const G = (hx: number, hz: number, h: number, r: number): Entry => ({ g: [hx, hz, h, r] });
 
 const RAW_FOOTPRINTS: Record<string, Entry> = {
+  animal_mountain_goat: G(0.32, 0.56, 1.05, 0.65),
+  animal_pasture_cow: G(0.46, 0.92, 1.35, 0.98),
+  animal_red_deer: G(0.34, 0.78, 1.72, 0.85),
+  animal_red_squirrel: G(0.18, 0.30, 0.38, 0.34),
+  animal_shepherd_dog: G(0.30, 0.62, 0.84, 0.68),
+  animal_town_rat: G(0.18, 0.36, 0.24, 0.38),
+  animal_wood_spider: G(0.34, 0.38, 0.24, 0.42),
   bldg_abandoned_shepherd_hut: B(-1.46, 1.46, -1.312, 1.297, 0, 2.596),
   bldg_chapterhouse_dais: B(-1.581, 1.581, -1.581, 1.927, 0, 3.765),
   bldg_cheesemaker_bothy: B(-1.68, 1.68, -1.453, 1.38, 0, 2.744),
@@ -77,7 +84,9 @@ const RAW_FOOTPRINTS: Record<string, Entry> = {
   enemy_coven_witch: G(0.51, 0.51, 1.6, 0.72),
   enemy_crypt_ghoul: G(0.32, 0.57, 0.97, 0.65),
   enemy_dire_wolf: G(0.29, 0.75, 0.83, 0.81),
+  enemy_giant_spider: G(0.62, 0.68, 0.52, 0.78),
   enemy_mountain_bear: G(0.57, 0.68, 1.71, 0.89),
+  enemy_plague_rat: G(0.26, 0.54, 0.36, 0.58),
   enemy_river_wraith: G(0.44, 0.65, 1.63, 0.79),
   enemy_skeletal_miner: G(0.47, 0.57, 1.5, 0.73),
   enemy_stone_gargoyle: G(0.76, 0.5, 1.35, 0.91),

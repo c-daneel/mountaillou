@@ -10,6 +10,8 @@ export const ENEMY_REGISTRY: Record<string, EnemyDef> = Object.fromEntries(
   [
     e('enemy_dire_wolf', 'Pyrenean Dire Wolf', 'Fast Pack Stalker', 'beast', 22, 6, 1.8, 5, 9, 11, 35, 8),
     e('enemy_wild_boar', 'Tusked Mountain Boar', 'Charging Bruiser', 'beast', 26, 5, 1.8, 6, 10, 12, 40, 10),
+    e('enemy_plague_rat', 'Blighted Cellar Rat', 'Scurrying Vermin', 'beast', 18, 6, 1.8, 5, 8, 10, 26, 6),
+    e('enemy_giant_spider', 'Cavern Web-Spinner', 'Venomous Arachnid', 'beast', 28, 6, 2.0, 7, 12, 12, 46, 14),
     e('enemy_mountain_bear', 'Corrupted Cave Bear', 'Alpine Apex Miniboss', 'miniboss', 56, 5, 2.0, 10, 16, 13, 110, 42, { lootItemId: 'rel_shepherd_charm' }),
     e('enemy_brigand', 'Road Brigand', 'Ambush Footman', 'soldier', 28, 5, 1.8, 6, 11, 12, 45, 18),
     e('enemy_brigand_archer', 'Brigand Crossbowman', 'Ranged Skirmisher', 'soldier', 22, 4, 6.5, 6, 10, 11, 45, 16),

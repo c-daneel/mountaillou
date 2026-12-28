@@ -125,7 +125,7 @@ function placeInst(
       }
     }
   }
-  if ((asset.startsWith('npc_') || asset.startsWith('enemy_')) && asset !== 'npc_sheep_flock' && opts?.yOverride === undefined) {
+  if ((asset.startsWith('npc_') || asset.startsWith('enemy_') || asset.startsWith('animal_')) && opts?.yOverride === undefined) {
     const bx = Math.round(x), bz = Math.round(z), clear = (tx: number, tz: number) => tx >= 5 && tx <= ctx.W - 6 && tz >= 5 && tz <= ctx.D - 6 && ctx.tileType[tz * ctx.W + tx] !== 8 && ctx.rivers.waterDist(tx, tz) >= 1.2 && (opts?.skipOcc || !ctx.occ.overlaps(tx, tz, 0.45, 0.05));
     let sx = bx, sz = bz, bestD = Infinity;
     if (!clear(bx, bz)) for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
@@ -383,8 +383,21 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   markNoGoDisc(ctx, cx - 19.2, cz - 1.2, 3.2);
   markNoGoDisc(ctx, cx + 19.2, cz + 1.2, 3.2);
   placeBatch(ctx, cx, cz, 'montaillou', [
-    ['npc_sheep_flock', -17.5, -2.2, 0.7, 1.0, 'West Pasture Sheep Flock', { occRadius: 1.1 }],
-    ['npc_sheep_flock', 17.4, 0.4, -0.8, 1.0, 'East Meadow Sheep Flock', { occRadius: 1.1 }],
+    ['npc_sheep_flock', -17.5, -2.2, 0.7, 1.0, 'West Pasture Sheep Flock', { occRadius: 0.7 }],
+    ['npc_sheep_flock', -15.8, -4.0, 1.3, 0.96, 'West Pasture Ewe', { occRadius: 0.7 }],
+    ['npc_sheep_flock', 17.4, 0.4, -0.8, 1.0, 'East Meadow Sheep Flock', { occRadius: 0.7 }],
+    ['npc_sheep_flock', 16.0, 2.6, -1.5, 0.96, 'East Meadow Ewe', { occRadius: 0.7 }],
+    ['animal_shepherd_dog', -15.0, -0.8, 0.9, 1.0, 'West Pasture Patou', { skipOcc: true }],
+    ['animal_shepherd_dog', 15.2, -1.2, -0.9, 1.0, 'East Meadow Patou', { skipOcc: true }],
+    ['animal_pasture_cow', -16.2, 14.0, 0.6, 1.0, 'Montaillou Meadow Cow', { skipOcc: true }],
+    ['animal_pasture_cow', 17.0, 13.4, -0.7, 1.0, 'Gascon Pasture Cow', { skipOcc: true }],
+    ['animal_mountain_goat', 5.8, -19.2, -0.9, 1.0, 'Château Crag Izard', { skipOcc: true }],
+    ['animal_mountain_goat', -7.2, -18.0, 0.8, 1.0, 'Alpine Cliff Goat', { skipOcc: true }],
+    ['animal_red_squirrel', 15.0, -5.0, 0.4, 1.0, 'Orchard Red Squirrel', { skipOcc: true }],
+    ['animal_red_squirrel', -14.8, -6.2, -0.5, 1.0, 'Terrace Red Squirrel', { skipOcc: true }],
+    ['animal_red_squirrel', 9.2, -8.0, 1.1, 1.0, 'Rectory Red Squirrel', { skipOcc: true }],
+    ['animal_town_rat', -11.0, 12.2, 0.3, 1.0, 'Woodshed Rat', { skipOcc: true }],
+    ['animal_town_rat', 9.0, 7.2, -0.8, 1.0, 'Cellar Rat', { skipOcc: true }],
     ['terrain_cliff_arch', -10.2, -14.5, 0.65, 1.08, 'Château Switchback Rock Arch', { skipOcc: true }],
     ['terrain_chateau_ruin', -0.5, -20.8, 0.12, 1.38, 'Château de Montaillou (Ruined Keep)', { occRadius: 3.3 }],
   ]);
@@ -406,6 +419,21 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     ['npc_villager_woman', -9.8, -3.6, 0.25, 1.0, 'Beatrice de Planissoles', { occRadius: 0.7 }],
     ['npc_villager_woman', 5.2, 5.2, -0.5, 1.0, 'Village Baker', { occRadius: 0.7 }],
     ['npc_villager_man', -10.6, 7.2, 1.1, 1.0, 'Montaillou Woodcutter', { occRadius: 0.7 }],
+    ['npc_villager_man', -4.0, -4.2, 0.2, 1.0, 'Pons Clergue', { skipOcc: true }],
+    ['npc_villager_woman', -6.0, -4.0, 0.6, 1.0, 'Mengarde Clergue', { skipOcc: true }],
+    ['npc_villager_woman', -6.0, 5.0, 0.9, 1.0, 'Guillemette Maury', { skipOcc: true }],
+    ['npc_villager_man', -14.0, 2.0, 0.7, 1.0, 'Jean Maury', { skipOcc: true }],
+    ['npc_villager_man', 9.0, -4.0, -0.4, 1.0, 'Raymond Maury (Parish Weaver)', { skipOcc: true }],
+    ['npc_villager_woman', 6.0, 8.2, -0.8, 1.0, 'Fabrisse Rives', { skipOcc: true }],
+    ['npc_villager_woman', 12.0, -3.0, -0.6, 1.0, 'Grazide Rives', { skipOcc: true }],
+    ['npc_villager_woman', 5.0, 7.0, -0.9, 1.0, 'Brune Pourcel', { skipOcc: true }],
+    ['npc_villager_woman', -4.0, 7.2, 1.2, 1.0, 'Alazaïs Azéma', { skipOcc: true }],
+    ['npc_villager_man', -3.0, 4.0, 0.3, 1.0, 'Pierre Azéma', { skipOcc: true }],
+    ['npc_villager_man', 9.0, 13.0, -0.5, 1.0, 'Raymond Belot', { skipOcc: true }],
+    ['npc_villager_woman', 11.0, 8.0, -0.9, 1.0, 'Guillemette Belot', { skipOcc: true }],
+    ['npc_villager_man', -7.0, 14.0, 0.5, 1.0, 'Arnaud Vital (Village Cobbler)', { skipOcc: true }],
+    ['npc_villager_woman', 15.0, 3.0, -1.1, 1.0, 'Alazaïs Fauré', { skipOcc: true }],
+    ['npc_villager_man', -11.0, -11.0, 0.4, 1.0, 'Bernard Marty (Highland Drover)', { skipOcc: true }],
   ]);
   addPickup(ctx, { id: 'pk_book_01', zone: 'overworld', region: 'montaillou', kind: 'book', x: cx + 2.2, z: cz - 3.6, label: 'Montaillou Parish Register', bookId: 'book_01_parish_register' });
   site.spawnX = Math.round(cx - 0.5); site.spawnZ = Math.round(cz + 9.2);
@@ -521,6 +549,32 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
     ['npc_villager_woman', -3.2, -2.4, 0.8, 1.0, 'Valfoix Townswoman', { occRadius: 0.7 }],
     ['npc_villager_man', -2.8, 2.6, 2.2, 1.0, 'Market Citizen', { occRadius: 0.7 }],
     ['npc_villager_woman', -11.4, 11.0, 0.5, 1.0, 'Bakery Patron', { occRadius: 0.7 }],
+    ['npc_villager_man', -3.0, -5.0, 0.7, 1.0, 'Master Arnaut the Draper', { skipOcc: true }],
+    ['npc_villager_woman', 3.0, -5.0, -0.7, 1.0, 'Sibille the Herb-Wife', { skipOcc: true }],
+    ['npc_villager_man', 4.0, 3.0, -2.2, 1.0, 'Raimon of Perpignan (Spice Factor)', { skipOcc: true }],
+    ['npc_villager_man', 6.0, 5.0, -2.6, 1.0, 'Notary Peire de Foix', { skipOcc: true }],
+    ['npc_villager_man', 1.0, -2.5, 0.2, 1.0, 'Brother Guiraut (Mendicant Friar)', { skipOcc: true }],
+    ['npc_villager_woman', -14.0, 1.0, 0.9, 1.0, 'Jacotte the Laundress', { skipOcc: true }],
+    ['npc_villager_man', 7.0, -4.0, 0.1, 1.0, 'Apprentice Hugo', { skipOcc: true }],
+    ['npc_villager_man', -13.0, -4.0, 0.4, 1.0, 'Maître Estève (Guild Carter)', { skipOcc: true }],
+    ['npc_villager_woman', -12.0, 4.0, 1.2, 1.0, 'Alix the Silk-Spinner', { skipOcc: true }],
+    ['npc_villager_man', 12.0, -11.0, -0.4, 1.0, 'Pons the Chandler', { skipOcc: true }],
+    ['npc_villager_woman', -5.0, 12.0, 0.8, 1.0, "Marguerite the Baker's Daughter", { skipOcc: true }],
+    ['npc_villager_man', 5.0, -12.0, -0.6, 1.0, 'Clerk Bernat (Counting-House)', { skipOcc: true }],
+    ['npc_villager_man', 16.0, 1.0, -1.5, 1.0, 'Old Mason Jordan', { skipOcc: true }],
+    ['npc_villager_woman', -6.0, -3.0, 0.5, 1.0, 'Douce of Valfoix', { skipOcc: true }],
+    ['npc_villager_man', -10.0, 12.0, 0.2, 1.0, 'Porter Guillem', { skipOcc: true }],
+    ['npc_villager_woman', -5.0, -12.0, 0.6, 1.0, 'Esclarmonde (Retired Midwife)', { skipOcc: true }],
+    ['npc_villager_man', 13.0, -4.0, -0.2, 1.0, "Armorer's Journeyman Marc", { skipOcc: true }],
+    ['npc_villager_man', hw + 4.0, -4.0, 0.4, 1.0, 'Suburb Cottager Mateu', { skipOcc: true }],
+    ['animal_shepherd_dog', -2.0, 1.0, 0.5, 1.0, 'Market Hound', { skipOcc: true }],
+    ['animal_shepherd_dog', 13.0, 2.0, -0.9, 1.0, 'East Gate Dog', { skipOcc: true }],
+    ['animal_town_rat', -12.0, -10.0, 0.3, 1.0, 'Alley Rat', { skipOcc: true }],
+    ['animal_town_rat', 12.0, -5.0, -0.8, 1.0, 'Forge Alley Rat', { skipOcc: true }],
+    ['animal_town_rat', -12.0, 9.0, 1.2, 1.0, 'Bakery Alley Rat', { skipOcc: true }],
+    ['animal_town_rat', 12.0, 5.0, -1.4, 1.0, 'Courthouse Alley Rat', { skipOcc: true }],
+    ['animal_red_squirrel', -11.0, -3.0, 0.4, 1.0, 'Courtyard Squirrel', { skipOcc: true }],
+    ['animal_red_squirrel', hw + 6.0, 4.0, -0.7, 1.0, 'Suburb Red Squirrel', { skipOcc: true }],
     ['npc_tavern_keeper', -8.2, -4.8, 0, 1.0, 'Gaston of the Golden Fleece', { skipOcc: true }],
     ['npc_bard_troubadour', -7.0, -4.8, 0, 1.0, 'Occitan Tavern Troubadour', { skipOcc: true }],
     ['npc_blacksmith', 8.2, -4.8, 0, 1.0, 'Master Guilhem the Smith', { skipOcc: true }],
@@ -720,7 +774,16 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
     ['prop_livestock_chickens_pigs', cx - 3.6, cz - 4.4, 0.5, 0.95, undefined, { occRadius: 1.0, minWater: 2.6 }],
     ['npc_villager_woman', cx - 5.2, cz - 3.4, 0.3, 1.0, "Miller's Wife", { skipOcc: true, minWater: 2.2 }],
     ['npc_villager_man', cx + 2.4, cz - 3.8, -0.5, 1.0, 'Wheat Harvester', { occRadius: 0.7, minWater: 2.2 }],
-    ['npc_sheep_flock', cx + 9.2, cz - 8.6, 0.8, 1.0, 'Farmstead Pasture Sheep', { occRadius: 1.1, minWater: 2.8 }],
+    ['npc_villager_woman', cx + 6.0, cz - 2.6, -0.9, 1.0, 'Mengarde Buscailh (Farmhand)', { skipOcc: true, minWater: 2.2 }],
+    ['npc_sheep_flock', cx + 9.2, cz - 8.6, 0.8, 1.0, 'Farmstead Pasture Sheep', { skipOcc: true, minWater: 2.6 }],
+    ['npc_sheep_flock', cx + 10.6, cz - 7.0, 1.4, 0.96, 'Pasture Ewe', { skipOcc: true, minWater: 2.6 }],
+    ['animal_shepherd_dog', cx + 7.5, cz - 7.5, 0.4, 1.0, 'Farmstead Patou', { skipOcc: true, minWater: 2.6 }],
+    ['animal_pasture_cow', cx - 9.0, cz - 8.0, 0.5, 1.0, 'Valley Gascon Cow', { skipOcc: true, minWater: 2.6 }],
+    ['animal_pasture_cow', cx - 6.0, cz - 9.2, -0.4, 1.0, 'Meadow Dairy Cow', { skipOcc: true, minWater: 2.6 }],
+    ['animal_pasture_cow', cx + 9.0, cz + 7.5, -1.1, 1.0, 'South Field Cow', { skipOcc: true, minWater: 2.6 }],
+    ['animal_town_rat', cx + 6.4, cz - 4.0, 0.2, 1.0, 'Grain Barn Rat', { skipOcc: true, minWater: 2.2 }],
+    ['animal_town_rat', cx + 4.0, cz + 4.0, -0.6, 1.0, 'Hay Cart Rat', { skipOcc: true, minWater: 2.2 }],
+    ['animal_red_squirrel', cx - 10.5, cz + 6.0, 0.8, 1.0, 'Orchard Squirrel', { skipOcc: true, minWater: 2.4 }],
     ['enemy_wild_boar', hearthX - 2.6, hearthZ + 2.6, 0.6, 1.02, 'Field-Raiding Great Boar', { occRadius: 0.9, minWater: 2.2 }],
     ['enemy_wild_boar', hearthX + 2.2, hearthZ + 3.2, -0.4, 0.96, 'Tusker Boar', { occRadius: 0.9, minWater: 2.2 }],
     ['enemy_coven_acolyte', hearthX - 1.4, hearthZ - 2.4, 0.3, 1.0, 'Blight-Sowing Acolyte', { occRadius: 0.8, minWater: 2.2 }],
@@ -788,6 +851,10 @@ function buildSilverMinesQuarry(ctx: GeneratorContext, site: RegionSite): void {
   placeInst(ctx, 'enemy_skeletal_miner', cx - rightX * 2.6 + fwdX * 4.8, cz - rightZ * 2.6 + fwdZ * 4.8, 0.4, 1.0, 'silver_mines', 'Risen Roman Miner', { occRadius: 0.8 });
   placeInst(ctx, 'enemy_skeletal_miner', cx + rightX * 3.8 + fwdX * 4.6, cz + rightZ * 3.8 + fwdZ * 4.6, -0.6, 1.0, 'silver_mines', 'Skeletal Pickman', { occRadius: 0.8 });
   placeInst(ctx, 'enemy_coven_acolyte', h5X + 2.2, h5Z - 1.6, 0.8, 1.0, 'silver_mines', 'Mine Overseer Acolyte', { occRadius: 0.8 });
+  placeInst(ctx, 'enemy_plague_rat', h5X - 2.4, h5Z - 2.0, 0.5, 1.0, 'silver_mines', 'Blighted Quarry Rat', { skipOcc: true });
+  placeInst(ctx, 'enemy_giant_spider', mineX + rightX * 3.8 + fwdX * 2.2, mineZ + rightZ * 3.8 + fwdZ * 2.2, -0.4, 1.0, 'silver_mines', 'Quarry Web-Spinner', { skipOcc: true });
+  placeInst(ctx, 'animal_mountain_goat', cx + rightX * 7.2 - fwdX * 1.6, cz + rightZ * 7.2 - fwdZ * 1.6, -0.7, 1.0, 'silver_mines', 'Quarry Ridge Goat', { skipOcc: true });
+  placeInst(ctx, 'animal_town_rat', p3AX - rightX * 3.2, p3AZ - rightZ * 3.2, 0.4, 1.0, 'silver_mines', 'Mine Yard Rat', { skipOcc: true });
   addPickup(ctx, { id: 'pk_book_06', zone: 'overworld', region: 'silver_mines', kind: 'book', x: cx - rightX * 3.8 + fwdX * 1.6, z: cz - rightZ * 3.8 + fwdZ * 1.6, label: 'Roman Quarry Survey Tablet', bookId: 'book_06_roman_quarry_tablet' });
   addPickup(ctx, { id: 'pk_ore_surface', zone: 'overworld', region: 'silver_mines', kind: 'ore', x: cx + rightX * 5.2 + fwdX * 5.4, z: cz + rightZ * 5.2 + fwdZ * 5.4, label: 'Roman Silver Ore Vein', itemId: 'mat_roman_silver_ore', qty: 2 });
   site.spawnX = Math.round(cx + fwdX * 8.2); site.spawnZ = Math.round(cz + fwdZ * 8.2);
@@ -806,7 +873,12 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       ['bldg_switchback_ostal', -5.2, -2.6, 0.9, 0.94, 'Switchback Shepherd Ostal', dr],
       ['bldg_tollkeeper_cottage', 5.4, 2.2, -1.1, 0.92, "Toll-Keeper's Cottage", dr],
       ['npc_merchant_peddler', -1.4, 2.6, 0.4, 1.0, 'Traveling Mountain Peddler', { occRadius: 0.7 }],
-      ['npc_sheep_flock', 6.8, -4.4, -0.6, 1.0, 'Hillside Grazing Ewes', { occRadius: 1.1 }],
+      ['npc_villager_man', -3.6, -0.6, 0.8, 1.0, 'Prades Tavernier (Itinerant Weaver)', { skipOcc: true }],
+      ['npc_villager_man', 3.4, 2.8, -0.9, 1.0, 'Toll-Keeper Raimon', { skipOcc: true }],
+      ['npc_sheep_flock', 6.8, -4.4, -0.6, 1.0, 'Hillside Grazing Ewes', { skipOcc: true }],
+      ['npc_sheep_flock', 5.2, -5.8, 0.3, 0.96, 'Switchback Ewe', { skipOcc: true }],
+      ['animal_shepherd_dog', 4.6, -3.6, -0.4, 1.0, 'Switchback Patou', { skipOcc: true }],
+      ['animal_mountain_goat', -6.8, -5.8, 0.7, 1.0, 'Pass Crag Goat', { skipOcc: true }],
       ['prop_campfire_traveler', -3.6, 3.2, 0.2, 0.95, undefined, { occRadius: 0.9 }],
     ]);
     addPickup(ctx, { id: 'pk_herb_ironroot_1', zone: 'overworld', region: 'hamlet_switchback', kind: 'herb', x: s.x + 4.4, z: s.z - 3.2, label: 'Alpine Ironroot Cluster', itemId: 'mat_ironroot', qty: 2 });
@@ -832,7 +904,13 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     placeBatch(ctx, s.x, s.z, 'shepherd_passes', [
       ['terrain_loot_chest', -4.8, -4.6, 0.55, 1.0, "Shepherd's Hidden Cache", { occRadius: 0.9 }],
       ['npc_villager_man', 4.4, 4.4, -0.8, 1.0, 'Stranded Alpine Shepherd', { occRadius: 0.7 }],
-      ['npc_sheep_flock', 6.4, 6.4, -0.4, 1.0, 'Surviving Alpine Flock', { occRadius: 1.1 }],
+      ['npc_villager_man', 6.2, 1.4, -1.1, 1.0, 'Guillaume Baille (Shepherd)', { skipOcc: true }],
+      ['npc_sheep_flock', 6.4, 6.4, -0.4, 1.0, 'Surviving Alpine Flock', { skipOcc: true }],
+      ['npc_sheep_flock', 8.0, 5.4, 0.6, 0.96, 'Alpine Ewe', { skipOcc: true }],
+      ['animal_shepherd_dog', 5.4, 5.4, -0.5, 1.0, 'Alpine Flock Patou', { skipOcc: true }],
+      ['animal_mountain_goat', -4.2, 7.6, 0.4, 1.0, 'High Pass Izard', { skipOcc: true }],
+      ['animal_mountain_goat', 3.6, -7.2, -0.8, 1.0, 'Ridge Horned Goat', { skipOcc: true }],
+      ['enemy_giant_spider', -6.8, -2.6, 0.7, 1.0, 'Limestone Den Web-Spinner', { skipOcc: true }],
       ['enemy_mountain_bear', -4.4, -3.8, 0.6, 1.08, 'Corrupted Cave Bear (Miniboss)', { occRadius: 1.0 }],
       ['enemy_dire_wolf', -1.6, 2.4, 0.2, 1.0, 'Alpha Pyrenean Dire Wolf', { occRadius: 0.8 }],
       ['enemy_dire_wolf', 2.4, -3.2, -0.5, 0.98, 'Pack Dire Wolf', { occRadius: 0.8 }],
@@ -872,6 +950,9 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     placeInst(ctx, 'enemy_brigand_archer', s.x + 5.6, s.z - 6.6, -0.5, 1.0, 'pine_crossroads', 'Chapel Sniper Crossbowman', { occRadius: 0.8 });
     placeInst(ctx, 'enemy_coven_witch', h2X + 1.8, h2Z + 2.0, 0.5, 1.02, 'pine_crossroads', 'Mother Sybille (Coven Witch)', { occRadius: 0.8 });
     placeInst(ctx, 'enemy_wild_boar', s.x - 4.4, s.z + 8.2, 0.4, 1.0, 'pine_crossroads', 'Pyrenean Great Boar', { occRadius: 0.85 });
+    placeInst(ctx, 'animal_red_deer', s.x - 9.0, s.z + 1.0, 0.6, 1.0, 'pine_crossroads', 'Whispering Pine Stag', { skipOcc: true });
+    placeInst(ctx, 'animal_red_squirrel', s.x - 6.0, s.z + 6.4, 0.3, 1.0, 'pine_crossroads', 'Pine Red Squirrel', { skipOcc: true });
+    placeInst(ctx, 'animal_wood_spider', s.x + 6.0, s.z - 8.0, -0.4, 1.0, 'pine_crossroads', 'Chapel Wood Spider', { skipOcc: true });
     addPickup(ctx, { id: 'pk_book_03', zone: 'overworld', region: 'pine_crossroads', kind: 'book', x: campX - 1.8, z: campZ + 1.2, label: 'Sealed Brigand Orders', bookId: 'book_03_brigand_orders' });
     addPickup(ctx, { id: 'pk_cask_gaston', zone: 'overworld', region: 'pine_crossroads', kind: 'cask', x: s.x - 2.4, z: s.z - 3.8, label: "Gaston's Mulled-Wine Cask", itemId: 'qst_gaston_cask', qty: 1 });
     s.spawnX = Math.round(s.x); s.spawnZ = Math.round(s.z + 1.2);
@@ -899,6 +980,9 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     }
     placeBatch(ctx, s.x, s.z, 'river_shrine', [
       ['npc_villager_man', 2.4, 2.6, -0.6, 1.0, 'Old River Ferryman', { skipOcc: true }],
+      ['npc_villager_woman', -1.8, 4.8, 0.5, 1.0, 'Pilgrim Ermengarde', { skipOcc: true }],
+      ['animal_red_deer', 4.4, -4.6, -0.7, 1.0, 'Riverbank Red Stag', { skipOcc: true }],
+      ['animal_red_squirrel', -5.2, -1.6, 0.6, 1.0, 'Sanctum Red Squirrel', { skipOcc: true }],
       ['enemy_river_wraith', -1.2, -2.6, 0.5, 1.02, 'Weeping River Wraith', { occRadius: 0.8 }],
       ['enemy_river_wraith', 2.2, -1.8, -0.5, 0.98, 'Mistbound Spirit', { occRadius: 0.8 }],
     ]);
@@ -930,6 +1014,9 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       ['enemy_abbey_penitent', -2.4, 1.4, 0.4, 1.04, 'Risen Abbey Penitent Captain', { occRadius: 0.8 }],
       ['enemy_abbey_penitent', 2.4, 1.8, -0.6, 1.0, 'Cursed Cloister Knight', { occRadius: 0.8 }],
       ['enemy_skeletal_miner', -1.8, 4.2, 0.2, 0.98, 'Risen Grave-Digger', { occRadius: 0.8 }],
+      ['enemy_giant_spider', -3.0, -1.2, 0.6, 1.0, 'Cloister Web-Spinner', { skipOcc: true }],
+      ['animal_wood_spider', 3.6, 2.6, -0.7, 1.0, 'Graveyard Wood Spider', { skipOcc: true }],
+      ['animal_town_rat', -4.2, 1.2, 0.4, 1.0, 'Crypt Rat', { skipOcc: true }],
     ]);
     addPickup(ctx, { id: 'pk_book_08', zone: 'overworld', region: 'sunken_abbey', kind: 'book', x: s.x - 1.6, z: s.z + 6.0, label: 'Chronicle of Sainte-Croix', bookId: 'book_08_abbey_chronicle' });
     s.spawnX = Math.round(s.x - 0.5); s.spawnZ = Math.round(s.z + 6.2);
@@ -956,6 +1043,7 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     placeInst(ctx, 'enemy_coven_warlock', h7X + 1.4, h7Z + 2.4, -0.5, 1.08, 'watchtower_ridge', 'Master Corvin (Black Hearth Warlock)', { occRadius: 0.85 });
     placeInst(ctx, 'enemy_coven_acolyte', h7X - 2.2, h7Z + 1.6, 0.4, 1.0, 'watchtower_ridge', 'Beacon Chanter Acolyte', { occRadius: 0.8 });
     placeInst(ctx, 'enemy_brigand_archer', s.x + 3.2, s.z + 2.6, -0.9, 1.0, 'watchtower_ridge', 'Ridge Crossbowman Sentry', { occRadius: 0.8 });
+    placeInst(ctx, 'animal_mountain_goat', s.x - 6.0, s.z + 3.0, 0.7, 1.0, 'watchtower_ridge', 'Precipice Izard', { skipOcc: true });
     addPickup(ctx, { id: 'pk_book_09', zone: 'overworld', region: 'watchtower_ridge', kind: 'book', x: s.x + 0.6, z: s.z + 2.8, label: 'Watchtower Acoustic Chart', bookId: 'book_09_watchtower_chart' });
     addPickup(ctx, { id: 'pk_book_21', zone: 'overworld', region: 'watchtower_ridge', kind: 'book', x: s.x - 3.2, z: s.z + 4.4, label: "Corvin's Ritual Notes", bookId: 'book_21_corvin_ritual_notes' });
     s.spawnX = Math.round(s.x - 3.6); s.spawnZ = Math.round(s.z + 2.4);
@@ -1034,6 +1122,22 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
     placeInst(ctx, 'foliage_river_reeds_lilies', rx, rz, ctx.rng() * Math.PI * 2, 0.92 + ctx.rng() * 0.2, 'wild_flora', undefined, { yOverride: WATER_LEVEL - 0.06, occRadius: 0.9 });
     n++;
   }
+  // Wild Pyrenean fauna across meadows, forests & high crags (strictly dry & collision-free)
+  const scatterWild = (asset: string, count: number, minH: number, maxH: number, prefForest = false) => {
+    for (let attempt = 0, n = 0; attempt < count * 22 && n < count; attempt++) {
+      const x = Math.round(10 + ctx.rng() * (W - 20)), z = Math.round(10 + ctx.rng() * (D - 20));
+      const idx = z * W + x, tt = ctx.tileType[idx], h = getH(ctx, x, z);
+      if (h < minH || h > maxH || tt === 8 || tt === 4 || tt === 10) continue;
+      if (prefForest && tt !== 2 && ctx.rng() > 0.25) continue;
+      if (ctx.rivers.waterDist(x, z) < 2.4 || ctx.roadDist[idx] < 2.2 || ctx.occ.overlaps(x, z, 1.2)) continue;
+      placeInst(ctx, asset, x, z, ctx.rng() * Math.PI * 2, 1.0, 'wild_flora', undefined, { skipOcc: true });
+      n++;
+    }
+  };
+  scatterWild('animal_red_deer', 14, 1.8, 10.5, false);
+  scatterWild('animal_red_squirrel', 16, 1.8, 12.0, true);
+  scatterWild('animal_mountain_goat', 8, 8.2, 16.5, false);
+  scatterWild('animal_wood_spider', 8, 2.0, 11.0, true);
 }
 
 export function generateProceduralOverworld(

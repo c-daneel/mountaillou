@@ -1,8 +1,8 @@
 import type { HeroClassId, HeroState } from '../core/types';
 import type { CharAssetBundle } from './charAssets';
 import {
-  BipedActor, type BipedPresetConfig, type CharacterActorHandle, type PaletteColors,
-  QuadrupedActor, type QuadrupedPresetConfig, SpectralWraithActor, WingedGargoyleActor,
+  ArachnidActor, BipedActor, type BipedPresetConfig, type CharacterActorHandle, type PaletteColors,
+  QuadrupedActor, type QuadrupedPresetConfig, type SpiderPresetConfig, SpectralWraithActor, WingedGargoyleActor,
 } from './characterActor';
 import type { OutfitEquipment } from './outfitBuilder';
 
@@ -154,7 +154,19 @@ const QUADRUPED_PRESETS: Record<string, QuadrupedPresetConfig> = {
   enemy_dire_wolf: { kind: 'wolf', scale: 0.96, main: [0.34, 0.33, 0.36], dark: [0.14, 0.14, 0.16], light: [0.68, 0.66, 0.64], eye: [0.95, 0.68, 0.12] },
   enemy_wild_boar: { kind: 'boar', scale: 0.94, main: [0.30, 0.21, 0.16], dark: [0.14, 0.10, 0.08], light: [0.46, 0.36, 0.28] },
   enemy_mountain_bear: { kind: 'bear', scale: 1.12, main: [0.30, 0.20, 0.14], dark: [0.12, 0.08, 0.06], light: [0.48, 0.36, 0.25], eye: [0.90, 0.32, 0.14], canRear: true },
+  enemy_plague_rat: { kind: 'rat', scale: 0.68, main: [0.24, 0.22, 0.21], dark: [0.12, 0.11, 0.12], light: [0.42, 0.38, 0.35], eye: [0.76, 0.95, 0.22] },
   npc_sheep_flock: { kind: 'sheep', scale: 0.88, main: [0.92, 0.90, 0.84], dark: [0.18, 0.16, 0.15], light: [0.96, 0.94, 0.90] },
+  animal_red_squirrel: { kind: 'squirrel', scale: 0.52, main: [0.72, 0.30, 0.12], dark: [0.40, 0.16, 0.07], light: [0.93, 0.89, 0.82] },
+  animal_town_rat: { kind: 'rat', scale: 0.40, main: [0.38, 0.34, 0.31], dark: [0.20, 0.18, 0.17], light: [0.62, 0.58, 0.54] },
+  animal_red_deer: { kind: 'deer', scale: 1.08, main: [0.62, 0.38, 0.20], dark: [0.34, 0.20, 0.12], light: [0.90, 0.85, 0.75] },
+  animal_mountain_goat: { kind: 'goat', scale: 0.92, main: [0.58, 0.50, 0.40], dark: [0.20, 0.17, 0.15], light: [0.88, 0.85, 0.78] },
+  animal_pasture_cow: { kind: 'cow', scale: 1.16, main: [0.55, 0.31, 0.17], dark: [0.26, 0.15, 0.10], light: [0.88, 0.82, 0.72] },
+  animal_shepherd_dog: { kind: 'dog', scale: 0.86, main: [0.91, 0.88, 0.81], dark: [0.66, 0.55, 0.42], light: [0.97, 0.95, 0.90] },
+};
+
+const SPIDER_PRESETS: Record<string, SpiderPresetConfig> = {
+  animal_wood_spider: { scale: 0.38, main: [0.24, 0.18, 0.13], dark: [0.13, 0.10, 0.08], mark: [0.74, 0.52, 0.18], eye: [0.06, 0.05, 0.05] },
+  enemy_giant_spider: { scale: 0.82, main: [0.18, 0.14, 0.20], dark: [0.09, 0.07, 0.11], mark: [0.84, 0.18, 0.26], eye: [0.96, 0.28, 0.20] },
 };
 
 const BIPED_ENTITY_PRESETS: Record<string, BipedPresetConfig> = {
@@ -255,11 +267,69 @@ const BIPED_ENTITY_PRESETS: Record<string, BipedPresetConfig> = {
   },
 };
 
-export function createCharacterActor(bundle: CharAssetBundle, assetName: string, hero?: Partial<HeroState>, temperedLevels?: Record<string, number>): CharacterActorHandle {
+const OCCITAN_PALETTES: Array<[[number, number, number], [number, number, number], [number, number, number]]> = [
+  [[0.52, 0.24, 0.18], [0.28, 0.22, 0.18], [0.76, 0.62, 0.38]], [[0.24, 0.34, 0.46], [0.22, 0.22, 0.26], [0.78, 0.72, 0.56]],
+  [[0.58, 0.44, 0.22], [0.30, 0.24, 0.18], [0.44, 0.28, 0.16]], [[0.32, 0.40, 0.26], [0.24, 0.22, 0.18], [0.72, 0.62, 0.42]],
+  [[0.46, 0.20, 0.26], [0.24, 0.18, 0.20], [0.82, 0.70, 0.46]], [[0.62, 0.56, 0.46], [0.32, 0.28, 0.24], [0.42, 0.30, 0.22]],
+  [[0.34, 0.28, 0.38], [0.22, 0.20, 0.26], [0.78, 0.66, 0.44]], [[0.48, 0.34, 0.22], [0.26, 0.20, 0.16], [0.28, 0.38, 0.28]],
+  [[0.26, 0.38, 0.36], [0.20, 0.22, 0.24], [0.80, 0.68, 0.42]], [[0.56, 0.32, 0.24], [0.28, 0.24, 0.22], [0.84, 0.78, 0.68]],
+  [[0.38, 0.36, 0.28], [0.24, 0.22, 0.20], [0.64, 0.48, 0.26]], [[0.30, 0.26, 0.24], [0.20, 0.19, 0.19], [0.74, 0.58, 0.34]],
+];
+const HAIR_SHADES: Array<[number, number, number]> = [[0.14, 0.11, 0.09], [0.28, 0.18, 0.11], [0.44, 0.26, 0.14], [0.56, 0.42, 0.24], [0.22, 0.14, 0.10], [0.68, 0.65, 0.62]];
+const SKIN_SHADES: Array<[number, number, number]> = [[0.89, 0.74, 0.61], [0.85, 0.68, 0.55], [0.81, 0.63, 0.49], [0.87, 0.71, 0.58]];
+const FIXED_STORY_NPCS = ['father bernard', 'pierre maury', 'beatrice de planissoles', 'sergeant arnaud', 'gaston of the golden fleece', 'master guilhem', 'brother matthieu', 'valfoix master apothecary', 'occitan tavern troubadour'];
+
+function hashLabel(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+function customizeNpcPreset(base: BipedPresetConfig, assetName: string, label?: string): BipedPresetConfig {
+  if (!label || !assetName.startsWith('npc_') || assetName === 'npc_city_guard') return base;
+  const low = label.toLowerCase();
+  if (FIXED_STORY_NPCS.some((k) => low.includes(k))) return base;
+  const cfg = structuredClone(base), h = hashLabel(label), h2 = (h >>> 8) & 0xff, h3 = (h >>> 16) & 0xff;
+  const [bodyCol, legCol, trimCol] = OCCITAN_PALETTES[h % OCCITAN_PALETTES.length];
+  const isElder = /pons clergue|mengarde clergue|pierre azéma|old mason|retired midwife|old river|guillaume baille/.test(low);
+  const isCleric = /friar|notary|clerk|pilgrim/.test(low);
+  const isArtisan = /cobbler|mason|apprentice|journeyman|baker|chandler|porter|carter|smith|weaver|spinner/.test(low);
+  const isShepherd = /shepherd|drover|farmhand|harvester|woodcutter/.test(low);
+  cfg.colors.skin = SKIN_SHADES[h2 % SKIN_SHADES.length];
+  cfg.colors.hair = isElder ? [0.72, 0.70, 0.68] : HAIR_SHADES[h3 % HAIR_SHADES.length];
+  cfg.colors.body = bodyCol; cfg.colors.legs = legCol; cfg.colors.trim = trimCol;
+  cfg.colors.hood = h % 3 === 0 ? [0.88, 0.84, 0.76] : trimCol;
+  cfg.colors.cloak = legCol; cfg.colors.cloak2 = trimCol;
+  cfg.look.age = isElder ? 'old' : undefined;
+  cfg.look.build = (['slim', 'average', 'stout'] as const)[h2 % 3];
+  cfg.scale = (cfg.scale ?? 0.98) + ((h % 7) - 3) * 0.012;
+  if (assetName === 'npc_villager_man') {
+    cfg.eq.body = { t: isCleric ? 'robe' : (['tunic', 'jerkin', 'tunic', 'gambeson'] as const)[h % 4] };
+    cfg.look.hair = isCleric && low.includes('friar') ? 'tonsure' : (['short', 'crop', 'curly', 'long'] as const)[h2 % 4];
+    cfg.look.beard = (['none', 'short', 'full', 'moustache', 'goatee'] as const)[h3 % 5];
+    const headOpt = isCleric ? (low.includes('friar') ? 'hood' : 'beret') : (['beret', 'straw', undefined, 'hood', undefined] as const)[h % 5];
+    if (headOpt) cfg.eq.head = { t: headOpt }; else delete cfg.eq.head;
+    if (isArtisan && !isCleric) cfg.eq.over = { t: 'apron' };
+    if ((isShepherd || h3 % 4 === 0) && !cfg.eq.over) cfg.eq.cloak = { t: 'woolcloak' };
+    cfg.weaponId = isShepherd ? 'npc_crook' : isCleric ? 'npc_tome' : /mason|cobbler|apprentice|journeyman/.test(low) ? 'npc_hammer' : /vintner|tavern/.test(low) ? 'npc_tankard' : undefined;
+  } else if (assetName === 'npc_villager_woman') {
+    cfg.eq.body = { t: h % 4 === 0 ? 'tunic' : 'robe' };
+    cfg.look.hair = (['braid', 'long', 'ponytail'] as const)[h2 % 3];
+    const headOpt = (['wimple', 'wimple', undefined, 'hood', undefined] as const)[h % 5];
+    if (headOpt) cfg.eq.head = { t: headOpt }; else delete cfg.eq.head;
+    if (h3 % 2 === 0 || isArtisan) cfg.eq.over = { t: 'apron' }; else delete cfg.eq.over;
+    if (h2 % 4 === 0 && !cfg.eq.over) cfg.eq.cloak = { t: 'woolcloak' };
+    cfg.weaponId = /herb|laundress|baker|cheese|produce|spinner|patron/.test(low) ? 'npc_basket' : undefined;
+  }
+  return cfg;
+}
+
+export function createCharacterActor(bundle: CharAssetBundle, assetName: string, hero?: Partial<HeroState>, temperedLevels?: Record<string, number>, label?: string): CharacterActorHandle {
   if (assetName.startsWith('fantasy_')) {
     return new BipedActor(bundle, resolveHeroPreset(assetName.replace('fantasy_', '') as HeroClassId, hero, temperedLevels));
   }
   if (QUADRUPED_PRESETS[assetName]) return new QuadrupedActor(QUADRUPED_PRESETS[assetName]);
+  if (SPIDER_PRESETS[assetName]) return new ArachnidActor(SPIDER_PRESETS[assetName]);
   if (assetName === 'enemy_stone_gargoyle') {
     return new WingedGargoyleActor(bundle, {
       scale: 1.08, look: { kind: 'demon' }, eq: {}, creatureStance: 'gargoyle',
@@ -271,5 +341,6 @@ export function createCharacterActor(bundle: CharAssetBundle, assetName: string,
     });
   }
   if (assetName === 'enemy_river_wraith') return new SpectralWraithActor(bundle);
-  return new BipedActor(bundle, BIPED_ENTITY_PRESETS[assetName] ?? BIPED_ENTITY_PRESETS.npc_villager_man);
+  const base = BIPED_ENTITY_PRESETS[assetName] ?? BIPED_ENTITY_PRESETS.npc_villager_man;
+  return new BipedActor(bundle, customizeNpcPreset(base, assetName, label));
 }

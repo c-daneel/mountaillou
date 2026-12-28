@@ -105,7 +105,7 @@ const INTERIOR_FURNITURE_BLOCKS: Record<string, Array<[number, number]>> = {
   int_watermill_interior: [[5, 6], [6, 6]],
 };
 
-export function buildInteriorZoneData(zoneId: ZoneId, worldData: WorldData): WorldZoneData | null {
+export function buildInteriorZoneData(zoneId: ZoneId, worldData: WorldData, extraNpcs: InteriorNpcSpec[] = []): WorldZoneData | null {
   const meta = getInteriorMeta(zoneId, worldData);
   if (!meta) return null;
   const W = 14, D = 14, height = new Array<number>(W * D).fill(0), tileType = new Array<number>(W * D).fill(12);
@@ -119,12 +119,23 @@ export function buildInteriorZoneData(zoneId: ZoneId, worldData: WorldData): Wor
   for (const [fx, fz] of INTERIOR_FURNITURE_BLOCKS[meta.modelAsset] ?? []) {
     if (!npcTiles.has(`${fx},${fz}`)) blockedSet.add(fz * W + fx);
   }
-
+  const placedExtras: InteriorNpcSpec[] = [];
+  for (const ex of extraNpcs) {
+    let chosen: [number, number] | null = null;
+    for (const [tx, tz] of [[6, 7], [8, 7], [6, 8], [8, 8], [7, 7], [9, 8], [5, 7], [6, 6], [8, 6]] as const) {
+      if (!blockedSet.has(tz * W + tx) && !npcTiles.has(`${tx},${tz}`)) { chosen = [tx, tz]; break; }
+    }
+    if (chosen) {
+      npcTiles.add(`${chosen[0]},${chosen[1]}`);
+      placedExtras.push({ ...ex, x: chosen[0], z: chosen[1], yaw: Math.atan2(7 - chosen[0], 9 - chosen[1]) });
+    }
+  }
   const exitName = meta.parentRegion.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  const allNpcs = [...meta.npcs, ...placedExtras];
   const instances: WorldInstance[] = [
     { asset: meta.modelAsset, x: 7, y: 0, z: 7, yaw: 0, scale: 1, region: meta.parentRegion, label: meta.name },
     { asset: 'prop_stone_milestone_cairn', x: 7, y: -10, z: 11.15, yaw: 0, scale: 0.01, region: meta.parentRegion, label: `Exit to ${exitName}` },
-    ...meta.npcs.map((n) => ({ asset: n.asset, x: n.x, y: 0, z: n.z, yaw: n.yaw, scale: 1, region: n.region, label: n.label })),
+    ...allNpcs.map((n) => ({ asset: n.asset, x: n.x, y: 0, z: n.z, yaw: n.yaw, scale: 1, region: n.region, label: n.label })),
   ];
   return { id: zoneId, name: meta.name, width: W, depth: D, chunkSize: 14, waterLevel: -10, height, tileType, blockedTiles: [...blockedSet], instances };
 }

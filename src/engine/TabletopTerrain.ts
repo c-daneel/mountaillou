@@ -3,53 +3,37 @@ import type { WorldZoneData } from '../core/types';
 
 const SLOT_TABLE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 2, 9, 11, 7, 8, 6, 10];
 let cachedAtlasTex: THREE.Texture | null = null;
-
-export function mapTileTypeToAtlasSlot(tt: number, isOverworld: boolean): number {
-  if (tt === 6) return isOverworld ? 6 : 11;
-  if (tt === 15) return isOverworld ? 10 : 7;
-  return SLOT_TABLE[tt] ?? 0;
-}
+export function mapTileTypeToAtlasSlot(tt: number, isOverworld: boolean): number { return tt === 6 ? (isOverworld ? 6 : 11) : tt === 15 ? (isOverworld ? 10 : 7) : SLOT_TABLE[tt] ?? 0; }
 
 export function getBiomeAtlasTexture(): THREE.Texture {
   if (cachedAtlasTex) return cachedAtlasTex;
   const tex = new THREE.TextureLoader().load('./textures/biome_atlas_rgba.png', (l) => { l.needsUpdate = true; });
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.minFilter = tex.magFilter = THREE.LinearFilter;
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.generateMipmaps = false;
-  tex.flipY = true;
+  tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.generateMipmaps = false; tex.flipY = true;
   return (cachedAtlasTex = tex);
 }
 
 export function getTerrainHeightExact(zone: WorldZoneData, x: number, z: number): number {
-  const W = zone.width, D = zone.depth;
-  const cx = Math.max(0, Math.min(W - 1.001, x)), cz = Math.max(0, Math.min(D - 1.001, z));
-  const x0 = Math.floor(cx), z0 = Math.floor(cz), fx = cx - x0, fz = cz - z0;
-  const r0 = z0 * W + x0, r1 = r0 + W;
-  return ((zone.height[r0] ?? 0) * (1 - fx) + (zone.height[r0 + 1] ?? 0) * fx) * (1 - fz)
-       + ((zone.height[r1] ?? 0) * (1 - fx) + (zone.height[r1 + 1] ?? 0) * fx) * fz;
+  const W = zone.width, D = zone.depth, cx = Math.max(0, Math.min(W - 1.001, x)), cz = Math.max(0, Math.min(D - 1.001, z));
+  const x0 = Math.floor(cx), z0 = Math.floor(cz), fx = cx - x0, fz = cz - z0, r0 = z0 * W + x0, r1 = r0 + W;
+  return ((zone.height[r0] ?? 0) * (1 - fx) + (zone.height[r0 + 1] ?? 0) * fx) * (1 - fz) + ((zone.height[r1] ?? 0) * (1 - fx) + (zone.height[r1 + 1] ?? 0) * fx) * fz;
 }
 
 function buildPackedBiomeMapTexture(zone: WorldZoneData): THREE.DataTexture {
-  const W = zone.width, D = zone.depth, isOverworld = zone.id === 'overworld';
-  const slots = new Uint8Array(W * D);
+  const W = zone.width, D = zone.depth, isOverworld = zone.id === 'overworld', slots = new Uint8Array(W * D), data = new Uint8Array(W * D * 4);
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     const idx = z * W + x, tt = zone.tileType[idx] ?? 0, h = zone.height[idx] ?? 0;
     slots[idx] = isOverworld && h >= 17.5 && tt !== 8 ? 10 : mapTileTypeToAtlasSlot(tt, isOverworld);
   }
-  const data = new Uint8Array(W * D * 4);
   for (let z = 0; z < D; z++) {
     const r0 = z * W, r1 = Math.min(D - 1, z + 1) * W;
     for (let x = 0; x < W; x++) {
       const x1 = Math.min(W - 1, x + 1), out = (r0 + x) * 4;
-      data[out] = slots[r0 + x]; data[out + 1] = slots[r0 + x1];
-      data[out + 2] = slots[r1 + x]; data[out + 3] = slots[r1 + x1];
+      data[out] = slots[r0 + x]; data[out + 1] = slots[r0 + x1]; data[out + 2] = slots[r1 + x]; data[out + 3] = slots[r1 + x1];
     }
   }
   const tex = new THREE.DataTexture(data, W, D, THREE.RGBAFormat, THREE.UnsignedByteType);
-  tex.minFilter = tex.magFilter = THREE.NearestFilter;
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.flipY = false; tex.needsUpdate = true;
+  tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.flipY = false; tex.needsUpdate = true;
   return tex;
 }
 
@@ -59,33 +43,26 @@ interface PrimitiveTemplate { pos: Float32Array; norm: Float32Array; idx: Uint16
 interface FloraRec { kind: number; x: number; y: number; z: number; s: number; yaw: number; r: number; g: number; b: number; }
 
 function toTemplate(src: THREE.BufferGeometry): PrimitiveTemplate {
-  const posAttr = src.getAttribute('position');
-  if (!src.getAttribute('normal')) src.computeVertexNormals();
-  const normAttr = src.getAttribute('normal'), vCount = posAttr.count;
-  const pos = new Float32Array(vCount * 3), norm = new Float32Array(vCount * 3);
+  const posAttr = src.getAttribute('position'); if (!src.getAttribute('normal')) src.computeVertexNormals();
+  const normAttr = src.getAttribute('normal'), vCount = posAttr.count, pos = new Float32Array(vCount * 3), norm = new Float32Array(vCount * 3);
   for (let i = 0; i < vCount; i++) {
     const o = i * 3;
     pos[o] = posAttr.getX(i); pos[o + 1] = posAttr.getY(i); pos[o + 2] = posAttr.getZ(i);
     norm[o] = normAttr.getX(i); norm[o + 1] = normAttr.getY(i); norm[o + 2] = normAttr.getZ(i);
   }
-  const srcIdx = src.getIndex();
-  const idx = srcIdx ? Uint16Array.from({ length: srcIdx.count }, (_, i) => srcIdx.getX(i)) : Uint16Array.from({ length: vCount }, (_, i) => i);
-  src.dispose();
-  return { pos, norm, idx, vCount, iCount: idx.length };
+  const srcIdx = src.getIndex(), idx = srcIdx ? Uint16Array.from({ length: srcIdx.count }, (_, i) => srcIdx.getX(i)) : Uint16Array.from({ length: vCount }, (_, i) => i);
+  src.dispose(); return { pos, norm, idx, vCount, iCount: idx.length };
 }
 
 function bakeMergedFloraGeo(templates: PrimitiveTemplate[], items: FloraRec[]): THREE.BufferGeometry {
   let totalV = 0, totalI = 0;
   for (const it of items) { totalV += templates[it.kind].vCount; totalI += templates[it.kind].iCount; }
-  const pos = new Float32Array(totalV * 3), norm = new Float32Array(totalV * 3), col = new Float32Array(totalV * 3);
-  const idx = totalV > 65535 ? new Uint32Array(totalI) : new Uint16Array(totalI);
+  const pos = new Float32Array(totalV * 3), norm = new Float32Array(totalV * 3), col = new Float32Array(totalV * 3), idx = totalV > 65535 ? new Uint32Array(totalI) : new Uint16Array(totalI);
   let vOff = 0, iOff = 0;
   for (const it of items) {
     const t = templates[it.kind], cy = Math.cos(it.yaw), sy = Math.sin(it.yaw), sc = it.s;
     for (let i = 0; i < t.vCount; i++) {
-      const si = i * 3, di = (vOff + i) * 3;
-      const px = t.pos[si] * sc, py = t.pos[si + 1] * sc, pz = t.pos[si + 2] * sc;
-      const nx = t.norm[si], ny = t.norm[si + 1], nz = t.norm[si + 2];
+      const si = i * 3, di = (vOff + i) * 3, px = t.pos[si] * sc, py = t.pos[si + 1] * sc, pz = t.pos[si + 2] * sc, nx = t.norm[si], ny = t.norm[si + 1], nz = t.norm[si + 2];
       pos[di] = px * cy + pz * sy + it.x; pos[di + 1] = py + it.y; pos[di + 2] = -px * sy + pz * cy + it.z;
       norm[di] = nx * cy + nz * sy; norm[di + 1] = ny; norm[di + 2] = -nx * sy + nz * cy;
       col[di] = it.r; col[di + 1] = it.g; col[di + 2] = it.b;
@@ -94,24 +71,19 @@ function bakeMergedFloraGeo(templates: PrimitiveTemplate[], items: FloraRec[]): 
     vOff += t.vCount; iOff += t.iCount;
   }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.setIndex(new THREE.BufferAttribute(idx, 1));
-  geo.computeBoundingSphere();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
   return geo;
 }
 
 function makeBladeTemplate(blades: number, phase: number, halfW: number, offR: number, baseH: number, hStep: number, hMod: number): PrimitiveTemplate {
   const g = new THREE.BufferGeometry(), v: number[] = [], n: number[] = [];
   for (let b = 0; b < blades; b++) {
-    const a = (b / blades) * Math.PI * 2 + phase, ca = Math.cos(a), sa = Math.sin(a);
-    const px = -sa * halfW, pz = ca * halfW, ox = ca * offR, oz = sa * offR;
+    const a = (b / blades) * Math.PI * 2 + phase, ca = Math.cos(a), sa = Math.sin(a), px = -sa * halfW, pz = ca * halfW, ox = ca * offR, oz = sa * offR;
     v.push(ox + px, 0, oz + pz, ox - px, 0, oz - pz, ox + ca * 0.14, baseH + (b % hMod) * hStep, oz + sa * 0.14);
     n.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
   }
-  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
   return toTemplate(g);
 }
 
@@ -120,62 +92,35 @@ const BLDG_FLORA_CLEAR = new Set(['terrain_cottage', 'terrain_watermill', 'terra
 export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   const group = new THREE.Group(), chunks: MicroFloraChunk[] = [], allGeos: THREE.BufferGeometry[] = [];
   if (zone.id !== 'overworld') return { group, chunks, dispose: () => {} };
-  const W = zone.width, D = zone.depth;
-  const tuftTpl = makeBladeTemplate(4, 0.35, 0.06, 0, 0.24, 0.08, 2);
-  const reedTpl = makeBladeTemplate(5, 0.15, 0.038, 0.09, 0.52, 0.14, 3);
+  const W = zone.width, D = zone.depth, tuftTpl = makeBladeTemplate(4, 0.35, 0.06, 0, 0.24, 0.08, 2), reedTpl = makeBladeTemplate(5, 0.15, 0.038, 0.09, 0.52, 0.14, 3);
   const shrubRaw = new THREE.BufferGeometry(), fVerts: number[] = [], fNorms: number[] = [];
   for (let b = 0; b < 6; b++) {
-    const a = (b / 6) * Math.PI * 2 + (b % 2) * 0.22, ca = Math.cos(a), sa = Math.sin(a);
-    const px = -sa * 0.075, pz = ca * 0.075, reach = 0.26 + (b % 3) * 0.05;
-    const hMid = 0.17 + (b % 2) * 0.05, hTip = 0.11 + (b % 3) * 0.04;
-    const bx1 = ca * 0.02 + px, bz1 = sa * 0.02 + pz, bx2 = ca * 0.02 - px, bz2 = sa * 0.02 - pz;
-    const mx1 = ca * reach * 0.56 + px * 0.8, mz1 = sa * reach * 0.56 + pz * 0.8;
-    const mx2 = ca * reach * 0.56 - px * 0.8, mz2 = sa * reach * 0.56 - pz * 0.8;
+    const a = (b / 6) * Math.PI * 2 + (b % 2) * 0.22, ca = Math.cos(a), sa = Math.sin(a), px = -sa * 0.075, pz = ca * 0.075, reach = 0.26 + (b % 3) * 0.05;
+    const hMid = 0.17 + (b % 2) * 0.05, hTip = 0.11 + (b % 3) * 0.04, bx1 = ca * 0.02 + px, bz1 = sa * 0.02 + pz, bx2 = ca * 0.02 - px, bz2 = sa * 0.02 - pz;
+    const mx1 = ca * reach * 0.56 + px * 0.8, mz1 = sa * reach * 0.56 + pz * 0.8, mx2 = ca * reach * 0.56 - px * 0.8, mz2 = sa * reach * 0.56 - pz * 0.8;
     fVerts.push(bx1, 0, bz1, mx1, hMid, mz1, bx2, 0, bz2, bx2, 0, bz2, mx1, hMid, mz1, mx2, hMid, mz2, mx1, hMid, mz1, ca * reach, hTip, sa * reach, mx2, hMid, mz2);
     for (let k = 0; k < 9; k++) fNorms.push(ca * 0.25, 0.96, sa * 0.25);
   }
-  shrubRaw.setAttribute('position', new THREE.Float32BufferAttribute(fVerts, 3));
-  shrubRaw.setAttribute('normal', new THREE.Float32BufferAttribute(fNorms, 3));
-  const shrubTpl = toTemplate(shrubRaw);
-  const rockRaw = new THREE.OctahedronGeometry(0.16, 1);
-  rockRaw.scale(1.32, 0.56, 1.12);
-  const allTpls = [tuftTpl, reedTpl, shrubTpl, toTemplate(rockRaw), toTemplate(new THREE.OctahedronGeometry(0.068, 0))];
+  shrubRaw.setAttribute('position', new THREE.Float32BufferAttribute(fVerts, 3)); shrubRaw.setAttribute('normal', new THREE.Float32BufferAttribute(fNorms, 3));
+  const rockRaw = new THREE.OctahedronGeometry(0.16, 1); rockRaw.scale(1.32, 0.56, 1.12);
+  const allTpls = [tuftTpl, reedTpl, toTemplate(shrubRaw), toTemplate(rockRaw), toTemplate(new THREE.OctahedronGeometry(0.068, 0))];
   const leafMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide });
   leafMat.customProgramCacheKey = () => 'mont_flora_upnormal_v1';
-  leafMat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;');
-  };
+  leafMat.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'); };
   const bldgBlocked = new Uint8Array(W * D);
   for (const inst of zone.instances) {
     if (!inst.asset.startsWith('bldg_') && !inst.asset.startsWith('kit_abbey') && !inst.asset.startsWith('kit_watch') && !BLDG_FLORA_CLEAR.has(inst.asset)) continue;
     const bx = Math.round(inst.x), bz = Math.round(inst.z);
-    for (let dz = -3; dz <= 3; dz++) {
-      const zz = bz + dz;
-      if (zz < 0 || zz >= D) continue;
-      for (let dx = -3; dx <= 3; dx++) {
-        const xx = bx + dx;
-        if (xx >= 0 && xx < W && dx * dx + dz * dz <= 7) bldgBlocked[zz * W + xx] = 1;
-      }
-    }
+    for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) { const xx = bx + dx, zz = bz + dz; if (xx >= 0 && xx < W && zz >= 0 && zz < D && dx * dx + dz * dz <= 7) bldgBlocked[zz * W + xx] = 1; }
   }
   const pal = (arr: number[]) => arr.map((hex): [number, number, number] => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; });
-  const grassP = pal([0x4c6830, 0x5c7738, 0x6d8240, 0x7a8546, 0x425b2a]);
-  const rockP = pal([0x8b8374, 0x767066, 0x9b9180, 0x67655b]);
-  const flowerP = pal([0xe8c84a, 0xf2ebe0, 0xd87c4a, 0x9f7ce0]);
-  const reedP = pal([0x446631, 0x54773a, 0x648040, 0x3b592b]);
-  const shrubP = pal([0x46642c, 0x547234, 0x627c3b, 0x3f5b28, 0x6b7b3e]);
-  const CELL = 48;
-  const allBuckets = new Map<string, { qx: number; qz: number; list: FloraRec[] }>();
-  const pushRec = (rec: FloraRec) => {
-    const qx = Math.floor(rec.x / CELL), qz = Math.floor(rec.z / CELL), k = `${qx}_${qz}`;
-    let b = allBuckets.get(k);
-    if (!b) { b = { qx, qz, list: [] }; allBuckets.set(k, b); }
-    b.list.push(rec);
-  };
-  let seed = 4242;
+  const grassP = pal([0x4c6830, 0x5c7738, 0x6d8240, 0x7a8546, 0x425b2a]), rockP = pal([0x8b8374, 0x767066, 0x9b9180, 0x67655b]);
+  const flowerP = pal([0xe8c84a, 0xf2ebe0, 0xd87c4a, 0x9f7ce0]), reedP = pal([0x446631, 0x54773a, 0x648040, 0x3b592b]), shrubP = pal([0x46642c, 0x547234, 0x627c3b, 0x3f5b28, 0x6b7b3e]);
+  const CELL = 48, allBuckets = new Map<string, { qx: number; qz: number; list: FloraRec[] }>();
+  const pushRec = (rec: FloraRec) => { const qx = Math.floor(rec.x / CELL), qz = Math.floor(rec.z / CELL), k = `${qx}_${qz}`; let b = allBuckets.get(k); if (!b) { b = { qx, qz, list: [] }; allBuckets.set(k, b); } b.list.push(rec); };
+  let seed = 4242, tuftC = 0, reedC = 0, shrubC = 0, rockC = 0, flowerC = 0;
   const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
   const pickPal = (p: Array<[number, number, number]>) => p[(rnd() * p.length) | 0];
-  let tuftC = 0, reedC = 0, shrubC = 0, rockC = 0, flowerC = 0;
   for (let gz = 14; gz < D - 12; gz += 2) for (let gx = 10; gx < W - 10; gx += 2) {
     const idx = gz * W + gx, tt = zone.tileType[idx], h = zone.height[idx];
     const adj = (t: number) => zone.tileType[idx - 1] === t || zone.tileType[idx + 1] === t || zone.tileType[idx - W] === t || zone.tileType[idx + W] === t;
@@ -186,8 +131,7 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
         if (rnd() < 0.50 && rockC < 1800) { rockC++; const [r, g, b] = pickPal(rockP); pushRec({ kind: 3, x: rx + (rnd() - 0.5) * 0.7, y: Math.max(-0.02, ry - 0.04), z: rz + (rnd() - 0.5) * 0.7, s: 0.72 + rnd() * 0.9, yaw: rnd() * Math.PI * 2, r, g, b }); }
       }
     }
-    if ((tt !== 0 && tt !== 1 && tt !== 2 && tt !== 9) || h < 0.35 || h > 14.5) continue;
-    if (Math.abs((zone.height[idx + 1] ?? h) - h) + Math.abs((zone.height[idx + W] ?? h) - h) > 0.78) continue;
+    if ((tt !== 0 && tt !== 1 && tt !== 2 && tt !== 9) || h < 0.35 || h > 14.5 || Math.abs((zone.height[idx + 1] ?? h) - h) + Math.abs((zone.height[idx + W] ?? h) - h) > 0.78) continue;
     const rx = gx + (rnd() - 0.5) * 1.75, rz = gz + (rnd() - 0.5) * 1.75;
     if (bldgBlocked[Math.round(rz) * W + Math.round(rx)]) continue;
     const ry = getTerrainHeightExact(zone, rx, rz), roll = rnd(), nearRoad = adj(4) || adj(5);
@@ -198,179 +142,115 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
     else if (roll < 0.84 && tt !== 2 && flowerC < 800) { flowerC++; const [r, g, b] = pickPal(flowerP); pushRec({ kind: 4, x: rx, y: ry + 0.14, z: rz, s: 0.65 + rnd() * 0.65, yaw: rnd() * Math.PI * 2, r, g, b }); }
   }
   for (const { qx, qz, list } of allBuckets.values()) {
-    const geo = bakeMergedFloraGeo(allTpls, list);
-    allGeos.push(geo);
-    const m = new THREE.Mesh(geo, leafMat);
-    m.receiveShadow = true; m.castShadow = false; m.matrixAutoUpdate = false; m.updateMatrix();
-    group.add(m);
-    chunks.push({ cx: qx * CELL + CELL * 0.5, cz: qz * CELL + CELL * 0.5, visible: true, meshes: [m] });
+    const geo = bakeMergedFloraGeo(allTpls, list); allGeos.push(geo);
+    const m = new THREE.Mesh(geo, leafMat); m.receiveShadow = true; m.castShadow = false; m.matrixAutoUpdate = false; m.updateMatrix();
+    group.add(m); chunks.push({ cx: qx * CELL + CELL * 0.5, cz: qz * CELL + CELL * 0.5, visible: true, meshes: [m] });
   }
   return { group, chunks, dispose: () => { for (const g of allGeos) g.dispose(); leafMat.dispose(); } };
 }
 
-export interface TerrainChunkLOD {
-  mesh: THREE.Mesh; cx: number; cz: number; highGeo: THREE.BufferGeometry | null; lowGeo: THREE.BufferGeometry | null;
-  isLow: boolean; ensureHigh: () => void; ensureLow: () => void;
-}
+export interface TerrainChunkLOD { mesh: THREE.Mesh; cx: number; cz: number; highGeo: THREE.BufferGeometry | null; lowGeo: THREE.BufferGeometry | null; isLow: boolean; ensureHigh: () => void; ensureLow: () => void; }
 
 function buildOuterSkirt(zone: WorldZoneData): THREE.Mesh {
-  const W = zone.width, D = zone.depth, STEP = 2, rings = [0, 18, 52, 130];
-  const perim: Array<{ x: number; z: number; h: number; ox: number; oz: number }> = [];
-  const addEdge = (x: number, z: number, ox: number, oz: number) => {
-    const ix = Math.max(0, Math.min(W - 1, Math.round(x))), iz = Math.max(0, Math.min(D - 1, Math.round(z)));
-    perim.push({ x, z, h: zone.height[iz * W + ix] ?? 2.0, ox, oz });
-  };
-  for (let x = 0; x < W - 1; x += STEP) addEdge(x, 0, 0, -1);
-  for (let z = 0; z < D - 1; z += STEP) addEdge(W - 1, z, 1, 0);
-  for (let x = W - 1; x > 0; x -= STEP) addEdge(x, D - 1, 0, 1);
-  for (let z = D - 1; z > 0; z -= STEP) addEdge(0, z, -1, 0);
-  const P = perim.length, R = rings.length;
-  const positions = new Float32Array(P * R * 3), colors = new Float32Array(P * R * 3), indices: number[] = [];
-  const cLowGrass = new THREE.Color(0x3a5428), cForest = new THREE.Color(0x2d4425), cRock = new THREE.Color(0x636764);
-  const cSnow = new THREE.Color(0xcfd7e0), cMist = new THREE.Color(0x54687a), tmp = new THREE.Color();
+  const W = zone.width, D = zone.depth, STEP = 2, rings = [0, 18, 52, 130], perim: Array<{ x: number; z: number; h: number; ox: number; oz: number }> = [];
+  const addEdge = (x: number, z: number, ox: number, oz: number) => perim.push({ x, z, h: zone.height[Math.max(0, Math.min(D - 1, Math.round(z))) * W + Math.max(0, Math.min(W - 1, Math.round(x)))] ?? 2.0, ox, oz });
+  for (let x = 0; x < W - 1; x += STEP) addEdge(x, 0, 0, -1); for (let z = 0; z < D - 1; z += STEP) addEdge(W - 1, z, 1, 0);
+  for (let x = W - 1; x > 0; x -= STEP) addEdge(x, D - 1, 0, 1); for (let z = D - 1; z > 0; z -= STEP) addEdge(0, z, -1, 0);
+  const P = perim.length, R = rings.length, positions = new Float32Array(P * R * 3), colors = new Float32Array(P * R * 3), indices: number[] = [];
+  const cLowGrass = new THREE.Color(0x3a5428), cForest = new THREE.Color(0x2d4425), cRock = new THREE.Color(0x636764), cSnow = new THREE.Color(0xcfd7e0), cMist = new THREE.Color(0x54687a), tmp = new THREE.Color();
   for (let r = 0; r < R; r++) {
     const dist = rings[r], t = r / (R - 1);
     for (let i = 0; i < P; i++) {
       const p = perim[i], rx = p.x - W * 0.5, rz = p.z - D * 0.5, rl = Math.hypot(rx, rz) || 1;
       const dx = p.ox * 0.55 + (rx / rl) * 0.45, dz = p.oz * 0.55 + (rz / rl) * 0.45, dl = Math.hypot(dx, dz) || 1;
       const wx = p.x + (dx / dl) * dist, wz = p.z + (dz / dl) * dist;
-      const wave = Math.sin(wx * 0.032 + wz * 0.025) * 4.2 + Math.cos(wx * 0.058 - wz * 0.041) * 2.4;
-      const northBoost = wz < 30 ? Math.min(18, (30 - wz) * 0.14) : 0;
+      const wave = Math.sin(wx * 0.032 + wz * 0.025) * 4.2 + Math.cos(wx * 0.058 - wz * 0.041) * 2.4, northBoost = wz < 30 ? Math.min(18, (30 - wz) * 0.14) : 0;
       const wy = (r === 0 ? p.h : Math.max(zone.waterLevel + 0.6, p.h)) + (r === 0 ? -0.02 : (3.5 * t + 11 * t * t + northBoost * t + wave * t));
       const vIdx = (r * P + i) * 3;
       positions[vIdx] = wx; positions[vIdx + 1] = wy; positions[vIdx + 2] = wz;
-      if (wy >= 17.2) tmp.copy(cSnow);
-      else if (wy >= 12.2) tmp.copy(cRock).lerp(cSnow, (wy - 12.2) / 5);
-      else tmp.copy(cLowGrass).lerp(cForest, Math.min(1, t * 1.1));
-      tmp.lerp(cMist, t * t * 0.72);
-      colors[vIdx] = tmp.r; colors[vIdx + 1] = tmp.g; colors[vIdx + 2] = tmp.b;
+      if (wy >= 17.2) tmp.copy(cSnow); else if (wy >= 12.2) tmp.copy(cRock).lerp(cSnow, (wy - 12.2) / 5); else tmp.copy(cLowGrass).lerp(cForest, Math.min(1, t * 1.1));
+      tmp.lerp(cMist, t * t * 0.72); colors[vIdx] = tmp.r; colors[vIdx + 1] = tmp.g; colors[vIdx + 2] = tmp.b;
     }
   }
-  for (let r = 0; r < R - 1; r++) for (let i = 0; i < P; i++) {
-    const ni = (i + 1) % P, a = r * P + i, b = r * P + ni, c = (r + 1) * P + i, d = (r + 1) * P + ni;
-    indices.push(a, b, c, b, d, c);
-  }
+  for (let r = 0; r < R - 1; r++) for (let i = 0; i < P; i++) { const ni = (i + 1) % P, a = r * P + i, b = r * P + ni, c = (r + 1) * P + i, d = (r + 1) * P + ni; indices.push(a, b, c, b, d, c); }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.setIndex(indices); geo.computeVertexNormals(); geo.computeBoundingSphere();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3)); geo.setAttribute('color', new THREE.BufferAttribute(colors, 3)); geo.setIndex(indices); geo.computeVertexNormals(); geo.computeBoundingSphere();
   const skirt = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-  skirt.receiveShadow = skirt.castShadow = skirt.matrixAutoUpdate = false;
-  skirt.updateMatrix();
-  return skirt;
+  skirt.receiveShadow = skirt.castShadow = skirt.matrixAutoUpdate = false; skirt.updateMatrix(); return skirt;
 }
 
 export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: boolean, initialFocusX = 182, initialFocusZ = 58) {
   const W = zone.width, D = zone.depth, isOverworld = zone.id === 'overworld';
   const uniforms = {
-    uBiomeAtlas: { value: getBiomeAtlasTexture() },
-    uBiomeMap: { value: buildPackedBiomeMapTexture(zone) },
-    uZoneSize: { value: new THREE.Vector2(W, D) },
-    uGrid: { value: showTileGrid ? 1.0 : 0.0 },
-    uWaterLevel: { value: zone.id === 'dungeon_mines' ? 0.06 : zone.waterLevel },
-    uIsOverworld: { value: isOverworld ? 1.0 : 0.0 },
+    uBiomeAtlas: { value: getBiomeAtlasTexture() }, uBiomeMap: { value: buildPackedBiomeMapTexture(zone) }, uZoneSize: { value: new THREE.Vector2(W, D) },
+    uGrid: { value: showTileGrid ? 1.0 : 0.0 }, uWaterLevel: { value: zone.id === 'dungeon_mines' ? 0.06 : zone.waterLevel }, uIsOverworld: { value: isOverworld ? 1.0 : 0.0 },
   };
   const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
   material.customProgramCacheKey = () => 'mont_terrain_lambert_v6_fast';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>
-        uniform float uWaterLevel, uIsOverworld;
-        varying vec3 vWPos; varying vec4 vTData; varying float vCliffAxis;`)
+      .replace('#include <common>', `#include <common>\nuniform float uWaterLevel, uIsOverworld;\nvarying vec3 vWPos; varying vec4 vTData; varying float vCliffAxis;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vec4 wp = modelMatrix * vec4(transformed, 1.0);
-        vec3 wn = normalize(mat3(modelMatrix) * objectNormal);
-        vWPos = wp.xyz;
-        float macro1 = 0.91 + 0.09 * sin(wp.x * 0.14 + 0.5) * cos(wp.z * 0.16 - 0.3);
-        float macro2 = 0.96 + 0.04 * sin(wp.x * 0.55 - wp.z * 0.42);
-        float rockMix = smoothstep(0.16, 0.44, clamp(1.0 - wn.y, 0.0, 1.0)) * 0.94;
-        float snowMix = uIsOverworld > 0.5 ? smoothstep(14.8, 19.8, wp.y) * smoothstep(0.42, 0.80, wn.y) * 0.88 : 0.0;
-        float dryMask = smoothstep(uWaterLevel - 0.04, uWaterLevel + 0.16, wp.y);
-        float snowFade = uIsOverworld > 0.5 ? (1.0 - smoothstep(15.5, 20.5, wp.y)) : 1.0;
-        float camFade = 1.0 - smoothstep(32.0, 66.0, length(cameraPosition - wp.xyz));
-        vTData = vec4(macro1 * macro2, rockMix, snowMix, smoothstep(0.72, 0.90, wn.y) * dryMask * snowFade * camFade);
+        vec4 wp = modelMatrix * vec4(transformed, 1.0); vec3 wn = normalize(mat3(modelMatrix) * objectNormal); vWPos = wp.xyz;
+        float macro1 = 0.91 + 0.09 * sin(wp.x * 0.14 + 0.5) * cos(wp.z * 0.16 - 0.3), macro2 = 0.96 + 0.04 * sin(wp.x * 0.55 - wp.z * 0.42);
+        float rockMix = smoothstep(0.16, 0.44, clamp(1.0 - wn.y, 0.0, 1.0)) * 0.94, snowMix = uIsOverworld > 0.5 ? smoothstep(14.8, 19.8, wp.y) * smoothstep(0.42, 0.80, wn.y) * 0.88 : 0.0;
+        float dryMask = smoothstep(uWaterLevel - 0.04, uWaterLevel + 0.16, wp.y), snowFade = uIsOverworld > 0.5 ? (1.0 - smoothstep(15.5, 20.5, wp.y)) : 1.0;
+        vTData = vec4(macro1 * macro2, rockMix, snowMix, smoothstep(0.72, 0.90, wn.y) * dryMask * snowFade * (1.0 - smoothstep(32.0, 66.0, length(cameraPosition - wp.xyz))));
         vCliffAxis = abs(wn.x) >= abs(wn.z) ? 1.0 : 0.0;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D uBiomeAtlas, uBiomeMap; uniform vec2 uZoneSize; uniform float uGrid, uIsOverworld;
         varying vec3 vWPos; varying vec4 vTData; varying float vCliffAxis;
         vec3 sampleBiomeCol(float slot, vec2 worldXZ) {
-          float s = floor(slot + 0.5), col = mod(s, 4.0), row = floor(s / 4.0);
-          float scale = (s == 4.0 || s == 6.0 || s == 11.0) ? 0.58 : (s == 3.0 ? 0.44 : 0.34);
+          float s = floor(slot + 0.5), col = mod(s, 4.0), row = floor(s / 4.0), scale = (s == 4.0 || s == 6.0 || s == 11.0) ? 0.58 : (s == 3.0 ? 0.44 : 0.34);
           vec2 localUV = clamp(fract(worldXZ * scale), vec2(0.010), vec2(0.990));
           return texture2D(uBiomeAtlas, vec2((col + localUV.x) / 4.0, 1.0 - (row + 1.0 - localUV.y) / 3.0)).rgb;
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 c0 = floor(vWPos.xz), f = fract(vWPos.xz), w = f * f * (3.0 - 2.0 * f);
         vec4 slots = floor(texture2D(uBiomeMap, (clamp(c0, vec2(0.0), uZoneSize - vec2(1.0)) + 0.5) / uZoneSize) * 255.0 + 0.5);
-        float s00 = slots.r, s10 = slots.g, s01 = slots.b, s11 = slots.a;
-        vec3 groundCol;
+        float s00 = slots.r, s10 = slots.g, s01 = slots.b, s11 = slots.a; vec3 groundCol;
         if (s00 == s10 && s00 == s01 && s00 == s11) groundCol = sampleBiomeCol(s00, vWPos.xz);
         else {
-          vec3 c00 = sampleBiomeCol(s00, vWPos.xz);
-          vec3 c10 = (s10 == s00) ? c00 : sampleBiomeCol(s10, vWPos.xz);
+          vec3 c00 = sampleBiomeCol(s00, vWPos.xz), c10 = (s10 == s00) ? c00 : sampleBiomeCol(s10, vWPos.xz);
           vec3 c01 = (s01 == s00) ? c00 : ((s01 == s10) ? c10 : sampleBiomeCol(s01, vWPos.xz));
           vec3 c11 = (s11 == s00) ? c00 : ((s11 == s10) ? c10 : ((s11 == s01) ? c01 : sampleBiomeCol(s11, vWPos.xz)));
           groundCol = mix(mix(c00, c10, w.x), mix(c01, c11, w.x), w.y);
         }
-        if (vTData.y > 0.01) {
-          vec3 cliffCol = sampleBiomeCol(7.0, (vCliffAxis > 0.5 ? vec2(vWPos.z, vWPos.y) : vec2(vWPos.x, vWPos.y)) * 0.55);
-          if (uIsOverworld < 0.5) cliffCol *= 0.44;
-          groundCol = mix(groundCol, cliffCol, vTData.y);
-        }
+        if (vTData.y > 0.01) { vec3 cliffCol = sampleBiomeCol(7.0, (vCliffAxis > 0.5 ? vec2(vWPos.z, vWPos.y) : vec2(vWPos.x, vWPos.y)) * 0.55); if (uIsOverworld < 0.5) cliffCol *= 0.44; groundCol = mix(groundCol, cliffCol, vTData.y); }
         if (vTData.z > 0.01) groundCol = mix(groundCol, sampleBiomeCol(10.0, vWPos.xz), vTData.z);
         groundCol *= vTData.x;
         if (uGrid > 0.5 && vTData.w > 0.02) {
-          vec2 tf = fract(vWPos.xz + 0.5), dEdge = min(tf, 1.0 - tf);
-          float minD = min(dEdge.x, dEdge.y), seam = 1.0 - smoothstep(0.012, 0.028, minD);
-          float innerBev = (1.0 - smoothstep(0.032, 0.052, minD)) * (1.0 - seam);
-          groundCol = mix(groundCol, groundCol * 0.76, seam * vTData.w * 0.52) + vec3(0.024, 0.021, 0.016) * innerBev * vTData.w * 0.40;
+          vec2 tf = fract(vWPos.xz + 0.5), dEdge = min(tf, 1.0 - tf); float minD = min(dEdge.x, dEdge.y), seam = 1.0 - smoothstep(0.012, 0.028, minD);
+          groundCol = mix(groundCol, groundCol * 0.76, seam * vTData.w * 0.52) + vec3(0.024, 0.021, 0.016) * (1.0 - smoothstep(0.032, 0.052, minD)) * (1.0 - seam) * vTData.w * 0.40;
         }
         diffuseColor.rgb = groundCol;`);
   };
   const group = new THREE.Group(), terrainMeshes: THREE.Mesh[] = [], terrainChunks: TerrainChunkLOD[] = [];
   const buildChunkGeo = (cx: number, cz: number, segX: number, segZ: number, step: number, defH = 0) => {
-    const cols = Math.max(1, Math.ceil(segX / step)), rows = Math.max(1, Math.ceil(segZ / step));
-    const geo = new THREE.PlaneGeometry(segX, segZ, cols, rows);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const cols = Math.max(1, Math.ceil(segX / step)), rows = Math.max(1, Math.ceil(segZ / step)), geo = new THREE.PlaneGeometry(segX, segZ, cols, rows);
+    geo.rotateX(-Math.PI / 2); const pos = geo.attributes.position as THREE.BufferAttribute;
     for (let r = 0; r <= rows; r++) {
       const gz = Math.min(D - 1, cz + Math.round((r / rows) * segZ));
-      for (let c = 0; c <= cols; c++) {
-        const gx = Math.min(W - 1, cx + Math.round((c / cols) * segX));
-        pos.setXYZ(r * (cols + 1) + c, gx, zone.height[gz * W + gx] ?? defH, gz);
-      }
+      for (let c = 0; c <= cols; c++) { const gx = Math.min(W - 1, cx + Math.round((c / cols) * segX)); pos.setXYZ(r * (cols + 1) + c, gx, zone.height[gz * W + gx] ?? defH, gz); }
     }
-    geo.computeVertexNormals(); geo.computeBoundingSphere();
-    return geo;
+    geo.computeVertexNormals(); geo.computeBoundingSphere(); return geo;
   };
   if (!isOverworld) {
-    const minC = 4, maxC = Math.min(W - 4, 24), span = maxC - minC;
-    const geo = buildChunkGeo(minC, minC, span, span, 1, 0.4);
-    const mesh = new THREE.Mesh(geo, material);
-    mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix();
-    group.add(mesh); terrainMeshes.push(mesh);
+    const minC = 4, maxC = Math.min(W - 4, 24), span = maxC - minC, geo = buildChunkGeo(minC, minC, span, span, 1, 0.4), mesh = new THREE.Mesh(geo, material);
+    mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); group.add(mesh); terrainMeshes.push(mesh);
     terrainChunks.push({ mesh, cx: (minC + maxC) * 0.5, cz: (minC + maxC) * 0.5, highGeo: geo, lowGeo: null, isLow: false, ensureHigh: () => {}, ensureLow: () => {} });
   } else {
     const CHUNK = 48;
     for (let cz = 0; cz < D - 1; cz += CHUNK) for (let cx = 0; cx < W - 1; cx += CHUNK) {
-      const segX = Math.min(CHUNK, W - 1 - cx), segZ = Math.min(CHUNK, D - 1 - cz);
-      const midX = cx + segX * 0.5, midZ = cz + segZ * 0.5;
-      const startLow = Math.hypot(midX - initialFocusX, midZ - initialFocusZ) > 68;
-      const initGeo = buildChunkGeo(cx, cz, segX, segZ, startLow ? 2 : 1);
-      const mesh = new THREE.Mesh(initGeo, material);
-      mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix();
-      group.add(mesh); terrainMeshes.push(mesh);
-      const chunk: TerrainChunkLOD = {
-        mesh, cx: midX, cz: midZ, highGeo: startLow ? null : initGeo, lowGeo: startLow ? initGeo : null, isLow: startLow,
-        ensureHigh: () => { chunk.highGeo ??= buildChunkGeo(cx, cz, segX, segZ, 1); },
-        ensureLow: () => { chunk.lowGeo ??= buildChunkGeo(cx, cz, segX, segZ, 2); },
-      };
+      const segX = Math.min(CHUNK, W - 1 - cx), segZ = Math.min(CHUNK, D - 1 - cz), midX = cx + segX * 0.5, midZ = cz + segZ * 0.5;
+      const startLow = Math.hypot(midX - initialFocusX, midZ - initialFocusZ) > 68, initGeo = buildChunkGeo(cx, cz, segX, segZ, startLow ? 2 : 1), mesh = new THREE.Mesh(initGeo, material);
+      mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); group.add(mesh); terrainMeshes.push(mesh);
+      const chunk: TerrainChunkLOD = { mesh, cx: midX, cz: midZ, highGeo: startLow ? null : initGeo, lowGeo: startLow ? initGeo : null, isLow: startLow, ensureHigh: () => { chunk.highGeo ??= buildChunkGeo(cx, cz, segX, segZ, 1); }, ensureLow: () => { chunk.lowGeo ??= buildChunkGeo(cx, cz, segX, segZ, 2); } };
       terrainChunks.push(chunk);
     }
-    const skirtMesh = buildOuterSkirt(zone);
-    group.add(skirtMesh);
+    const skirtMesh = buildOuterSkirt(zone); group.add(skirtMesh);
     terrainChunks.push({ mesh: skirtMesh, cx: W * 0.5, cz: D * 0.5, highGeo: skirtMesh.geometry, lowGeo: null, isLow: false, ensureHigh: () => {}, ensureLow: () => {} });
   }
   return { group, terrainMeshes, terrainChunks, material, setGridVisible: (v: boolean) => { uniforms.uGrid.value = v ? 1.0 : 0.0; } };

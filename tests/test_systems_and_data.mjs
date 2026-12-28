@@ -28,6 +28,7 @@ const entryCode = `
   export { getCachedGameData, loadAllGameData } from './src/core/dataLoader.ts';
   export { HERO_CLASSES, HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility } from './src/data/classes.ts';
   export { ITEM_REGISTRY, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad } from './src/data/items.ts';
+  export { ENEMY_REGISTRY } from './src/data/enemies.ts';
   export { statusSystem, STATUS_META } from './src/systems/StatusSystem.ts';
   export { dialogueSystem } from './src/systems/DialogueSystem.ts';
   export { questSystem } from './src/systems/QuestSystem.ts';
@@ -65,7 +66,7 @@ try {
   const {
     gameStore, eventBus, loadAllGameData, getCachedGameData,
     HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility,
-    ITEM_REGISTRY, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad,
+    ITEM_REGISTRY, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad, ENEMY_REGISTRY,
     statusSystem, STATUS_META, dialogueSystem, questSystem,
     getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta,
   } = mod;
@@ -295,6 +296,20 @@ try {
     gameStore.recordMoralChoice('bernard_tribunal', 'shielded_bernard', 'wpn_penitent_censer');
     assert.equal(gameStore.state.moralFlags.bernard_tribunal, 'shielded_bernard');
     assert.ok(gameStore.getItemQty('wpn_penitent_censer') >= 1);
+
+    // Historical Montaillou & Valfoix background NPC dialogues + new spider/rat enemies
+    assert.ok(ENEMY_REGISTRY.enemy_giant_spider && ENEMY_REGISTRY.enemy_plague_rat, 'Missing giant spider / plague rat enemy defs');
+    const bgPons = dialogueSystem.findDialogueForNpc('npc_villager_man', 'Pons Clergue', 'montaillou');
+    assert.ok(bgPons && bgPons.id.startsWith('dlg_bg_') && bgPons.npcName === 'Pons Clergue');
+    dialogueSystem.openDialogue(bgPons.id);
+    assert.equal(dialogueSystem.getCurrent()?.tree.id, bgPons.id);
+    dialogueSystem.closeDialogue();
+    const bgDraper = dialogueSystem.findDialogueForNpc('npc_villager_man', 'Master Arnaut the Draper', 'valfoix');
+    assert.ok(bgDraper && bgDraper.id.startsWith('dlg_bg_'));
+    const storyBernard = dialogueSystem.findDialogueForNpc('npc_village_priest', 'Father Bernard Clergue', 'montaillou');
+    assert.equal(storyBernard?.id, 'dlg_bernard_act1');
+    const bgMarty = dialogueSystem.findDialogueForNpc('npc_villager_man', 'Bernard Marty (Highland Drover)', 'montaillou');
+    assert.ok(bgMarty && bgMarty.id.startsWith('dlg_bg_'));
 
     // Boss combat queue triggers combat:start on closeDialogue
     let startedBoss = false;

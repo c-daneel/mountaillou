@@ -10,6 +10,7 @@ import { CharacterAnimator, characterAnimator } from './engine/CharacterAnimator
 import { CombatController } from './engine/CombatController';
 import { ExplorationController } from './engine/ExplorationController';
 import { heroEquipmentVisuals } from './engine/HeroEquipmentVisuals';
+import { livingWorld } from './engine/LivingWorldSystem';
 import { getZoneHeight } from './engine/Pathfinding';
 import { SceneManager } from './engine/SceneManager';
 import { WorldStreamer, type PickedWorldEntity } from './engine/WorldStreamer';
@@ -115,7 +116,7 @@ async function bootstrap(): Promise<void> {
 
   (window as unknown as Record<string, unknown>).__MONT_GAME__ = {
     store: gameStore, eventBus, audioSystem, dialogueSystem, questSystem,
-    streamer, sceneMgr, explorationCtrl, combatCtrl, uiMgr,
+    streamer, sceneMgr, explorationCtrl, combatCtrl, uiMgr, livingWorld,
   };
 
   let lastNow = performance.now();
@@ -126,6 +127,7 @@ async function bootstrap(): Promise<void> {
     if (gameStore.state.mode === 'party_select') sceneMgr.camState.desiredYaw += dt * 0.06;
     explorationCtrl.update(dt, timeSec);
     combatCtrl.update(dt, timeSec);
+    livingWorld.update(dt, timeSec, sceneMgr.camState.target.x, sceneMgr.camState.target.z);
     streamer.syncPartyPositions(timeSec);
     characterAnimator.update(dt, sceneMgr.camState.target.x, sceneMgr.camState.target.z, timeSec, (x, z) => (streamer.activeZone ? getZoneHeight(streamer.activeZone, x, z) : 0));
     heroEquipmentVisuals.update(timeSec);

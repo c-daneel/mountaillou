@@ -192,14 +192,21 @@ try {
       }
       assert.equal(badTrees, 0, `Seed #${seed} placed ${badTrees} trees in water or on paved roads`);
 
-      // Ground NPCs & enemies must spawn on exact integer tiles
+      // Ground NPCs, enemies & wildlife must spawn on exact integer tiles + towns & fauna populated
       let offGridChars = 0;
       for (const inst of ow.instances) {
-        if (!(inst.asset.startsWith('npc_') || inst.asset.startsWith('enemy_')) || inst.asset === 'npc_sheep_flock') continue;
+        if (!(inst.asset.startsWith('npc_') || inst.asset.startsWith('enemy_') || inst.asset.startsWith('animal_'))) continue;
         if (inst.asset === 'npc_city_guard' && (inst.label || '').includes('Rampart')) continue;
         if (!Number.isInteger(inst.x) || !Number.isInteger(inst.z)) offGridChars++;
       }
-      assert.equal(offGridChars, 0, `Seed #${seed} had ${offGridChars} off-grid NPCs/enemies`);
+      assert.equal(offGridChars, 0, `Seed #${seed} had ${offGridChars} off-grid NPCs/enemies/animals`);
+      const montNpcs = ow.instances.filter((i) => i.region === 'montaillou' && i.asset.startsWith('npc_') && i.asset !== 'npc_sheep_flock').length;
+      const valNpcs = ow.instances.filter((i) => i.region === 'valfoix' && i.asset.startsWith('npc_') && i.asset !== 'npc_sheep_flock').length;
+      assert.ok(montNpcs >= 18, `Seed #${seed} expected >= 18 Montaillou NPCs, got ${montNpcs}`);
+      assert.ok(valNpcs >= 26, `Seed #${seed} expected >= 26 Valfoix NPCs, got ${valNpcs}`);
+      for (const sp of ['animal_red_squirrel', 'animal_town_rat', 'animal_wood_spider', 'animal_red_deer', 'animal_mountain_goat', 'animal_pasture_cow', 'animal_shepherd_dog']) {
+        assert.ok(ow.instances.some((i) => i.asset === sp), `Seed #${seed} missing wildlife species ${sp}`);
+      }
 
       // Global A* reachability from Montaillou spawn to all overworld regions, 7 Hearths, and sample doors
       const mont = world.regions.find((r) => r.id === 'montaillou');

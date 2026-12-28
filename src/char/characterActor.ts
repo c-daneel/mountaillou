@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildProceduralAnimal } from './animalBuilder';
+import { buildProceduralAnimal, buildProceduralSpider } from './animalBuilder';
 import {
   buildMorphedBody, buildRigSpec, type CharAssetBundle, type CharacterLook, type CharSkinnedMaterial,
   createCharDepthMaterial, createCharMaterial, femaleHeightMap, maleHeightMap, mapY, paintCharMaterial, smoothNormals, smoothstep,
@@ -406,8 +406,9 @@ export class BipedActor implements CharacterActorHandle {
     this.leg = { hh: this.hipH, hj: hipJY - this.hipH, hx: Math.abs(this.rest.lTh[0]), th: Math.max(0.2, hipJY - kneeY), sh: Math.max(0.2, kneeY - anY), an: Math.max(0.05, anY) };
     this.updateLegCapsules();
     this.mesh = new THREE.SkinnedMesh(this.assembleGeometry(body, fistData, cfg), this.mat);
+    this.mesh.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.0, 0), 2.8);
     this.mesh.customDepthMaterial = this.depthMat;
-    this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = false;
+    this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = true;
     this.mesh.add(bones[0]);
     for (let k = this.capeBase; k < bones.length; k++) this.mesh.add(bones[k]);
     this.mesh.updateMatrixWorld(true);
@@ -593,6 +594,7 @@ export class BipedActor implements CharacterActorHandle {
     const body = buildMorphedBody(this.bundle, cfg.look);
     const newGeo = this.assembleGeometry(body, buildFistMorph(body.pos, body.nrm, body.si, body.sw, this.rest), cfg);
     this.mesh.geometry.dispose();
+    newGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.0, 0), 2.8);
     this.mesh.geometry = newGeo;
     this.setupAttachments(cfg);
     this.evaluatePose(0.016, performance.now() * 0.001, this.root);
@@ -844,9 +846,13 @@ export class BipedActor implements CharacterActorHandle {
 }
 
 export interface QuadrupedPresetConfig {
-  kind: 'wolf' | 'boar' | 'bear' | 'sheep'; scale: number;
+  kind: 'wolf' | 'boar' | 'bear' | 'sheep' | 'squirrel' | 'rat' | 'deer' | 'goat' | 'cow' | 'dog'; scale: number;
   main: [number, number, number]; dark: [number, number, number]; light: [number, number, number];
   eye?: [number, number, number]; canRear?: boolean;
+}
+export interface SpiderPresetConfig {
+  scale: number; main: [number, number, number]; dark: [number, number, number];
+  mark: [number, number, number]; eye: [number, number, number];
 }
 let sharedQuadMat: THREE.MeshStandardMaterial | null = null;
 let sharedQuadDepthMat: THREE.MeshDepthMaterial | null = null;
@@ -866,9 +872,10 @@ export class QuadrupedActor implements CharacterActorHandle {
     const built = buildProceduralAnimal(cfg);
     sharedQuadMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02 });
     sharedQuadDepthMat ??= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    built.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.7, 0), 2.4);
     this.mesh = new THREE.SkinnedMesh(built.geometry, sharedQuadMat);
     this.mesh.customDepthMaterial = sharedQuadDepthMat;
-    this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = false;
+    this.mesh.castShadow = cfg.scale >= 0.60; this.mesh.receiveShadow = true; this.mesh.frustumCulled = true;
     Object.assign(this.B, built.boneMap);
     Object.assign(this.rest, built.rest);
     this.mesh.add(built.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(built.bones));
@@ -906,9 +913,12 @@ export class QuadrupedActor implements CharacterActorHandle {
       if (B[up]) B[up].rotation.set(Math.sin(ph) * 0.46 * mv, 0, 0);
       if (B[lo]) B[lo].rotation.set(dir > 0 ? lift : -lift * 0.75, 0, 0);
     }
-    const breath = Math.sin(timeSec * 2.2 + this.seed);
-    let bodyPitch = Math.sin(this.phase * 2) * 0.05 * mv, bodyYOff = Math.abs(Math.sin(this.phase)) * 0.04 * mv;
-    let neckPitch = breath * 0.05 * (1 - mv) + (this.cfg.kind === 'sheep' && !mv ? 0.45 * Math.max(0, Math.sin(timeSec * 0.6 + this.seed)) : 0);
+    const k = this.cfg.kind, isGrazer = k === 'sheep' || k === 'cow' || k === 'deer' || k === 'goat';
+    const isHopper = k === 'squirrel', isRat = k === 'rat';
+    const breath = Math.sin(timeSec * (isRat || isHopper ? 4.4 : 2.2) + this.seed);
+    let bodyPitch = Math.sin(this.phase * (isHopper ? 1 : 2)) * (isHopper ? 0.14 : 0.05) * mv;
+    let bodyYOff = Math.abs(Math.sin(this.phase)) * (isHopper ? 0.12 : 0.04) * mv;
+    let neckPitch = breath * 0.05 * (1 - mv) + (isGrazer && !mv ? (k === 'deer' ? 0.36 : 0.46) * Math.max(0, Math.sin(timeSec * 0.55 + this.seed)) : 0);
     let jawOpen = this.inCombat ? 0.14 + Math.max(0, breath) * 0.12 : 0.03;
     if (this.oneShotClip) {
       this.oneShotAge += dt;
@@ -926,10 +936,91 @@ export class QuadrupedActor implements CharacterActorHandle {
     }
     body.rotation.set(bodyPitch, 0, Math.sin(this.phase) * 0.04 * mv);
     body.position.copy(this.rest.body); body.position.y += bodyYOff;
-    if (B.neck) B.neck.rotation.set(neckPitch, Math.sin(timeSec * 0.8 + this.seed) * 0.14 * (1 - mv), 0);
-    if (B.head) B.head.rotation.set(-neckPitch * 0.35, 0, 0);
+    const headScan = Math.sin(timeSec * (isRat || isHopper ? 2.6 : 0.8) + this.seed) * (isRat ? 0.22 : 0.14) * (1 - mv);
+    if (B.neck) B.neck.rotation.set(neckPitch, headScan, 0);
+    if (B.head) B.head.rotation.set(-neckPitch * 0.35 + (isRat && !mv ? Math.sin(timeSec * 9.5 + this.seed) * 0.06 : 0), 0, 0);
     if (B.jaw) B.jaw.rotation.set(jawOpen, 0, 0);
-    if (B.tail) B.tail.rotation.set(0.15, Math.sin(timeSec * 3.8 + this.seed) * (0.28 + 0.22 * mv), 0);
+    if (B.tail) {
+      if (isHopper) B.tail.rotation.set(Math.sin(timeSec * 4.2 + this.seed) * 0.18 + mv * 0.22, Math.sin(timeSec * 3.1 + this.seed) * 0.12, 0);
+      else if (k === 'dog') B.tail.rotation.set(0.20, Math.sin(timeSec * 6.4 + this.seed) * (0.42 + 0.18 * mv), 0);
+      else B.tail.rotation.set(0.15, Math.sin(timeSec * 3.8 + this.seed) * (0.28 + 0.22 * mv), 0);
+    }
+  }
+  public dispose(): void { this.mesh.skeleton?.dispose(); this.mesh.geometry.dispose(); }
+}
+
+export class ArachnidActor implements CharacterActorHandle {
+  public readonly root = new THREE.Group();
+  private readonly mesh: THREE.SkinnedMesh;
+  private readonly B: Record<string, THREE.Bone> = {};
+  private readonly rest: Record<string, THREE.Vector3> = {};
+  private readonly cfg: SpiderPresetConfig;
+  private readonly seed = Math.random() * 50;
+  private phase = Math.random() * Math.PI * 2; private prevX = NaN; private prevZ = NaN;
+  private smoothSpeed = 0; private moving = false; private inCombat = false; private dead = false; private deathT = 0;
+  private oneShotClip: ActorClipName | null = null; private oneShotAge = 0; private oneShotDur = 0.62; private oneShotOnDone?: () => void;
+  constructor(cfg: SpiderPresetConfig) {
+    this.cfg = cfg;
+    const built = buildProceduralSpider(cfg);
+    sharedQuadMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.08 });
+    sharedQuadDepthMat ??= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    built.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.4, 0), 1.8);
+    this.mesh = new THREE.SkinnedMesh(built.geometry, sharedQuadMat);
+    this.mesh.customDepthMaterial = sharedQuadDepthMat;
+    this.mesh.castShadow = cfg.scale >= 0.60; this.mesh.receiveShadow = true; this.mesh.frustumCulled = true;
+    Object.assign(this.B, built.boneMap); Object.assign(this.rest, built.rest);
+    this.mesh.add(built.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(built.bones));
+    this.root.add(this.mesh); this.root.scale.setScalar(cfg.scale);
+  }
+  public setCombatMode(c: boolean): void { this.inCombat = c; }
+  public setMoving(m: boolean): void { this.moving = m; }
+  public setDead(d: boolean): void { this.dead = d; if (d) this.deathT = 0; }
+  public playOneShot(clip: ActorClipName, onDone?: () => void): void {
+    if (clip === 'Death') { this.dead = true; this.deathT = 0; return; }
+    this.oneShotClip = clip; this.oneShotAge = 0; this.oneShotDur = 0.62; this.oneShotOnDone = onDone;
+  }
+  public update(dt: number, timeSec: number, worldAnchor: THREE.Object3D): void {
+    const { x: wx, z: wz } = worldAnchor.position;
+    let instSpeed = 0;
+    if (!Number.isNaN(this.prevX) && dt > 1e-4 && dt < 0.25) {
+      const ds = Math.hypot(wx - this.prevX, wz - this.prevZ);
+      if (ds < Math.max(0.18, dt * 9.0)) { instSpeed = ds / dt; if (ds > 0.0005) this.phase = (this.phase + (ds * 7.8) / this.cfg.scale) % (Math.PI * 2); }
+      else this.smoothSpeed = 0;
+    }
+    this.prevX = wx; this.prevZ = wz;
+    if (instSpeed <= 0.08 && this.moving) this.phase = (this.phase + 8.0 * dt) % (Math.PI * 2);
+    this.smoothSpeed = damp(this.smoothSpeed, instSpeed > 0.08 ? instSpeed : this.moving ? 3.5 : 0, 14, dt);
+    const mv = clamp(this.smoothSpeed / 2.2, 0, 1), B = this.B, body = B.body;
+    if (!body) return;
+    if (this.dead) {
+      this.deathT = Math.min(1, this.deathT + dt * 2.0);
+      const k = smoothstep(0, 1, this.deathT);
+      body.rotation.set(0, 0, k * Math.PI); body.position.copy(this.rest.body); body.position.y += 0.04 * k;
+      for (let i = 1; i <= 4; i++) for (const [p, s] of [['l', 1], ['r', -1]] as const) {
+        if (B[`${p}${i}`]) B[`${p}${i}`].rotation.set(0, 0, s * 0.55 * k);
+        if (B[`${p}${i}b`]) B[`${p}${i}b`].rotation.set(0, 0, -s * 1.15 * k);
+      }
+      return;
+    }
+    let bodyPitch = Math.sin(timeSec * 2.8 + this.seed) * 0.03, bodyYOff = Math.sin(timeSec * 2.8 + this.seed) * 0.012, frontLift = 0;
+    if (this.oneShotClip) {
+      this.oneShotAge += dt; const u = clamp(this.oneShotAge / this.oneShotDur, 0, 1);
+      if (this.oneShotClip === 'Attack') { const rear = Math.sin(Math.PI * u); bodyPitch -= rear * 0.42; bodyYOff += rear * 0.08; frontLift = rear; }
+      else if (this.oneShotClip === 'Hit') bodyPitch += Math.sin(Math.PI * u) * 0.25;
+      if (u >= 1) { const done = this.oneShotOnDone; this.oneShotClip = null; this.oneShotOnDone = undefined; done?.(); }
+    }
+    body.position.copy(this.rest.body); body.position.y += bodyYOff + Math.abs(Math.sin(this.phase)) * 0.018 * mv;
+    body.rotation.set(bodyPitch, 0, Math.sin(this.phase) * 0.04 * mv);
+    if (B.abdomen) B.abdomen.rotation.set(Math.sin(timeSec * 3.2 + this.seed) * 0.05 + (this.inCombat ? 0.12 : 0), 0, 0);
+    // Alternating tetrapod arachnid skitter: Group A (l1,r2,l3,r4) vs Group B (r1,l2,r3,l4)
+    for (let i = 1; i <= 4; i++) {
+      for (const [p, s] of [['l', 1], ['r', -1]] as const) {
+        const grpB = (i % 2 === 0) !== (s < 0), ph = this.phase + (grpB ? Math.PI : 0);
+        const swing = Math.sin(ph) * 0.28 * mv, lift = Math.max(0, Math.cos(ph)) * 0.24 * mv + (i === 1 ? frontLift * 0.65 : 0);
+        if (B[`${p}${i}`]) B[`${p}${i}`].rotation.set(0, s * swing, s * lift);
+        if (B[`${p}${i}b`]) B[`${p}${i}b`].rotation.set(0, 0, -s * lift * 0.55);
+      }
+    }
   }
   public dispose(): void { this.mesh.skeleton?.dispose(); this.mesh.geometry.dispose(); }
 }

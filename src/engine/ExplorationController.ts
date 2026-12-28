@@ -8,6 +8,7 @@ import { dialogueSystem } from '../systems/DialogueSystem';
 import { getZonePhysics } from '../world/WorldPhysics';
 import { characterAnimator } from './CharacterAnimator';
 import { getInteriorMeta, isInteriorZone } from './InteriorZones';
+import { livingWorld } from './LivingWorldSystem';
 import { clampDestinationOutsideObstacles, findNearestWalkable, findPathAStar, getZoneHeight, isTileWalkable, type GridPoint } from './Pathfinding';
 import type { SceneManager } from './SceneManager';
 import { createTerrainTileOutlineMesh, updateTerrainTileOutline, type PickedWorldEntity, type WorldStreamer } from './WorldStreamer';
@@ -156,17 +157,21 @@ export class ExplorationController {
       this.executeInteraction(pick);
       return;
     }
+    if (pick.kind === 'npc' && pick.instanceIndex !== undefined) livingWorld.notifyPlayerApproaching(pick.instanceIndex);
     const approach = this.findApproachTile(tx, tz, leader.gridX, leader.gridZ, interactRadius, pick.kind === 'npc' || pick.kind === 'enemy');
     const dest = this.planIndependentPartyPaths(approach.x, approach.z);
     if (dest) { this.pendingInteraction = { pick, targetX: tx, targetZ: tz, interactRadius }; this.showMarker(dest); }
     else gameStore.notifyToast('Cannot find a walkable path there.', 'info');
   }
   private getInteractionTarget(pick: PickedWorldEntity): { tx: number; tz: number; interactRadius: number } | null {
+    const liveProp = pick.instanceIndex !== undefined ? this.streamer.getPropEntry(pick.instanceIndex) : undefined;
+    const lx = liveProp ? liveProp.group.position.x : pick.instance?.x;
+    const lz = liveProp ? liveProp.group.position.z : pick.instance?.z;
     if (pick.kind === 'pickup' && pick.pickup) return { tx: pick.pickup.x, tz: pick.pickup.z, interactRadius: 2.5 };
-    if (pick.kind === 'npc' && pick.instance) return { tx: pick.instance.x, tz: pick.instance.z, interactRadius: 2.7 };
+    if (pick.kind === 'npc' && lx !== undefined && lz !== undefined) return { tx: lx, tz: lz, interactRadius: 2.7 };
     if (pick.kind === 'chest' && pick.instance) return { tx: pick.instance.x, tz: pick.instance.z, interactRadius: 2.8 };
     if (pick.kind === 'hearth' && pick.instance) return { tx: pick.instance.x, tz: pick.instance.z, interactRadius: 3.4 };
-    if (pick.kind === 'enemy' && pick.instance) return { tx: pick.instance.x, tz: pick.instance.z, interactRadius: 4.5 };
+    if (pick.kind === 'enemy' && lx !== undefined && lz !== undefined) return { tx: lx, tz: lz, interactRadius: 4.5 };
     if (pick.kind === 'portal') {
       if (pick.portalTargetZone && isInteriorZone(pick.portalTargetZone) && pick.instance) {
         const yaw = pick.instance.yaw || 0;
@@ -206,7 +211,8 @@ export class ExplorationController {
     if (pick.kind === 'npc' && pick.instance) {
       if (pick.instanceIndex !== undefined) {
         const npcEntry = this.streamer.getPropEntry(pick.instanceIndex), leader = gameStore.state.party[leadIdx];
-        if (npcEntry && leader) npcEntry.group.rotation.y = Math.atan2(leader.gridX - pick.instance.x, leader.gridZ - pick.instance.z);
+        if (npcEntry && leader) npcEntry.group.rotation.y = Math.atan2(leader.gridX - npcEntry.group.position.x, leader.gridZ - npcEntry.group.position.z);
+        livingWorld.setDialogueNpc(pick.instanceIndex);
         characterAnimator.playOneShot(`ent_${pick.instanceIndex}`, 'Talk');
       }
       const dlg = dialogueSystem.findDialogueForNpc(pick.instance.asset, pick.instance.label, pick.instance.region);
@@ -214,7 +220,9 @@ export class ExplorationController {
       return;
     }
     if (pick.kind === 'enemy' && pick.instance && pick.instanceIndex !== undefined) {
-      const nearby = this.streamer.findNearbyEnemies(pick.instance.x, pick.instance.z, 10.5);
+      const eProp = this.streamer.getPropEntry(pick.instanceIndex);
+      const ex = eProp ? eProp.group.position.x : pick.instance.x, ez = eProp ? eProp.group.position.z : pick.instance.z;
+      const nearby = this.streamer.findNearbyEnemies(ex, ez, 10.5);
       const enemies = (nearby.includes(pick.instanceIndex) ? nearby : [pick.instanceIndex, ...nearby]).slice(0, 4);
       const regionId = pick.instance.region || gameStore.state.currentRegionId;
       if (pick.instance.asset === 'enemy_coven_warlock' && !gameStore.state.moralFlags.met_corvin) {
@@ -353,7 +361,12 @@ export class ExplorationController {
       }
     }
     if (this.pendingInteraction) {
-      const pi = this.pendingInteraction, d = Math.hypot(leader.gridX - pi.targetX, leader.gridZ - pi.targetZ);
+      const pi = this.pendingInteraction;
+      if (pi.pick.instanceIndex !== undefined && (pi.pick.kind === 'npc' || pi.pick.kind === 'enemy')) {
+        const live = this.streamer.getPropEntry(pi.pick.instanceIndex);
+        if (live?.group.visible) { pi.targetX = live.group.position.x; pi.targetZ = live.group.position.z; }
+      }
+      const d = Math.hypot(leader.gridX - pi.targetX, leader.gridZ - pi.targetZ);
       const leadDone = !this.heroPaths[leadIdx] || (this.heroCursors[leadIdx] ?? 0) >= this.heroPaths[leadIdx].length;
       if (leadDone && d <= pi.interactRadius + 1.5) {
         this.pendingInteraction = null; this.clearAllPaths(true); this.markerMesh.visible = false;

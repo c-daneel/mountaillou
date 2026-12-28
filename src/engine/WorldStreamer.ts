@@ -12,7 +12,8 @@ import { buildRiverSystem } from '../world/worldMath';
 import { computeSnappedY, getZonePhysics, type WalkSurfaceInstance } from '../world/WorldPhysics';
 import { characterAnimator } from './CharacterAnimator';
 import { heroEquipmentVisuals } from './HeroEquipmentVisuals';
-import { buildInteriorZoneData, getInteriorIdForBuilding, getInteriorMeta, isEnterableBuildingAsset, isInteriorZone, MOVED_INDOOR_NPC_LABELS } from './InteriorZones';
+import { buildInteriorZoneData, getBuildingIndexFromInteriorId, getInteriorIdForBuilding, getInteriorMeta, isEnterableBuildingAsset, isInteriorZone, MOVED_INDOOR_NPC_LABELS } from './InteriorZones';
+import { livingWorld } from './LivingWorldSystem';
 import { classifyMaterialBucket, enhanceModelMaterials, getBatchedWorldMaterials, getDetailTexture, setBatchedWaterTime, shouldAssetCastShadow } from './MaterialEnhancer';
 import { findNearestWalkable, getZoneHeight, isTileWalkable } from './Pathfinding';
 import { buildBatchedMicroFlora, buildTabletopTerrainChunks, type MicroFloraBundle, type TerrainChunkLOD } from './TabletopTerrain';
@@ -670,7 +671,10 @@ export class WorldStreamer {
     return ids;
   }
   public loadZone(zoneId: ZoneId): void {
-    const zone = this.worldData.zones[zoneId] ?? buildInteriorZoneData(zoneId, this.worldData);
+    const bIdx = getBuildingIndexFromInteriorId(zoneId);
+    const intMeta = bIdx !== null ? getInteriorMeta(zoneId, this.worldData) : null;
+    const extraIndoor = bIdx !== null && intMeta ? livingWorld.getIndoorVisitorsForBuilding(bIdx, intMeta) : [];
+    const zone = this.worldData.zones[zoneId] ?? buildInteriorZoneData(zoneId, this.worldData, extraIndoor);
     if (!zone) return;
     this.activeZone = zone;
     const isInt = isInteriorZone(zoneId);
@@ -759,7 +763,7 @@ export class WorldStreamer {
       }
       const isInteriorDoor = isInt && kind === 'portal' && inst.y < -5, isRampart = inst.asset === 'npc_city_guard' && (inst.label || '').includes('Rampart');
       let placedInst = inst;
-      if ((kind === 'npc' || kind === 'enemy') && !isRampart) {
+      if ((kind === 'npc' || kind === 'enemy' || kind === 'wildlife') && !isRampart) {
         let pt = findNearestWalkable(zone, Math.round(inst.x), Math.round(inst.z), 3);
         if (usedEntityTiles.has(`${pt.x},${pt.z}`)) {
           outer: for (let r = 1; r <= 2; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
@@ -812,6 +816,7 @@ export class WorldStreamer {
       this.instancedBuckets.push(b);
     }
     if (zone.id === 'overworld') this.buildDistantTreeLods();
+    livingWorld.initZone(zone, this.worldData, this.spawnedProps);
     this.lastStreamCheck = 0;
   }
   private disposeDistantTreeLods(): void {
@@ -1131,16 +1136,21 @@ export class WorldStreamer {
         else { tc.ensureHigh(); if (tc.highGeo) tc.mesh.geometry = tc.highGeo; }
       }
     }
-    const entLoad = this.activeZone.id === 'overworld' && !radiusOverride ? (isPartySelect ? 44 : (perfMode ? 52 : 68) + zoomBoost * 0.7) : loadRadius;
-    const entHide = this.activeZone.id === 'overworld' && !radiusOverride ? (perfMode ? 64 : 84) + zoomBoost * 0.7 : hideRadius;
+    const entLoad = this.activeZone.id === 'overworld' && !radiusOverride ? (isPartySelect ? 38 : (perfMode ? 44 : 52) + zoomBoost * 0.6) : loadRadius;
+    const entHide = this.activeZone.id === 'overworld' && !radiusOverride ? (perfMode ? 52 : 62) + zoomBoost * 0.6 : hideRadius;
+    const wildLoad = this.activeZone.id === 'overworld' && !radiusOverride ? Math.min(entLoad, (perfMode ? 36 : 44) + zoomBoost * 0.45) : entLoad;
+    const wildHide = this.activeZone.id === 'overworld' && !radiusOverride ? Math.min(entHide, wildLoad + 8) : entHide;
     for (const entry of this.spawnedProps) {
       if ((entry.inst.asset === 'kit_cliff_crypt_grate' && !gameStore.isCryptUnlocked())
         || (entry.inst.label === 'Collapsed Château Masonry' && gameStore.isCryptUnlocked())
-        || (entry.kind === 'enemy' && gameStore.state.defeatedEnemyKeys.includes(`${this.activeZone.id}:${entry.index}`))) {
+        || (entry.kind === 'enemy' && gameStore.state.defeatedEnemyKeys.includes(`${this.activeZone.id}:${entry.index}`))
+        || livingWorld.isEntityInsideBuilding(entry.index)) {
         entry.group.visible = false; continue;
       }
-      const d = Math.hypot(entry.inst.x - focusX, entry.inst.z - focusZ);
-      if (d <= entLoad) {
+      const d = Math.hypot(entry.group.position.x - focusX, entry.group.position.z - focusZ);
+      const isSmallWild = entry.kind === 'wildlife' && entry.inst.asset !== 'animal_red_deer' && entry.inst.asset !== 'animal_pasture_cow';
+      const eLoad = isSmallWild ? wildLoad : entLoad, eHide = isSmallWild ? wildHide : entHide;
+      if (d <= eLoad) {
         entry.group.visible = true;
         if (!entry.loaded && !entry.loading && queued < batchLimit) {
           entry.loading = true; queued++;
@@ -1148,7 +1158,7 @@ export class WorldStreamer {
             const zoneRefEnt = this.activeZone;
             preloadCharacterAssets().then((bundle) => {
               if (this.activeZone !== zoneRefEnt) { entry.loading = false; return; }
-              const actor = createCharacterActor(bundle, entry.inst.asset), s = entry.inst.scale || 1;
+              const actor = createCharacterActor(bundle, entry.inst.asset, undefined, undefined, entry.inst.label), s = entry.inst.scale || 1;
               if (Math.abs(s - 1) > 0.01) actor.root.scale.multiplyScalar(s);
               entry.group.add(actor.root); entry.loaded = true; entry.loading = false;
               const inCombat = gameStore.state.mode === 'combat' && Boolean(gameStore.state.combat?.units.some((u) => !u.isHero && u.worldInstanceIndex === entry.index));
@@ -1162,7 +1172,7 @@ export class WorldStreamer {
             }).catch(() => { entry.loading = false; });
           }
         }
-      } else if (d > entHide) entry.group.visible = false;
+      } else if (d > eHide) entry.group.visible = false;
     }
     for (const entry of this.pickupMeshes.values()) {
       const key = `${this.activeZone.id}:${entry.def.id}`;
@@ -1292,12 +1302,12 @@ export class WorldStreamer {
   public findNearbyEnemies(centerX: number, centerZ: number, radius: number): number[] {
     const res: number[] = [];
     for (const e of this.spawnedProps) {
-      if (e.kind === 'enemy' && e.group.visible && !gameStore.state.defeatedEnemyKeys.includes(`${this.activeZone.id}:${e.index}`) && Math.hypot(e.inst.x - centerX, e.inst.z - centerZ) <= radius) res.push(e.index);
+      if (e.kind === 'enemy' && e.group.visible && !livingWorld.isEntityInsideBuilding(e.index) && !gameStore.state.defeatedEnemyKeys.includes(`${this.activeZone.id}:${e.index}`) && Math.hypot(e.group.position.x - centerX, e.group.position.z - centerZ) <= radius) res.push(e.index);
     }
     return res;
   }
   private classifyInstance(inst: WorldInstance): SpawnedProp['kind'] {
-    if (inst.asset === 'npc_sheep_flock') return 'wildlife';
+    if (inst.asset === 'npc_sheep_flock' || inst.asset.startsWith('animal_')) return 'wildlife';
     if (inst.asset.startsWith('npc_')) return 'npc';
     if (inst.asset.startsWith('enemy_')) return 'enemy';
     if (inst.asset === 'terrain_hearth_stone') return 'hearth';

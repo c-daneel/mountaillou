@@ -14,6 +14,7 @@ export class CharacterAnimator {
   private readonly itemVfxList: ItemUsePropVfx[] = [];
   private readonly vfxRoot = new THREE.Group();
   private sceneAttached = false;
+  private frameTick = 0;
 
   private readonly bottleBodyGeo = new THREE.SphereGeometry(0.085, 8, 6);
   private readonly bottleNeckGeo = new THREE.CylinderGeometry(0.028, 0.036, 0.075, 6);
@@ -103,12 +104,19 @@ export class CharacterAnimator {
 
   public update(dt: number, focusX: number, focusZ: number, timeSec?: number, groundFn?: (x: number, z: number) => number): void {
     const safeDt = Math.min(0.05, Math.max(0.001, dt)), tSec = timeSec ?? performance.now() * 0.001;
+    this.frameTick = (this.frameTick + 1) & 0xffff;
+    let idx = 0;
     for (const entry of this.rigs.values()) {
+      let stepDt = safeDt;
       if (!entry.key.startsWith('hero_') && !entry.key.startsWith('sum_') && !entry.inCombat) {
         const pos = entry.worldAnchor.position;
-        if (!entry.worldAnchor.visible || Math.abs(pos.x - focusX) > 72 || Math.abs(pos.z - focusZ) > 72) continue;
+        if (!entry.worldAnchor.visible || Math.abs(pos.x - focusX) > 54 || Math.abs(pos.z - focusZ) > 54) continue;
+        if (!entry.moving && Math.hypot(pos.x - focusX, pos.z - focusZ) > 20) {
+          if (((this.frameTick + idx++) & 1) !== 0) continue;
+          stepDt = Math.min(0.05, safeDt * 2);
+        }
       }
-      entry.actor.update(safeDt, tSec, entry.worldAnchor, groundFn);
+      entry.actor.update(stepDt, tSec, entry.worldAnchor, groundFn);
     }
 
     for (let i = this.itemVfxList.length - 1; i >= 0; i--) {
