@@ -954,6 +954,41 @@ try {
     assert.equal(wildCombat.maxHp, 24);
     assert.equal(wildCombat.tier, 'beast');
     assert.equal(wildCombat.role, 'Wildlife');
+
+    // Building doorway entry/exit scale lock: villagers never shrink/grow (scale stays strictly 1.0) and exit from the doorstep threshold
+    const doorCheck = await page.evaluate(() => {
+      const g = window.__MONT_GAME__, lw = g.livingWorld;
+      const ag = lw.agents.find((a) => a.canVisitBuildings && a.assignedDoors.length > 0);
+      if (!ag) return null;
+      const d = ag.assignedDoors[0], scales = [];
+      ag.curX = d.doorX; ag.curZ = d.doorZ; ag.path = []; ag.pathIdx = 0;
+      ag.activeDoor = d; ag.pendingDoor = null; ag.state = 'entering_door'; ag.doorT = 0;
+      let steps = 0;
+      while (ag.state !== 'inside_building' && steps < 60) {
+        lw.update(0.05, steps * 0.05, d.threshX, d.threshZ);
+        scales.push(ag.prop.group.scale.x, ag.prop.group.scale.y, ag.prop.group.scale.z);
+        steps++;
+      }
+      const insideVis = ag.prop.group.visible;
+      ag.timer = 0.01;
+      lw.update(0.05, 10, d.threshX + 120, d.threshZ + 120); // even off-camera (>74m) must stay scale 1 and not freeze!
+      scales.push(ag.prop.group.scale.x, ag.prop.group.scale.y, ag.prop.group.scale.z);
+      const startExitDist = Math.hypot(ag.prop.group.position.x - d.threshX, ag.prop.group.position.z - d.threshZ);
+      steps = 0;
+      while (ag.state === 'exiting_door' && steps < 60) {
+        lw.update(0.05, 11 + steps * 0.05, d.threshX + 120, d.threshZ + 120);
+        scales.push(ag.prop.group.scale.x, ag.prop.group.scale.y, ag.prop.group.scale.z);
+        steps++;
+      }
+      return { insideVis, finalState: ag.state, finalVis: ag.prop.group.visible, startExitDist, minScale: Math.min(...scales), maxScale: Math.max(...scales) };
+    });
+    assert.ok(doorCheck, 'No building-visiting town villager found for doorway scale lock');
+    assert.equal(doorCheck.insideVis, false, 'Villager stayed visible while inside building');
+    assert.equal(doorCheck.finalState, 'idle', `Off-camera villager froze in doorway state: ${doorCheck.finalState}`);
+    assert.equal(doorCheck.finalVis, true, 'Villager not visible after exiting building');
+    assert.ok(doorCheck.startExitDist <= 0.05, `Villager exited ${doorCheck.startExitDist.toFixed(2)}m away from doorstep threshold`);
+    assert.equal(doorCheck.minScale, 1, `Villager shrank below 1.0 during building transition (${doorCheck.minScale})`);
+    assert.equal(doorCheck.maxScale, 1, `Villager scaled above 1.0 during building transition (${doorCheck.maxScale})`);
   });
 
   // 6. Zero errors & Bug #7 Lock (no wasted foe_dwarf/foe_imp/foe_ogre HTTP requests)

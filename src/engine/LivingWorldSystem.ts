@@ -5,13 +5,14 @@ import type { WorldData, WorldInstance, WorldZoneData } from '../core/types';
 import { characterAnimator } from './CharacterAnimator';
 import { isEnterableBuildingAsset, isInteriorZone, type InteriorMeta, type InteriorNpcSpec } from './InteriorZones';
 import { findNearestWalkable, findPathAStar, getZoneHeight, isTileWalkable, type GridPoint } from './Pathfinding';
+import { getAssetFootprint } from '../world/footprints';
 
 export interface LivingEntityRef {
   index: number; inst: WorldInstance; group: THREE.Group;
   kind: 'prop' | 'npc' | 'enemy' | 'wildlife' | 'hearth' | 'chest' | 'portal';
 }
 
-interface BuildingDoorway { buildingIndex: number; doorX: number; doorZ: number; bldgX: number; bldgZ: number; name: string; }
+interface BuildingDoorway { buildingIndex: number; doorX: number; doorZ: number; threshX: number; threshZ: number; bldgX: number; bldgZ: number; name: string; }
 interface TownPoi { x: number; z: number; kind: string; }
 interface ActiveVisitor { instanceIndex: number; asset: string; label: string; region: string; buildingIndex: number; untilTimeSec: number; }
 interface WanderAgent {
@@ -82,7 +83,9 @@ export class LivingWorldSystem {
       if (mode === 'combat') {
         this.wasInCombat = true;
         for (const ag of this.agents) {
-          ag.path = []; ag.pathIdx = 0; if (ag.state === 'walking' || ag.state === 'working') ag.state = 'idle';
+          ag.path = []; ag.pathIdx = 0; ag.prop.group.scale.setScalar(1);
+          if (ag.state === 'entering_door' || ag.state === 'exiting_door') { ag.prop.group.position.set(ag.curX, getZoneHeight(this.zone!, ag.curX, ag.curZ), ag.curZ); ag.prop.group.visible = true; ag.activeDoor = null; ag.state = 'idle'; }
+          else if (ag.state === 'walking' || ag.state === 'working') ag.state = 'idle';
           characterAnimator.setMoving(`ent_${ag.prop.index}`, false); characterAnimator.setWorking(`ent_${ag.prop.index}`, false);
         }
       } else if (this.wasInCombat) {
@@ -107,7 +110,8 @@ export class LivingWorldSystem {
       this.doorways = cached.doorways; this.pois = cached.pois; this.safeSpawns = cached.safeSpawns;
       const nowSec = this.clockSec;
       for (const ag of this.agents) {
-        if (ag.state === 'walking') { ag.path = []; ag.pathIdx = 0; ag.state = 'idle'; characterAnimator.setMoving(`ent_${ag.prop.index}`, false); }
+        ag.prop.group.scale.setScalar(1);
+        if (ag.state === 'walking' || ag.state === 'entering_door' || ag.state === 'exiting_door') { ag.path = []; ag.pathIdx = 0; ag.activeDoor = null; ag.state = 'idle'; ag.prop.group.position.set(ag.curX, isInteriorZone(zone.id) ? 0 : getZoneHeight(zone, ag.curX, ag.curZ), ag.curZ); ag.prop.group.visible = true; characterAnimator.setMoving(`ent_${ag.prop.index}`, false); }
         characterAnimator.setWorking(`ent_${ag.prop.index}`, ag.state === 'working');
         if (zone.id === 'overworld') {
           const vis = this.activeVisitors.get(ag.prop.index);
@@ -126,8 +130,10 @@ export class LivingWorldSystem {
       for (const r of worldData.regions) if (r.zone === 'overworld') this.safeSpawns.push([r.spawnX ?? r.cam.x, r.spawnZ ?? r.cam.z]);
       zone.instances.forEach((inst, idx) => {
         if (isEnterableBuildingAsset(inst.asset)) {
-          const yaw = inst.yaw || 0, pt = findNearestWalkable(zone, Math.round(inst.x + Math.sin(yaw) * 3.6), Math.round(inst.z + Math.cos(yaw) * 3.6), 3);
-          if (isTileWalkable(zone, pt.x, pt.z)) this.doorways.push({ buildingIndex: idx, doorX: pt.x, doorZ: pt.z, bldgX: inst.x, bldgZ: inst.z, name: inst.label || inst.asset });
+          const fp = getAssetFootprint(inst.asset), sc = inst.scale || 1, yaw = inst.yaw || 0, fz = (fp && fp.kind === 'obb' ? fp.z1 : 1.55) * sc;
+          const threshX = inst.x + Math.sin(yaw) * (fz + 0.34), threshZ = inst.z + Math.cos(yaw) * (fz + 0.34);
+          const pt = findNearestWalkable(zone, Math.round(inst.x + Math.sin(yaw) * (fz + 1.15)), Math.round(inst.z + Math.cos(yaw) * (fz + 1.15)), 2);
+          if (isTileWalkable(zone, pt.x, pt.z) && Math.hypot(pt.x - threshX, pt.z - threshZ) <= 2.4) this.doorways.push({ buildingIndex: idx, doorX: pt.x, doorZ: pt.z, threshX, threshZ, bldgX: inst.x, bldgZ: inst.z, name: inst.label || inst.asset });
         }
         if (POI_ASSETS.has(inst.asset)) this.pois.push({ x: inst.x, z: inst.z, kind: inst.asset });
       });
@@ -224,21 +230,45 @@ export class LivingWorldSystem {
       if ((ag.prop.kind === 'enemy' || ag.prop.kind === 'wildlife') && gameStore.state.defeatedEnemyKeys.includes(`${zone.id}:${ag.prop.index}`)) continue;
       if (ag.visitCooldown > 0) ag.visitCooldown -= safeDt;
       const pos = ag.prop.group.position;
-      // Handle NPCs currently inside a house/shop even if hidden
+      // Handle NPCs currently inside a house/shop or crossing a doorway (always full 1.0 scale, never frozen by distance cull)
       if (ag.state === 'inside_building') {
         ag.timer -= safeDt;
         if (ag.timer <= 0 && ag.activeDoor) {
-          const dk = `${ag.activeDoor.doorX},${ag.activeDoor.doorZ}`;
+          const d = ag.activeDoor, dk = `${d.doorX},${d.doorZ}`;
           if (!occupied.has(dk)) {
             this.activeVisitors.delete(ag.prop.index);
-            ag.curX = ag.activeDoor.doorX; ag.curZ = ag.activeDoor.doorZ;
-            occupied.add(dk);
-            pos.set(ag.curX, getZoneHeight(zone, ag.curX, ag.curZ), ag.curZ);
-            ag.prop.group.rotation.y = Math.atan2(ag.curX - ag.activeDoor.bldgX, ag.curZ - ag.activeDoor.bldgZ);
-            ag.prop.group.scale.setScalar(0.15); ag.prop.group.visible = true;
+            ag.curX = d.doorX; ag.curZ = d.doorZ; occupied.add(dk);
+            pos.set(d.threshX, getZoneHeight(zone, d.threshX, d.threshZ), d.threshZ);
+            ag.prop.group.rotation.y = Math.atan2(d.doorX - d.bldgX, d.doorZ - d.bldgZ);
+            ag.prop.group.scale.setScalar(1); ag.prop.group.visible = true;
             ag.state = 'exiting_door'; ag.doorT = 0; ag.visitCooldown = 22 + Math.random() * 14;
           } else ag.timer = 1.5;
         }
+        continue;
+      }
+      if (ag.state === 'entering_door' && ag.activeDoor) {
+        const d = ag.activeDoor, dur = Math.max(0.35, Math.hypot(d.threshX - d.doorX, d.threshZ - d.doorZ) / ag.moveSpeed);
+        ag.doorT += safeDt / dur; const u = Math.min(1, ag.doorT);
+        ag.prop.group.rotation.y = dampYaw(ag.prop.group.rotation.y, Math.atan2(d.bldgX - d.doorX, d.bldgZ - d.doorZ), 14, safeDt);
+        const lx = d.doorX + (d.threshX - d.doorX) * u, lz = d.doorZ + (d.threshZ - d.doorZ) * u;
+        pos.set(lx, getZoneHeight(zone, lx, lz), lz); ag.prop.group.scale.setScalar(1);
+        characterAnimator.setMoving(`ent_${ag.prop.index}`, true, Math.min(1.15, ag.moveSpeed / 1.8));
+        if (u >= 1) {
+          occupied.delete(`${ag.curX},${ag.curZ}`); ag.prop.group.visible = false;
+          characterAnimator.setMoving(`ent_${ag.prop.index}`, false);
+          const dwell = 13 + Math.random() * 10; ag.state = 'inside_building'; ag.timer = dwell; this.totalDoorVisits++;
+          this.activeVisitors.set(ag.prop.index, { instanceIndex: ag.prop.index, asset: ag.prop.inst.asset, label: ag.prop.inst.label || 'Villager', region: ag.prop.inst.region || 'montaillou', buildingIndex: d.buildingIndex, untilTimeSec: this.clockSec + dwell });
+        }
+        continue;
+      }
+      if (ag.state === 'exiting_door' && ag.activeDoor) {
+        const d = ag.activeDoor, dur = Math.max(0.35, Math.hypot(d.doorX - d.threshX, d.doorZ - d.threshZ) / ag.moveSpeed);
+        ag.doorT += safeDt / dur; const u = Math.min(1, ag.doorT);
+        ag.prop.group.rotation.y = dampYaw(ag.prop.group.rotation.y, Math.atan2(d.doorX - d.bldgX, d.doorZ - d.bldgZ), 14, safeDt);
+        const lx = d.threshX + (d.doorX - d.threshX) * u, lz = d.threshZ + (d.doorZ - d.threshZ) * u;
+        pos.set(lx, getZoneHeight(zone, lx, lz), lz); ag.prop.group.scale.setScalar(1);
+        characterAnimator.setMoving(`ent_${ag.prop.index}`, u < 1, Math.min(1.15, ag.moveSpeed / 1.8));
+        if (u >= 1) { ag.activeDoor = null; ag.state = 'idle'; ag.timer = 0.8 + Math.random() * 1.4; }
         continue;
       }
       if (Math.hypot(pos.x - focusX, pos.z - focusZ) > 74) {
@@ -250,33 +280,6 @@ export class LivingWorldSystem {
       if (isPausedForPlayer && leader) {
         characterAnimator.setMoving(`ent_${ag.prop.index}`, false); characterAnimator.setWorking(`ent_${ag.prop.index}`, false);
         ag.prop.group.rotation.y = dampYaw(ag.prop.group.rotation.y, Math.atan2(leader.gridX - pos.x, leader.gridZ - pos.z), 10, safeDt);
-        continue;
-      }
-      if (ag.state === 'entering_door' && ag.activeDoor) {
-        ag.doorT += safeDt / 0.38;
-        const d = ag.activeDoor, u = Math.min(1, ag.doorT);
-        ag.prop.group.rotation.y = dampYaw(ag.prop.group.rotation.y, Math.atan2(d.bldgX - d.doorX, d.bldgZ - d.doorZ), 14, safeDt);
-        const lx = d.doorX + (d.bldgX - d.doorX) * 0.22 * u, lz = d.doorZ + (d.bldgZ - d.doorZ) * 0.22 * u;
-        pos.set(lx, getZoneHeight(zone, lx, lz), lz);
-        ag.prop.group.scale.setScalar(Math.max(0.08, 1 - u * 0.9));
-        if (u >= 1) {
-          occupied.delete(`${ag.curX},${ag.curZ}`);
-          ag.prop.group.visible = false; ag.prop.group.scale.setScalar(1);
-          characterAnimator.setMoving(`ent_${ag.prop.index}`, false);
-          const dwell = 13 + Math.random() * 10;
-          ag.state = 'inside_building'; ag.timer = dwell; this.totalDoorVisits++;
-          this.activeVisitors.set(ag.prop.index, {
-            instanceIndex: ag.prop.index, asset: ag.prop.inst.asset, label: ag.prop.inst.label || 'Villager',
-            region: ag.prop.inst.region || 'montaillou', buildingIndex: d.buildingIndex, untilTimeSec: this.clockSec + dwell,
-          });
-        }
-        continue;
-      }
-      if (ag.state === 'exiting_door' && ag.activeDoor) {
-        ag.doorT += safeDt / 0.35;
-        const u = Math.min(1, ag.doorT);
-        ag.prop.group.scale.setScalar(0.15 + u * 0.85);
-        if (u >= 1) { ag.prop.group.scale.setScalar(1); ag.activeDoor = null; ag.state = 'idle'; ag.timer = 0.8 + Math.random() * 1.4; }
         continue;
       }
       if (ag.state === 'walking') {
