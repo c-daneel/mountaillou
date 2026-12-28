@@ -537,6 +537,41 @@ try {
     assert.ok(xbowDiag.distLPalm < 0.08, `Left hand not gripping crossbow fore-stock (gap=${xbowDiag.distLPalm.toFixed(3)}m)`);
     assert.ok(xbowDiag.rWristDeg < 28 && xbowDiag.lWristDeg < 55, `Contorted crossbow wrist angle: ${JSON.stringify(xbowDiag)}`);
 
+    // 11-asset zero-floating-rock regression lock: every loaded rock/outcrop island must be grounded or touch a grounded cluster
+    const floatingRocks = await page.evaluate(async () => {
+      const s = window.__MONT_GAME__.streamer;
+      const names = [
+        'rock_limestone_spire_crag', 'rock_flat_stepping_outcrop', 'rock_jagged_slate_ridge', 'rock_mossy_forest_boulders',
+        'rock_overhanging_ledge_shelter', 'rock_river_gorge_slabs', 'rock_scree_talus_pile', 'rock_silver_vein_quarry_crag',
+        'rock_snow_capped_alpine_tor', 'rock_split_cleft_boulder', 'terrain_boulder_outcrop',
+      ];
+      const bad = [];
+      for (const nm of names) {
+        const tpl = await s.loadModelTemplate(nm);
+        const all = [];
+        tpl.scene.traverse((o) => {
+          if (!o.isMesh || !o.geometry) return;
+          const pa = o.geometry.getAttribute('position'); if (!pa || !pa.count) return;
+          const n = pa.count, p = new Int32Array(n).map((_, i) => i), wm = new Map();
+          const fn = (a) => { while (p[a] !== a) a = p[a] = p[p[a]]; return a; };
+          const un = (a, b) => { const ra = fn(a), rb = fn(b); if (ra !== rb) p[rb] = ra; };
+          for (let i = 0; i < n; i++) { const k = `${Math.round(pa.getX(i) * 40)},${Math.round(pa.getY(i) * 40)},${Math.round(pa.getZ(i) * 40)}`; if (wm.has(k)) un(wm.get(k), i); else wm.set(k, i); }
+          const ix = o.geometry.getIndex(), tl = ix ? ix.count : n;
+          for (let t = 0; t + 2 < tl; t += 3) { const a = ix ? ix.getX(t) : t, b = ix ? ix.getX(t + 1) : t + 1, c = ix ? ix.getX(t + 2) : t + 2; un(a, b); un(b, c); }
+          const mp = new Map(), isOverlay = /flock|metal|emissive/i.test(o.material?.name || '');
+          for (let i = 0; i < n; i++) {
+            const r = fn(i); let u = mp.get(r);
+            if (!u) { u = { isOverlay, minY: 1e9, maxY: -1e9, minX: 1e9, maxX: -1e9, minZ: 1e9, maxZ: -1e9, v: 0 }; mp.set(r, u); all.push(u); }
+            const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i); u.v++;
+            if (x < u.minX) u.minX = x; if (x > u.maxX) u.maxX = x; if (y < u.minY) u.minY = y; if (y > u.maxY) u.maxY = y; if (z < u.minZ) u.minZ = z; if (z > u.maxZ) u.maxZ = z;
+          }
+        });
+        for (const u of all) if (!u.isOverlay && u.minY > 0.05 && u.minY <= 0.65) bad.push({ nm, minY: +u.minY.toFixed(3), maxY: +u.maxY.toFixed(3), v: u.v });
+      }
+      return bad;
+    });
+    assert.deepEqual(floatingRocks, [], `Found floating low-elevation rock shards: ${JSON.stringify(floatingRocks)}`);
+
     const started = await page.evaluate(() => {
       const g = window.__MONT_GAME__;
       const leader = g.store.state.party[0];

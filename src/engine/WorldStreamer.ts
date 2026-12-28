@@ -1552,40 +1552,25 @@ export class WorldStreamer {
   }
   private classifyInstance(inst: WorldInstance): SpawnedProp['kind'] {
     if (inst.asset === 'npc_sheep_flock' || inst.asset.startsWith('animal_')) return 'wildlife';
-    if (inst.asset.startsWith('npc_')) return 'npc';
-    if (inst.asset.startsWith('enemy_')) return 'enemy';
-    if (inst.asset === 'terrain_hearth_stone') return 'hearth';
-    if (inst.asset === 'terrain_loot_chest') return 'chest';
+    if (inst.asset.startsWith('npc_')) return 'npc'; if (inst.asset.startsWith('enemy_')) return 'enemy';
+    if (inst.asset === 'terrain_hearth_stone') return 'hearth'; if (inst.asset === 'terrain_loot_chest') return 'chest';
     const lbl = (inst.label || '').toLowerCase();
-    if (inst.asset === 'terrain_mine_entrance' || inst.asset === 'kit_cliff_crypt_grate' || inst.asset === 'dng_crypt_south_gate_wall'
-      || inst.label === 'Collapsed Château Masonry' || (inst.asset === 'terrain_chateau_ruin' && lbl.includes('crypt'))
-      || lbl.includes('dungeon portal') || lbl.includes('exit')) return 'portal';
+    if (inst.asset === 'terrain_mine_entrance' || inst.asset === 'kit_cliff_crypt_grate' || inst.asset === 'dng_crypt_south_gate_wall' || inst.label === 'Collapsed Château Masonry' || (inst.asset === 'terrain_chateau_ruin' && lbl.includes('crypt')) || lbl.includes('dungeon portal') || lbl.includes('exit')) return 'portal';
     return 'prop';
   }
-  private extractHearthNumber(inst: WorldInstance): number | undefined {
-    const m = (inst.label || '').match(/#(\d+)/);
-    return m ? Number(m[1]) : this.activeZone?.id === 'dungeon_mines' ? 5 : this.activeZone?.id === 'dungeon_crypt' ? 99 : undefined;
-  }
+  private extractHearthNumber(inst: WorldInstance): number | undefined { const m = (inst.label || '').match(/#(\d+)/); return m ? Number(m[1]) : this.activeZone?.id === 'dungeon_mines' ? 5 : this.activeZone?.id === 'dungeon_crypt' ? 99 : undefined; }
   private extractPortalZone(inst: WorldInstance): ZoneId | undefined {
     if (this.activeZone.id !== 'overworld') return 'overworld';
     const lbl = (inst.label || '').toLowerCase();
-    if (inst.asset === 'terrain_mine_entrance' || lbl.includes('mine')) return 'dungeon_mines';
-    if (inst.asset === 'kit_cliff_crypt_grate' || inst.label === 'Collapsed Château Masonry' || lbl.includes('crypt')) return 'dungeon_crypt';
-    return undefined;
+    return inst.asset === 'terrain_mine_entrance' || lbl.includes('mine') ? 'dungeon_mines' : inst.asset === 'kit_cliff_crypt_grate' || inst.label === 'Collapsed Château Masonry' || lbl.includes('crypt') ? 'dungeon_crypt' : undefined;
   }
   private loadModelTemplate(assetName: string): Promise<CachedModelTemplate> {
     let p = this.modelCache.get(assetName);
     if (!p) {
-      p = new Promise<CachedModelTemplate>((resolve, reject) => {
-        this.loader.load(`./models/${assetName}.glb`, (gltf) => {
-          gltf.scene.updateMatrixWorld(true);
-          this.fixGlbGeometryDefects(gltf.scene, assetName);
-          enhanceModelMaterials(gltf.scene, assetName);
-          const tpl = { scene: gltf.scene, animations: gltf.animations ?? [] };
-          this.resolvedModels.set(assetName, tpl);
-          resolve(tpl);
-        }, undefined, reject);
-      });
+      p = new Promise<CachedModelTemplate>((resolve, reject) => this.loader.load(`./models/${assetName}.glb`, (gltf) => {
+        gltf.scene.updateMatrixWorld(true); this.fixGlbGeometryDefects(gltf.scene, assetName); enhanceModelMaterials(gltf.scene, assetName);
+        const tpl = { scene: gltf.scene, animations: gltf.animations ?? [] }; this.resolvedModels.set(assetName, tpl); resolve(tpl);
+      }, undefined, reject));
       this.modelCache.set(assetName, p);
     }
     return p;
@@ -1594,67 +1579,82 @@ export class WorldStreamer {
   public spawnCharacterActor(assetName: string): Promise<CharacterActorHandle> { return preloadCharacterAssets().then((b) => createCharacterActor(b, assetName)); }
   private fixGlbGeometryDefects(root: THREE.Object3D, assetName: string): void {
     if (assetName === 'terrain_merchant_wagon' || assetName === 'terrain_hay_cart') {
-      root.clear();
-      const mesh = new THREE.Mesh(buildProceduralVehicleGeo(assetName === 'terrain_merchant_wagon'), getBatchedWorldMaterials().matte);
-      mesh.castShadow = mesh.receiveShadow = true;
-      root.add(mesh);
-      return;
+      root.clear(); const mesh = new THREE.Mesh(buildProceduralVehicleGeo(assetName === 'terrain_merchant_wagon'), getBatchedWorldMaterials().matte);
+      mesh.castShadow = mesh.receiveShadow = true; root.add(mesh); return;
     }
     if (assetName === 'terrain_market_stall' || assetName === 'kit_market_stall_blue' || assetName === 'kit_market_stall_green') {
-      // Re-pitch upper awning so +Z (display counter & goods) is the high open front (~2.14m) and -Z is the lower rear eave (~1.76m)
       root.traverse((o) => {
-        const m = o as THREE.Mesh; if (!m.isMesh || !m.geometry) return;
-        const pa = m.geometry.getAttribute('position'); if (!pa) return;
-        for (let i = 0; i < pa.count; i++) {
-          const y = pa.getY(i);
-          if (y > 1.40) {
-            const t = Math.min(1, (y - 1.40) / 0.14), sm = t * t * (3 - 2 * t);
-            pa.setY(i, y + pa.getZ(i) * 0.64 * sm);
-          }
-        }
+        const m = o as THREE.Mesh; const pa = m.isMesh && m.geometry ? m.geometry.getAttribute('position') : null; if (!pa) return;
+        for (let i = 0; i < pa.count; i++) { const y = pa.getY(i); if (y > 1.40) { const t = Math.min(1, (y - 1.40) / 0.14); pa.setY(i, y + pa.getZ(i) * 0.64 * t * t * (3 - 2 * t)); } }
         pa.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere();
       });
       return;
     }
     if (assetName.startsWith('rock_') || assetName === 'terrain_boulder_outcrop' || assetName === 'kit_spike_barricade') {
-      const isBarricade = assetName === 'kit_spike_barricade';
+      const isBarricade = assetName === 'kit_spike_barricade', dirtyMeshes = new Set<THREE.Mesh>();
+      interface RockIsl { mesh: THREE.Mesh; pa: THREE.BufferAttribute; isOverlay: boolean; verts: number[]; tris: number[]; minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number; }
+      const all: RockIsl[] = [];
       root.traverse((o) => {
-        const m = o as THREE.Mesh; if (!m.isMesh || !m.geometry) return;
-        const pa = m.geometry.getAttribute('position'); if (!pa || pa.count === 0) return;
-        const n = pa.count, parent = new Int32Array(n).map((_, i) => i);
+        const m = o as THREE.Mesh, pa = m.isMesh && m.geometry ? m.geometry.getAttribute('position') as THREE.BufferAttribute : null; if (!pa || !pa.count) return;
+        const n = pa.count, parent = new Int32Array(n).map((_, i) => i), weldMap = new Map<string, number>(), ix = m.geometry.getIndex(), tLen = ix ? ix.count : n;
         const find = (a: number): number => { while (parent[a] !== a) a = parent[a] = parent[parent[a]]; return a; };
         const unite = (a: number, b: number) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[rb] = ra; };
-        const weldMap = new Map<string, number>();
-    for (let i = 0; i < n; i++) {
-      const k = `${Math.round(pa.getX(i) * 40)},${Math.round(pa.getY(i) * 40)},${Math.round(pa.getZ(i) * 40)}`, prev = weldMap.get(k);
-      if (prev !== undefined) unite(prev, i); else weldMap.set(k, i);
-    }
-    const ix = m.geometry.getIndex(), tLen = ix ? ix.count : n;
-    for (let t = 0; t + 2 < tLen; t += 3) { const a = ix ? ix.getX(t) : t, b = ix ? ix.getX(t + 1) : t + 1, c = ix ? ix.getX(t + 2) : t + 2; unite(a, b); unite(b, c); }
-    const islands = new Map<number, { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number; verts: number[] }>();
-    for (let i = 0; i < n; i++) {
-      const r = find(i); let isl = islands.get(r);
-      if (!isl) { isl = { minX: 1e9, maxX: -1e9, minY: 1e9, maxY: -1e9, minZ: 1e9, maxZ: -1e9, verts: [] }; islands.set(r, isl); }
-      const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i); isl.verts.push(i);
-      if (x < isl.minX) isl.minX = x; if (x > isl.maxX) isl.maxX = x; if (y < isl.minY) isl.minY = y; if (y > isl.maxY) isl.maxY = y; if (z < isl.minZ) isl.minZ = z; if (z > isl.maxZ) isl.maxZ = z;
-    }
-    const list = Array.from(islands.values()); let dirty = false;
-    if (isBarricade) {
-      for (const isl of list) if (isl.minY > 0.95 && isl.verts.length < 180) { const shift = isl.minY - 0.86; for (const vi of isl.verts) pa.setY(vi, pa.getY(vi) - shift); dirty = true; }
-    } else {
-      const grounded = list.filter((isl) => isl.minY <= 0.14);
-      for (const isl of list) {
-        if (isl.minY > 0.04) {
-          const cx = (isl.minX + isl.maxX) * 0.5, cz = (isl.minZ + isl.maxZ) * 0.5;
-          if (!grounded.some((g) => g !== isl && cx >= g.minX - 0.08 && cx <= g.maxX + 0.08 && cz >= g.minZ - 0.08 && cz <= g.maxZ + 0.08 && g.maxY >= isl.minY - 0.12)) {
-            const shift = isl.minY + 0.06; for (const vi of isl.verts) pa.setY(vi, pa.getY(vi) - shift); isl.minY -= shift; dirty = true;
-          }
+        for (let i = 0; i < n; i++) { const k = `${Math.round(pa.getX(i) * 40)},${Math.round(pa.getY(i) * 40)},${Math.round(pa.getZ(i) * 40)}`, prev = weldMap.get(k); if (prev !== undefined) unite(prev, i); else weldMap.set(k, i); }
+        const isOverlay = /flock|metal|emissive/i.test(!Array.isArray(m.material) && m.material?.name || '');
+        for (let t = 0; t + 2 < tLen; t += 3) { const a = ix ? ix.getX(t) : t, b = ix ? ix.getX(t + 1) : t + 1, c = ix ? ix.getX(t + 2) : t + 2; unite(a, b); unite(b, c); }
+        const byRoot = new Map<number, RockIsl>();
+        for (let i = 0; i < n; i++) {
+          const r = find(i); let isl = byRoot.get(r); if (!isl) { isl = { mesh: m, pa, isOverlay, verts: [], tris: [], minX: 1e9, maxX: -1e9, minY: 1e9, maxY: -1e9, minZ: 1e9, maxZ: -1e9 }; byRoot.set(r, isl); all.push(isl); }
+          const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i); isl.verts.push(i);
+          if (x < isl.minX) isl.minX = x; if (x > isl.maxX) isl.maxX = x; if (y < isl.minY) isl.minY = y; if (y > isl.maxY) isl.maxY = y; if (z < isl.minZ) isl.minZ = z; if (z > isl.maxZ) isl.maxZ = z;
         }
-        if (isl.minY <= 0.05) { const rimY = isl.minY + 0.06; for (const vi of isl.verts) if (pa.getY(vi) <= rimY) { pa.setY(vi, -0.28); dirty = true; } }
+        for (let t = 0; t + 2 < tLen; t += 3) { const a = ix ? ix.getX(t) : t, b = ix ? ix.getX(t + 1) : t + 1, c = ix ? ix.getX(t + 2) : t + 2; byRoot.get(find(a))?.tris.push(a, b, c); }
+      });
+      if (isBarricade) { for (const isl of all) if (isl.minY > 0.95 && isl.verts.length < 180) { const sh = isl.minY - 0.86; for (const vi of isl.verts) isl.pa.setY(vi, isl.pa.getY(vi) - sh); dirtyMeshes.add(isl.mesh); } }
+      else if (all.length > 0) {
+        const tri = new THREE.Triangle(), pA = new THREE.Vector3(), pB = new THREE.Vector3(), pC = new THREE.Vector3(), pt = new THREE.Vector3(), cl = new THREE.Vector3();
+        const touch3D = (A: RockIsl, B: RockIsl, tol: number): boolean => {
+          if (A.minX > B.maxX + tol || B.minX > A.maxX + tol || A.minY > B.maxY + tol || B.minY > A.maxY + tol || A.minZ > B.maxZ + tol || B.minZ > A.maxZ + tol) return false;
+          for (const [src, dst] of [[A, B], [B, A]] as const) for (const vi of src.verts) {
+            pt.set(src.pa.getX(vi), src.pa.getY(vi), src.pa.getZ(vi));
+            if (pt.x < dst.minX - tol || pt.x > dst.maxX + tol || pt.y < dst.minY - tol || pt.y > dst.maxY + tol || pt.z < dst.minZ - tol || pt.z > dst.maxZ + tol) continue;
+            for (let t = 0; t + 2 < dst.tris.length; t += 3) {
+              const ia = dst.tris[t], ib = dst.tris[t + 1], ic = dst.tris[t + 2];
+              tri.set(pA.set(dst.pa.getX(ia), dst.pa.getY(ia), dst.pa.getZ(ia)), pB.set(dst.pa.getX(ib), dst.pa.getY(ib), dst.pa.getZ(ib)), pC.set(dst.pa.getX(ic), dst.pa.getY(ic), dst.pa.getZ(ic)));
+              if (tri.closestPointToPoint(pt, cl).distanceToSquared(pt) <= tol * tol) return true;
+            }
+          }
+          return false;
+        };
+        const cp = new Int32Array(all.length).map((_, i) => i), cf = (a: number): number => { while (cp[a] !== a) a = cp[a] = cp[cp[a]]; return a; }, clusters = new Map<number, RockIsl[]>();
+        for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (cf(i) !== cf(j) && touch3D(all[i], all[j], 0.11)) cp[cf(j)] = cf(i);
+        for (let i = 0; i < all.length; i++) { const r = cf(i); let arr = clusters.get(r); if (!arr) { arr = []; clusters.set(r, arr); } arr.push(all[i]); }
+        const shiftIsl = (isl: RockIsl, dx: number, dy: number, dz: number) => { for (const vi of isl.verts) isl.pa.setXYZ(vi, isl.pa.getX(vi) + dx, isl.pa.getY(vi) + dy, isl.pa.getZ(vi) + dz); isl.minX += dx; isl.maxX += dx; isl.minY += dy; isl.maxY += dy; isl.minZ += dz; isl.maxZ += dz; dirtyMeshes.add(isl.mesh); };
+        const rockClusters: RockIsl[][] = [], overlayOnly: RockIsl[][] = [], rocks = all.filter((x) => !x.isOverlay);
+        for (const clu of clusters.values()) { if (clu.some((x) => !x.isOverlay)) rockClusters.push(clu); else overlayOnly.push(clu); }
+        for (const clu of rockClusters) { let minRY = 1e9; for (const isl of clu) if (!isl.isOverlay && isl.minY < minRY) minRY = isl.minY; if (minRY > 0.03) for (const isl of clu) shiftIsl(isl, 0, -(minRY + 0.06), 0); }
+        for (const clu of overlayOnly) if (rocks.length) {
+          let bestD2 = 1e9, bdx = 0, bdy = 0, bdz = 0;
+          for (const isl of clu) for (const vi of isl.verts) {
+            pt.set(isl.pa.getX(vi), isl.pa.getY(vi), isl.pa.getZ(vi));
+            for (const r of rocks) for (let t = 0; t + 2 < r.tris.length; t += 3) {
+              const ia = r.tris[t], ib = r.tris[t + 1], ic = r.tris[t + 2];
+              tri.set(pA.set(r.pa.getX(ia), r.pa.getY(ia), r.pa.getZ(ia)), pB.set(r.pa.getX(ib), r.pa.getY(ib), r.pa.getZ(ib)), pC.set(r.pa.getX(ic), r.pa.getY(ic), r.pa.getZ(ic)));
+              const d2 = tri.closestPointToPoint(pt, cl).distanceToSquared(pt); if (d2 < bestD2) { bestD2 = d2; bdx = cl.x - pt.x; bdy = cl.y - pt.y; bdz = cl.z - pt.z; }
+            }
+          }
+          if (bestD2 < 9) for (const isl of clu) shiftIsl(isl, bdx, bdy, bdz);
+        }
+        for (const isl of rocks) {
+          if (isl.minY > 0.05 && isl.minY <= 0.65) {
+            if (isl.maxY - isl.minY < 0.55) shiftIsl(isl, 0, -(isl.minY + 0.06), 0);
+            else { const rimY = isl.minY + 0.14; for (const vi of isl.verts) if (isl.pa.getY(vi) <= rimY) { isl.pa.setY(vi, -0.60); dirtyMeshes.add(isl.mesh); } isl.minY = -0.60; }
+          }
+          if (isl.minY <= 0.05) { const rimY = isl.minY + 0.06; for (const vi of isl.verts) if (isl.pa.getY(vi) <= rimY) { isl.pa.setY(vi, -0.60); dirtyMeshes.add(isl.mesh); } }
+        }
       }
-    }
-    if (dirty) { pa.needsUpdate = true; m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); }
-      }); return;
+      for (const m of dirtyMeshes) { m.geometry.getAttribute('position').needsUpdate = true; m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); }
+      return;
     }
     if (assetName === 'tree_windswept_crag_pine' || assetName === 'tree_snow_dusted_spruce') {
       const bands = [0, 1, 2, 3, 4].map(() => ({ sx: 0, sz: 0, n: 0 })), barkMeshes: THREE.Mesh[] = []; let crownTopY = 0;
