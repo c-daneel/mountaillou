@@ -84,9 +84,11 @@ export class ModalsView {
   private bagMobilePane: 'loadout' | 'satchel' = 'loadout';
   private selectedBagSource: { kind: 'satchel'; itemId: string } | { kind: 'equipped'; slot: 'weapon' | 'armor' | 'relic' | 'ring'; itemId: string } | null = null;
   private shopTab: 'buy' | 'sell' | 'forge' | 'brew' = 'buy';
+  private lastShopId: string | null = null;
   private selectedBookId: string | null = null;
   private cachedMapBase: { seed: number; img: ImageData } | null = null;
   public openJournalBook(bookId: string): void { this.journalTab = 'books'; this.selectedBookId = bookId; }
+  public resetShopSession(): void { this.lastShopId = null; this.shopTab = 'buy'; }
   public renderBag(container: HTMLElement): void {
     const state = gameStore.state, heroIdx = Math.max(0, Math.min(state.party.length - 1, state.selectedHeroIndex));
     const hero = state.party[heroIdx] ?? state.party[0];
@@ -397,6 +399,7 @@ export class ModalsView {
   public renderShop(container: HTMLElement): void {
     const state = gameStore.state, shop = SHOP_REGISTRY[state.activeShopId ?? 'blacksmith'];
     if (!shop) return;
+    if (this.lastShopId !== shop.id) { this.lastShopId = shop.id; this.shopTab = 'buy'; }
     if (this.shopTab === 'forge' && !shop.hasForge) this.shopTab = 'buy';
     if (this.shopTab === 'brew' && !shop.hasBrewing) this.shopTab = 'buy';
     const sellable = state.inventory.filter((e) => { const it = ITEM_REGISTRY[e.itemId]; return it && it.slot !== 'quest' && it.value > 0 && e.qty > 0; });

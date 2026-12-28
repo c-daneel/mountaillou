@@ -198,6 +198,37 @@ try {
     }
     assert.equal(new Set(afterParty.map((p) => `${p.x},${p.z}`)).size, afterParty.length, `Party members stacked on duplicate tiles: ${JSON.stringify(afterParty)}`);
 
+    // Hover & click nearest Montaillou street bench (southern street) -> verify selected hero walks over and sits, keeps integer grid, then stands cleanly
+    const benchPt = await page.evaluate(() => {
+      const g = window.__MONT_GAME__, h = g.store.state.party[0];
+      const proxies = g.streamer.benchHitProxies.filter((p) => p.userData?.instance?.asset === 'prop_street_lantern_bench');
+      proxies.sort((a, b) => Math.hypot(a.position.x - h.gridX, a.position.z - h.gridZ) - Math.hypot(b.position.x - h.gridX, b.position.z - h.gridZ));
+      const bp = proxies[0];
+      if (!bp) return null;
+      const s = bp.userData.benchTarget;
+      g.sceneMgr.focusPoint(s.seatX, s.groundY - 0.35, s.seatZ, true);
+      g.sceneMgr.camState.yaw = g.sceneMgr.camState.desiredYaw = s.seatYaw + 0.55;
+      g.sceneMgr.camState.pitch = g.sceneMgr.camState.desiredPitch = 0.48;
+      g.sceneMgr.camState.dist = g.sceneMgr.camState.desiredDist = 5.5;
+      g.sceneMgr.update(0.016);
+      const v = g.sceneMgr.camera.position.clone().copy(bp.position).project(g.sceneMgr.camera);
+      return { seatKey: s.seatKey, sx: Math.round((v.x * 0.5 + 0.5) * window.innerWidth), sy: Math.round((-v.y * 0.5 + 0.5) * window.innerHeight) };
+    });
+    assert.ok(benchPt, 'No Montaillou street bench proxy found for E2E sitting check');
+    await page.waitForTimeout(200);
+    await page.mouse.move(benchPt.sx, benchPt.sy);
+    await page.waitForTimeout(180);
+    const benchTip = await page.evaluate(() => document.querySelector('.world-hover-tooltip')?.textContent || '');
+    assert.ok(benchTip.includes('Click to Sit'), `Expected bench hover tooltip to include "Click to Sit", got "${benchTip}"`);
+    await page.mouse.click(benchPt.sx, benchPt.sy);
+    await page.waitForFunction(() => Boolean(window.__MONT_GAME__.streamer.getHeroSeat(0)), null, { timeout: 30000 });
+    const seatedGrid = await page.evaluate(() => ({ x: window.__MONT_GAME__.store.state.party[0].gridX, z: window.__MONT_GAME__.store.state.party[0].gridZ }));
+    assert.ok(Number.isInteger(seatedGrid.x) && Number.isInteger(seatedGrid.z), `Seated hero off-grid: ${JSON.stringify(seatedGrid)}`);
+    await page.waitForTimeout(250);
+    await page.mouse.click(benchPt.sx, benchPt.sy);
+    await page.waitForFunction(() => !window.__MONT_GAME__.streamer.getHeroSeat(0), null, { timeout: 8000 });
+    await page.evaluate(() => document.querySelectorAll('.toast-banner').forEach((el) => el.click()));
+
     // Hover & click Montaillou Village Well -> verify Well Interaction Card opens & Drink restores HP
     const wellPt = await page.evaluate(() => {
       const g = window.__MONT_GAME__;
@@ -227,37 +258,49 @@ try {
     const postWell = await page.evaluate(() => ({ modal: window.__MONT_GAME__.store.state.activeModal, hp: window.__MONT_GAME__.store.state.party[0].hp, maxHp: window.__MONT_GAME__.store.state.party[0].maxHp }));
     assert.equal(postWell.modal, 'none', 'Well card did not close after drinking');
     assert.ok(postWell.hp > wellPt.preHp && postWell.hp <= postWell.maxHp, `Expected well drink to heal hero (${wellPt.preHp} -> ${postWell.hp})`);
+    await page.evaluate(() => document.querySelectorAll('.toast-banner').forEach((el) => el.click()));
 
-    // Hover & click nearest Montaillou street bench -> verify selected hero walks over and sits, keeps integer grid, then stands cleanly
-    const benchPt = await page.evaluate(() => {
-      const g = window.__MONT_GAME__, h = g.store.state.party[0];
-      const proxies = g.streamer.benchHitProxies.filter((p) => p.userData?.instance?.asset === 'prop_street_lantern_bench');
-      proxies.sort((a, b) => Math.hypot(a.position.x - h.gridX, a.position.z - h.gridZ) - Math.hypot(b.position.x - h.gridX, b.position.z - h.gridZ));
-      const bp = proxies[0];
-      if (!bp) return null;
-      const s = bp.userData.benchTarget;
-      g.sceneMgr.focusPoint(s.seatX, s.groundY - 0.35, s.seatZ, true);
-      g.sceneMgr.camState.yaw = g.sceneMgr.camState.desiredYaw = s.seatYaw + 0.55;
-      g.sceneMgr.camState.pitch = g.sceneMgr.camState.desiredPitch = 0.48;
-      g.sceneMgr.camState.dist = g.sceneMgr.camState.desiredDist = 5.5;
+    // Hover & click Montaillou Village Produce Stall -> verify stall shop opens & buying Warm Rye Loaf works
+    const stallPt = await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const sp = g.streamer.stallHitProxies.find((p) => p.userData?.stallTarget?.region === 'montaillou');
+      if (!sp) return null;
+      const s = sp.userData.stallTarget;
+      g.sceneMgr.focusPoint(s.x, s.baseY - 0.1, s.z, true);
+      g.sceneMgr.camState.yaw = g.sceneMgr.camState.desiredYaw = s.yaw - 0.38;
+      g.sceneMgr.camState.pitch = g.sceneMgr.camState.desiredPitch = 0.42;
+      g.sceneMgr.camState.dist = g.sceneMgr.camState.desiredDist = 6.2;
       g.sceneMgr.update(0.016);
-      const v = g.sceneMgr.camera.position.clone().copy(bp.position).project(g.sceneMgr.camera);
-      return { seatKey: s.seatKey, sx: Math.round((v.x * 0.5 + 0.5) * window.innerWidth), sy: Math.round((-v.y * 0.5 + 0.5) * window.innerHeight) };
+      const v = g.sceneMgr.camera.position.clone().set(s.x, s.baseY + 1.85, s.z).project(g.sceneMgr.camera);
+      return {
+        preGold: g.store.state.gold, preQty: g.store.getItemQty('con_hearth_bread'),
+        sx: Math.round((v.x * 0.5 + 0.5) * window.innerWidth), sy: Math.round((-v.y * 0.5 + 0.5) * window.innerHeight),
+      };
     });
-    assert.ok(benchPt, 'No Montaillou street bench proxy found for E2E sitting check');
+    assert.ok(stallPt, 'No Montaillou Village Produce Stall proxy found for E2E check');
     await page.waitForTimeout(200);
-    await page.mouse.move(benchPt.sx, benchPt.sy);
+    await page.mouse.move(stallPt.sx, stallPt.sy);
     await page.waitForTimeout(180);
-    const benchTip = await page.evaluate(() => document.querySelector('.world-hover-tooltip')?.textContent || '');
-    assert.ok(benchTip.includes('Click to Sit'), `Expected bench hover tooltip to include "Click to Sit", got "${benchTip}"`);
-    await page.mouse.click(benchPt.sx, benchPt.sy);
-    await page.waitForFunction(() => Boolean(window.__MONT_GAME__.streamer.getHeroSeat(0)), null, { timeout: 30000 });
-    const seatedGrid = await page.evaluate(() => ({ x: window.__MONT_GAME__.store.state.party[0].gridX, z: window.__MONT_GAME__.store.state.party[0].gridZ }));
-    assert.ok(Number.isInteger(seatedGrid.x) && Number.isInteger(seatedGrid.z), `Seated hero off-grid: ${JSON.stringify(seatedGrid)}`);
-    await page.waitForTimeout(250);
-    await page.mouse.click(benchPt.sx, benchPt.sy);
-    await page.waitForFunction(() => !window.__MONT_GAME__.streamer.getHeroSeat(0), null, { timeout: 8000 });
-    await page.evaluate(() => window.__MONT_GAME__.eventBus.emit('camera:focusHero'));
+    const stallTip = await page.evaluate(() => document.querySelector('.world-hover-tooltip')?.textContent || '');
+    assert.ok(stallTip.includes('Village Produce Stall') && stallTip.includes('Click to Browse Wares'), `Unexpected stall tooltip: "${stallTip}"`);
+    await page.mouse.click(stallPt.sx, stallPt.sy);
+    await page.waitForSelector('[data-buy-id="con_hearth_bread"]', { timeout: 45000 });
+    await page.click('[data-buy-id="con_hearth_bread"]');
+    await page.waitForTimeout(200);
+    const postStall = await page.evaluate(() => ({
+      shopId: window.__MONT_GAME__.store.state.activeShopId,
+      gold: window.__MONT_GAME__.store.state.gold,
+      breadQty: window.__MONT_GAME__.store.getItemQty('con_hearth_bread'),
+    }));
+    assert.equal(postStall.shopId, 'stall_montaillou_produce');
+    assert.equal(postStall.gold, stallPt.preGold - 10, `Expected stall purchase to spend 10g (${stallPt.preGold} -> ${postStall.gold})`);
+    assert.equal(postStall.breadQty, stallPt.preQty + 1);
+    await page.click('#modal-close-btn');
+    await page.evaluate(() => {
+      document.querySelectorAll('.toast-banner').forEach((el) => el.click());
+      window.__MONT_GAME__.eventBus.emit('camera:focusHero');
+    });
+    await page.waitForTimeout(200);
 
     // Enter a Montaillou building interior -> verify Exit button -> click Exit back to overworld
     const intInfo = await page.evaluate(() => {
@@ -344,9 +387,14 @@ try {
         g.sceneMgr.focusPoint(best.x, best.y + 1.0, best.z, true);
         g.sceneMgr.camState.desiredDist = 22;
       }
-      return { region: g.store.state.currentRegionId, calls: g.sceneMgr.renderer.info.render.calls, bridgeFound: Boolean(best) };
+      const valStallIds = g.streamer.stallHitProxies
+        .map((p) => p.userData?.stallTarget)
+        .filter((s) => s && s.region === 'valfoix')
+        .map((s) => s.shopId);
+      return { region: g.store.state.currentRegionId, calls: g.sceneMgr.renderer.info.render.calls, bridgeFound: Boolean(best), valStallIds };
     });
     assert.equal(perfInfo.region, 'valfoix');
+    assert.equal(new Set(perfInfo.valStallIds).size, 3, `Expected 3 distinct Valfoix market stalls, got ${JSON.stringify(perfInfo.valStallIds)}`);
     assert.ok(perfInfo.calls < 250, `Expected draw calls < 250, got ${perfInfo.calls}`);
     await page.waitForTimeout(1600);
     await page.screenshot({ path: path.join(ARTIFACT_DIR, 'refactor_qa_02_valfoix_bridge.png') });

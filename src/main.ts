@@ -37,6 +37,7 @@ function formatHoverTooltip(pick: PickedWorldEntity, streamer: WorldStreamer): s
     return satHere ? `🪑 ${pick.bench.label} (Sitting — Click to Stand)` : `🪑 ${pick.bench.label} (${selHero?.name ?? 'Hero'} — Click to Sit)`;
   }
   if (pick.kind === 'well' && pick.well) return `🪣 ${pick.well.label} — Click to Drink / Interact`;
+  if (pick.kind === 'stall' && pick.stall) return `🛒 ${pick.stall.label} — Click to Browse Wares`;
   if (pick.kind === 'pickup' && pick.pickup) {
     const pk = pick.pickup, done = (activeZoneId ? gameStore.state.collectedPickupKeys.includes(`${activeZoneId}:${pk.id}`) : false) || Boolean(pk.bookId && gameStore.state.unlockedBooks.includes(pk.bookId));
     if (pk.kind === 'book') return done ? `📖 ${pk.label} (Read — Click to Open in Journal)` : `📖 ${pk.label} — Click to Take Book`;

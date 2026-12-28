@@ -221,15 +221,15 @@ export class ExplorationController {
     const { tx, tz, interactRadius } = targetInfo, dist = Math.hypot(leader.gridX - tx, leader.gridZ - tz);
     if (dist <= interactRadius) {
       this.pendingInteraction = null; this.clearAllPaths(true);
-      const leadMesh = this.streamer.getHeroGroup(leadIdx);
-      if (leadMesh && dist > 0.15) leadMesh.rotation.y = Math.atan2(tx - leader.gridX, tz - leader.gridZ);
+      const leadMesh = this.streamer.getHeroGroup(leadIdx), fx = pick.stall ? pick.stall.x : tx, fz = pick.stall ? pick.stall.z : tz;
+      if (leadMesh && dist > 0.15) leadMesh.rotation.y = Math.atan2(fx - leader.gridX, fz - leader.gridZ);
       this.executeInteraction(pick);
       return;
     }
     if (pick.kind === 'portal' && pick.portalTargetZone && pick.portalTargetZone !== 'overworld') this.streamer.prefetchZoneAssets(pick.portalTargetZone);
     if (pick.kind === 'npc' && pick.instanceIndex !== undefined) livingWorld.notifyPlayerApproaching(pick.instanceIndex);
     const approach = this.findApproachTile(tx, tz, leader.gridX, leader.gridZ, interactRadius, pick.kind === 'npc' || pick.kind === 'enemy' || pick.kind === 'well' || Boolean(pick.pickup?.fixture));
-    const otherSeated = pick.kind === 'well' && party.some((_, i) => i !== leadIdx && Boolean(this.streamer.getHeroSeat(i)));
+    const otherSeated = (pick.kind === 'well' || pick.kind === 'stall') && party.some((_, i) => i !== leadIdx && Boolean(this.streamer.getHeroSeat(i)));
     if (otherSeated) this.standHeroUp(leadIdx);
     const dest = otherSeated ? this.planSingleHeroPath(leadIdx, approach.x, approach.z) : this.planIndependentPartyPaths(approach.x, approach.z);
     if (dest) { this.followingMove = gameStore.state.settings.cameraFollowOnMove; this.pendingInteraction = { pick, targetX: tx, targetZ: tz, interactRadius }; this.showMarker(dest); }
@@ -240,6 +240,7 @@ export class ExplorationController {
     const lx = liveProp ? liveProp.group.position.x : pick.instance?.x;
     const lz = liveProp ? liveProp.group.position.z : pick.instance?.z;
     if (pick.kind === 'well' && pick.well) return { tx: pick.well.x, tz: pick.well.z, interactRadius: 2.55 };
+    if (pick.kind === 'stall' && pick.stall) return { tx: pick.stall.frontX, tz: pick.stall.frontZ, interactRadius: 2.25 };
     if (pick.kind === 'pickup' && pick.pickup) return { tx: pick.pickup.x, tz: pick.pickup.z, interactRadius: 2.5 };
     if (pick.kind === 'npc' && lx !== undefined && lz !== undefined) return { tx: lx, tz: lz, interactRadius: 2.7 };
     if (pick.kind === 'chest' && pick.instance) return { tx: pick.instance.x, tz: pick.instance.z, interactRadius: 2.8 };
@@ -272,6 +273,11 @@ export class ExplorationController {
       const leader = gameStore.state.party[leadIdx], leadMesh = this.streamer.getHeroGroup(leadIdx);
       if (leader && leadMesh) leadMesh.rotation.y = Math.atan2(pick.well.x - leader.gridX, pick.well.z - leader.gridZ);
       audioSystem.playSfx('click'); gameStore.openWell(pick.well); return;
+    }
+    if (pick.kind === 'stall' && pick.stall) {
+      const leader = gameStore.state.party[leadIdx], leadMesh = this.streamer.getHeroGroup(leadIdx);
+      if (leader && leadMesh) leadMesh.rotation.y = Math.atan2(pick.stall.x - leader.gridX, pick.stall.z - leader.gridZ);
+      audioSystem.playSfx('coin'); gameStore.openShop(pick.stall.shopId); return;
     }
     if (pick.kind === 'pickup' && pick.pickup) {
       const pk = pick.pickup, key = `${this.streamer.activeZone.id}:${pk.id}`;

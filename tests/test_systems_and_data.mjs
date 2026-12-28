@@ -27,7 +27,7 @@ const entryCode = `
   export { eventBus } from './src/core/eventBus.ts';
   export { getCachedGameData, loadAllGameData } from './src/core/dataLoader.ts';
   export { HERO_CLASSES, HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility } from './src/data/classes.ts';
-  export { ITEM_REGISTRY, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad } from './src/data/items.ts';
+  export { ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad } from './src/data/items.ts';
   export { ENEMY_REGISTRY } from './src/data/enemies.ts';
   export { statusSystem, STATUS_META } from './src/systems/StatusSystem.ts';
   export { dialogueSystem } from './src/systems/DialogueSystem.ts';
@@ -66,7 +66,7 @@ try {
   const {
     gameStore, WELL_ACTIONS, eventBus, loadAllGameData, getCachedGameData,
     HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility,
-    ITEM_REGISTRY, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad, ENEMY_REGISTRY,
+    ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad, ENEMY_REGISTRY,
     statusSystem, STATUS_META, dialogueSystem, questSystem,
     getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta,
   } = mod;
@@ -362,6 +362,44 @@ try {
     assert.equal(gameStore.runWellAction('drink', 2), true);
     assert.equal(ranger.hp, ranger.maxHp, 'Well drink must not overheal past maxHp');
     unsub();
+  });
+
+  // 10. Market Stalls (Montaillou + Valfoix) resolve to distinct shops, support buy/sell & link keeper dialogues
+  check('Market stalls in Montaillou & Valfoix map to distinct valid shops, support buy/sell & link stall-keeper dialogues', () => {
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+    gameStore.state.gold = 400;
+    const stalls = worldJson.zones.overworld.instances.filter((i) => MARKET_STALL_ASSETS.has(i.asset));
+    assert.equal(stalls.length, 4, `Expected 4 town market stalls in overworld, got ${stalls.length}`);
+    const resolvedIds = stalls.map((s) => resolveStallShopId(s));
+    assert.equal(new Set(resolvedIds).size, 4, `Expected 4 distinct stall shop IDs, got ${JSON.stringify(resolvedIds)}`);
+    for (const sid of resolvedIds) {
+      const shop = SHOP_REGISTRY[sid];
+      assert.ok(shop && shop.stock.length >= 5, `Stall shop ${sid} missing valid stock`);
+      for (const itemId of shop.stock) {
+        assert.ok(ITEM_REGISTRY[itemId] && ITEM_REGISTRY[itemId].value > 0, `Invalid stall stock item ${itemId} in ${sid}`);
+      }
+      gameStore.openShop(sid);
+      assert.equal(gameStore.state.activeModal, 'shop');
+      assert.equal(gameStore.state.activeShopId, sid);
+      const firstId = shop.stock[0], preGold = gameStore.state.gold, preQty = gameStore.getItemQty(firstId);
+      assert.equal(gameStore.buyItem(firstId), true, `Failed to buy ${firstId} from ${sid}`);
+      assert.equal(gameStore.state.gold, preGold - ITEM_REGISTRY[firstId].value);
+      assert.equal(gameStore.getItemQty(firstId), preQty + 1);
+      assert.equal(gameStore.sellItem(firstId), true, `Failed to sell ${firstId} back at ${sid}`);
+      assert.equal(gameStore.getItemQty(firstId), preQty);
+      gameStore.closeModal();
+    }
+    const keeperLinks = [
+      ['Alazaïs Azéma', 'montaillou', 'stall_montaillou_produce'],
+      ['Master Arnaut the Draper', 'valfoix', 'stall_valfoix_draper'],
+      ['Sibille the Herb-Wife', 'valfoix', 'stall_valfoix_produce'],
+      ['Raimon of Perpignan (Spice Factor)', 'valfoix', 'stall_valfoix_spice'],
+    ];
+    for (const [name, reg, expectedShop] of keeperLinks) {
+      const dlg = dialogueSystem.findDialogueForNpc('npc_villager_man', name, reg);
+      assert.ok(dlg, `Missing dialogue for stall keeper ${name}`);
+      assert.equal(dialogueSystem.getShopForDialogue(dlg.id), expectedShop, `Dialogue ${dlg.id} for ${name} should link to ${expectedShop}`);
+    }
   });
 
   console.log(`  Summary: ${passed} systems & data regression tests passed.`);

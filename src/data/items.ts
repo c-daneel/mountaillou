@@ -76,7 +76,14 @@ export interface ShopDef {
   id: ShopId; name: string; keeper: string; location: string; greeting: string; stock: string[];
   hasForge?: boolean; hasBrewing?: boolean; hasFeast?: boolean; hasBulkSell?: boolean;
 }
-
+export const MARKET_STALL_ASSETS = new Set(['terrain_market_stall', 'kit_market_stall_green', 'kit_market_stall_blue']);
+export function resolveStallShopId(inst: { asset: string; region?: string; label?: string }): ShopId {
+  const lbl = (inst.label || '').toLowerCase();
+  if (inst.region === 'montaillou' || lbl.includes('village produce')) return 'stall_montaillou_produce';
+  if (inst.asset === 'kit_market_stall_green' || lbl.includes('green herb')) return 'stall_valfoix_produce';
+  if (inst.asset === 'kit_market_stall_blue' || lbl.includes('azure') || lbl.includes('spice')) return 'stall_valfoix_spice';
+  return 'stall_valfoix_draper';
+}
 export const SHOP_REGISTRY: Record<ShopId, ShopDef> = {
   blacksmith: { id: 'blacksmith', name: "Master Guilhem's Forge & Armory", keeper: 'Master Guilhem', location: 'Valfoix NE Quarter', hasForge: true,
     greeting: 'Fine Pyrenean steel, silver-quenched blades, and 3-tier tempering. Bring Roman Silver Ore for +2 Silver-Inlaid work!',
@@ -93,19 +100,27 @@ export const SHOP_REGISTRY: Record<ShopId, ShopDef> = {
   peddler: { id: 'peddler', name: "Bertran's Mountain Caravan", keeper: 'Bertran the Peddler', location: 'Switchback Road & Market', hasBulkSell: true,
     greeting: 'Rare rings, road relics, and quick coin for any surplus gear weighing down your pack!',
     stock: ['ring_soot_sparks', 'ring_warm_ash', 'ring_karst_signet', 'thr_ash_chalk', 'thr_holy_water', 'wpn_tempered_halberd', 'rel_shepherd_charm'] },
+  stall_montaillou_produce: { id: 'stall_montaillou_produce', name: 'Montaillou Village Produce Stall', keeper: 'Alazaïs Azéma', location: 'Montaillou Village Square',
+    greeting: "Fresh ewe's-milk tomme, warm rye loaves, rowan tonics, and mountain herbs gathered above the pastures!",
+    stock: ['con_hearth_bread', 'con_rowan_tonic', 'mat_frost_lavender', 'mat_ironroot', 'thr_pitch_oil', 'rel_shepherd_charm'] },
+  stall_valfoix_draper: { id: 'stall_valfoix_draper', name: "Master Arnaut's Crimson Cloth Stall", keeper: 'Master Arnaut the Draper', location: 'Valfoix Market Square (NW)',
+    greeting: 'Scarlet broadcloth from Carcassonne, fur-lined mountain jerkins, and silver-stitched mantles woven for the winter passes!',
+    stock: ['arm_indigo_mantle', 'arm_wolf_fur_jerkin', 'arm_abbey_vestments', 'arm_shadow_leathers', 'arm_valfoix_brigandine', 'arm_silverweave_cloak'] },
+  stall_valfoix_produce: { id: 'stall_valfoix_produce', name: "Sibille's Green Herb & Produce Stall", keeper: 'Sibille the Herb-Wife', location: 'Valfoix Market Square (NE)',
+    greeting: 'Garlic braids, warm loaves, mountain roots, and fresh frost-lavender—fresher than anything locked in an apothecary jar!',
+    stock: ['con_hearth_bread', 'con_spiced_wine', 'con_rowan_tonic', 'mat_frost_lavender', 'mat_ironroot', 'thr_frost_salt'] },
+  stall_valfoix_spice: { id: 'stall_valfoix_spice', name: "Raimon's Azure Spice & Trade Stall", keeper: 'Raimon of Perpignan', location: 'Valfoix Market Square (SE)', hasBulkSell: true,
+    greeting: 'Catalan spices, mulled claret, alchemical flasks, and silver trade rings hauled over the Pyrenees—plus fair coin for your surplus gear!',
+    stock: ['con_spiced_wine', 'con_elixir_saint', 'thr_pitch_oil', 'thr_holy_water', 'thr_ash_chalk', 'ring_karst_signet', 'ring_warm_ash'] },
 };
-
 export interface BrewRecipe { id: string; resultItemId: string; qty: number; goldCost: number; materials: Array<{ itemId: string; qty: number }>; }
-
 export const BREW_RECIPES: BrewRecipe[] = [
   { id: 'brew_rowan_tonic', resultItemId: 'con_rowan_tonic', qty: 2, goldCost: 12, materials: [{ itemId: 'mat_frost_lavender', qty: 1 }] },
   { id: 'brew_purifying_elixir', resultItemId: 'con_elixir_saint', qty: 1, goldCost: 20, materials: [{ itemId: 'mat_frost_lavender', qty: 1 }, { itemId: 'mat_ironroot', qty: 1 }] },
   { id: 'brew_frost_salt', resultItemId: 'thr_frost_salt', qty: 2, goldCost: 15, materials: [{ itemId: 'mat_ironroot', qty: 1 }] },
   { id: 'brew_holy_water', resultItemId: 'thr_holy_water', qty: 2, goldCost: 18, materials: [{ itemId: 'mat_frost_lavender', qty: 1 }] },
 ];
-
 export interface HearthBlessingOption { id: HearthBlessingId; icon: string; name: string; effect: string; }
-
 export const HEARTH_BLESSING_CHOICES: Record<number, { regionName: string; options: [HearthBlessingOption, HearthBlessingOption] }> = {
   1: { regionName: 'High Shepherd Passes (Hearth #1)', options: [{ id: 'surefooted', icon: '🏔️', name: 'Surefooted', effect: '+1 Move on Turn 1 of every combat for all heroes.' }, { id: 'hunters_blood', icon: '🐺', name: "Hunter's Blood", effect: '+3 bonus damage against Beasts (Wolves, Boars, Bears).' }] },
   2: { regionName: 'Whispering Pine Crossroads (Hearth #2)', options: [{ id: 'hearth_spark', icon: '🔥', name: 'Hearth-Spark', effect: '+2 bonus damage on all Fire & Radiant abilities.' }, { id: 'trail_craft', icon: '🌲', name: 'Trail-Craft', effect: 'Resting at Camp brews +1 free Rowan & Honey Tonic.' }] },
@@ -115,7 +130,6 @@ export const HEARTH_BLESSING_CHOICES: Record<number, { regionName: string; optio
   6: { regionName: 'Sunken Abbey of Sainte-Croix (Hearth #6)', options: [{ id: 'benediction', icon: '☀️', name: 'Benediction', effect: '+25% Healing received from all spells and tonics.' }, { id: 'unshaken', icon: '🔔', name: 'Unshaken', effect: 'Party becomes immune to Hexed and cooldown drain.' }] },
   7: { regionName: 'Watchtower Ridge (Hearth #7)', options: [{ id: 'beacons_fury', icon: '⚡', name: "Beacon's Fury", effect: 'All abilities start with -1 Cooldown (minimum 0) in the Crypt!' }, { id: 'warm_hearth_aura', icon: '🔥', name: 'Seventh Flame', effect: 'All heroes regenerate +3 HP at the start of every combat round.' }] },
 };
-
 export const REGION_CHEST_LOOT: Record<string, { itemId: string; gold: number; bookId?: string; bonusMat?: string }> = {
   shepherd_passes: { itemId: 'wpn_recurve_horn_bow', gold: 45, bookId: 'book_02_seven_warm_stones', bonusMat: 'mat_frost_lavender' },
   pine_crossroads: { itemId: 'ring_soot_sparks', gold: 52, bookId: 'book_03_brigand_orders' },
@@ -127,13 +141,10 @@ export const REGION_CHEST_LOOT: Record<string, { itemId: string; gold: number; b
   dungeon_mines: { itemId: 'wpn_silver_blade', gold: 95, bookId: 'book_07_miner_confession', bonusMat: 'mat_roman_silver_ore' },
   dungeon_crypt: { itemId: 'wpn_cathar_greatsword', gold: 140, bookId: 'book_14_bernards_confession', bonusMat: 'mat_black_hearth_ember' },
 };
-
 export const HERO_EQUIP_CAPACITY: Record<HeroClassId, number> = { knight: 45, cleric: 36, ranger: 34, rogue: 28, mage: 26 };
 export const getItemImagePath = (itemId: string): string => `./textures/items/${itemId}.png`;
 export const getItemWeight = (itemId: string): number => ITEM_WEIGHTS[itemId] ?? 1.0;
-
 export interface HeroEquipLoadInfo { current: number; max: number; pct: number; tier: 'Light' | 'Balanced' | 'Heavy'; color: string; }
-
 export function computeHeroEquipLoad(hero: HeroState): HeroEquipLoadInfo {
   const max = HERO_EQUIP_CAPACITY[hero.classId] ?? 32;
   const ids = [hero.weaponId, hero.armorId, hero.relicId, hero.ringId].filter((x): x is string => Boolean(x));
@@ -142,7 +153,5 @@ export function computeHeroEquipLoad(hero: HeroState): HeroEquipLoadInfo {
   const tier: HeroEquipLoadInfo['tier'] = pct <= 45 ? 'Light' : pct <= 78 ? 'Balanced' : 'Heavy';
   return { current, max, pct, tier, color: tier === 'Light' ? '#34d399' : tier === 'Balanced' ? '#f59e0b' : '#f87171' };
 }
-
-export function computePartyPackWeight(inventory: InventoryEntry[]): number {
-  return Math.round(inventory.reduce((sum, e) => sum + getItemWeight(e.itemId) * e.qty, 0) * 10) / 10;
-}
+export const computePartyPackWeight = (inventory: InventoryEntry[]): number =>
+  Math.round(inventory.reduce((sum, e) => sum + getItemWeight(e.itemId) * e.qty, 0) * 10) / 10;

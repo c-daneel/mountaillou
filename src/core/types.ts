@@ -8,19 +8,12 @@ export type HeroClassId = 'knight' | 'mage' | 'ranger' | 'cleric' | 'rogue';
 export type ZoneId = 'overworld' | 'dungeon_mines' | 'dungeon_crypt' | (string & {});
 export type VitalityBand = 'stalwart' | 'bloodied' | 'last_stand';
 export type StatusEffectId = 'burning' | 'chilled' | 'bleeding' | 'staggered' | 'guarded' | 'hexed' | 'rooted';
-export type ShopId = 'blacksmith' | 'apothecary' | 'peddler' | 'tavern' | 'herbalist';
+export type ShopId = 'blacksmith' | 'apothecary' | 'peddler' | 'tavern' | 'herbalist' | 'stall_montaillou_produce' | 'stall_valfoix_draper' | 'stall_valfoix_produce' | 'stall_valfoix_spice';
 export type GroundHazardKind = 'fire' | 'oil' | 'ice' | 'smoke' | 'snare' | 'caltrops' | 'banner' | 'hearth_tile';
-export type HearthBlessingId =
-  | 'surefooted' | 'hunters_blood' | 'hearth_spark' | 'trail_craft'
-  | 'harvest_vigor' | 'iron_reap' | 'clear_waters' | 'winters_edge'
-  | 'silver_tempered' | 'prospectors_eye' | 'benediction' | 'unshaken'
-  | 'beacons_fury' | 'warm_hearth_aura';
-
+export type HearthBlessingId = 'surefooted' | 'hunters_blood' | 'hearth_spark' | 'trail_craft' | 'harvest_vigor' | 'iron_reap' | 'clear_waters' | 'winters_edge' | 'silver_tempered' | 'prospectors_eye' | 'benediction' | 'unshaken' | 'beacons_fury' | 'warm_hearth_aura';
 export interface CustomLightingSettings {
-  toneMapping: ToneMappingMode;
-  exposure: number; sunIntensity: number; ambientIntensity: number;
-  fillIntensity: number; rimIntensity: number; sunWarmth: number;
-  sunElevation: number; heroBrightness: number; emissiveGlow: number; fogAmount: number;
+  toneMapping: ToneMappingMode; exposure: number; sunIntensity: number; ambientIntensity: number;
+  fillIntensity: number; rimIntensity: number; sunWarmth: number; sunElevation: number; heroBrightness: number; emissiveGlow: number; fogAmount: number;
 }
 
 export interface ActiveStatus { id: StatusEffectId; turns: number; potency: number; }
@@ -88,70 +81,40 @@ export interface GameSettings {
   graphicsQuality: GraphicsQuality; hideCooldownAbilities: boolean; snowFlurries: boolean;
 }
 
-export interface WellTarget {
-  wellKey: string; label: string; region: string; instanceIndex: number;
-  x: number; baseY: number; z: number;
-}
-
-export interface WorldInstance {
-  asset: string; x: number; y: number; z: number; yaw: number; scale: number; region: string; label?: string;
-}
-
+export interface WellTarget { wellKey: string; label: string; region: string; instanceIndex: number; x: number; baseY: number; z: number; }
+export interface StallTarget { stallKey: string; label: string; shopId: ShopId; region: string; instanceIndex: number; x: number; baseY: number; z: number; yaw: number; frontX: number; frontZ: number; }
+export interface WorldInstance { asset: string; x: number; y: number; z: number; yaw: number; scale: number; region: string; label?: string; }
 export interface WorldLeyLine { id: number; name: string; from: [number, number, number]; to: [number, number, number]; }
-
 export type FurnitureStyle = 'bookshelf' | 'study_table' | 'lectern' | 'chest_coffer' | 'larder' | 'alchemy_table' | 'workbench' | 'shrine_cabinet';
-
 export interface WorldPickupData {
-  id: string; zone: ZoneId; region: string;
-  kind: 'book' | 'ore' | 'herb' | 'cask' | 'bounty' | 'brazier' | 'loot' | 'inspect';
-  x: number; y?: number; z: number; yaw?: number; fixture?: FurnitureStyle;
-  label: string; bookId?: string; itemId?: string; qty?: number; gold?: number;
-  inspectText?: string; clueText?: string;
+  id: string; zone: ZoneId; region: string; kind: 'book' | 'ore' | 'herb' | 'cask' | 'bounty' | 'brazier' | 'loot' | 'inspect';
+  x: number; y?: number; z: number; yaw?: number; fixture?: FurnitureStyle; label: string;
+  bookId?: string; itemId?: string; qty?: number; gold?: number; inspectText?: string; clueText?: string;
 }
-
 export interface WorldPoiAnchors {
-  montaillouSpawn: [number, number]; valfoixSpawn: [number, number];
-  cryptCleft: [number, number, number]; cryptExit: [number, number];
-  minePortal: [number, number]; mineExit: [number, number];
-  snowZones: Array<[number, number, number]>;
-  chimneys: Array<[number, number, number]>;
+  montaillouSpawn: [number, number]; valfoixSpawn: [number, number]; cryptCleft: [number, number, number]; cryptExit: [number, number];
+  minePortal: [number, number]; mineExit: [number, number]; snowZones: Array<[number, number, number]>; chimneys: Array<[number, number, number]>;
   lightAnchors: Array<{ hex: number; x: number; y: number; z: number; intensity: number; dist: number; flicker?: boolean }>;
   bridges: Array<{ x: number; z: number; yaw: number; scale: number; halfLen: number; halfW: number }>;
   watermill?: { x: number; z: number; yaw: number; wheelX: number; wheelZ: number; dryX: number; dryZ: number };
   mineRailPorts?: Array<{ from: [number, number]; to: [number, number]; piece: string }>;
 }
-
 export interface WorldZoneData {
   id: ZoneId; name: string; width: number; depth: number; chunkSize: number; waterLevel: number;
-  height: number[]; tileType: number[]; blockedTiles?: number[];
-  instances: WorldInstance[]; leyLines?: WorldLeyLine[]; pickups?: WorldPickupData[]; poiAnchors?: WorldPoiAnchors;
+  height: number[]; tileType: number[]; blockedTiles?: number[]; instances: WorldInstance[];
+  leyLines?: WorldLeyLine[]; pickups?: WorldPickupData[]; poiAnchors?: WorldPoiAnchors;
 }
-
 export interface WorldRegionData {
-  id: string; zone: ZoneId; badge: string; accent: string; name: string; chunks: string;
-  spawnX?: number; spawnZ?: number;
-  cam: { x: number; y: number; z: number; dist: number; yaw: number; pitch: number };
-  summary: string; clues: string; futureNotes?: string[];
+  id: string; zone: ZoneId; badge: string; accent: string; name: string; chunks: string; spawnX?: number; spawnZ?: number;
+  cam: { x: number; y: number; z: number; dist: number; yaw: number; pitch: number }; summary: string; clues: string; futureNotes?: string[];
   placed?: { total: number; terrain: number; enemies: number; npcs: number; heroes: number };
 }
-
-export interface WorldData {
-  version: string; generatedAt: string; seed?: number;
-  zones: Record<ZoneId, WorldZoneData>; regions: WorldRegionData[];
-  assetManifest?: Record<string, unknown>;
-}
-
+export interface WorldData { version: string; generatedAt: string; seed?: number; zones: Record<ZoneId, WorldZoneData>; regions: WorldRegionData[]; assetManifest?: Record<string, unknown>; }
 export interface DialogueChoice { label: string; next?: string | null; tag?: string; clue?: string; reward?: string; }
 export interface DialogueNode { speaker: string; mood?: string; text: string; clue?: string; choices: DialogueChoice[]; }
-export interface DialogueTree {
-  id: string; npcId: string; npcName: string; title: string; location: string; accent: string;
-  startNode: string; nodes: Record<string, DialogueNode>;
-}
+export interface DialogueTree { id: string; npcId: string; npcName: string; title: string; location: string; accent: string; startNode: string; nodes: Record<string, DialogueNode>; }
 export interface LoreBook { id: string; title: string; format: string; region: string; accent: string; clueTag: string; body: string; }
-export interface QuestDef {
-  id: string; type: string; title: string; giver: string; region: string;
-  summary: string; objectives: string[]; rewards: string; moralChoice?: string;
-}
+export interface QuestDef { id: string; type: string; title: string; giver: string; region: string; summary: string; objectives: string[]; rewards: string; moralChoice?: string; }
 export interface StoryData {
   version: string; generatedAt: string; meta: Record<string, unknown>;
   quests: QuestDef[]; characters: Record<string, unknown>;

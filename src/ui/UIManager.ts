@@ -134,6 +134,7 @@ export class UIManager {
     const savedScroll = sameModal ? (this.modalLayer.querySelector<HTMLElement>('.modal-body')?.scrollTop ?? 0) : 0;
     if (activeModal !== 'settings') this.settingsView.unmount();
     if (activeModal !== 'bag') armoryPreview3D.unmount();
+    if (activeModal !== 'shop') this.modalsView.resetShopSession();
     const modalMap: Record<string, () => void> = {
       none: () => { this.modalLayer.innerHTML = ''; }, settings: () => this.settingsView.render(this.modalLayer),
       bag: () => this.modalsView.renderBag(this.modalLayer), journal: () => this.modalsView.renderJournal(this.modalLayer),
