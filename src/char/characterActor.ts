@@ -941,6 +941,7 @@ export interface QuadrupedPresetConfig {
 }
 export interface SpiderPresetConfig { scale: number; main: [number, number, number]; dark: [number, number, number]; mark: [number, number, number]; eye: [number, number, number]; }
 let sharedQuadMat: THREE.MeshStandardMaterial | null = null;
+let sharedSpiderMat: THREE.MeshStandardMaterial | null = null;
 let sharedQuadDepthMat: THREE.MeshDepthMaterial | null = null;
 
 export class QuadrupedActor implements CharacterActorHandle {
@@ -952,7 +953,7 @@ export class QuadrupedActor implements CharacterActorHandle {
   private oneShotClip: ActorClipName | null = null; private oneShotAge = 0; private oneShotDur = 0.72; private oneShotOnDone?: () => void;
   constructor(cfg: QuadrupedPresetConfig) {
     this.cfg = cfg; const built = buildProceduralAnimal(cfg);
-    sharedQuadMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02 });
+    sharedQuadMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.04 });
     sharedQuadDepthMat ??= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     built.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.7, 0), 2.4);
     this.mesh = new THREE.SkinnedMesh(built.geometry, sharedQuadMat); this.mesh.customDepthMaterial = sharedQuadDepthMat;
@@ -1031,10 +1032,10 @@ export class ArachnidActor implements CharacterActorHandle {
   private oneShotClip: ActorClipName | null = null; private oneShotAge = 0; private oneShotDur = 0.62; private oneShotOnDone?: () => void;
   constructor(cfg: SpiderPresetConfig) {
     this.cfg = cfg; const built = buildProceduralSpider(cfg);
-    sharedQuadMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.08 });
+    sharedSpiderMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.56, metalness: 0.14 });
     sharedQuadDepthMat ??= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     built.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.4, 0), 1.8);
-    this.mesh = new THREE.SkinnedMesh(built.geometry, sharedQuadMat); this.mesh.customDepthMaterial = sharedQuadDepthMat;
+    this.mesh = new THREE.SkinnedMesh(built.geometry, sharedSpiderMat); this.mesh.customDepthMaterial = sharedQuadDepthMat;
     this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = true;
     Object.assign(this.B, built.boneMap); Object.assign(this.rest, built.rest);
     this.mesh.add(built.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(built.bones));
