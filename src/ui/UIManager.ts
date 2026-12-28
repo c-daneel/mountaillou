@@ -23,26 +23,16 @@ function makeLayer(root: HTMLElement, className?: string, hidden = false): HTMLD
 }
 
 export class UIManager {
-  private readonly sceneMgr: SceneManager;
-  private readonly combatCtrl: CombatController;
-  private readonly primaryLayer: HTMLDivElement;
-  private readonly nameplateLayer: HTMLDivElement;
-  private readonly modalLayer: HTMLDivElement;
-  private readonly toastLayer: HTMLDivElement;
-  private readonly autosaveBadge: HTMLDivElement;
-  private readonly banterLayer: HTMLDivElement;
-  private readonly popupLayer: HTMLDivElement;
-  private readonly calloutLayer: HTMLDivElement;
-  private readonly tooltipEl: HTMLDivElement;
-  private readonly partySelectView = new PartySelectView();
-  private readonly hudView: HudView;
-  private readonly dialogueView = new DialogueView();
-  private readonly modalsView = new ModalsView();
-  private readonly settingsView = new SettingsView();
-  private timers = { toast: 0, callout: 0, autosave: 0, banter: 0 };
-  private lastNameplateMs = 0;
-  private lastRenderedModal = 'none';
-  private nameplateEls = new Map<string, { el: HTMLDivElement; sig: string }>();
+  private readonly sceneMgr: SceneManager; private readonly combatCtrl: CombatController;
+  private readonly primaryLayer: HTMLDivElement; private readonly nameplateLayer: HTMLDivElement;
+  private readonly modalLayer: HTMLDivElement; private readonly toastLayer: HTMLDivElement;
+  private readonly autosaveBadge: HTMLDivElement; private readonly banterLayer: HTMLDivElement;
+  private readonly popupLayer: HTMLDivElement; private readonly calloutLayer: HTMLDivElement;
+  private readonly tooltipEl: HTMLDivElement; private readonly partySelectView = new PartySelectView();
+  private readonly hudView: HudView; private readonly dialogueView = new DialogueView();
+  private readonly modalsView = new ModalsView(); private readonly settingsView = new SettingsView();
+  private timers = { toast: 0, callout: 0, autosave: 0, banter: 0 }; private lastNameplateMs = 0;
+  private lastRenderedModal = 'none'; private nameplateEls = new Map<string, { el: HTMLDivElement; sig: string }>();
 
   constructor(root: HTMLElement, combatCtrl: CombatController, explorationCtrl: ExplorationController, streamer: WorldStreamer, sceneMgr: SceneManager) {
     this.sceneMgr = sceneMgr; this.combatCtrl = combatCtrl;
@@ -58,6 +48,7 @@ export class UIManager {
     eventBus.on('banter:show', ({ speaker, text }) => this.showBanter(speaker, text));
     eventBus.on('combat:popup', ({ worldX, worldY, worldZ, text, tone }) => this.spawnCombatPopup(worldX, worldY, worldZ, text, tone));
     eventBus.on('combat:callout', ({ text, tone }) => this.showCombatCallout(text, tone ?? 'hero'));
+    eventBus.on('journal:openBook', ({ bookId }) => { this.modalsView.openJournalBook(bookId); gameStore.setModal('journal'); });
     window.addEventListener('keydown', (e) => this.handleKeydown(e));
     this.render();
   }
@@ -93,7 +84,8 @@ export class UIManager {
   public setHoverTooltip(text: string | null, clientX: number, clientY: number): void {
     if (!text) { this.tooltipEl.style.display = 'none'; return; }
     this.tooltipEl.textContent = text; this.tooltipEl.style.display = 'block';
-    this.tooltipEl.style.left = `${Math.min(window.innerWidth - 240, clientX + 14)}px`;
+    const w = this.tooltipEl.offsetWidth || 260;
+    this.tooltipEl.style.left = `${Math.max(12, Math.min(window.innerWidth - w - 14, clientX + 14))}px`;
     this.tooltipEl.style.top = `${Math.max(12, clientY - 34)}px`;
   }
 

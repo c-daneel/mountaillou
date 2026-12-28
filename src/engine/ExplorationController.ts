@@ -172,7 +172,7 @@ export class ExplorationController {
     }
     if (pick.kind === 'portal' && pick.portalTargetZone && pick.portalTargetZone !== 'overworld') this.streamer.prefetchZoneAssets(pick.portalTargetZone);
     if (pick.kind === 'npc' && pick.instanceIndex !== undefined) livingWorld.notifyPlayerApproaching(pick.instanceIndex);
-    const approach = this.findApproachTile(tx, tz, leader.gridX, leader.gridZ, interactRadius, pick.kind === 'npc' || pick.kind === 'enemy');
+    const approach = this.findApproachTile(tx, tz, leader.gridX, leader.gridZ, interactRadius, pick.kind === 'npc' || pick.kind === 'enemy' || Boolean(pick.pickup?.fixture));
     const dest = this.planIndependentPartyPaths(approach.x, approach.z);
     if (dest) { this.followingMove = gameStore.state.settings.cameraFollowOnMove; this.pendingInteraction = { pick, targetX: tx, targetZ: tz, interactRadius }; this.showMarker(dest); }
     else gameStore.notifyToast('Cannot find a walkable path there.', 'info');
@@ -199,6 +199,7 @@ export class ExplorationController {
     const leadIdx = Math.max(0, Math.min(gameStore.state.party.length - 1, gameStore.state.selectedHeroIndex));
     if (pick.kind === 'pickup' && pick.pickup) {
       const pk = pick.pickup, key = `${this.streamer.activeZone.id}:${pk.id}`;
+      const alreadyDone = gameStore.state.collectedPickupKeys.includes(key) || Boolean(pk.bookId && gameStore.state.unlockedBooks.includes(pk.bookId));
       if (pk.kind === 'bounty') {
         audioSystem.playSfx('page');
         eventBus.emit('pickup:collected', { pickupId: pk.id, kind: 'bounty', regionId: pk.region });
@@ -206,15 +207,48 @@ export class ExplorationController {
         return;
       }
       if (pk.kind === 'brazier') { audioSystem.playSfx('hearth'); gameStore.notifyToast('🔥 You kindle the ancient Crypt Brazier — warm hearth-light fills the nave!', 'quest'); return; }
-      if (gameStore.state.collectedPickupKeys.includes(key)) return;
-      gameStore.state.collectedPickupKeys.push(key);
-      this.streamer.hideCollectedPickup(pk.id);
-      characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup');
       if (pk.kind === 'book' && pk.bookId) {
+        if (alreadyDone) {
+          if (!gameStore.state.collectedPickupKeys.includes(key)) gameStore.state.collectedPickupKeys.push(key);
+          this.streamer.hideCollectedPickup(pk.id);
+          audioSystem.playSfx('page'); eventBus.emit('journal:openBook', { bookId: pk.bookId });
+          return;
+        }
+        gameStore.state.collectedPickupKeys.push(key); this.streamer.hideCollectedPickup(pk.id);
+        characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup');
         const book = getCachedGameData()?.story.books.find((b) => b.id === pk.bookId);
         audioSystem.playSfx('page'); gameStore.unlockBook(pk.bookId, book?.title ?? pk.label);
         eventBus.emit('pickup:collected', { pickupId: pk.id, kind: 'book', regionId: pk.region });
-      } else if (pk.itemId) {
+        return;
+      }
+      if (pk.kind === 'loot') {
+        if (alreadyDone) { audioSystem.playSfx('click'); gameStore.notifyToast(pk.inspectText || `You already searched the ${pk.label}.`, 'info'); return; }
+        gameStore.state.collectedPickupKeys.push(key); this.streamer.hideCollectedPickup(pk.id);
+        characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup');
+        audioSystem.playSfx('coin');
+        const found: string[] = [];
+        if (pk.gold) { gameStore.state.gold += pk.gold; found.push(`+${pk.gold}g`); }
+        if (pk.itemId) { const qty = pk.qty ?? 1; gameStore.addItem(pk.itemId, qty); found.push(`${qty}× ${ITEM_REGISTRY[pk.itemId]?.name ?? pk.itemId}`); }
+        if (pk.clueText) gameStore.addClue(pk.clueText);
+        gameStore.emitChange();
+        gameStore.notifyToast(`🔍 Searched ${pk.label}: ${found.join(' & ') || 'empty'}.`, 'quest');
+        const emitKind = pk.itemId?.startsWith('mat_roman_silver') ? 'ore' : pk.itemId?.startsWith('mat_') ? 'herb' : 'loot';
+        eventBus.emit('pickup:collected', { pickupId: pk.id, kind: emitKind, regionId: pk.region });
+        return;
+      }
+      if (pk.kind === 'inspect') {
+        if (!alreadyDone) gameStore.state.collectedPickupKeys.push(key);
+        if (pk.clueText) gameStore.addClue(pk.clueText);
+        audioSystem.playSfx('page');
+        gameStore.notifyToast(`🕯️ ${pk.label}: ${pk.inspectText || 'Nothing further of note.'}`, 'clue');
+        eventBus.emit('pickup:collected', { pickupId: pk.id, kind: 'inspect', regionId: pk.region });
+        return;
+      }
+      if (alreadyDone) return;
+      gameStore.state.collectedPickupKeys.push(key);
+      this.streamer.hideCollectedPickup(pk.id);
+      characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup');
+      if (pk.itemId) {
         const qty = pk.qty ?? 1;
         gameStore.addItem(pk.itemId, qty); audioSystem.playSfx('coin');
         gameStore.notifyToast(`Collected ${qty}× ${ITEM_REGISTRY[pk.itemId]?.name ?? pk.label}!`, 'quest');

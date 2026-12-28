@@ -16,7 +16,8 @@ export interface GameEvents {
   'shop:open': { shopId: ShopId };
   'hearth:cleansed': { hearthNumber: number };
   'crypt:unsealed': void;
-  'pickup:collected': { pickupId: string; kind: 'book' | 'ore' | 'herb' | 'cask' | 'bounty'; regionId: string };
+  'pickup:collected': { pickupId: string; kind: 'book' | 'ore' | 'herb' | 'cask' | 'bounty' | 'loot' | 'inspect'; regionId: string };
+  'journal:openBook': { bookId: string };
   'item:used': { itemId: string; heroIndex: number };
   'equipment:changed': { heroIndex?: number };
   'brazier:lit': void;

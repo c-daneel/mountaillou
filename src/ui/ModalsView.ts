@@ -86,6 +86,7 @@ export class ModalsView {
   private shopTab: 'buy' | 'sell' | 'forge' | 'brew' = 'buy';
   private selectedBookId: string | null = null;
   private cachedMapBase: { seed: number; img: ImageData } | null = null;
+  public openJournalBook(bookId: string): void { this.journalTab = 'books'; this.selectedBookId = bookId; }
   public renderBag(container: HTMLElement): void {
     const state = gameStore.state, heroIdx = Math.max(0, Math.min(state.party.length - 1, state.selectedHeroIndex));
     const hero = state.party[heroIdx] ?? state.party[0];

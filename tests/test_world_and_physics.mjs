@@ -348,18 +348,61 @@ try {
       assert.ok(Math.hypot(swOutB[0] - t2bStart[0], swOutB[1] - t2bStart[1]) <= 0.05, `Seed #${seed} Switch->Chute rail gap > 0.05m`);
     }
 
-    // Verify sample building interiors build cleanly with walkable floor & exit
-    const ow = baseWorld.zones.overworld;
-    const enterableIdx = ow.instances.findIndex((i) => isEnterableBuildingAsset(i.asset));
-    assert.ok(enterableIdx >= 0, 'No enterable building found');
-    const intZone = buildInteriorZoneData(getInteriorIdForBuilding(enterableIdx), baseWorld);
-    assert.ok(intZone && intZone.instances.length >= 2);
-    const intPhys = getZonePhysics(intZone);
-    assert.equal(intPhys.isPointWalkable(7, 8, HERO_RADIUS), true, 'Interior center floor must be walkable');
-    for (const inst of intZone.instances.filter((i) => i.asset.startsWith('npc_'))) {
-      assert.ok(Number.isInteger(inst.x) && Number.isInteger(inst.z), `Indoor NPC ${inst.label} off-grid (${inst.x},${inst.z})`);
-      assert.equal(intPhys.isTileWalkable(inst.x, inst.z), true, `Indoor NPC ${inst.label} on blocked tile`);
+    // Verify ALL enterable building interiors across all 5 seeds: 0 outdoor floor books, 18 indoor lore books, >=3 fixtures/house, collision & reachability
+    const EXPECTED_INDOOR_BOOKS = [
+      'book_01_parish_register', 'book_02_seven_warm_stones', 'book_03_brigand_orders', 'book_04_coven_herbal_ledger',
+      'book_05_drowned_locket', 'book_06_roman_quarry_tablet', 'book_08_abbey_chronicle', 'book_09_watchtower_chart',
+      'book_10_tribunal_dossier', 'book_11_valfoix_charter', 'book_12_smith_treatise', 'book_13_hearth_craft',
+      'book_15_shepherd_rubbing', 'book_16_millers_harvest_log', 'book_17_ferryman_tollbook',
+      'book_18_apothecary_compendium', 'book_19_troubadour_songbook', 'book_20_arnaud_watch_log', 'book_21_corvin_ritual_notes',
+    ];
+    for (const seed of SEEDS) {
+      const world = generateProceduralOverworld(seed, dungeonOpts);
+      const ow = world.zones.overworld;
+      const outdoorBooks = (ow.pickups || []).filter((p) => p.kind === 'book');
+      assert.equal(outdoorBooks.length, 0, `Seed #${seed} still has ${outdoorBooks.length} outdoor floor books`);
+      const foundBooks = new Set();
+      let enterableCount = 0;
+      for (let idx = 0; idx < ow.instances.length; idx++) {
+        if (!isEnterableBuildingAsset(ow.instances[idx].asset)) continue;
+        enterableCount++;
+        const intZone = buildInteriorZoneData(getInteriorIdForBuilding(idx), world);
+        assert.ok(intZone && intZone.instances.length >= 2, `Seed #${seed} interior #${idx} failed to build`);
+        const pks = intZone.pickups || [];
+        assert.ok(pks.length >= 3, `Seed #${seed} interior #${idx} (${ow.instances[idx].label}) has only ${pks.length} fixtures`);
+        const intPhys = getZonePhysics(intZone);
+        assert.equal(intPhys.isPointWalkable(7, 10, HERO_RADIUS), true, `Seed #${seed} interior #${idx} doorway (7,10) blocked`);
+        for (const pk of pks) {
+          assert.ok(pk.fixture, `Seed #${seed} interior #${idx} pickup ${pk.id} missing 3D fixture`);
+          if (pk.kind === 'book' && pk.bookId) foundBooks.add(pk.bookId);
+          const fx = Math.round(pk.x), fz = Math.round(pk.z);
+          if (fx >= 5 && fx <= 9 && fz >= 6 && fz <= 10) {
+            assert.equal(intPhys.isTileWalkable(fx, fz), false, `Seed #${seed} interior #${idx} fixture ${pk.id} at (${fx},${fz}) must not be walkable`);
+          }
+          // Every indoor fixture must have a walkable approach tile <= 2.35m reachable from (7,10)
+          let reachable = false;
+          for (let tz = 6; tz <= 10 && !reachable; tz++) {
+            for (let tx = 5; tx <= 9 && !reachable; tx++) {
+              if (!intPhys.isTileWalkable(tx, tz) || Math.hypot(tx - pk.x, tz - pk.z) > 2.35) continue;
+              const p = intPhys.findWorldPath(7, 10, tx, tz, 400);
+              const last = p.at(-1);
+              if (last && last.x === tx && last.z === tz) reachable = true;
+            }
+          }
+          assert.ok(reachable, `Seed #${seed} interior #${idx} (${ow.instances[idx].label}) fixture ${pk.id} at (${pk.x},${pk.z}) unreachable`);
+        }
+        for (const inst of intZone.instances.filter((i) => i.asset.startsWith('npc_'))) {
+          assert.ok(Number.isInteger(inst.x) && Number.isInteger(inst.z), `Seed #${seed} indoor NPC ${inst.label} off-grid (${inst.x},${inst.z})`);
+          assert.equal(intPhys.isTileWalkable(inst.x, inst.z), true, `Seed #${seed} indoor NPC ${inst.label} on blocked tile`);
+        }
+      }
+      assert.ok(enterableCount >= 40, `Seed #${seed} expected >= 40 enterable houses, got ${enterableCount}`);
+      for (const bid of EXPECTED_INDOOR_BOOKS) {
+        assert.ok(foundBooks.has(bid), `Seed #${seed} missing indoor book ${bid}`);
+      }
     }
+    const ow = baseWorld.zones.overworld;
+    assert.equal((ow.pickups || []).filter((p) => p.kind === 'book').length, 0, 'Baked world_data.json still has outdoor books');
     assert.equal(typeof computeSnappedY(ow, ow.instances[0]), 'number');
   });
 

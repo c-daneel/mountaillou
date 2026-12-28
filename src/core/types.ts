@@ -94,10 +94,14 @@ export interface WorldInstance {
 
 export interface WorldLeyLine { id: number; name: string; from: [number, number, number]; to: [number, number, number]; }
 
+export type FurnitureStyle = 'bookshelf' | 'study_table' | 'lectern' | 'chest_coffer' | 'larder' | 'alchemy_table' | 'workbench' | 'shrine_cabinet';
+
 export interface WorldPickupData {
   id: string; zone: ZoneId; region: string;
-  kind: 'book' | 'ore' | 'herb' | 'cask' | 'bounty' | 'brazier';
-  x: number; z: number; label: string; bookId?: string; itemId?: string; qty?: number;
+  kind: 'book' | 'ore' | 'herb' | 'cask' | 'bounty' | 'brazier' | 'loot' | 'inspect';
+  x: number; y?: number; z: number; yaw?: number; fixture?: FurnitureStyle;
+  label: string; bookId?: string; itemId?: string; qty?: number; gold?: number;
+  inspectText?: string; clueText?: string;
 }
 
 export interface WorldPoiAnchors {

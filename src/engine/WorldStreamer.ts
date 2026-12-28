@@ -6,7 +6,7 @@ import type { CharacterActorHandle } from '../char/characterActor';
 import { createCharacterActor, isEntityGeometryCached, prewarmEntityGeometry } from '../char/characterPresets';
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
-import type { WorldData, WorldInstance, WorldRegionData, WorldZoneData, ZoneId } from '../core/types';
+import type { FurnitureStyle, WorldData, WorldInstance, WorldPickupData, WorldRegionData, WorldZoneData, ZoneId } from '../core/types';
 import { DEFAULT_WORLD_SEED } from '../world/ProceduralWorldGenerator';
 import { buildRiverSystem } from '../world/worldMath';
 import { computeSnappedY, getZonePhysics, type WalkSurfaceInstance } from '../world/WorldPhysics';
@@ -18,10 +18,7 @@ import { classifyMaterialBucket, enhanceModelMaterials, getBatchedWorldMaterials
 import { findNearestWalkable, getZoneHeight, isTileWalkable } from './Pathfinding';
 import { buildBatchedMicroFlora, buildTabletopTerrainChunks, type MicroFloraBundle, type TerrainChunkLOD } from './TabletopTerrain';
 
-export interface WorldPickupDef {
-  id: string; zone: ZoneId; region: string; kind: 'book' | 'ore' | 'herb' | 'cask' | 'bounty' | 'brazier';
-  x: number; z: number; label: string; bookId?: string; itemId?: string; qty?: number;
-}
+export type WorldPickupDef = WorldPickupData;
 export interface PickedWorldEntity {
   kind: 'ground' | 'hero' | 'npc' | 'enemy' | 'hearth' | 'chest' | 'portal' | 'pickup';
   point: THREE.Vector3; instanceIndex?: number; instance?: WorldInstance;
@@ -57,7 +54,7 @@ interface ZoneSceneCacheEntry {
   entityRingsInstanced: THREE.InstancedMesh | null; entityRingEntries: Array<{ idx: number; x: number; y: number; z: number; scale: number; color: number; isPickup: boolean; entity?: SpawnedProp; pickupId?: string }>;
   waterGroup: THREE.Group; waterUniforms: { uTime: { value: number } } | null; waterMaterial: THREE.ShaderMaterial | null;
   lightAnchors: LightAnchor[]; smokeGroup: THREE.Group; smokeInstanced: THREE.InstancedMesh | null; smokePuffs: Array<{ baseX: number; baseY: number; baseZ: number; phase: number; speed: number }>;
-  pickupsGroup: THREE.Group; pickupMeshes: Map<string, { def: WorldPickupDef; group: THREE.Group; hitProxy: THREE.Mesh; baseY: number }>;
+  pickupsGroup: THREE.Group; pickupMeshes: Map<string, { def: WorldPickupDef; group: THREE.Group; visualRoot: THREE.Group; removableMesh?: THREE.Mesh; hitProxy: THREE.Mesh; baseY: number }>;
   snowGroup: THREE.Group; snowInstanced: THREE.InstancedMesh | null; snowMotes: Array<{ baseX: number; baseY: number; baseZ: number; phase: number; speed: number }>;
   instancedPropsGroup: THREE.Group; waterwheels: Array<{ mesh: THREE.Object3D; speed: number }>;
   distantTreeLodGroup: THREE.Group; distantConiferLod: THREE.InstancedMesh | null; distantBroadleafLod: THREE.InstancedMesh | null;
@@ -224,15 +221,20 @@ const TREE_LOD_SPECS: Record<string, { kind: 'conifer' | 'broadleaf'; color: num
 };
 
 const DUNGEON_PICKUPS: WorldPickupDef[] = [
-  { id: 'pk_book_07', zone: 'dungeon_mines', region: 'dungeon_mines', kind: 'book', x: 9, z: 22, label: "Miner's Silver Confession", bookId: 'book_07_miner_confession' },
-  { id: 'pk_book_14', zone: 'dungeon_crypt', region: 'dungeon_crypt', kind: 'book', x: 14, z: 16, label: "Father Bernard's Confession", bookId: 'book_14_bernards_confession' },
+  { id: 'pk_book_07', zone: 'dungeon_mines', region: 'dungeon_mines', kind: 'book', x: 9, z: 22, yaw: 0.4, fixture: 'study_table', label: "Miner's Assay Table", bookId: 'book_07_miner_confession' },
+  { id: 'pk_book_14', zone: 'dungeon_crypt', region: 'dungeon_crypt', kind: 'book', x: 14, z: 16, yaw: 0, fixture: 'lectern', label: "Father Bernard's Lectern", bookId: 'book_14_bernards_confession' },
   { id: 'pk_ore_cavern', zone: 'dungeon_mines', region: 'dungeon_mines', kind: 'ore', x: 7.5, z: 18.2, label: 'Pure Argentite Vein', itemId: 'mat_roman_silver_ore', qty: 2 },
   { id: 'pk_crypt_brazier_w', zone: 'dungeon_crypt', region: 'dungeon_crypt', kind: 'brazier', x: 13, z: 16, label: 'Ancient Crypt Hearth Brazier' },
   { id: 'pk_crypt_brazier_e', zone: 'dungeon_crypt', region: 'dungeon_crypt', kind: 'brazier', x: 15, z: 16, label: 'Ancient Crypt Hearth Brazier' },
 ];
 
 const PICKUP_RING_COLORS: Record<WorldPickupDef['kind'], number> = {
-  book: 0xeab308, ore: 0x38bdf8, herb: 0xa855f7, cask: 0xd97706, bounty: 0xf59e0b, brazier: 0xf97316,
+  book: 0xeab308, ore: 0x38bdf8, herb: 0xa855f7, cask: 0xd97706, bounty: 0xf59e0b, brazier: 0xf97316, loot: 0x34d399, inspect: 0x93c5fd,
+};
+const FIXTURE_HIT_BOXES: Record<FurnitureStyle, [number, number, number]> = {
+  bookshelf: [1.32, 1.88, 0.56], larder: [1.32, 1.84, 0.56], shrine_cabinet: [1.24, 1.84, 0.56],
+  study_table: [1.30, 0.96, 0.76], alchemy_table: [1.30, 1.12, 0.76], workbench: [1.32, 0.98, 0.76],
+  chest_coffer: [1.02, 0.68, 0.64], lectern: [0.68, 1.18, 0.62],
 };
 
 export class WorldStreamer {
@@ -277,6 +279,8 @@ export class WorldStreamer {
   private readonly buildingHitGeo = new THREE.BoxGeometry(3.2, 2.8, 3.2);
   private buildingHitProxies: THREE.Mesh[] = []; private interiorFloorPickMesh: THREE.Mesh | null = null;
   private readonly cachedPickupGeos = new Map<string, THREE.BufferGeometry>();
+  private readonly cachedFixtureGeos = new Map<string, { base: THREE.BufferGeometry; removable?: THREE.BufferGeometry }>();
+  private readonly cachedFixtureHitGeos = new Map<FurnitureStyle, THREE.BufferGeometry>();
   private readonly sharedPickupMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -375,9 +379,10 @@ export class WorldStreamer {
       return;
     }
     if (pick.kind === 'pickup' && pick.pickup) {
-      const pk = pick.pickup.kind;
-      outlineColor = pk === 'book' ? 0xfde047 : pk === 'herb' ? 0x34d399 : pk === 'ore' ? 0x38bdf8 : 0xfbbf24;
-      outlineWidth = pk === 'bounty' ? 0.052 : 0.036;
+      const def = pick.pickup, key = `${this.activeZone.id}:${def.id}`;
+      const done = gameStore.state.collectedPickupKeys.includes(key) || Boolean(def.bookId && gameStore.state.unlockedBooks.includes(def.bookId));
+      outlineColor = def.kind === 'book' ? (done ? 0x93c5fd : 0xfde047) : def.kind === 'loot' ? (done ? 0x93c5fd : 0x34d399) : def.kind === 'inspect' ? 0x93c5fd : def.kind === 'herb' ? 0x34d399 : def.kind === 'ore' ? 0x38bdf8 : 0xfbbf24;
+      outlineWidth = def.kind === 'bounty' ? 0.052 : 0.036;
     }
     this.hoverOutlineMat.uniforms.uColor.value.setHex(outlineColor);
     this.hoverOutlineMat.uniforms.uOutlineWidth.value = outlineWidth;
@@ -388,7 +393,7 @@ export class WorldStreamer {
         if (b) { this.applyStaticAssetOutline('asset:terrain_bounty_board', 'terrain_bounty_board', b.x, computeSnappedY(this.activeZone, b), b.z, b.yaw || 0, b.scale || 1); return; }
       }
       const entry = this.pickupMeshes.get(def.id);
-      if (entry?.group.visible && entry.group.children[0]) { this.applyLiveObjectOutline(`pickup:${def.kind}`, entry.group.children[0]); return; }
+      if (entry?.group.visible) { this.applyLiveObjectOutline(def.fixture ? null : `pickup:${def.kind}`, entry.visualRoot); return; }
       this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = false;
       return;
     }
@@ -763,7 +768,8 @@ export class WorldStreamer {
     const pendingRings: Array<{ x: number; y: number; z: number; scale: number; color: number; isPickup: boolean; entity?: SpawnedProp; pickupId?: string }> = [];
     for (const [pid, pEntry] of this.pickupMeshes.entries()) {
       const def = pEntry.def;
-      pendingRings.push({ x: def.x, y: pEntry.baseY + (def.kind === 'book' ? -0.13 : 0.02), z: def.z, scale: 0.70, color: PICKUP_RING_COLORS[def.kind], isPickup: true, pickupId: pid });
+      if (def.fixture) continue;
+      pendingRings.push({ x: def.x, y: pEntry.baseY + 0.02, z: def.z, scale: 0.70, color: PICKUP_RING_COLORS[def.kind], isPickup: true, pickupId: pid });
     }
     zone.instances.forEach((inst, idx) => {
       if (inst.asset.startsWith('fantasy_')) return;
@@ -1138,12 +1144,6 @@ export class WorldStreamer {
           this.snowInstanced.instanceMatrix.needsUpdate = true;
         }
       }
-      for (const entry of this.pickupMeshes.values()) {
-        if (entry.group.visible && entry.def.kind === 'book' && entry.group.children[0]) {
-          entry.group.children[0].position.y = Math.sin(timeSec * 2.2 + entry.def.x) * 0.045;
-          entry.group.children[0].rotation.y = timeSec * 0.55;
-        }
-      }
     }
     if (this.hoverOutlineMesh.visible) {
       if (this.hoverOutlineFollowObj) this.syncHoverOutlineTransform();
@@ -1168,7 +1168,12 @@ export class WorldStreamer {
       }
     }
   }
-  public hideCollectedPickup(pickupId: string): void { const e = this.pickupMeshes.get(pickupId); if (e) e.group.visible = false; }
+  public hideCollectedPickup(pickupId: string): void {
+    const e = this.pickupMeshes.get(pickupId);
+    if (!e) return;
+    if (e.def.fixture) { if (e.removableMesh) e.removableMesh.visible = false; eventBus.emit('scene:shadowsDirty'); }
+    else e.group.visible = false;
+  }
   public hideDefeatedEnemy(instanceIndex: number): void { const e = this.spawnedProps.find((p) => p.index === instanceIndex); if (e) e.group.visible = false; }
   public forceStreamNow(focusX: number, focusZ: number, camDist = 24): void { this.lastStreamCheck = -1e9; this.updateStreaming(focusX, focusZ, performance.now(), 256, undefined, camDist, true); }
   private mountBucketSubmeshes(bucket: InstancedPropBucket, submeshes: ExtractedSubmesh[]): void {
@@ -1324,8 +1329,14 @@ export class WorldStreamer {
     if (moreWork) this.lastStreamCheck = nowMs - 148;
     for (const entry of this.pickupMeshes.values()) {
       const key = `${this.activeZone.id}:${entry.def.id}`;
-      if (entry.def.kind !== 'bounty' && entry.def.kind !== 'brazier' && gameStore.state.collectedPickupKeys.includes(key)) { entry.group.visible = false; continue; }
-      entry.group.visible = Math.hypot(entry.def.x - focusX, entry.def.z - focusZ) <= hideRadius;
+      const done = gameStore.state.collectedPickupKeys.includes(key) || Boolean(entry.def.bookId && gameStore.state.unlockedBooks.includes(entry.def.bookId));
+      if (entry.def.fixture) {
+        if (entry.removableMesh) entry.removableMesh.visible = !done;
+        entry.group.visible = Math.hypot(entry.def.x - focusX, entry.def.z - focusZ) <= hideRadius;
+      } else {
+        if (entry.def.kind !== 'bounty' && entry.def.kind !== 'brazier' && done) { entry.group.visible = false; continue; }
+        entry.group.visible = Math.hypot(entry.def.x - focusX, entry.def.z - focusZ) <= hideRadius;
+      }
     }
     if (this.entityRingsInstanced && this.entityRingEntries.length > 0) {
       const dummy = this.batchDummy, col = new THREE.Color(); dummy.rotation.set(0, 0, 0);
@@ -1656,16 +1667,124 @@ export class WorldStreamer {
     const merged = mergeColoredParts(parts); if (kind === 'book') merged.rotateZ(0.14);
     this.cachedPickupGeos.set(kind, merged); return merged;
   }
+  private getFixtureGeometries(style: FurnitureStyle, kind: WorldPickupDef['kind']): { base: THREE.BufferGeometry; removable?: THREE.BufferGeometry } {
+    const k = `${style}:${kind === 'book' || kind === 'loot' ? kind : 'base'}`;
+    const cached = this.cachedFixtureGeos.get(k); if (cached) return cached;
+    const baseParts: Array<{ geo: THREE.BufferGeometry; colorHex: number }> = [], remParts: Array<{ geo: THREE.BufferGeometry; colorHex: number }> = [];
+    const push = (arr: typeof baseParts, g: THREE.BufferGeometry, c: number, tx = 0, ty = 0, tz = 0, rx = 0, ry = 0, rz = 0) => {
+      if (rx || ry || rz) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)));
+      if (tx || ty || tz) g.translate(tx, ty, tz); arr.push({ geo: g, colorHex: c });
+    };
+    const b = (g: THREE.BufferGeometry, c: number, tx = 0, ty = 0, tz = 0, rx = 0, ry = 0, rz = 0) => push(baseParts, g, c, tx, ty, tz, rx, ry, rz);
+    const r = (g: THREE.BufferGeometry, c: number, tx = 0, ty = 0, tz = 0, rx = 0, ry = 0, rz = 0) => push(remParts, g, c, tx, ty, tz, rx, ry, rz);
+    const addTome = (arr: typeof baseParts, tx: number, ty: number, tz: number, rx = 0, ry = 0, cover = 0x7a241c) => {
+      push(arr, new THREE.BoxGeometry(0.32, 0.024, 0.40), cover, tx, ty + 0.012, tz, rx, ry);
+      push(arr, new THREE.BoxGeometry(0.28, 0.056, 0.36), 0xeadbc0, tx, ty + 0.052, tz, rx, ry);
+      push(arr, new THREE.BoxGeometry(0.32, 0.024, 0.40), cover, tx, ty + 0.092, tz, rx, ry);
+      push(arr, new THREE.BoxGeometry(0.05, 0.08, 0.07), 0xd4a246, tx + Math.cos(ry) * 0.16, ty + 0.052, tz - Math.sin(ry) * 0.16, rx, ry);
+    };
+    const oak = 0x6f4a2b, dOak = 0x4b2f1a, wal = 0x5c3a20, iron = 0x353942, brass = 0xd4a246, parch = 0xe9dbc2;
+    if (style === 'bookshelf') {
+      b(new THREE.BoxGeometry(1.24, 0.12, 0.44), dOak, 0, 0.044, 0); b(new THREE.BoxGeometry(1.20, 1.72, 0.05), wal, 0, 0.90, -0.19);
+      for (const sx of [-0.58, 0.58]) b(new THREE.BoxGeometry(0.07, 1.78, 0.42), oak, sx, 0.874, 0);
+      b(new THREE.BoxGeometry(1.28, 0.08, 0.46), dOak, 0, 1.78, 0.01);
+      for (const sy of [0.46, 0.88, 1.30, 1.70]) b(new THREE.BoxGeometry(1.10, 0.04, 0.36), oak, 0, sy, 0.01);
+      const cols = [0x7a2b24, 0x284166, 0x2f5a38, 0x9c6e2f, 0x6b3556, 0x5a4632];
+      for (const [sy, row] of [[0.48, 0], [0.90, 1], [1.32, 2]] as const) {
+        for (let i = 0; i < 8; i++) {
+          if (row === 1 && (i === 3 || i === 4)) continue;
+          const h = 0.24 + ((i * 3 + row) % 3) * 0.04, bx = -0.45 + i * 0.125;
+          b(new THREE.BoxGeometry(0.08, h, 0.24), cols[(i + row * 2) % cols.length], bx, sy + h * 0.5, 0.02);
+        }
+      }
+      if (kind === 'book') {
+        r(new THREE.BoxGeometry(0.11, 0.30, 0.28), 0x8c231c, 0, 1.05, 0.07, 0, 0.14);
+        r(new THREE.BoxGeometry(0.07, 0.27, 0.24), parch, 0.02, 1.05, 0.09, 0, 0.14);
+        r(new THREE.BoxGeometry(0.125, 0.05, 0.05), brass, 0, 1.05, 0.21, 0, 0.14);
+      } else if (kind === 'loot') {
+        r(new THREE.BoxGeometry(0.24, 0.16, 0.22), 0x8a5628, 0, 0.98, 0.06); r(new THREE.BoxGeometry(0.08, 0.07, 0.04), brass, 0, 0.99, 0.18);
+      }
+    } else if (style === 'study_table') {
+      for (const [lx, lz] of [[-0.53, -0.27], [0.53, -0.27], [-0.53, 0.27], [0.53, 0.27]]) b(new THREE.BoxGeometry(0.08, 0.74, 0.08), dOak, lx, 0.354, lz);
+      b(new THREE.BoxGeometry(1.00, 0.05, 0.05), wal, 0, 0.22, -0.27); b(new THREE.BoxGeometry(1.24, 0.07, 0.72), oak, 0, 0.75, 0);
+      b(new THREE.CylinderGeometry(0.07, 0.09, 0.03, 10), brass, -0.44, 0.80, -0.18); b(new THREE.CylinderGeometry(0.025, 0.028, 0.16, 8), 0xf3ead8, -0.44, 0.89, -0.18);
+      b(new THREE.OctahedronGeometry(0.032, 0), 0xf59e0b, -0.44, 1.00, -0.18); b(new THREE.CylinderGeometry(0.04, 0.045, 0.08, 8), iron, 0.42, 0.825, -0.16);
+      b(new THREE.CylinderGeometry(0.028, 0.028, 0.28, 8), parch, -0.34, 0.815, 0.14, 0, 0.3, Math.PI / 2);
+      if (kind === 'book') addTome(remParts, 0.04, 0.788, 0.04, 0, 0.18);
+      else if (kind === 'loot') { r(new THREE.BoxGeometry(0.34, 0.14, 0.24), dOak, 0.04, 0.855, 0.04); r(new THREE.BoxGeometry(0.36, 0.04, 0.26), brass, 0.04, 0.86, 0.04); }
+    } else if (style === 'lectern') {
+      b(new THREE.BoxGeometry(0.58, 0.10, 0.54), dOak, 0, 0.034, 0); b(new THREE.BoxGeometry(0.40, 0.07, 0.38), wal, 0, 0.119, 0);
+      b(new THREE.BoxGeometry(0.14, 0.82, 0.14), oak, 0, 0.56, -0.02); b(new THREE.BoxGeometry(0.28, 0.07, 0.28), dOak, 0, 0.99, -0.02);
+      b(new THREE.BoxGeometry(0.60, 0.045, 0.48), oak, 0, 1.06, 0.03, 0.34); b(new THREE.BoxGeometry(0.60, 0.055, 0.04), dOak, 0, 1.00, 0.25, 0.34);
+      if (kind === 'book') {
+        r(new THREE.BoxGeometry(0.46, 0.035, 0.34), 0x7a241c, 0, 1.105, 0.04, 0.34);
+        r(new THREE.BoxGeometry(0.42, 0.035, 0.30), parch, 0, 1.132, 0.05, 0.34);
+        r(new THREE.BoxGeometry(0.03, 0.042, 0.31), brass, 0, 1.135, 0.05, 0.34);
+      } else if (kind === 'loot') r(new THREE.CylinderGeometry(0.055, 0.055, 0.38, 10), brass, 0, 1.12, 0.06, 0.34, 0, Math.PI / 2);
+    } else if (style === 'chest_coffer') {
+      for (const [fx, fz] of [[-0.41, -0.22], [0.41, -0.22], [-0.41, 0.22], [0.41, 0.22]]) b(new THREE.BoxGeometry(0.09, 0.08, 0.09), dOak, fx, 0.024, fz);
+      b(new THREE.BoxGeometry(0.94, 0.38, 0.56), oak, 0, 0.254, 0); b(new THREE.BoxGeometry(0.96, 0.12, 0.58), wal, 0, 0.504, 0); b(new THREE.BoxGeometry(0.90, 0.07, 0.40), wal, 0, 0.59, 0);
+      for (const sx of [-0.34, 0.34]) { b(new THREE.BoxGeometry(0.06, 0.40, 0.59), iron, sx, 0.254, 0); b(new THREE.BoxGeometry(0.06, 0.15, 0.61), iron, sx, 0.51, 0); }
+      b(new THREE.BoxGeometry(0.14, 0.12, 0.03), iron, 0, 0.40, 0.295);
+      if (kind === 'book') addTome(remParts, 0, 0.628, 0.02, 0, -0.14);
+      else if (kind === 'loot') { r(new THREE.BoxGeometry(0.10, 0.12, 0.05), brass, 0, 0.36, 0.325); r(new THREE.CylinderGeometry(0.10, 0.12, 0.14, 8), 0x9c6e2f, 0.22, 0.69, 0.02); }
+    } else if (style === 'larder') {
+      b(new THREE.BoxGeometry(1.20, 0.12, 0.46), dOak, 0, 0.044, 0); b(new THREE.BoxGeometry(1.16, 1.62, 0.05), wal, 0, 0.87, -0.20);
+      for (const sx of [-0.56, 0.56]) b(new THREE.BoxGeometry(0.07, 1.68, 0.46), oak, sx, 0.824, 0);
+      b(new THREE.BoxGeometry(1.24, 0.06, 0.50), dOak, 0, 1.68, 0.01);
+      for (const sy of [0.52, 0.98, 1.42]) b(new THREE.BoxGeometry(1.06, 0.04, 0.40), oak, 0, sy, 0.01);
+      b(new THREE.CylinderGeometry(0.11, 0.13, 0.26, 10), 0x9e5e3c, -0.34, 0.67, 0.02); b(new THREE.CylinderGeometry(0.14, 0.14, 0.11, 10), 0xd9a84e, 0.28, 0.60, 0.04);
+      b(new THREE.CylinderGeometry(0.05, 0.07, 0.24, 8), 0x2f5a38, -0.34, 1.12, 0.02); b(new THREE.CylinderGeometry(0.05, 0.07, 0.24, 8), 0x5c2b28, 0.34, 1.12, 0.02);
+      if (kind === 'loot') { r(new THREE.CylinderGeometry(0.19, 0.15, 0.16, 10), 0xb88c4a, 0, 1.08, 0.04); r(new THREE.BoxGeometry(0.20, 0.09, 0.14), 0xd9b36c, -0.02, 1.19, 0.04); r(new THREE.CylinderGeometry(0.04, 0.05, 0.16, 8), 0x8c2d2d, 0.09, 1.21, 0.05); }
+    } else if (style === 'alchemy_table') {
+      for (const [lx, lz] of [[-0.53, -0.26], [0.53, -0.26], [-0.53, 0.26], [0.53, 0.26]]) b(new THREE.BoxGeometry(0.08, 0.76, 0.08), dOak, lx, 0.364, lz);
+      b(new THREE.BoxGeometry(1.04, 0.04, 0.48), wal, 0, 0.24, 0); b(new THREE.BoxGeometry(1.24, 0.07, 0.70), oak, 0, 0.765, 0);
+      b(new THREE.BoxGeometry(1.16, 0.04, 0.16), dOak, 0, 1.00, -0.25); for (const sx of [-0.54, 0.54]) b(new THREE.BoxGeometry(0.05, 0.24, 0.14), dOak, sx, 0.90, -0.25);
+      b(new THREE.CylinderGeometry(0.11, 0.08, 0.12, 10), 0x6c6862, -0.38, 0.86, 0.10); b(new THREE.CylinderGeometry(0.09, 0.11, 0.20, 10), 0xb86b35, -0.32, 0.90, -0.10);
+      b(new THREE.CylinderGeometry(0.04, 0.055, 0.16, 8), 0x3f8f6b, -0.34, 1.10, -0.25); b(new THREE.CylinderGeometry(0.04, 0.055, 0.15, 8), 0xc97b2c, 0.34, 1.10, -0.25);
+      if (kind === 'book') addTome(remParts, 0.10, 0.802, 0.06, 0, -0.2, 0x2f5a38);
+      else if (kind === 'loot') { r(new THREE.CylinderGeometry(0.05, 0.08, 0.18, 8), 0x38bdf8, 0.08, 0.89, 0.06); r(new THREE.CylinderGeometry(0.045, 0.07, 0.15, 8), 0x34d399, 0.24, 0.88, 0.04); }
+    } else if (style === 'workbench') {
+      for (const [lx, lz] of [[-0.53, -0.25], [0.53, -0.25], [-0.53, 0.25], [0.53, 0.25]]) b(new THREE.BoxGeometry(0.10, 0.76, 0.10), dOak, lx, 0.364, lz);
+      b(new THREE.BoxGeometry(1.02, 0.06, 0.08), wal, 0, 0.22, 0); b(new THREE.BoxGeometry(1.26, 0.09, 0.70), oak, 0, 0.775, 0);
+      b(new THREE.BoxGeometry(0.28, 0.14, 0.16), iron, -0.38, 0.89, -0.06); b(new THREE.BoxGeometry(0.26, 0.04, 0.04), dOak, 0.36, 0.84, 0.12, 0, 0.4); b(new THREE.BoxGeometry(0.10, 0.08, 0.08), iron, 0.45, 0.86, 0.08, 0, 0.4);
+      if (kind === 'book') addTome(remParts, 0.04, 0.822, 0.05, 0, 0.12, 0x5c3a20);
+      else if (kind === 'loot') { r(new THREE.BoxGeometry(0.30, 0.12, 0.20), 0x8a5628, 0.04, 0.88, 0.06); r(new THREE.BoxGeometry(0.18, 0.07, 0.10), 0x9bd3f0, 0.04, 0.96, 0.06); }
+    } else {
+      b(new THREE.BoxGeometry(1.10, 0.84, 0.46), wal, 0, 0.404, 0); b(new THREE.BoxGeometry(1.04, 0.03, 0.48), 0x7c2d2d, 0, 0.84, 0.01);
+      b(new THREE.BoxGeometry(0.94, 0.88, 0.06), dOak, 0, 1.30, -0.18); b(new THREE.BoxGeometry(1.08, 0.10, 0.24), dOak, 0, 1.74, -0.12);
+      for (const sx of [-0.46, 0.46]) b(new THREE.BoxGeometry(0.09, 0.86, 0.12), oak, sx, 1.29, -0.12);
+      for (const sx of [-0.34, 0.34]) { b(new THREE.CylinderGeometry(0.03, 0.05, 0.22, 8), brass, sx, 0.96, 0.08); b(new THREE.OctahedronGeometry(0.032, 0), 0xf59e0b, sx, 1.10, 0.08); }
+      if (kind === 'book') addTome(remParts, 0, 0.858, 0.03, 0, 0, 0x7a241c);
+      else if (kind === 'loot') { r(new THREE.BoxGeometry(0.30, 0.18, 0.20), brass, 0, 0.945, 0.02); r(new THREE.BoxGeometry(0.24, 0.06, 0.16), 0x7c2d2d, 0, 1.06, 0.02); }
+    }
+    const res = { base: mergeColoredParts(baseParts), removable: remParts.length ? mergeColoredParts(remParts) : undefined };
+    this.cachedFixtureGeos.set(k, res); return res;
+  }
   private buildInteractivePickups(zone: WorldZoneData): void {
-    const list: WorldPickupDef[] = zone.id === 'overworld' && zone.pickups?.length ? (zone.pickups as WorldPickupDef[]) : DUNGEON_PICKUPS;
+    const list: WorldPickupDef[] = zone.pickups?.length ? (zone.pickups as WorldPickupDef[]) : DUNGEON_PICKUPS;
     for (const def of list) {
       if (def.zone !== zone.id) continue;
-      const grp = new THREE.Group(), groundY = this.getBaseClearedY(zone, def.x, def.z, 0.35), baseY = def.kind === 'book' ? groundY + 0.16 : groundY;
-      const propMesh = new THREE.Mesh(this.getMergedPickupGeometry(def.kind), this.sharedPickupMat); propMesh.castShadow = def.kind !== 'bounty'; propMesh.receiveShadow = true;
-      const hitProxy = new THREE.Mesh(this.pickupHitGeo, this.hitProxyMat); hitProxy.layers.set(2); if (def.kind === 'bounty') hitProxy.scale.set(1.6, 1.8, 1.4); hitProxy.userData = { pickupDef: def };
-      grp.add(propMesh, hitProxy); grp.position.set(def.x, baseY, def.z); grp.userData = { pickupDef: def };
-      if (def.kind !== 'bounty' && def.kind !== 'brazier' && gameStore.state.collectedPickupKeys.includes(`${zone.id}:${def.id}`)) grp.visible = false;
-      this.pickupsGroup.add(grp); this.pickupMeshes.set(def.id, { def, group: grp, hitProxy, baseY });
+      const grp = new THREE.Group(), visualRoot = new THREE.Group();
+      const baseY = def.y ?? (isInteriorZone(zone.id) ? 0 : this.getBaseClearedY(zone, def.x, def.z, 0.35));
+      const done = gameStore.state.collectedPickupKeys.includes(`${zone.id}:${def.id}`) || Boolean(def.bookId && gameStore.state.unlockedBooks.includes(def.bookId));
+      let removableMesh: THREE.Mesh | undefined, hitProxy: THREE.Mesh;
+      if (def.fixture) {
+        const geos = this.getFixtureGeometries(def.fixture, def.kind);
+        const baseMesh = new THREE.Mesh(geos.base, this.sharedPickupMat); baseMesh.castShadow = baseMesh.receiveShadow = true; visualRoot.add(baseMesh);
+        if (geos.removable) { removableMesh = new THREE.Mesh(geos.removable, this.sharedPickupMat); removableMesh.castShadow = removableMesh.receiveShadow = true; removableMesh.visible = !done; visualRoot.add(removableMesh); }
+        let hitGeo = this.cachedFixtureHitGeos.get(def.fixture);
+        if (!hitGeo) { const [w, h, d] = FIXTURE_HIT_BOXES[def.fixture]; hitGeo = new THREE.BoxGeometry(w, h, d); hitGeo.translate(0, h * 0.5, 0); this.cachedFixtureHitGeos.set(def.fixture, hitGeo); }
+        hitProxy = new THREE.Mesh(hitGeo, this.hitProxyMat);
+        grp.rotation.y = def.yaw ?? 0;
+      } else {
+        const propMesh = new THREE.Mesh(this.getMergedPickupGeometry(def.kind), this.sharedPickupMat); propMesh.castShadow = def.kind !== 'bounty'; propMesh.receiveShadow = true; visualRoot.add(propMesh);
+        hitProxy = new THREE.Mesh(this.pickupHitGeo, this.hitProxyMat); if (def.kind === 'bounty') hitProxy.scale.set(1.6, 1.8, 1.4);
+        if (def.kind !== 'bounty' && def.kind !== 'brazier' && done) grp.visible = false;
+      }
+      hitProxy.layers.set(2); hitProxy.userData = { pickupDef: def };
+      grp.add(visualRoot, hitProxy); grp.position.set(def.x, baseY, def.z); grp.userData = { pickupDef: def };
+      this.pickupsGroup.add(grp); this.pickupMeshes.set(def.id, { def, group: grp, visualRoot, removableMesh, hitProxy, baseY });
     }
   }
   private buildChimneySmoke(zone: WorldZoneData): void {

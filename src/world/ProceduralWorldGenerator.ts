@@ -435,7 +435,6 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     ['npc_villager_woman', 15.0, 3.0, -1.1, 1.0, 'Alazaïs Fauré', { skipOcc: true }],
     ['npc_villager_man', -11.0, -11.0, 0.4, 1.0, 'Bernard Marty (Highland Drover)', { skipOcc: true }],
   ]);
-  addPickup(ctx, { id: 'pk_book_01', zone: 'overworld', region: 'montaillou', kind: 'book', x: cx + 2.2, z: cz - 3.6, label: 'Montaillou Parish Register', bookId: 'book_01_parish_register' });
   site.spawnX = Math.round(cx - 0.5); site.spawnZ = Math.round(cz + 9.2);
   ctx.lightAnchors.push({ hex: 0xffb454, x: cx, y: hLow + 2.8, z: cz + 6.5, intensity: 18, dist: 24, flicker: true });
   site.gates = [[cx + 1, cz + 18], [cx - 19, cz + 7]];
@@ -581,18 +580,7 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
     ['npc_apothecary', -8.2, 4.8, Math.PI, 1.0, 'Valfoix Master Apothecary', { skipOcc: true }],
     ['npc_inquisitor', 8.2, 4.8, Math.PI, 1.0, 'Brother Matthieu (Inquisitor)', { skipOcc: true }],
   ]);
-  const valPickups: Array<[string, WorldPickupData['kind'], number, number, string, string?]> = [
-    ['pk_book_10', 'book', 8.2, 4.2, 'Inquisitor Tribunal Dossier', 'book_10_tribunal_dossier'],
-    ['pk_book_11', 'book', -3.6, -6.8, 'Charter of Valfoix', 'book_11_valfoix_charter'],
-    ['pk_book_12', 'book', 8.2, -4.2, "Master Guilhem's Smithing Treatise", 'book_12_smith_treatise'],
-    ['pk_book_18', 'book', -8.2, 4.2, "Anselme's Apothecary Compendium", 'book_18_apothecary_compendium'],
-    ['pk_book_19', 'book', -3.3, -5.4, "Jaufre's Troubadour Songbook", 'book_19_troubadour_songbook'],
-    ['pk_book_20', 'book', 2.0, -hd + 3.2, "Sergeant Arnaud's Watch Log", 'book_20_arnaud_watch_log'],
-    ['pk_bounty_valfoix', 'bounty', -4.6, 4.3, 'Valfoix Market Bounty Board'],
-  ];
-  for (const [id, kind, dx, dz, label, bookId] of valPickups) {
-    addPickup(ctx, { id, zone: 'overworld', region: 'valfoix', kind, x: cx + dx, z: cz + dz, label, ...(bookId ? { bookId } : {}) });
-  }
+  addPickup(ctx, { id: 'pk_bounty_valfoix', zone: 'overworld', region: 'valfoix', kind: 'bounty', x: cx - 4.6, z: cz + 4.3, label: 'Valfoix Market Bounty Board' });
   ctx.lightAnchors.push(
     { hex: 0xffb454, x: cx, y: hCity + 3.4, z: cz, intensity: 22, dist: 28, flicker: true },
     { hex: 0xff8430, x: cx + 8.2, y: hCity + 2.4, z: cz - 7.0, intensity: 16, dist: 16, flicker: true }
@@ -802,8 +790,6 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
     ['enemy_coven_witch', hearthX - 3.2, hearthZ - 0.8, 0.9, 1.02, 'Harvest Hex Witch', { occRadius: 0.8, minWater: 2.2 }],
   ];
   for (const [asset, x, z, yaw, sc, lbl, o] of dryRows) placeSafeDry(ctx, asset, x, z, yaw, sc, 'wheat_farms', lbl, o);
-  addPickup(ctx, { id: 'pk_book_04', zone: 'overworld', region: 'wheat_farms', kind: 'book', x: hearthX + 2.4, z: hearthZ + 0.6, label: 'Coven Herbal Ledger', bookId: 'book_04_coven_herbal_ledger' });
-  addPickup(ctx, { id: 'pk_book_16', zone: 'overworld', region: 'wheat_farms', kind: 'book', x: cx + 4.0, z: cz - 4.2, label: "Miller's Harvest Log", bookId: 'book_16_millers_harvest_log' });
   addPickup(ctx, { id: 'pk_herb_lavender_2', zone: 'overworld', region: 'wheat_farms', kind: 'herb', x: cx + 8.6, z: cz + 2.2, label: 'Meadow Frost-Lavender', itemId: 'mat_frost_lavender', qty: 2 });
   site.spawnX = Math.round(cx + 0.5); site.spawnZ = Math.round(cz - 1.5);
 }
@@ -879,7 +865,21 @@ function buildSilverMinesQuarry(ctx: GeneratorContext, site: RegionSite): void {
     ['animal_town_rat', p3AX - rightX * 3.2, p3AZ - rightZ * 3.2, 0.4, 1.0, 'Mine Yard Rat', { skipOcc: true }],
   ];
   for (const [a, x, z, yw, sc, lb, op] of mineProps) placeInst(ctx, a, x, z, yw, sc, 'silver_mines', lb, op);
-  addPickup(ctx, { id: 'pk_book_06', zone: 'overworld', region: 'silver_mines', kind: 'book', x: cx - rightX * 3.8 + fwdX * 1.6, z: cz - rightZ * 3.8 + fwdZ * 1.6, label: 'Roman Quarry Survey Tablet', bookId: 'book_06_roman_quarry_tablet' });
+  // Enterable Roman Quarry Assay Hut beside the flattened mine yard (holds the Roman Quarry Survey Tablet indoors)
+  const assayCands: Array<[number, number]> = [
+    [cx + rightX * 10.6 + fwdX * 1.4, cz + rightZ * 10.6 + fwdZ * 1.4], [cx + rightX * 10.2 + fwdX * 6.8, cz + rightZ * 10.2 + fwdZ * 6.8],
+    [cx - rightX * 10.8 + fwdX * 8.4, cz - rightZ * 10.8 + fwdZ * 8.4], [cx + rightX * 8.2 + fwdX * 11.2, cz + rightZ * 8.2 + fwdZ * 11.2],
+  ];
+  for (let a = 0; a < 16; a++) { const ang = (a / 16) * Math.PI * 2; assayCands.push([cx + Math.cos(ang) * 12.2, cz + Math.sin(ang) * 12.2]); }
+  for (const [ax, az] of assayCands) {
+    if (ax < 8 || ax > ctx.W - 8 || az < 8 || az > ctx.D - 8 || ctx.rivers.waterDist(ax, az) < 4.5 || ctx.roadDist[Math.round(az) * ctx.W + Math.round(ax)] < 2.4 || ctx.occ.overlaps(ax, az, 2.5)) continue;
+    const ah = getH(ctx, ax, az);
+    flattenDisc(ctx.height, ctx.W, ctx.D, ax, az, clamp(ah, hMine - 0.6, hMine + 1.2), 2.8, 3.8, ctx.rivers);
+    const ayaw = yawToward(ax, az, cx + fwdX * 4.5, cz + fwdZ * 4.5);
+    placeInst(ctx, 'bldg_tollkeeper_cottage', ax, az, ayaw, 0.94, 'silver_mines', 'Roman Quarry Assay Hut', { registerDoorway: true, occRadius: 2.3 });
+    paintTileDisc(ctx, ax + Math.sin(ayaw) * 2.8, az + Math.cos(ayaw) * 2.8, 1.5, 5, true);
+    break;
+  }
   addPickup(ctx, { id: 'pk_ore_surface', zone: 'overworld', region: 'silver_mines', kind: 'ore', x: cx + rightX * 5.2 + fwdX * 5.4, z: cz + rightZ * 5.2 + fwdZ * 5.4, label: 'Roman Silver Ore Vein', itemId: 'mat_roman_silver_ore', qty: 2 });
   site.spawnX = Math.round(cx + fwdX * 8.2); site.spawnZ = Math.round(cz + fwdZ * 8.2);
 }
@@ -940,8 +940,6 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       ['enemy_dire_wolf', 2.4, -3.2, -0.5, 0.98, 'Pack Dire Wolf', { occRadius: 0.8 }],
       ['enemy_dire_wolf', -6.2, 3.8, 0.9, 0.98, 'Stalking Dire Wolf', { occRadius: 0.8 }],
     ]);
-    addPickup(ctx, { id: 'pk_book_02', zone: 'overworld', region: 'shepherd_passes', kind: 'book', x: s.x + 3.8, z: s.z + 1.2, label: 'Treatise of the Seven Warm Stones', bookId: 'book_02_seven_warm_stones' });
-    addPickup(ctx, { id: 'pk_book_15', zone: 'overworld', region: 'shepherd_passes', kind: 'book', x: s.x - 1.2, z: s.z - 3.4, label: 'Charcoal Rubbing of Stone #1', bookId: 'book_15_shepherd_rubbing' });
     addPickup(ctx, { id: 'pk_herb_lavender_1', zone: 'overworld', region: 'shepherd_passes', kind: 'herb', x: s.x + 4.2, z: s.z - 1.6, label: 'Frost-Lavender Clump', itemId: 'mat_frost_lavender', qty: 2 });
     s.spawnX = Math.round(s.x + 1.5); s.spawnZ = Math.round(s.z + 4.5);
   }
@@ -977,7 +975,6 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     placeInst(ctx, 'animal_red_deer', s.x - 9.0, s.z + 1.0, 0.6, 1.0, 'pine_crossroads', 'Whispering Pine Stag', { skipOcc: true });
     placeInst(ctx, 'animal_red_squirrel', s.x - 6.0, s.z + 6.4, 0.3, 1.0, 'pine_crossroads', 'Pine Red Squirrel', { skipOcc: true });
     placeInst(ctx, 'animal_wood_spider', s.x + 6.0, s.z - 8.0, -0.4, 1.0, 'pine_crossroads', 'Chapel Wood Spider', { skipOcc: true });
-    addPickup(ctx, { id: 'pk_book_03', zone: 'overworld', region: 'pine_crossroads', kind: 'book', x: campX - 1.8, z: campZ + 1.2, label: 'Sealed Brigand Orders', bookId: 'book_03_brigand_orders' });
     addPickup(ctx, { id: 'pk_cask_gaston', zone: 'overworld', region: 'pine_crossroads', kind: 'cask', x: s.x - 2.4, z: s.z - 3.8, label: "Gaston's Mulled-Wine Cask", itemId: 'qst_gaston_cask', qty: 1 });
     s.spawnX = Math.round(s.x); s.spawnZ = Math.round(s.z + 1.2);
   }
@@ -1011,8 +1008,6 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       ['enemy_river_wraith', 2.2, -1.8, -0.5, 0.98, 'Mistbound Spirit', { occRadius: 0.8 }],
     ]);
     placeInst(ctx, 'enemy_coven_acolyte', h4X - 2.2, h4Z + 1.2, 0.8, 1.0, 'river_shrine', 'Stream-Poisoning Cultist', { occRadius: 0.8 });
-    addPickup(ctx, { id: 'pk_book_05', zone: 'overworld', region: 'river_shrine', kind: 'book', x: s.x - 2.6, z: s.z - 1.4, label: 'Drowned Locket Inscription', bookId: 'book_05_drowned_locket' });
-    addPickup(ctx, { id: 'pk_book_17', zone: 'overworld', region: 'river_shrine', kind: 'book', x: s.x + 2.4, z: s.z + 2.2, label: "Ferryman's Tollbook", bookId: 'book_17_ferryman_tollbook' });
     s.spawnX = Math.round(s.x + 1.2); s.spawnZ = Math.round(s.z + 0.5);
   }
   // 5. Sunken Abbey of Sainte-Croix (Hearth #6)
@@ -1042,7 +1037,17 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       ['animal_wood_spider', 3.6, 2.6, -0.7, 1.0, 'Graveyard Wood Spider', { skipOcc: true }],
       ['animal_town_rat', -4.2, 1.2, 0.4, 1.0, 'Crypt Rat', { skipOcc: true }],
     ]);
-    addPickup(ctx, { id: 'pk_book_08', zone: 'overworld', region: 'sunken_abbey', kind: 'book', x: s.x - 1.6, z: s.z + 6.0, label: 'Chronicle of Sainte-Croix', bookId: 'book_08_abbey_chronicle' });
+    // Enterable Abbey Scriptorium & Sacristy on the cloister terrace (holds the Chronicle of Sainte-Croix indoors)
+    const sacCands: Array<[number, number]> = [[s.x + 8.6, s.z + 0.6], [s.x - 8.8, s.z + 0.4], [s.x + 1.4, s.z - 9.2], [s.x - 8.4, s.z - 7.4]];
+    for (let a = 0; a < 16; a++) { const ang = (a / 16) * Math.PI * 2; sacCands.push([s.x + Math.cos(ang) * 11.4, s.z + Math.sin(ang) * 11.4]); }
+    for (const [ax, az] of sacCands) {
+      if (ax < 8 || ax > ctx.W - 8 || az < 8 || az > ctx.D - 8 || ctx.rivers.waterDist(ax, az) < 4.5 || ctx.roadDist[Math.round(az) * ctx.W + Math.round(ax)] < 2.2 || ctx.occ.overlaps(ax, az, 2.5)) continue;
+      flattenDisc(ctx.height, ctx.W, ctx.D, ax, az, getH(ctx, s.x, s.z), 2.8, 3.8, ctx.rivers);
+      const ayaw = yawToward(ax, az, s.x, s.z);
+      placeInst(ctx, 'bldg_weeping_river_sanctum', ax, az, ayaw, 1.04, 'sunken_abbey', 'Abbey Scriptorium & Sacristy', { registerDoorway: true, occRadius: 2.4 });
+      paintTileDisc(ctx, ax + Math.sin(ayaw) * 2.8, az + Math.cos(ayaw) * 2.8, 1.5, 6, true);
+      break;
+    }
     s.spawnX = Math.round(s.x - 0.5); s.spawnZ = Math.round(s.z + 6.2);
   }
   // 6. Watchtower Ridge (Hearth #7 & Master Corvin)
@@ -1068,8 +1073,6 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     placeInst(ctx, 'enemy_coven_acolyte', h7X - 2.2, h7Z + 1.6, 0.4, 1.0, 'watchtower_ridge', 'Beacon Chanter Acolyte', { occRadius: 0.8 });
     placeInst(ctx, 'enemy_brigand_archer', s.x + 3.2, s.z + 2.6, -0.9, 1.0, 'watchtower_ridge', 'Ridge Crossbowman Sentry', { occRadius: 0.8 });
     placeInst(ctx, 'animal_mountain_goat', s.x - 6.0, s.z + 3.0, 0.7, 1.0, 'watchtower_ridge', 'Precipice Izard', { skipOcc: true });
-    addPickup(ctx, { id: 'pk_book_09', zone: 'overworld', region: 'watchtower_ridge', kind: 'book', x: s.x + 0.6, z: s.z + 2.8, label: 'Watchtower Acoustic Chart', bookId: 'book_09_watchtower_chart' });
-    addPickup(ctx, { id: 'pk_book_21', zone: 'overworld', region: 'watchtower_ridge', kind: 'book', x: s.x - 3.2, z: s.z + 4.4, label: "Corvin's Ritual Notes", bookId: 'book_21_corvin_ritual_notes' });
     s.spawnX = Math.round(s.x - 3.6); s.spawnZ = Math.round(s.z + 2.4);
   }
 }

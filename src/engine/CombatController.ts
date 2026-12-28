@@ -43,28 +43,15 @@ const STEP_DIRS: ReadonlyArray<readonly [number, number, number]> = [
 ];
 
 export class CombatController {
-  private readonly sceneMgr: SceneManager;
-  private readonly streamer: WorldStreamer;
-  private readonly vfx: CombatVfxManager;
-  private highlights: HighlightedTile[] = [];
-  private enemyTurnDueMs = 0;
-  private enemyTurnQueue: EnemyTurnStep[] = [];
-  private actingEnemyUid: string | null = null;
-  private autoAdvanceTimer = 0;
-  private autoEndTimer = 0;
-  private comboMoving = false;
-  private animList: MiniAnim[] = [];
-  private hazardGroup = new THREE.Group();
-  private summonGroup = new THREE.Group();
-  private statusCueGroup = new THREE.Group();
-  private beaconGroup = new THREE.Group();
-  private hoverPreviewGroup = new THREE.Group();
-  private lastHoverKey = '';
+  private readonly sceneMgr: SceneManager; private readonly streamer: WorldStreamer; private readonly vfx: CombatVfxManager;
+  private highlights: HighlightedTile[] = []; private enemyTurnDueMs = 0; private enemyTurnQueue: EnemyTurnStep[] = [];
+  private actingEnemyUid: string | null = null; private autoAdvanceTimer = 0; private autoEndTimer = 0;
+  private comboMoving = false; private animList: MiniAnim[] = [];
+  private hazardGroup = new THREE.Group(); private summonGroup = new THREE.Group(); private statusCueGroup = new THREE.Group();
+  private beaconGroup = new THREE.Group(); private hoverPreviewGroup = new THREE.Group(); private lastHoverKey = '';
   private tilePreviewTargets = new Map<string, Array<{ targetUid: string; hindered: boolean }>>();
-  private activeBeaconMesh: THREE.Group | null = null;
-  private targetReticleMeshes: THREE.Mesh[] = [];
-  private summonMeshes = new Map<string, THREE.Group>();
-  private shoveMode = false;
+  private activeBeaconMesh: THREE.Group | null = null; private targetReticleMeshes: THREE.Mesh[] = [];
+  private summonMeshes = new Map<string, THREE.Group>(); private shoveMode = false;
   private readonly sharedTileMat = new THREE.MeshBasicMaterial({
     color: 0xffffff, transparent: true, opacity: 0.60, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   });
@@ -88,21 +75,12 @@ export class CombatController {
     eventBus.on('zone:changed', () => { if (gameStore.state.mode !== 'combat' || !gameStore.state.combat?.active) this.abortCombatScene(); });
   }
   public abortCombatScene(): void {
-    this.enemyTurnQueue = [];
-    this.actingEnemyUid = null;
-    this.comboMoving = false;
-    this.shoveMode = false;
-    this.cancelAutoTimers();
+    this.enemyTurnQueue = []; this.actingEnemyUid = null; this.comboMoving = false; this.shoveMode = false; this.cancelAutoTimers();
     for (const a of this.animList) {
       if (a.kind === 'hop_walk' && a.animKey) characterAnimator.setMoving(a.animKey, false);
       if (a.heroIndex !== undefined) this.streamer.setHeroAnimLock(a.heroIndex, false, a.endPos.x, a.endPos.z);
     }
-    this.animList = [];
-    this.vfx.clear();
-    this.clearHoverPreview();
-    this.clearOverlays();
-    this.clearBeacons();
-    this.clearHazardsAndSummons();
+    this.animList = []; this.vfx.clear(); this.clearHoverPreview(); this.clearOverlays(); this.clearBeacons(); this.clearHazardsAndSummons();
     characterAnimator.setCombatParticipants(null);
   }
   private cancelAutoTimers(): void {

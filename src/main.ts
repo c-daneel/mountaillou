@@ -21,15 +21,21 @@ import { UIManager } from './ui/UIManager';
 
 void CharacterAnimator;
 
-const PICKUP_ICONS = { book: '📖', ore: '⛏️', herb: '🌿', cask: '🛢️', bounty: '📋', brazier: '🔥' } as const;
+const PICKUP_ICONS = { book: '📖', ore: '⛏️', herb: '🌿', cask: '🛢️', bounty: '📋', brazier: '🔥', loot: '🔍', inspect: '🕯️' } as const;
 
-function formatHoverTooltip(pick: PickedWorldEntity): string | null {
+function formatHoverTooltip(pick: PickedWorldEntity, activeZoneId?: string): string | null {
   if (pick.kind === 'hero' && pick.heroIndex !== undefined) {
     const h = gameStore.state.party[pick.heroIndex];
     const isSel = gameStore.state.mode === 'combat' ? gameStore.state.combat?.activeHeroIndex === pick.heroIndex : gameStore.state.selectedHeroIndex === pick.heroIndex;
     return h ? `🛡️ ${h.name}${isSel ? ' (Selected)' : ' — Click to Select'}` : null;
   }
-  if (pick.kind === 'pickup' && pick.pickup) return `${PICKUP_ICONS[pick.pickup.kind]} ${pick.pickup.label} — Click to Interact`;
+  if (pick.kind === 'pickup' && pick.pickup) {
+    const pk = pick.pickup, done = (activeZoneId ? gameStore.state.collectedPickupKeys.includes(`${activeZoneId}:${pk.id}`) : false) || Boolean(pk.bookId && gameStore.state.unlockedBooks.includes(pk.bookId));
+    if (pk.kind === 'book') return done ? `📖 ${pk.label} (Read — Click to Open in Journal)` : `📖 ${pk.label} — Click to Take Book`;
+    if (pk.kind === 'loot') return done ? `🔍 ${pk.label} (Searched — Click to Inspect)` : `🔍 ${pk.label} — Click to Search`;
+    if (pk.kind === 'inspect') return `🕯️ ${pk.label} — Click to Inspect`;
+    return `${PICKUP_ICONS[pk.kind]} ${pk.label} — Click to Interact`;
+  }
   if (pick.kind === 'npc' && pick.instance) return `💬 ${pick.instance.label || 'Villager'} — Click to Speak`;
   if (pick.kind === 'enemy' && pick.instance) return `⚔️ ${pick.instance.label || 'Hostile'} — Click to Engage`;
   if (pick.kind === 'hearth' && pick.hearthNumber) {
@@ -103,6 +109,7 @@ async function bootstrap(): Promise<void> {
     streamer.clearHoverHighlight(); combatCtrl.clearHoverPreview();
     canvas.style.cursor = 'default'; uiMgr.setHoverTooltip(null, 0, 0);
   };
+  eventBus.on('zone:changed', clearHover);
 
   sceneMgr.onHoverWorld = (ndcX, ndcY) => {
     if (!worldInited || gameStore.state.activeModal !== 'none' || gameStore.state.mode === 'party_select') { clearHover(); return; }
@@ -114,7 +121,7 @@ async function bootstrap(): Promise<void> {
     if (pick) {
       streamer.setHoverPick(pick);
       canvas.style.cursor = pick.kind === 'ground' ? 'default' : 'pointer';
-      uiMgr.setHoverTooltip(formatHoverTooltip(pick), lastMouseX, lastMouseY);
+      uiMgr.setHoverTooltip(formatHoverTooltip(pick, streamer.activeZone?.id), lastMouseX, lastMouseY);
     } else clearHover();
   };
   canvas.addEventListener('pointerleave', clearHover);

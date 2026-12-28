@@ -83,21 +83,12 @@ interface CachedLivingZone {
   doorways: BuildingDoorway[]; pois: TownPoi[]; safeSpawns: Array<[number, number]>;
 }
 export class LivingWorldSystem {
-  private zone: WorldZoneData | null = null;
-  private zoneCache = new Map<string, CachedLivingZone>();
-  private agents: WanderAgent[] = [];
-  private agentByIndex = new Map<number, WanderAgent>();
-  private doorways: BuildingDoorway[] = [];
-  private pois: TownPoi[] = [];
-  private safeSpawns: Array<[number, number]> = [];
-  private activeVisitors = new Map<number, ActiveVisitor>(); // keyed by overworld instanceIndex
-  private dialogueNpcIdx: number | null = null;
-  private approachingNpcIdx: number | null = null;
-  private approachingUntil = 0;
-  private totalDoorVisits = 0;
-  private totalInteractions = 0;
-  private wasInCombat = false;
-  private clockSec = 0;
+  private zone: WorldZoneData | null = null; private zoneCache = new Map<string, CachedLivingZone>();
+  private agents: WanderAgent[] = []; private agentByIndex = new Map<number, WanderAgent>();
+  private doorways: BuildingDoorway[] = []; private pois: TownPoi[] = []; private safeSpawns: Array<[number, number]> = [];
+  private activeVisitors = new Map<number, ActiveVisitor>();
+  private dialogueNpcIdx: number | null = null; private approachingNpcIdx: number | null = null; private approachingUntil = 0;
+  private totalDoorVisits = 0; private totalInteractions = 0; private wasInCombat = false; private clockSec = 0;
 
   constructor() {
     eventBus.on('dialogue:close', () => { this.dialogueNpcIdx = null; });
@@ -167,13 +158,7 @@ export class LivingWorldSystem {
       const spec = resolveWanderSpec(sp.inst, sp.kind, isInt);
       const hx = Math.round(sp.group.position.x), hz = Math.round(sp.group.position.z);
       const assignedDoors = spec.canVisit
-        ? this.doorways
-            .map((d) => ({ d, dist: Math.hypot(d.doorX - hx, d.doorZ - hz) }))
-            .filter((x) => x.dist <= spec.radius + 7.5)
-            .sort((a, b) => a.dist - b.dist)
-            .slice(0, 3)
-            .map((x) => x.d)
-        : [];
+        ? this.doorways.map((d) => ({ d, dist: Math.hypot(d.doorX - hx, d.doorZ - hz) })).filter((x) => x.dist <= spec.radius + 7.5).sort((a, b) => a.dist - b.dist).slice(0, 3).map((x) => x.d) : [];
       const h0 = hashId(sp.index + 17);
       const existingVis = zone.id === 'overworld' ? this.activeVisitors.get(sp.index) : undefined;
       const startInside = Boolean(existingVis && existingVis.untilTimeSec > nowSec);
@@ -192,11 +177,7 @@ export class LivingWorldSystem {
     this.zoneCache.set(zone.id, { zone, agents: this.agents, agentByIndex: this.agentByIndex, doorways: this.doorways, pois: this.pois, safeSpawns: this.safeSpawns });
   }
 
-  public isEntityInsideBuilding(instanceIndex: number): boolean {
-    const ag = this.agentByIndex.get(instanceIndex);
-    return ag?.state === 'inside_building';
-  }
-
+  public isEntityInsideBuilding(instanceIndex: number): boolean { return this.agentByIndex.get(instanceIndex)?.state === 'inside_building'; }
   public setDialogueNpc(instanceIndex: number | null): void {
     this.dialogueNpcIdx = instanceIndex;
     if (instanceIndex !== null) {
@@ -204,22 +185,16 @@ export class LivingWorldSystem {
       if (ag && ag.state === 'walking') { ag.path = []; ag.pathIdx = 0; ag.state = 'idle'; ag.timer = 2.0; characterAnimator.setMoving(`ent_${instanceIndex}`, false); }
     }
   }
-
   public notifyPlayerApproaching(instanceIndex: number): void {
-    this.approachingNpcIdx = instanceIndex;
-    this.approachingUntil = this.clockSec + 5.0;
+    this.approachingNpcIdx = instanceIndex; this.approachingUntil = this.clockSec + 5.0;
     const ag = this.agentByIndex.get(instanceIndex);
     if (ag && ag.state === 'walking') { ag.path = []; ag.pathIdx = 0; ag.state = 'idle'; ag.timer = 3.0; characterAnimator.setMoving(`ent_${instanceIndex}`, false); }
   }
-
   public getIndoorVisitorsForBuilding(buildingIndex: number, meta: InteriorMeta): InteriorNpcSpec[] {
-    const now = this.clockSec;
-    const result: InteriorNpcSpec[] = [];
+    const now = this.clockSec, result: InteriorNpcSpec[] = [];
     for (const [k, v] of this.activeVisitors.entries()) {
       if (v.untilTimeSec <= now) { this.activeVisitors.delete(k); continue; }
-      if (v.buildingIndex === buildingIndex && !meta.npcs.some((n) => n.label === v.label)) {
-        result.push({ asset: v.asset, label: v.label, x: 7, z: 7, yaw: 0, region: v.region });
-      }
+      if (v.buildingIndex === buildingIndex && !meta.npcs.some((n) => n.label === v.label)) result.push({ asset: v.asset, label: v.label, x: 7, z: 7, yaw: 0, region: v.region });
     }
     return result;
   }
