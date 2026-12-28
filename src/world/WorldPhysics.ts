@@ -13,6 +13,14 @@ export interface WalkSurfaceInstance {
 }
 export interface WorldPoint2D { x: number; z: number; }
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+const SQRT2 = Math.SQRT2, DIAG_EXTRA = SQRT2 - 1, TURN_PENALTY = 0.045, SHARP_TURN_EXTRA = 0.025;
+const ASTAR_DIRS: ReadonlyArray<readonly [number, number, number]> = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, SQRT2], [-1, 1, SQRT2], [1, -1, SQRT2], [-1, -1, SQRT2]];
+const turnRemH = (dir: number, rx: number, rz: number): number => {
+  const ax = Math.abs(rx), az = Math.abs(rz); if (!ax && !az) return 0;
+  const sx = Math.sign(rx), sz = Math.sign(rz), [dx, dz] = ASTAR_DIRS[dir];
+  if (dx === sx && dz === sz && (!ax || !az || ax === az)) return 0;
+  return (ax && az && dx === sx && dz === sz) || (ax > az && dx === sx && !dz) || (az > ax && !dx && dz === sz) ? TURN_PENALTY : TURN_PENALTY + SHARP_TURN_EXTRA;
+};
 const EXPLICIT_Y_ASSETS = new Set(['kit_stone_staircase_wide', 'kit_retaining_wall_straight', 'terrain_stone_bridge', 'terrain_river_rowboat', 'prop_wooden_dock_pier', 'terrain_watermill', 'kit_mill_waterfall_weir', 'kit_river_cascade_falls', 'kit_stepping_stone_ford', 'foliage_river_reeds_lilies', 'terrain_mine_entrance', 'prop_mine_rail_track', 'dng_mine_rail_curve_switch']);
 const TREE_SNAP_ASSETS = new Set(['terrain_pine_cluster', 'terrain_autumn_birch', 'terrain_oak_wheat', 'kit_weeping_willow_tree']);
 
@@ -80,7 +88,7 @@ export class ZonePhysics {
   private readonly hashW: number; private readonly hashD: number;
   private readonly colliderCells: SolidCollider[][]; private readonly surfaceCells: WalkSurfaceInstance[][];
   private readonly interiorBlocked: Uint8Array | null = null; private readonly isInterior: boolean;
-  private aStarG: Float32Array; private aStarPrev: Int32Array; private aStarStamp: Uint32Array; private aStarClosed: Uint32Array; private aStarRunId = 1;
+  private aStarG: Float32Array; private aStarPrev: Int32Array; private aStarDir: Int8Array; private aStarStamp: Uint32Array; private aStarClosed: Uint32Array; private aStarRunId = 1;
   constructor(zone: WorldZoneData) {
     this.zone = zone; this.width = zone.width; this.depth = zone.depth;
     this.isInterior = typeof zone.id === 'string' && zone.id.startsWith('int_bldg_');
@@ -92,7 +100,7 @@ export class ZonePhysics {
       for (const idx of zone.blockedTiles ?? []) if (idx >= 0 && idx < this.interiorBlocked.length) this.interiorBlocked[idx] = 1;
     } else this.registerWorldInstances();
     this.navMask = new Uint8Array(totalTiles); this.surfaceMask = new Uint8Array(totalTiles); this.navHeight = new Float32Array(totalTiles);
-    this.aStarG = new Float32Array(totalTiles); this.aStarPrev = new Int32Array(totalTiles); this.aStarStamp = new Uint32Array(totalTiles); this.aStarClosed = new Uint32Array(totalTiles);
+    this.aStarG = new Float32Array(totalTiles); this.aStarPrev = new Int32Array(totalTiles); this.aStarDir = new Int8Array(totalTiles); this.aStarStamp = new Uint32Array(totalTiles); this.aStarClosed = new Uint32Array(totalTiles);
     this.bakeNavGrid();
   }
   private registerWorldInstances(): void {
@@ -241,12 +249,9 @@ export class ZonePhysics {
     const rx = clamp(Math.round(targetX), 1, this.width - 2), rz = clamp(Math.round(targetZ), 1, this.depth - 2);
     if (this.isTileWalkable(rx, rz)) return { x: rx, z: rz };
     const dx = fromX - targetX, dz = fromZ - targetZ, dist = Math.hypot(dx, dz);
-    if (dist > 0.1) {
-      const ux = dx / dist, uz = dz / dist, maxMarch = Math.min(dist, 8.0);
-      for (let d = 0.5; d <= maxMarch; d += 0.5) {
-        const mx = clamp(Math.round(targetX + ux * d), 1, this.width - 2), mz = clamp(Math.round(targetZ + uz * d), 1, this.depth - 2);
-        if (this.isTileWalkable(mx, mz)) return { x: mx, z: mz };
-      }
+    if (dist > 0.1) for (let d = 0.5, ux = dx / dist, uz = dz / dist, maxM = Math.min(dist, 8.0); d <= maxM; d += 0.5) {
+      const mx = clamp(Math.round(targetX + ux * d), 1, this.width - 2), mz = clamp(Math.round(targetZ + uz * d), 1, this.depth - 2);
+      if (this.isTileWalkable(mx, mz)) return { x: mx, z: mz };
     }
     return this.findNearestWalkablePoint(targetX, targetZ, 16);
   }
@@ -259,69 +264,88 @@ export class ZonePhysics {
         if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
         const tx = rx + dx, tz = rz + dz;
         if (tx < 1 || tz < 1 || tx >= W - 1 || tz >= D - 1 || !this.navMask[tz * W + tx]) continue;
-        const d = Math.hypot(tx - x, tz - z);
-        if (d < bestD) { bestD = d; bestX = tx; bestZ = tz; }
+        const d = Math.hypot(tx - x, tz - z); if (d < bestD) { bestD = d; bestX = tx; bestZ = tz; }
       }
       if (bestD < Infinity) return { x: bestX, z: bestZ };
     }
     return { x: rx, z: rz };
   }
+  private tryCanonicalOctile(ax: number, az: number, bx: number, bz: number, diagFirst: boolean, goalIdx: number, blocked?: Set<string>): WorldPoint2D[] | null {
+    const W = this.width, dx = bx - ax, dz = bz - az, adx = Math.abs(dx), adz = Math.abs(dz), sx = Math.sign(dx), sz = Math.sign(dz);
+    const diagN = Math.min(adx, adz), cardN = Math.abs(adx - adz), cdx = adx >= adz ? sx : 0, cdz = adx >= adz ? 0 : sz, out: WorldPoint2D[] = [];
+    let x = ax, z = az;
+    const run = (n: number, stepX: number, stepZ: number) => {
+      for (let k = 0; k < n; k++) { if (!this.canStepTile(x, z, stepX, stepZ)) return false; x += stepX; z += stepZ; if (blocked && z * W + x !== goalIdx && blocked.has(`${x},${z}`)) return false; out.push({ x, z }); }
+      return true;
+    };
+    return (diagFirst ? run(diagN, sx, sz) && run(cardN, cdx, cdz) : run(cardN, cdx, cdz) && run(diagN, sx, sz)) ? out : null;
+  }
+  private smoothGridTurns(pts: WorldPoint2D[], goalIdx: number, blocked?: Set<string>): WorldPoint2D[] {
+    const segTurns = (prev: WorldPoint2D | null, a: WorldPoint2D, seg: WorldPoint2D[], next: WorldPoint2D | null) => {
+      let t = 0, pDx = prev ? a.x - prev.x : 0, pDz = prev ? a.z - prev.z : 0, hasP = prev !== null, cx = a.x, cz = a.z;
+      for (let k = 0; k < seg.length; k++) { const sDx = seg[k].x - cx, sDz = seg[k].z - cz; if (hasP && (sDx !== pDx || sDz !== pDz)) t++; pDx = sDx; pDz = sDz; hasP = true; cx = seg[k].x; cz = seg[k].z; }
+      return next && hasP && (next.x - cx !== pDx || next.z - cz !== pDz) ? t + 1 : t;
+    };
+    for (let i = 0; i < pts.length - 2;) {
+      let improved = false;
+      for (let j = Math.min(pts.length - 1, i + 28); j >= i + 2; j--) {
+        let curT = 0, curLen = 0;
+        for (let k = Math.max(1, i); k <= Math.min(pts.length - 2, j); k++) if (pts[k].x - pts[k - 1].x !== pts[k + 1].x - pts[k].x || pts[k].z - pts[k - 1].z !== pts[k + 1].z - pts[k].z) curT++;
+        if (curT === 0) continue;
+        for (let k = i; k < j; k++) curLen += pts[k + 1].x !== pts[k].x && pts[k + 1].z !== pts[k].z ? SQRT2 : 1;
+        const a = pts[i], b = pts[j], adx = Math.abs(b.x - a.x), adz = Math.abs(b.z - a.z);
+        if (Math.max(adx, adz) + DIAG_EXTRA * Math.min(adx, adz) > curLen + 1e-4) continue;
+        const prevPt = i > 0 ? pts[i - 1] : null, nextPt = j + 1 < pts.length ? pts[j + 1] : null, modes = !adx || !adz || adx === adz ? [false] : [false, true];
+        let bestSeg: WorldPoint2D[] | null = null, bestT = curT;
+        for (const df of modes) { const cand = this.tryCanonicalOctile(a.x, a.z, b.x, b.z, df, goalIdx, blocked); if (cand) { const ct = segTurns(prevPt, a, cand, nextPt); if (ct < bestT) { bestT = ct; bestSeg = cand; } } }
+        if (bestSeg) { pts.splice(i + 1, j - i, ...bestSeg); i += Math.max(1, bestSeg.length - 1); improved = true; break; }
+      }
+      if (!improved) i++;
+    }
+    return pts;
+  }
   public findWorldPath(startX: number, startZ: number, goalX: number, goalZ: number, maxExpansions = 12000, blockedTileKeys?: Set<string>): WorldPoint2D[] {
-    const W = this.width, D = this.depth;
-    const st = this.isTileWalkable(startX, startZ) ? { x: Math.round(startX), z: Math.round(startZ) } : this.findNearestWalkablePoint(startX, startZ, 6);
+    const W = this.width, D = this.depth, st = this.isTileWalkable(startX, startZ) ? { x: Math.round(startX), z: Math.round(startZ) } : this.findNearestWalkablePoint(startX, startZ, 6);
     const gl = this.clampDestinationOutsideObstacles(goalX, goalZ, st.x, st.z);
     if (!this.isTileWalkable(gl.x, gl.z)) return [];
     if (st.x === gl.x && st.z === gl.z) return [gl];
     const startIdx = st.z * W + st.x, goalIdx = gl.z * W + gl.x;
     if (++this.aStarRunId >= 0xfffffffe) { this.aStarStamp.fill(0); this.aStarClosed.fill(0); this.aStarRunId = 1; }
-    const runId = this.aStarRunId;
-    this.aStarStamp[startIdx] = runId; this.aStarG[startIdx] = 0; this.aStarPrev[startIdx] = -1;
-    const heapIdx = [startIdx], heapF = [Math.hypot(gl.x - st.x, gl.z - st.z)];
-    const push = (idx: number, f: number) => {
-      let pos = heapIdx.length; heapIdx.push(idx); heapF.push(f);
-      while (pos > 0) { const par = (pos - 1) >> 1; if (heapF[par] <= f) break; heapIdx[pos] = heapIdx[par]; heapF[pos] = heapF[par]; pos = par; }
-      heapIdx[pos] = idx; heapF[pos] = f;
-    };
+    const runId = this.aStarRunId, octH = (x: number, z: number) => { const ax = Math.abs(gl.x - x), az = Math.abs(gl.z - z); return ax >= az ? ax + DIAG_EXTRA * az : az + DIAG_EXTRA * ax; };
+    this.aStarStamp[startIdx] = runId; this.aStarG[startIdx] = 0; this.aStarPrev[startIdx] = -1; this.aStarDir[startIdx] = -1;
+    const heapIdx = [startIdx], heapF = [octH(st.x, st.z)];
+    const push = (idx: number, f: number) => { let pos = heapIdx.length; heapIdx.push(idx); heapF.push(f); while (pos > 0) { const par = (pos - 1) >> 1; if (heapF[par] <= f) break; heapIdx[pos] = heapIdx[par]; heapF[pos] = heapF[par]; pos = par; } heapIdx[pos] = idx; heapF[pos] = f; };
     const pop = (): number => {
       const top = heapIdx[0], lastIdx = heapIdx.pop()!, lastF = heapF.pop()!, len = heapIdx.length;
       if (len > 0) {
         let pos = 0;
-        while (true) {
-          const l = (pos << 1) + 1, r = l + 1; let sm = pos;
-          if (l < len && heapF[l] < lastF) sm = l;
-          if (r < len && heapF[r] < (sm === pos ? lastF : heapF[l])) sm = r;
-          if (sm === pos) break;
-          heapIdx[pos] = heapIdx[sm]; heapF[pos] = heapF[sm]; pos = sm;
-        }
+        while (true) { const l = (pos << 1) + 1, r = l + 1; let sm = l < len && heapF[l] < lastF ? l : pos; if (r < len && heapF[r] < (sm === pos ? lastF : heapF[l])) sm = r; if (sm === pos) break; heapIdx[pos] = heapIdx[sm]; heapF[pos] = heapF[sm]; pos = sm; }
         heapIdx[pos] = lastIdx; heapF[pos] = lastF;
       }
       return top;
     };
-    const DIRS: ReadonlyArray<readonly [number, number, number]> = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.4142], [-1, 1, 1.4142], [1, -1, 1.4142], [-1, -1, 1.4142]];
-    let bestIdx = startIdx, bestH = Math.hypot(gl.x - st.x, gl.z - st.z), expanded = 0;
+    let bestIdx = startIdx, bestH = octH(st.x, st.z), expanded = 0;
     while (heapIdx.length > 0 && expanded < maxExpansions) {
-      const curIdx = pop();
-      if (this.aStarClosed[curIdx] === runId) continue;
-      this.aStarClosed[curIdx] = runId; expanded++;
-      if (curIdx === goalIdx) { bestIdx = curIdx; break; }
-      const cx = curIdx % W, cz = (curIdx / W) | 0, curG = this.aStarG[curIdx];
+      const curIdx = pop(); if (this.aStarClosed[curIdx] === runId) continue;
+      this.aStarClosed[curIdx] = runId; expanded++; if (curIdx === goalIdx) { bestIdx = curIdx; break; }
+      const cx = curIdx % W, cz = (curIdx / W) | 0, curG = this.aStarG[curIdx], curDir = this.aStarDir[curIdx];
       for (let d = 0; d < 8; d++) {
-        const dx = DIRS[d][0], dz = DIRS[d][1], nx = cx + dx, nz = cz + dz;
-        if (nx < 1 || nz < 1 || nx >= W - 1 || nz >= D - 1) continue;
+        const [dx, dz, stepC] = ASTAR_DIRS[d], nx = cx + dx, nz = cz + dz; if (nx < 1 || nz < 1 || nx >= W - 1 || nz >= D - 1) continue;
         const nIdx = nz * W + nx;
         if (this.aStarClosed[nIdx] === runId || !this.navMask[nIdx] || (blockedTileKeys && nIdx !== goalIdx && blockedTileKeys.has(`${nx},${nz}`)) || !this.canStepTile(cx, cz, dx, dz)) continue;
-        const ng = curG + DIRS[d][2];
-        if (this.aStarStamp[nIdx] !== runId || ng < this.aStarG[nIdx]) {
-          this.aStarStamp[nIdx] = runId; this.aStarG[nIdx] = ng; this.aStarPrev[nIdx] = curIdx;
-          const h = Math.hypot(gl.x - nx, gl.z - nz);
-          if (h < bestH) { bestH = h; bestIdx = nIdx; }
-          push(nIdx, ng + h * 1.05);
+        const tc = curDir < 0 || curDir === d ? 0 : (ASTAR_DIRS[curDir][0] * dx + ASTAR_DIRS[curDir][1] * dz > 0 ? TURN_PENALTY : TURN_PENALTY + SHARP_TURN_EXTRA);
+        const ng = curG + stepC + tc, hTurn = turnRemH(d, gl.x - nx, gl.z - nz), seen = this.aStarStamp[nIdx] === runId, prevG = this.aStarG[nIdx];
+        if (!seen || ng < prevG - 1e-6 || (ng <= prevG + 1e-6 && this.aStarDir[nIdx] >= 0 && hTurn < turnRemH(this.aStarDir[nIdx], gl.x - nx, gl.z - nz))) {
+          this.aStarStamp[nIdx] = runId; this.aStarG[nIdx] = ng; this.aStarPrev[nIdx] = curIdx; this.aStarDir[nIdx] = d;
+          const h = octH(nx, nz); if (h < bestH) { bestH = h; bestIdx = nIdx; }
+          push(nIdx, ng + (h + hTurn) * 1.002);
         }
       }
     }
     const raw: WorldPoint2D[] = [];
     for (let trace = bestIdx; trace !== -1 && trace !== startIdx; trace = this.aStarPrev[trace]) raw.push({ x: trace % W, z: (trace / W) | 0 });
-    return raw.reverse();
+    raw.reverse();
+    return raw.length >= 3 ? this.smoothGridTurns([st, ...raw], goalIdx, blockedTileKeys).slice(1) : raw;
   }
   public checkLineOfSight(x0: number, z0: number, x1: number, z1: number, hazards?: GroundHazard[]): 'clear' | 'hindered' | 'blocked' {
     const dist = Math.hypot(x1 - x0, z1 - z0);

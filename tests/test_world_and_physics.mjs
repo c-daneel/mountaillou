@@ -440,6 +440,61 @@ try {
     assert.equal(typeof computeSnappedY(ow, ow.instances[0]), 'number');
   });
 
+  // 13. Turn-minimizing octile A* pathing lock (no sawtooth zigzags on shallow angles)
+  check('Turn-minimizing octile A* produces <= 1 turn on unobstructed shallow angles with exact minimal octile length', () => {
+    const world = generateProceduralOverworld(1308, dungeonOpts);
+    const ow = world.zones.overworld;
+    const phys = getZonePhysics(ow);
+    const countTurns = (start, pts) => {
+      const full = [start, ...pts];
+      let turns = 0;
+      for (let i = 1; i < full.length - 1; i++) {
+        if (full[i].x - full[i - 1].x !== full[i + 1].x - full[i].x || full[i].z - full[i - 1].z !== full[i + 1].z - full[i].z) turns++;
+      }
+      return turns;
+    };
+    const pathOctLen = (start, pts) => {
+      const full = [start, ...pts];
+      let len = 0;
+      for (let i = 1; i < full.length; i++) len += full[i].x !== full[i - 1].x && full[i].z !== full[i - 1].z ? Math.SQRT2 : 1;
+      return len;
+    };
+    const isRectOpen = (x0, z0, x1, z1) => {
+      const loX = Math.min(x0, x1), hiX = Math.max(x0, x1), loZ = Math.min(z0, z1), hiZ = Math.max(z0, z1);
+      for (let z = loZ; z <= hiZ; z++) for (let x = loX; x <= hiX; x++) {
+        if (!phys.isTileWalkable(x, z)) return false;
+        if (x < hiX && !phys.canStepTile(x, z, 1, 0)) return false;
+        if (z < hiZ && !phys.canStepTile(x, z, 0, 1)) return false;
+        if (x < hiX && z < hiZ && (!phys.canStepTile(x, z, 1, 1) || !phys.canStepTile(x + 1, z, -1, 1))) return false;
+      }
+      return true;
+    };
+    // Find open meadow/road patches in the real procedural overworld and verify shallow-angle paths have <= 1 turn!
+    const deltas = [[-10, -3], [10, 3], [9, -4], [-8, 2], [7, 3], [-6, -2], [11, 2], [-9, 4]];
+    let testedOpen = 0;
+    for (let z = 30; z < ow.depth - 30 && testedOpen < deltas.length; z += 4) {
+      for (let x = 30; x < ow.width - 30 && testedOpen < deltas.length; x += 4) {
+        const [dx, dz] = deltas[testedOpen];
+        const gx = x + dx, gz = z + dz;
+        if (!isRectOpen(x, z, gx, gz)) continue;
+        const p = phys.findWorldPath(x, z, gx, gz, 12000);
+        assertIntegerGridPath(p, `Open shallow path (${x},${z})->(${gx},${gz})`);
+        const end = p[p.length - 1];
+        assert.deepEqual(end, { x: gx, z: gz }, `Path did not reach exact open goal (${gx},${gz})`);
+        for (let k = 0; k < p.length; k++) {
+          const prev = k === 0 ? { x, z } : p[k - 1];
+          assert.equal(phys.canStepTile(prev.x, prev.z, p[k].x - prev.x, p[k].z - prev.z), true, `Illegal step on smoothed path at #${k}`);
+        }
+        const turns = countTurns({ x, z }, p);
+        assert.ok(turns <= 1, `Shallow open path (${x},${z})->(${gx},${gz}) zigzagged with ${turns} turns (expected <= 1)`);
+        const expectedOct = Math.max(Math.abs(dx), Math.abs(dz)) + (Math.SQRT2 - 1) * Math.min(Math.abs(dx), Math.abs(dz));
+        assert.ok(Math.abs(pathOctLen({ x, z }, p) - expectedOct) < 1e-4, `Path length drifted from minimal octile (${pathOctLen({ x, z }, p).toFixed(4)} vs ${expectedOct.toFixed(4)})`);
+        testedOpen++;
+      }
+    }
+    assert.equal(testedOpen, deltas.length, `Expected to test ${deltas.length} open shallow-angle paths, only found ${testedOpen}`);
+  });
+
   console.log(`  Summary: ${passed} world & physics regression checks passed across ${SEEDS.length} seeds + dungeons + interiors.`);
 } finally {
   if (fs.existsSync(tmpBundle)) fs.unlinkSync(tmpBundle);
