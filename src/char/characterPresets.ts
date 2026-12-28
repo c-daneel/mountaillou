@@ -1,8 +1,9 @@
 import type { HeroClassId, HeroState } from '../core/types';
+import { buildProceduralAnimal, buildProceduralSpider, hasCachedAnimalGeo, hasCachedSpiderGeo } from './animalBuilder';
 import type { CharAssetBundle } from './charAssets';
 import {
-  ArachnidActor, BipedActor, type BipedPresetConfig, type CharacterActorHandle, type PaletteColors,
-  QuadrupedActor, type QuadrupedPresetConfig, type SpiderPresetConfig, SpectralWraithActor, WingedGargoyleActor,
+  ArachnidActor, BipedActor, type BipedPresetConfig, type CharacterActorHandle, hasCachedBipedGeo, type PaletteColors,
+  prewarmBipedGeo, QuadrupedActor, type QuadrupedPresetConfig, SpectralWraithActor, type SpiderPresetConfig, WingedGargoyleActor, WRAITH_BIPED_PRESET,
 } from './characterActor';
 import type { OutfitEquipment } from './outfitBuilder';
 
@@ -124,24 +125,18 @@ const HERO_BASE: Record<HeroClassId, BipedPresetConfig> = {
 export function resolveHeroPreset(classId: HeroClassId, hero?: Partial<HeroState>, temperedLevels?: Record<string, number>): BipedPresetConfig {
   const preset = structuredClone(HERO_BASE[classId] ?? HERO_BASE.knight);
   if (hero?.weaponId) {
-    preset.weaponId = hero.weaponId;
-    preset.quiver = hero.weaponId.includes('bow');
+    preset.weaponId = hero.weaponId; preset.quiver = hero.weaponId.includes('bow');
     preset.scabbard = hero.weaponId.includes('sword') || hero.weaponId.includes('blade') || hero.weaponId === 'wpn_tempered_halberd';
   }
   if (hero?.armorId && ARMOR_STYLE_MAP[hero.armorId]) {
-    const ov = ARMOR_STYLE_MAP[hero.armorId];
-    const nextEq: OutfitEquipment = { ...preset.eq, body: { t: ov.bodyType } };
+    const ov = ARMOR_STYLE_MAP[hero.armorId], nextEq: OutfitEquipment = { ...preset.eq, body: { t: ov.bodyType } };
     if (ov.legsType) nextEq.legs = { t: ov.legsType }; else delete nextEq.legs;
     if (ov.feetType) nextEq.feet = { t: ov.feetType };
     if (ov.cloakType) nextEq.cloak = { t: ov.cloakType }; else delete nextEq.cloak;
     if (ov.overType) nextEq.over = { t: ov.overType }; else delete nextEq.over;
     if (ov.headType) nextEq.head = { t: ov.headType }; else delete nextEq.head;
-    preset.eq = nextEq;
-    preset.colors = { ...preset.colors, ...ov.colors };
-    if (ov.customHead !== undefined) {
-      if (ov.customHead === null) delete preset.customHead;
-      else preset.customHead = ov.customHead;
-    }
+    preset.eq = nextEq; preset.colors = { ...preset.colors, ...ov.colors };
+    if (ov.customHead !== undefined) { if (ov.customHead === null) delete preset.customHead; else preset.customHead = ov.customHead; }
     if (ov.shieldVariant) preset.shieldVariant = ov.shieldVariant;
     if (ov.beltAccessory) preset.beltAccessory = ov.beltAccessory;
   }
@@ -324,23 +319,34 @@ function customizeNpcPreset(base: BipedPresetConfig, assetName: string, label?: 
   return cfg;
 }
 
+const GARGOYLE_PRESET: BipedPresetConfig = {
+  scale: 1.08, look: { kind: 'demon' }, eq: {}, creatureStance: 'gargoyle',
+  colors: { skin: [0.46, 0.49, 0.54], body: [0.34, 0.37, 0.42], arms: [0.44, 0.47, 0.52], fore: [0.42, 0.45, 0.50], legs: [0.42, 0.45, 0.50], legs2: [0.40, 0.43, 0.48], feet: [0.38, 0.41, 0.46], rope: [0.30, 0.32, 0.36], eye: [1.0, 0.64, 0.14] },
+};
+
+function resolveEntityBipedPreset(assetName: string, label?: string): BipedPresetConfig {
+  if (assetName === 'enemy_stone_gargoyle') return GARGOYLE_PRESET;
+  if (assetName === 'enemy_river_wraith') return WRAITH_BIPED_PRESET;
+  return customizeNpcPreset(BIPED_ENTITY_PRESETS[assetName] ?? BIPED_ENTITY_PRESETS.npc_villager_man, assetName, label);
+}
+
+export function isEntityGeometryCached(assetName: string, label?: string): boolean {
+  if (QUADRUPED_PRESETS[assetName]) return hasCachedAnimalGeo(QUADRUPED_PRESETS[assetName]);
+  if (SPIDER_PRESETS[assetName]) return hasCachedSpiderGeo(SPIDER_PRESETS[assetName]);
+  return hasCachedBipedGeo(resolveEntityBipedPreset(assetName, label));
+}
+
+export function prewarmEntityGeometry(bundle: CharAssetBundle, assetName: string, label?: string): void {
+  if (QUADRUPED_PRESETS[assetName]) { buildProceduralAnimal(QUADRUPED_PRESETS[assetName]); return; }
+  if (SPIDER_PRESETS[assetName]) { buildProceduralSpider(SPIDER_PRESETS[assetName]); return; }
+  prewarmBipedGeo(bundle, resolveEntityBipedPreset(assetName, label));
+}
+
 export function createCharacterActor(bundle: CharAssetBundle, assetName: string, hero?: Partial<HeroState>, temperedLevels?: Record<string, number>, label?: string): CharacterActorHandle {
-  if (assetName.startsWith('fantasy_')) {
-    return new BipedActor(bundle, resolveHeroPreset(assetName.replace('fantasy_', '') as HeroClassId, hero, temperedLevels));
-  }
+  if (assetName.startsWith('fantasy_')) return new BipedActor(bundle, resolveHeroPreset(assetName.replace('fantasy_', '') as HeroClassId, hero, temperedLevels));
   if (QUADRUPED_PRESETS[assetName]) return new QuadrupedActor(QUADRUPED_PRESETS[assetName]);
   if (SPIDER_PRESETS[assetName]) return new ArachnidActor(SPIDER_PRESETS[assetName]);
-  if (assetName === 'enemy_stone_gargoyle') {
-    return new WingedGargoyleActor(bundle, {
-      scale: 1.08, look: { kind: 'demon' }, eq: {}, creatureStance: 'gargoyle',
-      colors: {
-        skin: [0.46, 0.49, 0.54], body: [0.34, 0.37, 0.42], arms: [0.44, 0.47, 0.52], fore: [0.42, 0.45, 0.50],
-        legs: [0.42, 0.45, 0.50], legs2: [0.40, 0.43, 0.48], feet: [0.38, 0.41, 0.46], rope: [0.30, 0.32, 0.36],
-        eye: [1.0, 0.64, 0.14],
-      },
-    });
-  }
+  if (assetName === 'enemy_stone_gargoyle') return new WingedGargoyleActor(bundle, GARGOYLE_PRESET);
   if (assetName === 'enemy_river_wraith') return new SpectralWraithActor(bundle);
-  const base = BIPED_ENTITY_PRESETS[assetName] ?? BIPED_ENTITY_PRESETS.npc_villager_man;
-  return new BipedActor(bundle, customizeNpcPreset(base, assetName, label));
+  return new BipedActor(bundle, resolveEntityBipedPreset(assetName, label));
 }

@@ -79,7 +79,7 @@ function createNoiseTexture(): THREE.DataTexture {
 export interface CharAssetBundle {
   humanMeshes: Record<string, UnpackedMesh>; bodyTex: THREE.Texture; bodyOldTex: THREE.Texture;
   noiseTex: THREE.DataTexture; jointsF: Record<string, [number, number, number]> | null;
-  neckCache: Record<number, Float32Array>; foeMeshes: Record<string, UnpackedMesh>;
+  neckCache: Record<number, Float32Array>; bodyCache: Record<string, BodyData>; foeMeshes: Record<string, UnpackedMesh>;
   foeBones: Record<string, BoneTuple[]>; foeTex: Record<string, THREE.Texture | null>;
   foeInfo: Record<string, { scale?: number; height?: number; hipsY?: number }>;
 }
@@ -119,7 +119,7 @@ export function preloadCharacterAssets(): Promise<CharAssetBundle> {
     fallbackWhite.needsUpdate = true;
     loadedBundle = {
       humanMeshes, bodyTex: bodyTex ?? fallbackWhite, bodyOldTex: bodyOldTex ?? bodyTex ?? fallbackWhite,
-      noiseTex: createNoiseTexture(), jointsF: charJson.jointsF || null, neckCache: {},
+      noiseTex: createNoiseTexture(), jointsF: charJson.jointsF || null, neckCache: {}, bodyCache: {},
       foeMeshes, foeBones, foeTex, foeInfo: foeJson.info || {},
     };
     return loadedBundle;
@@ -300,9 +300,11 @@ function applyMaleShape(b: UnpackedMesh, pos: Float32Array, nrm: Float32Array): 
 }
 
 export function buildMorphedBody(bundle: CharAssetBundle, look: CharacterLook): BodyData {
+  const ck = `${look.kind || ''}|${look.sex || 'm'}|${look.build || 'average'}|${look.age || 'young'}`;
+  if (bundle.bodyCache[ck]) return bundle.bodyCache[ck];
   if (look.kind && bundle.foeMeshes[look.kind]) {
     const b = bundle.foeMeshes[look.kind];
-    return { n: b.count, pos: b.pos, nrm: b.nrm || smoothNormals(b.pos, b.index, b.src), uv: b.uv, ao: b.ao, si: b.si!, sw: b.sw!, index: b.index };
+    return (bundle.bodyCache[ck] = { n: b.count, pos: b.pos, nrm: b.nrm || smoothNormals(b.pos, b.index, b.src), uv: b.uv, ao: b.ao, si: b.si!, sw: b.sw!, index: b.index });
   }
   const b = bundle.humanMeshes.body, n = b.count;
   const f = look.sex === 'f' ? 1 : 0, sl = look.build === 'slim' ? 1 : 0, st = look.build === 'stout' ? 1 : 0, od = look.age === 'old' && b.dOld ? 1 : 0;
@@ -327,7 +329,7 @@ export function buildMorphedBody(bundle: CharAssetBundle, look: CharacterLook): 
     pos.set(maleHeightMap().mapPart!(pos, b.si!, b.sw!));
     addNormalDelta(nrm, sn0, smoothNormals(pos, b.index, b.src));
   }
-  return { n, pos, nrm, uv: b.uv, ao: b.ao, si: b.si!, sw: b.sw!, index: b.index, neck: neckFieldFor(bundle, 0), neckF: (lift) => neckFieldFor(bundle, lift), neckP: b.pos, canonPos };
+  return (bundle.bodyCache[ck] = { n, pos, nrm, uv: b.uv, ao: b.ao, si: b.si!, sw: b.sw!, index: b.index, neck: neckFieldFor(bundle, 0), neckF: (lift) => neckFieldFor(bundle, lift), neckP: b.pos, canonPos });
 }
 
 const glf = (x: number) => x.toFixed(4);

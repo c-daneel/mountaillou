@@ -53,13 +53,14 @@ export class ExplorationController {
         this.savedOverworldCam = { dist: cs.desiredDist, yaw: cs.desiredYaw, pitch: cs.desiredPitch };
       }
       this.clearAllPaths(); this.pendingInteraction = null; this.aggroCooldown = 2.0; this.followingMove = false;
-      this.streamer.loadZone(zone);
+      this.streamer.loadZone(zone, spawnX, spawnZ, true);
       const zData = this.streamer.activeZone, placed = this.placePartySafely(zData, spawnX, spawnZ);
-      this.streamer.rebuildPartyMiniatures();
+      this.streamer.syncPartyForZoneChange();
       if (isInteriorZone(zone)) {
         this.sceneMgr.camState.desiredDist = window.innerWidth < 768 ? 16.2 : 13.4;
         this.sceneMgr.camState.desiredYaw = 0; this.sceneMgr.camState.desiredPitch = 0.62;
         this.sceneMgr.focusPoint(7.0, 0.7, 7.3, true);
+        this.streamer.forceStreamNow(7.0, 7.3, this.sceneMgr.camState.dist);
       } else {
         if (zone === 'overworld' && this.savedOverworldCam) {
           this.sceneMgr.camState.desiredDist = this.savedOverworldCam.dist;
@@ -72,13 +73,16 @@ export class ExplorationController {
           this.sceneMgr.camState.desiredDist = 24; this.sceneMgr.camState.desiredPitch = 0.46;
         }
         this.sceneMgr.focusPoint(placed.x, getZoneHeight(zData, placed.x, placed.z), placed.z, true);
+        this.streamer.forceStreamNow(placed.x, placed.z, this.sceneMgr.camState.dist);
       }
       if (regionId) { const reg = this.streamer.worldData.regions.find((r) => r.id === regionId); if (reg) gameStore.setRegion(reg.id, reg.name); }
     });
     eventBus.on('party:teleported', ({ x, z }) => {
       this.clearAllPaths(); this.pendingInteraction = null; this.aggroCooldown = 2.0; this.followingMove = false;
       const zData = this.streamer.activeZone, placed = this.placePartySafely(zData, x, z);
-      this.sceneMgr.focusPoint(placed.x, getZoneHeight(zData, placed.x, placed.z), placed.z, false);
+      this.streamer.syncPartyForZoneChange();
+      this.sceneMgr.focusPoint(placed.x, getZoneHeight(zData, placed.x, placed.z), placed.z, true);
+      this.streamer.forceStreamNow(placed.x, placed.z, this.sceneMgr.camState.dist);
       const reg = this.streamer.findRegionForPoint(placed.x, placed.z);
       gameStore.setRegion(reg.id, reg.name); gameStore.emitChange();
     });
@@ -166,6 +170,7 @@ export class ExplorationController {
       this.executeInteraction(pick);
       return;
     }
+    if (pick.kind === 'portal' && pick.portalTargetZone && pick.portalTargetZone !== 'overworld') this.streamer.prefetchZoneAssets(pick.portalTargetZone);
     if (pick.kind === 'npc' && pick.instanceIndex !== undefined) livingWorld.notifyPlayerApproaching(pick.instanceIndex);
     const approach = this.findApproachTile(tx, tz, leader.gridX, leader.gridZ, interactRadius, pick.kind === 'npc' || pick.kind === 'enemy');
     const dest = this.planIndependentPartyPaths(approach.x, approach.z);

@@ -341,6 +341,151 @@ function solveArmIK(bm: Record<string, THREE.Bone>, T: THREE.Vector3, A: THREE.V
 }
 
 interface LegDims { hh: number; hj: number; hx: number; th: number; sh: number; an: number; }
+const lookRigCache = new Map<string, { fist: ReturnType<typeof buildFistMorph>; legP: Array<[number, number, number]>; legR: [number, number, number, number] }>();
+const hairPartCache = new Map<string, BuiltPart | null>();
+const beardPartCache = new Map<string, BuiltPart | null>();
+const hatPartCache = new Map<string, BuiltPart>();
+const outfitPartCache = new Map<string, { parts: BuiltPart[]; hide: number[]; hoseTop: number; capeRest: Float32Array | null }>();
+const bipedGeoCache = new Map<string, { geo: THREE.BufferGeometry; hoseTop: number; capeRest: Float32Array | null; armOutL: number; armOutR: number }>();
+
+function computeLegCapsules(P: Float32Array, S: Uint8Array, R: Record<string, [number, number, number]>) {
+  const legP: Array<[number, number, number]> = [], rad: [number[], number[], number[]] = [[], [], []];
+  (['l', 'r'] as const).forEach((sd) => {
+    const A = R[sd + 'Th'], K = R[sd + 'Sh'], An: [number, number, number] = [K[0], K[1] - (A[1] - K[1]) * 0.93, K[2]];
+    legP.push(A, K, An);
+    const bT = sd === 'l' ? BI.lTh : BI.rTh, bS = sd === 'l' ? BI.lSh : BI.rSh;
+    for (let v = 0; v < P.length / 3; v++) {
+      const b = S[v * 4]; if (b !== bT && b !== bS) continue;
+      const px = P[v * 3], py = P[v * 3 + 1], pz = P[v * 3 + 2], seg = b === bT ? [A, K] : [K, An];
+      const dx = seg[1][0] - seg[0][0], dy = seg[1][1] - seg[0][1], dz = seg[1][2] - seg[0][2];
+      const t = clamp(((px - seg[0][0]) * dx + (py - seg[0][1]) * dy + (pz - seg[0][2]) * dz) / (dx * dx + dy * dy + dz * dz || 1), 0, 1);
+      const r = Math.hypot(px - (seg[0][0] + dx * t), py - (seg[0][1] + dy * t), pz - (seg[0][2] + dz * t));
+      if (b === bT) rad[t > 0.72 ? 1 : 0].push(r); else rad[t < 0.25 ? 1 : 2].push(r);
+    }
+  });
+  const pct = (a: number[], fb: number) => { if (!a.length) return fb; a.sort((x, y) => x - y); return a[Math.floor(a.length * 0.94)]; };
+  return { legP, legR: [pct(rad[0], 0.085) + 0.036, pct(rad[1], 0.068) + 0.034, pct(rad[2], 0.052) + 0.032, 0.025] as [number, number, number, number] };
+}
+const getLookKey = (l: CharacterLook) => `${l.kind || ''}|${l.sex || 'm'}|${l.build || 'average'}|${l.age || 'young'}`;
+const getBipedGeoKey = (cfg: BipedPresetConfig) =>
+  `${getLookKey(cfg.look)}|${cfg.eq.body?.t || ''}|${cfg.eq.legs?.t || ''}|${cfg.eq.feet?.t || ''}|${cfg.eq.head?.t || ''}|${cfg.eq.cloak?.t || ''}|${cfg.eq.over?.t || ''}|${cfg.look.hair || ''}|${cfg.look.beard || ''}|${cfg.customHead || ''}|${cfg.scabbard ? 1 : 0}|${cfg.quiver ? 1 : 0}`;
+
+function computeRestMap(specBones: Array<[string, number, [number, number, number]]>): Record<string, [number, number, number]> {
+  const rest: Record<string, [number, number, number]> = {};
+  specBones.forEach(([n, par, p]) => { const pp = par >= 0 ? rest[specBones[par][0]] : [0, 0, 0]; rest[n] = [pp[0] + p[0], pp[1] + p[1], pp[2] + p[2]]; });
+  return rest;
+}
+
+function getOrBuildRigMeta(body: ReturnType<typeof buildMorphedBody>, look: CharacterLook, rest: Record<string, [number, number, number]>) {
+  const lk = getLookKey(look);
+  let rigMeta = lookRigCache.get(lk);
+  if (!rigMeta) {
+    rigMeta = { fist: buildFistMorph(body.pos, body.nrm, body.si, body.sw, rest), ...computeLegCapsules(body.pos, body.si, rest) };
+    lookRigCache.set(lk, rigMeta);
+  }
+  return rigMeta;
+}
+
+function computeArmClearance(bodyPos: Float32Array, bodySi: Uint8Array, rest: Record<string, [number, number, number]>, parts: BuiltPart[], cfg: BipedPresetConfig): [number, number] {
+  if (cfg.look.kind) return [0.02, 0.02];
+  const ARM = new Set<number>([BI.lUA, BI.rUA, BI.lFA, BI.rFA, BI.lHand, BI.rHand, BI.head]), W = new Float32Array(120);
+  parts.forEach((p, j) => {
+    const P = p.pos, S = p.si, pad = j === 0 ? 0.012 : 0.015;
+    for (let v = 0; v < p.n; v++) {
+      if (ARM.has(S[v * 4]) || S[v * 4] >= NB || P[v * 3 + 2] < -0.14 || P[v * 3 + 1] < 0.92) continue;
+      const ax = Math.abs(P[v * 3]); if (ax > 0.25) continue;
+      const k = Math.floor(P[v * 3 + 1] / 0.02); if (k >= 0 && k < 120) W[k] = Math.max(W[k], ax + pad);
+    }
+  });
+  const solveSide = (s: 1 | -1, extra: number) => {
+    const sh = s > 0 ? rest.lUA : rest.rUA, bF = s > 0 ? BI.lFA : BI.rFA, bH = s > 0 ? BI.lHand : BI.rHand, vs: number[] = [];
+    for (let v = 0; v < bodyPos.length / 3; v++) if ((bodySi[v * 4] === bF || bodySi[v * 4] === bH) && bodyPos[v * 3] * s > 0) vs.push(v);
+    for (let th = 0.02; th < 0.14; th += 0.01) {
+      const c = Math.cos(th), sn = Math.sin(th); let ok = true;
+      for (const v of vs) {
+        const dx = (bodyPos[v * 3] - sh[0]) * s, dy = bodyPos[v * 3 + 1] - sh[1];
+        const x = sh[0] * s + dx * c - dy * sn, y = sh[1] + dx * sn + dy * c, k = Math.floor(y / 0.02);
+        if (k >= 0 && k < 120 && x < W[k] + (y > 0.72 && y < 1.04 ? extra : 0)) { ok = false; break; }
+      }
+      if (ok) return clamp(th - 0.02, 0, 0.075);
+    }
+    return 0.075;
+  };
+  return [solveSide(1, cfg.scabbard ? 0.020 : 0), solveSide(-1, cfg.quiver ? 0.028 : 0)];
+}
+
+function buildCachedBipedGeometry(bundle: CharAssetBundle, cfg: BipedPresetConfig, preRest?: Record<string, [number, number, number]>, preBody?: ReturnType<typeof buildMorphedBody>, preFist?: ReturnType<typeof buildFistMorph>, capeBase?: number) {
+  const geoKey = getBipedGeoKey(cfg), geoHit = bipedGeoCache.get(geoKey);
+  if (geoHit) return geoHit;
+  const spec = preRest ? null : buildRigSpec(bundle, cfg.look);
+  const rest = preRest ?? computeRestMap(spec!.bones);
+  const body = preBody ?? buildMorphedBody(bundle, cfg.look);
+  const fistData = preFist ?? getOrBuildRigMeta(body, cfg.look, rest).fist;
+  const cBase = capeBase ?? spec!.bones.length;
+  const lk = getLookKey(cfg.look), eqKey = `${lk}|${cfg.eq.body?.t || ''}|${cfg.eq.legs?.t || ''}|${cfg.eq.feet?.t || ''}|${cfg.eq.head?.t || ''}|${cfg.eq.cloak?.t || ''}|${cfg.eq.over?.t || ''}`;
+  const parts: BuiltPart[] = [{ n: body.n, pos: body.pos, nrm: body.nrm, uv: body.uv, ao: body.ao, reg: null, det: null, si: body.si, sw: body.sw, index: body.index, fist: fistData.fist, fistN: fistData.fistN, neckP: body.neckP }];
+  const isFoe = Boolean(cfg.look.kind && bundle.foeMeshes[cfg.look.kind]);
+  const bm = !isFoe ? (cfg.look.sex === 'f' ? femaleHeightMap(bundle) : maleHeightMap()) : null;
+  const mHead = bm ? headBox(bundle.humanMeshes.body.pos, 1.66) : null;
+  const fHead = bm && mHead ? (bm.isMale ? { lo: [mHead.lo[0], mHead.lo[1] + bm.toF(1.75) - 1.75, mHead.lo[2]] as [number, number, number], hi: [mHead.hi[0], mHead.hi[1] + bm.toF(1.75) - 1.75, mHead.hi[2]] as [number, number, number] } : headBox(body.pos, bm.toF(1.66))) : null;
+  const canonicalBody = bm ? { ...body, pos: body.canonPos || mapY(body.pos, bm.toM) } : body;
+  const mapPart = (p: BuiltPart): BuiltPart => (bm ? { ...p, pos: bm.mapPart ? bm.mapPart(p.pos, p.si, p.sw) : mapY(p.pos, bm.toF) } : p);
+  const addRigidHat = (meshName: string, reg: number, det: number) => {
+    const hk = `${lk}|${meshName}`, hit = hatPartCache.get(hk);
+    if (hit) { parts.push(hit); return; }
+    const m = bundle.humanMeshes[meshName]; if (!m) return;
+    const pos = bm && mHead && fHead ? refitHeadPos(m.pos, mHead, fHead) : new Float32Array(m.pos), nrm = smoothNormals(pos, m.index, m.src);
+    const si = new Uint8Array(m.count * 4), sw = new Uint8Array(m.count * 4), uv = new Float32Array(m.count * 2);
+    for (let i = 0; i < m.count; i++) { si[i * 4] = BI.head; sw[i * 4] = 255; uv[i * 2] = Math.atan2(pos[i * 3], pos[i * 3 + 2]) * 0.11; uv[i * 2 + 1] = pos[i * 3 + 1]; }
+    const builtHat: BuiltPart = { n: m.count, pos, nrm, uv, ao: m.ao, reg: new Float32Array(m.count).fill(reg), det: new Float32Array(m.count).fill(det), si, sw, index: m.index };
+    hatPartCache.set(hk, builtHat); parts.push(builtHat);
+  };
+  if (!isFoe) {
+    const headHat = cfg.eq.head?.t, closedHelm = cfg.customHead === 'knight_helm' || cfg.customHead === 'sentinel_helm' || cfg.customHead === 'stag_skull_boss' || cfg.customHead === 'warlock_mask';
+    const hideHair = closedHelm || cfg.customHead === 'barbute_helm' || cfg.customHead === 'kettle_helm' || headHat === 'wimple';
+    if (!hideHair && cfg.look.hair && cfg.look.hair !== 'bald') {
+      const hk = `${lk}|${cfg.look.hair}|${headHat || ''}`; let hp = hairPartCache.get(hk);
+      if (hp === undefined) { const raw = buildProceduralHair(cfg.look.hair, canonicalBody, cfg.eq); hp = raw ? mapPart(raw) : null; hairPartCache.set(hk, hp); }
+      if (hp) parts.push(hp);
+    }
+    if (!closedHelm && cfg.customHead !== 'barbute_helm' && cfg.look.sex !== 'f' && cfg.look.beard && cfg.look.beard !== 'none') {
+      const bk = `${lk}|${cfg.look.beard}`; let bp = beardPartCache.get(bk);
+      if (bp === undefined) { const raw = buildProceduralBeard(cfg.look.beard, canonicalBody); bp = raw ? mapPart(raw) : null; beardPartCache.set(bk, bp); }
+      if (bp) parts.push(bp);
+    }
+    if (headHat && headHat !== 'hood' && headHat !== 'wimple' && HAT_PART[headHat]) addRigidHat('hat_' + HAT_PART[headHat][0], REG.hood, HAT_PART[headHat][1]);
+  }
+  let outHit = outfitPartCache.get(eqKey);
+  if (!outHit) {
+    const built = buildOutfitPieces(canonicalBody, Math.abs(rest.lUA[0]), Math.abs(rest.lTh[0]), cfg.look, cfg.eq, cBase);
+    outHit = { parts: built.parts.map(mapPart), hide: Array.from(built.hide), hoseTop: built.hoseTop === null ? 99 : bm ? bm.toF(built.hoseTop) : built.hoseTop, capeRest: built.cape ? (bm ? mapY(built.cape.rest, bm.toF) : built.cape.rest) : null };
+    outfitPartCache.set(eqKey, outHit);
+  }
+  for (const p of outHit.parts) parts.push(p);
+  const hide = new Set<number>(outHit.hide);
+  if (!isFoe) {
+    const cPos = canonicalBody.pos, cSi = canonicalBody.si, I = parts[0].index, headHat = cfg.eq.head?.t;
+    const isClosed = cfg.customHead === 'knight_helm' || cfg.customHead === 'sentinel_helm' || cfg.customHead === 'stag_skull_boss' || cfg.customHead === 'warlock_mask';
+    const isOpenCrown = cfg.customHead === 'kettle_helm' || cfg.customHead === 'barbute_helm' || cfg.customHead === 'inquisitor_hat' || headHat === 'beret' || headHat === 'straw' || headHat === 'merchant' || headHat === 'peasant' || headHat === 'pillbox';
+    if (isClosed || isOpenCrown) {
+      const yMin = isClosed ? 1.675 : 1.792, inCap = (v: number) => cSi[v * 4] === BI.head && cPos[v * 3 + 1] > yMin;
+      for (let t = 0; t < I.length / 3; t++) if (inCap(I[t * 3]) && inCap(I[t * 3 + 1]) && inCap(I[t * 3 + 2])) hide.add(t);
+    }
+  }
+  if (hide.size > 0) {
+    const I = parts[0].index, keep = new Uint16Array(I.length); let kn = 0;
+    for (let t = 0; t < I.length / 3; t++) if (!hide.has(t)) { keep[kn++] = I[t * 3]; keep[kn++] = I[t * 3 + 1]; keep[kn++] = I[t * 3 + 2]; }
+    parts[0] = { ...parts[0], index: keep.subarray(0, kn) };
+  }
+  const [armOutL, armOutR] = computeArmClearance(body.pos, body.si, rest, parts, cfg);
+  const geo = mergeSkinnedParts(parts, rest.lFoot[1]); geo.userData.shared = true;
+  const entry = { geo, hoseTop: outHit.hoseTop, capeRest: outHit.capeRest, armOutL, armOutR };
+  bipedGeoCache.set(geoKey, entry);
+  return entry;
+}
+
+export const hasCachedBipedGeo = (cfg: BipedPresetConfig): boolean => bipedGeoCache.has(getBipedGeoKey(cfg));
+export const prewarmBipedGeo = (bundle: CharAssetBundle, cfg: BipedPresetConfig): void => { buildCachedBipedGeometry(bundle, cfg); };
 
 function solveLeg2Bone(P: Float32Array, side: 'l' | 'r', dz: number, dy: number, L: LegDims): void {
   const { th, sh } = L, Dd = Math.min(Math.hypot(dz, dy), th + sh - 0.002);
@@ -351,31 +496,18 @@ function solveLeg2Bone(P: Float32Array, side: 'l' | 'r', dz: number, dy: number,
 
 export class BipedActor implements CharacterActorHandle {
   public readonly root = new THREE.Group();
-  private readonly bundle: CharAssetBundle;
-  private cfg: BipedPresetConfig;
-  private readonly mat: CharSkinnedMaterial;
-  private readonly depthMat: THREE.MeshDepthMaterial;
-  private readonly mesh: THREE.SkinnedMesh;
-  private readonly bones: THREE.Bone[];
-  private readonly boneMap: Record<string, THREE.Bone> = {};
-  private readonly rest: Record<string, [number, number, number]> = {};
-  private readonly capeBase: number;
-  private readonly hipH: number;
-  private readonly scale: number;
-  private readonly leg: LegDims;
-  private readonly bodyPos: Float32Array;
-  private readonly bodySi: Uint8Array;
-  private readonly grip: { l: THREE.Vector3; r: THREE.Vector3 };
-  private readonly seed = Math.random() * 40;
+  private readonly bundle: CharAssetBundle; private cfg: BipedPresetConfig;
+  private readonly mat: CharSkinnedMaterial; private readonly depthMat: THREE.MeshDepthMaterial;
+  private readonly mesh: THREE.SkinnedMesh; private readonly bones: THREE.Bone[];
+  private readonly boneMap: Record<string, THREE.Bone> = {}; private readonly rest: Record<string, [number, number, number]> = {};
+  private readonly capeBase: number; private readonly hipH: number; private readonly scale: number;
+  private readonly leg: LegDims; private readonly bodyPos: Float32Array; private readonly bodySi: Uint8Array;
+  private readonly grip: { l: THREE.Vector3; r: THREE.Vector3 }; private readonly seed = Math.random() * 40;
   private armOutL = 0; private armOutR = 0; private baseFistL = 0; private baseFistR = 0;
-  private capeSim: CapeSim | null = null;
-  private weapon: BuiltWeapon | null = null;
-  private bow: BowController | null = null;
-  private pendulum: PendulumController | null = null;
-  private attachedNodes: THREE.Object3D[] = [];
-  private _pendingCapeRest: Float32Array | null = null;
-  private readonly basePose = new Float32Array(PL);
-  private readonly outPose = new Float32Array(PL);
+  private capeSim: CapeSim | null = null; private weapon: BuiltWeapon | null = null;
+  private bow: BowController | null = null; private pendulum: PendulumController | null = null;
+  private attachedNodes: THREE.Object3D[] = []; private _pendingCapeRest: Float32Array | null = null;
+  private readonly basePose = new Float32Array(PL); private readonly outPose = new Float32Array(PL);
   private inCombat = false; private moving = false; private moveBlend = 0; private runBlend = 0;
   private phase = Math.random() * Math.PI * 2; private prevWorldX = NaN; private prevWorldZ = NaN;
   private smoothSpeed = 0; private dead = false; private deathT = 0;
@@ -400,150 +532,33 @@ export class BipedActor implements CharacterActorHandle {
       const pp = par >= 0 ? this.rest[spec.bones[par][0]] : [0, 0, 0];
       this.rest[n] = [pp[0] + p[0], pp[1] + p[1], pp[2] + p[2]];
     });
-    const fistData = buildFistMorph(body.pos, body.nrm, body.si, body.sw, this.rest);
-    this.grip = fistData.grip;
+    const rigMeta = getOrBuildRigMeta(body, cfg.look, this.rest);
+    this.grip = rigMeta.fist.grip;
+    const U = this.mat.charUniforms.uLegP.value;
+    for (let i = 0; i < 6; i++) U[i].set(...rigMeta.legP[i]);
+    this.mat.charUniforms.uLegR.value.set(...rigMeta.legR);
     const kneeY = this.rest.lSh[1], hipJY = this.rest.lTh[1], anY = this.rest.lFoot[1];
     this.leg = { hh: this.hipH, hj: hipJY - this.hipH, hx: Math.abs(this.rest.lTh[0]), th: Math.max(0.2, hipJY - kneeY), sh: Math.max(0.2, kneeY - anY), an: Math.max(0.05, anY) };
-    this.updateLegCapsules();
-    this.mesh = new THREE.SkinnedMesh(this.assembleGeometry(body, fistData, cfg), this.mat);
+    this.mesh = new THREE.SkinnedMesh(this.assembleGeometry(body, rigMeta.fist, cfg), this.mat);
     this.mesh.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.0, 0), 2.8);
-    this.mesh.customDepthMaterial = this.depthMat;
-    this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = true;
-    this.mesh.add(bones[0]);
-    for (let k = this.capeBase; k < bones.length; k++) this.mesh.add(bones[k]);
-    this.mesh.updateMatrixWorld(true);
-    this.mesh.bind(new THREE.Skeleton(bones));
-    this.root.add(this.mesh);
-    this.root.scale.setScalar(this.scale);
-    this.setupAttachments(cfg);
-    this.evaluatePose(0.016, 0, this.root);
+    this.mesh.customDepthMaterial = this.depthMat; this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = true;
+    this.mesh.add(bones[0]); for (let k = this.capeBase; k < bones.length; k++) this.mesh.add(bones[k]);
+    this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(bones));
+    this.root.add(this.mesh); this.root.scale.setScalar(this.scale); this.setupAttachments(cfg); this.evaluatePose(0.016, 0, this.root);
   }
-  private capeContext() {
-    return { mesh: this.mesh, bones: this.bones, capeBase: this.capeBase, rest: this.rest, bodyPos: this.bodyPos, bodySi: this.bodySi, scale: this.scale };
-  }
-  private updateLegCapsules(): void {
-    const P = this.bodyPos, S = this.bodySi, U = this.mat.charUniforms.uLegP.value, R = this.rest;
-    const rad: [number[], number[], number[]] = [[], [], []];
-    (['l', 'r'] as const).forEach((sd, k) => {
-      const A = R[sd + 'Th'], K = R[sd + 'Sh'], An: [number, number, number] = [K[0], K[1] - (A[1] - K[1]) * 0.93, K[2]];
-      U[k * 3].set(...A); U[k * 3 + 1].set(...K); U[k * 3 + 2].set(...An);
-      const bT = sd === 'l' ? BI.lTh : BI.rTh, bS = sd === 'l' ? BI.lSh : BI.rSh;
-      for (let v = 0; v < P.length / 3; v++) {
-        const b = S[v * 4];
-        if (b !== bT && b !== bS) continue;
-        const px = P[v * 3], py = P[v * 3 + 1], pz = P[v * 3 + 2];
-        const seg = b === bT ? [A, K] : [K, An];
-        const dx = seg[1][0] - seg[0][0], dy = seg[1][1] - seg[0][1], dz = seg[1][2] - seg[0][2];
-        const t = clamp(((px - seg[0][0]) * dx + (py - seg[0][1]) * dy + (pz - seg[0][2]) * dz) / (dx * dx + dy * dy + dz * dz || 1), 0, 1);
-        const r = Math.hypot(px - (seg[0][0] + dx * t), py - (seg[0][1] + dy * t), pz - (seg[0][2] + dz * t));
-        if (b === bT) rad[t > 0.72 ? 1 : 0].push(r); else rad[t < 0.25 ? 1 : 2].push(r);
-      }
-    });
-    const pct = (a: number[], fb: number) => { if (!a.length) return fb; a.sort((x, y) => x - y); return a[Math.floor(a.length * 0.94)]; };
-    this.mat.charUniforms.uLegR.value.set(pct(rad[0], 0.085) + 0.036, pct(rad[1], 0.068) + 0.034, pct(rad[2], 0.052) + 0.032, 0.025);
-  }
-  private computeArmClearance(parts: BuiltPart[], cfg: BipedPresetConfig): void {
-    if (cfg.look.kind) { this.armOutL = this.armOutR = 0.02; return; }
-    const ARM = new Set<number>([BI.lUA, BI.rUA, BI.lFA, BI.rFA, BI.lHand, BI.rHand, BI.head]);
-    const W = new Float32Array(120);
-    parts.forEach((p, j) => {
-      const P = p.pos, S = p.si, pad = j === 0 ? 0.012 : 0.015;
-      for (let v = 0; v < p.n; v++) {
-        if (ARM.has(S[v * 4]) || S[v * 4] >= NB || P[v * 3 + 2] < -0.14 || P[v * 3 + 1] < 0.92) continue;
-        const ax = Math.abs(P[v * 3]); if (ax > 0.25) continue;
-        const k = Math.floor(P[v * 3 + 1] / 0.02); if (k >= 0 && k < 120) W[k] = Math.max(W[k], ax + pad);
-      }
-    });
-    const P = this.bodyPos, S = this.bodySi, solveSide = (s: 1 | -1, extra: number) => {
-      const sh = s > 0 ? this.rest.lUA : this.rest.rUA, bF = s > 0 ? BI.lFA : BI.rFA, bH = s > 0 ? BI.lHand : BI.rHand;
-      const vs: number[] = [];
-      for (let v = 0; v < P.length / 3; v++) if ((S[v * 4] === bF || S[v * 4] === bH) && P[v * 3] * s > 0) vs.push(v);
-      for (let th = 0.02; th < 0.14; th += 0.01) {
-        const c = Math.cos(th), sn = Math.sin(th); let ok = true;
-        for (const v of vs) {
-          const dx = (P[v * 3] - sh[0]) * s, dy = P[v * 3 + 1] - sh[1];
-          const x = sh[0] * s + dx * c - dy * sn, y = sh[1] + dx * sn + dy * c, k = Math.floor(y / 0.02);
-          if (k >= 0 && k < 120 && x < W[k] + (y > 0.72 && y < 1.04 ? extra : 0)) { ok = false; break; }
-        }
-        if (ok) return clamp(th - 0.02, 0, 0.075);
-      }
-      return 0.075;
-    };
-    this.armOutL = solveSide(1, cfg.scabbard ? 0.020 : 0);
-    this.armOutR = solveSide(-1, cfg.quiver ? 0.028 : 0);
-  }
+  private capeContext() { return { mesh: this.mesh, bones: this.bones, capeBase: this.capeBase, rest: this.rest, bodyPos: this.bodyPos, bodySi: this.bodySi, scale: this.scale }; }
   private fitCustomHead(node: THREE.Object3D): void {
     const refBody = this.bundle.humanMeshes.body;
     if (!refBody?.si) return;
-    const ref = crownStats(refBody.pos, refBody.si, [0, 1.60, 0]);
-    const cur = crownStats(this.bodyPos, this.bodySi, this.rest.head);
+    const ref = crownStats(refBody.pos, refBody.si, [0, 1.60, 0]), cur = crownStats(this.bodyPos, this.bodySi, this.rest.head);
     const sx = clamp(cur.rx / ref.rx, 0.88, 1.18), sy = clamp(cur.top / ref.top, 0.92, 1.18), sz = clamp(cur.rz / ref.rz, 0.88, 1.18);
-    node.scale.set(sx, sy, sz);
-    node.position.set(cur.cx - ref.cx * sx, cur.top - ref.top * sy, cur.cz - ref.cz * sz);
+    node.scale.set(sx, sy, sz); node.position.set(cur.cx - ref.cx * sx, cur.top - ref.top * sy, cur.cz - ref.cz * sz);
   }
   private assembleGeometry(body: ReturnType<typeof buildMorphedBody>, fistData: ReturnType<typeof buildFistMorph>, cfg: BipedPresetConfig): THREE.BufferGeometry {
-    const parts: BuiltPart[] = [{
-      n: body.n, pos: body.pos, nrm: body.nrm, uv: body.uv, ao: body.ao, reg: null, det: null,
-      si: body.si, sw: body.sw, index: body.index, fist: fistData.fist, fistN: fistData.fistN, neckP: body.neckP,
-    }];
-    const isFoe = Boolean(cfg.look.kind && this.bundle.foeMeshes[cfg.look.kind]);
-    const bm = !isFoe ? (cfg.look.sex === 'f' ? femaleHeightMap(this.bundle) : maleHeightMap()) : null;
-    const mHead = bm ? headBox(this.bundle.humanMeshes.body.pos, 1.66) : null;
-    const fHead = bm && mHead ? (bm.isMale ? {
-      lo: [mHead.lo[0], mHead.lo[1] + bm.toF(1.75) - 1.75, mHead.lo[2]] as [number, number, number],
-      hi: [mHead.hi[0], mHead.hi[1] + bm.toF(1.75) - 1.75, mHead.hi[2]] as [number, number, number],
-    } : headBox(body.pos, bm.toF(1.66))) : null;
-    const canonicalBody = bm ? { ...body, pos: body.canonPos || mapY(body.pos, bm.toM) } : body;
-    const mapPart = (p: BuiltPart): BuiltPart => (bm ? { ...p, pos: bm.mapPart ? bm.mapPart(p.pos, p.si, p.sw) : mapY(p.pos, bm.toF) } : p);
-    const addRigidHat = (meshName: string, reg: number, det: number) => {
-      const m = this.bundle.humanMeshes[meshName]; if (!m) return;
-      const pos = bm && mHead && fHead ? refitHeadPos(m.pos, mHead, fHead) : new Float32Array(m.pos);
-      const nrm = smoothNormals(pos, m.index, m.src), si = new Uint8Array(m.count * 4), sw = new Uint8Array(m.count * 4);
-      const uv = new Float32Array(m.count * 2);
-      for (let i = 0; i < m.count; i++) { si[i * 4] = BI.head; sw[i * 4] = 255; uv[i * 2] = Math.atan2(pos[i * 3], pos[i * 3 + 2]) * 0.11; uv[i * 2 + 1] = pos[i * 3 + 1]; }
-      parts.push({ n: m.count, pos, nrm, uv, ao: m.ao, reg: new Float32Array(m.count).fill(reg), det: new Float32Array(m.count).fill(det), si, sw, index: m.index });
-    };
-    if (!isFoe) {
-      const headHat = cfg.eq.head?.t;
-      const closedHelm = cfg.customHead === 'knight_helm' || cfg.customHead === 'sentinel_helm' || cfg.customHead === 'stag_skull_boss' || cfg.customHead === 'warlock_mask';
-      const hideHair = closedHelm || cfg.customHead === 'barbute_helm' || cfg.customHead === 'kettle_helm' || headHat === 'wimple';
-      if (!hideHair && cfg.look.hair && cfg.look.hair !== 'bald') {
-        const hp = buildProceduralHair(cfg.look.hair, canonicalBody, cfg.eq);
-        if (hp) parts.push(mapPart(hp));
-      }
-      if (!closedHelm && cfg.customHead !== 'barbute_helm' && cfg.look.sex !== 'f' && cfg.look.beard && cfg.look.beard !== 'none') {
-        const bp = buildProceduralBeard(cfg.look.beard, canonicalBody);
-        if (bp) parts.push(mapPart(bp));
-      }
-      if (headHat && headHat !== 'hood' && headHat !== 'wimple' && HAT_PART[headHat]) addRigidHat('hat_' + HAT_PART[headHat][0], REG.hood, HAT_PART[headHat][1]);
-    }
-    const built = buildOutfitPieces(canonicalBody, Math.abs(this.rest.lUA[0]), Math.abs(this.rest.lTh[0]), cfg.look, cfg.eq, this.capeBase);
-    for (const p of built.parts) parts.push(mapPart(p));
-    // Hide cranial/facial triangles strictly INSIDE closed helmets (y > 1.675 with && preserves 100% of neck!),
-    // and hide upper scalp crown (y > 1.792) inside open helmets & full-crown hats so scalp NEVER pokes through!
-    if (!isFoe) {
-      const cPos = canonicalBody.pos, cSi = canonicalBody.si, I = parts[0].index;
-      const headHat = cfg.eq.head?.t;
-      const isClosed = cfg.customHead === 'knight_helm' || cfg.customHead === 'sentinel_helm' || cfg.customHead === 'stag_skull_boss' || cfg.customHead === 'warlock_mask';
-      const isOpenCrown = cfg.customHead === 'kettle_helm' || cfg.customHead === 'barbute_helm' || cfg.customHead === 'inquisitor_hat'
-        || headHat === 'beret' || headHat === 'straw' || headHat === 'merchant' || headHat === 'peasant' || headHat === 'pillbox';
-      if (isClosed || isOpenCrown) {
-        const yMin = isClosed ? 1.675 : 1.792;
-        const inCap = (v: number) => cSi[v * 4] === BI.head && cPos[v * 3 + 1] > yMin;
-        for (let t = 0; t < I.length / 3; t++) if (inCap(I[t * 3]) && inCap(I[t * 3 + 1]) && inCap(I[t * 3 + 2])) built.hide.add(t);
-      }
-    }
-    if (built.hide.size > 0) {
-      const I = parts[0].index, keep = new Uint16Array(I.length);
-      let kn = 0;
-      for (let t = 0; t < I.length / 3; t++) if (!built.hide.has(t)) { keep[kn++] = I[t * 3]; keep[kn++] = I[t * 3 + 1]; keep[kn++] = I[t * 3 + 2]; }
-      parts[0] = { ...parts[0], index: keep.subarray(0, kn) };
-    }
-    this.computeArmClearance(parts, cfg);
-    this.mat.charUniforms.uHoseTop.value = built.hoseTop === null ? 99 : bm ? bm.toF(built.hoseTop) : built.hoseTop;
-    this._pendingCapeRest = built.cape ? (bm ? mapY(built.cape.rest, bm.toF) : built.cape.rest) : null;
-    if (!built.cape) this.capeSim = null;
-    return mergeSkinnedParts(parts, this.rest.lFoot[1]);
+    const hit = buildCachedBipedGeometry(this.bundle, cfg, this.rest, body, fistData, this.capeBase);
+    this.armOutL = hit.armOutL; this.armOutR = hit.armOutR; this.mat.charUniforms.uHoseTop.value = hit.hoseTop;
+    this._pendingCapeRest = hit.capeRest; if (!hit.capeRest) this.capeSim = null;
+    return hit.geo;
   }
   private setupAttachments(cfg: BipedPresetConfig): void {
     for (const n of this.attachedNodes) { n.parent?.remove(n); disposeUnshared(n); }
@@ -557,23 +572,16 @@ export class BipedActor implements CharacterActorHandle {
     if (cfg.weaponId) {
       const w = buildWeaponById(cfg.weaponId, cfg.temperLevel ?? 0);
       if (w.carry === 'upright') {
-        w.mesh.updateMatrixWorld(true);
-        let minZ = 0;
-        const vTmp = new THREE.Vector3();
+        w.mesh.updateMatrixWorld(true); let minZ = 0; const vTmp = new THREE.Vector3();
         w.mesh.traverse((o) => {
-          const m = o as THREE.Mesh;
-          if (!m.isMesh || !m.geometry) return;
+          const m = o as THREE.Mesh; if (!m.isMesh || !m.geometry) return;
           const pa = m.geometry.getAttribute('position');
-          for (let i = 0; i < pa.count; i++) {
-            vTmp.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld);
-            if (vTmp.z < minZ) minZ = vTmp.z;
-          }
+          for (let i = 0; i < pa.count; i++) { vTmp.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld); if (vTmp.z < minZ) minZ = vTmp.z; }
         });
         if (minZ < -0.2) w.buttDist = -minZ;
       }
       this.weapon = w; this.bow = w.bow ?? null; this.pendulum = w.pendulum ?? null;
-      const side = w.hand === 'lHand' ? 'l' : 'r';
-      w.mesh.position.copy(this.grip[side]); attach(w.hand, w.mesh);
+      const side = w.hand === 'lHand' ? 'l' : 'r'; w.mesh.position.copy(this.grip[side]); attach(w.hand, w.mesh);
       if (side === 'l') fistL = 1; else fistR = 1;
       if (w.offhandMesh) { w.offhandMesh.position.copy(this.grip.l); attach('lHand', w.offhandMesh); fistL = 1; }
     }
@@ -589,14 +597,13 @@ export class BipedActor implements CharacterActorHandle {
     this.mat.charUniforms.uFist.value.set(this.baseFistL, this.baseFistR);
   }
   public rebuildEquipment(cfg: BipedPresetConfig): void {
-    this.cfg = cfg;
-    paintCharMaterial(this.mat, cfg.colors, cfg.look);
-    const body = buildMorphedBody(this.bundle, cfg.look);
-    const newGeo = this.assembleGeometry(body, buildFistMorph(body.pos, body.nrm, body.si, body.sw, this.rest), cfg);
-    this.mesh.geometry.dispose();
+    this.cfg = cfg; paintCharMaterial(this.mat, cfg.colors, cfg.look);
+    const body = buildMorphedBody(this.bundle, cfg.look), lk = getLookKey(cfg.look);
+    const fist = lookRigCache.get(lk)?.fist ?? buildFistMorph(body.pos, body.nrm, body.si, body.sw, this.rest);
+    const newGeo = this.assembleGeometry(body, fist, cfg);
+    if (!this.mesh.geometry.userData?.shared) this.mesh.geometry.dispose();
     newGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.0, 0), 2.8);
-    this.mesh.geometry = newGeo;
-    this.setupAttachments(cfg);
+    this.mesh.geometry = newGeo; this.setupAttachments(cfg);
     this.evaluatePose(0.016, performance.now() * 0.001, this.root);
   }
   public setCombatMode(inCombat: boolean): void { this.inCombat = inCombat; }
@@ -756,23 +763,15 @@ export class BipedActor implements CharacterActorHandle {
     if (carry === 'upright' && !combatW) P[IX.rHand + 1] = P[IX.rUA + 2];
     this.outPose.set(P);
     let bowDrawK = 0, showArrow = false;
-    if (this.dead) {
-      this.deathT = Math.min(1, this.deathT + dt * 1.45);
-      sampleClip(CLIP_DEATH, this.deathT, P, this.outPose);
-    } else if (this.oneShotClip) {
-      this.oneShotAge += dt;
-      const u = clamp(this.oneShotAge / this.oneShotDur, 0, 1);
+    const clipMap: Partial<Record<ActorClipName, Array<[number, 'base' | PartialPose]>>> = { Cast: CLIP_CAST, UseItem: CLIP_USE, Throw: CLIP_THROW, Hit: CLIP_HIT, Talk: CLIP_TALK };
+    if (this.dead) { this.deathT = Math.min(1, this.deathT + dt * 1.45); sampleClip(CLIP_DEATH, this.deathT, P, this.outPose); }
+    else if (this.oneShotClip) {
+      this.oneShotAge += dt; const u = clamp(this.oneShotAge / this.oneShotDur, 0, 1);
       if (this.oneShotClip === 'Attack') {
         if (this.bow) { sampleClip(CLIP_BOW_DRAW, u, P, this.outPose); if (u < 0.68) { bowDrawK = smoothstep(0.14, 0.58, u); showArrow = u >= 0.12; } }
         else if (carry === 'crossbow') sampleClip(CLIP_CROSSBOW_FIRE, u, P, this.outPose);
         else sampleClip(carry === 'dual' || cs === 'feral' || cs === 'gargoyle' ? CLIP_DUAL_SLASH : CLIP_SLASH, u, P, this.outPose);
-      } else {
-        const clipMap: Partial<Record<ActorClipName, Array<[number, 'base' | PartialPose]>>> = {
-          Cast: CLIP_CAST, UseItem: CLIP_USE, Throw: CLIP_THROW, Hit: CLIP_HIT, Talk: CLIP_TALK,
-        };
-        const keys = clipMap[this.oneShotClip];
-        if (keys) sampleClip(keys, u, P, this.outPose);
-      }
+      } else if (clipMap[this.oneShotClip]) sampleClip(clipMap[this.oneShotClip]!, u, P, this.outPose);
       if (u >= 1) { const done = this.oneShotOnDone; this.oneShotClip = null; this.oneShotOnDone = undefined; done?.(); }
     }
     if (!this.dead && groundFn && Math.abs(groundFn(wx, wz) - wy) < 0.55) {
@@ -817,67 +816,47 @@ export class BipedActor implements CharacterActorHandle {
       }
     }
     if (twoHGreatsword) {
-      _vT.set(0, 0, -0.11).applyMatrix4(this.weapon!.mesh.matrixWorld);
-      _vA.set(0, 0, 1).transformDirection(this.weapon!.mesh.matrixWorld);
-      this.boneMap.lFA.getWorldPosition(_vP); _vP.y -= 0.06;
-      solveArmIK(this.boneMap, _vT, _vA, _vP, this.grip.l);
-      this.root.updateMatrixWorld(true);
+      _vT.set(0, 0, -0.11).applyMatrix4(this.weapon!.mesh.matrixWorld); _vA.set(0, 0, 1).transformDirection(this.weapon!.mesh.matrixWorld);
+      this.boneMap.lFA.getWorldPosition(_vP); _vP.y -= 0.06; solveArmIK(this.boneMap, _vT, _vA, _vP, this.grip.l); this.root.updateMatrixWorld(true);
     } else if (twoHCrossbow) {
-      _vT.set(0, -0.28, -0.01).applyMatrix4(this.weapon!.mesh.matrixWorld);
-      _vA.set(0, -1, 0).transformDirection(this.weapon!.mesh.matrixWorld);
-      this.boneMap.lFA.getWorldPosition(_vP); _vP.y -= 0.12;
-      solveArmIK(this.boneMap, _vT, _vA, _vP, this.grip.l);
-      this.root.updateMatrixWorld(true);
+      _vT.set(0, -0.28, -0.01).applyMatrix4(this.weapon!.mesh.matrixWorld); _vA.set(0, -1, 0).transformDirection(this.weapon!.mesh.matrixWorld);
+      this.boneMap.lFA.getWorldPosition(_vP); _vP.y -= 0.12; solveArmIK(this.boneMap, _vT, _vA, _vP, this.grip.l); this.root.updateMatrixWorld(true);
     }
     if (this.capeSim) this.capeSim.update(this.capeContext(), dt, timeSec, wy);
     if (this.pendulum) this.pendulum.update(dt);
   }
-  public update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void {
-    this.evaluatePose(dt, timeSec, worldAnchor, groundFn);
-  }
+  public update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void { this.evaluatePose(dt, timeSec, worldAnchor, groundFn); }
   public dispose(): void {
     for (const n of this.attachedNodes) { n.parent?.remove(n); disposeUnshared(n); }
-    this.attachedNodes = [];
-    this.mesh.skeleton?.dispose();
-    this.mesh.geometry.dispose();
-    this.depthMat.dispose();
-    this.mat.dispose();
+    this.attachedNodes = []; this.mesh.skeleton?.dispose();
+    if (!this.mesh.geometry.userData?.shared) this.mesh.geometry.dispose();
+    this.depthMat.dispose(); this.mat.dispose();
   }
 }
 
 export interface QuadrupedPresetConfig {
   kind: 'wolf' | 'boar' | 'bear' | 'sheep' | 'squirrel' | 'rat' | 'deer' | 'goat' | 'cow' | 'dog'; scale: number;
-  main: [number, number, number]; dark: [number, number, number]; light: [number, number, number];
-  eye?: [number, number, number]; canRear?: boolean;
+  main: [number, number, number]; dark: [number, number, number]; light: [number, number, number]; eye?: [number, number, number]; canRear?: boolean;
 }
-export interface SpiderPresetConfig {
-  scale: number; main: [number, number, number]; dark: [number, number, number];
-  mark: [number, number, number]; eye: [number, number, number];
-}
+export interface SpiderPresetConfig { scale: number; main: [number, number, number]; dark: [number, number, number]; mark: [number, number, number]; eye: [number, number, number]; }
 let sharedQuadMat: THREE.MeshStandardMaterial | null = null;
 let sharedQuadDepthMat: THREE.MeshDepthMaterial | null = null;
 
 export class QuadrupedActor implements CharacterActorHandle {
-  public readonly root = new THREE.Group();
-  private readonly mesh: THREE.SkinnedMesh;
-  private readonly B: Record<string, THREE.Bone> = {};
-  private readonly rest: Record<string, THREE.Vector3> = {};
-  private readonly cfg: QuadrupedPresetConfig;
-  private readonly seed = Math.random() * 50;
+  public readonly root = new THREE.Group(); private readonly mesh: THREE.SkinnedMesh;
+  private readonly B: Record<string, THREE.Bone> = {}; private readonly rest: Record<string, THREE.Vector3> = {};
+  private readonly cfg: QuadrupedPresetConfig; private readonly seed = Math.random() * 50;
   private phase = Math.random() * Math.PI * 2; private prevX = NaN; private prevZ = NaN;
   private smoothSpeed = 0; private moving = false; private inCombat = false; private dead = false; private deathT = 0;
   private oneShotClip: ActorClipName | null = null; private oneShotAge = 0; private oneShotDur = 0.72; private oneShotOnDone?: () => void;
   constructor(cfg: QuadrupedPresetConfig) {
-    this.cfg = cfg;
-    const built = buildProceduralAnimal(cfg);
+    this.cfg = cfg; const built = buildProceduralAnimal(cfg);
     sharedQuadMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02 });
     sharedQuadDepthMat ??= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     built.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.7, 0), 2.4);
-    this.mesh = new THREE.SkinnedMesh(built.geometry, sharedQuadMat);
-    this.mesh.customDepthMaterial = sharedQuadDepthMat;
+    this.mesh = new THREE.SkinnedMesh(built.geometry, sharedQuadMat); this.mesh.customDepthMaterial = sharedQuadDepthMat;
     this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = true;
-    Object.assign(this.B, built.boneMap);
-    Object.assign(this.rest, built.rest);
+    Object.assign(this.B, built.boneMap); Object.assign(this.rest, built.rest);
     this.mesh.add(built.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(built.bones));
     this.root.add(this.mesh); this.root.scale.setScalar(cfg.scale);
   }
@@ -946,27 +925,22 @@ export class QuadrupedActor implements CharacterActorHandle {
       else B.tail.rotation.set(0.15, Math.sin(timeSec * 3.8 + this.seed) * (0.28 + 0.22 * mv), 0);
     }
   }
-  public dispose(): void { this.mesh.skeleton?.dispose(); this.mesh.geometry.dispose(); }
+  public dispose(): void { this.mesh.skeleton?.dispose(); if (!this.mesh.geometry.userData?.shared) this.mesh.geometry.dispose(); }
 }
 
 export class ArachnidActor implements CharacterActorHandle {
-  public readonly root = new THREE.Group();
-  private readonly mesh: THREE.SkinnedMesh;
-  private readonly B: Record<string, THREE.Bone> = {};
-  private readonly rest: Record<string, THREE.Vector3> = {};
-  private readonly cfg: SpiderPresetConfig;
-  private readonly seed = Math.random() * 50;
+  public readonly root = new THREE.Group(); private readonly mesh: THREE.SkinnedMesh;
+  private readonly B: Record<string, THREE.Bone> = {}; private readonly rest: Record<string, THREE.Vector3> = {};
+  private readonly cfg: SpiderPresetConfig; private readonly seed = Math.random() * 50;
   private phase = Math.random() * Math.PI * 2; private prevX = NaN; private prevZ = NaN;
   private smoothSpeed = 0; private moving = false; private inCombat = false; private dead = false; private deathT = 0;
   private oneShotClip: ActorClipName | null = null; private oneShotAge = 0; private oneShotDur = 0.62; private oneShotOnDone?: () => void;
   constructor(cfg: SpiderPresetConfig) {
-    this.cfg = cfg;
-    const built = buildProceduralSpider(cfg);
+    this.cfg = cfg; const built = buildProceduralSpider(cfg);
     sharedQuadMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.08 });
     sharedQuadDepthMat ??= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     built.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.4, 0), 1.8);
-    this.mesh = new THREE.SkinnedMesh(built.geometry, sharedQuadMat);
-    this.mesh.customDepthMaterial = sharedQuadDepthMat;
+    this.mesh = new THREE.SkinnedMesh(built.geometry, sharedQuadMat); this.mesh.customDepthMaterial = sharedQuadDepthMat;
     this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = true;
     Object.assign(this.B, built.boneMap); Object.assign(this.rest, built.rest);
     this.mesh.add(built.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(built.bones));
@@ -1022,7 +996,7 @@ export class ArachnidActor implements CharacterActorHandle {
       }
     }
   }
-  public dispose(): void { this.mesh.skeleton?.dispose(); this.mesh.geometry.dispose(); }
+  public dispose(): void { this.mesh.skeleton?.dispose(); if (!this.mesh.geometry.userData?.shared) this.mesh.geometry.dispose(); }
 }
 abstract class BipedDecorator implements CharacterActorHandle {
   public readonly root = new THREE.Group();
@@ -1045,16 +1019,18 @@ export class WingedGargoyleActor extends BipedDecorator {
   }
 }
 
+export const WRAITH_BIPED_PRESET: BipedPresetConfig = {
+  scale: 1.04, look: { sex: 'f', build: 'slim', hair: 'long' },
+  eq: { body: { t: 'robe' }, feet: { t: 'turnshoes' }, head: { t: 'hood' }, cloak: { t: 'hoodedcloak' } },
+  colors: { skin: [0.46, 0.68, 0.78], body: [0.22, 0.44, 0.58], legs: [0.16, 0.34, 0.48], feet: [0.18, 0.36, 0.50], hood: [0.18, 0.38, 0.52], cloak: [0.24, 0.50, 0.66], cloak2: [0.55, 0.86, 0.96], trim: [0.62, 0.92, 1.0], eye: [0.85, 0.98, 1.0] },
+};
+
 export class SpectralWraithActor extends BipedDecorator {
   private readonly wisps: THREE.Mesh[] = [];
   private readonly wispGeo = new THREE.OctahedronGeometry(0.055, 0);
   private readonly wispMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.78 });
   constructor(bundle: CharAssetBundle) {
-    super(bundle, {
-      scale: 1.04, look: { sex: 'f', build: 'slim', hair: 'long' },
-      eq: { body: { t: 'robe' }, feet: { t: 'turnshoes' }, head: { t: 'hood' }, cloak: { t: 'hoodedcloak' } },
-      colors: { skin: [0.46, 0.68, 0.78], body: [0.22, 0.44, 0.58], legs: [0.16, 0.34, 0.48], feet: [0.18, 0.36, 0.50], hood: [0.18, 0.38, 0.52], cloak: [0.24, 0.50, 0.66], cloak2: [0.55, 0.86, 0.96], trim: [0.62, 0.92, 1.0], eye: [0.85, 0.98, 1.0] },
-    });
+    super(bundle, WRAITH_BIPED_PRESET);
     this.inner.root.traverse((c) => {
       const m = c as THREE.SkinnedMesh;
       if (m.isSkinnedMesh && m.material && !Array.isArray(m.material)) {

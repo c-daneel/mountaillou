@@ -85,6 +85,7 @@ export class ModalsView {
   private selectedBagSource: { kind: 'satchel'; itemId: string } | { kind: 'equipped'; slot: 'weapon' | 'armor' | 'relic' | 'ring'; itemId: string } | null = null;
   private shopTab: 'buy' | 'sell' | 'forge' | 'brew' = 'buy';
   private selectedBookId: string | null = null;
+  private cachedMapBase: { seed: number; img: ImageData } | null = null;
   public renderBag(container: HTMLElement): void {
     const state = gameStore.state, heroIdx = Math.max(0, Math.min(state.party.length - 1, state.selectedHeroIndex));
     const hero = state.party[heroIdx] ?? state.party[0];
@@ -332,25 +333,30 @@ export class ModalsView {
   private drawWorldMapCanvas(canvas: HTMLCanvasElement | null, regions: Array<{ id: string; zone: string; name: string; cam: { x: number; z: number } }>): void {
     const ctx = canvas?.getContext('2d'), ow = getCachedGameData()?.world.zones.overworld;
     if (!ctx || !ow) return;
-    const { width: mapW, depth: mapD } = ow, img = ctx.createImageData(384, 384);
-    for (let py = 0; py < 384; py++) {
-      const gz = Math.min(mapD - 1, Math.floor((py / 384) * mapD));
-      for (let px = 0; px < 384; px++) {
-        const gx = Math.min(mapW - 1, Math.floor((px / 384) * mapW)), idx = gz * mapW + gx;
-        const h = ow.height[idx] ?? 0, tt = ow.tileType[idx] ?? 0;
-        let r = 68, g = 92, b = 56;
-        if (tt === 8 || h < ow.waterLevel) { r = 28; g = 104; b = 142; }
-        else if (tt === 4 || tt === 6) { r = 180; g = 166; b = 138; }
-        else if (tt === 5) { r = 152; g = 128; b = 94; }
-        else if (tt === 3) { r = 204; g = 168; b = 68; }
-        else if (tt === 10) { r = 98; g = 58; b = 120; }
-        else if (h >= 16.5 || tt === 15) { r = 220; g = 226; b = 234; }
-        else if (h >= 11.5 || tt === 7) { r = 122; g = 118; b = 112; }
-        else if (tt === 2) { r = 48; g = 78; b = 44; }
-        else { const sh = Math.min(30, h * 2.2); r = 66 + sh; g = 94 + sh * 0.8; b = 52 + sh * 0.5; }
-        const o = (py * 384 + px) * 4;
-        img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = 255;
+    const { width: mapW, depth: mapD } = ow, seed = gameStore.state.worldSeed;
+    let img = this.cachedMapBase?.seed === seed ? this.cachedMapBase.img : null;
+    if (!img) {
+      img = ctx.createImageData(384, 384);
+      for (let py = 0; py < 384; py++) {
+        const gz = Math.min(mapD - 1, Math.floor((py / 384) * mapD));
+        for (let px = 0; px < 384; px++) {
+          const gx = Math.min(mapW - 1, Math.floor((px / 384) * mapW)), idx = gz * mapW + gx;
+          const h = ow.height[idx] ?? 0, tt = ow.tileType[idx] ?? 0;
+          let r = 68, g = 92, b = 56;
+          if (tt === 8 || h < ow.waterLevel) { r = 28; g = 104; b = 142; }
+          else if (tt === 4 || tt === 6) { r = 180; g = 166; b = 138; }
+          else if (tt === 5) { r = 152; g = 128; b = 94; }
+          else if (tt === 3) { r = 204; g = 168; b = 68; }
+          else if (tt === 10) { r = 98; g = 58; b = 120; }
+          else if (h >= 16.5 || tt === 15) { r = 220; g = 226; b = 234; }
+          else if (h >= 11.5 || tt === 7) { r = 122; g = 118; b = 112; }
+          else if (tt === 2) { r = 48; g = 78; b = 44; }
+          else { const sh = Math.min(30, h * 2.2); r = 66 + sh; g = 94 + sh * 0.8; b = 52 + sh * 0.5; }
+          const o = (py * 384 + px) * 4;
+          img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = 255;
+        }
       }
+      this.cachedMapBase = { seed, img };
     }
     ctx.putImageData(img, 0, 0);
     if (ow.leyLines) {

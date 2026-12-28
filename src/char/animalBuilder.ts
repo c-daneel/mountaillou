@@ -195,7 +195,14 @@ class AnimalMeshBuilder {
   }
 }
 
+const animalGeoCache = new Map<string, { geometry: THREE.BufferGeometry; bp: Record<string, [number, number, number]> }>();
+const spiderGeoCache = new Map<string, { geometry: THREE.BufferGeometry; abs: Record<string, [number, number, number]> }>();
+export const hasCachedAnimalGeo = (cfg: QuadrupedPresetConfig): boolean => animalGeoCache.has(JSON.stringify(cfg));
+export const hasCachedSpiderGeo = (cfg: SpiderPresetConfig): boolean => spiderGeoCache.has(JSON.stringify(cfg));
+let _lastAnimalBp: Record<string, [number, number, number]> = {};
+
 function makeRig(bp: Record<string, [number, number, number]>): { bones: THREE.Bone[]; boneMap: Record<string, THREE.Bone>; rest: Record<string, THREE.Vector3> } {
+  _lastAnimalBp = bp;
   const abs: Record<string, [number, number, number]> = { root: [0, 0, 0], ...bp };
   const bones: THREE.Bone[] = [], boneMap: Record<string, THREE.Bone> = {}, rest: Record<string, THREE.Vector3> = {};
   for (const name of BONE_NAMES) { const bn = new THREE.Bone(); bn.name = name; bones.push(bn); boneMap[name] = bn; }
@@ -209,6 +216,14 @@ function makeRig(bp: Record<string, [number, number, number]>): { bones: THREE.B
 }
 
 export function buildProceduralAnimal(cfg: QuadrupedPresetConfig): BuiltAnimal {
+  const ck = JSON.stringify(cfg), hit = animalGeoCache.get(ck);
+  if (hit) return { geometry: hit.geometry, ...makeRig(hit.bp) };
+  const built = buildProceduralAnimalUncached(cfg);
+  built.geometry.userData.shared = true;
+  animalGeoCache.set(ck, { geometry: built.geometry, bp: _lastAnimalBp });
+  return built;
+}
+function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal {
   const b = new AnimalMeshBuilder();
   const noseCol: RGB3 = [0.09, 0.08, 0.08], hoofCol: RGB3 = [0.14, 0.12, 0.11], ivory: RGB3 = [0.90, 0.85, 0.74];
 
@@ -640,7 +655,19 @@ const SPIDER_PARENTS: Record<string, string | null> = {
   r1: 'body', r1b: 'r1', r2: 'body', r2b: 'r2', r3: 'body', r3b: 'r3', r4: 'body', r4b: 'r4',
 };
 
+function makeSpiderRig(abs: Record<string, [number, number, number]>) {
+  const bones: THREE.Bone[] = [], boneMap: Record<string, THREE.Bone> = {}, rest: Record<string, THREE.Vector3> = {};
+  for (const name of SPIDER_BONES) { const bn = new THREE.Bone(); bn.name = name; bones.push(bn); boneMap[name] = bn; }
+  for (const name of SPIDER_BONES) {
+    const pn = SPIDER_PARENTS[name], a = abs[name] ?? [0, 0, 0], pa = pn ? (abs[pn] ?? [0, 0, 0]) : [0, 0, 0];
+    boneMap[name].position.set(a[0] - pa[0], a[1] - pa[1], a[2] - pa[2]); rest[name] = boneMap[name].position.clone();
+    if (pn) boneMap[pn].add(boneMap[name]);
+  }
+  return { bones, boneMap, rest };
+}
 export function buildProceduralSpider(cfg: SpiderPresetConfig): BuiltAnimal {
+  const ck = JSON.stringify(cfg), hit = spiderGeoCache.get(ck);
+  if (hit) return { geometry: hit.geometry, ...makeSpiderRig(hit.abs) };
   const b = new AnimalMeshBuilder();
   const main: RGB3 = cfg.main, dark: RGB3 = cfg.dark, mark: RGB3 = cfg.mark, eyeCol: RGB3 = cfg.eye;
   const bp: Record<string, [number, number, number]> = {
@@ -685,14 +712,7 @@ export function buildProceduralSpider(cfg: SpiderPresetConfig): BuiltAnimal {
       b.cone(mx, my, mz, fx, fy, fz, 0.015, 0.005, main, dark, [[lBi, 1]], 5);
     }
   }
-  const abs: Record<string, [number, number, number]> = { root: [0, 0, 0], ...bp };
-  const bones: THREE.Bone[] = [], boneMap: Record<string, THREE.Bone> = {}, rest: Record<string, THREE.Vector3> = {};
-  for (const name of SPIDER_BONES) { const bn = new THREE.Bone(); bn.name = name; bones.push(bn); boneMap[name] = bn; }
-  for (const name of SPIDER_BONES) {
-    const pn = SPIDER_PARENTS[name], a = abs[name] ?? [0, 0, 0], pa = pn ? (abs[pn] ?? [0, 0, 0]) : [0, 0, 0];
-    boneMap[name].position.set(a[0] - pa[0], a[1] - pa[1], a[2] - pa[2]);
-    rest[name] = boneMap[name].position.clone();
-    if (pn) boneMap[pn].add(boneMap[name]);
-  }
-  return { geometry: b.finalize(), bones, boneMap, rest };
+  const abs: Record<string, [number, number, number]> = { root: [0, 0, 0], ...bp }, geometry = b.finalize();
+  geometry.userData.shared = true; spiderGeoCache.set(ck, { geometry, abs });
+  return { geometry, ...makeSpiderRig(abs) };
 }

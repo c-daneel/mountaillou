@@ -10,7 +10,9 @@ const CLIP_BASE_DUR: Record<string, number> = { Attack: 0.65, Cast: 0.65, Throw:
 const ITEM_COLORS: Record<ItemUsePropVfx['kind'], number> = { potion: 0x34d399, food: 0xf59e0b, elixir: 0xfef08a, wine: 0xe11d48, pickup: 0x38bdf8 };
 
 export class CharacterAnimator {
-  private readonly rigs = new Map<string, ActorEntry>();
+  private readonly globalRigs = new Map<string, ActorEntry>();
+  private readonly zoneRigs = new Map<string, Map<string, ActorEntry>>();
+  private activeZoneId = 'overworld';
   private readonly itemVfxList: ItemUsePropVfx[] = [];
   private readonly vfxRoot = new THREE.Group();
   private sceneAttached = false;
@@ -32,50 +34,67 @@ export class CharacterAnimator {
     scene.add(this.vfxRoot);
   }
 
+  private mapFor(key: string): Map<string, ActorEntry> {
+    if (!key.startsWith('ent_')) return this.globalRigs;
+    let zm = this.zoneRigs.get(this.activeZoneId);
+    if (!zm) { zm = new Map(); this.zoneRigs.set(this.activeZoneId, zm); }
+    return zm;
+  }
+  public setActiveZone(zoneId: string): void {
+    if (this.activeZoneId === zoneId) return;
+    const prev = this.zoneRigs.get(this.activeZoneId);
+    if (prev) for (const e of prev.values()) if (e.moving) { e.moving = false; e.actor.setMoving(false); }
+    this.activeZoneId = zoneId;
+  }
+  public disposeZone(zoneId: string): void {
+    const zm = this.zoneRigs.get(zoneId);
+    if (!zm) return;
+    for (const e of zm.values()) e.actor.dispose();
+    this.zoneRigs.delete(zoneId);
+  }
+  public clearAllZones(): void {
+    for (const zid of Array.from(this.zoneRigs.keys())) this.disposeZone(zid);
+  }
   public registerActor(key: string, actor: CharacterActorHandle, opts?: { worldAnchor?: THREE.Object3D; inCombat?: boolean }): void {
     this.unregister(key);
     const inCombat = Boolean(opts?.inCombat), anchor = opts?.worldAnchor ?? actor.root;
     actor.setCombatMode(inCombat);
-    this.rigs.set(key, { key, actor, worldAnchor: anchor, inCombat, moving: false, dead: false });
+    this.mapFor(key).set(key, { key, actor, worldAnchor: anchor, inCombat, moving: false, dead: false });
     actor.update(0.016, performance.now() * 0.001, anchor);
   }
-
-  public getActor(key: string): CharacterActorHandle | undefined { return this.rigs.get(key)?.actor; }
-  public hasRig(key: string): boolean { return this.rigs.has(key); }
-
+  public getActor(key: string): CharacterActorHandle | undefined { return this.mapFor(key).get(key)?.actor; }
+  public hasRig(key: string): boolean { return this.mapFor(key).has(key); }
   public unregister(key: string, dispose = true): void {
-    const existing = this.rigs.get(key);
+    const m = this.mapFor(key), existing = m.get(key);
     if (!existing) return;
-    this.rigs.delete(key);
+    m.delete(key);
     if (dispose) existing.actor.dispose();
   }
-
   public clearByPrefix(prefix: string): void {
-    for (const key of Array.from(this.rigs.keys())) if (key.startsWith(prefix)) this.unregister(key, true);
-  }
-
-  public setCombatStance(key: string, inCombat: boolean): void {
-    const entry = this.rigs.get(key);
-    if (!entry || entry.dead || entry.inCombat === inCombat) return;
-    entry.inCombat = inCombat;
-    entry.actor.setCombatMode(inCombat);
-  }
-
-  public setCombatParticipants(activeKeys: Set<string> | null): void {
-    for (const [key, entry] of this.rigs.entries()) {
-      if (!entry.dead) this.setCombatStance(key, activeKeys !== null && activeKeys.has(key));
+    const maps = prefix.startsWith('ent_') ? [this.zoneRigs.get(this.activeZoneId)] : [this.globalRigs, this.zoneRigs.get(this.activeZoneId)];
+    for (const m of maps) {
+      if (!m) continue;
+      for (const key of Array.from(m.keys())) if (key.startsWith(prefix)) { const e = m.get(key)!; m.delete(key); e.actor.dispose(); }
     }
   }
-
-  public setMoving(key: string, moving: boolean, timeScale = 1.0): void {
-    const entry = this.rigs.get(key);
-    if (!entry || entry.dead) return;
-    entry.moving = moving;
-    entry.actor.setMoving(moving, timeScale);
+  public setCombatStance(key: string, inCombat: boolean): void {
+    const entry = this.mapFor(key).get(key);
+    if (!entry || entry.dead || entry.inCombat === inCombat) return;
+    entry.inCombat = inCombat; entry.actor.setCombatMode(inCombat);
   }
-
+  public setCombatParticipants(activeKeys: Set<string> | null): void {
+    for (const m of [this.globalRigs, this.zoneRigs.get(this.activeZoneId)]) {
+      if (!m) continue;
+      for (const [key, entry] of m.entries()) if (!entry.dead) this.setCombatStance(key, activeKeys !== null && activeKeys.has(key));
+    }
+  }
+  public setMoving(key: string, moving: boolean, timeScale = 1.0): void {
+    const entry = this.mapFor(key).get(key);
+    if (!entry || entry.dead) return;
+    entry.moving = moving; entry.actor.setMoving(moving, timeScale);
+  }
   public playOneShot(key: string, clipName: AnimClipName, opts?: { timeScale?: number; onDone?: () => void; holdFinalFrame?: boolean }): number {
-    const entry = this.rigs.get(key);
+    const entry = this.mapFor(key).get(key);
     if (!entry || (entry.dead && clipName !== 'Death')) { opts?.onDone?.(); return 0; }
     if (clipName === 'Death' || opts?.holdFinalFrame) { entry.dead = true; entry.actor.setDead(true); }
     entry.actor.playOneShot(clipName, opts?.onDone);
@@ -106,18 +125,21 @@ export class CharacterAnimator {
     const safeDt = Math.min(0.05, Math.max(0.001, dt)), tSec = timeSec ?? performance.now() * 0.001;
     this.frameTick = (this.frameTick + 1) & 0xffff;
     let idx = 0;
-    for (const entry of this.rigs.values()) {
+    const stepEntry = (entry: ActorEntry, checkDist: boolean) => {
       let stepDt = safeDt;
-      if (!entry.key.startsWith('hero_') && !entry.key.startsWith('sum_') && !entry.inCombat) {
+      if (checkDist && !entry.inCombat) {
         const pos = entry.worldAnchor.position;
-        if (!entry.worldAnchor.visible || Math.abs(pos.x - focusX) > 54 || Math.abs(pos.z - focusZ) > 54) continue;
+        if (!entry.worldAnchor.visible || Math.abs(pos.x - focusX) > 54 || Math.abs(pos.z - focusZ) > 54) return;
         if (!entry.moving && Math.hypot(pos.x - focusX, pos.z - focusZ) > 20) {
-          if (((this.frameTick + idx++) & 1) !== 0) continue;
+          if (((this.frameTick + idx++) & 1) !== 0) return;
           stepDt = Math.min(0.05, safeDt * 2);
         }
       }
       entry.actor.update(stepDt, tSec, entry.worldAnchor, groundFn);
-    }
+    };
+    for (const entry of this.globalRigs.values()) stepEntry(entry, false);
+    const zm = this.zoneRigs.get(this.activeZoneId);
+    if (zm) for (const entry of zm.values()) stepEntry(entry, true);
 
     for (let i = this.itemVfxList.length - 1; i >= 0; i--) {
       const v = this.itemVfxList[i];

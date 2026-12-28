@@ -78,8 +78,13 @@ function resolveWanderSpec(inst: WorldInstance, kind: LivingEntityRef['kind'], i
   return { radius: isTown ? 7 : 5, speed: isElder ? 1.42 : 1.68, canVisit: isTown && (a === 'npc_villager_man' || a === 'npc_villager_woman'), isTown };
 }
 
+interface CachedLivingZone {
+  zone: WorldZoneData; agents: WanderAgent[]; agentByIndex: Map<number, WanderAgent>;
+  doorways: BuildingDoorway[]; pois: TownPoi[]; safeSpawns: Array<[number, number]>;
+}
 export class LivingWorldSystem {
   private zone: WorldZoneData | null = null;
+  private zoneCache = new Map<string, CachedLivingZone>();
   private agents: WanderAgent[] = [];
   private agentByIndex = new Map<number, WanderAgent>();
   private doorways: BuildingDoorway[] = [];
@@ -116,10 +121,30 @@ export class LivingWorldSystem {
     });
   }
 
+  public evictZone(zoneId: string): void { this.zoneCache.delete(zoneId); }
+  public clearCache(): void { this.zoneCache.clear(); this.activeVisitors.clear(); }
+
   public initZone(zone: WorldZoneData, worldData: WorldData, spawnedProps: LivingEntityRef[]): void {
-    this.zone = zone;
-    this.agents = []; this.agentByIndex.clear(); this.doorways = []; this.pois = []; this.safeSpawns = [];
     this.dialogueNpcIdx = null; this.approachingNpcIdx = null;
+    const cached = this.zoneCache.get(zone.id);
+    if (cached && cached.zone === zone) {
+      this.zone = cached.zone; this.agents = cached.agents; this.agentByIndex = cached.agentByIndex;
+      this.doorways = cached.doorways; this.pois = cached.pois; this.safeSpawns = cached.safeSpawns;
+      const nowSec = this.clockSec;
+      for (const ag of this.agents) {
+        if (ag.state === 'walking') { ag.path = []; ag.pathIdx = 0; ag.state = 'idle'; characterAnimator.setMoving(`ent_${ag.prop.index}`, false); }
+        if (zone.id === 'overworld') {
+          const vis = this.activeVisitors.get(ag.prop.index);
+          if (ag.state === 'inside_building' && (!vis || vis.untilTimeSec <= nowSec)) {
+            this.activeVisitors.delete(ag.prop.index);
+            ag.state = 'idle'; ag.activeDoor = null; ag.prop.group.visible = true; ag.timer = 1.5;
+          }
+        }
+      }
+      return;
+    }
+    this.zone = zone;
+    this.agents = []; this.agentByIndex = new Map(); this.doorways = []; this.pois = []; this.safeSpawns = [];
     const isInt = isInteriorZone(zone.id);
     if (zone.id === 'overworld') {
       for (const r of worldData.regions) if (r.zone === 'overworld') this.safeSpawns.push([r.spawnX ?? r.cam.x, r.spawnZ ?? r.cam.z]);
@@ -164,6 +189,7 @@ export class LivingWorldSystem {
       if (ag.state === 'inside_building') sp.group.visible = false;
       this.agents.push(ag); this.agentByIndex.set(sp.index, ag);
     }
+    this.zoneCache.set(zone.id, { zone, agents: this.agents, agentByIndex: this.agentByIndex, doorways: this.doorways, pois: this.pois, safeSpawns: this.safeSpawns });
   }
 
   public isEntityInsideBuilding(instanceIndex: number): boolean {
