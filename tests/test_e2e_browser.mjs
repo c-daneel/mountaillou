@@ -989,6 +989,24 @@ try {
     assert.ok(doorCheck.startExitDist <= 0.05, `Villager exited ${doorCheck.startExitDist.toFixed(2)}m away from doorstep threshold`);
     assert.equal(doorCheck.minScale, 1, `Villager shrank below 1.0 during building transition (${doorCheck.minScale})`);
     assert.equal(doorCheck.maxScale, 1, `Villager scaled above 1.0 during building transition (${doorCheck.maxScale})`);
+
+    // Rebuilt Catacomb Ghoul (goblin slot) manifold geometry & normal sanity lock
+    const ghoulMeshDiag = await page.evaluate(async () => {
+      const g = window.__MONT_GAME__;
+      g.store.setZone('dungeon_mines', 14, 22, 'dungeon_mines');
+      const sp = g.streamer.spawnedProps.find((p) => p.inst.asset === 'enemy_crypt_ghoul');
+      if (!sp) return null;
+      g.streamer.forceStreamNow(sp.group.position.x, sp.group.position.z, 12);
+      let mesh = null;
+      sp.group.traverse((o) => { if (o.isSkinnedMesh) mesh = o; });
+      if (!mesh) return null;
+      const pos = mesh.geometry.getAttribute('position').array, nrm = mesh.geometry.getAttribute('normal').array;
+      let bad = 0;
+      for (let i = 0; i < pos.length; i++) if (!Number.isFinite(pos[i])) bad++;
+      for (let i = 0; i < nrm.length; i++) if (!Number.isFinite(nrm[i])) bad++;
+      return { verts: pos.length / 3, tris: mesh.geometry.index.count / 3, bad };
+    });
+    assert.ok(ghoulMeshDiag && ghoulMeshDiag.verts >= 3000 && ghoulMeshDiag.tris >= 5500 && ghoulMeshDiag.bad === 0, `Bad rebuilt Catacomb Ghoul mesh: ${JSON.stringify(ghoulMeshDiag)}`);
   });
 
   // 6. Zero errors & Bug #7 Lock (no wasted foe_dwarf/foe_imp/foe_ogre HTTP requests)

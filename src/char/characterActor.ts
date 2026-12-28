@@ -631,14 +631,13 @@ export class BipedActor implements CharacterActorHandle {
     P[HY] = bob - 0.018 * runK; P[HZ] = 0.035 * runK;
     if ((combatW > 0 || cs === 'feral' || cs === 'gargoyle') && idle > 0.05) {
       const prevLTh = P[IX.lTh], prevLSh = P[IX.lSh], prevRTh = P[IX.rTh], prevRSh = P[IX.rSh];
-      const crouchY = cs === 'feral' ? -0.11 : cs === 'gargoyle' ? -0.10 : this.cfg.isRogue ? -0.14 : -0.055;
-      P[HY] = lerp(P[HY], crouchY, idle);
-      if (this.cfg.isRogue) P[IX.spine] += 0.24 * idle; else if (cs === 'feral') P[IX.spine] += 0.32 * idle; else if (cs === 'gargoyle') P[IX.spine] += 0.24 * idle;
-      solveLeg2Bone(P, 'l', 0.18 - P[HZ], this.leg.an - (this.leg.hh + P[HY] + this.leg.hj), this.leg);
-      solveLeg2Bone(P, 'r', -0.15 - P[HZ], this.leg.an - (this.leg.hh + P[HY] + this.leg.hj), this.leg);
-      P[IX.lTh] = lerp(prevLTh, P[IX.lTh], idle); P[IX.lSh] = lerp(prevLSh, P[IX.lSh], idle);
-      P[IX.rTh] = lerp(prevRTh, P[IX.rTh], idle); P[IX.rSh] = lerp(prevRSh, P[IX.rSh], idle);
-      P[IX.lTh + 1] = 0.14 * idle; P[IX.rTh + 1] = -0.22 * idle; P[IX.lTh + 2] += 0.06 * idle; P[IX.rTh + 2] -= 0.06 * idle;
+      P[HY] = lerp(P[HY], cs === 'feral' ? -0.09 : cs === 'gargoyle' ? -0.10 : this.cfg.isRogue ? -0.14 : -0.055, idle);
+      if (this.cfg.isRogue) P[IX.spine] += 0.24 * idle; else if (cs === 'feral') { P[IX.spine] += 0.30 * idle; P[IX.chest + 1] += stSide * 0.14 * idle; } else if (cs === 'gargoyle') P[IX.spine] += 0.24 * idle;
+      const dzL = cs === 'feral' ? (stSide > 0 ? 0.14 : -0.10) : 0.18, dzR = cs === 'feral' ? (stSide > 0 ? -0.10 : 0.14) : -0.15, legDy = this.leg.an - (this.leg.hh + P[HY] + this.leg.hj);
+      solveLeg2Bone(P, 'l', dzL - P[HZ], legDy, this.leg); solveLeg2Bone(P, 'r', dzR - P[HZ], legDy, this.leg);
+      P[IX.lTh] = lerp(prevLTh, P[IX.lTh], idle); P[IX.lSh] = lerp(prevLSh, P[IX.lSh], idle); P[IX.rTh] = lerp(prevRTh, P[IX.rTh], idle); P[IX.rSh] = lerp(prevRSh, P[IX.rSh], idle);
+      P[IX.lTh + 1] = 0.18 * idle; P[IX.rTh + 1] = -0.18 * idle; P[IX.lTh + 2] += 0.08 * idle; P[IX.rTh + 2] -= 0.08 * idle;
+      P[IX.lFoot] = lerp(P[IX.lFoot], -(P[IX.hips] + P[IX.lTh] + P[IX.lSh]), idle); P[IX.rFoot] = lerp(P[IX.rFoot], -(P[IX.hips] + P[IX.rTh] + P[IX.rSh]), idle);
     } else if (ic > 0.02) {
       const prevLTh = P[IX.lTh], prevLSh = P[IX.lSh], prevRTh = P[IX.rTh], prevRSh = P[IX.rSh];
       const idleDrop = cs === 'undead' ? -0.065 : isGuard ? -0.020 : -0.024;
@@ -672,8 +671,10 @@ export class BipedActor implements CharacterActorHandle {
       else if (pv === 2) { bV(fSide + 'UA', -0.04, -fSg * 0.16, fSg * 0.26); bV(fSide + 'FA', -0.66, 0, -fSg * 0.20); bV(fSide + 'Hand', 0.06, 0, -fSg * 0.06); }
     }
     if (cs === 'feral') {
-      setP(P, 'lUA', -0.52 + breath * 0.03, -0.16, 0.14); setP(P, 'lFA', -0.88, 0, 0);
-      setP(P, 'rUA', -0.62 - breath * 0.03, 0.18, -0.14); setP(P, 'rFA', -0.96, 0, 0); P[IX.head] -= 0.18 * idle;
+      const hiL = stSide < 0, sw = sPh * 0.26 * move;
+      setP(P, 'lUA', (hiL ? -0.56 : -0.28) + sw + breath * 0.03, hiL ? -0.14 : -0.22, hiL ? 0.22 : 0.26); setP(P, 'lFA', (hiL ? -0.92 : -0.58) - Math.max(0, sPh) * 0.18 * move, 0, -0.08);
+      setP(P, 'rUA', (hiL ? -0.28 : -0.56) - sw - breath * 0.03, hiL ? 0.22 : 0.14, hiL ? -0.26 : -0.22); setP(P, 'rFA', (hiL ? -0.58 : -0.92) - Math.max(0, -sPh) * 0.18 * move, 0, 0.08);
+      setP(P, 'lHand', 0.18, 0, -0.12); setP(P, 'rHand', 0.18, 0, 0.12); P[IX.head] -= 0.22 * idle; P[IX.head + 2] += stSide * 0.11 * idle;
     } else if (cs === 'gargoyle') {
       setP(P, 'lUA', -0.44 + breath * 0.025, -0.18, 0.12); setP(P, 'lFA', -0.82, 0, 0);
       setP(P, 'rUA', -0.46 - breath * 0.025, 0.18, -0.12); setP(P, 'rFA', -0.84, 0, 0); P[IX.head] -= 0.14 * idle;
