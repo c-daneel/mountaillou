@@ -452,11 +452,12 @@ export class WorldStreamer {
           this.hoverDoorFrameMesh.position.set(sp.inst.x, 1.1, sp.inst.z); this.hoverDoorFrameMesh.visible = true;
           return;
         }
-        if (sp.loaded) { this.applyLiveObjectOutline(sp.kind === 'npc' || sp.kind === 'enemy' || sp.kind === 'wildlife' ? null : `asset:${sp.inst.asset}`, sp.group); return; }
+        if (sp.kind === 'npc' || sp.kind === 'enemy' || sp.kind === 'wildlife') { if (sp.loaded) { this.applyLiveObjectOutline(null, sp.group); return; } }
+        else { this.applyStaticAssetOutline(`asset:${sp.inst.asset}`, sp.inst.asset, sp.group.position.x, sp.group.position.y, sp.group.position.z, sp.group.rotation.y, sp.inst.scale || 1); return; }
       }
       const bProxy = this.buildingHitProxies.find((bp) => bp.userData?.instanceIndex === pick.instanceIndex);
       if (bProxy && pick.instance) {
-        this.applyStaticAssetOutline(`asset:${pick.instance.asset}`, pick.instance.asset, bProxy.position.x, bProxy.position.y, bProxy.position.z, bProxy.rotation.y, bProxy.scale.x);
+        this.applyStaticAssetOutline(`asset:${pick.instance.asset}`, pick.instance.asset, bProxy.position.x, bProxy.position.y, bProxy.position.z, bProxy.rotation.y, pick.instance.scale || 1);
         return;
       }
     }

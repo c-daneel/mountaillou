@@ -188,6 +188,20 @@ try {
       cs.desiredYaw = cs.yaw = yaw; cs.desiredPitch = cs.pitch = pitch;
     }, camBefore);
 
+    // Verify Château hover outline uses exact building scale (not 1.15x hit-proxy scale)
+    const chateauOutline = await page.evaluate(async () => {
+      const g = window.__MONT_GAME__, ow = g.streamer.activeZone;
+      const idx = ow.instances.findIndex((i) => i.asset === 'bldg_montaillou_chateau');
+      if (idx < 0) return null;
+      const inst = ow.instances[idx];
+      g.streamer.setHoverPick({ kind: 'portal', point: { x: inst.x, y: inst.y, z: inst.z }, instanceIndex: idx, instance: inst });
+      await new Promise((r) => setTimeout(r, 200));
+      const res = { instScale: inst.scale || 1, outlineScale: g.streamer.hoverOutlineMesh.scale.x, visible: g.streamer.hoverOutlineMesh.visible };
+      g.streamer.clearHoverHighlight();
+      return res;
+    });
+    assert.ok(chateauOutline && chateauOutline.visible && Math.abs(chateauOutline.outlineScale - chateauOutline.instScale) < 1e-4, `Château outline scale mismatch: ${JSON.stringify(chateauOutline)}`);
+
     // Verify character plate tiny XP bars render directly under Lv and reflect XP progress
     const xpBarCheck = await page.evaluate(() => {
       const g = window.__MONT_GAME__;
