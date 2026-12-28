@@ -243,10 +243,33 @@ export function buildProceduralHair(style: string, body: HairBodyInput, eq: Outf
   if (!style || style === 'bald' || style === 'none') return null;
   const sk = buildSkullMap(body), sm = new StrandMesh(), eff = eq.head?.t === 'hood' ? 'hoodfringe' : style;
   if (eff === 'hoodfringe') {
-    for (let i = -3; i <= 3; i++) {
-      const az = i * 0.22, pts: number[][] = [], ws: number[] = [];
-      for (let s = 0; s <= 4; s++) { const t = s / 4; pts.push(sk.ptDir(sk.dirOf(az + Math.sign(i || 1) * 0.06 * t, lerp(0.56, 0.26 - Math.abs(i) * 0.04, t)), 0.005 + 0.004 * Math.sin(t * PI))); ws.push(s === 4 ? 0.003 : 0.016 * (1 - 0.45 * t * t)); }
-      sm.lock(pts, ws, sk.dirOf(az, 0.35), 0.005, 0.3, 0.62, 0.94);
+    // Full low-profile skull-hugging scalp cap inside hood lining (ZERO bald forehead/temple gap!)
+    const longish = style === 'long' || style === 'wild' || style === 'curly' || style === 'ponytail' || style === 'braid';
+    sm.whorlShell(sk, {
+      lift: (az, _el, fv) => (0.0055 + 0.0018 * Math.sin(fv * PI)) + Math.sin(az * 14) * 0.0008,
+      line: (az) => hairlineEl(az, longish ? 'low' : 'normal') - (longish ? 0.03 : 0.0),
+    });
+    if (longish) {
+      // Soft side-parted curtain locks sweeping across upper temples & framing cheeks cleanly inside the cowl
+      for (const s of [-1, 1]) {
+        for (let i = 0; i < 4; i++) {
+          const az0 = s * (0.08 + i * 0.14), az1 = s * (0.68 + i * 0.15), pts: number[][] = [], ws: number[] = [];
+          for (let k = 0; k <= 6; k++) {
+            const t = k / 6, az = lerp(az0, az1, Math.pow(t, 0.72));
+            const el = lerp(0.56 - i * 0.03, -0.34 - i * 0.04, Math.pow(t, 1.08));
+            const p = sk.ptDir(sk.dirOf(az, el), 0.0065 + 0.003 * Math.sin(t * PI));
+            if (t > 0.55) { p[1] -= (t - 0.55) * 0.065; p[2] += (t - 0.55) * 0.008; }
+            pts.push(p); ws.push(k === 6 ? 0.002 : (0.0155 - i * 0.001) * (1 - 0.45 * t * t));
+          }
+          sm.lock(pts, ws, sk.dirOf(az1, 0.08), 0.0045, 0.35, 0.62, 0.96);
+        }
+      }
+    } else {
+      for (const s of [-1, 1]) for (let i = 0; i < 2; i++) {
+        const az = s * (0.58 + i * 0.24), pts: number[][] = [], ws: number[] = [];
+        for (let k = 0; k <= 4; k++) { const t = k / 4; pts.push(sk.ptDir(sk.dirOf(az + s * 0.08 * t, lerp(0.46, -0.04, t)), 0.006)); ws.push(k === 4 ? 0.002 : 0.013 * (1 - 0.4 * t)); }
+        sm.lock(pts, ws, sk.dirOf(az, 0.2), 0.0038, 0.3, 0.64, 0.94);
+      }
     }
   } else if (eff === 'crop' || eff === 'short') {
     const sh = eff === 'short';

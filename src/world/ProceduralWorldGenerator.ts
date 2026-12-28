@@ -370,7 +370,7 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     ['tree_blossoming_apple_orchard', 15.8, -3.6, 0.4, 0.88, undefined, { occRadius: 1.6 }],
     ['tree_alpine_cypress', 8.0, -9.0, 0.2, 0.92, undefined, { occRadius: 1.0 }],
     ['terrain_stone_well', 3.6, 6.6, 0.35, 1.02, 'Montaillou Village Well', { occRadius: 1.15 }],
-    ['terrain_market_stall', -4.4, 6.4, 0.55, 0.96, 'Village Produce Stall', { occRadius: 1.45 }],
+    ['terrain_market_stall', -4.4, 6.4, Math.PI / 2, 0.96, 'Village Produce Stall', { occRadius: 1.45 }],
     ['prop_street_lantern_bench', -2.6, 2.8, 0.0, 0.95, undefined, { occRadius: 0.95 }],
     ['prop_street_lantern_bench', 3.0, 11.8, -1.3, 0.95, undefined, { occRadius: 0.95 }],
     ['prop_woodpile_shed', -10.8, 10.8, 0.4, 0.96, undefined, { occRadius: 1.2 }],
@@ -455,10 +455,10 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
   const dc: PlaceOpts = { registerDoorway: true, registerChimney: true };
   const dr: PlaceOpts = { registerDoorway: true };
   placeBatch(ctx, cx, cz, 'valfoix', [
-    ['prop_town_fountain_plaza', 0, 0, 0, 1.08, 'Valfoix Market Fountain', { occRadius: 1.55 }],
-    ['terrain_market_stall', -4.7, -4.5, 0.68, 0.96, 'Crimson Cloth Market Stall', { occRadius: 1.35 }],
-    ['kit_market_stall_green', 4.7, -4.5, -0.68, 0.96, 'Green Herb & Produce Stall', { occRadius: 1.35 }],
-    ['kit_market_stall_blue', 4.7, 4.5, -2.42, 0.96, 'Azure Spice & Wool Stall', { occRadius: 1.35 }],
+    ['prop_town_fountain_plaza', 0, 0, 0, 1.08, 'Valfoix Market Fountain', { occRadius: 1.25 }],
+    ['terrain_market_stall', -4.7, -4.5, Math.atan2(4.7, 4.5), 0.96, 'Crimson Cloth Market Stall', { occRadius: 1.35 }],
+    ['kit_market_stall_green', 4.7, -4.5, Math.atan2(-4.7, 4.5), 0.96, 'Green Herb & Produce Stall', { occRadius: 1.35 }],
+    ['kit_market_stall_blue', 4.7, 4.5, Math.atan2(-4.7, -4.5), 0.96, 'Azure Spice & Wool Stall', { occRadius: 1.35 }],
     ['terrain_bounty_board', -4.6, 4.3, 2.35, 1.0, 'Valfoix Market Bounty Board', { occRadius: 0.9 }],
     // 4 Dense Quarters
     ['terrain_tavern_inn', -7.6, -7.4, 0, 1.18, 'The Golden Fleece Tavern', dc],
@@ -532,7 +532,7 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
     ['pk_book_11', 'book', -3.6, -6.8, 'Charter of Valfoix', 'book_11_valfoix_charter'],
     ['pk_book_12', 'book', 8.2, -4.2, "Master Guilhem's Smithing Treatise", 'book_12_smith_treatise'],
     ['pk_book_18', 'book', -8.2, 4.2, "Anselme's Apothecary Compendium", 'book_18_apothecary_compendium'],
-    ['pk_book_19', 'book', -5.4, -4.8, "Jaufre's Troubadour Songbook", 'book_19_troubadour_songbook'],
+    ['pk_book_19', 'book', -3.3, -5.4, "Jaufre's Troubadour Songbook", 'book_19_troubadour_songbook'],
     ['pk_book_20', 'book', 2.0, -hd + 3.2, "Sergeant Arnaud's Watch Log", 'book_20_arnaud_watch_log'],
     ['pk_bounty_valfoix', 'bounty', -4.6, 4.3, 'Valfoix Market Bounty Board'],
   ];

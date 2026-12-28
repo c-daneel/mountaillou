@@ -79,8 +79,10 @@ export class CapeSim {
     for (let k = 0; k < NP; k++) {
       const M = buildFrame(rest, Math.floor(k / NC), k % NC, new THREE.Matrix4());
       sk.boneInverses[rig.capeBase + k].copy(M).invert();
-      rig.bones[rig.capeBase + k].matrix.copy(M);
-      rig.bones[rig.capeBase + k].matrixWorldNeedsUpdate = true;
+      const bn = rig.bones[rig.capeBase + k];
+      bn.matrixAutoUpdate = false;
+      bn.matrix.copy(M);
+      bn.matrixWorldNeedsUpdate = true;
     }
   }
 
@@ -228,7 +230,7 @@ export class CapeSim {
       _v.set(this.rest[i * 3] - ch[0], this.rest[i * 3 + 1] - ch[1], this.rest[i * 3 + 2] - ch[2]).applyMatrix4(M);
       this.now[i * 3] = _v.x; this.now[i * 3 + 1] = _v.y; this.now[i * 3 + 2] = _v.z;
     }
-    if (!this.initDone || dt > 0.25 || Math.hypot(this.now[MID * 3] - this.anc[MID * 3], this.now[MID * 3 + 2] - this.anc[MID * 3 + 2]) > 2.0) {
+    if (!this.initDone || dt > 0.25 || Math.hypot(this.now[MID * 3] - this.anc[MID * 3], this.now[MID * 3 + 2] - this.anc[MID * 3 + 2]) > 0.65) {
       this.initDone = true; this.acc = 0; this.snapRigid(rig); return;
     }
 

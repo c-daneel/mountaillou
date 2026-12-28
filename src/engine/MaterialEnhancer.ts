@@ -13,6 +13,8 @@ let sharedEntityMetalMat: THREE.MeshPhongMaterial | null = null;
 let cachedBatchedSet: BatchedMaterialSet | null = null;
 let currentEmissiveBoost = 1.55;
 let currentHeroBrightness = 1.16;
+let batchedWaterTimeUniform: { value: number } | null = null;
+export function setBatchedWaterTime(t: number): void { if (batchedWaterTimeUniform) batchedWaterTimeUniform.value = t; }
 
 function loadRepeatTex(url: string): THREE.Texture {
   const tex = new THREE.TextureLoader().load(url, (l) => { l.needsUpdate = true; });
@@ -153,7 +155,31 @@ export function getBatchedWorldMaterials(): BatchedMaterialSet {
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
   attachFastWeatheringShader(metal, { detailStrength: 0.075, mossStrength: 0, contactAO: 0.18, foliageRich: 1, cacheKey: 'mont_phong_v7' });
-  const water = new THREE.MeshPhongMaterial({ name: 'Batched_Water_Phong', color: 0xffffff, vertexColors: true, specular: new THREE.Color(0xbfe8ff), shininess: 96 });
+  const water = new THREE.MeshPhongMaterial({ name: 'Batched_Water_Phong', color: 0xffffff, vertexColors: true, specular: new THREE.Color(0xcceeff), shininess: 112 });
+  const uWaterTime = (batchedWaterTimeUniform = { value: 0 });
+  water.customProgramCacheKey = () => 'mont_water_phong_v2';
+  water.onBeforeCompile = (shader) => {
+    shader.uniforms.uWaterTime = uWaterTime;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWatPos; varying vec3 vWatNorm;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec4 wlp = vec4(transformed, 1.0);
+        #ifdef USE_BATCHING
+          wlp = batchingMatrix * wlp;
+        #endif
+        #ifdef USE_INSTANCING
+          wlp = instanceMatrix * wlp;
+        #endif
+        vWatPos = (modelMatrix * wlp).xyz; vWatNorm = normalize(mat3(modelMatrix) * objectNormal);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uWaterTime; varying vec3 vWatPos; varying vec3 vWatNorm;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float isFall = 1.0 - abs(vWatNorm.y);
+        float w1 = sin(vWatPos.y * 14.0 + uWaterTime * 7.5 + vWatPos.x * 5.0 + vWatPos.z * 5.0);
+        float w2 = sin((vWatPos.x * 8.5 - vWatPos.z * 7.5) + uWaterTime * 4.2) * cos((vWatPos.x * 6.5 + vWatPos.z * 9.0) - uWaterTime * 3.4);
+        float foam = isFall * smoothstep(0.35, 0.92, w1 * 0.65 + 0.35) * 0.42 + (1.0 - isFall) * smoothstep(0.45, 0.95, w2) * 0.22;
+        diffuseColor.rgb = mix(diffuseColor.rgb * (0.94 + 0.08 * w2), vec3(0.84, 0.95, 1.0), clamp(foam, 0.0, 0.55));`);
+  };
   return (cachedBatchedSet = { matte, flock, metal, emissive: getSharedEmissiveMaterial(), water });
 }
 

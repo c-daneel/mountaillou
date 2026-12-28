@@ -10,7 +10,7 @@ import { characterAnimator } from './CharacterAnimator';
 import { getInteriorMeta, isInteriorZone } from './InteriorZones';
 import { clampDestinationOutsideObstacles, findNearestWalkable, findPathAStar, getZoneHeight, isTileWalkable, type GridPoint } from './Pathfinding';
 import type { SceneManager } from './SceneManager';
-import type { PickedWorldEntity, WorldStreamer } from './WorldStreamer';
+import { createTerrainTileOutlineMesh, updateTerrainTileOutline, type PickedWorldEntity, type WorldStreamer } from './WorldStreamer';
 
 interface PendingInteraction { pick: PickedWorldEntity; targetX: number; targetZ: number; interactRadius: number; }
 
@@ -34,28 +34,21 @@ export class ExplorationController {
   private heroCursors: number[] = [];
   private pendingInteraction: PendingInteraction | null = null;
   private markerMesh: THREE.Mesh;
-  private pathPipsMesh: THREE.InstancedMesh;
-  private pipDummy = new THREE.Object3D();
   private markerLife = 0;
+  private savedOverworldCam: { dist: number; yaw: number; pitch: number } | null = null;
   private heldKeys = new Set<string>();
   private aggroCooldown = 0;
   constructor(sceneMgr: SceneManager, streamer: WorldStreamer) {
     this.sceneMgr = sceneMgr; this.streamer = streamer;
-    this.markerMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.92, 0.92).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.30, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })
-    );
-    this.markerMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.96, 0.04, 0.96)), new THREE.LineBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.95 })));
-    this.markerMesh.visible = false;
+    this.markerMesh = createTerrainTileOutlineMesh(0xfde68a, 0.95);
+    this.markerMesh.renderOrder = 19;
     this.sceneMgr.scene.add(this.markerMesh);
-    this.pathPipsMesh = new THREE.InstancedMesh(
-      new THREE.PlaneGeometry(0.22, 0.22).rotateZ(Math.PI / 4).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide, transparent: true, opacity: 0.72, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
-      64
-    );
-    this.pathPipsMesh.count = 0; this.pathPipsMesh.visible = false; this.pathPipsMesh.frustumCulled = false;
-    this.sceneMgr.scene.add(this.pathPipsMesh);
     eventBus.on('zone:changed', ({ zone, spawnX, spawnZ, regionId }) => {
+      const prevZoneId = this.streamer.activeZone?.id;
+      if (prevZoneId === 'overworld' && zone !== 'overworld') {
+        const cs = this.sceneMgr.camState;
+        this.savedOverworldCam = { dist: cs.desiredDist, yaw: cs.desiredYaw, pitch: cs.desiredPitch };
+      }
       this.clearAllPaths(); this.pendingInteraction = null; this.aggroCooldown = 2.0;
       this.streamer.loadZone(zone);
       const zData = this.streamer.activeZone, placed = this.placePartySafely(zData, spawnX, spawnZ);
@@ -65,8 +58,16 @@ export class ExplorationController {
         this.sceneMgr.camState.desiredYaw = 0; this.sceneMgr.camState.desiredPitch = 0.62;
         this.sceneMgr.focusPoint(7.0, 0.7, 7.3, true);
       } else {
-        if (gameStore.state.settings.streetView) { this.sceneMgr.camState.desiredDist = Math.min(this.sceneMgr.camState.desiredDist, 9.5); this.sceneMgr.camState.desiredPitch = 0.24; }
-        else if (this.sceneMgr.camState.desiredPitch > 0.58) { this.sceneMgr.camState.desiredDist = 24; this.sceneMgr.camState.desiredPitch = 0.46; }
+        if (zone === 'overworld' && this.savedOverworldCam) {
+          this.sceneMgr.camState.desiredDist = this.savedOverworldCam.dist;
+          this.sceneMgr.camState.desiredYaw = this.savedOverworldCam.yaw;
+          this.sceneMgr.camState.desiredPitch = this.savedOverworldCam.pitch;
+          this.savedOverworldCam = null;
+        } else if (gameStore.state.settings.streetView) {
+          this.sceneMgr.camState.desiredDist = Math.min(this.sceneMgr.camState.desiredDist, 9.5); this.sceneMgr.camState.desiredPitch = 0.24;
+        } else if (this.sceneMgr.camState.desiredPitch > 0.58) {
+          this.sceneMgr.camState.desiredDist = 24; this.sceneMgr.camState.desiredPitch = 0.46;
+        }
         this.sceneMgr.focusPoint(placed.x, getZoneHeight(zData, placed.x, placed.z), placed.z, true);
       }
       if (regionId) { const reg = this.streamer.worldData.regions.find((r) => r.id === regionId); if (reg) gameStore.setRegion(reg.id, reg.name); }
@@ -116,20 +117,9 @@ export class ExplorationController {
     eventBus.emit('banter:show', { speaker: match.title || match.trigger || 'Party Banter', text });
   }
   private showMarker(dest: GridPoint): void {
-    this.markerMesh.position.set(dest.x, getZoneHeight(this.streamer.activeZone, dest.x, dest.z) + 0.06, dest.z);
-    this.markerMesh.visible = true; this.markerLife = 0.65;
+    updateTerrainTileOutline(this.markerMesh, this.streamer.activeZone, dest.x, dest.z, 0.485, 0.072);
+    this.markerMesh.visible = true; this.markerLife = 0.45;
     audioSystem.playSfx('click');
-  }
-  private refreshPathPips(): void {
-    const party = gameStore.state.party, leadIdx = Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex));
-    const path = this.heroPaths[leadIdx], cursor = this.heroCursors[leadIdx] ?? 0, zone = this.streamer.activeZone;
-    if (!path || cursor >= path.length - 1 || !zone) { this.pathPipsMesh.count = 0; this.pathPipsMesh.visible = false; return; }
-    let cnt = 0;
-    for (let k = cursor, limit = Math.min(path.length - 1, cursor + 64); k < limit; k++) {
-      this.pipDummy.position.set(path[k].x, getZoneHeight(zone, path[k].x, path[k].z) + 0.06, path[k].z);
-      this.pipDummy.updateMatrix(); this.pathPipsMesh.setMatrixAt(cnt++, this.pipDummy.matrix);
-    }
-    this.pathPipsMesh.count = cnt; this.pathPipsMesh.visible = cnt > 0; this.pathPipsMesh.instanceMatrix.needsUpdate = true;
   }
   private findApproachTile(tx: number, tz: number, fromX: number, fromZ: number, interactRadius: number, avoidCenter: boolean): GridPoint {
     const zone = this.streamer.activeZone, cx = Math.round(tx), cz = Math.round(tz), r = Math.ceil(interactRadius), targetY = getZoneHeight(zone, tx, tz);
@@ -324,13 +314,12 @@ export class ExplorationController {
     const party = gameStore.state.party, leadIdx = Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex));
     if (this.markerLife > 0) {
       const lPath = this.heroPaths[leadIdx], lCur = this.heroCursors[leadIdx] ?? 0;
-      if (lPath && lCur < lPath.length) this.markerLife = 0.55; else this.markerLife -= dt;
-      this.markerMesh.scale.setScalar(0.95 + Math.sin(timeSec * 8) * 0.05);
+      if (lPath && lCur < lPath.length) this.markerLife = 0.35; else this.markerLife -= dt;
       if (this.markerLife <= 0) this.markerMesh.visible = false;
     }
     if (gameStore.state.mode !== 'exploration' || party.length === 0) return;
     const leader = party[leadIdx] ?? party[0], zone = this.streamer.activeZone;
-    let anyMoving = false, leaderMoving = false, leadCursorAdvanced = false;
+    let anyMoving = false, leaderMoving = false;
     const movingFlags = new Array<boolean>(party.length).fill(false);
     for (let i = 0; i < party.length; i++) {
       const hero = party[i], path = this.heroPaths[i], cursor = this.heroCursors[i] ?? 0;
@@ -339,7 +328,7 @@ export class ExplorationController {
         continue;
       }
       const target = path[cursor], dx = target.x - hero.gridX, dz = target.z - hero.gridZ, dist = Math.hypot(dx, dz), stepDist = (i === leadIdx ? 4.2 : 4.3) * dt;
-      if (dist <= stepDist + 0.005) { hero.gridX = target.x; hero.gridZ = target.z; this.heroCursors[i] = cursor + 1; if (i === leadIdx) leadCursorAdvanced = true; }
+      if (dist <= stepDist + 0.005) { hero.gridX = target.x; hero.gridZ = target.z; this.heroCursors[i] = cursor + 1; }
       else { hero.gridX += (dx / dist) * stepDist; hero.gridZ += (dz / dist) * stepDist; }
       if (dist > 0.002) {
         anyMoving = true; movingFlags[i] = true; if (i === leadIdx) leaderMoving = true;
@@ -347,7 +336,6 @@ export class ExplorationController {
         if (heroMesh && dist > 0.02) heroMesh.rotation.y = dampAngle(heroMesh.rotation.y, Math.atan2(dx, dz), 14, dt);
       }
     }
-    if (leadCursorAdvanced) this.refreshPathPips();
     if (anyMoving) {
       if (leaderMoving) this.sceneMgr.focusPoint(leader.gridX, getZoneHeight(zone, leader.gridX, leader.gridZ), leader.gridZ, false);
       const reg = this.streamer.findRegionForPoint(leader.gridX, leader.gridZ);
@@ -378,7 +366,7 @@ export class ExplorationController {
     for (let idx = 0; idx < party.length; idx++) characterAnimator.setMoving(`hero_${idx}`, movingFlags[idx], 1.0);
   }
   private clearAllPaths(snapHeroes = false): void {
-    this.heroPaths = []; this.heroCursors = []; this.pathPipsMesh.count = 0; this.pathPipsMesh.visible = false;
+    this.heroPaths = []; this.heroCursors = []; this.markerMesh.visible = false; this.markerLife = 0;
     for (let i = 0; i < gameStore.state.party.length; i++) characterAnimator.setMoving(`hero_${i}`, false);
     if (!snapHeroes || !this.streamer.activeZone) return;
     const zone = this.streamer.activeZone;
@@ -455,7 +443,7 @@ export class ExplorationController {
       }
       nextPaths[i] = withCommit(compInit.commit, chosenPath);
     }
-    this.heroPaths = nextPaths; this.heroCursors = new Array(party.length).fill(0); this.refreshPathPips();
+    this.heroPaths = nextPaths; this.heroCursors = new Array(party.length).fill(0);
     return leadDest;
   }
 }

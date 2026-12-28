@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildProceduralAnimal } from './animalBuilder';
 import {
   buildMorphedBody, buildRigSpec, type CharAssetBundle, type CharacterLook, type CharSkinnedMaterial,
   createCharDepthMaterial, createCharMaterial, femaleHeightMap, maleHeightMap, mapY, paintCharMaterial, smoothNormals, smoothstep,
@@ -219,7 +220,13 @@ function mergeSkinnedParts(parts: BuiltPart[], ankleY: number): THREE.BufferGeom
     for (let i = 0; i < p.n; i++) {
       ao[o + i] = aoByte ? p.ao[i] / 255 : p.ao[i];
       reg[o + i] = p.reg ? p.reg[i] : -1; det[o + i] = p.det ? p.det[i] : 0; col[o + i] = p.col ? p.col[i] : 0;
-      for (let k = 0; k < 4; k++) { si[(o + i) * 4 + k] = p.si[i * 4 + k]; sw[(o + i) * 4 + k] = swByte ? p.sw[i * 4 + k] / 255 : p.sw[i * 4 + k]; }
+      let wSum = 0;
+      for (let k = 0; k < 4; k++) {
+        si[(o + i) * 4 + k] = p.si[i * 4 + k];
+        const wk = swByte ? p.sw[i * 4 + k] / 255 : p.sw[i * 4 + k];
+        sw[(o + i) * 4 + k] = wk; wSum += wk;
+      }
+      if (wSum > 1e-6) { for (let k = 0; k < 4; k++) sw[(o + i) * 4 + k] /= wSum; } else sw[(o + i) * 4] = 1;
     }
     for (let t = 0; t < p.index.length; t++) idx[oi + t] = p.index[t] + o;
     o += p.n; oi += p.index.length;
@@ -511,11 +518,19 @@ export class BipedActor implements CharacterActorHandle {
     }
     const built = buildOutfitPieces(canonicalBody, Math.abs(this.rest.lUA[0]), Math.abs(this.rest.lTh[0]), cfg.look, cfg.eq, this.capeBase);
     for (const p of built.parts) parts.push(mapPart(p));
-    // Hide cranial/facial triangles inside closed full helmets so nose/chin/ears can NEVER clip through steel!
-    if (!isFoe && (cfg.customHead === 'knight_helm' || cfg.customHead === 'sentinel_helm' || cfg.customHead === 'stag_skull_boss' || cfg.customHead === 'warlock_mask')) {
+    // Hide cranial/facial triangles strictly INSIDE closed helmets (y > 1.675 with && preserves 100% of neck!),
+    // and hide upper scalp crown (y > 1.792) inside open helmets & full-crown hats so scalp NEVER pokes through!
+    if (!isFoe) {
       const cPos = canonicalBody.pos, cSi = canonicalBody.si, I = parts[0].index;
-      const inHelm = (v: number) => cSi[v * 4] === BI.head && cPos[v * 3 + 1] > 1.595;
-      for (let t = 0; t < I.length / 3; t++) if (inHelm(I[t * 3]) || inHelm(I[t * 3 + 1]) || inHelm(I[t * 3 + 2])) built.hide.add(t);
+      const headHat = cfg.eq.head?.t;
+      const isClosed = cfg.customHead === 'knight_helm' || cfg.customHead === 'sentinel_helm' || cfg.customHead === 'stag_skull_boss' || cfg.customHead === 'warlock_mask';
+      const isOpenCrown = cfg.customHead === 'kettle_helm' || cfg.customHead === 'barbute_helm' || cfg.customHead === 'inquisitor_hat'
+        || headHat === 'beret' || headHat === 'straw' || headHat === 'merchant' || headHat === 'peasant' || headHat === 'pillbox';
+      if (isClosed || isOpenCrown) {
+        const yMin = isClosed ? 1.675 : 1.792;
+        const inCap = (v: number) => cSi[v * 4] === BI.head && cPos[v * 3 + 1] > yMin;
+        for (let t = 0; t < I.length / 3; t++) if (inCap(I[t * 3]) && inCap(I[t * 3 + 1]) && inCap(I[t * 3 + 2])) built.hide.add(t);
+      }
     }
     if (built.hide.size > 0) {
       const I = parts[0].index, keep = new Uint16Array(I.length);
@@ -540,6 +555,21 @@ export class BipedActor implements CharacterActorHandle {
     const skirtExtra = bt === 'heavyplate' || bt === 'lightplate' ? 0.026 : bt === 'gambeson' ? 0.018 : bt === 'jerkin' ? 0.010 : 0.004;
     if (cfg.weaponId) {
       const w = buildWeaponById(cfg.weaponId, cfg.temperLevel ?? 0);
+      if (w.carry === 'upright') {
+        w.mesh.updateMatrixWorld(true);
+        let minZ = 0;
+        const vTmp = new THREE.Vector3();
+        w.mesh.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh || !m.geometry) return;
+          const pa = m.geometry.getAttribute('position');
+          for (let i = 0; i < pa.count; i++) {
+            vTmp.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld);
+            if (vTmp.z < minZ) minZ = vTmp.z;
+          }
+        });
+        if (minZ < -0.2) w.buttDist = -minZ;
+      }
       this.weapon = w; this.bow = w.bow ?? null; this.pendulum = w.pendulum ?? null;
       const side = w.hand === 'lHand' ? 'l' : 'r';
       w.mesh.position.copy(this.grip[side]); attach(w.hand, w.mesh);
@@ -582,7 +612,8 @@ export class BipedActor implements CharacterActorHandle {
     let instSpeed = 0;
     if (!Number.isNaN(this.prevWorldX) && dt > 1e-4 && dt < 0.25) {
       const ds = Math.hypot(wx - this.prevWorldX, wz - this.prevWorldZ);
-      if (ds < 3.5) { instSpeed = ds / dt; if (ds > 0.0005) this.phase = (this.phase + (Math.PI * ds) / strideLen(Math.min(5.5, instSpeed))) % (Math.PI * 2); }
+      if (ds < Math.max(0.18, dt * 9.0)) { instSpeed = ds / dt; if (ds > 0.0005) this.phase = (this.phase + (Math.PI * ds) / strideLen(Math.min(5.5, instSpeed))) % (Math.PI * 2); }
+      else { this.smoothSpeed = 0; this.moveBlend = 0; this.runBlend = 0; }
     }
     this.prevWorldX = wx; this.prevWorldZ = wz;
     const targetSpeed = instSpeed > 0.08 ? instSpeed : this.moving ? 3.8 : 0;
@@ -662,11 +693,19 @@ export class BipedActor implements CharacterActorHandle {
     } else if (carry === 'torch') {
       setP(P, 'rUA', -0.78 - sPh * 0.08 * move + breath * 0.015 * idle, 0.08, -0.10);
       setP(P, 'rFA', -0.68, 0, 0); setP(P, 'rHand', -0.18, 0, 0);
+    } else if (carry === 'basket') {
+      setP(P, 'rUA', -0.26 - sPh * 0.08 * move + breath * 0.012 * idle, -0.06, -0.16);
+      setP(P, 'rFA', -0.56, 0, 0); setP(P, 'rHand', 0, 0, 0);
+    } else if (carry === 'tankard') {
+      setP(P, 'rUA', -0.26 - sPh * 0.06 * move + breath * 0.012 * idle, 0.12, -0.10);
+      setP(P, 'rFA', -0.98, 0, 0); setP(P, 'rHand', -0.30, 0, 0);
     } else if (carry === 'upright') {
       const walkBob = -sPh * 0.05 * move;
-      setP(P, 'rUA', (combatW ? -0.44 : -0.34) + walkBob + breath * 0.012 * idle, 0, combatW ? -0.16 : -0.12);
-      setP(P, 'rFA', (combatW ? -0.86 : -1.04) - walkBob * 0.6, 0, 0);
-      setP(P, 'rHand', combatW ? 0.02 : -0.22 - P[IX.spine] - P[IX.chest], 0, 0);
+      const rUA = (combatW ? -0.44 : -0.24) + walkBob + breath * 0.010 * idle;
+      const rFA = (combatW ? -0.86 : -0.82) - walkBob * 0.5;
+      setP(P, 'rUA', rUA, 0, combatW ? -0.16 : -0.10);
+      setP(P, 'rFA', rFA, 0, 0);
+      setP(P, 'rHand', combatW ? 0.02 : -Math.PI * 0.5 - rUA - rFA - P[IX.spine] - P[IX.chest], 0, 0);
       if (combatW > 0) { setP(P, 'lUA', -0.46, 0.10, 0.18); setP(P, 'lFA', -0.78, 0, 0); }
     } else if (carry === 'greatsword') {
       if (combatW > 0) {
@@ -765,6 +804,16 @@ export class BipedActor implements CharacterActorHandle {
     if (this.bow) this.bow.setDraw(bowDrawK, showArrow);
     worldAnchor.updateWorldMatrix(true, false);
     this.root.updateWorldMatrix(false, true);
+    if (this.weapon && carry === 'upright') {
+      this.weapon.mesh.position.copy(this.grip.r);
+      if (!this.dead && !this.oneShotClip && !combatW && this.weapon.buttDist) {
+        _vT.copy(this.grip.r).applyMatrix4(this.boneMap.rHand.matrixWorld);
+        const gripLocalY = (_vT.y - wy) / this.scale;
+        const slideZ = clamp((this.weapon.buttDist - gripLocalY) * (1 - move) + 0.08 * move, -0.24, 0.22);
+        this.weapon.mesh.position.z += slideZ;
+        this.weapon.mesh.updateMatrixWorld(true);
+      }
+    }
     if (twoHGreatsword) {
       _vT.set(0, 0, -0.11).applyMatrix4(this.weapon!.mesh.matrixWorld);
       _vA.set(0, 0, 1).transformDirection(this.weapon!.mesh.matrixWorld);
@@ -812,45 +861,17 @@ export class QuadrupedActor implements CharacterActorHandle {
   private phase = Math.random() * Math.PI * 2; private prevX = NaN; private prevZ = NaN;
   private smoothSpeed = 0; private moving = false; private inCombat = false; private dead = false; private deathT = 0;
   private oneShotClip: ActorClipName | null = null; private oneShotAge = 0; private oneShotDur = 0.72; private oneShotOnDone?: () => void;
-  constructor(bundle: CharAssetBundle, cfg: QuadrupedPresetConfig) {
+  constructor(cfg: QuadrupedPresetConfig) {
     this.cfg = cfg;
-    const m = bundle.animalMeshes[cfg.kind];
-    if (!m) throw new Error(`Missing animal mesh: ${cfg.kind}`);
-    const n = m.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), col = new Float32Array(n * 3);
-    const P: Record<string, [number, number, number]> = {
-      main: cfg.main, dark: cfg.dark, light: cfg.light, eye: cfg.eye ?? [0.05, 0.04, 0.03],
-      bone: [0.85, 0.79, 0.68], hoof: [0.14, 0.12, 0.10], nose: [0.08, 0.07, 0.07],
-      mane: cfg.dark, spot: cfg.dark, inner: cfg.light, pink: [0.76, 0.54, 0.52],
-    };
-    for (let i = 0; i < n; i++) {
-      let tot = 0;
-      for (let k = 0; k < 4; k++) { si[i * 4 + k] = m.si[i * 4 + k]; tot += sw[i * 4 + k] = m.sw[i * 4 + k]; }
-      for (let k = 0; k < 4; k++) sw[i * 4 + k] = tot ? sw[i * 4 + k] / tot : k === 0 ? 1 : 0;
-      const c = P[bundle.animalZones[m.zone[i]]] ?? cfg.main, ao = 0.45 + 0.55 * (m.ao[i] / 255);
-      const v = 0.93 + 0.07 * Math.sin(m.pos[i * 3] * 41 + m.pos[i * 3 + 1] * 37 + m.pos[i * 3 + 2] * 29);
-      col[i * 3] = c[0] * ao * v; col[i * 3 + 1] = c[1] * ao * v; col[i * 3 + 2] = c[2] * ao * v;
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(m.pos), 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
-    geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
-    geo.setIndex(new THREE.BufferAttribute(new Uint16Array(m.index), 1));
-    geo.computeVertexNormals(); geo.computeBoundingSphere();
+    const built = buildProceduralAnimal(cfg);
     sharedQuadMat ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02 });
     sharedQuadDepthMat ??= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    this.mesh = new THREE.SkinnedMesh(geo, sharedQuadMat);
+    this.mesh = new THREE.SkinnedMesh(built.geometry, sharedQuadMat);
     this.mesh.customDepthMaterial = sharedQuadDepthMat;
     this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = false;
-    const abs: Record<string, [number, number, number]> = { root: [0, 0, 0], ...m.bp };
-    const bones = m.bones.map((name) => { const bn = new THREE.Bone(); bn.name = name; this.B[name] = bn; return bn; });
-    m.bones.forEach((name, i) => {
-      const pn = m.parent[name], a = abs[name] || [0, 0, 0], pa = pn ? abs[pn] : [0, 0, 0];
-      bones[i].position.set(a[0] - pa[0], a[1] - pa[1], a[2] - pa[2]);
-      this.rest[name] = bones[i].position.clone();
-      if (pn) bones[m.bones.indexOf(pn)].add(bones[i]);
-    });
-    this.mesh.add(bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(bones));
+    Object.assign(this.B, built.boneMap);
+    Object.assign(this.rest, built.rest);
+    this.mesh.add(built.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(built.bones));
     this.root.add(this.mesh); this.root.scale.setScalar(cfg.scale);
   }
   public setCombatMode(c: boolean): void { this.inCombat = c; }
@@ -865,7 +886,8 @@ export class QuadrupedActor implements CharacterActorHandle {
     let instSpeed = 0;
     if (!Number.isNaN(this.prevX) && dt > 1e-4 && dt < 0.25) {
       const ds = Math.hypot(wx - this.prevX, wz - this.prevZ);
-      if (ds < 3.5) { instSpeed = ds / dt; if (ds > 0.0005) this.phase = (this.phase + (ds * 5.2) / this.cfg.scale) % (Math.PI * 2); }
+      if (ds < Math.max(0.18, dt * 9.0)) { instSpeed = ds / dt; if (ds > 0.0005) this.phase = (this.phase + (ds * 5.2) / this.cfg.scale) % (Math.PI * 2); }
+      else this.smoothSpeed = 0;
     }
     this.prevX = wx; this.prevZ = wz;
     if (instSpeed <= 0.08 && this.moving) this.phase = (this.phase + 4.8 * dt) % (Math.PI * 2);

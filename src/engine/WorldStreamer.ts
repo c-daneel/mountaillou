@@ -13,7 +13,7 @@ import { computeSnappedY, getZonePhysics, type WalkSurfaceInstance } from '../wo
 import { characterAnimator } from './CharacterAnimator';
 import { heroEquipmentVisuals } from './HeroEquipmentVisuals';
 import { buildInteriorZoneData, getInteriorIdForBuilding, getInteriorMeta, isEnterableBuildingAsset, isInteriorZone, MOVED_INDOOR_NPC_LABELS } from './InteriorZones';
-import { classifyMaterialBucket, enhanceModelMaterials, getBatchedWorldMaterials, getDetailTexture, shouldAssetCastShadow } from './MaterialEnhancer';
+import { classifyMaterialBucket, enhanceModelMaterials, getBatchedWorldMaterials, getDetailTexture, setBatchedWaterTime, shouldAssetCastShadow } from './MaterialEnhancer';
 import { findNearestWalkable, getZoneHeight, isTileWalkable } from './Pathfinding';
 import { buildBatchedMicroFlora, buildTabletopTerrainChunks, type MicroFloraBundle, type TerrainChunkLOD } from './TabletopTerrain';
 
@@ -107,6 +107,125 @@ function mergeColoredParts(parts: Array<{ geo: THREE.BufferGeometry; colorHex?: 
   return merged;
 }
 
+export function createTerrainTileOutlineMesh(colorHex: number, opacity: number): THREE.Mesh {
+  const N = 16, pos = new Float32Array(N * 2 * 3), idx: number[] = [];
+  for (let i = 0; i < N; i++) {
+    const j = (i + 1) % N, a = i * 2, b = a + 1, c = j * 2, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  const mesh = new THREE.Mesh(
+    geo,
+    new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })
+  );
+  mesh.visible = false; mesh.frustumCulled = false; mesh.renderOrder = 18;
+  return mesh;
+}
+
+export function updateTerrainTileOutline(mesh: THREE.Mesh, zone: WorldZoneData, gx: number, gz: number, halfExt = 0.485, width = 0.062): void {
+  const pa = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const isInt = isInteriorZone(zone.id), inExt = halfExt - width, segs = 4;
+  const yAt = (x: number, z: number) => (isInt ? 0.018 : getZoneHeight(zone, x, z) + 0.062);
+  const corners: Array<[number, number]> = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  let vi = 0;
+  for (let e = 0; e < 4; e++) {
+    const [ax, az] = corners[e], [bx, bz] = corners[(e + 1) & 3];
+    for (let s = 0; s < segs; s++) {
+      const t = s / segs, dx = ax + (bx - ax) * t, dz = az + (bz - az) * t;
+      const ox = gx + dx * halfExt, oz = gz + dz * halfExt, ix = gx + dx * inExt, iz = gz + dz * inExt;
+      pa.setXYZ(vi++, ox, yAt(ox, oz), oz);
+      pa.setXYZ(vi++, ix, yAt(ix, iz), iz);
+    }
+  }
+  pa.needsUpdate = true;
+  mesh.geometry.computeBoundingSphere();
+}
+
+function buildProceduralVehicleGeo(isWagon: boolean): THREE.BufferGeometry {
+  const parts: Array<{ geo: THREE.BufferGeometry; colorHex: number }> = [];
+  const add = (g: THREE.BufferGeometry, colorHex: number, tx = 0, ty = 0, tz = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+    if (sx !== 1 || sy !== 1 || sz !== 1) g.scale(sx, sy, sz);
+    if (rx || ry || rz) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)));
+    if (tx || ty || tz) g.translate(tx, ty, tz);
+    parts.push({ geo: g, colorHex });
+  };
+  const addWheel = (wx: number, wy: number, wz: number, r: number) => {
+    add(new THREE.TorusGeometry(r - 0.03, 0.036, 7, 16), 0x5c3a21, wx, wy, wz);
+    add(new THREE.TorusGeometry(r, 0.014, 6, 16), 0x2f333a, wx, wy, wz);
+    add(new THREE.CylinderGeometry(0.065, 0.065, 0.11, 10), 0x472c18, wx, wy, wz, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.036, 0.036, 0.13, 8), 0x383c44, wx, wy, wz, Math.PI / 2);
+    for (let s = 0; s < 4; s++) add(new THREE.BoxGeometry(0.034, (r - 0.04) * 2, 0.026), 0x6b4528, wx, wy, wz, 0, 0, (s * Math.PI) / 4);
+  };
+  const oak = 0x734b2a, darkOak = 0x4f321c, iron = 0x353942;
+  if (isWagon) {
+    for (const [wx, r] of [[-0.78, 0.43], [0.76, 0.37]] as const) {
+      for (const sz of [-0.74, 0.74]) addWheel(wx, r, sz, r);
+      add(new THREE.CylinderGeometry(0.045, 0.045, 1.56, 8), darkOak, wx, r, 0, Math.PI / 2);
+    }
+    // Undercarriage & planked wagon bed
+    add(new THREE.BoxGeometry(2.26, 0.09, 1.28), darkOak, -0.02, 0.56, 0);
+    for (let p = -2; p <= 2; p++) add(new THREE.BoxGeometry(2.24, 0.03, 0.22), oak, -0.02, 0.62, p * 0.245);
+    for (const sz of [-0.63, 0.63]) {
+      add(new THREE.BoxGeometry(2.26, 0.12, 0.055), oak, -0.02, 0.74, sz);
+      add(new THREE.BoxGeometry(2.26, 0.12, 0.055), oak, -0.02, 0.92, sz);
+      for (const px of [-1.08, -0.36, 0.36, 1.06]) add(new THREE.BoxGeometry(0.07, 0.44, 0.07), darkOak, px, 0.80, sz);
+    }
+    add(new THREE.BoxGeometry(0.06, 0.38, 1.26), darkOak, -1.12, 0.80, 0);
+    add(new THREE.BoxGeometry(0.32, 0.07, 1.24), darkOak, 0.96, 0.98, 0); // Driver bench
+    for (const sz of [-0.36, 0.36]) add(new THREE.BoxGeometry(0.62, 0.055, 0.055), darkOak, 1.38, 0.56, sz); // Front shafts
+    // Curved oak bows + arched cream linen tilt with crimson heraldic stripe
+    for (const bx of [-1.06, -0.50, 0.06, 0.62]) {
+      add(new THREE.TorusGeometry(0.64, 0.026, 6, 14, Math.PI), darkOak, bx, 0.98, 0, 0, Math.PI / 2);
+    }
+    const tiltGeo = new THREE.CylinderGeometry(0.66, 0.66, 1.72, 16, 1, true, 0, Math.PI);
+    tiltGeo.rotateZ(Math.PI / 2);
+    add(tiltGeo, 0xe2d8c5, -0.22, 0.98, 0);
+    const innerTilt = new THREE.CylinderGeometry(0.642, 0.642, 1.70, 14, 1, true, 0, Math.PI);
+    innerTilt.rotateZ(Math.PI / 2);
+    const itIdx = innerTilt.getIndex();
+    if (itIdx) { for (let i = 0; i < itIdx.count; i += 3) { const b = itIdx.getX(i + 1); itIdx.setX(i + 1, itIdx.getX(i + 2)); itIdx.setX(i + 2, b); } innerTilt.computeVertexNormals(); }
+    add(innerTilt, 0xc9beaa, -0.22, 0.98, 0);
+    add(new THREE.BoxGeometry(1.74, 0.04, 0.18), 0x8e2424, -0.22, 1.65, 0);
+    // Cargo crates, wine barrel & linen grain sacks inside bed
+    add(new THREE.BoxGeometry(0.56, 0.44, 0.48), 0x8a5c34, -0.68, 0.85, -0.24);
+    add(new THREE.BoxGeometry(0.58, 0.05, 0.50), iron, -0.68, 0.85, -0.24);
+    add(new THREE.CylinderGeometry(0.24, 0.24, 0.54, 10), 0x6b4222, -0.58, 0.88, 0.28, 0, 0, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.252, 0.252, 0.05, 10), iron, -0.72, 0.88, 0.28, 0, 0, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.252, 0.252, 0.05, 10), iron, -0.44, 0.88, 0.28, 0, 0, Math.PI / 2);
+    add(new THREE.IcosahedronGeometry(0.28, 1), 0xd2c4a3, 0.08, 0.84, 0.18, 0, 0, 0, 1.25, 0.82, 0.95);
+    add(new THREE.IcosahedronGeometry(0.25, 1), 0xc7b793, 0.26, 0.82, -0.20, 0, 0, 0, 1.15, 0.78, 0.95);
+  } else {
+    // 2-wheeled medieval hay cart with clean 8-spoke wheels & lush golden hay mound
+    for (const sz of [-0.70, 0.70]) addWheel(-0.14, 0.48, sz, 0.48);
+    add(new THREE.CylinderGeometry(0.048, 0.048, 1.48, 8), darkOak, -0.14, 0.48, 0, Math.PI / 2);
+    add(new THREE.BoxGeometry(1.76, 0.08, 1.18), darkOak, -0.14, 0.56, 0);
+    for (const sz of [-0.57, 0.57]) {
+      add(new THREE.BoxGeometry(1.78, 0.11, 0.05), oak, -0.14, 0.72, sz);
+      add(new THREE.BoxGeometry(1.78, 0.11, 0.05), oak, -0.14, 0.92, sz);
+      for (const px of [-0.96, -0.42, 0.14, 0.68]) add(new THREE.BoxGeometry(0.065, 0.46, 0.065), darkOak, px, 0.80, sz);
+    }
+    add(new THREE.BoxGeometry(0.06, 0.44, 1.18), darkOak, -1.00, 0.80, 0);
+    add(new THREE.BoxGeometry(0.06, 0.44, 1.18), darkOak, 0.72, 0.80, 0);
+    for (const sz of [-0.34, 0.34]) {
+      add(new THREE.BoxGeometry(0.86, 0.055, 0.055), darkOak, 1.02, 0.48, sz, 0, 0, -0.20);
+    }
+    add(new THREE.BoxGeometry(0.05, 0.46, 0.05), darkOak, 0.88, 0.23, 0); // Resting prop leg
+    // Richly layered golden medieval hay mound + hemp tie-down straps + pitchfork
+    add(new THREE.IcosahedronGeometry(0.62, 1), 0xc79a38, -0.14, 1.02, 0, 0, 0.2, 0, 1.32, 0.72, 0.88);
+    add(new THREE.IcosahedronGeometry(0.46, 1), 0xdcb44e, -0.52, 1.18, 0.14, 0.1, 0.6, 0, 1.05, 0.74, 0.85);
+    add(new THREE.IcosahedronGeometry(0.44, 1), 0xd2a642, -0.44, 1.16, -0.22, -0.1, -0.4, 0, 1.08, 0.72, 0.82);
+    add(new THREE.IcosahedronGeometry(0.48, 1), 0xe2be5a, 0.02, 1.24, -0.02, 0, 0.5, 0.1, 1.15, 0.76, 0.88);
+    add(new THREE.IcosahedronGeometry(0.40, 1), 0xbd8e30, 0.34, 1.12, 0.16, 0.1, -0.3, 0, 0.95, 0.68, 0.80);
+    add(new THREE.IcosahedronGeometry(0.38, 1), 0xd8b04a, 0.30, 1.10, -0.18, -0.1, 0.4, 0, 0.95, 0.66, 0.78);
+    add(new THREE.TorusGeometry(0.56, 0.018, 5, 14, Math.PI), 0x8a6d43, -0.34, 0.96, 0, 0, Math.PI / 2);
+    add(new THREE.TorusGeometry(0.54, 0.018, 5, 14, Math.PI), 0x8a6d43, 0.14, 0.96, 0, 0, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.022, 0.024, 1.15, 6), 0x6b4728, 0.24, 1.56, 0.24, 0.25, 0, -0.42);
+  }
+  return mergeColoredParts(parts);
+}
+
 const TREE_LOD_SPECS: Record<string, { kind: 'conifer' | 'broadleaf'; color: number; sx: number; sy: number }> = {
   terrain_pine_cluster: { kind: 'conifer', color: 0x35612f, sx: 1.15, sy: 1.05 },
   tree_alpine_cypress: { kind: 'conifer', color: 0x2a522c, sx: 0.72, sy: 1.2 },
@@ -172,6 +291,7 @@ export class WorldStreamer {
   private readonly batchDummy = new THREE.Object3D();
   private readonly batchFinalMat = new THREE.Matrix4();
   private hoverTileMesh: THREE.Mesh;
+  private lastHoverTileKey = '';
   private hoverStencilMesh: THREE.Mesh;
   private hoverOutlineMesh: THREE.Mesh;
   private hoverOutlineMat: THREE.ShaderMaterial;
@@ -229,12 +349,7 @@ export class WorldStreamer {
       this.instancedPropsGroup, this.distantTreeLodGroup, this.propsGroup,
       this.partyGroup, this.combatOverlayGroup, this.waterGroup
     );
-    this.hoverTileMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.92, 0.92).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })
-    );
-    this.hoverTileMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.96, 0.04, 0.96)), new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.92 })));
-    this.hoverTileMesh.visible = false;
+    this.hoverTileMesh = createTerrainTileOutlineMesh(0xfbbf24, 0.92);
     this.worldRoot.add(this.hoverTileMesh);
     const stencilMat = new THREE.MeshBasicMaterial({
       colorWrite: false, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
@@ -283,18 +398,22 @@ export class WorldStreamer {
     return Math.max(getZoneHeight(zone, x, z), getZoneHeight(zone, x - r, z), getZoneHeight(zone, x + r, z), getZoneHeight(zone, x, z - r), getZoneHeight(zone, x, z + r)) + 0.018;
   }
   public setHoverTile(gx: number | null, gz: number | null): void {
-    if (gx === null || gz === null || !this.activeZone) { this.hoverTileMesh.visible = false; return; }
+    if (gx === null || gz === null || !this.activeZone) { this.hoverTileMesh.visible = false; this.lastHoverTileKey = ''; return; }
     const rx = Math.round(gx), rz = Math.round(gz);
-    if (rx < 1 || rz < 1 || rx >= this.activeZone.width - 1 || rz >= this.activeZone.depth - 1) { this.hoverTileMesh.visible = false; return; }
+    if (rx < 1 || rz < 1 || rx >= this.activeZone.width - 1 || rz >= this.activeZone.depth - 1) { this.hoverTileMesh.visible = false; this.lastHoverTileKey = ''; return; }
     const ok = isTileWalkable(this.activeZone, rx, rz);
-    const fill = this.hoverTileMesh.material as THREE.MeshBasicMaterial, edge = (this.hoverTileMesh.children[0] as THREE.LineSegments).material as THREE.LineBasicMaterial;
-    fill.color.setHex(ok ? 0xf59e0b : 0xef4444); fill.opacity = ok ? 0.24 : 0.11; edge.color.setHex(ok ? 0xfbbf24 : 0xf87171); edge.opacity = ok ? 0.92 : 0.45;
-    this.hoverTileMesh.position.set(rx, this.getBaseClearedY(this.activeZone, rx, rz, 0.45) + 0.03, rz);
+    const mat = this.hoverTileMesh.material as THREE.MeshBasicMaterial;
+    mat.color.setHex(ok ? 0xfbbf24 : 0xf87171); mat.opacity = ok ? 0.92 : 0.45;
+    const key = `${this.activeZone.id}:${rx},${rz}`;
+    if (key !== this.lastHoverTileKey) {
+      this.lastHoverTileKey = key;
+      updateTerrainTileOutline(this.hoverTileMesh, this.activeZone, rx, rz, 0.485, 0.058);
+    }
     this.hoverTileMesh.visible = true;
   }
   public clearHoverHighlight(): void {
     this.hoverTileMesh.visible = this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = this.hoverDoorFrameMesh.visible = false;
-    this.hoverOutlineFollowObj = null; this.hoverOutlineReqId++;
+    this.hoverOutlineFollowObj = null; this.hoverOutlineReqId++; this.lastHoverTileKey = '';
   }
   public setHoverPick(pick: PickedWorldEntity | null): void {
     if (!pick || !this.activeZone) { this.clearHoverHighlight(); return; }
@@ -348,21 +467,50 @@ export class WorldStreamer {
   }
   private buildSmoothOutlineGeometry(root: THREE.Object3D): THREE.BufferGeometry {
     root.updateMatrixWorld(true);
-    const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert(), relMat = new THREE.Matrix4(), vTmp = new THREE.Vector3();
+    const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert(), relMat = new THREE.Matrix4();
+    const invMesh = new THREE.Matrix4(), vTmp = new THREE.Vector3(), vBase = new THREE.Vector3(), vAcc = new THREE.Vector3();
     const posChunks: number[] = [], idxChunks: number[] = [];
     let vertOffset = 0;
     root.traverse((child) => {
       const mesh = child as THREE.Mesh;
-      if (!mesh.isMesh || !mesh.visible || !mesh.geometry || mesh === this.hoverOutlineMesh || mesh === this.hoverStencilMesh) return;
+      if (!mesh.isMesh || !mesh.visible || !mesh.geometry || (mesh.layers.mask & 1) === 0 || mesh === this.hoverOutlineMesh || mesh === this.hoverStencilMesh) return;
       const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
       if (!mat || (!Array.isArray(mat) && mat.visible === false)) return;
       const posAttr = mesh.geometry.getAttribute('position');
       if (!posAttr || posAttr.count === 0) return;
       const sm = (mesh as THREE.SkinnedMesh).isSkinnedMesh ? (mesh as THREE.SkinnedMesh) : null;
       relMat.multiplyMatrices(invRoot, mesh.matrixWorld);
-      for (let i = 0; i < posAttr.count; i++) {
-        if (sm) sm.getVertexPosition(i, vTmp); else vTmp.fromBufferAttribute(posAttr, i);
-        vTmp.applyMatrix4(relMat); posChunks.push(vTmp.x, vTmp.y, vTmp.z);
+      if (sm && sm.skeleton) {
+        invMesh.copy(sm.matrixWorld).invert();
+        const boneMats = sm.skeleton.bones.map((bn, bi) => new THREE.Matrix4().multiplyMatrices(invMesh, bn.matrixWorld).multiply(sm.skeleton.boneInverses[bi]));
+        const si = mesh.geometry.getAttribute('skinIndex'), sw = mesh.geometry.getAttribute('skinWeight');
+        const aFist = mesh.geometry.getAttribute('aFist');
+        const uFist = (!Array.isArray(mat) && (mat as { charUniforms?: { uFist?: { value: THREE.Vector2 } } }).charUniforms?.uFist?.value) || null;
+        for (let i = 0; i < posAttr.count; i++) {
+          vBase.fromBufferAttribute(posAttr, i);
+          if (aFist && uFist) {
+            const fw = aFist.getW(i), fk = fw > 0.5 ? uFist.x : fw < -0.5 ? uFist.y : 0;
+            if (fk) { vBase.x += aFist.getX(i) * fk; vBase.y += aFist.getY(i) * fk; vBase.z += aFist.getZ(i) * fk; }
+          }
+          if (si && sw) {
+            const w0 = sw.getX(i), w1 = sw.getY(i), w2 = sw.getZ(i), w3 = sw.getW(i), wSum = w0 + w1 + w2 + w3;
+            const invW = wSum > 1e-6 ? 1 / wSum : 0;
+            vAcc.set(0, 0, 0);
+            const ws = [w0 * invW, w1 * invW, w2 * invW, w3 * invW];
+            const is = [si.getX(i), si.getY(i), si.getZ(i), si.getW(i)];
+            for (let k = 0; k < 4; k++) {
+              const wk = ws[k], bm = boneMats[is[k]];
+              if (wk > 1e-6 && bm) { vTmp.copy(vBase).applyMatrix4(bm); vAcc.addScaledVector(vTmp, wk); }
+            }
+            vTmp.copy(wSum > 1e-6 ? vAcc : vBase);
+          } else vTmp.copy(vBase);
+          vTmp.applyMatrix4(relMat); posChunks.push(vTmp.x, vTmp.y, vTmp.z);
+        }
+      } else {
+        for (let i = 0; i < posAttr.count; i++) {
+          vTmp.fromBufferAttribute(posAttr, i).applyMatrix4(relMat);
+          posChunks.push(vTmp.x, vTmp.y, vTmp.z);
+        }
       }
       const index = mesh.geometry.getIndex();
       for (let i = 0; i < (index ? index.count : posAttr.count); i++) idxChunks.push((index ? index.getX(i) : i) + vertOffset);
@@ -732,39 +880,47 @@ export class WorldStreamer {
       transparent: true, depthWrite: false,
       uniforms: {
         uTime, uNoiseTex: { value: getDetailTexture() },
-        uDeepCol: { value: new THREE.Color(isMine ? 0x093c4f : 0x0f475e) },
-        uShallowCol: { value: new THREE.Color(isMine ? 0x1aa8ad : 0x1f7688) },
-        uFoamCol: { value: new THREE.Color(isMine ? 0x8ef5ff : 0xcdeaf2) },
-        uAlpha: { value: isMine ? 0.86 : 0.82 },
+        uDeepCol: { value: new THREE.Color(isMine ? 0x0a3b50 : 0x0e4760) },
+        uShallowCol: { value: new THREE.Color(isMine ? 0x1aa8ad : 0x2a8f9f) },
+        uFoamCol: { value: new THREE.Color(isMine ? 0x9cf5ff : 0xdbf2f8) },
+        uAlpha: { value: isMine ? 0.86 : 0.85 },
       },
-      vertexShader: `attribute vec2 aFlow; varying vec3 vWPos; varying vec2 vFlow;
-        void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWPos = wp.xyz; vFlow = aFlow; gl_Position = projectionMatrix * viewMatrix * wp; }`,
-      fragmentShader: `uniform float uTime, uAlpha; uniform sampler2D uNoiseTex; uniform vec3 uDeepCol, uShallowCol, uFoamCol; varying vec3 vWPos; varying vec2 vFlow;
+      vertexShader: `attribute vec2 aFlow; attribute float aDepth; varying vec3 vWPos; varying vec2 vFlow; varying float vDepth;
+        void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWPos = wp.xyz; vFlow = aFlow; vDepth = aDepth; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+      fragmentShader: `uniform float uTime, uAlpha; uniform sampler2D uNoiseTex; uniform vec3 uDeepCol, uShallowCol, uFoamCol; varying vec3 vWPos; varying vec2 vFlow; varying float vDepth;
         void main() {
-          vec2 p = vWPos.xz * 0.095, fl = length(vFlow) > 0.01 ? normalize(vFlow) : vec2(1.0, 0.0), perp = vec2(-fl.y, fl.x);
-          float t = uTime * 0.095;
-          vec4 n1 = texture2D(uNoiseTex, p - fl * t + perp * sin(uTime * 0.65) * 0.012);
-          vec4 n2 = texture2D(uNoiseTex, p * 1.65 - fl * (t * 1.42) + (n1.rg - 0.5) * 0.14);
-          float body = clamp(n1.b * 0.55 + n2.r * 0.45, 0.0, 1.0);
-          float foam = smoothstep(0.66, 0.84, n2.g * 0.65 + n1.b * 0.35) * 0.34;
-          gl_FragColor = vec4(mix(mix(uDeepCol, uShallowCol, smoothstep(0.22, 0.78, body)), uFoamCol, clamp(foam, 0.0, 0.36)), uAlpha);
+          vec2 fl = length(vFlow) > 0.01 ? normalize(vFlow) : vec2(1.0, 0.0);
+          float cyc = uTime * 0.34, ph0 = fract(cyc), ph1 = fract(cyc + 0.5), wBlend = abs(2.0 * ph0 - 1.0);
+          vec2 p = vWPos.xz * 0.145;
+          vec4 n1 = mix(texture2D(uNoiseTex, p - fl * (ph0 * 0.54)), texture2D(uNoiseTex, p - fl * (ph1 * 0.54) + vec2(0.37, 0.61)), wBlend);
+          vec2 p2 = p * 1.9 + (n1.rg - 0.5) * 0.09;
+          vec4 n2 = mix(texture2D(uNoiseTex, p2 - fl * (ph0 * 0.82)), texture2D(uNoiseTex, p2 - fl * (ph1 * 0.82) + vec2(0.53, 0.29)), wBlend);
+          float ripple = clamp(n1.b * 0.52 + n2.r * 0.48, 0.0, 1.0);
+          vec3 col = mix(uShallowCol, uDeepCol, smoothstep(0.08, 0.82, vDepth));
+          col = mix(col * 0.92, col * 1.14, smoothstep(0.24, 0.80, ripple));
+          float bankFoam = smoothstep(0.30, 0.03, vDepth) * smoothstep(0.38, 0.72, n2.g * 0.6 + n1.r * 0.4) * 0.65;
+          float crestSparkle = smoothstep(0.70, 0.88, n2.g * 0.55 + n1.b * 0.45) * 0.28;
+          gl_FragColor = vec4(mix(col, uFoamCol, clamp(bankFoam + crestSparkle, 0.0, 0.72)), mix(uAlpha * 0.72, uAlpha, smoothstep(0.0, 0.22, vDepth)));
         }`,
     });
     this.waterMaterial = wMat;
     if (isMine) {
       const geo = new THREE.PlaneGeometry(19.2, 19.2).rotateX(-Math.PI / 2);
-      const fl = new Float32Array(geo.getAttribute('position').count * 2);
+      const n = geo.getAttribute('position').count, fl = new Float32Array(n * 2), dp = new Float32Array(n).fill(0.75);
       for (let i = 0; i < fl.length; i += 2) { fl[i] = 0; fl[i + 1] = 1; }
       geo.setAttribute('aFlow', new THREE.BufferAttribute(fl, 2));
+      geo.setAttribute('aDepth', new THREE.BufferAttribute(dp, 1));
       const m = new THREE.Mesh(geo, wMat); m.position.set(zone.width * 0.5, waterY, zone.depth * 0.5); m.matrixAutoUpdate = false; m.updateMatrix();
       this.waterGroup.add(m); return;
     }
-    const W = zone.width, D = zone.depth, pos: number[] = [], flow: number[] = [], idxArr: number[] = [];
+    const W = zone.width, D = zone.depth, pos: number[] = [], flow: number[] = [], depth: number[] = [], idxArr: number[] = [];
     const rivers = buildRiverSystem(this.worldData.seed || DEFAULT_WORLD_SEED, W, D);
     const pushV = (vx: number, vz: number) => {
       pos.push(vx, waterY, vz);
       const s = rivers.nearestSample(vx, vz).sample;
       flow.push(s.tx, s.tz);
+      const h = zone.height[Math.min(D - 1, Math.max(0, vz)) * W + Math.min(W - 1, Math.max(0, vx))];
+      depth.push(Math.max(0, Math.min(1, (waterY - h) / 1.45)));
     };
     let vBase = 0;
     for (let cz = 0; cz < D - 1; cz += 2) for (let cx = 0; cx < W - 1; cx += 2) {
@@ -783,8 +939,60 @@ export class WorldStreamer {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       geo.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 2));
+      geo.setAttribute('aDepth', new THREE.Float32BufferAttribute(depth, 1));
       geo.setIndex(idxArr); geo.computeBoundingSphere();
       const m = new THREE.Mesh(geo, wMat); m.matrixAutoUpdate = false; m.updateMatrix(); this.waterGroup.add(m);
+    }
+    // Animated flowing fountain water jets, rippling basin pool & splash rings for every town fountain
+    const fountains = zone.instances.filter((i) => i.asset === 'prop_town_fountain_plaza');
+    if (fountains.length > 0) {
+      const poolMat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+        uniforms: { uTime },
+        vertexShader: `varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `uniform float uTime; varying vec2 vP; void main() {
+          float r = length(vP);
+          float ring = 0.5 + 0.5 * sin(r * 24.0 - uTime * 5.2);
+          float sp = 0.0;
+          for (int k = 0; k < 4; k++) {
+            float a = float(k) * 1.5707963;
+            float d = length(vP - vec2(cos(a), sin(a)) * 0.56);
+            float w = fract(d * 4.5 - uTime * 1.45);
+            sp += smoothstep(0.28, 0.0, d) * (smoothstep(0.65, 0.92, w) * 0.65 + smoothstep(0.11, 0.0, d) * 0.85);
+          }
+          vec3 col = mix(vec3(0.10, 0.52, 0.64), vec3(0.32, 0.78, 0.88), ring * 0.55);
+          col = mix(col, vec3(0.92, 0.98, 1.0), clamp(sp, 0.0, 0.9));
+          gl_FragColor = vec4(col, 0.86);
+        }`,
+      });
+      const jetMat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        uniforms: { uTime },
+        vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `uniform float uTime; varying vec2 vUv; void main() {
+          float flow = 0.5 + 0.5 * sin(vUv.x * 26.0 - uTime * 11.5);
+          float froth = smoothstep(0.35, 0.88, flow) * 0.65 + smoothstep(0.75, 1.0, vUv.x) * 0.45;
+          vec3 col = mix(vec3(0.38, 0.82, 0.94), vec3(0.95, 0.99, 1.0), clamp(froth, 0.0, 0.95));
+          gl_FragColor = vec4(col, 0.88);
+        }`,
+      });
+      const poolGeo = new THREE.CircleGeometry(0.82, 8).rotateX(-Math.PI / 2).rotateY(Math.PI / 8);
+      const jetCurves = [0, 1, 2, 3].map((k) => {
+        const a = (k * Math.PI) / 2, ca = Math.cos(a), sa = Math.sin(a);
+        return new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(ca * 0.25, 1.38, sa * 0.25),
+          new THREE.Vector3(ca * 0.46, 1.32, sa * 0.46),
+          new THREE.Vector3(ca * 0.56, 0.70, sa * 0.56)
+        ), 12, 0.028, 6, false);
+      });
+      for (const fi of fountains) {
+        const sc = fi.scale || 1, fy = computeSnappedY(zone, fi);
+        const fg = new THREE.Group();
+        fg.position.set(fi.x, fy, fi.z); fg.rotation.y = fi.yaw || 0; fg.scale.setScalar(sc);
+        const pm = new THREE.Mesh(poolGeo, poolMat); pm.position.y = 0.72; fg.add(pm);
+        for (const jg of jetCurves) fg.add(new THREE.Mesh(jg, jetMat));
+        this.waterGroup.add(fg);
+      }
     }
   }
   public rebuildPartyMiniatures(): void {
@@ -835,6 +1043,7 @@ export class WorldStreamer {
   public syncPartyPositions(timeSec: number): void {
     if (!this.activeZone) return;
     if (this.waterUniforms) this.waterUniforms.uTime.value = timeSec;
+    setBatchedWaterTime(timeSec);
     for (const slot of this.activeLights) {
       if (slot.anchor?.flicker) slot.light.intensity = slot.anchor.baseIntensity * (0.92 + 0.08 * Math.sin(timeSec * 6.5 + slot.anchor.phase));
     }
@@ -982,7 +1191,8 @@ export class WorldStreamer {
       let bLoad = loadRadius, bHide = hideRadius;
       if (this.activeZone.id === 'overworld' && !isPartySelect && !radiusOverride) {
         const a = bucket.asset;
-        if (a.startsWith('prop_') || a.startsWith('foliage_') || a.startsWith('kit_wheat') || a.startsWith('kit_stepping') || a === 'npc_sheep_flock') { bLoad = (perfMode ? 50 : 66) + zoomBoost * 0.7; bHide = bLoad + 14; }
+        if (a === 'terrain_stone_bridge') { bLoad = 175; bHide = 195; }
+        else if (a.startsWith('prop_') || a.startsWith('foliage_') || a.startsWith('kit_wheat') || a.startsWith('kit_stepping') || a === 'npc_sheep_flock') { bLoad = (perfMode ? 50 : 66) + zoomBoost * 0.7; bHide = bLoad + 14; }
         else if (TREE_LOD_SPECS[a] || a.startsWith('rock_') || a === 'terrain_boulder_outcrop') { bLoad = (perfMode ? 68 : 88) + zoomBoost; bHide = bLoad + 18; }
       }
       const distToEdge = Math.max(0, Math.hypot(bucket.cx - focusX, bucket.cz - focusZ) - bucket.radius);
@@ -1127,6 +1337,92 @@ export class WorldStreamer {
   public loadModelClone(assetName: string): Promise<THREE.Group> { return this.loadModelTemplate(assetName).then((t) => t.scene.clone(true)); }
   public spawnCharacterActor(assetName: string): Promise<CharacterActorHandle> { return preloadCharacterAssets().then((b) => createCharacterActor(b, assetName)); }
   private fixGlbGeometryDefects(root: THREE.Object3D, assetName: string): void {
+    if (assetName === 'terrain_merchant_wagon' || assetName === 'terrain_hay_cart') {
+      root.clear();
+      const mesh = new THREE.Mesh(buildProceduralVehicleGeo(assetName === 'terrain_merchant_wagon'), getBatchedWorldMaterials().matte);
+      mesh.castShadow = mesh.receiveShadow = true;
+      root.add(mesh);
+      return;
+    }
+    if (assetName === 'terrain_market_stall' || assetName === 'kit_market_stall_blue' || assetName === 'kit_market_stall_green') {
+      // Re-pitch upper awning so +Z (display counter & goods) is the high open front (~2.14m) and -Z is the lower rear eave (~1.76m)
+      root.traverse((o) => {
+        const m = o as THREE.Mesh; if (!m.isMesh || !m.geometry) return;
+        const pa = m.geometry.getAttribute('position'); if (!pa) return;
+        for (let i = 0; i < pa.count; i++) {
+          const y = pa.getY(i);
+          if (y > 1.40) {
+            const t = Math.min(1, (y - 1.40) / 0.14), sm = t * t * (3 - 2 * t);
+            pa.setY(i, y + pa.getZ(i) * 0.64 * sm);
+          }
+        }
+        pa.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere();
+      });
+      return;
+    }
+    if (assetName.startsWith('rock_') || assetName === 'terrain_boulder_outcrop' || assetName === 'kit_spike_barricade') {
+      const isBarricade = assetName === 'kit_spike_barricade';
+      root.traverse((o) => {
+        const m = o as THREE.Mesh; if (!m.isMesh || !m.geometry) return;
+        const pa = m.geometry.getAttribute('position'); if (!pa || pa.count === 0) return;
+        const n = pa.count, parent = new Int32Array(n).map((_, i) => i);
+        const find = (a: number): number => { while (parent[a] !== a) a = parent[a] = parent[parent[a]]; return a; };
+        const unite = (a: number, b: number) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[rb] = ra; };
+        const weldMap = new Map<string, number>();
+        for (let i = 0; i < n; i++) {
+          const k = `${Math.round(pa.getX(i) * 40)},${Math.round(pa.getY(i) * 40)},${Math.round(pa.getZ(i) * 40)}`;
+          const prev = weldMap.get(k);
+          if (prev !== undefined) unite(prev, i); else weldMap.set(k, i);
+        }
+        const ix = m.geometry.getIndex();
+        const tLen = ix ? ix.count : n;
+        for (let t = 0; t + 2 < tLen; t += 3) {
+          const a = ix ? ix.getX(t) : t, b = ix ? ix.getX(t + 1) : t + 1, c = ix ? ix.getX(t + 2) : t + 2;
+          unite(a, b); unite(b, c);
+        }
+        const islands = new Map<number, { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number; verts: number[] }>();
+        for (let i = 0; i < n; i++) {
+          const r = find(i);
+          let isl = islands.get(r);
+          if (!isl) { isl = { minX: 1e9, maxX: -1e9, minY: 1e9, maxY: -1e9, minZ: 1e9, maxZ: -1e9, verts: [] }; islands.set(r, isl); }
+          const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
+          isl.verts.push(i);
+          if (x < isl.minX) isl.minX = x; if (x > isl.maxX) isl.maxX = x;
+          if (y < isl.minY) isl.minY = y; if (y > isl.maxY) isl.maxY = y;
+          if (z < isl.minZ) isl.minZ = z; if (z > isl.maxZ) isl.maxZ = z;
+        }
+        const list = Array.from(islands.values());
+        let dirty = false;
+        if (isBarricade) {
+          for (const isl of list) {
+            if (isl.minY > 0.95 && isl.verts.length < 180) {
+              const shift = isl.minY - 0.86;
+              for (const vi of isl.verts) pa.setY(vi, pa.getY(vi) - shift);
+              dirty = true;
+            }
+          }
+        } else {
+          const grounded = list.filter((isl) => isl.minY <= 0.14);
+          for (const isl of list) {
+            if (isl.minY > 0.04) {
+              const cx = (isl.minX + isl.maxX) * 0.5, cz = (isl.minZ + isl.maxZ) * 0.5;
+              const isCap = grounded.some((g) => g !== isl && cx >= g.minX - 0.08 && cx <= g.maxX + 0.08 && cz >= g.minZ - 0.08 && cz <= g.maxZ + 0.08 && g.maxY >= isl.minY - 0.12);
+              if (!isCap) {
+                const shift = isl.minY + 0.06;
+                for (const vi of isl.verts) pa.setY(vi, pa.getY(vi) - shift);
+                isl.minY -= shift; dirty = true;
+              }
+            }
+            if (isl.minY <= 0.05) {
+              const rimY = isl.minY + 0.06;
+              for (const vi of isl.verts) if (pa.getY(vi) <= rimY) { pa.setY(vi, -0.28); dirty = true; }
+            }
+          }
+        }
+        if (dirty) { pa.needsUpdate = true; m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); }
+      });
+      return;
+    }
     if (assetName === 'tree_windswept_crag_pine' || assetName === 'tree_snow_dusted_spruce') {
       const bands = [0, 1, 2, 3, 4].map(() => ({ sx: 0, sz: 0, n: 0 }));
       let crownTopY = 0;

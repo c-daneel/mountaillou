@@ -8,12 +8,6 @@ export interface UnpackedMesh {
   nF?: Float32Array; nSlim?: Float32Array; nStout?: Float32Array; nOld?: Float32Array;
 }
 
-export interface UnpackedAnimalMesh {
-  count: number; pos: Float32Array; index: Uint16Array; zone: Uint8Array; ao: Uint8Array;
-  si: Uint8Array; sw: Uint8Array; bones: string[]; parent: Record<string, string>;
-  bp: Record<string, [number, number, number]>;
-}
-
 export interface CharacterLook {
   sex?: 'm' | 'f'; build?: 'slim' | 'average' | 'stout'; age?: 'young' | 'old';
   hair?: string; beard?: string; kind?: string;
@@ -25,9 +19,8 @@ export interface BodyData {
   neck?: Float32Array; neckF?: (lift: number) => Float32Array; neckP?: Float32Array; canonPos?: Float32Array | null;
 }
 
-// Only unpack & fetch foes/animals actually spawned in Montaillou (eliminates wasted boot PNG fetches!)
+// Only unpack & fetch foes actually spawned in Montaillou (eliminates wasted boot PNG fetches!)
 const USED_FOES = ['goblin', 'demon', 'skeleton'] as const;
-const USED_ANIMALS = new Set(['wolf', 'boar', 'bear', 'sheep']);
 
 const TYPED_MAP: Record<string, new (buf: ArrayBuffer, off: number, len: number) => ArrayBufferView> = {
   float32: Float32Array, uint8: Uint8Array, uint16: Uint16Array, uint32: Uint32Array, int8: Int8Array, int16: Int16Array,
@@ -89,7 +82,6 @@ export interface CharAssetBundle {
   neckCache: Record<number, Float32Array>; foeMeshes: Record<string, UnpackedMesh>;
   foeBones: Record<string, BoneTuple[]>; foeTex: Record<string, THREE.Texture | null>;
   foeInfo: Record<string, { scale?: number; height?: number; hipsY?: number }>;
-  animalMeshes: Record<string, UnpackedAnimalMesh>; animalZones: string[];
 }
 let bundlePromise: Promise<CharAssetBundle> | null = null;
 let loadedBundle: CharAssetBundle | null = null;
@@ -106,11 +98,10 @@ export const getCharAssetsSync = (): CharAssetBundle | null => loadedBundle;
 export function preloadCharacterAssets(): Promise<CharAssetBundle> {
   if (bundlePromise) return bundlePromise;
   bundlePromise = (async () => {
-    const [charJson, charBin, bodyTex, bodyOldTex, foeJson, foeBin, animalJson, animalBin] = await Promise.all([
+    const [charJson, charBin, bodyTex, bodyOldTex, foeJson, foeBin] = await Promise.all([
       fetch('./chars/chars.json').then((r) => r.json()), fetch('./chars/chars.bin').then((r) => r.arrayBuffer()),
       loadRawDataTexture('./chars/body.png'), loadRawDataTexture('./chars/body_old.png'),
       fetch('./chars/foes.json').then((r) => r.json()), fetch('./chars/foes.bin').then((r) => r.arrayBuffer()),
-      fetch('./chars/animals.json').then((r) => r.json()), fetch('./chars/animals.bin').then((r) => r.arrayBuffer()),
     ]);
     const humanMeshes: Record<string, UnpackedMesh> = {};
     for (const [name, entry] of Object.entries(charJson.meshes as Record<string, Record<string, unknown>>)) {
@@ -124,24 +115,12 @@ export function preloadCharacterAssets(): Promise<CharAssetBundle> {
         foeTex[name] = await loadRawDataTexture(`./chars/foe_${name}.png`);
       })
     );
-    const animalMeshes: Record<string, UnpackedAnimalMesh> = {};
-    for (const [name, e] of Object.entries(animalJson.meshes as Record<string, Record<string, unknown>>)) {
-      if (!USED_ANIMALS.has(name)) continue;
-      const out: Record<string, unknown> = { count: e.count };
-      for (const f in e) {
-        const v = e[f];
-        if (Array.isArray(v) && v.length === 3 && typeof v[2] === 'string' && TYPED_MAP[v[2]]) {
-          out[f] = new TYPED_MAP[v[2]](animalBin, v[0] as number, v[1] as number);
-        } else if (f !== 'count') out[f] = v;
-      }
-      animalMeshes[name] = out as unknown as UnpackedAnimalMesh;
-    }
     const fallbackWhite = new THREE.DataTexture(new Uint8Array([128, 0, 32, 255]), 1, 1, THREE.RGBAFormat);
     fallbackWhite.needsUpdate = true;
     loadedBundle = {
       humanMeshes, bodyTex: bodyTex ?? fallbackWhite, bodyOldTex: bodyOldTex ?? bodyTex ?? fallbackWhite,
       noiseTex: createNoiseTexture(), jointsF: charJson.jointsF || null, neckCache: {},
-      foeMeshes, foeBones, foeTex, foeInfo: foeJson.info || {}, animalMeshes, animalZones: animalJson.zones || [],
+      foeMeshes, foeBones, foeTex, foeInfo: foeJson.info || {},
     };
     return loadedBundle;
   })();

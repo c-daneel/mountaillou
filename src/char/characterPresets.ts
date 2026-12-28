@@ -259,7 +259,7 @@ export function createCharacterActor(bundle: CharAssetBundle, assetName: string,
   if (assetName.startsWith('fantasy_')) {
     return new BipedActor(bundle, resolveHeroPreset(assetName.replace('fantasy_', '') as HeroClassId, hero, temperedLevels));
   }
-  if (QUADRUPED_PRESETS[assetName]) return new QuadrupedActor(bundle, QUADRUPED_PRESETS[assetName]);
+  if (QUADRUPED_PRESETS[assetName]) return new QuadrupedActor(QUADRUPED_PRESETS[assetName]);
   if (assetName === 'enemy_stone_gargoyle') {
     return new WingedGargoyleActor(bundle, {
       scale: 1.08, look: { kind: 'demon' }, eq: {}, creatureStance: 'gargoyle',

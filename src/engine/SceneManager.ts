@@ -297,8 +297,15 @@ export class SceneManager {
     setHeroBrightnessBoost(custom.heroBrightness);
   }
   public focusPoint(x: number, y: number, z: number, snap = false): void {
-    this.camState.desiredTarget.set(x, y, z);
-    if (snap) this.camState.target.set(x, y, z);
+    const cs = this.camState;
+    cs.desiredTarget.set(x, y, z);
+    if (snap) {
+      cs.target.set(x, y, z);
+      cs.dist = cs.desiredDist; cs.yaw = cs.desiredYaw; cs.pitch = cs.desiredPitch;
+      const cp = Math.cos(cs.pitch), sp = Math.sin(cs.pitch);
+      this.camera.position.set(cs.target.x + Math.sin(cs.yaw) * cp * cs.dist, cs.target.y + sp * cs.dist + 1.2, cs.target.z + Math.cos(cs.yaw) * cp * cs.dist);
+      this.camera.lookAt(cs.target.x, cs.target.y + 0.9, cs.target.z);
+    }
   }
   public triggerCameraShake(intensity = 0.14, duration = 0.18): void {
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity);

@@ -54,15 +54,15 @@ export function computeSnappedY(zone: WorldZoneData, inst: WorldInstance): numbe
       getTerrainHeightExact(zone, inst.x - d, inst.z + d), getTerrainHeightExact(zone, inst.x + d, inst.z + d)
     ) + 0.016;
   }
-  let sr = 0, sinkExtra = 0, maxSink = 0;
-  if (a === 'terrain_cliff_arch') { sr = 1.95 * sc; sinkExtra = 0.18; maxSink = 2.6; }
+  let sr = 0, sinkExtra = 0, maxSink = 0, baseEmbed = 0;
+  if (a === 'terrain_cliff_arch') { sr = 1.95 * sc; sinkExtra = 0.18; maxSink = 2.6; baseEmbed = 0.05; }
   else if (a === 'kit_cliff_crypt_grate') { sr = 1.85 * sc; sinkExtra = 0.14; maxSink = 1.8; }
   else if (a === 'kit_retaining_wall_curved') { sr = 2.0 * sc; sinkExtra = 0.14; maxSink = 1.8; }
-  else if (a === 'terrain_boulder_outcrop' || a.startsWith('rock_')) { sr = 1.55 * sc; sinkExtra = 0.15; maxSink = 2.4; }
-  else if (a === 'prop_fallen_log_stump') { sr = 1.15 * sc; sinkExtra = 0.10; maxSink = 1.4; }
+  else if (a === 'terrain_boulder_outcrop' || a.startsWith('rock_')) { sr = 1.55 * sc; sinkExtra = 0.16; maxSink = 2.4; baseEmbed = 0.04; }
+  else if (a === 'prop_fallen_log_stump') { sr = 1.15 * sc; sinkExtra = 0.10; maxSink = 1.4; baseEmbed = 0.03; }
   else if (a === 'prop_laundry_garden_patch' || a === 'kit_wheat_field_patch') { sr = 1.85 * sc; sinkExtra = 0.08; maxSink = 1.1; }
-  else if (a.startsWith('foliage_') || a === 'prop_wildflower_bush_cluster') { sr = 0.72 * sc; sinkExtra = 0.08; maxSink = 0.95; }
-  else if (a.startsWith('tree_') || TREE_SNAP_ASSETS.has(a)) { sr = 0.80 * sc; sinkExtra = 0.10; maxSink = 1.15; }
+  else if (a.startsWith('foliage_') || a === 'prop_wildflower_bush_cluster') { sr = 0.72 * sc; sinkExtra = 0.08; maxSink = 0.95; baseEmbed = 0.03; }
+  else if (a.startsWith('tree_') || TREE_SNAP_ASSETS.has(a)) { sr = 0.80 * sc; sinkExtra = 0.10; maxSink = 1.15; baseEmbed = 0.06; }
   else if (a.startsWith('prop_') || a === 'terrain_stone_shrine_wayside' || a === 'terrain_camp_tent' || a === 'terrain_standing_stone') {
     sr = 0.95 * sc; sinkExtra = 0.06; maxSink = 0.65;
   }
@@ -75,7 +75,7 @@ export function computeSnappedY(zone: WorldZoneData, inst: WorldInstance): numbe
       getTerrainHeightExact(zone, inst.x - d, inst.z + d), getTerrainHeightExact(zone, inst.x + d, inst.z + d)
     );
     const drop = Math.max(0, snappedY - minN);
-    snappedY -= Math.min(maxSink, drop + (drop > 0.08 ? sinkExtra : 0));
+    snappedY -= Math.min(maxSink, drop + (drop > 0.08 ? sinkExtra : baseEmbed));
   }
   return snappedY;
 }
