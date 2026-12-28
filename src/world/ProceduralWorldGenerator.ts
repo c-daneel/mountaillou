@@ -475,23 +475,23 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
   for (let z = cz - hd - 3; z <= cz + hd + 3; z++) for (let x = cx - 2; x <= cx + 2; x++) ctx.roadMask[Math.round(z) * ctx.W + Math.round(x)] = 1;
   for (let x = cx - hw + 2; x <= cx + hw + 3; x++) for (let z = cz - 2; z <= cz + 2; z++) ctx.roadMask[Math.round(z) * ctx.W + Math.round(x)] = 1;
   for (const [dx, dz] of [[-hw, -hd], [hw, -hd], [-hw, hd], [hw, hd]] as Array<[number, number]>) {
-    placeInst(ctx, 'terrain_city_corner_tower', cx + dx, cz + dz, 0, 1.18, 'valfoix', 'Valfoix Corner Bastion', { occRadius: 1.95 });
+    placeInst(ctx, 'terrain_city_corner_tower', cx + dx, cz + dz, 0, 1.22, 'valfoix', 'Valfoix Corner Bastion', { occRadius: 1.95 });
   }
-  // Watertight overlapping perimeter walls (>= 0.35m positive masonry overlap into every bastion & gate pier!)
+  // Watertight overlapping perimeter walls (>= 0.35m positive masonry overlap past battered corner bastion chord & into every gate pier!)
   placeInst(ctx, 'terrain_city_gate', cx, cz - hd, 0, 1.18, 'valfoix', 'Valfoix North Gate', { skipOcc: true });
-  for (const dx of [-16.6, -12.5, -8.4, -4.55, 4.55, 8.4, 12.5, 16.6]) {
-    placeInst(ctx, Math.abs(dx) === 8.4 ? 'kit_city_wall_stairs' : 'kit_city_wall_catwalk', cx + dx, cz - hd, Math.PI, 1.04, 'valfoix', undefined, { occRadius: 1.65 });
+  for (const dx of [-17.68, -14.35, -11.02, -7.68, -4.35, 4.35, 7.68, 11.02, 14.35, 17.68]) {
+    placeInst(ctx, Math.abs(dx) === 7.68 ? 'kit_city_wall_stairs' : 'kit_city_wall_catwalk', cx + dx, cz - hd, Math.PI, 1.04, 'valfoix', undefined, { occRadius: 1.65 });
   }
   placeInst(ctx, 'terrain_city_gate', cx, cz + hd, Math.PI, 1.18, 'valfoix', 'Valfoix South Gate', { skipOcc: true });
-  for (const dx of [-16.6, -12.5, -8.4, -4.55, 4.55, 8.4, 12.5, 16.6]) {
-    placeInst(ctx, Math.abs(dx) === 8.4 ? 'kit_city_wall_stairs' : 'kit_city_wall_catwalk', cx + dx, cz + hd, 0, 1.04, 'valfoix', undefined, { occRadius: 1.65 });
+  for (const dx of [-17.68, -14.35, -11.02, -7.68, -4.35, 4.35, 7.68, 11.02, 14.35, 17.68]) {
+    placeInst(ctx, Math.abs(dx) === 7.68 ? 'kit_city_wall_stairs' : 'kit_city_wall_catwalk', cx + dx, cz + hd, 0, 1.04, 'valfoix', undefined, { occRadius: 1.65 });
   }
-  for (const dz of [-15.2, -11.4, -7.6, -3.8, 0, 3.8, 7.6, 11.4, 15.2]) {
-    placeInst(ctx, 'kit_city_wall_catwalk', cx - hw, cz + dz, Math.PI / 2, 1.02, 'valfoix', undefined, { occRadius: 1.65 });
+  for (const dz of [-15.68, -11.76, -7.84, -3.92, 0, 3.92, 7.84, 11.76, 15.68]) {
+    placeInst(ctx, 'kit_city_wall_catwalk', cx - hw, cz + dz, Math.PI / 2, 1.04, 'valfoix', undefined, { occRadius: 1.65 });
   }
   placeInst(ctx, 'terrain_city_gate', cx + hw, cz, -Math.PI / 2, 1.16, 'valfoix', 'Valfoix East Market Gate', { skipOcc: true });
-  for (const dz of [-15.2, -11.5, -7.8, -4.35, 4.35, 7.8, 11.5, 15.2]) {
-    placeInst(ctx, 'kit_city_wall_catwalk', cx + hw, cz + dz, -Math.PI / 2, 1.02, 'valfoix', undefined, { occRadius: 1.65 });
+  for (const dz of [-15.68, -11.89, -8.10, -4.30, 4.30, 8.10, 11.89, 15.68]) {
+    placeInst(ctx, 'kit_city_wall_catwalk', cx + hw, cz + dz, -Math.PI / 2, 1.04, 'valfoix', undefined, { occRadius: 1.65 });
   }
   const dc: PlaceOpts = { registerDoorway: true, registerChimney: true, padY: hCity };
   const dr: PlaceOpts = { registerDoorway: true, padY: hCity };
@@ -549,7 +549,7 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
       for (let s = 0; s <= 10; s++) paintTileDisc(ctx, lerp(dx, cx + tx, s / 10), lerp(dz, cz + ttz, s / 10), 1.25, 5, true);
     }
   }
-  const rampN: PlaceOpts = { yOverride: +(hCity + 2.93).toFixed(2), skipOcc: true }, rampEW: PlaceOpts = { yOverride: +(hCity + 2.87).toFixed(2), skipOcc: true };
+  const rampN: PlaceOpts = { yOverride: +(hCity + 2.93).toFixed(2), skipOcc: true }, rampEW: PlaceOpts = { yOverride: +(hCity + 2.93).toFixed(2), skipOcc: true };
   placeBatch(ctx, cx, cz, 'valfoix', [
     ['npc_city_guard', -12, -hd + 0.23, Math.PI, 1.0, 'NW Rampart Halberdier', rampN],
     ['npc_city_guard', 12, -hd + 0.23, Math.PI, 1.0, 'NE Rampart Halberdier', rampN],

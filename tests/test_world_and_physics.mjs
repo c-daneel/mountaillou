@@ -256,12 +256,45 @@ try {
         assert.ok(paved / tot >= 0.12, `Seed #${seed} ${reg.id} street/yard ratio ${(paved / tot).toFixed(2)} < 0.12`);
       }
       const wallSegs = ow.instances.filter((i) => i.region === 'valfoix' && (i.asset === 'kit_city_wall_catwalk' || i.asset === 'kit_city_wall_stairs'));
-      const westWalls = wallSegs.filter((i) => Math.abs(i.x - (vcx - 20)) < 0.5).sort((a, b) => a.z - b.z);
-      assert.ok(westWalls.length >= 9, `Seed #${seed} expected >= 9 West wall segments`);
-      for (let i = 0; i < westWalls.length - 1; i++) {
-        const gap = (westWalls[i + 1].z - westWalls[i].z) - 2.109 * (westWalls[i].scale + westWalls[i + 1].scale);
-        assert.ok(gap <= 0.05, `Seed #${seed} Valfoix West wall gap ${gap.toFixed(2)}m`);
-      }
+      const cornerTowers = ow.instances.filter((i) => i.region === 'valfoix' && i.asset === 'terrain_city_corner_tower');
+      const cityGates = ow.instances.filter((i) => i.region === 'valfoix' && i.asset === 'terrain_city_gate');
+      assert.equal(cornerTowers.length, 4, `Seed #${seed} expected 4 Valfoix corner towers`);
+      assert.equal(cityGates.length, 3, `Seed #${seed} expected 3 Valfoix gates`);
+      const checkWallSide = (label, list, axis, centerCoord, halfSpan, gate) => {
+        const sorted = [...list].sort((a, b) => a[axis] - b[axis]);
+        assert.ok(sorted.length >= 8, `Seed #${seed} Valfoix ${label} wall has too few segments (${sorted.length})`);
+        for (let i = 0; i < sorted.length - 1; i++) {
+          const a = sorted[i], b = sorted[i + 1];
+          if (gate && a[axis] < gate[axis] && b[axis] > gate[axis]) {
+            const gHalf = 2.088 * gate.scale;
+            const ovA = (a[axis] + 2.00 * a.scale) - (gate[axis] - gHalf);
+            const ovB = (gate[axis] + gHalf) - (b[axis] - 2.00 * b.scale);
+            assert.ok(ovA >= 0.15 && ovB >= 0.15, `Seed #${seed} Valfoix ${label} gate masonry overlap too thin (${ovA.toFixed(2)}m, ${ovB.toFixed(2)}m)`);
+            continue;
+          }
+          const solidGap = (b[axis] - a[axis]) - 2.00 * (a.scale + b.scale);
+          assert.ok(solidGap <= -0.15, `Seed #${seed} Valfoix ${label} solid wall-to-wall gap ${solidGap.toFixed(2)}m`);
+        }
+        // Check both ends bury >= 0.25m past battered corner tower's narrowest cylinder chord at outer wall face without poking out far side
+        for (const [endSeg, sign] of [[sorted[0], -1], [sorted[sorted.length - 1], 1]]) {
+          const tCoord = centerCoord + sign * halfSpan;
+          const tower = cornerTowers.reduce((best, t) => (Math.hypot(t.x - endSeg.x, t.z - endSeg.z) < Math.hypot(best.x - endSeg.x, best.z - endSeg.z) ? t : best));
+          const rMin = 0.842 * tower.scale, dPerp = 0.78 * endSeg.scale;
+          const chord = Math.sqrt(Math.max(0, rMin * rMin - dPerp * dPerp));
+          const solidReach = sign * (endSeg[axis] - tCoord) + 2.00 * endSeg.scale;
+          const overlapPastChord = solidReach - (-chord);
+          assert.ok(overlapPastChord >= 0.25, `Seed #${seed} Valfoix ${label} corner gap/insufficient overlap (${overlapPastChord.toFixed(3)}m < 0.25m)`);
+          const quoinRem = Math.abs((endSeg[axis] + sign * 2.105 * endSeg.scale) - tCoord);
+          const outerCornerR = Math.hypot(quoinRem, 0.79 * endSeg.scale);
+          assert.ok(outerCornerR < rMin - 0.10, `Seed #${seed} Valfoix ${label} wall pokes through outer corner tower (${outerCornerR.toFixed(3)}m vs rMin=${rMin.toFixed(3)}m)`);
+        }
+      };
+      const wallCx = cornerTowers.reduce((s, t) => s + t.x, 0) / 4;
+      const wallCz = cornerTowers.reduce((s, t) => s + t.z, 0) / 4;
+      checkWallSide('North', wallSegs.filter((i) => Math.abs(i.z - (wallCz - 18)) < 0.5), 'x', wallCx, 20, cityGates.find((g) => Math.abs(g.z - (wallCz - 18)) < 0.5));
+      checkWallSide('South', wallSegs.filter((i) => Math.abs(i.z - (wallCz + 18)) < 0.5), 'x', wallCx, 20, cityGates.find((g) => Math.abs(g.z - (wallCz + 18)) < 0.5));
+      checkWallSide('West', wallSegs.filter((i) => Math.abs(i.x - (wallCx - 20)) < 0.5), 'z', wallCz, 18, null);
+      checkWallSide('East', wallSegs.filter((i) => Math.abs(i.x - (wallCx + 20)) < 0.5), 'z', wallCz, 18, cityGates.find((g) => Math.abs(g.x - (wallCx + 20)) < 0.5));
 
       // Watermill shoreline placement lock: wheel submerged in real water, riverbed clear, front doorway walkable
       const mill = ow.instances.find((i) => i.asset === 'terrain_watermill');
