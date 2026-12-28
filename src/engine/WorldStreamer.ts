@@ -614,17 +614,17 @@ export class WorldStreamer {
     const caps: Record<typeof zoneKind, Array<[BatchPoolKey, THREE.Material, boolean, boolean, number, number, number]>> = {
       overworld: [
         ['matteShadow', mats.matte, true, true, 1536, 165000, 330000], ['matteNoShadow', mats.matte, false, true, 512, 48000, 96000],
-        ['flock', mats.flock, true, true, 768, 65536, 180000], ['metal', mats.metal, false, true, 256, 32768, 65536],
+        ['flock', mats.flock, true, true, 768, 65536, 180000], ['metal', mats.metal, true, true, 256, 32768, 65536],
         ['emissive', mats.emissive, false, false, 384, 24576, 49152], ['water', mats.water, false, true, 64, 16384, 32768],
       ],
       interior: [
         ['matteShadow', mats.matte, true, true, 32, 32768, 65536], ['matteNoShadow', mats.matte, false, true, 16, 8192, 16384],
-        ['flock', mats.flock, false, true, 8, 4096, 8192], ['metal', mats.metal, false, true, 16, 16384, 32768],
+        ['flock', mats.flock, false, true, 8, 4096, 8192], ['metal', mats.metal, true, true, 16, 16384, 32768],
         ['emissive', mats.emissive, false, false, 16, 8192, 16384], ['water', mats.water, false, true, 8, 4096, 8192],
       ],
       dungeon: [
         ['matteShadow', mats.matte, true, true, 320, 131072, 262144], ['matteNoShadow', mats.matte, false, true, 128, 32768, 65536],
-        ['flock', mats.flock, true, true, 64, 16384, 32768], ['metal', mats.metal, false, true, 128, 32768, 65536],
+        ['flock', mats.flock, true, true, 64, 16384, 32768], ['metal', mats.metal, true, true, 128, 32768, 65536],
         ['emissive', mats.emissive, false, false, 128, 24576, 49152], ['water', mats.water, false, true, 32, 8192, 16384],
       ],
     };
@@ -856,7 +856,7 @@ export class WorldStreamer {
     const buildLodMesh = (geo: THREE.BufferGeometry, entries: Array<{ mat: THREE.Matrix4; color: number }>) => {
       if (entries.length === 0) { geo.dispose(); return null; }
       const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }), entries.length);
-      im.castShadow = im.frustumCulled = im.matrixAutoUpdate = false; im.receiveShadow = true; im.updateMatrix();
+      im.castShadow = true; im.frustumCulled = im.matrixAutoUpdate = false; im.receiveShadow = true; im.updateMatrix();
       const col = new THREE.Color();
       entries.forEach((e, i) => { im.setMatrixAt(i, e.mat); col.setHex(e.color); im.setColorAt(i, col); });
       im.instanceMatrix.needsUpdate = true;
@@ -1121,7 +1121,7 @@ export class WorldStreamer {
     if (nowMs - this.lastStreamCheck < 160) return;
     this.lastStreamCheck = nowMs; this.lastFocusX = focusX; this.lastFocusZ = focusZ;
     const perfMode = gameStore.state.settings.graphicsQuality === 'performance';
-    const isPartySelect = gameStore.state.mode === 'party_select', zoomBoost = Math.max(0, (camDist - 24) * 0.85);
+    const isPartySelect = gameStore.state.mode === 'party_select', zoomBoost = Math.max(0, (camDist - 24) * 1.35);
     const loadRadius = radiusOverride ?? (this.activeZone.id === 'overworld' ? (isPartySelect ? 54 : (perfMode ? 88 : 112) + zoomBoost) : 48);
     const hideRadius = this.activeZone.id === 'overworld' ? (perfMode ? 104 : 132) + zoomBoost : 56;
     let queued = 0;
@@ -1136,8 +1136,8 @@ export class WorldStreamer {
         else { tc.ensureHigh(); if (tc.highGeo) tc.mesh.geometry = tc.highGeo; }
       }
     }
-    const entLoad = this.activeZone.id === 'overworld' && !radiusOverride ? (isPartySelect ? 38 : (perfMode ? 44 : 52) + zoomBoost * 0.6) : loadRadius;
-    const entHide = this.activeZone.id === 'overworld' && !radiusOverride ? (perfMode ? 52 : 62) + zoomBoost * 0.6 : hideRadius;
+    const entLoad = this.activeZone.id === 'overworld' && !radiusOverride ? (isPartySelect ? 38 : (perfMode ? 44 : 52) + zoomBoost * 0.95) : loadRadius;
+    const entHide = this.activeZone.id === 'overworld' && !radiusOverride ? (perfMode ? 52 : 62) + zoomBoost * 0.95 : hideRadius;
     const wildLoad = this.activeZone.id === 'overworld' && !radiusOverride ? Math.min(entLoad, (perfMode ? 36 : 44) + zoomBoost * 0.45) : entLoad;
     const wildHide = this.activeZone.id === 'overworld' && !radiusOverride ? Math.min(entHide, wildLoad + 8) : entHide;
     for (const entry of this.spawnedProps) {
@@ -1202,7 +1202,7 @@ export class WorldStreamer {
       if (this.activeZone.id === 'overworld' && !isPartySelect && !radiusOverride) {
         const a = bucket.asset;
         if (a === 'terrain_stone_bridge') { bLoad = 175; bHide = 195; }
-        else if (a.startsWith('prop_') || a.startsWith('foliage_') || a.startsWith('kit_wheat') || a.startsWith('kit_stepping') || a === 'npc_sheep_flock') { bLoad = (perfMode ? 50 : 66) + zoomBoost * 0.7; bHide = bLoad + 14; }
+        else if (a.startsWith('prop_') || a.startsWith('foliage_') || a.startsWith('kit_wheat') || a.startsWith('kit_stepping') || a === 'npc_sheep_flock') { bLoad = (perfMode ? 50 : 66) + zoomBoost * 0.9; bHide = bLoad + 14; }
         else if (TREE_LOD_SPECS[a] || a.startsWith('rock_') || a === 'terrain_boulder_outcrop') { bLoad = (perfMode ? 68 : 88) + zoomBoost; bHide = bLoad + 18; }
       }
       const distToEdge = Math.max(0, Math.hypot(bucket.cx - focusX, bucket.cz - focusZ) - bucket.radius);

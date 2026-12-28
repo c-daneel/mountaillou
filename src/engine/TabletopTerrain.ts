@@ -176,7 +176,7 @@ function buildOuterSkirt(zone: WorldZoneData): THREE.Mesh {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3)); geo.setAttribute('color', new THREE.BufferAttribute(colors, 3)); geo.setIndex(indices); geo.computeVertexNormals(); geo.computeBoundingSphere();
   const skirt = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-  skirt.receiveShadow = skirt.castShadow = skirt.matrixAutoUpdate = false; skirt.updateMatrix(); return skirt;
+  skirt.receiveShadow = true; skirt.castShadow = skirt.matrixAutoUpdate = false; skirt.updateMatrix(); return skirt;
 }
 
 export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: boolean, initialFocusX = 182, initialFocusZ = 58) {

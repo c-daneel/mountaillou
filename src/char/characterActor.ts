@@ -875,7 +875,7 @@ export class QuadrupedActor implements CharacterActorHandle {
     built.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.7, 0), 2.4);
     this.mesh = new THREE.SkinnedMesh(built.geometry, sharedQuadMat);
     this.mesh.customDepthMaterial = sharedQuadDepthMat;
-    this.mesh.castShadow = cfg.scale >= 0.60; this.mesh.receiveShadow = true; this.mesh.frustumCulled = true;
+    this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = true;
     Object.assign(this.B, built.boneMap);
     Object.assign(this.rest, built.rest);
     this.mesh.add(built.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(built.bones));
@@ -967,7 +967,7 @@ export class ArachnidActor implements CharacterActorHandle {
     built.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.4, 0), 1.8);
     this.mesh = new THREE.SkinnedMesh(built.geometry, sharedQuadMat);
     this.mesh.customDepthMaterial = sharedQuadDepthMat;
-    this.mesh.castShadow = cfg.scale >= 0.60; this.mesh.receiveShadow = true; this.mesh.frustumCulled = true;
+    this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = true;
     Object.assign(this.B, built.boneMap); Object.assign(this.rest, built.rest);
     this.mesh.add(built.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(built.bones));
     this.root.add(this.mesh); this.root.scale.setScalar(cfg.scale);

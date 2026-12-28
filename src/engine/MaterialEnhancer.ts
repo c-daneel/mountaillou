@@ -47,15 +47,13 @@ export function setHeroBrightnessBoost(boost: number): void {
 }
 
 const NO_SHADOW_EXACT = new Set([
-  'kit_stepping_stone_ford', 'kit_blight_briar_patch', 'prop_flowerbed_shrub_planter', 'prop_laundry_garden_patch',
-  'prop_livestock_chickens_pigs', 'prop_fallen_log_stump', 'prop_stone_milestone_cairn', 'prop_dungeon_rubble_bones',
-  'prop_mine_rail_track', 'prop_mine_ore_vein', 'rock_flat_stepping_outcrop', 'rock_scree_talus_pile',
-  'dng_mine_rail_curve_switch', 'dng_crypt_ritual_floor_dais',
+  'kit_stepping_stone_ford', 'prop_mine_rail_track', 'dng_mine_rail_curve_switch', 'dng_crypt_ritual_floor_dais',
+  'foliage_sunlit_meadow_wildflowers', 'foliage_woodland_fern_moss_cluster',
 ]);
-const NO_SHADOW_SUBS = ['wildflower', 'reed', 'scree', 'flower', 'moss_pad', 'pebble'];
+const NO_SHADOW_SUBS = ['moss_pad', 'pebble'];
 
 export function shouldAssetCastShadow(assetName: string): boolean {
-  if (assetName.startsWith('foliage_') || assetName.startsWith('kit_wheat') || NO_SHADOW_EXACT.has(assetName)) return false;
+  if (NO_SHADOW_EXACT.has(assetName)) return false;
   return !NO_SHADOW_SUBS.some((s) => assetName.includes(s));
 }
 
@@ -247,7 +245,7 @@ export function enhanceModelMaterials(root: THREE.Object3D, assetName: string): 
         if (isWaterPart && !std.map && std.vertexColors) { mesh.material = batchedMats.water; return; }
         if (emLum <= 0.06 && !isWaterPart) {
           if (!std.map && std.vertexColors) {
-            if (isMetal) { mesh.material = isCharacter ? entityMetalMat : batchedMats.metal; mesh.castShadow = false; return; }
+            if (isMetal) { mesh.material = isCharacter ? entityMetalMat : batchedMats.metal; return; }
             mesh.material = isCharacter ? entityMatteMat : batchedMats.matte; return;
           }
           if (std.map && !isMetal) {

@@ -38,6 +38,7 @@ export class SceneManager {
   private readonly shadowL = new THREE.Vector3();
   private readonly shadowR = new THREE.Vector3();
   private readonly shadowU = new THREE.Vector3();
+  private readonly rayTmp = new THREE.Vector3();
   private shakeTime = 0; private shakeDuration = 0.18; private shakeIntensity = 0;
   private isPointerDown = false; private dragMode: 'orbit' | 'pan' | 'none' = 'none';
   private lastX = 0; private lastY = 0; private movedDist = 0;
@@ -56,7 +57,7 @@ export class SceneManager {
     this.camState = { target: new THREE.Vector3(182, 9.0, 58), desiredTarget: new THREE.Vector3(182, 9.0, 58), dist: 24, desiredDist: 24, yaw: 0.25, desiredYaw: 0.25, pitch: 0.46, desiredPitch: 0.46 };
     this.hemiLight = new THREE.HemisphereLight(0xfef3c7, 0x2a2433, 0.95); this.scene.add(this.hemiLight);
     this.sunLight = new THREE.DirectionalLight(0xffe4aa, 2.0);
-    this.sunLight.position.set(140, 110, 80); this.sunLight.castShadow = true; this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.position.set(140, 110, 80); this.sunLight.castShadow = true; this.sunLight.shadow.mapSize.set(2048, 2048);
     Object.assign(this.sunLight.shadow.camera, { near: 10, far: 210, left: -38, right: 38, top: 38, bottom: -38 });
     this.sunLight.shadow.bias = -0.0002; this.sunLight.shadow.normalBias = 0.048;
     this.scene.add(this.sunLight, this.sunLight.target);
@@ -107,7 +108,8 @@ export class SceneManager {
     this.renderer.shadowMap.enabled = this.renderer.shadowMap.autoUpdate = this.sunLight.castShadow = shadowsOn;
     const desiredShadowType = quality === 'ultra' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     if (this.renderer.shadowMap.type !== desiredShadowType || shadowsChanged) { this.renderer.shadowMap.type = desiredShadowType; this.markAllMaterialsDirty(); }
-    const desiredShadowSize = quality === 'ultra' ? 2048 : w < 768 ? 768 : 1024;
+    const maxTex = this.renderer.capabilities.maxTextureSize || 2048;
+    const desiredShadowSize = quality === 'ultra' ? Math.min(4096, maxTex) : quality === 'performance' || w < 768 ? 1024 : 2048;
     if (this.sunLight.shadow.mapSize.x !== desiredShadowSize) { this.sunLight.shadow.mapSize.set(desiredShadowSize, desiredShadowSize); this.sunLight.shadow.map?.dispose(); this.sunLight.shadow.map = null; }
     this.renderer.shadowMap.needsUpdate = true;
     if (quality === 'ultra' && !this.composer && !this.ultraLoading) this.initUltraPostProcessing(w, h, dpr);
@@ -222,20 +224,44 @@ export class SceneManager {
     const cp = Math.cos(cs.pitch), sp = Math.sin(cs.pitch);
     this.camera.position.set(cs.target.x + Math.sin(cs.yaw) * cp * cs.dist + shakeX, cs.target.y + sp * cs.dist + 1.2 + shakeY, cs.target.z + Math.cos(cs.yaw) * cp * cs.dist);
     this.camera.lookAt(cs.target.x + shakeX * 0.4, cs.target.y + 0.9 + shakeY * 0.4, cs.target.z);
+    this.camera.updateMatrixWorld();
     this.skyMesh.position.copy(this.camera.position);
     this.horizonMountains.position.set(this.camera.position.x, Math.min(cs.target.y - 12, 2), this.camera.position.z);
-    const desiredD = Math.round(THREE.MathUtils.clamp(cs.dist * 1.12, 22, 34) * 0.5) * 2;
-    if (desiredD !== this.lastShadowFrustumD) {
-      this.lastShadowFrustumD = desiredD; const sc = this.sunLight.shadow.camera;
-      sc.left = -desiredD; sc.right = desiredD; sc.top = desiredD; sc.bottom = -desiredD; sc.updateProjectionMatrix();
-    }
-    const tx = (2 * desiredD) / (this.sunLight.shadow.mapSize.x || 1024);
-    this.shadowC.copy(cs.target); this.shadowL.copy(this.sunOffset).normalize(); this.shadowU.set(0, 1, 0);
+    this.shadowL.copy(this.sunOffset).normalize(); this.shadowU.set(0, 1, 0);
     if (Math.abs(this.shadowL.y) > 0.98) this.shadowU.set(0, 0, 1);
     this.shadowR.crossVectors(this.shadowU, this.shadowL).normalize(); this.shadowU.crossVectors(this.shadowL, this.shadowR).normalize();
-    const px = this.shadowC.dot(this.shadowR), py = this.shadowC.dot(this.shadowU);
-    this.shadowC.addScaledVector(this.shadowR, Math.round(px / tx) * tx - px).addScaledVector(this.shadowU, Math.round(py / tx) * tx - py);
-    this.sunLight.position.copy(this.shadowC).add(this.sunOffset); this.sunLight.target.position.copy(this.shadowC);
+    const isOw = this.activeLightingZoneMode === 'overworld', minB = isOw ? -6 : -2, maxB = isOw ? 246 : 34;
+    const maxHoriz = isOw ? cs.dist * 2.25 + 58 : 38, yHigh = cs.target.y + 5, yLow = isOw ? Math.min(cs.target.y - 2, 0.5) : -0.5;
+    let minR = Infinity, maxR = -Infinity, minU = Infinity, maxU = -Infinity, sumL = 0, cnt = 0;
+    const includePt = (wx: number, wy: number, wz: number) => {
+      const cx = THREE.MathUtils.clamp(wx, minB, maxB), cz = THREE.MathUtils.clamp(wz, minB, maxB);
+      const r = cx * this.shadowR.x + wy * this.shadowR.y + cz * this.shadowR.z;
+      const u = cx * this.shadowU.x + wy * this.shadowU.y + cz * this.shadowU.z;
+      const l = cx * this.shadowL.x + wy * this.shadowL.y + cz * this.shadowL.z;
+      if (r < minR) minR = r; if (r > maxR) maxR = r; if (u < minU) minU = u; if (u > maxU) maxU = u;
+      sumL += l; cnt++;
+    };
+    const camP = this.camera.position;
+    includePt(cs.target.x, cs.target.y, cs.target.z); includePt(camP.x, cs.target.y, camP.z);
+    for (const [nx, ny] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+      this.rayTmp.set(nx, ny, 0.5).unproject(this.camera).sub(camP).normalize();
+      const tCap = maxHoriz / (Math.hypot(this.rayTmp.x, this.rayTmp.z) || 1e-4);
+      for (const py of [yHigh, yLow]) {
+        const t = this.rayTmp.y < -0.035 ? THREE.MathUtils.clamp((py - camP.y) / this.rayTmp.y, 2, tCap) : tCap;
+        includePt(camP.x + this.rayTmp.x * t, py, camP.z + this.rayTmp.z * t);
+      }
+    }
+    const desiredD = Math.ceil(THREE.MathUtils.clamp(Math.max((maxR - minR) * 0.5, (maxU - minU) * 0.5) + 14, 26, 176) / 4) * 4;
+    const sunDist = Math.max(105, desiredD + 56), farDist = sunDist + desiredD + 76;
+    if (desiredD !== this.lastShadowFrustumD) {
+      this.lastShadowFrustumD = desiredD; const sc = this.sunLight.shadow.camera;
+      sc.left = -desiredD; sc.right = desiredD; sc.top = desiredD; sc.bottom = -desiredD; sc.near = 5; sc.far = farDist; sc.updateProjectionMatrix();
+    }
+    const tx = (2 * desiredD) / (this.sunLight.shadow.mapSize.x || 2048);
+    const midR = Math.round(((minR + maxR) * 0.5) / tx) * tx, midU = Math.round(((minU + maxU) * 0.5) / tx) * tx, midL = sumL / Math.max(1, cnt);
+    this.shadowC.set(0, 0, 0).addScaledVector(this.shadowR, midR).addScaledVector(this.shadowU, midU).addScaledVector(this.shadowL, midL);
+    this.sunLight.shadow.normalBias = THREE.MathUtils.clamp(tx * 0.88, 0.044, 0.115);
+    this.sunLight.position.copy(this.shadowC).addScaledVector(this.shadowL, sunDist); this.sunLight.target.position.copy(this.shadowC);
     this.sunLight.target.updateMatrixWorld(); this.sunLight.updateMatrixWorld();
     if (this.currentQuality === 'ultra' && this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
   }
