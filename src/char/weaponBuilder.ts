@@ -680,15 +680,29 @@ function buildMiscProp(id: string): THREE.Group {
   const wood = mat(0x6c4829, 0.82, 0.06), darkWood = mat(0x3e2817, 0.86, 0.05);
   const steel = mat(0xc8d0da, 0.24, 0.88), iron = mat(0x4c525c, 0.40, 0.80), brass = mat(0xd8a63c, 0.28, 0.82);
   if (id === 'enemy_crossbow') {
-    const inner = new THREE.Group();
-    addPart(inner, gBox(0.042, 0.054, 0.66), darkWood, [0, 0.01, 0.20]); addPart(inner, gBox(0.036, 0.044, 0.20), darkWood, [0, -0.022, -0.12], [-0.22, 0, 0]);
-    addPart(inner, gBox(0.014, 0.062, 0.018), iron, [0, -0.035, 0.04], [0.4, 0, 0]);
-    for (const s of [-1, 1]) addPart(inner, gBox(0.35, 0.022, 0.032), steel, [s * 0.172, 0.024, 0.46], [0, -s * 0.24, 0]);
-    addPart(inner, gTor(0.054, 0.008, 5, 10), iron, [0, 0.024, 0.56], [Math.PI / 2, 0, 0]);
-    addPart(inner, gCyl(0.004, 0.004, 0.64, 5), mat(0xece4d0, 0.72, 0.02), [0, 0.034, 0.34], [0, 0, Math.PI / 2]);
-    addPart(inner, gCyl(0.006, 0.006, 0.40, 5), wood, [0, 0.044, 0.41], [Math.PI / 2, 0, 0]);
-    addPart(inner, gCone(0.013, 0.055, 4), steel, [0, 0.044, 0.62], [Math.PI / 2, Math.PI / 4, 0]);
-    inner.rotation.set(-Math.PI / 2, 0, 0); inner.position.set(0, -0.04, -0.02); g.add(inner);
+    const inner = new THREE.Group(), cord = mat(0xece4d0, 0.72, 0.02);
+    addPart(inner, gBox(0.030, 0.044, 0.062), darkWood, [0, 0.008, 0.004], [0.22, 0, 0]); addPart(inner, gBox(0.010, 0.012, 0.135), iron, [0, -0.015, 0.068], [0.14, 0, 0]);
+    addPart(inner, gBox(0.034, 0.042, 0.185), darkWood, [0, 0.038, -0.092], [0.05, 0, 0]); addPart(inner, gBox(0.035, 0.043, 0.012), brass, [0, 0.042, -0.186]);
+    addPart(inner, gBox(0.040, 0.044, 0.46), darkWood, [0, 0.034, 0.225]);
+    for (const s of [-1, 1]) addPart(inner, gBox(0.011, 0.006, 0.40), wood, [s * 0.013, 0.058, 0.245]);
+    addPart(inner, gCyl(0.013, 0.013, 0.026, 10), brass, [0, 0.053, 0.115], [0, 0, Math.PI / 2]);
+    addPart(inner, gBox(0.056, 0.054, 0.050), iron, [0, 0.038, 0.445]); addPart(inner, gBox(0.062, 0.014, 0.016), brass, [0, 0.038, 0.445]);
+    addPart(inner, gTor(0.045, 0.0065, 6, 14), iron, [0, 0.034, 0.505], [Math.PI / 2, 0, 0]);
+    for (const s of [-1, 1]) addPart(inner, gBox(0.011, 0.011, 0.045), iron, [s * 0.042, 0.034, 0.472]);
+    const prodGeo = sharedGeo('crossbow_prod_v5', () => buildTaperedCurveGeo([
+      new THREE.Vector3(-0.295, 0, 0.315), new THREE.Vector3(-0.21, 0, 0.382), new THREE.Vector3(-0.105, 0, 0.432), new THREE.Vector3(0, 0, 0.448),
+      new THREE.Vector3(0.105, 0, 0.432), new THREE.Vector3(0.21, 0, 0.382), new THREE.Vector3(0.295, 0, 0.315),
+    ], [0.0055, 0.0085, 0.0115, 0.0135, 0.0115, 0.0085, 0.0055], 24, 6));
+    addPart(inner, prodGeo, steel, [0, 0.044, 0], [0, 0, 0], [1, 1.38, 1]);
+    for (const s of [-1, 1]) {
+      addPart(inner, gCyl(0.0085, 0.0085, 0.020, 8), iron, [s * 0.295, 0.048, 0.315]);
+      addPart(inner, sharedGeo(`crossbow_str_v5_${s}`, () => buildTaperedCurveGeo([new THREE.Vector3(s * 0.295, 0.053, 0.315), new THREE.Vector3(0, 0.059, 0.115)], [0.0038, 0.0042], 2, 6)), cord);
+    }
+    addPart(inner, gCyl(0.0055, 0.0055, 0.024, 6), cord, [0, 0.059, 0.115], [0, 0, Math.PI / 2]);
+    addPart(inner, gCyl(0.0052, 0.0052, 0.37, 6), wood, [0, 0.061, 0.300], [Math.PI / 2, 0, 0]);
+    for (const s of [-1, 1]) addPart(inner, gBox(0.0024, 0.016, 0.056), cord, [s * 0.005, 0.067, 0.172], [0, 0, -s * 0.50]);
+    addPart(inner, gCyl(0.007, 0.0055, 0.022, 6), iron, [0, 0.061, 0.488], [Math.PI / 2, 0, 0]); addPart(inner, gCone(0.0115, 0.054, 4), steel, [0, 0.061, 0.522], [Math.PI / 2, Math.PI / 4, 0]);
+    inner.rotation.set(Math.PI / 2, 0, 0); g.add(inner);
   } else if (id === 'enemy_halberd' || id === 'npc_halberd') {
     const axeMat = mat(0xd8e0ea, 0.22, 0.88, 0, 0, true), darkSteel = mat(0x5a6270, 0.34, 0.82, 0, 0, true);
     const axeGeo = sharedGeo('halberd_gothic_axe_v4', () => {
@@ -804,7 +818,7 @@ export function buildWeaponById(weaponId: string, temperLevel = 0): BuiltWeapon 
       : weaponId === 'enemy_halberd' || weaponId === 'npc_halberd' || weaponId === 'npc_crook' || weaponId === 'boss_crook' ? 'upright' : 'one';
     const buttDist = weaponId === 'enemy_halberd' || weaponId === 'npc_halberd' ? 1.07
       : weaponId === 'npc_crook' ? 0.96 : weaponId === 'boss_crook' ? 0.98 : undefined;
-    res = { mesh: cachedBakedGroup(`prop4_${weaponId}`, () => buildMiscProp(weaponId)), hand: 'rHand', carry, hidesShield: true, buttDist };
+    res = { mesh: cachedBakedGroup(`prop5_${weaponId}`, () => buildMiscProp(weaponId)), hand: 'rHand', carry, hidesShield: true, buttDist };
   } else {
     res = { mesh: cachedBakedGroup('wpn2_foix_broadsword', () => buildSwordMesh(SWORD_DESIGNS.wpn_foix_broadsword)), hand: 'rHand', carry: 'one', hidesShield: false };
   }

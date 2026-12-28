@@ -116,9 +116,9 @@ const CLIP_BOW_DRAW: Array<[number, 'base' | PartialPose]> = [
 ];
 const CLIP_CROSSBOW_FIRE: Array<[number, 'base' | PartialPose]> = [
   [0, 'base'],
-  [0.24, deg({ chest: [-2, -20, 0], head: [0, 18, 0], rUA: [-44, 10, -8], rFA: [-52, 0, 0], rHand: [2, 0, 0] })],
-  [0.42, deg({ chest: [-8, -16, 0], head: [-4, 14, 0], rUA: [-54, 10, -10], rFA: [-58, 0, 0], rHand: [-10, 0, 0], hipZ: -0.04 })],
-  [0.74, deg({ chest: [2, -10, 0], rUA: [-36, 12, -8], rFA: [-54, 0, 0], rHand: [4, 0, 0] })],
+  [0.24, deg({ chest: [-2, -16, 0], head: [0, 15, 0], rUA: [-48, 26, 4], rFA: [-66, 0, 0], rHand: [12, 0, 0] })],
+  [0.42, deg({ chest: [-7, -14, 0], head: [-4, 13, 0], rUA: [-56, 26, 3], rFA: [-70, 0, 0], rHand: [6, 0, 0], hipZ: -0.04 })],
+  [0.74, deg({ chest: [2, -10, 0], rUA: [-42, 28, 4], rFA: [-64, 0, 0], rHand: [12, 0, 0] })],
   [1, 'base'],
 ];
 const CLIP_CAST: Array<[number, 'base' | PartialPose]> = [
@@ -738,10 +738,13 @@ export class BipedActor implements CharacterActorHandle {
       }
     } else if (carry === 'crossbow') {
       if (combatW > 0) {
-        P[IX.chest + 1] -= 0.22; P[IX.head + 1] += 0.20;
-        setP(P, 'rUA', -0.84 + breath * 0.015 * idle, 0.12, -0.10); setP(P, 'rFA', -0.88, 0, 0); setP(P, 'rHand', -0.06, 0, 0.14);
+        P[IX.chest + 1] -= 0.20; P[IX.head + 1] += 0.18;
+        setP(P, 'rUA', -0.82 + breath * 0.015 * idle, 0.48, 0.08); setP(P, 'rFA', -1.16, 0, 0); setP(P, 'rHand', 0.24, 0, 0);
+        setP(P, 'lUA', -0.68, -0.22, 0.12); setP(P, 'lFA', -0.88, 0, 0);
       } else {
-        setP(P, 'rUA', -0.42 - sPh * 0.06 * move + breath * 0.012 * idle, 0.22, -0.10); setP(P, 'rFA', -0.88, 0, 0); setP(P, 'rHand', 0.08, 0, 0.18);
+        P[IX.chest + 1] -= 0.14; P[IX.head + 1] += 0.12;
+        setP(P, 'rUA', -0.60 - sPh * 0.04 * move + breath * 0.012 * idle, 0.56, 0.08); setP(P, 'rFA', -1.18, 0, 0); setP(P, 'rHand', 0.22, 0, 0);
+        setP(P, 'lUA', -0.54, -0.22, 0.12); setP(P, 'lFA', -0.86, 0, 0);
       }
     }
     if (this.cfg.shield && (!this.weapon || !this.weapon.hidesShield)) {
@@ -824,7 +827,7 @@ export class BipedActor implements CharacterActorHandle {
     for (let i = 1; i < NB; i++) this.bones[i].rotation.set(this.outPose[i * 3], this.outPose[i * 3 + 1], this.outPose[i * 3 + 2]);
     this.bones[1].position.set(0, this.hipH + this.outPose[HY], this.outPose[HZ]);
     const twoHGreatsword = carry === 'greatsword' && combatW > 0 && !this.dead && !this.oneShotClip && this.weapon;
-    const twoHCrossbow = carry === 'crossbow' && !this.dead && this.weapon;
+    const twoHCrossbow = carry === 'crossbow' && !this.dead && sitK < 0.5 && this.weapon;
     this.mat.charUniforms.uFist.value.set(twoHGreatsword || twoHCrossbow ? 1 : this.baseFistL, this.baseFistR);
     if (this.bow) this.bow.setDraw(bowDrawK, showArrow);
     worldAnchor.updateWorldMatrix(true, false);
@@ -843,8 +846,9 @@ export class BipedActor implements CharacterActorHandle {
       _vT.set(0, 0, -0.11).applyMatrix4(this.weapon!.mesh.matrixWorld); _vA.set(0, 0, 1).transformDirection(this.weapon!.mesh.matrixWorld);
       this.boneMap.lFA.getWorldPosition(_vP); _vP.y -= 0.06; solveArmIK(this.boneMap, _vT, _vA, _vP, this.grip.l); this.root.updateMatrixWorld(true);
     } else if (twoHCrossbow) {
-      _vT.set(0, -0.28, -0.01).applyMatrix4(this.weapon!.mesh.matrixWorld); _vA.set(0, -1, 0).transformDirection(this.weapon!.mesh.matrixWorld);
-      this.boneMap.lFA.getWorldPosition(_vP); _vP.y -= 0.12; solveArmIK(this.boneMap, _vT, _vA, _vP, this.grip.l); this.root.updateMatrixWorld(true);
+      _vT.set(0.014, -0.16, 0.014).applyMatrix4(this.weapon!.mesh.matrixWorld); _vA.set(0.14, 0, 0.99).transformDirection(this.weapon!.mesh.matrixWorld);
+      this.boneMap.lFA.getWorldPosition(_vP); _vP.x += 0.06 * this.scale; _vP.y -= 0.12 * this.scale;
+      solveArmIK(this.boneMap, _vT, _vA, _vP, this.grip.l); this.root.updateMatrixWorld(true);
     }
     if (this.capeSim) this.capeSim.update(this.capeContext(), dt, timeSec, wy + sitK * Math.max(0, this.sitSeatH - 0.02), sitK);
     if (this.pendulum) this.pendulum.update(dt);

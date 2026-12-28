@@ -488,6 +488,55 @@ try {
     });
     await page.waitForTimeout(1400);
 
+    // Crossbow orientation, two-handed fore-stock grip & anatomical wrist regression lock
+    const xbowDiag = await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      const sp = Array.from(g.streamer.spawnedProps.values()).find((p) => p.inst?.asset === 'enemy_brigand_archer');
+      if (!sp) return null;
+      g.streamer.forceStreamNow(sp.group.position.x, sp.group.position.z);
+      sp.group.updateMatrixWorld(true);
+      const bones = {};
+      sp.group.traverse((o) => { if (o.isBone) bones[o.name] = o; });
+      const wMesh = bones.rHand?.children?.[0];
+      if (!wMesh || !bones.lHand || !bones.lFA || !bones.rFA) return { waiting: true };
+      const yaw = sp.group.rotation.y, fwd = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) };
+      const posOf = (o) => { const m = o.matrixWorld.elements; return { x: m[12], y: m[13], z: m[14] }; };
+      const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+      const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+      const len = (a) => Math.hypot(a.x, a.y, a.z);
+      const pRoot = posOf(sp.group), pRH = posOf(bones.rHand), pLH = posOf(bones.lHand);
+      let minFwdRoot = Infinity, maxFwdRoot = -Infinity, maxFwdRH = -Infinity;
+      const vTmp = sp.group.position.clone();
+      wMesh.traverse((o) => {
+        if (!o.isMesh || !o.geometry) return;
+        const pa = o.geometry.getAttribute('position');
+        for (let i = 0; i < pa.count; i++) {
+          vTmp.set(pa.getX(i), pa.getY(i), pa.getZ(i)).applyMatrix4(o.matrixWorld);
+          const fr = dot(sub(vTmp, pRoot), fwd), fh = dot(sub(vTmp, pRH), fwd);
+          if (fr < minFwdRoot) minFwdRoot = fr;
+          if (fr > maxFwdRoot) maxFwdRoot = fr;
+          if (fh > maxFwdRH) maxFwdRH = fh;
+        }
+      });
+      const ikTgt = sp.group.position.clone().set(0.014, -0.16, 0.014).applyMatrix4(wMesh.matrixWorld);
+      const lPalm = sp.group.position.clone().set(-0.032, -0.088, 0).applyMatrix4(bones.lHand.matrixWorld);
+      const wristDeg = (fa, hd) => {
+        const d = sub(posOf(hd), posOf(fa)), dl = len(d) || 1;
+        const m = hd.matrixWorld.elements, hl = Math.hypot(m[4], m[5], m[6]) || 1;
+        return Math.acos(Math.max(-1, Math.min(1, ((d.x / dl) * (-m[4] / hl) + (d.y / dl) * (-m[5] / hl) + (d.z / dl) * (-m[6] / hl))))) * 180 / Math.PI;
+      };
+      return {
+        minFwdRoot, maxFwdRoot, maxFwdRH,
+        distLPalm: len(sub(ikTgt, lPalm)),
+        rWristDeg: wristDeg(bones.rFA, bones.rHand),
+        lWristDeg: wristDeg(bones.lFA, bones.lHand),
+      };
+    });
+    assert.ok(xbowDiag && !xbowDiag.waiting, `Brigand Crossbowman rig/weapon did not load in pine_crossroads: ${JSON.stringify(xbowDiag)}`);
+    assert.ok(xbowDiag.minFwdRoot > 0.08 && xbowDiag.maxFwdRoot > 0.65 && xbowDiag.maxFwdRH > 0.40, `Crossbow not pointing forward clear of hip: ${JSON.stringify(xbowDiag)}`);
+    assert.ok(xbowDiag.distLPalm < 0.08, `Left hand not gripping crossbow fore-stock (gap=${xbowDiag.distLPalm.toFixed(3)}m)`);
+    assert.ok(xbowDiag.rWristDeg < 28 && xbowDiag.lWristDeg < 55, `Contorted crossbow wrist angle: ${JSON.stringify(xbowDiag)}`);
+
     const started = await page.evaluate(() => {
       const g = window.__MONT_GAME__;
       const leader = g.store.state.party[0];
