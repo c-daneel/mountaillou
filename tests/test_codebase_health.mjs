@@ -178,4 +178,22 @@ check('sync_public.mjs copies all 3 data JSONs and every non-draco public/ asset
   console.log(`         Verified all ${pubFiles.length} public/ assets have git-tracked/CI sources`);
 });
 
+// 9. Camera controls, follow-on-move toggle, and 3D party member picking locks
+check('Camera follow-on-move setting/HUD buttons and 3D party member picking are wired', () => {
+  const typesSrc = fs.readFileSync(path.join(ROOT, 'src/core/types.ts'), 'utf8');
+  const gsSrc = fs.readFileSync(path.join(ROOT, 'src/core/gameState.ts'), 'utf8');
+  const setSrc = fs.readFileSync(path.join(ROOT, 'src/ui/SettingsView.ts'), 'utf8');
+  const hudSrc = fs.readFileSync(path.join(ROOT, 'src/ui/HudView.ts'), 'utf8');
+  const streamSrc = fs.readFileSync(path.join(ROOT, 'src/engine/WorldStreamer.ts'), 'utf8');
+  const explSrc = fs.readFileSync(path.join(ROOT, 'src/engine/ExplorationController.ts'), 'utf8');
+  const combSrc = fs.readFileSync(path.join(ROOT, 'src/engine/CombatController.ts'), 'utf8');
+  assert.ok(typesSrc.includes('cameraFollowOnMove'), 'types.ts missing cameraFollowOnMove');
+  assert.ok(gsSrc.includes('cameraFollowOnMove: true'), 'gameState.ts missing default cameraFollowOnMove');
+  assert.ok(setSrc.includes('toggle-cam-follow-btn'), 'SettingsView.ts missing toggle-cam-follow-btn');
+  assert.ok(hudSrc.includes('hud-cam-follow-btn') && hudSrc.includes('combat-cam-follow-btn'), 'HudView.ts missing top-bar cam-follow toggle buttons');
+  assert.ok(streamSrc.includes('heroHitProxies') && streamSrc.includes("entityKind: 'hero'"), 'WorldStreamer.ts missing 3D hero hit proxies');
+  assert.ok(explSrc.includes("pick.kind === 'hero'") && combSrc.includes("pick.kind === 'hero'"), 'Exploration/Combat controllers missing hero click handling');
+  console.log('         Verified cameraFollowOnMove setting/HUD controls & 3D party picking');
+});
+
 console.log(`  Summary: ${passed} codebase health checks passed.`);

@@ -271,6 +271,7 @@ export class CombatController {
     }
     this.sceneMgr.focusPoint(fx, getZoneHeight(this.streamer.activeZone, fx, fz), fz, snap);
   }
+  private autoFocusHero(): void { if (gameStore.state.settings.cameraFollowOnMove) this.focusActiveHero(false); }
   public selectActiveHero(heroIndex: number): void {
     const combat = gameStore.state.combat;
     if (!combat || combat.turn !== 'party' || this.comboMoving || combat.comboPendingTarget) return;
@@ -278,7 +279,7 @@ export class CombatController {
     this.cancelAutoTimers(); this.shoveMode = false; combat.selectedThrowableId = null; combat.activeHeroIndex = heroIndex;
     gameStore.selectHero(heroIndex);
     combat.selectedAbilityId = getActiveHeroAbilities(gameStore.state.party[heroIndex])[0].id;
-    this.clearHoverPreview(); this.rebuildOverlays(); this.focusActiveHero(false); gameStore.emitChange();
+    this.clearHoverPreview(); this.rebuildOverlays(); this.autoFocusHero(); gameStore.emitChange();
   }
   public cycleReadyHero(): void {
     const combat = gameStore.state.combat;
@@ -312,7 +313,7 @@ export class CombatController {
     combat.log.unshift(`🧪 ${activeUnit.name} uses ${item.name}.`);
     this.rebuildOverlays(); gameStore.emitChange();
   }
-  public handleWorldPick(pick: { kind: string; point: THREE.Vector3; instanceIndex?: number }): void {
+  public handleWorldPick(pick: { kind: string; point: THREE.Vector3; instanceIndex?: number; heroIndex?: number }): void {
     const combat = gameStore.state.combat;
     if (!combat?.active || combat.turn !== 'party' || this.comboMoving) return;
     const activeUnit = combat.units.find((u) => u.isHero && u.heroIndex === combat.activeHeroIndex && u.hp > 0);
@@ -320,7 +321,8 @@ export class CombatController {
     const hero = gameStore.state.party[combat.activeHeroIndex];
     const ability = this.getAbility(hero, combat.selectedAbilityId);
     if (!ability) return;
-    const gx = Math.round(pick.point.x), gz = Math.round(pick.point.z);
+    const directHero = pick.kind === 'hero' && pick.heroIndex !== undefined ? combat.units.find((u) => u.isHero && u.heroIndex === pick.heroIndex) : undefined;
+    const gx = directHero ? directHero.gridX : Math.round(pick.point.x), gz = directHero ? directHero.gridZ : Math.round(pick.point.z);
     const canCastCurrent = ability.freeAction ? !activeUnit.hasUsedFreeAction : !activeUnit.hasActed;
     const isAllySkill = ability.tacticalTarget === 'ally' || ability.kind === 'heal' || ability.kind === 'buff';
     if (combat.comboPendingTarget) {
@@ -364,10 +366,11 @@ export class CombatController {
     };
     const clickedEnemy = (pick.kind === 'enemy' && pick.instanceIndex !== undefined ? combat.units.find((u) => !u.isHero && u.worldInstanceIndex === pick.instanceIndex && u.hp > 0) : undefined)
       ?? nearestUnit(combat.units.filter((u) => !u.isHero && u.hp > 0));
-    const clickedAlly = nearestUnit(combat.units.filter((u) => u.isHero && (u.hp > 0 || Boolean(ability.reviveAllies))));
+    const clickedAlly = (directHero && (directHero.hp > 0 || Boolean(ability.reviveAllies)) ? directHero : undefined) ?? nearestUnit(combat.units.filter((u) => u.isHero && (u.hp > 0 || Boolean(ability.reviveAllies))));
     if (isAllySkill && canCastCurrent && clickedAlly) { this.cancelAutoTimers(); this.clearHoverPreview(); this.tryExecuteAbilityOnTarget(activeUnit, ability, clickedAlly); return; }
     if (!isAllySkill && canCastCurrent && clickedEnemy) { combat.selectedTargetUid = clickedEnemy.uid; this.cancelAutoTimers(); this.clearHoverPreview(); this.tryExecuteAbilityOnTarget(activeUnit, ability, clickedEnemy); gameStore.emitChange(); return; }
     if (clickedAlly && clickedAlly.hp > 0 && clickedAlly.heroIndex !== undefined && clickedAlly.heroIndex !== combat.activeHeroIndex) { audioSystem.playSfx('click'); this.selectActiveHero(clickedAlly.heroIndex); return; }
+    if (directHero && directHero.heroIndex === combat.activeHeroIndex) return;
     if (isAllySkill && canCastCurrent && clickedEnemy) { gameStore.notifyToast(`Tap a green-ringed ally (or yourself) to cast ${ability.name}!`, 'info'); return; }
     let tile = this.highlights.find((t) => t.x === gx && t.z === gz && t.kind !== 'telegraph');
     if (!tile && !activeUnit.hasMoved && !statusSystem.has(activeUnit, 'rooted')) {
@@ -527,7 +530,7 @@ export class CombatController {
     if (ability.freeAction && attacker.hasUsedFreeAction) { gameStore.notifyToast(`${shortUnitName(attacker.name, true)} already used a Free Power this round.`, 'info'); return; }
     const effRange = this.getEffectiveRange(attacker, ability, target);
     if (Math.hypot(target.gridX - attacker.gridX, target.gridZ - attacker.gridZ) > effRange + 0.45) {
-      if (!attacker.hasMoved) { this.focusActiveHero(false); gameStore.notifyToast(`${shortUnitName(attacker.name, true)} is out of range (${effRange.toFixed(1)} tiles) — tap a green or blue tile to move closer!`, 'combat'); }
+      if (!attacker.hasMoved) { this.autoFocusHero(); gameStore.notifyToast(`${shortUnitName(attacker.name, true)} is out of range (${effRange.toFixed(1)} tiles) — tap a green or blue tile to move closer!`, 'combat'); }
       else gameStore.notifyToast(`Target out of range (${effRange.toFixed(1)} tiles).`, 'combat');
       return;
     }
@@ -875,7 +878,7 @@ export class CombatController {
     if (nextReady?.heroIndex !== undefined) {
       combat.activeHeroIndex = nextReady.heroIndex; gameStore.selectHero(nextReady.heroIndex);
       combat.selectedAbilityId = getActiveHeroAbilities(gameStore.state.party[nextReady.heroIndex])[0].id;
-      this.clearHoverPreview(); this.rebuildOverlays(); this.focusActiveHero(false); gameStore.emitChange();
+      this.clearHoverPreview(); this.rebuildOverlays(); this.autoFocusHero(); gameStore.emitChange();
     } else this.scheduleAutoAdvanceOrEnd();
   }
   public endPartyTurn(): void {
@@ -1197,7 +1200,7 @@ export class CombatController {
       if (!abs.some((a) => a.id === combat.selectedAbilityId)) combat.selectedAbilityId = abs[0].id;
     }
     this.refreshEnemyIntents(); combat.log = combat.log.slice(0, 18);
-    this.rebuildOverlays(); this.focusActiveHero(false);
+    this.rebuildOverlays(); this.autoFocusHero();
     this.emitCallout(`⚔️ Round ${combat.round} — Your Turn!`, 'turn');
     gameStore.emitChange();
   }
@@ -1552,13 +1555,14 @@ export class CombatController {
     }
   }
   public clearHoverPreview(): void { disposeGroupUnshared(this.hoverPreviewGroup); this.lastHoverKey = ''; }
-  public handleWorldHover(pick: { kind: string; point: THREE.Vector3; instanceIndex?: number } | null): void {
+  public handleWorldHover(pick: { kind: string; point: THREE.Vector3; instanceIndex?: number; heroIndex?: number } | null): void {
     const combat = gameStore.state.combat;
     if (!combat?.active || combat.turn !== 'party' || this.comboMoving || !pick) { if (this.lastHoverKey) this.clearHoverPreview(); return; }
     const activeUnit = combat.units.find((u) => u.isHero && u.heroIndex === combat.activeHeroIndex && u.hp > 0);
     if (!activeUnit) { if (this.lastHoverKey) this.clearHoverPreview(); return; }
-    const gx = Math.round(pick.point.x), gz = Math.round(pick.point.z);
-    const hoverKey = `${gx},${gz},${combat.selectedAbilityId},${activeUnit.gridX},${activeUnit.gridZ},${combat.comboPendingTarget ? 1 : 0}`;
+    const directHero = pick.kind === 'hero' && pick.heroIndex !== undefined ? combat.units.find((u) => u.isHero && u.heroIndex === pick.heroIndex && u.hp > 0) : undefined;
+    const gx = directHero ? directHero.gridX : Math.round(pick.point.x), gz = directHero ? directHero.gridZ : Math.round(pick.point.z);
+    const hoverKey = `${pick.kind}:${pick.heroIndex ?? ''}:${gx},${gz},${combat.selectedAbilityId},${activeUnit.gridX},${activeUnit.gridZ},${combat.comboPendingTarget ? 1 : 0}`;
     if (hoverKey === this.lastHoverKey) return;
     this.clearHoverPreview(); this.lastHoverKey = hoverKey;
     const zone = this.streamer.activeZone, ability = this.getAbility(gameStore.state.party[combat.activeHeroIndex], combat.selectedAbilityId);
@@ -1593,6 +1597,11 @@ export class CombatController {
     }
     const hoveredEnemy = (pick.kind === 'enemy' && pick.instanceIndex !== undefined ? combat.units.find((u) => !u.isHero && u.worldInstanceIndex === pick.instanceIndex && u.hp > 0) : undefined)
       ?? combat.units.find((u) => !u.isHero && u.hp > 0 && Math.hypot(u.gridX - gx, u.gridZ - gz) <= 1.1);
+    if (directHero && (ability.tacticalTarget === 'ally' || ability.kind === 'heal' || ability.kind === 'buff') && (ability.freeAction ? !activeUnit.hasUsedFreeAction : !activeUnit.hasActed) && Math.hypot(directHero.gridX - activeUnit.gridX, directHero.gridZ - activeUnit.gridZ) <= ability.range + 0.45) {
+      if (directHero.uid !== activeUnit.uid) addSightline(activeUnit.gridX, activeUnit.gridZ, directHero.gridX, directHero.gridZ, 0x34d399);
+      addTargetRing(directHero.gridX, directHero.gridZ, 0x34d399, 0.68, 0.94);
+      return;
+    }
     if (hoveredEnemy && !activeUnit.hasActed && this.highlights.some((h) => (h.kind === 'attack_target' || h.kind === 'shove_target') && h.targetUid === hoveredEnemy.uid)) {
       const los = ability.kind === 'melee' || ability.kind === 'combo_charge' ? 'clear' : checkLineOfSight(zone, activeUnit.gridX, activeUnit.gridZ, hoveredEnemy.gridX, hoveredEnemy.gridZ, combat.hazards);
       addSightline(activeUnit.gridX, activeUnit.gridZ, hoveredEnemy.gridX, hoveredEnemy.gridZ, los === 'hindered' ? 0xf59e0b : 0xef4444);

@@ -56,11 +56,12 @@ export class HudView {
           ${activeQuest ? `<div class="panel quest-tracker-box ui-interactive" id="hud-quest-box" title="Open Journal (J)"><div style="font-size:10px;text-transform:uppercase;color:var(--accent);font-weight:700">Active Quest</div><div style="font-size:12.5px;font-weight:700;margin-top:2px">${activeQuest.title}</div><div style="font-size:11px;color:var(--text-secondary);margin-top:2px;line-height:1.3">${nextObj || activeQuest.summary.slice(0, 65)}</div></div>` : ''}
           <button class="btn btn-sm ui-interactive" id="hud-map-btn" title="Open World Map (M)" aria-label="Open World Map">🗺️</button>
           <button class="btn btn-sm ui-interactive" id="hud-focus-btn" title="Center Camera on Party (Space)" aria-label="Center Camera on Party">🧭</button>
+          <button class="btn btn-sm ${state.settings.cameraFollowOnMove ? 'btn-primary' : ''} ui-interactive" id="hud-cam-follow-btn" title="Recenter Camera on Move: ${state.settings.cameraFollowOnMove ? 'ON' : 'OFF'} (Click to toggle)" aria-label="Toggle Recenter Camera on Move" aria-pressed="${state.settings.cameraFollowOnMove ? 'true' : 'false'}">${state.settings.cameraFollowOnMove ? '🎯' : '🔓'}</button>
           <button class="btn btn-sm ui-interactive" id="hud-save-btn" title="Save Chronicle">💾</button>
           <button class="btn btn-sm ui-interactive" id="hud-mute-btn" title="${track ? `Now Playing: ${track.title}` : 'Toggle Music'}">${state.settings.musicMuted ? '🔇' : '🎵'}</button>
         </div>
       </div>
-      ${!state.dismissedControlsHint ? `<div class="panel controls-hint-pill ui-interactive" id="controls-hint-pill"><span>🧭 Click/Tap ground to walk • Tap NPCs, Books & Herbs • Drag to orbit • Pinch/Scroll to zoom</span><button class="btn btn-sm" id="dismiss-hint-btn" style="padding:2px 7px;font-size:11px">✕</button></div>` : ''}
+      ${!state.dismissedControlsHint ? `<div class="panel controls-hint-pill ui-interactive" id="controls-hint-pill"><span>🧭 Click ground/party/NPCs • Shift+Drag to pan • Middle-Drag to rotate • Scroll to zoom</span><button class="btn btn-sm" id="dismiss-hint-btn" style="padding:2px 7px;font-size:11px">✕</button></div>` : ''}
       <div class="hud-bottom">
         <div class="party-strip ui-interactive">${partyHtml}</div>
         <div class="panel desktop-action-dock ui-interactive">
@@ -84,7 +85,13 @@ export class HudView {
     onClick(container, '#hud-exit-interior-btn', () => { if (!interior) return; audioSystem.playSfx('click'); gameStore.setZone('overworld', interior.exitX, interior.exitZ, interior.parentRegion); gameStore.notifyToast('Stepped back outside.', 'info'); });
     onClick(container, '#hud-region-btn, #hud-map-btn', () => { audioSystem.playSfx('click'); gameStore.setModal('map'); });
     onClick(container, '#hud-quest-box', () => { audioSystem.playSfx('click'); gameStore.setModal('journal'); });
+    const toggleCamFollow = () => {
+      audioSystem.playSfx('click'); const next = !gameStore.state.settings.cameraFollowOnMove;
+      gameStore.updateSettings({ cameraFollowOnMove: next });
+      gameStore.notifyToast(next ? '🎯 Recenter Camera on Move: ON' : '🔓 Free Camera: Move won’t recenter camera', 'info');
+    };
     onClick(container, '#hud-focus-btn', () => { audioSystem.playSfx('click'); eventBus.emit('camera:focusHero'); });
+    onClick(container, '#hud-cam-follow-btn', toggleCamFollow);
     onClick(container, '#hud-save-btn, #mob-save-btn', () => { this.mobileMenuOpen = false; audioSystem.playSfx('hearth'); gameStore.save(); });
     onClick(container, '#hud-mute-btn', () => gameStore.toggleMusicMute());
     onClick(container, '#dismiss-hint-btn', () => { gameStore.state.dismissedControlsHint = true; gameStore.emitChange(); });
@@ -175,6 +182,7 @@ export class HudView {
         </div>
         <div class="combat-top-actions">
           <button class="btn btn-sm ui-interactive" id="combat-focus-btn" title="Center Camera on Active Hero">🧭</button>
+          <button class="btn btn-sm ${gameStore.state.settings.cameraFollowOnMove ? 'btn-primary' : ''} ui-interactive" id="combat-cam-follow-btn" title="Recenter Camera on Move: ${gameStore.state.settings.cameraFollowOnMove ? 'ON' : 'OFF'} (Click to toggle)" aria-label="Toggle Recenter Camera on Move" aria-pressed="${gameStore.state.settings.cameraFollowOnMove ? 'true' : 'false'}">${gameStore.state.settings.cameraFollowOnMove ? '🎯' : '🔓'}</button>
           <button class="btn btn-sm ui-interactive desktop-only-inline" id="combat-hide-cd-btn" title="Toggle Hiding Cooldown Skills">${hideCd ? `👁️ Show All (${rechargingCount} ⏳)` : '⏳ Active Only'}</button>
           <button class="btn btn-sm ui-interactive" id="combat-settings-btn" title="Settings">⚙️</button>
         </div>
@@ -235,6 +243,11 @@ export class HudView {
     onClick(container, '#combat-hide-cd-btn, #mob-hide-cd-btn', () => gameStore.updateSettings({ hideCooldownAbilities: !hideCd }));
     onClick(container, '#combat-skip-combo-btn', () => { audioSystem.playSfx('click'); this.combatCtrl.skipComboAttack(); });
     onClick(container, '#combat-focus-btn', () => { audioSystem.playSfx('click'); this.combatCtrl.focusActiveHero(false); });
+    onClick(container, '#combat-cam-follow-btn', () => {
+      audioSystem.playSfx('click'); const next = !gameStore.state.settings.cameraFollowOnMove;
+      gameStore.updateSettings({ cameraFollowOnMove: next });
+      gameStore.notifyToast(next ? '🎯 Recenter Camera on Move: ON' : '🔓 Free Camera: Move won’t recenter camera', 'info');
+    });
     onClick(container, '#combat-settings-btn', () => gameStore.setModal('settings'));
     onClick(container, '#combat-shove-btn', () => this.combatCtrl.toggleShoveMode());
     onClick(container, '#combat-guard-btn', () => this.combatCtrl.executeGuardAction());

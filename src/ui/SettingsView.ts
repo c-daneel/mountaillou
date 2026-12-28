@@ -34,6 +34,7 @@ const TOGGLE_DEFS = [
   { key: 'showGrid', id: 'toggle-grid-btn', label: 'Exploration Tile Grid' },
   { key: 'snowFlurries', id: 'toggle-snow-btn', label: 'Alpine Snow Flurries' },
   { key: 'streetView', id: 'toggle-street-btn', label: 'Street-View Camera' },
+  { key: 'cameraFollowOnMove', id: 'toggle-cam-follow-btn', label: 'Recenter Camera on Move' },
   { key: 'highQualityShadows', id: 'toggle-shadows-btn', label: 'Dynamic Shadows' },
   { key: 'hideCooldownAbilities', id: 'toggle-hide-cd-btn', label: 'Hide Skills on Cooldown' },
   { key: 'ambientAudio', id: 'toggle-ambient-btn', label: 'Ambient Soundscapes' },
@@ -61,7 +62,7 @@ export class SettingsView {
     container.innerHTML = `<div class="modal-backdrop" id="modal-backdrop"><div class="panel modal-box" id="settings-modal-root">
       <div class="modal-header">
         <div><h2 class="font-display" style="font-size:17px;color:var(--accent)">⚙️ Settings & Chronicles</h2>
-          <div id="settings-header-sub" style="font-size:11px;color:var(--text-muted)">Live preview — orbit & zoom the world while adjusting lighting</div></div>
+          <div id="settings-header-sub" style="font-size:11px;color:var(--text-muted)">Live preview — middle-drag to rotate, Shift+drag to pan, scroll to zoom</div></div>
         <button class="btn btn-sm" id="modal-close-btn">✕ Close</button>
       </div>
       <div class="settings-tab-bar">
@@ -210,7 +211,7 @@ export class SettingsView {
     const s = gameStore.state.settings, custom = s.lightingCustom, isLive = this.activeTab === 'lighting';
     container.querySelector<HTMLElement>('#modal-backdrop')?.classList.toggle('lighting-live-mode', isLive);
     const sub = container.querySelector<HTMLElement>('#settings-header-sub');
-    if (sub) sub.textContent = isLive ? 'Live preview — drag the world to orbit/zoom while tweaking' : 'Changes apply immediately and save automatically';
+    if (sub) sub.textContent = isLive ? 'Live preview — middle-drag to rotate, Shift+drag to pan, scroll to zoom' : 'Changes apply immediately and save automatically';
     container.querySelectorAll<HTMLElement>('[data-settings-tab]').forEach((b) => b.classList.toggle('btn-primary', b.dataset.settingsTab === this.activeTab));
     container.querySelectorAll<HTMLElement>('[data-settings-pane]').forEach((p) => { p.style.display = p.dataset.settingsPane === this.activeTab ? 'flex' : 'none'; });
     this.syncLightingHeader(container);

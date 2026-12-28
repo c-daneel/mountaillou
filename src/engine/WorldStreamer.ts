@@ -23,9 +23,9 @@ export interface WorldPickupDef {
   x: number; z: number; label: string; bookId?: string; itemId?: string; qty?: number;
 }
 export interface PickedWorldEntity {
-  kind: 'ground' | 'npc' | 'enemy' | 'hearth' | 'chest' | 'portal' | 'pickup';
+  kind: 'ground' | 'hero' | 'npc' | 'enemy' | 'hearth' | 'chest' | 'portal' | 'pickup';
   point: THREE.Vector3; instanceIndex?: number; instance?: WorldInstance;
-  hearthNumber?: number; portalTargetZone?: ZoneId; pickup?: WorldPickupDef;
+  hearthNumber?: number; portalTargetZone?: ZoneId; pickup?: WorldPickupDef; heroIndex?: number;
 }
 interface SpawnedProp {
   index: number; inst: WorldInstance; group: THREE.Group; hitProxy: THREE.Mesh; baseY: number;
@@ -314,6 +314,7 @@ export class WorldStreamer {
   private heroMeshes: THREE.Group[] = [];
   private heroVisualRoots: Array<THREE.Group | null> = [];
   private heroRings: THREE.Mesh[] = [];
+  private heroHitProxies: THREE.Mesh[] = [];
   private lastHeroCoords: Array<{ x: number; z: number }> = [];
   private heroAnimLocks = new Set<number>();
   private partyRebuildGen = 0;
@@ -328,6 +329,7 @@ export class WorldStreamer {
   private lastAmbientAnimMs = 0;
   private readonly hitProxyMat = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
   private readonly entityHitGeo = new THREE.CylinderGeometry(0.62, 0.62, 1.85, 8);
+  private readonly heroHitGeo = new THREE.CylinderGeometry(0.42, 0.42, 1.72, 8);
   private readonly pickupHitGeo = new THREE.CylinderGeometry(0.55, 0.55, 1.05, 8);
   private readonly buildingHitGeo = new THREE.BoxGeometry(3.2, 2.8, 3.2);
   private buildingHitProxies: THREE.Mesh[] = [];
@@ -343,6 +345,7 @@ export class WorldStreamer {
     this.loader.setDRACOLoader(this.dracoLoader);
     this.raycaster.layers.enable(2);
     this.entityHitGeo.translate(0, 0.92, 0);
+    this.heroHitGeo.translate(0, 0.86, 0);
     this.pickupHitGeo.translate(0, 0.48, 0);
     this.buildingHitGeo.translate(0, 1.4, 0);
     this.worldRoot.add(
@@ -430,6 +433,13 @@ export class WorldStreamer {
       hearth: [0xfb923c, 0.056], chest: [0xfde047, 0.048],
     };
     let [outlineColor, outlineWidth] = styleMap[pick.kind] ?? [0xfbbf24, 0.048];
+    if (pick.kind === 'hero' && pick.heroIndex !== undefined) {
+      const hero = gameStore.state.party[pick.heroIndex], heroRoot = this.heroVisualRoots[pick.heroIndex];
+      this.hoverOutlineMat.uniforms.uColor.value.setHex(hero?.accentColor ? new THREE.Color(hero.accentColor).getHex() : 0x38bdf8);
+      this.hoverOutlineMat.uniforms.uOutlineWidth.value = 0.042;
+      if (heroRoot) this.applyLiveObjectOutline(null, heroRoot); else this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = false;
+      return;
+    }
     if (pick.kind === 'pickup' && pick.pickup) {
       const pk = pick.pickup.kind;
       outlineColor = pk === 'book' ? 0xfde047 : pk === 'herb' ? 0x34d399 : pk === 'ore' ? 0x38bdf8 : 0xfbbf24;
@@ -1005,11 +1015,14 @@ export class WorldStreamer {
     characterAnimator.clearByPrefix('hero_');
     for (const vr of this.heroVisualRoots) if (vr) heroEquipmentVisuals.disposeHero(vr);
     this.partyGroup.clear();
-    this.heroMeshes = []; this.heroVisualRoots = []; this.heroRings = []; this.lastHeroCoords = [];
+    this.heroMeshes = []; this.heroVisualRoots = []; this.heroRings = []; this.heroHitProxies = []; this.lastHeroCoords = [];
     gameStore.state.party.forEach((hero, idx) => {
       const holder = new THREE.Group();
       const y = this.activeZone ? (isInteriorZone(this.activeZone.id) ? 0 : getZoneHeight(this.activeZone, hero.gridX, hero.gridZ)) : 7.5;
       holder.position.set(hero.gridX, y, hero.gridZ);
+      const hitProxy = new THREE.Mesh(this.heroHitGeo, this.hitProxyMat);
+      hitProxy.layers.set(2); hitProxy.userData = { entityKind: 'hero', heroIndex: idx };
+      holder.add(hitProxy); this.heroHitProxies.push(hitProxy);
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.42, 0.52, 24),
         new THREE.MeshBasicMaterial({ color: new THREE.Color(hero.accentColor), side: THREE.DoubleSide, transparent: true, opacity: idx === gameStore.state.selectedHeroIndex ? 0.58 : 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })
@@ -1266,10 +1279,16 @@ export class WorldStreamer {
     }
     this.pickProxyBuf.length = 0;
     for (const p of this.spawnedProps) if (p.kind !== 'prop' && p.kind !== 'wildlife' && p.group.visible) this.pickProxyBuf.push(p.hitProxy);
+    const combat = gameStore.state.mode === 'combat' ? gameStore.state.combat : null;
+    for (let i = 0; i < this.heroHitProxies.length; i++) {
+      if (this.heroMeshes[i]?.visible && (!combat?.active || (combat.units.find((u) => u.isHero && u.heroIndex === i)?.hp ?? 0) > 0)) this.pickProxyBuf.push(this.heroHitProxies[i]);
+    }
     if (this.pickProxyBuf.length > 0) {
       const hit = this.raycaster.intersectObjects(this.pickProxyBuf, false)[0];
       if (hit?.object.userData?.entityKind) {
-        const ud = hit.object.userData, inst = ud.instance as WorldInstance;
+        const ud = hit.object.userData;
+        if (ud.entityKind === 'hero') return { kind: 'hero', point: hit.point, heroIndex: ud.heroIndex };
+        const inst = ud.instance as WorldInstance;
         return { kind: ud.entityKind, point: hit.point, instanceIndex: ud.instanceIndex, instance: inst, hearthNumber: this.extractHearthNumber(inst), portalTargetZone: this.extractPortalZone(inst) };
       }
     }

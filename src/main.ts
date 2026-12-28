@@ -24,6 +24,11 @@ void CharacterAnimator;
 const PICKUP_ICONS = { book: '📖', ore: '⛏️', herb: '🌿', cask: '🛢️', bounty: '📋', brazier: '🔥' } as const;
 
 function formatHoverTooltip(pick: PickedWorldEntity): string | null {
+  if (pick.kind === 'hero' && pick.heroIndex !== undefined) {
+    const h = gameStore.state.party[pick.heroIndex];
+    const isSel = gameStore.state.mode === 'combat' ? gameStore.state.combat?.activeHeroIndex === pick.heroIndex : gameStore.state.selectedHeroIndex === pick.heroIndex;
+    return h ? `🛡️ ${h.name}${isSel ? ' (Selected)' : ' — Click to Select'}` : null;
+  }
   if (pick.kind === 'pickup' && pick.pickup) return `${PICKUP_ICONS[pick.pickup.kind]} ${pick.pickup.label} — Click to Interact`;
   if (pick.kind === 'npc' && pick.instance) return `💬 ${pick.instance.label || 'Villager'} — Click to Speak`;
   if (pick.kind === 'enemy' && pick.instance) return `⚔️ ${pick.instance.label || 'Hostile'} — Click to Engage`;
@@ -56,6 +61,9 @@ async function bootstrap(): Promise<void> {
   dialogueSystem.init(data.story);
   questSystem.init(data.story);
 
+  let lastHoverMs = 0, lastMouseX = 0, lastMouseY = 0;
+  canvas.addEventListener('pointermove', (e) => { lastMouseX = e.clientX; lastMouseY = e.clientY; });
+
   const sceneMgr = new SceneManager(canvas);
   const startY = getZoneHeight(data.world.zones.overworld, montCfg.spawnX, montCfg.spawnZ);
   sceneMgr.focusPoint(montCfg.spawnX, startY + 0.9, montCfg.spawnZ, true);
@@ -87,9 +95,6 @@ async function bootstrap(): Promise<void> {
     if (gameStore.state.mode === 'exploration') explorationCtrl.handleWorldPick(pick);
     else if (gameStore.state.mode === 'combat') combatCtrl.handleWorldPick(pick);
   };
-
-  let lastHoverMs = 0, lastMouseX = 0, lastMouseY = 0;
-  canvas.addEventListener('pointermove', (e) => { lastMouseX = e.clientX; lastMouseY = e.clientY; });
 
   uiRoot.innerHTML = '';
   const uiMgr = new UIManager(uiRoot, combatCtrl, explorationCtrl, streamer, sceneMgr);

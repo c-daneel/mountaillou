@@ -39,8 +39,10 @@ export class ExplorationController {
   private savedOverworldCam: { dist: number; yaw: number; pitch: number } | null = null;
   private heldKeys = new Set<string>();
   private aggroCooldown = 0;
+  private followingMove = false;
   constructor(sceneMgr: SceneManager, streamer: WorldStreamer) {
     this.sceneMgr = sceneMgr; this.streamer = streamer;
+    this.sceneMgr.onManualPan = () => { this.followingMove = false; };
     this.markerMesh = createTerrainTileOutlineMesh(0xfde68a, 0.95);
     this.markerMesh.renderOrder = 19;
     this.sceneMgr.scene.add(this.markerMesh);
@@ -50,7 +52,7 @@ export class ExplorationController {
         const cs = this.sceneMgr.camState;
         this.savedOverworldCam = { dist: cs.desiredDist, yaw: cs.desiredYaw, pitch: cs.desiredPitch };
       }
-      this.clearAllPaths(); this.pendingInteraction = null; this.aggroCooldown = 2.0;
+      this.clearAllPaths(); this.pendingInteraction = null; this.aggroCooldown = 2.0; this.followingMove = false;
       this.streamer.loadZone(zone);
       const zData = this.streamer.activeZone, placed = this.placePartySafely(zData, spawnX, spawnZ);
       this.streamer.rebuildPartyMiniatures();
@@ -74,7 +76,7 @@ export class ExplorationController {
       if (regionId) { const reg = this.streamer.worldData.regions.find((r) => r.id === regionId); if (reg) gameStore.setRegion(reg.id, reg.name); }
     });
     eventBus.on('party:teleported', ({ x, z }) => {
-      this.clearAllPaths(); this.pendingInteraction = null; this.aggroCooldown = 2.0;
+      this.clearAllPaths(); this.pendingInteraction = null; this.aggroCooldown = 2.0; this.followingMove = false;
       const zData = this.streamer.activeZone, placed = this.placePartySafely(zData, x, z);
       this.sceneMgr.focusPoint(placed.x, getZoneHeight(zData, placed.x, placed.z), placed.z, false);
       const reg = this.streamer.findRegionForPoint(placed.x, placed.z);
@@ -82,15 +84,17 @@ export class ExplorationController {
     });
     eventBus.on('camera:focusHero', () => {
       const leader = gameStore.state.party[gameStore.state.selectedHeroIndex] ?? gameStore.state.party[0];
+      this.followingMove = gameStore.state.settings.cameraFollowOnMove;
       if (leader) this.sceneMgr.focusPoint(leader.gridX, getZoneHeight(this.streamer.activeZone, leader.gridX, leader.gridZ), leader.gridZ, false);
     });
+    eventBus.on('world:settingsChanged', () => { if (!gameStore.state.settings.cameraFollowOnMove) this.followingMove = false; });
     eventBus.on('region:changed', ({ regionId }) => this.tryTriggerContextualBanter(regionId));
     eventBus.on('item:used', ({ itemId, heroIndex }) => {
       const kind = itemId === 'con_hearth_bread' ? 'food' : itemId === 'con_spiced_wine' ? 'wine' : itemId === 'con_elixir_saint' ? 'elixir' : 'potion';
       characterAnimator.playItemUse(`hero_${heroIndex}`, this.streamer.getHeroGroup(heroIndex), kind);
     });
     window.addEventListener('keydown', (e) => {
-      if (gameStore.state.activeModal !== 'none' || gameStore.state.mode === 'party_select' || gameStore.state.mode === 'dialogue') return;
+      if (gameStore.state.activeModal !== 'none' || gameStore.state.mode === 'party_select' || (e.target as HTMLElement | null)?.matches?.('input,textarea')) return;
       const k = e.key.toLowerCase();
       if (PAN_KEYS.has(k)) this.heldKeys.add(k);
     });
@@ -139,12 +143,17 @@ export class ExplorationController {
     const leadIdx = Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex));
     const leader = party[leadIdx] ?? party[0];
     if (!leader) return;
+    if (pick.kind === 'hero' && pick.heroIndex !== undefined && party[pick.heroIndex]) {
+      audioSystem.playSfx('click');
+      if (pick.heroIndex !== gameStore.state.selectedHeroIndex) { gameStore.selectHero(pick.heroIndex); gameStore.notifyToast(`${party[pick.heroIndex].name} selected.`, 'info'); }
+      return;
+    }
     if (pick.kind === 'ground') {
       this.pendingInteraction = null;
       const gx = Math.round(pick.point.x), gz = Math.round(pick.point.z);
       const clamped = clampDestinationOutsideObstacles(this.streamer.activeZone, gx, gz, Math.round(leader.gridX), Math.round(leader.gridZ));
       const dest = this.planIndependentPartyPaths(clamped.x, clamped.z);
-      if (dest) this.showMarker(dest);
+      if (dest) { this.followingMove = gameStore.state.settings.cameraFollowOnMove; this.showMarker(dest); }
       return;
     }
     const targetInfo = this.getInteractionTarget(pick);
@@ -160,7 +169,7 @@ export class ExplorationController {
     if (pick.kind === 'npc' && pick.instanceIndex !== undefined) livingWorld.notifyPlayerApproaching(pick.instanceIndex);
     const approach = this.findApproachTile(tx, tz, leader.gridX, leader.gridZ, interactRadius, pick.kind === 'npc' || pick.kind === 'enemy');
     const dest = this.planIndependentPartyPaths(approach.x, approach.z);
-    if (dest) { this.pendingInteraction = { pick, targetX: tx, targetZ: tz, interactRadius }; this.showMarker(dest); }
+    if (dest) { this.followingMove = gameStore.state.settings.cameraFollowOnMove; this.pendingInteraction = { pick, targetX: tx, targetZ: tz, interactRadius }; this.showMarker(dest); }
     else gameStore.notifyToast('Cannot find a walkable path there.', 'info');
   }
   private getInteractionTarget(pick: PickedWorldEntity): { tx: number; tz: number; interactRadius: number } | null {
@@ -315,7 +324,7 @@ export class ExplorationController {
       if (this.heldKeys.has('s') || this.heldKeys.has('arrowdown')) { mx += sinY; mz += cosY; }
       if (this.heldKeys.has('a') || this.heldKeys.has('arrowleft')) { mx -= cosY; mz += sinY; }
       if (this.heldKeys.has('d') || this.heldKeys.has('arrowright')) { mx += cosY; mz -= sinY; }
-      if (mx !== 0 || mz !== 0) { const len = Math.hypot(mx, mz) || 1; cam.desiredTarget.x += (mx / len) * 16 * dt; cam.desiredTarget.z += (mz / len) * 16 * dt; }
+      if (mx !== 0 || mz !== 0) { const len = Math.hypot(mx, mz) || 1; cam.desiredTarget.x += (mx / len) * 16 * dt; cam.desiredTarget.z += (mz / len) * 16 * dt; this.followingMove = false; }
       if (this.heldKeys.has('q')) cam.desiredYaw -= 1.45 * dt;
       if (this.heldKeys.has('e')) cam.desiredYaw += 1.45 * dt;
     }
@@ -345,7 +354,7 @@ export class ExplorationController {
       }
     }
     if (anyMoving) {
-      if (leaderMoving) this.sceneMgr.focusPoint(leader.gridX, getZoneHeight(zone, leader.gridX, leader.gridZ), leader.gridZ, false);
+      if (leaderMoving && this.followingMove && gameStore.state.settings.cameraFollowOnMove) this.sceneMgr.focusPoint(leader.gridX, getZoneHeight(zone, leader.gridX, leader.gridZ), leader.gridZ, false);
       const reg = this.streamer.findRegionForPoint(leader.gridX, leader.gridZ);
       if (reg && reg.id !== gameStore.state.currentRegionId) gameStore.setRegion(reg.id, reg.name);
       if (this.aggroCooldown <= 0 && gameStore.state.activeModal === 'none') {
@@ -359,7 +368,7 @@ export class ExplorationController {
           return;
         }
       }
-    }
+    } else this.followingMove = false;
     if (this.pendingInteraction) {
       const pi = this.pendingInteraction;
       if (pi.pick.instanceIndex !== undefined && (pi.pick.kind === 'npc' || pi.pick.kind === 'enemy')) {

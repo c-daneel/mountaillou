@@ -40,12 +40,13 @@ export class SceneManager {
   private readonly shadowU = new THREE.Vector3();
   private readonly rayTmp = new THREE.Vector3();
   private shakeTime = 0; private shakeDuration = 0.18; private shakeIntensity = 0;
-  private isPointerDown = false; private dragMode: 'orbit' | 'pan' | 'none' = 'none';
+  private isPointerDown = false; private dragMode: 'orbit' | 'pan' | 'click' | 'none' = 'none'; private activeButton = 0;
   private lastX = 0; private lastY = 0; private movedDist = 0;
   private activePointers = new Map<number, { x: number; y: number }>();
   private lastPinchDist = 0; private lastPinchMid = { x: 0, y: 0 };
   public onTapWorld: ((ndcX: number, ndcY: number) => void) | null = null;
   public onHoverWorld: ((ndcX: number, ndcY: number) => void) | null = null;
+  public onManualPan: (() => void) | null = null;
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
@@ -205,7 +206,7 @@ export class SceneManager {
       cs.target.set(x, y, z); cs.dist = cs.desiredDist; cs.yaw = cs.desiredYaw; cs.pitch = cs.desiredPitch;
       const cp = Math.cos(cs.pitch), sp = Math.sin(cs.pitch);
       this.camera.position.set(cs.target.x + Math.sin(cs.yaw) * cp * cs.dist, cs.target.y + sp * cs.dist + 1.2, cs.target.z + Math.cos(cs.yaw) * cp * cs.dist);
-      this.camera.lookAt(cs.target.x, cs.target.y + 0.9, cs.target.z);
+      this.camera.lookAt(cs.target.x, cs.target.y + 0.9, cs.target.z); this.camera.updateMatrixWorld();
     }
   }
   public triggerCameraShake(intensity = 0.14, duration = 0.18): void {
@@ -279,6 +280,8 @@ export class SceneManager {
       }
     });
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    const blockMid = (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); };
+    this.canvas.addEventListener('mousedown', blockMid); this.canvas.addEventListener('auxclick', blockMid);
     this.canvas.addEventListener('pointerdown', (e) => {
       this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.canvas.setPointerCapture(e.pointerId);
       if (this.activePointers.size === 2) {
@@ -286,8 +289,11 @@ export class SceneManager {
         this.lastPinchDist = Math.hypot(p0.x - p1.x, p0.y - p1.y); this.lastPinchMid = { x: (p0.x + p1.x) * 0.5, y: (p0.y + p1.y) * 0.5 };
         this.dragMode = 'none'; return;
       }
-      this.isPointerDown = true; this.lastX = e.clientX; this.lastY = e.clientY; this.movedDist = 0;
-      this.dragMode = e.button === 1 || e.button === 2 || e.shiftKey ? 'pan' : 'orbit';
+      this.isPointerDown = true; this.activeButton = e.button; this.lastX = e.clientX; this.lastY = e.clientY; this.movedDist = 0;
+      if (e.pointerType === 'touch') this.dragMode = 'orbit';
+      else if (e.button === 1) { e.preventDefault(); this.dragMode = e.shiftKey ? 'pan' : 'orbit'; }
+      else if (e.button === 0) this.dragMode = e.shiftKey ? 'pan' : 'click';
+      else this.dragMode = 'none';
     });
     this.canvas.addEventListener('pointermove', (e) => {
       if (this.activePointers.has(e.pointerId)) this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -301,7 +307,11 @@ export class SceneManager {
       if (!this.isPointerDown) { if (this.onHoverWorld) { const [nx, ny] = this.eventToNdc(e); this.onHoverWorld(nx, ny); } return; }
       const dx = e.clientX - this.lastX, dy = e.clientY - this.lastY;
       this.lastX = e.clientX; this.lastY = e.clientY; this.movedDist += Math.hypot(dx, dy);
-      if (this.movedDist < 5) return;
+      if (e.pointerType !== 'touch') {
+        if (this.activeButton === 1) this.dragMode = e.shiftKey ? 'pan' : 'orbit';
+        else if (this.activeButton === 0 && e.shiftKey) this.dragMode = 'pan';
+        if (this.dragMode === 'click') { if (this.onHoverWorld) { const [nx, ny] = this.eventToNdc(e); this.onHoverWorld(nx, ny); } return; }
+      } else if (this.movedDist < 5) return;
       if (this.dragMode === 'orbit') { this.camState.desiredYaw -= dx * 0.0065; this.camState.desiredPitch = THREE.MathUtils.clamp(this.camState.desiredPitch + dy * 0.0055, 0.16, 1.28); }
       else if (this.dragMode === 'pan') this.panByPixels(dx, dy);
     });
@@ -309,8 +319,9 @@ export class SceneManager {
       this.activePointers.delete(e.pointerId);
       if (this.activePointers.size < 2) this.lastPinchDist = 0;
       if (this.isPointerDown && this.activePointers.size === 0) {
-        const wasTap = this.movedDist < 9 && e.button === 0;
+        const prevMode = this.dragMode, dist = this.movedDist;
         this.isPointerDown = false; this.dragMode = 'none';
+        const wasTap = e.type === 'pointerup' && e.button === 0 && (e.pointerType === 'touch' ? dist < 12 : prevMode === 'click');
         if (wasTap && this.onTapWorld) { const [nx, ny] = this.eventToNdc(e); this.onTapWorld(nx, ny); }
       }
     };
@@ -318,7 +329,9 @@ export class SceneManager {
     this.canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.camState.desiredDist = THREE.MathUtils.clamp(this.camState.desiredDist * (e.deltaY > 0 ? 1.1 : 0.91), 6.5, 85); }, { passive: false });
   }
   private panByPixels(dx: number, dy: number): void {
+    if (dx === 0 && dy === 0) return;
     const scale = this.camState.dist * 0.0022, sinY = Math.sin(this.camState.yaw), cosY = Math.cos(this.camState.yaw);
     this.camState.desiredTarget.x -= (dx * cosY + dy * sinY) * scale; this.camState.desiredTarget.z -= (-dx * sinY + dy * cosY) * scale;
+    this.onManualPan?.();
   }
 }
