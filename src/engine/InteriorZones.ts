@@ -94,15 +94,10 @@ export function getInteriorMeta(zoneId: ZoneId, worldData: WorldData): InteriorM
 }
 
 const INTERIOR_FURNITURE_BLOCKS: Record<string, Array<[number, number]>> = {
-  int_farmhouse_kitchen: [[5, 6], [5, 8]],
-  int_golden_fleece_tavern: [[5, 7], [5, 8], [5, 9]],
-  int_parish_rectory: [[5, 6], [5, 7], [5, 8], [5, 9], [9, 7], [9, 9]],
-  int_peasant_ostal: [[5, 6], [5, 7], [5, 8]],
-  int_tribunal_courthouse: [[9, 6], [9, 7], [9, 8]],
-  int_valfoix_apothecary: [[9, 6]],
-  int_village_bakery: [[9, 6], [9, 10]],
-  int_watch_barracks_toll: [[5, 6], [5, 8], [5, 9], [9, 7]],
-  int_watermill_interior: [[5, 6], [6, 6]],
+  int_farmhouse_kitchen: [[5, 6], [5, 8]], int_golden_fleece_tavern: [[5, 7], [5, 8], [5, 9]],
+  int_parish_rectory: [[5, 6], [5, 7], [5, 8], [5, 9], [9, 7], [9, 9]], int_peasant_ostal: [[5, 6], [5, 7], [5, 8]],
+  int_tribunal_courthouse: [[9, 6], [9, 7], [9, 8]], int_valfoix_apothecary: [[9, 6]], int_village_bakery: [[9, 6], [9, 10]],
+  int_watch_barracks_toll: [[5, 6], [5, 8], [5, 9], [9, 7]], int_watermill_interior: [[5, 6], [6, 6]],
 };
 
 type SlotSpec = [number, number, number, FurnitureStyle];
@@ -195,72 +190,36 @@ const LOOT_BY_STYLE: Record<FurnitureStyle, Array<{ itemId?: string; qty?: numbe
 };
 
 function buildInteriorPickups(meta: InteriorMeta, inst: WorldInstance): WorldPickupData[] {
-  const slots = INTERIOR_SLOTS[meta.modelAsset] ?? INTERIOR_SLOTS.int_peasant_ostal;
-  const books = resolveHouseBooks(inst), bIdx = meta.buildingIndex, pickups: WorldPickupData[] = [];
+  const slots = INTERIOR_SLOTS[meta.modelAsset] ?? INTERIOR_SLOTS.int_peasant_ostal, books = resolveHouseBooks(inst), bIdx = meta.buildingIndex, pickups: WorldPickupData[] = [];
   slots.forEach(([x, z, yaw, style], si) => {
-    const book = books.find((b) => b.slot === si);
-    const id = `int_${bIdx}_slot_${si}`;
-    if (book) {
-      pickups.push({
-        id, zone: meta.zoneId, region: meta.parentRegion, kind: 'book', x, z, yaw, fixture: style,
-        label: book.label, bookId: book.bookId,
-        inspectText: `You already collected this volume from ${meta.name}. Opening it in your Parish Journal.`,
-      });
-      return;
-    }
-    const isInspectSlot = si === 0 || (si === 1 && (style === 'bookshelf' || style === 'lectern'));
-    if (isInspectSlot) {
+    const book = books.find((b) => b.slot === si), id = `int_${bIdx}_slot_${si}`;
+    if (book) { pickups.push({ id, zone: meta.zoneId, region: meta.parentRegion, kind: 'book', x, z, yaw, fixture: style, label: book.label, bookId: book.bookId, inspectText: `You already collected this volume from ${meta.name}. Opening it in your Parish Journal.` }); return; }
+    if (si === 0 || (si === 1 && (style === 'bookshelf' || style === 'lectern'))) {
       const [loreTitle, loreBody] = HOUSE_LORE_POOL[(bIdx * 3 + si * 5) % HOUSE_LORE_POOL.length];
-      pickups.push({
-        id, zone: meta.zoneId, region: meta.parentRegion, kind: 'inspect', x, z, yaw, fixture: style,
-        label: `${loreTitle} (${style === 'bookshelf' ? 'Bookshelf' : style === 'lectern' ? 'Lectern' : 'Table'})`,
-        inspectText: loreBody, clueText: si === 0 && bIdx % 4 === 0 ? `${meta.name}: ${loreBody}` : undefined,
-      });
+      pickups.push({ id, zone: meta.zoneId, region: meta.parentRegion, kind: 'inspect', x, z, yaw, fixture: style, label: `${loreTitle} (${style === 'bookshelf' ? 'Bookshelf' : style === 'lectern' ? 'Lectern' : 'Table'})`, inspectText: loreBody, clueText: si === 0 && bIdx % 4 === 0 ? `${meta.name}: ${loreBody}` : undefined });
       return;
     }
-    const pool = LOOT_BY_STYLE[style] ?? LOOT_BY_STYLE.chest_coffer;
-    const pick = pool[(bIdx + si * 2) % pool.length];
-    pickups.push({
-      id, zone: meta.zoneId, region: meta.parentRegion, kind: 'loot', x, z, yaw, fixture: style,
-      label: pick.label, itemId: pick.itemId, qty: pick.qty ?? 1, gold: pick.gold, inspectText: pick.after,
-    });
+    const pool = LOOT_BY_STYLE[style] ?? LOOT_BY_STYLE.chest_coffer, pick = pool[(bIdx + si * 2) % pool.length];
+    pickups.push({ id, zone: meta.zoneId, region: meta.parentRegion, kind: 'loot', x, z, yaw, fixture: style, label: pick.label, itemId: pick.itemId, qty: pick.qty ?? 1, gold: pick.gold, inspectText: pick.after });
   });
   return pickups;
 }
 
 export function buildInteriorZoneData(zoneId: ZoneId, worldData: WorldData, extraNpcs: InteriorNpcSpec[] = []): WorldZoneData | null {
-  const meta = getInteriorMeta(zoneId, worldData);
-  const bInst = meta ? worldData.zones.overworld?.instances[meta.buildingIndex] : undefined;
+  const meta = getInteriorMeta(zoneId, worldData), bInst = meta ? worldData.zones.overworld?.instances[meta.buildingIndex] : undefined;
   if (!meta || !bInst) return null;
-  const W = 14, D = 14, height = new Array<number>(W * D).fill(0), tileType = new Array<number>(W * D).fill(12);
-  const blockedSet = new Set<number>();
-  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
-    const idx = z * W + x;
-    if ((x >= 5 && x <= 9 && z >= 6 && z <= 10) || (x >= 6 && x <= 8 && z === 11)) tileType[idx] = 4;
-    else blockedSet.add(idx);
-  }
+  const W = 14, D = 14, height = new Array<number>(W * D).fill(0), tileType = new Array<number>(W * D).fill(12), blockedSet = new Set<number>();
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { if ((x >= 5 && x <= 9 && z >= 6 && z <= 10) || (x >= 6 && x <= 8 && z === 11)) tileType[z * W + x] = 4; else blockedSet.add(z * W + x); }
   const npcTiles = new Set(meta.npcs.map((n) => `${Math.round(n.x)},${Math.round(n.z)}`));
-  for (const [fx, fz] of INTERIOR_FURNITURE_BLOCKS[meta.modelAsset] ?? []) {
-    if (!npcTiles.has(`${fx},${fz}`)) blockedSet.add(fz * W + fx);
-  }
+  for (const [fx, fz] of INTERIOR_FURNITURE_BLOCKS[meta.modelAsset] ?? []) if (!npcTiles.has(`${fx},${fz}`)) blockedSet.add(fz * W + fx);
   const pickups = buildInteriorPickups(meta, bInst);
-  for (const pk of pickups) {
-    const fx = Math.round(pk.x), fz = Math.round(pk.z);
-    if (fx >= 5 && fx <= 9 && fz >= 6 && fz <= 10 && !npcTiles.has(`${fx},${fz}`)) blockedSet.add(fz * W + fx);
-  }
+  for (const pk of pickups) { const fx = Math.round(pk.x), fz = Math.round(pk.z); if (fx >= 5 && fx <= 9 && fz >= 6 && fz <= 10 && !npcTiles.has(`${fx},${fz}`)) blockedSet.add(fz * W + fx); }
   const placedExtras: InteriorNpcSpec[] = [];
   for (const ex of extraNpcs) {
-    let chosen: [number, number] | null = null;
-    for (const [tx, tz] of [[6, 7], [8, 7], [6, 8], [8, 8], [7, 7], [9, 8], [5, 7], [6, 6], [8, 6]] as const) {
-      if (!blockedSet.has(tz * W + tx) && !npcTiles.has(`${tx},${tz}`)) { chosen = [tx, tz]; break; }
-    }
-    if (chosen) {
-      npcTiles.add(`${chosen[0]},${chosen[1]}`);
-      placedExtras.push({ ...ex, x: chosen[0], z: chosen[1], yaw: Math.atan2(7 - chosen[0], 9 - chosen[1]) });
-    }
+    const chosen = ([[6, 7], [8, 7], [6, 8], [8, 8], [7, 7], [9, 8], [5, 7], [6, 6], [8, 6]] as const).find(([tx, tz]) => !blockedSet.has(tz * W + tx) && !npcTiles.has(`${tx},${tz}`));
+    if (chosen) { npcTiles.add(`${chosen[0]},${chosen[1]}`); placedExtras.push({ ...ex, x: chosen[0], z: chosen[1], yaw: Math.atan2(7 - chosen[0], 9 - chosen[1]) }); }
   }
-  const exitName = meta.parentRegion.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-  const allNpcs = [...meta.npcs, ...placedExtras];
+  const exitName = meta.parentRegion.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), allNpcs = [...meta.npcs, ...placedExtras];
   const instances: WorldInstance[] = [
     { asset: meta.modelAsset, x: 7, y: 0, z: 7, yaw: 0, scale: 1, region: meta.parentRegion, label: meta.name },
     { asset: 'prop_stone_milestone_cairn', x: 7, y: -10, z: 11.15, yaw: 0, scale: 0.01, region: meta.parentRegion, label: `Exit to ${exitName}` },

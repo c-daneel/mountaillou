@@ -15,111 +15,36 @@ interface ArmorStyleOverride {
 }
 
 const ARMOR_STYLE_MAP: Record<string, ArmorStyleOverride> = {
-  arm_fluted_cuirass: {
-    bodyType: 'lightplate', legsType: 'heavygreaves', feetType: 'sabatons', overType: 'tabard', customHead: 'knight_helm', shieldVariant: 'foix',
-    colors: {
-      body: [0.72, 0.76, 0.83], metal: [0.78, 0.82, 0.88], arms: [0.32, 0.35, 0.40], fore: [0.28, 0.30, 0.34],
-      legs: [0.24, 0.22, 0.22], legs2: [0.38, 0.41, 0.46], feet: [0.22, 0.20, 0.19], leather: [0.28, 0.17, 0.10],
-      trim: [0.70, 0.13, 0.15], cloak: [0.62, 0.14, 0.16], cloak2: [0.86, 0.68, 0.20], brass: [0.88, 0.70, 0.24],
-    },
-  },
-  arm_sentinel_plate: {
-    bodyType: 'heavyplate', legsType: 'heavygreaves', feetType: 'sabatons', cloakType: 'noblecloak', overType: 'surcoat',
-    customHead: 'sentinel_helm', shieldVariant: 'castellan',
-    colors: {
-      body: [0.78, 0.81, 0.88], metal: [0.84, 0.87, 0.93], arms: [0.34, 0.37, 0.42], fore: [0.28, 0.30, 0.35],
-      legs: [0.22, 0.21, 0.23], legs2: [0.40, 0.43, 0.49], feet: [0.20, 0.19, 0.19], leather: [0.26, 0.15, 0.10],
-      trim: [0.74, 0.15, 0.17], cloak: [0.62, 0.11, 0.15], cloak2: [0.88, 0.70, 0.22], brass: [0.92, 0.74, 0.24],
-    },
-  },
-  arm_valfoix_brigandine: {
-    bodyType: 'brigandine', legsType: 'lightgreaves', feetType: 'boots', cloakType: 'woolcloak', customHead: 'barbute_helm',
-    colors: {
-      body: [0.56, 0.15, 0.18], metal: [0.74, 0.78, 0.84], arms: [0.38, 0.40, 0.46], fore: [0.26, 0.17, 0.11],
-      legs: [0.22, 0.19, 0.18], legs2: [0.40, 0.42, 0.48], leather: [0.26, 0.17, 0.11], feet: [0.26, 0.17, 0.11],
-      cloak: [0.38, 0.13, 0.16], cloak2: [0.80, 0.62, 0.22], brass: [0.84, 0.66, 0.24],
-    },
-  },
-  arm_indigo_mantle: {
-    bodyType: 'robe', feetType: 'boots', headType: 'hood', cloakType: 'hoodedcloak', customHead: null, beltAccessory: 'scholar_satchel',
-    colors: {
-      body: [0.15, 0.21, 0.46], arms: [0.15, 0.21, 0.46], legs: [0.34, 0.14, 0.20], hood: [0.14, 0.20, 0.44],
-      cloak: [0.13, 0.18, 0.42], cloak2: [0.82, 0.62, 0.24], trim: [0.82, 0.62, 0.24], brass: [0.86, 0.66, 0.24],
-      leather: [0.28, 0.18, 0.12], feet: [0.25, 0.17, 0.12],
-    },
-  },
-  arm_silverweave_cloak: {
-    bodyType: 'robe', feetType: 'boots', headType: null, cloakType: 'silkcloak', customHead: 'silver_circlet', beltAccessory: 'scholar_satchel',
-    colors: {
-      body: [0.20, 0.30, 0.58], arms: [0.20, 0.30, 0.58], legs: [0.14, 0.20, 0.38], hood: [0.22, 0.32, 0.60],
-      cloak: [0.24, 0.34, 0.62], cloak2: [0.86, 0.90, 0.96], trim: [0.84, 0.89, 0.96], brass: [0.84, 0.88, 0.95],
-      leather: [0.22, 0.18, 0.24], feet: [0.22, 0.18, 0.22],
-    },
-  },
-  arm_wolf_fur_jerkin: {
-    bodyType: 'jerkin', feetType: 'ridingboots', cloakType: 'furcloak', customHead: null, beltAccessory: 'ranger_pouch',
-    colors: {
-      body: [0.40, 0.27, 0.16], arms: [0.20, 0.36, 0.21], fore: [0.26, 0.17, 0.10], legs: [0.22, 0.30, 0.19],
-      leather: [0.26, 0.17, 0.10], cloak: [0.21, 0.33, 0.19], cloak2: [0.54, 0.50, 0.44], cuff: [0.68, 0.62, 0.54],
-      feet: [0.30, 0.19, 0.12], brass: [0.82, 0.64, 0.24],
-    },
-  },
-  arm_bearhide_hauberk: {
-    bodyType: 'gambeson', feetType: 'ridingboots', cloakType: 'furcloak', customHead: null, beltAccessory: 'ranger_pouch',
-    colors: {
-      body: [0.34, 0.22, 0.14], arms: [0.28, 0.19, 0.13], fore: [0.24, 0.16, 0.10], legs: [0.24, 0.19, 0.15],
-      leather: [0.24, 0.15, 0.10], cloak: [0.28, 0.19, 0.13], cloak2: [0.48, 0.36, 0.25], cuff: [0.64, 0.53, 0.40],
-      feet: [0.26, 0.17, 0.11], brass: [0.84, 0.66, 0.26],
-    },
-  },
-  arm_abbey_vestments: {
-    bodyType: 'robe', feetType: 'boots', overType: 'tabard', customHead: null, beltAccessory: 'monk_rosary',
-    colors: {
-      body: [0.19, 0.17, 0.22], arms: [0.19, 0.17, 0.22], legs: [0.14, 0.13, 0.16], trim: [0.86, 0.80, 0.64],
-      hood: [0.20, 0.18, 0.23], brass: [0.88, 0.70, 0.24], leather: [0.28, 0.18, 0.11], feet: [0.24, 0.17, 0.12],
-    },
-  },
-  arm_shadow_leathers: {
-    bodyType: 'jerkin', feetType: 'boots', headType: 'hood', cloakType: 'oilcloak', customHead: null, beltAccessory: 'rogue_pouches',
-    colors: {
-      body: [0.18, 0.19, 0.24], arms: [0.15, 0.16, 0.20], fore: [0.14, 0.13, 0.16], legs: [0.14, 0.15, 0.19],
-      hood: [0.16, 0.17, 0.22], cloak: [0.15, 0.15, 0.19], leather: [0.14, 0.13, 0.15], trim: [0.64, 0.16, 0.22],
-      brass: [0.80, 0.64, 0.28], feet: [0.16, 0.15, 0.17],
-    },
-  },
+  arm_fluted_cuirass: { bodyType: 'lightplate', legsType: 'heavygreaves', feetType: 'sabatons', overType: 'tabard', customHead: 'knight_helm', shieldVariant: 'foix',
+    colors: { body: [0.72, 0.76, 0.83], metal: [0.78, 0.82, 0.88], arms: [0.32, 0.35, 0.40], fore: [0.28, 0.30, 0.34], legs: [0.24, 0.22, 0.22], legs2: [0.38, 0.41, 0.46], feet: [0.22, 0.20, 0.19], leather: [0.28, 0.17, 0.10], trim: [0.70, 0.13, 0.15], cloak: [0.62, 0.14, 0.16], cloak2: [0.86, 0.68, 0.20], brass: [0.88, 0.70, 0.24] } },
+  arm_sentinel_plate: { bodyType: 'heavyplate', legsType: 'heavygreaves', feetType: 'sabatons', cloakType: 'noblecloak', overType: 'surcoat', customHead: 'sentinel_helm', shieldVariant: 'castellan',
+    colors: { body: [0.78, 0.81, 0.88], metal: [0.84, 0.87, 0.93], arms: [0.34, 0.37, 0.42], fore: [0.28, 0.30, 0.35], legs: [0.22, 0.21, 0.23], legs2: [0.40, 0.43, 0.49], feet: [0.20, 0.19, 0.19], leather: [0.26, 0.15, 0.10], trim: [0.74, 0.15, 0.17], cloak: [0.62, 0.11, 0.15], cloak2: [0.88, 0.70, 0.22], brass: [0.92, 0.74, 0.24] } },
+  arm_valfoix_brigandine: { bodyType: 'brigandine', legsType: 'lightgreaves', feetType: 'boots', cloakType: 'woolcloak', customHead: 'barbute_helm',
+    colors: { body: [0.56, 0.15, 0.18], metal: [0.74, 0.78, 0.84], arms: [0.38, 0.40, 0.46], fore: [0.26, 0.17, 0.11], legs: [0.22, 0.19, 0.18], legs2: [0.40, 0.42, 0.48], leather: [0.26, 0.17, 0.11], feet: [0.26, 0.17, 0.11], cloak: [0.38, 0.13, 0.16], cloak2: [0.80, 0.62, 0.22], brass: [0.84, 0.66, 0.24] } },
+  arm_indigo_mantle: { bodyType: 'robe', feetType: 'boots', headType: 'hood', cloakType: 'hoodedcloak', customHead: null, beltAccessory: 'scholar_satchel',
+    colors: { body: [0.15, 0.21, 0.46], arms: [0.15, 0.21, 0.46], legs: [0.34, 0.14, 0.20], hood: [0.14, 0.20, 0.44], cloak: [0.13, 0.18, 0.42], cloak2: [0.82, 0.62, 0.24], trim: [0.82, 0.62, 0.24], brass: [0.86, 0.66, 0.24], leather: [0.28, 0.18, 0.12], feet: [0.25, 0.17, 0.12] } },
+  arm_silverweave_cloak: { bodyType: 'robe', feetType: 'boots', headType: null, cloakType: 'silkcloak', customHead: 'silver_circlet', beltAccessory: 'scholar_satchel',
+    colors: { body: [0.20, 0.30, 0.58], arms: [0.20, 0.30, 0.58], legs: [0.14, 0.20, 0.38], hood: [0.22, 0.32, 0.60], cloak: [0.24, 0.34, 0.62], cloak2: [0.86, 0.90, 0.96], trim: [0.84, 0.89, 0.96], brass: [0.84, 0.88, 0.95], leather: [0.22, 0.18, 0.24], feet: [0.22, 0.18, 0.22] } },
+  arm_wolf_fur_jerkin: { bodyType: 'jerkin', feetType: 'ridingboots', cloakType: 'furcloak', customHead: null, beltAccessory: 'ranger_pouch',
+    colors: { body: [0.40, 0.27, 0.16], arms: [0.20, 0.36, 0.21], fore: [0.26, 0.17, 0.10], legs: [0.22, 0.30, 0.19], leather: [0.26, 0.17, 0.10], cloak: [0.21, 0.33, 0.19], cloak2: [0.54, 0.50, 0.44], cuff: [0.68, 0.62, 0.54], feet: [0.30, 0.19, 0.12], brass: [0.82, 0.64, 0.24] } },
+  arm_bearhide_hauberk: { bodyType: 'gambeson', feetType: 'ridingboots', cloakType: 'furcloak', customHead: null, beltAccessory: 'ranger_pouch',
+    colors: { body: [0.34, 0.22, 0.14], arms: [0.28, 0.19, 0.13], fore: [0.24, 0.16, 0.10], legs: [0.24, 0.19, 0.15], leather: [0.24, 0.15, 0.10], cloak: [0.28, 0.19, 0.13], cloak2: [0.48, 0.36, 0.25], cuff: [0.64, 0.53, 0.40], feet: [0.26, 0.17, 0.11], brass: [0.84, 0.66, 0.26] } },
+  arm_abbey_vestments: { bodyType: 'robe', feetType: 'boots', overType: 'tabard', customHead: null, beltAccessory: 'monk_rosary',
+    colors: { body: [0.19, 0.17, 0.22], arms: [0.19, 0.17, 0.22], legs: [0.14, 0.13, 0.16], trim: [0.86, 0.80, 0.64], hood: [0.20, 0.18, 0.23], brass: [0.88, 0.70, 0.24], leather: [0.28, 0.18, 0.11], feet: [0.24, 0.17, 0.12] } },
+  arm_shadow_leathers: { bodyType: 'jerkin', feetType: 'boots', headType: 'hood', cloakType: 'oilcloak', customHead: null, beltAccessory: 'rogue_pouches',
+    colors: { body: [0.18, 0.19, 0.24], arms: [0.15, 0.16, 0.20], fore: [0.14, 0.13, 0.16], legs: [0.14, 0.15, 0.19], hood: [0.16, 0.17, 0.22], cloak: [0.15, 0.15, 0.19], leather: [0.14, 0.13, 0.15], trim: [0.64, 0.16, 0.22], brass: [0.80, 0.64, 0.28], feet: [0.16, 0.15, 0.17] } },
 };
-
 const HERO_BASE: Record<HeroClassId, BipedPresetConfig> = {
-  knight: {
-    scale: 1.03, look: { sex: 'm', build: 'average', hair: 'short', beard: 'short' },
-    eq: { body: { t: 'lightplate' }, legs: { t: 'heavygreaves' }, feet: { t: 'sabatons' }, over: { t: 'tabard' } },
-    colors: { skin: [0.87, 0.69, 0.56], hair: [0.26, 0.18, 0.12], ...ARMOR_STYLE_MAP.arm_fluted_cuirass.colors },
-    weaponId: 'wpn_foix_broadsword', shield: true, shieldVariant: 'foix', scabbard: true, customHead: 'knight_helm',
-  },
-  mage: {
-    scale: 0.98, look: { sex: 'f', build: 'slim', hair: 'long' },
-    eq: { body: { t: 'robe' }, feet: { t: 'boots' }, head: { t: 'hood' }, cloak: { t: 'hoodedcloak' } },
-    colors: { skin: [0.90, 0.74, 0.62], hair: [0.22, 0.14, 0.10], ...ARMOR_STYLE_MAP.arm_indigo_mantle.colors },
-    weaponId: 'wpn_lantern_staff', beltAccessory: 'scholar_satchel',
-  },
-  ranger: {
-    scale: 1.0, look: { sex: 'm', build: 'average', hair: 'long', beard: 'full' },
-    eq: { body: { t: 'jerkin' }, feet: { t: 'ridingboots' }, cloak: { t: 'furcloak' } },
-    colors: { skin: [0.84, 0.66, 0.52], hair: [0.30, 0.20, 0.12], ...ARMOR_STYLE_MAP.arm_wolf_fur_jerkin.colors },
-    weaponId: 'wpn_yew_longbow', quiver: true, beltAccessory: 'ranger_pouch',
-  },
-  cleric: {
-    scale: 1.0, look: { sex: 'm', build: 'average', hair: 'tonsure', beard: 'none' },
-    eq: { body: { t: 'robe' }, feet: { t: 'boots' }, over: { t: 'tabard' } },
-    colors: { skin: [0.88, 0.72, 0.60], hair: [0.32, 0.24, 0.17], ...ARMOR_STYLE_MAP.arm_abbey_vestments.colors },
-    weaponId: 'wpn_sun_monstrance', beltAccessory: 'monk_rosary',
-  },
-  rogue: {
-    scale: 0.96, look: { sex: 'f', build: 'slim', hair: 'ponytail' },
-    eq: { body: { t: 'jerkin' }, feet: { t: 'boots' }, head: { t: 'hood' }, cloak: { t: 'oilcloak' } },
-    colors: { skin: [0.88, 0.72, 0.59], hair: [0.16, 0.12, 0.11], ...ARMOR_STYLE_MAP.arm_shadow_leathers.colors },
-    weaponId: 'wpn_twin_dirks', beltAccessory: 'rogue_pouches', isRogue: true,
-  },
+  knight: { scale: 1.03, look: { sex: 'm', build: 'average', hair: 'short', beard: 'short' }, eq: { body: { t: 'lightplate' }, legs: { t: 'heavygreaves' }, feet: { t: 'sabatons' }, over: { t: 'tabard' } },
+    colors: { skin: [0.87, 0.69, 0.56], hair: [0.26, 0.18, 0.12], ...ARMOR_STYLE_MAP.arm_fluted_cuirass.colors }, weaponId: 'wpn_foix_broadsword', shield: true, shieldVariant: 'foix', scabbard: true, customHead: 'knight_helm' },
+  mage: { scale: 0.98, look: { sex: 'f', build: 'slim', hair: 'long' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, head: { t: 'hood' }, cloak: { t: 'hoodedcloak' } },
+    colors: { skin: [0.90, 0.74, 0.62], hair: [0.22, 0.14, 0.10], ...ARMOR_STYLE_MAP.arm_indigo_mantle.colors }, weaponId: 'wpn_lantern_staff', beltAccessory: 'scholar_satchel' },
+  ranger: { scale: 1.0, look: { sex: 'm', build: 'average', hair: 'long', beard: 'full' }, eq: { body: { t: 'jerkin' }, feet: { t: 'ridingboots' }, cloak: { t: 'furcloak' } },
+    colors: { skin: [0.84, 0.66, 0.52], hair: [0.30, 0.20, 0.12], ...ARMOR_STYLE_MAP.arm_wolf_fur_jerkin.colors }, weaponId: 'wpn_yew_longbow', quiver: true, beltAccessory: 'ranger_pouch' },
+  cleric: { scale: 1.0, look: { sex: 'm', build: 'average', hair: 'tonsure', beard: 'none' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, over: { t: 'tabard' } },
+    colors: { skin: [0.88, 0.72, 0.60], hair: [0.32, 0.24, 0.17], ...ARMOR_STYLE_MAP.arm_abbey_vestments.colors }, weaponId: 'wpn_sun_monstrance', beltAccessory: 'monk_rosary' },
+  rogue: { scale: 0.96, look: { sex: 'f', build: 'slim', hair: 'ponytail' }, eq: { body: { t: 'jerkin' }, feet: { t: 'boots' }, head: { t: 'hood' }, cloak: { t: 'oilcloak' } },
+    colors: { skin: [0.88, 0.72, 0.59], hair: [0.16, 0.12, 0.11], ...ARMOR_STYLE_MAP.arm_shadow_leathers.colors }, weaponId: 'wpn_twin_dirks', beltAccessory: 'rogue_pouches', isRogue: true },
 };
 
 export function resolveHeroPreset(classId: HeroClassId, hero?: Partial<HeroState>, temperedLevels?: Record<string, number>): BipedPresetConfig {
@@ -165,101 +90,44 @@ const SPIDER_PRESETS: Record<string, SpiderPresetConfig> = {
 };
 
 const BIPED_ENTITY_PRESETS: Record<string, BipedPresetConfig> = {
-  enemy_brigand: {
-    scale: 1.0, look: { sex: 'm', build: 'average', hair: 'crop', beard: 'short' }, eq: { body: { t: 'brigandine' }, feet: { t: 'boots' } },
-    colors: { skin: [0.80, 0.62, 0.48], body: [0.42, 0.24, 0.16], legs: [0.22, 0.20, 0.18], legs2: [0.38, 0.40, 0.44], metal: [0.58, 0.60, 0.66], leather: [0.26, 0.17, 0.11] },
-    weaponId: 'wpn_foix_broadsword', customHead: 'kettle_helm',
-  },
-  enemy_brigand_archer: {
-    scale: 0.98, look: { sex: 'm', build: 'slim', hair: 'crop', beard: 'goatee' }, eq: { body: { t: 'jerkin' }, feet: { t: 'boots' }, head: { t: 'hood' } },
-    colors: { skin: [0.82, 0.64, 0.50], body: [0.34, 0.25, 0.16], arms: [0.26, 0.28, 0.20], hood: [0.26, 0.22, 0.17], legs: [0.20, 0.18, 0.16], leather: [0.24, 0.16, 0.10] },
-    weaponId: 'enemy_crossbow', beltAccessory: 'ranger_pouch',
-  },
-  enemy_coven_acolyte: {
-    scale: 0.98, look: { sex: 'm', build: 'slim', hair: 'crop' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, head: { t: 'hood' } },
-    colors: { skin: [0.78, 0.66, 0.58], body: [0.22, 0.14, 0.28], legs: [0.15, 0.10, 0.20], hood: [0.20, 0.12, 0.26], trim: [0.68, 0.26, 0.76], brass: [0.76, 0.58, 0.24] },
-    weaponId: 'enemy_torch',
-  },
-  enemy_coven_witch: {
-    scale: 1.02, look: { sex: 'f', build: 'slim', hair: 'wild' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, cloak: { t: 'hoodedcloak' } },
-    colors: { skin: [0.76, 0.72, 0.68], hair: [0.16, 0.14, 0.18], body: [0.20, 0.14, 0.24], legs: [0.14, 0.09, 0.18], cloak: [0.18, 0.12, 0.22], cloak2: [0.62, 0.26, 0.72], trim: [0.62, 0.26, 0.72] },
-    weaponId: 'enemy_warlock_staff', customHead: 'witch_antlers',
-  },
-  enemy_skeletal_miner: {
-    scale: 1.0, look: { kind: 'skeleton' }, eq: {},
-    colors: { skin: [0.84, 0.80, 0.72], body: [0.34, 0.28, 0.22], leather: [0.28, 0.20, 0.14], eye: [0.35, 0.88, 1.0] },
-    weaponId: 'enemy_pickaxe', customHead: 'kettle_helm', creatureStance: 'undead',
-  },
-  enemy_crypt_ghoul: {
-    scale: 1.02, look: { kind: 'goblin' }, eq: {},
-    colors: { skin: [0.56, 0.62, 0.52], body: [0.24, 0.22, 0.20], eye: [0.92, 0.82, 0.24] },
-    creatureStance: 'feral',
-  },
-  enemy_abbey_penitent: {
-    scale: 1.06, look: { sex: 'm', build: 'slim', hair: 'tonsure' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, head: { t: 'hood' } },
-    colors: { skin: [0.76, 0.70, 0.64], body: [0.24, 0.22, 0.26], legs: [0.16, 0.15, 0.18], hood: [0.20, 0.18, 0.22], trim: [0.76, 0.60, 0.26], brass: [0.80, 0.64, 0.26] },
-    weaponId: 'enemy_bell_flail',
-  },
-  enemy_coven_warlock: {
-    scale: 1.16, look: { sex: 'm', build: 'average', hair: 'long' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, cloak: { t: 'noblecloak' }, over: { t: 'surcoat' } },
-    colors: { skin: [0.78, 0.72, 0.68], body: [0.16, 0.12, 0.20], legs: [0.12, 0.08, 0.16], trim: [0.66, 0.14, 0.22], cloak: [0.18, 0.10, 0.22], cloak2: [0.78, 0.22, 0.32], brass: [0.84, 0.66, 0.26] },
-    weaponId: 'enemy_warlock_staff', customHead: 'warlock_mask',
-  },
-  enemy_wicker_fiend: {
-    scale: 1.32, look: { sex: 'm', build: 'stout', hair: 'none' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, cloak: { t: 'oilcloak' }, over: { t: 'surcoat' } },
-    colors: { skin: [0.22, 0.18, 0.15], body: [0.16, 0.13, 0.11], legs: [0.12, 0.10, 0.09], trim: [0.54, 0.22, 0.10], cloak: [0.14, 0.11, 0.10], cloak2: [0.76, 0.34, 0.12], brass: [0.84, 0.44, 0.14], eye: [1.0, 0.55, 0.12] },
-    weaponId: 'boss_crook', customHead: 'stag_skull_boss', chestAttachment: 'hollow_shepherd',
-  },
-  npc_village_priest: {
-    scale: 1.0, look: { sex: 'm', build: 'average', age: 'old', hair: 'tonsure', beard: 'short' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, over: { t: 'tabard' } },
-    colors: { skin: [0.86, 0.71, 0.58], hair: [0.68, 0.66, 0.64], body: [0.22, 0.20, 0.24], trim: [0.84, 0.78, 0.64], brass: [0.84, 0.66, 0.24] },
-    weaponId: 'npc_tome', beltAccessory: 'monk_rosary', ambientWork: 'priest',
-  },
-  npc_villager_man: {
-    scale: 0.99, look: { sex: 'm', build: 'average', hair: 'short', beard: 'short' }, eq: { body: { t: 'tunic' }, feet: { t: 'boots' }, head: { t: 'beret' } },
-    colors: { skin: [0.85, 0.68, 0.55], hair: [0.32, 0.22, 0.14], body: [0.46, 0.38, 0.26], legs: [0.28, 0.24, 0.20], hood: [0.36, 0.26, 0.18] },
-    weaponId: 'npc_crook',
-  },
-  npc_villager_woman: {
-    scale: 0.95, look: { sex: 'f', build: 'average', hair: 'braid' }, eq: { body: { t: 'robe' }, feet: { t: 'turnshoes' }, head: { t: 'wimple' }, over: { t: 'apron' } },
-    colors: { skin: [0.89, 0.74, 0.62], hair: [0.34, 0.22, 0.14], body: [0.48, 0.30, 0.24], trim: [0.76, 0.64, 0.44], hood: [0.88, 0.84, 0.76], leather: [0.82, 0.78, 0.70] },
-    weaponId: 'npc_basket',
-  },
-  npc_city_guard: {
-    scale: 1.02, look: { sex: 'm', build: 'average', hair: 'crop', beard: 'moustache' }, eq: { body: { t: 'brigandine' }, legs: { t: 'lightgreaves' }, feet: { t: 'boots' }, over: { t: 'tabard' } },
-    colors: { skin: [0.84, 0.67, 0.54], body: [0.56, 0.16, 0.18], legs2: [0.40, 0.42, 0.48], trim: [0.68, 0.14, 0.16], cloak2: [0.84, 0.66, 0.22], brass: [0.86, 0.68, 0.24], metal: [0.72, 0.76, 0.82] },
-    weaponId: 'npc_halberd', customHead: 'kettle_helm', ambientWork: 'guard',
-  },
-  npc_tavern_keeper: {
-    scale: 1.0, look: { sex: 'm', build: 'stout', hair: 'short', beard: 'full' }, eq: { body: { t: 'tunic' }, feet: { t: 'boots' }, over: { t: 'apron' } },
-    colors: { skin: [0.88, 0.68, 0.56], hair: [0.36, 0.22, 0.14], body: [0.68, 0.56, 0.40], leather: [0.42, 0.28, 0.18] },
-    weaponId: 'npc_tankard',
-  },
-  npc_blacksmith: {
-    scale: 1.05, look: { sex: 'm', build: 'stout', hair: 'crop', beard: 'full' }, eq: { body: { t: 'tunic' }, feet: { t: 'boots' }, over: { t: 'apron' } },
-    colors: { skin: [0.82, 0.64, 0.50], hair: [0.20, 0.16, 0.14], body: [0.36, 0.32, 0.30], leather: [0.28, 0.18, 0.12] },
-    weaponId: 'npc_hammer', ambientWork: 'smith',
-  },
-  npc_inquisitor: {
-    scale: 1.02, look: { sex: 'm', build: 'slim', hair: 'crop', beard: 'goatee' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, cloak: { t: 'noblecloak' } },
-    colors: { skin: [0.86, 0.74, 0.64], body: [0.18, 0.15, 0.20], cloak: [0.46, 0.12, 0.16], cloak2: [0.82, 0.66, 0.24], trim: [0.76, 0.18, 0.20], brass: [0.86, 0.68, 0.24] },
-    weaponId: 'npc_tome', customHead: 'inquisitor_hat', ambientWork: 'priest',
-  },
-  npc_apothecary: {
-    scale: 0.98, look: { sex: 'm', build: 'slim', age: 'old', hair: 'long', beard: 'full' }, eq: { body: { t: 'robe' }, feet: { t: 'turnshoes' }, head: { t: 'beret' } },
-    colors: { skin: [0.86, 0.72, 0.60], hair: [0.76, 0.74, 0.72], body: [0.22, 0.36, 0.34], legs: [0.16, 0.24, 0.24], hood: [0.22, 0.36, 0.34], trim: [0.78, 0.64, 0.30], brass: [0.82, 0.66, 0.28] },
-    weaponId: 'npc_basket', beltAccessory: 'scholar_satchel',
-  },
-  npc_bard_troubadour: {
-    scale: 0.98, look: { sex: 'm', build: 'slim', hair: 'curly', beard: 'moustache' }, eq: { body: { t: 'tunic' }, feet: { t: 'boots' }, head: { t: 'beret' }, cloak: { t: 'woolcloak' } },
-    colors: { skin: [0.88, 0.72, 0.58], hair: [0.42, 0.24, 0.12], body: [0.66, 0.22, 0.26], cloak: [0.20, 0.42, 0.36], hood: [0.76, 0.58, 0.22], legs: [0.24, 0.22, 0.34] },
-    weaponId: 'npc_lute', ambientWork: 'bard',
-  },
-  npc_merchant_peddler: {
-    scale: 1.0, look: { sex: 'm', build: 'stout', hair: 'short', beard: 'short' }, eq: { body: { t: 'gambeson' }, feet: { t: 'ridingboots' }, head: { t: 'straw' }, cloak: { t: 'wrapcloak' } },
-    colors: { skin: [0.84, 0.67, 0.53], body: [0.54, 0.38, 0.22], cloak: [0.28, 0.38, 0.26], hood: [0.78, 0.68, 0.42], leather: [0.30, 0.20, 0.12] },
-    weaponId: 'npc_crook', beltAccessory: 'ranger_pouch',
-  },
+  enemy_brigand: { scale: 1.0, look: { sex: 'm', build: 'average', hair: 'crop', beard: 'short' }, eq: { body: { t: 'brigandine' }, feet: { t: 'boots' } }, weaponId: 'wpn_foix_broadsword', customHead: 'kettle_helm',
+    colors: { skin: [0.80, 0.62, 0.48], body: [0.42, 0.24, 0.16], legs: [0.22, 0.20, 0.18], legs2: [0.38, 0.40, 0.44], metal: [0.58, 0.60, 0.66], leather: [0.26, 0.17, 0.11] } },
+  enemy_brigand_archer: { scale: 0.98, look: { sex: 'm', build: 'slim', hair: 'crop', beard: 'goatee' }, eq: { body: { t: 'jerkin' }, feet: { t: 'boots' }, head: { t: 'hood' } }, weaponId: 'enemy_crossbow', beltAccessory: 'ranger_pouch',
+    colors: { skin: [0.82, 0.64, 0.50], body: [0.34, 0.25, 0.16], arms: [0.26, 0.28, 0.20], hood: [0.26, 0.22, 0.17], legs: [0.20, 0.18, 0.16], leather: [0.24, 0.16, 0.10] } },
+  enemy_coven_acolyte: { scale: 0.98, look: { sex: 'm', build: 'slim', hair: 'crop' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, head: { t: 'hood' } }, weaponId: 'enemy_torch',
+    colors: { skin: [0.78, 0.66, 0.58], body: [0.22, 0.14, 0.28], legs: [0.15, 0.10, 0.20], hood: [0.20, 0.12, 0.26], trim: [0.68, 0.26, 0.76], brass: [0.76, 0.58, 0.24] } },
+  enemy_coven_witch: { scale: 1.02, look: { sex: 'f', build: 'slim', hair: 'wild' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, cloak: { t: 'hoodedcloak' } }, weaponId: 'enemy_warlock_staff', customHead: 'witch_antlers',
+    colors: { skin: [0.76, 0.72, 0.68], hair: [0.16, 0.14, 0.18], body: [0.20, 0.14, 0.24], legs: [0.14, 0.09, 0.18], cloak: [0.18, 0.12, 0.22], cloak2: [0.62, 0.26, 0.72], trim: [0.62, 0.26, 0.72] } },
+  enemy_skeletal_miner: { scale: 1.0, look: { kind: 'skeleton' }, eq: {}, weaponId: 'enemy_pickaxe', customHead: 'kettle_helm', creatureStance: 'undead',
+    colors: { skin: [0.84, 0.80, 0.72], body: [0.34, 0.28, 0.22], leather: [0.28, 0.20, 0.14], eye: [0.35, 0.88, 1.0] } },
+  enemy_crypt_ghoul: { scale: 1.02, look: { kind: 'goblin' }, eq: {}, creatureStance: 'feral',
+    colors: { skin: [0.56, 0.62, 0.52], body: [0.24, 0.22, 0.20], eye: [0.92, 0.82, 0.24] } },
+  enemy_abbey_penitent: { scale: 1.06, look: { sex: 'm', build: 'slim', hair: 'tonsure' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, head: { t: 'hood' } }, weaponId: 'enemy_bell_flail',
+    colors: { skin: [0.76, 0.70, 0.64], body: [0.24, 0.22, 0.26], legs: [0.16, 0.15, 0.18], hood: [0.20, 0.18, 0.22], trim: [0.76, 0.60, 0.26], brass: [0.80, 0.64, 0.26] } },
+  enemy_coven_warlock: { scale: 1.16, look: { sex: 'm', build: 'average', hair: 'long' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, cloak: { t: 'noblecloak' }, over: { t: 'surcoat' } }, weaponId: 'enemy_warlock_staff', customHead: 'warlock_mask',
+    colors: { skin: [0.78, 0.72, 0.68], body: [0.16, 0.12, 0.20], legs: [0.12, 0.08, 0.16], trim: [0.66, 0.14, 0.22], cloak: [0.18, 0.10, 0.22], cloak2: [0.78, 0.22, 0.32], brass: [0.84, 0.66, 0.26] } },
+  enemy_wicker_fiend: { scale: 1.32, look: { sex: 'm', build: 'stout', hair: 'none' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, cloak: { t: 'oilcloak' }, over: { t: 'surcoat' } }, weaponId: 'boss_crook', customHead: 'stag_skull_boss', chestAttachment: 'hollow_shepherd',
+    colors: { skin: [0.22, 0.18, 0.15], body: [0.16, 0.13, 0.11], legs: [0.12, 0.10, 0.09], trim: [0.54, 0.22, 0.10], cloak: [0.14, 0.11, 0.10], cloak2: [0.76, 0.34, 0.12], brass: [0.84, 0.44, 0.14], eye: [1.0, 0.55, 0.12] } },
+  npc_village_priest: { scale: 1.0, look: { sex: 'm', build: 'average', age: 'old', hair: 'tonsure', beard: 'short' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, over: { t: 'tabard' } }, weaponId: 'npc_tome', beltAccessory: 'monk_rosary', ambientWork: 'priest',
+    colors: { skin: [0.86, 0.71, 0.58], hair: [0.68, 0.66, 0.64], body: [0.22, 0.20, 0.24], trim: [0.84, 0.78, 0.64], brass: [0.84, 0.66, 0.24] } },
+  npc_villager_man: { scale: 0.99, look: { sex: 'm', build: 'average', hair: 'short', beard: 'short' }, eq: { body: { t: 'tunic' }, feet: { t: 'boots' }, head: { t: 'beret' } }, weaponId: 'npc_crook',
+    colors: { skin: [0.85, 0.68, 0.55], hair: [0.32, 0.22, 0.14], body: [0.46, 0.38, 0.26], legs: [0.28, 0.24, 0.20], hood: [0.36, 0.26, 0.18] } },
+  npc_villager_woman: { scale: 0.95, look: { sex: 'f', build: 'average', hair: 'braid' }, eq: { body: { t: 'robe' }, feet: { t: 'turnshoes' }, head: { t: 'wimple' }, over: { t: 'apron' } }, weaponId: 'npc_basket',
+    colors: { skin: [0.89, 0.74, 0.62], hair: [0.34, 0.22, 0.14], body: [0.48, 0.30, 0.24], trim: [0.76, 0.64, 0.44], hood: [0.88, 0.84, 0.76], leather: [0.82, 0.78, 0.70] } },
+  npc_city_guard: { scale: 1.02, look: { sex: 'm', build: 'average', hair: 'crop', beard: 'moustache' }, eq: { body: { t: 'brigandine' }, legs: { t: 'lightgreaves' }, feet: { t: 'boots' }, over: { t: 'tabard' } }, weaponId: 'npc_halberd', customHead: 'kettle_helm', ambientWork: 'guard',
+    colors: { skin: [0.84, 0.67, 0.54], body: [0.56, 0.16, 0.18], legs2: [0.40, 0.42, 0.48], trim: [0.68, 0.14, 0.16], cloak2: [0.84, 0.66, 0.22], brass: [0.86, 0.68, 0.24], metal: [0.72, 0.76, 0.82] } },
+  npc_tavern_keeper: { scale: 1.0, look: { sex: 'm', build: 'stout', hair: 'short', beard: 'full' }, eq: { body: { t: 'tunic' }, feet: { t: 'boots' }, over: { t: 'apron' } }, weaponId: 'npc_tankard',
+    colors: { skin: [0.88, 0.68, 0.56], hair: [0.36, 0.22, 0.14], body: [0.68, 0.56, 0.40], leather: [0.42, 0.28, 0.18] } },
+  npc_blacksmith: { scale: 1.05, look: { sex: 'm', build: 'stout', hair: 'crop', beard: 'full' }, eq: { body: { t: 'tunic' }, feet: { t: 'boots' }, over: { t: 'apron' } }, weaponId: 'npc_hammer', ambientWork: 'smith',
+    colors: { skin: [0.82, 0.64, 0.50], hair: [0.20, 0.16, 0.14], body: [0.36, 0.32, 0.30], leather: [0.28, 0.18, 0.12] } },
+  npc_inquisitor: { scale: 1.02, look: { sex: 'm', build: 'slim', hair: 'crop', beard: 'goatee' }, eq: { body: { t: 'robe' }, feet: { t: 'boots' }, cloak: { t: 'noblecloak' } }, weaponId: 'npc_tome', customHead: 'inquisitor_hat', ambientWork: 'priest',
+    colors: { skin: [0.86, 0.74, 0.64], body: [0.18, 0.15, 0.20], cloak: [0.46, 0.12, 0.16], cloak2: [0.82, 0.66, 0.24], trim: [0.76, 0.18, 0.20], brass: [0.86, 0.68, 0.24] } },
+  npc_apothecary: { scale: 0.98, look: { sex: 'm', build: 'slim', age: 'old', hair: 'long', beard: 'full' }, eq: { body: { t: 'robe' }, feet: { t: 'turnshoes' }, head: { t: 'beret' } }, weaponId: 'npc_basket', beltAccessory: 'scholar_satchel',
+    colors: { skin: [0.86, 0.72, 0.60], hair: [0.76, 0.74, 0.72], body: [0.22, 0.36, 0.34], legs: [0.16, 0.24, 0.24], hood: [0.22, 0.36, 0.34], trim: [0.78, 0.64, 0.30], brass: [0.82, 0.66, 0.28] } },
+  npc_bard_troubadour: { scale: 0.98, look: { sex: 'm', build: 'slim', hair: 'curly', beard: 'moustache' }, eq: { body: { t: 'tunic' }, feet: { t: 'boots' }, head: { t: 'beret' }, cloak: { t: 'woolcloak' } }, weaponId: 'npc_lute', ambientWork: 'bard',
+    colors: { skin: [0.88, 0.72, 0.58], hair: [0.42, 0.24, 0.12], body: [0.66, 0.22, 0.26], cloak: [0.20, 0.42, 0.36], hood: [0.76, 0.58, 0.22], legs: [0.24, 0.22, 0.34] } },
+  npc_merchant_peddler: { scale: 1.0, look: { sex: 'm', build: 'stout', hair: 'short', beard: 'short' }, eq: { body: { t: 'gambeson' }, feet: { t: 'ridingboots' }, head: { t: 'straw' }, cloak: { t: 'wrapcloak' } }, weaponId: 'npc_crook', beltAccessory: 'ranger_pouch',
+    colors: { skin: [0.84, 0.67, 0.53], body: [0.54, 0.38, 0.22], cloak: [0.28, 0.38, 0.26], hood: [0.78, 0.68, 0.42], leather: [0.30, 0.20, 0.12] } },
 };
 
 const OCCITAN_PALETTES: Array<[[number, number, number], [number, number, number], [number, number, number]]> = [

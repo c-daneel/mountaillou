@@ -71,40 +71,24 @@ function cachedBakedGroup(key: string, build: () => THREE.Group): THREE.Group {
 function mat(hex: number, roughness = 0.65, metalness = 0.15, emissive = 0, emissiveIntensity = 0, doubleSided = false): THREE.MeshStandardMaterial {
   const mVal = Math.min(metalness, 0.56), key = `${hex}_${roughness}_${mVal}_${emissive}_${emissiveIntensity}_${doubleSided ? 1 : 0}`;
   let m = matCache.get(key);
-  if (!m) {
-    m = new THREE.MeshStandardMaterial({ color: hex, roughness, metalness: mVal, emissive, emissiveIntensity, side: doubleSided ? THREE.DoubleSide : THREE.FrontSide });
-    m.userData.shared = true; matCache.set(key, m);
-  }
+  if (!m) { m = new THREE.MeshStandardMaterial({ color: hex, roughness, metalness: mVal, emissive, emissiveIntensity, side: doubleSided ? THREE.DoubleSide : THREE.FrontSide }); m.userData.shared = true; matCache.set(key, m); }
   return m;
 }
-
 export function disposeUnshared(root: THREE.Object3D): void {
   root.traverse((c) => {
-    const mesh = c as THREE.Mesh;
-    if (!mesh.isMesh) return;
+    const mesh = c as THREE.Mesh; if (!mesh.isMesh) return;
     if (mesh.geometry && !mesh.geometry.userData?.shared) mesh.geometry.dispose();
-    const ms = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    for (const m of ms) if (m && !m.userData?.shared) m.dispose();
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) if (m && !m.userData?.shared) m.dispose();
   });
 }
-
 const gBox = (w: number, h: number, d: number) => sharedGeo(`b_${w}_${h}_${d}`, () => new THREE.BoxGeometry(w, h, d));
 const gCyl = (rt: number, rb: number, h: number, s = 8) => sharedGeo(`cy_${rt}_${rb}_${h}_${s}`, () => new THREE.CylinderGeometry(rt, rb, h, s));
 const gCone = (r: number, h: number, s = 5) => sharedGeo(`co_${r}_${h}_${s}`, () => new THREE.ConeGeometry(r, h, s));
 const gSph = (r: number, w = 10, h = 8) => sharedGeo(`sp_${r}_${w}_${h}`, () => new THREE.SphereGeometry(r, w, h));
 const gOct = (r: number, d = 0) => sharedGeo(`oc_${r}_${d}`, () => new THREE.OctahedronGeometry(r, d));
-const gTor = (r: number, t: number, rs = 6, ts = 14, arc = Math.PI * 2) =>
-  sharedGeo(`to_${r}_${t}_${rs}_${ts}_${arc.toFixed(3)}`, () => new THREE.TorusGeometry(r, t, rs, ts, arc));
-
-function addPart(
-  parent: THREE.Object3D, geo: THREE.BufferGeometry, material: THREE.Material,
-  pos: [number, number, number] = [0, 0, 0], rot: [number, number, number] = [0, 0, 0], scale: [number, number, number] = [1, 1, 1]
-): THREE.Mesh {
-  const m = new THREE.Mesh(geo, material);
-  m.position.set(pos[0], pos[1], pos[2]); m.rotation.set(rot[0], rot[1], rot[2]); m.scale.set(scale[0], scale[1], scale[2]);
-  m.castShadow = true; m.receiveShadow = true;
-  parent.add(m);
-  return m;
+const gTor = (r: number, t: number, rs = 6, ts = 14, arc = Math.PI * 2) => sharedGeo(`to_${r}_${t}_${rs}_${ts}_${arc.toFixed(3)}`, () => new THREE.TorusGeometry(r, t, rs, ts, arc));
+function addPart(parent: THREE.Object3D, geo: THREE.BufferGeometry, material: THREE.Material, pos: [number, number, number] = [0, 0, 0], rot: [number, number, number] = [0, 0, 0], scale: [number, number, number] = [1, 1, 1]): THREE.Mesh {
+  const m = new THREE.Mesh(geo, material); m.position.set(pos[0], pos[1], pos[2]); m.rotation.set(rot[0], rot[1], rot[2]); m.scale.set(scale[0], scale[1], scale[2]); m.castShadow = m.receiveShadow = true; parent.add(m); return m;
 }
 
 /** True 4-bevel faceted diamond-cross-section blade along +Z: cutting edges along ±Y (-Y = leading knuckle edge), flats along ±X. */
@@ -405,80 +389,49 @@ function buildPendulumCenserMesh(kind: 'abbey' | 'penitent' | 'bell'): { mesh: T
 }
 
 export function buildArticulatedBow(recurve: boolean): { mesh: THREE.Group; bow: BowController } {
-  const root = new THREE.Group();
-  const wood = mat(recurve ? 0x3b2a22 : 0x82542a, 0.66, 0.08);
-  const horn = mat(recurve ? 0xe8dfc6 : 0x2c1e14, 0.42, 0.12);
-  const brass = mat(0xd8a63c, 0.30, 0.82);
-  const gripMat = mat(recurve ? 0x6e1c1e : 0x3c2516, 0.84, 0.05);
-  const halfLen = recurve ? 0.69 : 0.76, archBase = recurve ? 0.18 : 0.15;
+  const root = new THREE.Group(), wood = mat(recurve ? 0x3b2a22 : 0x82542a, 0.66, 0.08), horn = mat(recurve ? 0xe8dfc6 : 0x2c1e14, 0.42, 0.12);
+  const brass = mat(0xd8a63c, 0.30, 0.82), gripMat = mat(recurve ? 0x6e1c1e : 0x3c2516, 0.84, 0.05), halfLen = recurve ? 0.69 : 0.76, archBase = recurve ? 0.18 : 0.15;
   const buildStaveGeo = (flex: number): THREE.BufferGeometry => {
     const pts: THREE.Vector3[] = [], rads: number[] = [];
     for (let i = 0; i <= 14; i++) {
       const u = (i / 14) * 2 - 1, au = Math.abs(u);
       let y = au * au * (archBase + flex * 0.12);
       if (recurve && au > 0.66) y -= Math.pow((au - 0.66) / 0.34, 1.8) * 0.095;
-      pts.push(new THREE.Vector3(0, y, u * halfLen * (1 - flex * 0.055)));
-      rads.push(0.021 * (1 - 0.56 * Math.pow(au, 1.25)));
+      pts.push(new THREE.Vector3(0, y, u * halfLen * (1 - flex * 0.055))); rads.push(0.021 * (1 - 0.56 * Math.pow(au, 1.25)));
     }
     return buildTaperedCurveGeo(pts, rads, 22, 8);
   };
-  const staveMesh = new THREE.Mesh(buildStaveGeo(0), wood);
-  staveMesh.castShadow = true;
-  root.add(staveMesh);
-  // Stitched leather riser & brass arrow-pass collars
+  const staveMesh = new THREE.Mesh(buildStaveGeo(0), wood); staveMesh.castShadow = true; root.add(staveMesh);
   addPart(root, gCyl(0.023, 0.023, 0.16, 10), gripMat, [0, 0, 0], [Math.PI / 2, 0, 0]);
   for (const s of [-1, 1]) addPart(root, gTor(0.022, 0.0045, 5, 12), brass, [0, 0, s * 0.082]);
-  // Carved horn nocks / bone recurve siyahs
   const tipGeo = recurve ? gCyl(0.007, 0.013, 0.12, 6) : gCone(0.013, 0.055, 6);
   const tipTopMesh = addPart(root, tipGeo, horn, [0, archBase, halfLen], [Math.PI / 2, 0, 0]);
   const tipBotMesh = addPart(root, tipGeo, horn, [0, archBase, -halfLen], [-Math.PI / 2, 0, 0]);
   const unitCyl = gCyl(0.0038, 0.0038, 1.0, 5), strMat = mat(0xece4d0, 0.72, 0.02);
-  const strTop = new THREE.Mesh(unitCyl, strMat), strBot = new THREE.Mesh(unitCyl, strMat);
-  root.add(strTop, strBot);
+  const strTop = new THREE.Mesh(unitCyl, strMat), strBot = new THREE.Mesh(unitCyl, strMat); root.add(strTop, strBot);
   const arrowGroup = cachedBakedGroup('bow_arrow', () => {
-    const ag = new THREE.Group();
-    const fletch = mat(0xc82a24, 0.78, 0.02), fletch2 = mat(0xece6d6, 0.80, 0.02);
+    const ag = new THREE.Group(), fletch = mat(0xc82a24, 0.78, 0.02), fletch2 = mat(0xece6d6, 0.80, 0.02);
     addPart(ag, gCyl(0.0052, 0.0052, 0.78, 6), mat(0x9e713e, 0.74, 0.04), [0, -0.39, 0]);
     addPart(ag, gCone(0.014, 0.072, 4), mat(0xd8e0e8, 0.22, 0.88), [0, -0.80, 0], [Math.PI, 0, 0]);
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2;
-      addPart(ag, gBox(0.003, 0.10, 0.028), i === 0 ? fletch2 : fletch, [Math.sin(a) * 0.012, -0.065, Math.cos(a) * 0.012], [0, a, 0]);
-    }
+    for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; addPart(ag, gBox(0.003, 0.10, 0.028), i === 0 ? fletch2 : fletch, [Math.sin(a) * 0.012, -0.065, Math.cos(a) * 0.012], [0, a, 0]); }
     return ag;
   });
-  arrowGroup.visible = false;
-  root.add(arrowGroup);
-  const tipTop = new THREE.Vector3(), tipBot = new THREE.Vector3(), nockPos = new THREE.Vector3();
-  const upVec = new THREE.Vector3(0, 1, 0), segDir = new THREE.Vector3(), segMid = new THREE.Vector3();
+  arrowGroup.visible = false; root.add(arrowGroup);
+  const tipTop = new THREE.Vector3(), tipBot = new THREE.Vector3(), nockPos = new THREE.Vector3(), upVec = new THREE.Vector3(0, 1, 0), segDir = new THREE.Vector3(), segMid = new THREE.Vector3();
   const placeSeg = (mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) => {
-    segDir.subVectors(b, a);
-    const len = segDir.length();
-    if (len < 1e-4) return;
-    mesh.position.copy(segMid.addVectors(a, b).multiplyScalar(0.5));
-    mesh.scale.set(1, len, 1);
-    mesh.quaternion.setFromUnitVectors(upVec, segDir.divideScalar(len));
+    segDir.subVectors(b, a); const len = segDir.length(); if (len < 1e-4) return;
+    mesh.position.copy(segMid.addVectors(a, b).multiplyScalar(0.5)); mesh.scale.set(1, len, 1); mesh.quaternion.setFromUnitVectors(upVec, segDir.divideScalar(len));
   };
   let curDraw = -1;
   const setDraw = (kRaw: number, showArrow: boolean) => {
-    const k = Math.max(0, Math.min(1, kRaw));
-    arrowGroup.visible = showArrow;
+    const k = Math.max(0, Math.min(1, kRaw)); arrowGroup.visible = showArrow;
     const zTip = halfLen * (1 - k * 0.055), yTip = archBase + k * 0.12 - (recurve ? 0.095 : 0);
-    tipTop.set(0, yTip, zTip); tipBot.set(0, yTip, -zTip);
-    tipTopMesh.position.copy(tipTop); tipBotMesh.position.copy(tipBot);
-    nockPos.set(0, yTip + k * 0.46, 0);
-    placeSeg(strTop, tipTop, nockPos); placeSeg(strBot, tipBot, nockPos);
-    arrowGroup.position.copy(nockPos);
-    if (Math.abs(k - curDraw) > 0.08) {
-      curDraw = k;
-      if (!staveMesh.geometry.userData?.shared) staveMesh.geometry.dispose();
-      staveMesh.geometry = buildStaveGeo(k);
-    }
+    tipTop.set(0, yTip, zTip); tipBot.set(0, yTip, -zTip); tipTopMesh.position.copy(tipTop); tipBotMesh.position.copy(tipBot);
+    nockPos.set(0, yTip + k * 0.46, 0); placeSeg(strTop, tipTop, nockPos); placeSeg(strBot, tipBot, nockPos); arrowGroup.position.copy(nockPos);
+    if (Math.abs(k - curDraw) > 0.08) { curDraw = k; if (!staveMesh.geometry.userData?.shared) staveMesh.geometry.dispose(); staveMesh.geometry = buildStaveGeo(k); }
   };
   setDraw(0, false);
-  return {
-    mesh: root,
-    bow: { root, setDraw, getNockWorldPos: (out) => { root.updateWorldMatrix(true, false); return out.copy(nockPos).applyMatrix4(root.matrixWorld); } },
-  };
+  return { mesh: root, bow: { root, setDraw, getNockWorldPos: (out) => { root.updateWorldMatrix(true, false); return out.copy(nockPos).applyMatrix4(root.matrixWorld); } } };
 }
 
 /** Cylindrically curved medieval heater shield mounted to lHand strictly outside x >= +0.058 (ZERO hand clipping!) with leather grip bar & enarme strap. */
@@ -680,8 +633,7 @@ function buildCustomHeadgearRaw(style: string): THREE.Group {
     addPart(g, makeBarb(0.95, true), darkIn);
     addPart(g, gTor(0.122, 0.009, 5, 16, Math.PI * 0.90), brass, [0, Y + 0.008, Zb], [0, Math.PI / 2, 0.05], [1.14, 1.00, 0.55]);
   } else if (style === 'kettle_helm') {
-    const iron = mat(0x7c8490, 0.34, 0.80, 0, 0, true), brass = mat(0xc89a38, 0.32, 0.80), mail = mat(0x5a606a, 0.46, 0.72, 0, 0, true);
-    const Zk = 0.008;
+    const iron = mat(0x7c8490, 0.34, 0.80, 0, 0, true), brass = mat(0xc89a38, 0.32, 0.80), mail = mat(0x5a606a, 0.46, 0.72, 0, 0, true), Zk = 0.008;
     addPart(g, sharedGeo('kettle_d4', () => new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.54)), iron, [0, 0.208, Zk], [0, 0, 0], [0.122, 0.124, 0.148]);
     addPart(g, sharedGeo('kettle_b4', () => new THREE.CylinderGeometry(1.01, 1.68, 0.038, 20, 1, true)), iron, [0, 0.190, Zk], [0, 0, 0], [0.122, 1, 0.148]);
     addPart(g, sharedGeo('kettle_band4', () => new THREE.CylinderGeometry(1.03, 1.03, 0.018, 20, 1, true)), brass, [0, 0.210, Zk], [0, 0, 0], [0.122, 1, 0.148]);
@@ -689,47 +641,35 @@ function buildCustomHeadgearRaw(style: string): THREE.Group {
   } else if (style === 'silver_circlet') {
     const silver = mat(0xdce6f2, 0.20, 0.90), gem = mat(0x38bdf8, 0.14, 0.20, 0x38bdf8, 1.65);
     addPart(g, gTor(0.106, 0.0085, 6, 20), silver, [0, 0.228, Z], [Math.PI / 2, 0, 0], [0.96, 1.14, 1]);
-    addPart(g, gCone(0.016, 0.044, 4), silver, [0, 0.254, Z + 0.120]);
-    addPart(g, gOct(0.015, 0), gem, [0, 0.232, Z + 0.124], [0, 0, 0], [0.85, 1.25, 0.65]);
+    addPart(g, gCone(0.016, 0.044, 4), silver, [0, 0.254, Z + 0.120]); addPart(g, gOct(0.015, 0), gem, [0, 0.232, Z + 0.124], [0, 0, 0], [0.85, 1.25, 0.65]);
   } else if (style === 'warlock_mask') {
     const iron = mat(0x282634, 0.36, 0.80), silver = mat(0xd0d8e4, 0.22, 0.88), glow = mat(0xc084fc, 0.16, 0.2, 0xa855f7, 2.2);
-    addPart(g, gCyl(0.112, 0.104, 0.215, 14), iron, [0, 0.135, Z], [0, 0, 0], [1, 1, 1.22]);
+    addPart(g, gCyl(0.112, 0.104, 0.215, 14), iron, [0, 0.135, Z], [0, 0, 0], [1, 1, 1.22]); addPart(g, gTor(0.120, 0.015, 6, 16), iron, [0, 0.228, Z], [Math.PI / 2, 0, 0], [0.98, 1.15, 1]);
     addPart(g, sharedGeo('warlock_f2', () => new THREE.SphereGeometry(0.120, 12, 10, -Math.PI * 0.45, Math.PI * 0.9, 0.22, Math.PI * 0.68)), silver, [0, 0.135, Z + 0.045]);
-    addPart(g, gTor(0.120, 0.015, 6, 16), iron, [0, 0.228, Z], [Math.PI / 2, 0, 0], [0.98, 1.15, 1]);
     for (const s of [-1, 1]) {
-      addPart(g, gSph(0.017, 6, 6), glow, [s * 0.040, 0.150, Z + 0.148]);
-      addPart(g, gCyl(0.009, 0.018, 0.26, 6), iron, [s * 0.115, 0.33, Z - 0.01], [0, 0, -s * 0.38]);
+      addPart(g, gSph(0.017, 6, 6), glow, [s * 0.040, 0.150, Z + 0.148]); addPart(g, gCyl(0.009, 0.018, 0.26, 6), iron, [s * 0.115, 0.33, Z - 0.01], [0, 0, -s * 0.38]);
       addPart(g, gCyl(0.005, 0.011, 0.16, 5), iron, [s * 0.185, 0.40, Z + 0.02], [0.25, 0, -s * 0.78]);
     }
   } else if (style === 'witch_antlers') {
     const bone = mat(0xded4be, 0.68, 0.06), briar = mat(0x2c2228, 0.86, 0.05), gem = mat(0xc084fc, 0.2, 0.2, 0xa855f7, 1.9);
-    addPart(g, gTor(0.112, 0.016, 6, 16), briar, [0, 0.218, Z], [Math.PI / 2, 0, 0], [0.96, 1.14, 1]);
-    addPart(g, gOct(0.018, 0), gem, [0, 0.226, Z + 0.125]);
+    addPart(g, gTor(0.112, 0.016, 6, 16), briar, [0, 0.218, Z], [Math.PI / 2, 0, 0], [0.96, 1.14, 1]); addPart(g, gOct(0.018, 0), gem, [0, 0.226, Z + 0.125]);
     for (const s of [-1, 1]) {
-      addPart(g, gCyl(0.008, 0.016, 0.24, 6), bone, [s * 0.105, 0.31, Z], [-0.14, 0, -s * 0.44]);
-      addPart(g, gCyl(0.005, 0.010, 0.14, 5), bone, [s * 0.175, 0.37, Z + 0.03], [0.22, 0, -s * 0.85]);
+      addPart(g, gCyl(0.008, 0.016, 0.24, 6), bone, [s * 0.105, 0.31, Z], [-0.14, 0, -s * 0.44]); addPart(g, gCyl(0.005, 0.010, 0.14, 5), bone, [s * 0.175, 0.37, Z + 0.03], [0.22, 0, -s * 0.85]);
       addPart(g, gCyl(0.004, 0.008, 0.12, 5), bone, [s * 0.145, 0.44, Z - 0.03], [-0.25, 0, -s * 0.25]);
     }
   } else if (style === 'stag_skull_boss') {
     const bone = mat(0xd2c6ae, 0.70, 0.06), darkBone = mat(0x2d2018, 0.88, 0.04), ember = mat(0xff8c24, 0.16, 0.1, 0xff6b1a, 2.5);
-    addPart(g, gSph(0.118, 10, 8), bone, [0, 0.172, Z + 0.005], [0, 0, 0], [0.88, 0.96, 1.32]);
-    addPart(g, gBox(0.132, 0.056, 0.16), bone, [0, 0.115, Z + 0.085], [0.22, 0, 0]);
-    addPart(g, gCone(0.072, 0.23, 5), bone, [0, 0.055, Z + 0.175], [Math.PI * 0.60, 0, 0], [0.82, 1, 0.72]);
-    addPart(g, gBox(0.076, 0.028, 0.095), darkBone, [0, 0.032, Z + 0.140]);
+    addPart(g, gSph(0.118, 10, 8), bone, [0, 0.172, Z + 0.005], [0, 0, 0], [0.88, 0.96, 1.32]); addPart(g, gBox(0.132, 0.056, 0.16), bone, [0, 0.115, Z + 0.085], [0.22, 0, 0]);
+    addPart(g, gCone(0.072, 0.23, 5), bone, [0, 0.055, Z + 0.175], [Math.PI * 0.60, 0, 0], [0.82, 1, 0.72]); addPart(g, gBox(0.076, 0.028, 0.095), darkBone, [0, 0.032, Z + 0.140]);
     for (const s of [-1, 1]) {
-      addPart(g, gSph(0.030, 8, 6), darkBone, [s * 0.056, 0.145, Z + 0.118], [0, 0, 0], [1, 0.85, 0.7]);
-      addPart(g, gSph(0.020, 6, 6), ember, [s * 0.058, 0.145, Z + 0.132]);
-      addPart(g, gCyl(0.013, 0.026, 0.44, 6), darkBone, [s * 0.145, 0.36, Z - 0.02], [-0.15, 0, -s * 0.48]);
-      addPart(g, gCyl(0.009, 0.016, 0.28, 6), darkBone, [s * 0.28, 0.48, Z + 0.03], [0.30, 0, -s * 0.88]);
-      addPart(g, gCyl(0.007, 0.013, 0.24, 5), darkBone, [s * 0.23, 0.60, Z - 0.06], [-0.24, 0, -s * 0.24]);
-      addPart(g, gCyl(0.006, 0.011, 0.18, 5), darkBone, [s * 0.16, 0.28, Z + 0.09], [0.72, 0, -s * 0.30]);
+      addPart(g, gSph(0.030, 8, 6), darkBone, [s * 0.056, 0.145, Z + 0.118], [0, 0, 0], [1, 0.85, 0.7]); addPart(g, gSph(0.020, 6, 6), ember, [s * 0.058, 0.145, Z + 0.132]);
+      addPart(g, gCyl(0.013, 0.026, 0.44, 6), darkBone, [s * 0.145, 0.36, Z - 0.02], [-0.15, 0, -s * 0.48]); addPart(g, gCyl(0.009, 0.016, 0.28, 6), darkBone, [s * 0.28, 0.48, Z + 0.03], [0.30, 0, -s * 0.88]);
+      addPart(g, gCyl(0.007, 0.013, 0.24, 5), darkBone, [s * 0.23, 0.60, Z - 0.06], [-0.24, 0, -s * 0.24]); addPart(g, gCyl(0.006, 0.011, 0.18, 5), darkBone, [s * 0.16, 0.28, Z + 0.09], [0.72, 0, -s * 0.30]);
     }
   } else if (style === 'inquisitor_hat') {
     const cloth = mat(0x221b26, 0.84, 0.04), gold = mat(0xdca632, 0.30, 0.82), crim = mat(0x8c1b22, 0.78, 0.04), Zi = 0.012;
-    addPart(g, gCyl(0.24, 0.25, 0.016, 18), cloth, [0, 0.215, Zi]);
-    addPart(g, gCyl(0.112, 0.134, 0.145, 14), cloth, [0, 0.288, Zi], [0, 0, 0], [0.98, 1, 1.14]);
-    addPart(g, gTor(0.128, 0.011, 6, 18), crim, [0, 0.230, Zi], [Math.PI / 2, 0, 0], [0.98, 1.14, 1]);
-    addPart(g, gBox(0.028, 0.026, 0.010), gold, [0, 0.234, Zi + 0.146]);
+    addPart(g, gCyl(0.24, 0.25, 0.016, 18), cloth, [0, 0.215, Zi]); addPart(g, gCyl(0.112, 0.134, 0.145, 14), cloth, [0, 0.288, Zi], [0, 0, 0], [0.98, 1, 1.14]);
+    addPart(g, gTor(0.128, 0.011, 6, 18), crim, [0, 0.230, Zi], [Math.PI / 2, 0, 0], [0.98, 1.14, 1]); addPart(g, gBox(0.028, 0.026, 0.010), gold, [0, 0.234, Zi + 0.146]);
   }
   return g;
 }

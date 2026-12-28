@@ -23,11 +23,18 @@ void CharacterAnimator;
 
 const PICKUP_ICONS = { book: '📖', ore: '⛏️', herb: '🌿', cask: '🛢️', bounty: '📋', brazier: '🔥', loot: '🔍', inspect: '🕯️' } as const;
 
-function formatHoverTooltip(pick: PickedWorldEntity, activeZoneId?: string): string | null {
+function formatHoverTooltip(pick: PickedWorldEntity, streamer: WorldStreamer): string | null {
+  const activeZoneId = streamer.activeZone?.id;
   if (pick.kind === 'hero' && pick.heroIndex !== undefined) {
     const h = gameStore.state.party[pick.heroIndex];
     const isSel = gameStore.state.mode === 'combat' ? gameStore.state.combat?.activeHeroIndex === pick.heroIndex : gameStore.state.selectedHeroIndex === pick.heroIndex;
-    return h ? `🛡️ ${h.name}${isSel ? ' (Selected)' : ' — Click to Select'}` : null;
+    const isSat = gameStore.state.mode === 'exploration' && Boolean(streamer.getHeroSeat(pick.heroIndex));
+    return h ? `🛡️ ${h.name}${isSat ? (isSel ? ' (Sitting — Click to Stand)' : ' (Sitting — Click to Select)') : (isSel ? ' (Selected)' : ' — Click to Select')}` : null;
+  }
+  if (pick.kind === 'bench' && pick.bench) {
+    const selIdx = gameStore.state.selectedHeroIndex, selHero = gameStore.state.party[selIdx];
+    const satHere = streamer.getHeroSeat(selIdx)?.seatKey === pick.bench.seatKey;
+    return satHere ? `🪑 ${pick.bench.label} (Sitting — Click to Stand)` : `🪑 ${pick.bench.label} (${selHero?.name ?? 'Hero'} — Click to Sit)`;
   }
   if (pick.kind === 'pickup' && pick.pickup) {
     const pk = pick.pickup, done = (activeZoneId ? gameStore.state.collectedPickupKeys.includes(`${activeZoneId}:${pk.id}`) : false) || Boolean(pk.bookId && gameStore.state.unlockedBooks.includes(pk.bookId));
@@ -121,7 +128,7 @@ async function bootstrap(): Promise<void> {
     if (pick) {
       streamer.setHoverPick(pick);
       canvas.style.cursor = pick.kind === 'ground' ? 'default' : 'pointer';
-      uiMgr.setHoverTooltip(formatHoverTooltip(pick, streamer.activeZone?.id), lastMouseX, lastMouseY);
+      uiMgr.setHoverTooltip(formatHoverTooltip(pick, streamer), lastMouseX, lastMouseY);
     } else clearHover();
   };
   canvas.addEventListener('pointerleave', clearHover);

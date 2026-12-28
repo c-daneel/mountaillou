@@ -174,6 +174,37 @@ try {
     }
     assert.equal(new Set(afterParty.map((p) => `${p.x},${p.z}`)).size, afterParty.length, `Party members stacked on duplicate tiles: ${JSON.stringify(afterParty)}`);
 
+    // Hover & click nearest Montaillou street bench -> verify selected hero walks over and sits, keeps integer grid, then stands cleanly
+    const benchPt = await page.evaluate(() => {
+      const g = window.__MONT_GAME__, h = g.store.state.party[0];
+      const proxies = g.streamer.benchHitProxies.filter((p) => p.userData?.instance?.asset === 'prop_street_lantern_bench');
+      proxies.sort((a, b) => Math.hypot(a.position.x - h.gridX, a.position.z - h.gridZ) - Math.hypot(b.position.x - h.gridX, b.position.z - h.gridZ));
+      const bp = proxies[0];
+      if (!bp) return null;
+      const s = bp.userData.benchTarget;
+      g.sceneMgr.focusPoint(s.seatX, s.groundY + 0.65, s.seatZ, true);
+      g.sceneMgr.camState.yaw = g.sceneMgr.camState.desiredYaw = s.seatYaw + 0.55;
+      g.sceneMgr.camState.pitch = g.sceneMgr.camState.desiredPitch = 0.48;
+      g.sceneMgr.camState.dist = g.sceneMgr.camState.desiredDist = 5.5;
+      g.sceneMgr.update(0.016);
+      const v = g.sceneMgr.camera.position.clone().copy(bp.position).project(g.sceneMgr.camera);
+      return { seatKey: s.seatKey, sx: Math.round((v.x * 0.5 + 0.5) * window.innerWidth), sy: Math.round((-v.y * 0.5 + 0.5) * window.innerHeight) };
+    });
+    assert.ok(benchPt, 'No Montaillou street bench proxy found for E2E sitting check');
+    await page.waitForTimeout(200);
+    await page.mouse.move(benchPt.sx, benchPt.sy);
+    await page.waitForTimeout(180);
+    const benchTip = await page.evaluate(() => document.querySelector('.world-hover-tooltip')?.textContent || '');
+    assert.ok(benchTip.includes('Click to Sit'), `Expected bench hover tooltip to include "Click to Sit", got "${benchTip}"`);
+    await page.mouse.click(benchPt.sx, benchPt.sy);
+    await page.waitForFunction(() => Boolean(window.__MONT_GAME__.streamer.getHeroSeat(0)), null, { timeout: 22000 });
+    const seatedGrid = await page.evaluate(() => ({ x: window.__MONT_GAME__.store.state.party[0].gridX, z: window.__MONT_GAME__.store.state.party[0].gridZ }));
+    assert.ok(Number.isInteger(seatedGrid.x) && Number.isInteger(seatedGrid.z), `Seated hero off-grid: ${JSON.stringify(seatedGrid)}`);
+    await page.waitForTimeout(250);
+    await page.mouse.click(benchPt.sx, benchPt.sy);
+    await page.waitForFunction(() => !window.__MONT_GAME__.streamer.getHeroSeat(0), null, { timeout: 8000 });
+    await page.evaluate(() => window.__MONT_GAME__.eventBus.emit('camera:focusHero'));
+
     // Enter a Montaillou building interior -> verify Exit button -> click Exit back to overworld
     const intInfo = await page.evaluate(() => {
       const g = window.__MONT_GAME__;

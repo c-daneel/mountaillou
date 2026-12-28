@@ -34,6 +34,7 @@ export interface CharacterActorHandle {
   readonly root: THREE.Group;
   setCombatMode(inCombat: boolean): void;
   setMoving(moving: boolean, speedScale?: number): void;
+  setSeated?(seated: boolean, seatHeight?: number): void;
   playOneShot(clip: ActorClipName, onDone?: () => void): void;
   setDead(dead: boolean): void;
   update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void;
@@ -509,6 +510,7 @@ export class BipedActor implements CharacterActorHandle {
   private attachedNodes: THREE.Object3D[] = []; private _pendingCapeRest: Float32Array | null = null;
   private readonly basePose = new Float32Array(PL); private readonly outPose = new Float32Array(PL);
   private inCombat = false; private moving = false; private moveBlend = 0; private runBlend = 0;
+  private seated = false; private sitBlend = 0; private sitSeatH = 0.45;
   private phase = Math.random() * Math.PI * 2; private prevWorldX = NaN; private prevWorldZ = NaN;
   private smoothSpeed = 0; private dead = false; private deathT = 0;
   private oneShotClip: ActorClipName | null = null; private oneShotAge = 0; private oneShotDur = 0.7; private oneShotOnDone?: () => void;
@@ -608,6 +610,7 @@ export class BipedActor implements CharacterActorHandle {
   }
   public setCombatMode(inCombat: boolean): void { this.inCombat = inCombat; }
   public setMoving(moving: boolean): void { this.moving = moving; }
+  public setSeated(seated: boolean, seatHeight = 0.45): void { this.seated = seated; if (seated) { this.sitSeatH = seatHeight; this.moving = false; } }
   public setDead(dead: boolean): void { this.dead = dead; if (dead) this.deathT = 0; }
   public playOneShot(clip: ActorClipName, onDone?: () => void): void {
     if (clip === 'Death') { this.dead = true; this.deathT = 0; this.oneShotClip = null; return; }
@@ -759,6 +762,27 @@ export class BipedActor implements CharacterActorHandle {
     // Apply per-body clothing/quiver/scabbard arm abduction clearance so resting arms never clip hips/robes/gear
     P[IX.lUA + 2] += this.armOutL * clamp(1 - Math.abs(P[IX.lUA]) / 0.9, 0, 1);
     P[IX.rUA + 2] -= this.armOutR * clamp(1 - Math.abs(P[IX.rUA]) / 0.9, 0, 1);
+    this.sitBlend = damp(this.sitBlend, this.seated && !this.dead && !this.inCombat && move < 0.15 ? 1 : 0, 14, dt);
+    const sitK = this.sitBlend;
+    if (sitK > 0.005) {
+      const seatLocY = clamp(this.sitSeatH / this.scale, 0.24, 0.65), sitHipY = seatLocY + 0.088 - this.hipH, ankleZ = clamp(0.56 - seatLocY * 0.36, 0.36, 0.46);
+      const pLTh = P[IX.lTh], pLSh = P[IX.lSh], pRTh = P[IX.rTh], pRSh = P[IX.rSh], dy = this.leg.an - (this.leg.hh + sitHipY + this.leg.hj);
+      solveLeg2Bone(P, 'l', ankleZ, dy, this.leg); solveLeg2Bone(P, 'r', ankleZ, dy, this.leg);
+      const sLTh = P[IX.lTh], sLSh = P[IX.lSh], sRTh = P[IX.rTh], sRSh = P[IX.rSh];
+      P[HY] = lerp(P[HY], sitHipY, sitK); P[HZ] = lerp(P[HZ], 0, sitK);
+      P[IX.hips] = lerp(P[IX.hips], -0.04, sitK); P[IX.spine] = lerp(P[IX.spine], 0.05 + breath * 0.014, sitK); P[IX.chest] = lerp(P[IX.chest], 0.02 + breath * 0.024, sitK);
+      P[IX.lTh] = lerp(pLTh, sLTh, sitK); P[IX.lSh] = lerp(pLSh, sLSh, sitK); P[IX.rTh] = lerp(pRTh, sRTh, sitK); P[IX.rSh] = lerp(pRSh, sRSh, sitK);
+      P[IX.lTh + 2] = lerp(P[IX.lTh + 2], 0.085, sitK); P[IX.rTh + 2] = lerp(P[IX.rTh + 2], -0.085, sitK);
+      P[IX.lFoot] = lerp(P[IX.lFoot], -(P[IX.hips] + sLTh + sLSh), sitK); P[IX.rFoot] = lerp(P[IX.rFoot], -(P[IX.hips] + sRTh + sRSh), sitK);
+      const blendB = (b: string, x: number, y: number, z: number) => { const i = IX[b]; P[i] = lerp(P[i], x, sitK); P[i + 1] = lerp(P[i + 1], y, sitK); P[i + 2] = lerp(P[i + 2], z, sitK); };
+      if (this.cfg.shield && (!this.weapon || !this.weapon.hidesShield)) { blendB('lUA', -0.28, -0.18, 0.28); blendB('lFA', -0.56, 0, 0); blendB('lHand', 0.08, 0, 0); }
+      else if (carry === 'bow') { blendB('lUA', -0.16, -0.24, 0.34); blendB('lFA', -0.34, 0, 0); blendB('lHand', 0.34, -0.16, -0.14); }
+      else if (carry === 'dual') { blendB('lUA', -0.26, -0.10, 0.22); blendB('lFA', -0.74, 0, 0); blendB('lHand', -0.22, 0, 0); }
+      else { blendB('lUA', -0.26, -0.12, 0.16); blendB('lFA', -0.68, 0, 0); blendB('lHand', 0.12, 0, -0.06); }
+      if (carry === 'upright') { blendB('rUA', -0.42, 0, -0.24); blendB('rFA', -0.64, 0, 0); blendB('rHand', -Math.PI * 0.5 - P[IX.rUA] - P[IX.rFA] - P[IX.spine] - P[IX.chest], 0, 0); }
+      else if (carry === 'one' || carry === 'greatsword' || carry === 'dual' || carry === 'censer') { blendB('rUA', -0.18, 0.08, -0.24); blendB('rFA', -0.74, 0, 0); blendB('rHand', -0.26, 0, 0); }
+      else { blendB('rUA', -0.26, 0.12, -0.16); blendB('rFA', -0.68, 0, 0); blendB('rHand', 0.12, 0, 0.06); }
+    }
     // Keep upright staves/halberds/monstrances strictly vertical in XY regardless of right-arm abduction!
     if (carry === 'upright' && !combatW) P[IX.rHand + 1] = P[IX.rUA + 2];
     this.outPose.set(P);
@@ -774,7 +798,7 @@ export class BipedActor implements CharacterActorHandle {
       } else if (clipMap[this.oneShotClip]) sampleClip(clipMap[this.oneShotClip]!, u, P, this.outPose);
       if (u >= 1) { const done = this.oneShotOnDone; this.oneShotClip = null; this.oneShotOnDone = undefined; done?.(); }
     }
-    if (!this.dead && groundFn && Math.abs(groundFn(wx, wz) - wy) < 0.55) {
+    if (!this.dead && sitK <= 0.2 && groundFn && Math.abs(groundFn(wx, wz) - wy) < 0.55) {
       const cosY = Math.cos(worldAnchor.rotation.y), sinY = Math.sin(worldAnchor.rotation.y), s = this.scale;
       let minFootDrop = 0;
       const footGrounds: [number, number] = [0, 0];
@@ -810,7 +834,7 @@ export class BipedActor implements CharacterActorHandle {
       if (!this.dead && !this.oneShotClip && !combatW && this.weapon.buttDist) {
         _vT.copy(this.grip.r).applyMatrix4(this.boneMap.rHand.matrixWorld);
         const gripLocalY = (_vT.y - wy) / this.scale;
-        const slideZ = clamp((this.weapon.buttDist - gripLocalY) * (1 - move) + 0.08 * move, -0.24, 0.22);
+        const slideZ = clamp((this.weapon.buttDist - gripLocalY) * (1 - move) + 0.08 * move, -0.24, 0.22 + 0.34 * sitK);
         this.weapon.mesh.position.z += slideZ;
         this.weapon.mesh.updateMatrixWorld(true);
       }
@@ -822,7 +846,7 @@ export class BipedActor implements CharacterActorHandle {
       _vT.set(0, -0.28, -0.01).applyMatrix4(this.weapon!.mesh.matrixWorld); _vA.set(0, -1, 0).transformDirection(this.weapon!.mesh.matrixWorld);
       this.boneMap.lFA.getWorldPosition(_vP); _vP.y -= 0.12; solveArmIK(this.boneMap, _vT, _vA, _vP, this.grip.l); this.root.updateMatrixWorld(true);
     }
-    if (this.capeSim) this.capeSim.update(this.capeContext(), dt, timeSec, wy);
+    if (this.capeSim) this.capeSim.update(this.capeContext(), dt, timeSec, wy + sitK * Math.max(0, this.sitSeatH - 0.02), sitK);
     if (this.pendulum) this.pendulum.update(dt);
   }
   public update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void { this.evaluatePose(dt, timeSec, worldAnchor, groundFn); }
@@ -1006,6 +1030,7 @@ abstract class BipedDecorator implements CharacterActorHandle {
   constructor(bundle: CharAssetBundle, cfg: BipedPresetConfig) { this.inner = new BipedActor(bundle, cfg); this.root.add(this.inner.root); }
   public setCombatMode(c: boolean): void { this.inCombat = c; this.inner.setCombatMode(c); }
   public setMoving(m: boolean): void { this.moving = m; this.inner.setMoving(m); }
+  public setSeated(s: boolean, h?: number): void { this.inner.setSeated(s, h); }
   public setDead(d: boolean): void { this.dead = d; this.inner.setDead(d); }
   public playOneShot(clip: ActorClipName, onDone?: () => void): void { this.inner.playOneShot(clip, onDone); }
   public abstract update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void;

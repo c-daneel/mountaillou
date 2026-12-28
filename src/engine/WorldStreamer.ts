@@ -19,11 +19,38 @@ import { findNearestWalkable, getZoneHeight, isTileWalkable } from './Pathfindin
 import { buildBatchedMicroFlora, buildTabletopTerrainChunks, type MicroFloraBundle, type TerrainChunkLOD } from './TabletopTerrain';
 
 export type WorldPickupDef = WorldPickupData;
-export interface PickedWorldEntity {
-  kind: 'ground' | 'hero' | 'npc' | 'enemy' | 'hearth' | 'chest' | 'portal' | 'pickup';
-  point: THREE.Vector3; instanceIndex?: number; instance?: WorldInstance;
-  hearthNumber?: number; portalTargetZone?: ZoneId; pickup?: WorldPickupDef; heroIndex?: number;
+export interface BenchSeatTarget {
+  seatKey: string; label: string; instanceIndex: number; seatIndex: number;
+  seatX: number; groundY: number; seatSurfaceY: number; seatZ: number; seatYaw: number; baseY: number;
 }
+export interface PickedWorldEntity {
+  kind: 'ground' | 'hero' | 'npc' | 'enemy' | 'hearth' | 'chest' | 'portal' | 'pickup' | 'bench';
+  point: THREE.Vector3; instanceIndex?: number; instance?: WorldInstance;
+  hearthNumber?: number; portalTargetZone?: ZoneId; pickup?: WorldPickupDef; heroIndex?: number; bench?: BenchSeatTarget;
+}
+interface BenchSeatSpec { seatIndex: number; label: string; lx: number; ly: number; lz: number; localYaw: number; hx: number; hy: number; hz: number; hw: number; hh: number; hd: number; }
+const BENCH_SEATS_BY_ASSET: Record<string, BenchSeatSpec[]> = {
+  prop_street_lantern_bench: [{ seatIndex: 0, label: 'Carved Oak Street Bench', lx: 0.08, ly: 0.486, lz: 0.02, localYaw: 0, hx: 0.08, hy: 0.50, hz: -0.05, hw: 1.00, hh: 0.96, hd: 0.58 }],
+  prop_tavern_tables_patio: [
+    { seatIndex: 0, label: 'Tavern Patio Bench', lx: -0.18, ly: 0.433, lz: 0.60, localYaw: Math.PI, hx: 0, hy: 0.25, hz: 0.56, hw: 1.44, hh: 0.52, hd: 0.36 },
+    { seatIndex: 1, label: 'Tavern Patio Bench', lx: 0.18, ly: 0.433, lz: -0.60, localYaw: 0, hx: 0, hy: 0.25, hz: -0.56, hw: 1.44, hh: 0.52, hd: 0.36 },
+  ],
+  prop_campfire_traveler: [
+    { seatIndex: 0, label: 'Campfire Oak Bench', lx: -0.58, ly: 0.36, lz: -0.63, localYaw: 0.74, hx: -0.65, hy: 0.23, hz: -0.55, hw: 0.84, hh: 0.46, hd: 0.34 },
+    { seatIndex: 1, label: 'Campfire Oak Bench', lx: 0.65, ly: 0.36, lz: -0.55, localYaw: -0.78, hx: 0.67, hy: 0.23, hz: -0.52, hw: 0.84, hh: 0.46, hd: 0.34 },
+  ],
+  int_parish_rectory: [
+    { seatIndex: 0, label: 'Chapel Oak Pew', lx: -2.55, ly: 0.45, lz: 0.36, localYaw: Math.PI, hx: -3.09, hy: 0.50, hz: 0.43, hw: 2.06, hh: 1.00, hd: 0.66 },
+    { seatIndex: 1, label: 'Chapel Oak Pew', lx: -2.55, ly: 0.45, lz: 1.56, localYaw: Math.PI, hx: -3.09, hy: 0.50, hz: 1.63, hw: 2.06, hh: 1.00, hd: 0.66 },
+  ],
+  int_peasant_ostal: [{ seatIndex: 0, label: 'Ostal Hearth Bench', lx: -2.46, ly: 0.45, lz: 0.40, localYaw: -Math.PI / 2, hx: -2.50, hy: 0.25, hz: 0.40, hw: 0.42, hh: 0.50, hd: 2.00 }],
+  int_river_sanctum: [
+    { seatIndex: 0, label: 'Sanctuary Prayer Bench', lx: -2.15, ly: 0.45, lz: 0.15, localYaw: Math.PI, hx: -2.40, hy: 0.26, hz: 0.15, hw: 1.60, hh: 0.52, hd: 0.55 },
+    { seatIndex: 1, label: 'Sanctuary Prayer Bench', lx: 2.15, ly: 0.45, lz: 0.15, localYaw: Math.PI, hx: 2.40, hy: 0.26, hz: 0.15, hw: 1.60, hh: 0.52, hd: 0.55 },
+  ],
+  int_weaver_silk_house: [{ seatIndex: 0, label: "Weaver's Loom Bench", lx: 0, ly: 0.47, lz: -2.28, localYaw: Math.PI, hx: 0, hy: 0.28, hz: -2.28, hw: 1.80, hh: 0.56, hd: 0.44 }],
+  int_tribunal_courthouse: [{ seatIndex: 0, label: 'Tribunal Witness Bench', lx: 2.75, ly: 0.46, lz: 1.25, localYaw: -Math.PI / 2, hx: 3.10, hy: 0.42, hz: 1.35, hw: 1.10, hh: 0.84, hd: 1.20 }],
+};
 interface SpawnedProp {
   index: number; inst: WorldInstance; group: THREE.Group; hitProxy: THREE.Mesh; baseY: number;
   loaded: boolean; loading: boolean; kind: 'prop' | 'npc' | 'enemy' | 'wildlife' | 'hearth' | 'chest' | 'portal';
@@ -59,7 +86,7 @@ interface ZoneSceneCacheEntry {
   instancedPropsGroup: THREE.Group; waterwheels: Array<{ mesh: THREE.Object3D; speed: number }>;
   distantTreeLodGroup: THREE.Group; distantConiferLod: THREE.InstancedMesh | null; distantBroadleafLod: THREE.InstancedMesh | null;
   batchedPools: Map<BatchPoolKey, BatchedPool>; propsGroup: THREE.Group; spawnedProps: SpawnedProp[]; instancedBuckets: InstancedPropBucket[];
-  walkSurfaceProxies: THREE.Mesh[]; buildingHitProxies: THREE.Mesh[]; interiorFloorPickMesh: THREE.Mesh | null;
+  walkSurfaceProxies: THREE.Mesh[]; buildingHitProxies: THREE.Mesh[]; benchHitProxies: THREE.Mesh[]; interiorFloorPickMesh: THREE.Mesh | null;
 }
 
 function normalizeGeometryForBatch(src: THREE.BufferGeometry): THREE.BufferGeometry | null {
@@ -277,7 +304,9 @@ export class WorldStreamer {
   private readonly heroHitGeo = new THREE.CylinderGeometry(0.42, 0.42, 1.72, 8);
   private readonly pickupHitGeo = new THREE.CylinderGeometry(0.55, 0.55, 1.05, 8);
   private readonly buildingHitGeo = new THREE.BoxGeometry(3.2, 2.8, 3.2);
-  private buildingHitProxies: THREE.Mesh[] = []; private interiorFloorPickMesh: THREE.Mesh | null = null;
+  private readonly benchUnitBoxGeo = new THREE.BoxGeometry(1, 1, 1); private benchOutlineGeo: THREE.BufferGeometry | null = null;
+  private buildingHitProxies: THREE.Mesh[] = []; private benchHitProxies: THREE.Mesh[] = []; private interiorFloorPickMesh: THREE.Mesh | null = null;
+  private readonly seatedHeroes = new Map<number, BenchSeatTarget>();
   private readonly cachedPickupGeos = new Map<string, THREE.BufferGeometry>();
   private readonly cachedFixtureGeos = new Map<string, { base: THREE.BufferGeometry; removable?: THREE.BufferGeometry }>();
   private readonly cachedFixtureHitGeos = new Map<FurnitureStyle, THREE.BufferGeometry>();
@@ -368,7 +397,7 @@ export class WorldStreamer {
     this.hoverTileMesh.visible = this.hoverDoorFrameMesh.visible = false;
     const styleMap: Record<string, [number, number]> = {
       enemy: [0xf87171, 0.046], npc: [0xfbbf24, 0.042], portal: [0x38bdf8, 0.068],
-      hearth: [0xfb923c, 0.056], chest: [0xfde047, 0.048],
+      hearth: [0xfb923c, 0.056], chest: [0xfde047, 0.048], bench: [0xfbbf24, 0.042],
     };
     let [outlineColor, outlineWidth] = styleMap[pick.kind] ?? [0xfbbf24, 0.048];
     if (pick.kind === 'hero' && pick.heroIndex !== undefined) {
@@ -396,6 +425,20 @@ export class WorldStreamer {
       if (entry?.group.visible) { this.applyLiveObjectOutline(def.fixture ? null : `pickup:${def.kind}`, entry.visualRoot); return; }
       this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = false;
       return;
+    }
+    if (pick.kind === 'bench' && pick.bench && pick.instance) {
+      if (!pick.instance.asset.startsWith('int_')) {
+        this.applyStaticAssetOutline(`asset:${pick.instance.asset}`, pick.instance.asset, pick.instance.x, pick.bench.baseY, pick.instance.z, pick.instance.yaw || 0, pick.instance.scale || 1);
+        return;
+      }
+      const bProxy = this.benchHitProxies.find((bp) => bp.userData?.benchTarget?.seatKey === pick.bench!.seatKey);
+      if (bProxy) {
+        this.hoverOutlineReqId++; this.hoverOutlineFollowObj = null;
+        if (!this.benchOutlineGeo) this.benchOutlineGeo = this.buildSmoothOutlineGeometry(new THREE.Mesh(this.benchUnitBoxGeo));
+        if (this.hoverOutlineMesh.geometry !== this.benchOutlineGeo) this.hoverOutlineMesh.geometry = this.hoverStencilMesh.geometry = this.benchOutlineGeo;
+        for (const m of [this.hoverStencilMesh, this.hoverOutlineMesh]) { m.position.copy(bProxy.position); m.rotation.copy(bProxy.rotation); m.scale.copy(bProxy.scale); m.updateMatrixWorld(true); m.visible = true; }
+        return;
+      }
     }
     if (pick.instanceIndex !== undefined) {
       const sp = this.spawnedProps.find((p) => p.index === pick.instanceIndex);
@@ -561,7 +604,7 @@ export class WorldStreamer {
       waterwheels: this.waterwheels, distantTreeLodGroup: this.distantTreeLodGroup, distantConiferLod: this.distantConiferLod,
       distantBroadleafLod: this.distantBroadleafLod, batchedPools: this.batchedPools, propsGroup: this.propsGroup,
       spawnedProps: this.spawnedProps, instancedBuckets: this.instancedBuckets, walkSurfaceProxies: this.walkSurfaceProxies,
-      buildingHitProxies: this.buildingHitProxies, interiorFloorPickMesh: this.interiorFloorPickMesh,
+      buildingHitProxies: this.buildingHitProxies, benchHitProxies: this.benchHitProxies, interiorFloorPickMesh: this.interiorFloorPickMesh,
     };
   }
   private restoreZoneEntry(e: ZoneSceneCacheEntry): void {
@@ -575,7 +618,7 @@ export class WorldStreamer {
     this.waterwheels = e.waterwheels; this.distantTreeLodGroup = e.distantTreeLodGroup; this.distantConiferLod = e.distantConiferLod;
     this.distantBroadleafLod = e.distantBroadleafLod; this.batchedPools = e.batchedPools; this.propsGroup = e.propsGroup;
     this.spawnedProps = e.spawnedProps; this.instancedBuckets = e.instancedBuckets; this.walkSurfaceProxies = e.walkSurfaceProxies;
-    this.buildingHitProxies = e.buildingHitProxies; this.interiorFloorPickMesh = e.interiorFloorPickMesh;
+    this.buildingHitProxies = e.buildingHitProxies; this.benchHitProxies = e.benchHitProxies; this.interiorFloorPickMesh = e.interiorFloorPickMesh;
     this.worldRoot.add(this.zoneContainer);
   }
   private allocateFreshZoneContainer(): void {
@@ -586,7 +629,7 @@ export class WorldStreamer {
     this.pickupsGroup = new THREE.Group(); this.pickupMeshes = new Map(); this.snowGroup = new THREE.Group(); this.snowInstanced = null; this.snowMotes = [];
     this.instancedPropsGroup = new THREE.Group(); this.waterwheels = []; this.distantTreeLodGroup = new THREE.Group(); this.distantConiferLod = this.distantBroadleafLod = null;
     this.batchedPools = new Map(); this.propsGroup = new THREE.Group(); this.spawnedProps = []; this.instancedBuckets = [];
-    this.walkSurfaceProxies = []; this.buildingHitProxies = []; this.interiorFloorPickMesh = null;
+    this.walkSurfaceProxies = []; this.buildingHitProxies = []; this.benchHitProxies = []; this.interiorFloorPickMesh = null;
     this.zoneContainer.add(this.smokeGroup, this.snowGroup, this.pickupsGroup, this.instancedPropsGroup, this.distantTreeLodGroup, this.propsGroup, this.waterGroup);
     this.worldRoot.add(this.zoneContainer);
   }
@@ -785,6 +828,20 @@ export class WorldStreamer {
           proxy.layers.set(2); proxy.position.set(inst.x, snappedY, inst.z); proxy.rotation.y = inst.yaw || 0; proxy.scale.setScalar(inst.scale || 1);
           proxy.userData = { entityKind: 'portal', instanceIndex: idx, instance: inst, portalTargetZone: getInteriorIdForBuilding(idx) };
           proxy.updateMatrixWorld(true); this.instancedPropsGroup.add(proxy); this.buildingHitProxies.push(proxy);
+        }
+        const benchSeats = BENCH_SEATS_BY_ASSET[inst.asset];
+        if (benchSeats) {
+          const sc = inst.scale || 1, yaw = inst.yaw || 0, cY = Math.cos(yaw), sY = Math.sin(yaw);
+          for (const s of benchSeats) {
+            const seatX = inst.x + (s.lx * cY + s.lz * sY) * sc, seatZ = inst.z + (-s.lx * sY + s.lz * cY) * sc;
+            const groundY = isInt ? 0 : getZoneHeight(zone, seatX, seatZ), seatSurfaceY = snappedY + s.ly * sc, seatYaw = yaw + s.localYaw;
+            const benchTarget: BenchSeatTarget = { seatKey: `${zone.id}:${idx}:${s.seatIndex}`, label: s.label, instanceIndex: idx, seatIndex: s.seatIndex, seatX, groundY, seatSurfaceY, seatZ, seatYaw, baseY: snappedY };
+            const bp = new THREE.Mesh(this.benchUnitBoxGeo, this.hitProxyMat);
+            bp.layers.set(2); bp.position.set(inst.x + (s.hx * cY + s.hz * sY) * sc, snappedY + s.hy * sc, inst.z + (-s.hx * sY + s.hz * cY) * sc);
+            bp.rotation.y = yaw + (inst.asset === 'prop_campfire_traveler' ? s.localYaw : 0); bp.scale.set(s.hw * sc, s.hh * sc, s.hd * sc);
+            bp.userData = { entityKind: 'bench', instanceIndex: idx, instance: inst, benchTarget };
+            bp.updateMatrixWorld(true); this.instancedPropsGroup.add(bp); this.benchHitProxies.push(bp);
+          }
         }
         return;
       }
@@ -1042,7 +1099,29 @@ export class WorldStreamer {
       });
     }
   }
+  public getHeroSeat(heroIndex: number): BenchSeatTarget | undefined { return this.seatedHeroes.get(heroIndex); }
+  public setHeroSeated(heroIndex: number, seat: BenchSeatTarget | null): void {
+    const holder = this.heroMeshes[heroIndex], hero = gameStore.state.party[heroIndex];
+    if (seat) {
+      this.seatedHeroes.set(heroIndex, seat);
+      if (holder) { holder.position.set(seat.seatX, seat.groundY, seat.seatZ); holder.rotation.y = seat.seatYaw; }
+      characterAnimator.setMoving(`hero_${heroIndex}`, false);
+      characterAnimator.setSeated(`hero_${heroIndex}`, true, Math.max(0.26, seat.seatSurfaceY - seat.groundY));
+    } else {
+      this.seatedHeroes.delete(heroIndex);
+      characterAnimator.setSeated(`hero_${heroIndex}`, false);
+      if (holder && hero && this.activeZone) {
+        holder.position.set(hero.gridX, isInteriorZone(this.activeZone.id) ? 0 : getZoneHeight(this.activeZone, hero.gridX, hero.gridZ), hero.gridZ);
+        this.lastHeroCoords[heroIndex] = { x: hero.gridX, z: hero.gridZ };
+      }
+    }
+    eventBus.emit('scene:shadowsDirty');
+  }
+  public clearAllSeatedHeroes(): void {
+    for (const idx of Array.from(this.seatedHeroes.keys())) this.setHeroSeated(idx, null);
+  }
   public syncPartyForZoneChange(): void {
+    this.seatedHeroes.clear();
     const party = gameStore.state.party, sig = party.map((h) => `${h.classId}:${h.modelAsset}`).join('|');
     if (!this.activeZone || this.heroMeshes.length !== party.length || sig !== this.spawnedPartySig) { this.rebuildPartyMiniatures(); return; }
     const isInt = isInteriorZone(this.activeZone.id), selIdx = gameStore.state.selectedHeroIndex;
@@ -1053,8 +1132,9 @@ export class WorldStreamer {
       holder.position.set(hero.gridX, y, hero.gridZ);
       this.lastHeroCoords[idx] = { x: hero.gridX, z: hero.gridZ };
       characterAnimator.setMoving(`hero_${idx}`, false);
+      characterAnimator.setSeated(`hero_${idx}`, false);
       const ring = this.heroRings[idx];
-      if (ring) { ring.visible = idx === selIdx; (ring.material as THREE.MeshBasicMaterial).opacity = idx === selIdx ? 0.58 : 0; }
+      if (ring) { ring.position.z = 0; ring.visible = idx === selIdx; (ring.material as THREE.MeshBasicMaterial).opacity = idx === selIdx ? 0.58 : 0; }
     }
     this.syncHeroEquipment();
     eventBus.emit('scene:shadowsDirty');
@@ -1153,7 +1233,11 @@ export class WorldStreamer {
     for (let idx = 0; idx < party.length; idx++) {
       const hero = party[idx], holder = this.heroMeshes[idx];
       if (!holder) continue;
-      if (!this.heroAnimLocks.has(idx)) {
+      const seat = !inCombat ? this.seatedHeroes.get(idx) : undefined;
+      if (seat) {
+        holder.position.set(seat.seatX, seat.groundY, seat.seatZ); holder.rotation.y = seat.seatYaw;
+        characterAnimator.setSeated(`hero_${idx}`, true, Math.max(0.26, seat.seatSurfaceY - seat.groundY));
+      } else if (!this.heroAnimLocks.has(idx)) {
         const last = this.lastHeroCoords[idx];
         if (!last || Math.abs(last.x - hero.gridX) > 0.005 || Math.abs(last.z - hero.gridZ) > 0.005) {
           holder.position.set(hero.gridX, isInteriorZone(this.activeZone.id) ? 0 : getZoneHeight(this.activeZone, hero.gridX, hero.gridZ), hero.gridZ);
@@ -1163,6 +1247,7 @@ export class WorldStreamer {
       }
       const ring = this.heroRings[idx];
       if (ring) {
+        ring.position.z = seat ? 0.16 : 0;
         ring.visible = idx === selIdx || inCombat;
         (ring.material as THREE.MeshBasicMaterial).opacity = idx === selIdx ? 0.52 + Math.sin(timeSec * 3.8) * 0.14 : 0.24;
       }
@@ -1386,6 +1471,12 @@ export class WorldStreamer {
       }
     }
     const cx = camera.position.x, cz = camera.position.z;
+    if (this.benchHitProxies.length > 0 && gameStore.state.mode === 'exploration') {
+      this.pickProxyBuf.length = 0;
+      for (const bp of this.benchHitProxies) if (Math.hypot(bp.position.x - cx, bp.position.z - cz) <= 45) this.pickProxyBuf.push(bp);
+      const hit = this.pickProxyBuf.length ? this.raycaster.intersectObjects(this.pickProxyBuf, false)[0] : undefined;
+      if (hit?.object.userData?.benchTarget) { const ud = hit.object.userData; return { kind: 'bench', point: hit.point, instanceIndex: ud.instanceIndex, instance: ud.instance, bench: ud.benchTarget }; }
+    }
     if (this.buildingHitProxies.length > 0) {
       this.pickProxyBuf.length = 0;
       for (const bp of this.buildingHitProxies) if (Math.hypot(bp.position.x - cx, bp.position.z - cz) <= 55) this.pickProxyBuf.push(bp);

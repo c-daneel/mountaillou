@@ -11,7 +11,7 @@ import { getInteriorMeta, isInteriorZone } from './InteriorZones';
 import { livingWorld } from './LivingWorldSystem';
 import { clampDestinationOutsideObstacles, findNearestWalkable, findPathAStar, getZoneHeight, isTileWalkable, type GridPoint } from './Pathfinding';
 import type { SceneManager } from './SceneManager';
-import { createTerrainTileOutlineMesh, updateTerrainTileOutline, type PickedWorldEntity, type WorldStreamer } from './WorldStreamer';
+import { createTerrainTileOutlineMesh, updateTerrainTileOutline, type BenchSeatTarget, type PickedWorldEntity, type WorldStreamer } from './WorldStreamer';
 
 interface PendingInteraction { pick: PickedWorldEntity; targetX: number; targetZ: number; interactRadius: number; }
 
@@ -46,7 +46,9 @@ export class ExplorationController {
     this.markerMesh = createTerrainTileOutlineMesh(0xfde68a, 0.95);
     this.markerMesh.renderOrder = 19;
     this.sceneMgr.scene.add(this.markerMesh);
+    eventBus.on('combat:start', () => { this.pendingInteraction = null; this.clearAllPaths(true); this.streamer.clearAllSeatedHeroes(); });
     eventBus.on('zone:changed', ({ zone, spawnX, spawnZ, regionId }) => {
+      this.streamer.clearAllSeatedHeroes();
       const prevZoneId = this.streamer.activeZone?.id;
       if (prevZoneId === 'overworld' && zone !== 'overworld') {
         const cs = this.sceneMgr.camState;
@@ -78,7 +80,7 @@ export class ExplorationController {
       if (regionId) { const reg = this.streamer.worldData.regions.find((r) => r.id === regionId); if (reg) gameStore.setRegion(reg.id, reg.name); }
     });
     eventBus.on('party:teleported', ({ x, z }) => {
-      this.clearAllPaths(); this.pendingInteraction = null; this.aggroCooldown = 2.0; this.followingMove = false;
+      this.clearAllPaths(); this.pendingInteraction = null; this.aggroCooldown = 2.0; this.followingMove = false; this.streamer.clearAllSeatedHeroes();
       const zData = this.streamer.activeZone, placed = this.placePartySafely(zData, x, z);
       this.streamer.syncPartyForZoneChange();
       this.sceneMgr.focusPoint(placed.x, getZoneHeight(zData, placed.x, placed.z), placed.z, true);
@@ -141,6 +143,35 @@ export class ExplorationController {
     }
     return best ?? clampDestinationOutsideObstacles(zone, cx, cz, Math.round(fromX), Math.round(fromZ));
   }
+  private standHeroUp(idx: number): void {
+    if (!this.streamer.getHeroSeat(idx)) return;
+    const h = gameStore.state.party[idx], zone = this.streamer.activeZone;
+    if (h && zone) { const rx = Math.round(h.gridX), rz = Math.round(h.gridZ), pt = isTileWalkable(zone, rx, rz) ? { x: rx, z: rz } : findNearestWalkable(zone, rx, rz, 3); h.gridX = pt.x; h.gridZ = pt.z; }
+    this.streamer.setHeroSeated(idx, null);
+  }
+  private findBenchApproachTile(seat: BenchSeatTarget, heroIdx: number): GridPoint {
+    const zone = this.streamer.activeZone, px = seat.seatX + Math.sin(seat.seatYaw) * 0.9, pz = seat.seatZ + Math.cos(seat.seatYaw) * 0.9;
+    const cx = Math.round(seat.seatX), cz = Math.round(seat.seatZ), occ = new Set(gameStore.state.party.map((h, i) => (i !== heroIdx && !this.streamer.getHeroSeat(i) ? `${Math.round(h.gridX)},${Math.round(h.gridZ)}` : '')));
+    let best: GridPoint | null = null, bestScore = Infinity;
+    for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+      const gx = cx + dx, gz = cz + dz, dSeat = Math.hypot(gx - seat.seatX, gz - seat.seatZ);
+      if (dSeat > 2.45 || !isTileWalkable(zone, gx, gz) || Math.abs(getZoneHeight(zone, gx, gz) - seat.groundY) > 1.2) continue;
+      const sc = Math.hypot(gx - px, gz - pz) + (occ.has(`${gx},${gz}`) ? 1.5 : 0);
+      if (sc < bestScore) { bestScore = sc; best = { x: gx, z: gz }; }
+    }
+    return best ?? findNearestWalkable(zone, Math.round(px), Math.round(pz), 3);
+  }
+  private planSingleHeroPath(heroIdx: number, destX: number, destZ: number): GridPoint | null {
+    const h = gameStore.state.party[heroIdx], zone = this.streamer.activeZone;
+    if (!h || !zone) return null;
+    const rx = Math.round(h.gridX), rz = Math.round(h.gridZ), st = isTileWalkable(zone, rx, rz) ? { x: rx, z: rz } : findNearestWalkable(zone, rx, rz, 4);
+    h.gridX = st.x; h.gridZ = st.z;
+    const path = findPathAStar(zone, st.x, st.z, Math.round(destX), Math.round(destZ), 12000);
+    if (path.length === 0) return null;
+    while (this.heroPaths.length < gameStore.state.party.length) { this.heroPaths.push([]); this.heroCursors.push(0); }
+    this.heroPaths[heroIdx] = path; this.heroCursors[heroIdx] = 0;
+    return path[path.length - 1];
+  }
   public handleWorldPick(pick: PickedWorldEntity): void {
     if (gameStore.state.mode !== 'exploration') return;
     const party = gameStore.state.party;
@@ -149,7 +180,26 @@ export class ExplorationController {
     if (!leader) return;
     if (pick.kind === 'hero' && pick.heroIndex !== undefined && party[pick.heroIndex]) {
       audioSystem.playSfx('click');
+      if (pick.heroIndex === gameStore.state.selectedHeroIndex && this.streamer.getHeroSeat(leadIdx)) {
+        this.standHeroUp(leadIdx); gameStore.notifyToast(`${leader.name} stands up.`, 'info'); return;
+      }
       if (pick.heroIndex !== gameStore.state.selectedHeroIndex) { gameStore.selectHero(pick.heroIndex); gameStore.notifyToast(`${party[pick.heroIndex].name} selected.`, 'info'); }
+      return;
+    }
+    if (pick.kind === 'bench' && pick.bench) {
+      const seat = pick.bench;
+      this.pendingInteraction = null;
+      if (this.streamer.getHeroSeat(leadIdx)?.seatKey === seat.seatKey) { this.standHeroUp(leadIdx); audioSystem.playSfx('click'); gameStore.notifyToast(`${leader.name} stands up.`, 'info'); return; }
+      if (this.streamer.getHeroSeat(leadIdx)) this.standHeroUp(leadIdx);
+      const approach = this.findBenchApproachTile(seat, leadIdx);
+      if (Math.hypot(leader.gridX - seat.seatX, leader.gridZ - seat.seatZ) <= 2.45 && Math.hypot(leader.gridX - approach.x, leader.gridZ - approach.z) <= 1.65) {
+        if (this.heroPaths[leadIdx]) { this.heroPaths[leadIdx] = []; this.heroCursors[leadIdx] = 0; }
+        leader.gridX = approach.x; leader.gridZ = approach.z;
+        this.executeInteraction(pick); return;
+      }
+      const dest = this.planSingleHeroPath(leadIdx, approach.x, approach.z);
+      if (dest) { this.followingMove = gameStore.state.settings.cameraFollowOnMove; this.pendingInteraction = { pick, targetX: seat.seatX, targetZ: seat.seatZ, interactRadius: 2.5 }; this.showMarker(dest); }
+      else gameStore.notifyToast('Cannot find a walkable path to that bench.', 'info');
       return;
     }
     if (pick.kind === 'ground') {
@@ -197,6 +247,18 @@ export class ExplorationController {
   }
   private executeInteraction(pick: PickedWorldEntity): void {
     const leadIdx = Math.max(0, Math.min(gameStore.state.party.length - 1, gameStore.state.selectedHeroIndex));
+    if (pick.kind === 'bench' && pick.bench) {
+      const seat = pick.bench, leader = gameStore.state.party[leadIdx];
+      if (!leader) return;
+      for (let i = 0; i < gameStore.state.party.length; i++) if (i !== leadIdx && this.streamer.getHeroSeat(i)?.seatKey === seat.seatKey) this.standHeroUp(i);
+      const dismount = this.findBenchApproachTile(seat, leadIdx);
+      leader.gridX = dismount.x; leader.gridZ = dismount.z;
+      this.streamer.setHeroSeated(leadIdx, seat);
+      audioSystem.playSfx('click');
+      gameStore.notifyToast(`🪑 ${leader.name} sits on the ${seat.label}.`, 'info');
+      return;
+    }
+    this.standHeroUp(leadIdx);
     if (pick.kind === 'pickup' && pick.pickup) {
       const pk = pick.pickup, key = `${this.streamer.activeZone.id}:${pk.id}`;
       const alreadyDone = gameStore.state.collectedPickupKeys.includes(key) || Boolean(pk.bookId && gameStore.state.unlockedBooks.includes(pk.bookId));
@@ -458,6 +520,7 @@ export class ExplorationController {
   private planIndependentPartyPaths(destX: number, destZ: number): GridPoint | null {
     const party = gameStore.state.party;
     if (party.length === 0) return null;
+    this.streamer.clearAllSeatedHeroes();
     const zone = this.streamer.activeZone, zp = getZonePhysics(zone), leadIdx = Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex));
     const resolveStart = (i: number): { start: GridPoint; commit: GridPoint | null } => {
       const h = party[i], wp = this.heroPaths[i]?.[this.heroCursors[i] ?? 0];
