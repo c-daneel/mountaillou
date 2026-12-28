@@ -500,6 +500,22 @@ try {
     gameStore.closeModal();
   });
 
+  // 14. showMovementPath setting defaults to true, persists, and emits world:settingsChanged
+  check('showMovementPath setting defaults to true, toggles cleanly, and emits world:settingsChanged', () => {
+    assert.equal(gameStore.state.settings.showMovementPath, true);
+    let settingsEvents = 0;
+    const unsub = eventBus.on('world:settingsChanged', () => { settingsEvents++; });
+    gameStore.updateSettings({ showMovementPath: false });
+    assert.equal(gameStore.state.settings.showMovementPath, false);
+    assert.equal(settingsEvents, 1);
+    const persisted = JSON.parse(localStorage.getItem('montaillou_settings_v1') || '{}');
+    assert.equal(persisted.showMovementPath, false);
+    gameStore.updateSettings({ showMovementPath: true });
+    assert.equal(gameStore.state.settings.showMovementPath, true);
+    assert.equal(settingsEvents, 2);
+    unsub();
+  });
+
   console.log(`  Summary: ${passed} systems & data regression tests passed.`);
 } finally {
   if (fs.existsSync(tmpBundle)) fs.unlinkSync(tmpBundle);

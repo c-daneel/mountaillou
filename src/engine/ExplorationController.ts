@@ -17,85 +17,64 @@ import { createTerrainTileOutlineMesh, updateTerrainTileOutline, type BenchSeatT
 
 interface PendingInteraction { pick: PickedWorldEntity; targetX: number; targetZ: number; interactRadius: number; }
 
-const PAN_KEYS = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
-const SPAWN_OFFSETS: Array<[number, number]> = [
-  [-1, 1], [1, 1], [-1, 0], [1, 0], [0, 1], [0, -1], [-1, -1], [1, -1],
-  [-2, 1], [2, 1], [0, 2], [0, -2], [-2, 0], [2, 0],
-];
-
+const MAX_PATH_PTS = 768, PAN_KEYS = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
+const SPAWN_OFFSETS: Array<[number, number]> = [[-1, 1], [1, 1], [-1, 0], [1, 0], [0, 1], [0, -1], [-1, -1], [1, -1], [-2, 1], [2, 1], [0, 2], [0, -2], [-2, 0], [2, 0]];
 function dampAngle(cur: number, target: number, lambda: number, dt: number): number {
   let diff = target - cur;
   while (diff > Math.PI) diff -= Math.PI * 2;
   while (diff < -Math.PI) diff += Math.PI * 2;
   return cur + diff * (1 - Math.exp(-lambda * dt));
 }
-
 export class ExplorationController {
-  private readonly sceneMgr: SceneManager;
-  private readonly streamer: WorldStreamer;
-  private heroPaths: GridPoint[][] = [];
-  private heroCursors: number[] = [];
-  private pendingInteraction: PendingInteraction | null = null;
-  private markerMesh: THREE.Mesh;
-  private markerLife = 0;
+  private readonly sceneMgr: SceneManager; private readonly streamer: WorldStreamer;
+  private heroPaths: GridPoint[][] = []; private heroCursors: number[] = []; private pendingInteraction: PendingInteraction | null = null;
+  private markerMesh: THREE.Mesh; private pathMesh: THREE.Mesh; private markerDest: GridPoint | null = null; private markerLife = 0;
   private savedOverworldCam: { dist: number; yaw: number; pitch: number } | null = null;
-  private heldKeys = new Set<string>();
-  private aggroCooldown = 0;
-  private followingMove = false;
+  private heldKeys = new Set<string>(); private aggroCooldown = 0; private followingMove = false;
   constructor(sceneMgr: SceneManager, streamer: WorldStreamer) {
     this.sceneMgr = sceneMgr; this.streamer = streamer;
     this.sceneMgr.onManualPan = () => { this.followingMove = false; };
-    this.markerMesh = createTerrainTileOutlineMesh(0xfde68a, 0.95);
-    this.markerMesh.renderOrder = 19;
-    this.sceneMgr.scene.add(this.markerMesh);
+    this.markerMesh = createTerrainTileOutlineMesh(0xfde68a, 0.95); this.markerMesh.renderOrder = 19;
+    const pGeo = new THREE.BufferGeometry(), pIdx = new Uint16Array((MAX_PATH_PTS - 1) * 6);
+    for (let i = 0; i < MAX_PATH_PTS - 1; i++) { const a = i * 2, o = i * 6; pIdx[o] = a; pIdx[o + 1] = a + 2; pIdx[o + 2] = a + 1; pIdx[o + 3] = a + 1; pIdx[o + 4] = a + 2; pIdx[o + 5] = a + 3; }
+    pGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_PATH_PTS * 6), 3)); pGeo.setIndex(new THREE.BufferAttribute(pIdx, 1)); pGeo.setDrawRange(0, 0);
+    this.pathMesh = new THREE.Mesh(pGeo, new THREE.MeshBasicMaterial({ color: 0xfde68a, side: THREE.DoubleSide, transparent: true, opacity: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    this.pathMesh.visible = false; this.pathMesh.frustumCulled = false; this.pathMesh.renderOrder = 18;
+    this.sceneMgr.scene.add(this.markerMesh, this.pathMesh);
     eventBus.on('combat:start', () => { this.pendingInteraction = null; this.clearAllPaths(true); this.streamer.clearAllSeatedHeroes(); });
     eventBus.on('zone:changed', ({ zone, spawnX, spawnZ, regionId }) => {
       this.streamer.clearAllSeatedHeroes();
-      const prevZoneId = this.streamer.activeZone?.id;
-      if (prevZoneId === 'overworld' && zone !== 'overworld') {
-        const cs = this.sceneMgr.camState;
-        this.savedOverworldCam = { dist: cs.desiredDist, yaw: cs.desiredYaw, pitch: cs.desiredPitch };
+      if (this.streamer.activeZone?.id === 'overworld' && zone !== 'overworld') {
+        const cs = this.sceneMgr.camState; this.savedOverworldCam = { dist: cs.desiredDist, yaw: cs.desiredYaw, pitch: cs.desiredPitch };
       }
       this.clearAllPaths(); this.pendingInteraction = null; this.aggroCooldown = 2.0; this.followingMove = false;
       this.streamer.loadZone(zone, spawnX, spawnZ, true);
-      const zData = this.streamer.activeZone, placed = this.placePartySafely(zData, spawnX, spawnZ);
+      const zData = this.streamer.activeZone, placed = this.placePartySafely(zData, spawnX, spawnZ), cs = this.sceneMgr.camState;
       this.streamer.syncPartyForZoneChange();
       if (isInteriorZone(zone)) {
-        this.sceneMgr.camState.desiredDist = window.innerWidth < 768 ? 16.2 : 13.4;
-        this.sceneMgr.camState.desiredYaw = 0; this.sceneMgr.camState.desiredPitch = 0.62;
-        this.sceneMgr.focusPoint(7.0, 0.7, 7.3, true);
-        this.streamer.forceStreamNow(7.0, 7.3, this.sceneMgr.camState.dist);
+        cs.desiredDist = window.innerWidth < 768 ? 16.2 : 13.4; cs.desiredYaw = 0; cs.desiredPitch = 0.62;
+        this.sceneMgr.focusPoint(7.0, 0.7, 7.3, true); this.streamer.forceStreamNow(7.0, 7.3, cs.dist);
       } else {
-        if (zone === 'overworld' && this.savedOverworldCam) {
-          this.sceneMgr.camState.desiredDist = this.savedOverworldCam.dist;
-          this.sceneMgr.camState.desiredYaw = this.savedOverworldCam.yaw;
-          this.sceneMgr.camState.desiredPitch = this.savedOverworldCam.pitch;
-          this.savedOverworldCam = null;
-        } else if (gameStore.state.settings.streetView) {
-          this.sceneMgr.camState.desiredDist = Math.min(this.sceneMgr.camState.desiredDist, 9.5); this.sceneMgr.camState.desiredPitch = 0.24;
-        } else if (this.sceneMgr.camState.desiredPitch > 0.58) {
-          this.sceneMgr.camState.desiredDist = 24; this.sceneMgr.camState.desiredPitch = 0.46;
-        }
-        this.sceneMgr.focusPoint(placed.x, getZoneHeight(zData, placed.x, placed.z), placed.z, true);
-        this.streamer.forceStreamNow(placed.x, placed.z, this.sceneMgr.camState.dist);
+        if (zone === 'overworld' && this.savedOverworldCam) { cs.desiredDist = this.savedOverworldCam.dist; cs.desiredYaw = this.savedOverworldCam.yaw; cs.desiredPitch = this.savedOverworldCam.pitch; this.savedOverworldCam = null; }
+        else if (gameStore.state.settings.streetView) { cs.desiredDist = Math.min(cs.desiredDist, 9.5); cs.desiredPitch = 0.24; }
+        else if (cs.desiredPitch > 0.58) { cs.desiredDist = 24; cs.desiredPitch = 0.46; }
+        this.sceneMgr.focusPoint(placed.x, getZoneHeight(zData, placed.x, placed.z), placed.z, true); this.streamer.forceStreamNow(placed.x, placed.z, cs.dist);
       }
       if (regionId) { const reg = this.streamer.worldData.regions.find((r) => r.id === regionId); if (reg) gameStore.setRegion(reg.id, reg.name); }
     });
     eventBus.on('party:teleported', ({ x, z }) => {
       this.clearAllPaths(); this.pendingInteraction = null; this.aggroCooldown = 2.0; this.followingMove = false; this.streamer.clearAllSeatedHeroes();
       const zData = this.streamer.activeZone, placed = this.placePartySafely(zData, x, z);
-      this.streamer.syncPartyForZoneChange();
-      this.sceneMgr.focusPoint(placed.x, getZoneHeight(zData, placed.x, placed.z), placed.z, true);
+      this.streamer.syncPartyForZoneChange(); this.sceneMgr.focusPoint(placed.x, getZoneHeight(zData, placed.x, placed.z), placed.z, true);
       this.streamer.forceStreamNow(placed.x, placed.z, this.sceneMgr.camState.dist);
-      const reg = this.streamer.findRegionForPoint(placed.x, placed.z);
-      gameStore.setRegion(reg.id, reg.name); gameStore.emitChange();
+      const reg = this.streamer.findRegionForPoint(placed.x, placed.z); gameStore.setRegion(reg.id, reg.name); gameStore.emitChange();
     });
     eventBus.on('camera:focusHero', () => {
       const leader = gameStore.state.party[gameStore.state.selectedHeroIndex] ?? gameStore.state.party[0];
       this.followingMove = gameStore.state.settings.cameraFollowOnMove;
       if (leader) this.sceneMgr.focusPoint(leader.gridX, getZoneHeight(this.streamer.activeZone, leader.gridX, leader.gridZ), leader.gridZ, false);
     });
-    eventBus.on('world:settingsChanged', () => { if (!gameStore.state.settings.cameraFollowOnMove) this.followingMove = false; });
+    eventBus.on('world:settingsChanged', () => { if (!gameStore.state.settings.cameraFollowOnMove) this.followingMove = false; this.syncPathVisual(); });
     eventBus.on('region:changed', ({ regionId }) => this.tryTriggerContextualBanter(regionId));
     eventBus.on('item:used', ({ itemId, heroIndex }) => {
       const kind = itemId === 'con_hearth_bread' ? 'food' : itemId === 'con_spiced_wine' ? 'wine' : itemId === 'con_elixir_saint' ? 'elixir' : 'potion';
@@ -104,13 +83,11 @@ export class ExplorationController {
     eventBus.on('well:action', ({ actionId, heroIndex, well }) => {
       const h = gameStore.state.party[heroIndex], hm = this.streamer.getHeroGroup(heroIndex);
       if (h && hm) hm.rotation.y = Math.atan2(well.x - h.gridX, well.z - h.gridZ);
-      audioSystem.playSfx(actionId === 'drink' ? 'heal' : 'click');
-      characterAnimator.playItemUse(`hero_${heroIndex}`, hm, actionId === 'drink' ? 'water' : 'pickup');
+      audioSystem.playSfx(actionId === 'drink' ? 'heal' : 'click'); characterAnimator.playItemUse(`hero_${heroIndex}`, hm, actionId === 'drink' ? 'water' : 'pickup');
     });
     window.addEventListener('keydown', (e) => {
       if (gameStore.state.activeModal !== 'none' || gameStore.state.mode === 'party_select' || (e.target as HTMLElement | null)?.matches?.('input,textarea')) return;
-      const k = e.key.toLowerCase();
-      if (PAN_KEYS.has(k)) { if (k.startsWith('arrow')) e.preventDefault(); this.heldKeys.add(k); }
+      const k = e.key.toLowerCase(); if (PAN_KEYS.has(k)) { if (k.startsWith('arrow')) e.preventDefault(); this.heldKeys.add(k); }
     });
     window.addEventListener('keyup', (e) => this.heldKeys.delete(e.key.toLowerCase()));
     window.addEventListener('blur', () => this.heldKeys.clear());
@@ -123,22 +100,70 @@ export class ExplorationController {
       if (fromCamp) return true;
       if (!regionId) return false;
       const trig = b.trigger.toLowerCase();
-      return (regionId === 'valfoix' && trig.includes('valfoix'))
-        || ((regionId === 'silver_mines' || regionId === 'dungeon_mines') && trig.includes('silver mines'))
-        || ((regionId === 'sunken_abbey' || regionId === 'dungeon_abbey_crypt') && trig.includes('sunken abbey'))
-        || (regionId === 'hamlet_switchback' && trig.includes('montaillou'));
+      return (regionId === 'valfoix' && trig.includes('valfoix')) || ((regionId === 'silver_mines' || regionId === 'dungeon_mines') && trig.includes('silver mines'))
+        || ((regionId === 'sunken_abbey' || regionId === 'dungeon_abbey_crypt') && trig.includes('sunken abbey')) || (regionId === 'hamlet_switchback' && trig.includes('montaillou'));
     });
     if (!match || match.lines.length === 0) return;
     gameStore.state.seenBanterIds.push(match.id);
-    const lines = match.lines as unknown as Array<{ who?: string; speaker?: string; text: string }>;
-    const w1 = lines[0].who ?? lines[0].speaker ?? 'Companion';
+    const lines = match.lines as unknown as Array<{ who?: string; speaker?: string; text: string }>, w1 = lines[0].who ?? lines[0].speaker ?? 'Companion';
     const text = lines[1] ? `${w1}: "${lines[0].text}"  —  ${lines[1].who ?? lines[1].speaker ?? 'Companion'}: "${lines[1].text}"` : `${w1}: "${lines[0].text}"`;
     eventBus.emit('banter:show', { speaker: match.title || match.trigger || 'Party Banter', text });
   }
   private showMarker(dest: GridPoint): void {
     updateTerrainTileOutline(this.markerMesh, this.streamer.activeZone, dest.x, dest.z, 0.485, 0.072);
-    this.markerMesh.visible = true; this.markerLife = 0.45;
-    audioSystem.playSfx('click');
+    this.markerMesh.visible = true; this.markerLife = 0.45; this.markerDest = { x: dest.x, z: dest.z };
+    this.syncPathVisual(); audioSystem.playSfx('click');
+  }
+  private syncPathVisual(): void {
+    const party = gameStore.state.party, leadIdx = Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex));
+    const leader = party[leadIdx], lPath = this.heroPaths[leadIdx], lCur = this.heroCursors[leadIdx] ?? 0, zone = this.streamer.activeZone;
+    if (!gameStore.state.settings.showMovementPath || gameStore.state.mode !== 'exploration' || !leader || !zone || !lPath || lCur >= lPath.length) { this.pathMesh.visible = false; return; }
+    const dest = lPath[lPath.length - 1];
+    if (!this.markerDest || this.markerDest.x !== dest.x || this.markerDest.z !== dest.z) {
+      updateTerrainTileOutline(this.markerMesh, zone, dest.x, dest.z, 0.485, 0.072); this.markerDest = { x: dest.x, z: dest.z };
+    }
+    const raw: Array<[number, number]> = [[leader.gridX, leader.gridZ]];
+    for (let k = lCur; k < lPath.length; k++) { const pr = raw[raw.length - 1]; if (Math.hypot(lPath[k].x - pr[0], lPath[k].z - pr[1]) > 0.04) raw.push([lPath[k].x, lPath[k].z]); }
+    while (raw.length >= 2) {
+      const pr = raw[raw.length - 2], cheb = Math.max(Math.abs(pr[0] - dest.x), Math.abs(pr[1] - dest.z));
+      if (cheb <= 0.45) { raw.pop(); continue; }
+      const cur = raw[raw.length - 1];
+      if (Math.max(Math.abs(cur[0] - dest.x), Math.abs(cur[1] - dest.z)) < 0.45) {
+        const t = 1 - 0.45 / cheb; raw[raw.length - 1] = [pr[0] + (cur[0] - pr[0]) * t, pr[1] + (cur[1] - pr[1]) * t];
+      }
+      break;
+    }
+    let trim = 0.22;
+    while (raw.length >= 2 && trim > 0) {
+      const dx = raw[1][0] - raw[0][0], dz = raw[1][1] - raw[0][1], seg = Math.hypot(dx, dz);
+      if (seg <= trim + 0.01) { trim -= seg; raw.shift(); } else { raw[0] = [raw[0][0] + (dx / seg) * trim, raw[0][1] + (dz / seg) * trim]; trim = 0; }
+    }
+    if (raw.length < 2) { this.pathMesh.visible = false; return; }
+    const poly: Array<[number, number]> = [raw[0]];
+    for (let i = 1; i < raw.length - 1; i++) {
+      const a = raw[i - 1], b = raw[i], c = raw[i + 1], l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1]);
+      const u1x = (b[0] - a[0]) / (l1 || 1), u1z = (b[1] - a[1]) / (l1 || 1), u2x = (c[0] - b[0]) / (l2 || 1), u2z = (c[1] - b[1]) / (l2 || 1);
+      const ch = u1x * u2x + u1z * u2z < 0.99 ? Math.min(0.22, l1 * 0.35, l2 * 0.35) : 0;
+      if (ch > 0.02) poly.push([b[0] - u1x * ch, b[1] - u1z * ch], [b[0] + u2x * ch, b[1] + u2z * ch]); else poly.push(b);
+    }
+    poly.push(raw[raw.length - 1]);
+    let totalLen = 0;
+    for (let i = 1; i < poly.length; i++) totalLen += Math.hypot(poly[i][0] - poly[i - 1][0], poly[i][1] - poly[i - 1][1]);
+    if (totalLen < 0.08) { this.pathMesh.visible = false; return; }
+    const stepLen = Math.max(0.25, totalLen / (MAX_PATH_PTS - 24)), pts: Array<[number, number]> = [poly[0]];
+    for (let i = 1; i < poly.length && pts.length < MAX_PATH_PTS; i++) {
+      const a = poly[i - 1], b = poly[i], steps = Math.max(1, Math.min(MAX_PATH_PTS - pts.length, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / stepLen)));
+      for (let s = 1; s <= steps; s++) pts.push([a[0] + (b[0] - a[0]) * (s / steps), a[1] + (b[1] - a[1]) * (s / steps)]);
+    }
+    if (pts.length < 2) { this.pathMesh.visible = false; return; }
+    const pa = this.pathMesh.geometry.getAttribute('position') as THREE.BufferAttribute, isInt = isInteriorZone(zone.id), hw = 0.046;
+    const yAt = (x: number, z: number) => (isInt ? 0.020 : getZoneHeight(zone, x, z) + 0.066);
+    for (let k = 0; k < pts.length; k++) {
+      const p0 = pts[Math.max(0, k - 1)], p1 = pts[Math.min(pts.length - 1, k + 1)], dx = p1[0] - p0[0], dz = p1[1] - p0[1], len = Math.hypot(dx, dz) || 1;
+      const nx = (-dz / len) * hw, nz = (dx / len) * hw, lx = pts[k][0] - nx, lz = pts[k][1] - nz, rx = pts[k][0] + nx, rz = pts[k][1] + nz;
+      pa.setXYZ(k * 2, lx, yAt(lx, lz), lz); pa.setXYZ(k * 2 + 1, rx, yAt(rx, rz), rz);
+    }
+    pa.needsUpdate = true; this.pathMesh.geometry.setDrawRange(0, (pts.length - 1) * 6); this.pathMesh.visible = true;
   }
   private findApproachTile(tx: number, tz: number, fromX: number, fromZ: number, interactRadius: number, avoidCenter: boolean): GridPoint {
     const zone = this.streamer.activeZone, cx = Math.round(tx), cz = Math.round(tz), r = Math.ceil(interactRadius), targetY = getZoneHeight(zone, tx, tz);
@@ -264,11 +289,8 @@ export class ExplorationController {
       if (!leader) return;
       for (let i = 0; i < gameStore.state.party.length; i++) if (i !== leadIdx && this.streamer.getHeroSeat(i)?.seatKey === seat.seatKey) this.standHeroUp(i);
       const dismount = this.findBenchApproachTile(seat, leadIdx);
-      leader.gridX = dismount.x; leader.gridZ = dismount.z;
-      this.streamer.setHeroSeated(leadIdx, seat);
-      audioSystem.playSfx('click');
-      gameStore.notifyToast(`🪑 ${leader.name} sits on the ${seat.label}.`, 'info');
-      return;
+      leader.gridX = dismount.x; leader.gridZ = dismount.z; this.streamer.setHeroSeated(leadIdx, seat);
+      audioSystem.playSfx('click'); gameStore.notifyToast(`🪑 ${leader.name} sits on the ${seat.label}.`, 'info'); return;
     }
     this.standHeroUp(leadIdx);
     if (pick.kind === 'well' && pick.well) {
@@ -285,62 +307,45 @@ export class ExplorationController {
       const pk = pick.pickup, key = `${this.streamer.activeZone.id}:${pk.id}`;
       const alreadyDone = gameStore.state.collectedPickupKeys.includes(key) || Boolean(pk.bookId && gameStore.state.unlockedBooks.includes(pk.bookId));
       if (pk.kind === 'bounty') {
-        characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup');
-        audioSystem.playSfx('page');
+        characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup'); audioSystem.playSfx('page');
         const { addedIds, allBoardIds } = questSystem.collectBountyBoard();
         eventBus.emit('pickup:collected', { pickupId: pk.id, kind: 'bounty', regionId: pk.region });
-        eventBus.emit('journal:openQuests', {
-          questIds: addedIds.length > 0 ? addedIds : allBoardIds,
-          newlyAdded: addedIds.length > 0,
-          sourceLabel: pk.label || 'Valfoix Market Bounty Board',
-        });
-        return;
+        eventBus.emit('journal:openQuests', { questIds: addedIds.length > 0 ? addedIds : allBoardIds, newlyAdded: addedIds.length > 0, sourceLabel: pk.label || 'Valfoix Market Bounty Board' }); return;
       }
       if (pk.kind === 'brazier') { audioSystem.playSfx('hearth'); gameStore.notifyToast('🔥 You kindle the ancient Crypt Brazier — warm hearth-light fills the nave!', 'quest'); return; }
       if (pk.kind === 'book' && pk.bookId) {
         if (alreadyDone) {
           if (!gameStore.state.collectedPickupKeys.includes(key)) gameStore.state.collectedPickupKeys.push(key);
-          this.streamer.hideCollectedPickup(pk.id);
-          audioSystem.playSfx('page'); eventBus.emit('journal:openBook', { bookId: pk.bookId });
-          return;
+          this.streamer.hideCollectedPickup(pk.id); audioSystem.playSfx('page'); eventBus.emit('journal:openBook', { bookId: pk.bookId }); return;
         }
         gameStore.state.collectedPickupKeys.push(key); this.streamer.hideCollectedPickup(pk.id);
         characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup');
         const book = getCachedGameData()?.story.books.find((b) => b.id === pk.bookId);
         audioSystem.playSfx('page'); gameStore.unlockBook(pk.bookId, book?.title ?? pk.label);
-        eventBus.emit('pickup:collected', { pickupId: pk.id, kind: 'book', regionId: pk.region });
-        return;
+        eventBus.emit('pickup:collected', { pickupId: pk.id, kind: 'book', regionId: pk.region }); return;
       }
       if (pk.kind === 'loot') {
         if (alreadyDone) { audioSystem.playSfx('click'); gameStore.notifyToast(pk.inspectText || `You already searched the ${pk.label}.`, 'info'); return; }
         gameStore.state.collectedPickupKeys.push(key); this.streamer.hideCollectedPickup(pk.id);
-        characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup');
-        audioSystem.playSfx('coin');
+        characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup'); audioSystem.playSfx('coin');
         const found: string[] = [];
         if (pk.gold) { gameStore.state.gold += pk.gold; found.push(`+${pk.gold}g`); }
         if (pk.itemId) { const qty = pk.qty ?? 1; gameStore.addItem(pk.itemId, qty); found.push(`${qty}× ${ITEM_REGISTRY[pk.itemId]?.name ?? pk.itemId}`); }
         if (pk.clueText) gameStore.addClue(pk.clueText);
-        gameStore.emitChange();
-        gameStore.notifyToast(`🔍 Searched ${pk.label}: ${found.join(' & ') || 'empty'}.`, 'quest');
-        const emitKind = pk.itemId?.startsWith('mat_roman_silver') ? 'ore' : pk.itemId?.startsWith('mat_') ? 'herb' : 'loot';
-        eventBus.emit('pickup:collected', { pickupId: pk.id, kind: emitKind, regionId: pk.region });
-        return;
+        gameStore.emitChange(); gameStore.notifyToast(`🔍 Searched ${pk.label}: ${found.join(' & ') || 'empty'}.`, 'quest');
+        eventBus.emit('pickup:collected', { pickupId: pk.id, kind: pk.itemId?.startsWith('mat_roman_silver') ? 'ore' : pk.itemId?.startsWith('mat_') ? 'herb' : 'loot', regionId: pk.region }); return;
       }
       if (pk.kind === 'inspect') {
         if (!alreadyDone) gameStore.state.collectedPickupKeys.push(key);
         if (pk.clueText) gameStore.addClue(pk.clueText);
-        audioSystem.playSfx('page');
-        gameStore.notifyToast(`🕯️ ${pk.label}: ${pk.inspectText || 'Nothing further of note.'}`, 'clue');
-        eventBus.emit('pickup:collected', { pickupId: pk.id, kind: 'inspect', regionId: pk.region });
-        return;
+        audioSystem.playSfx('page'); gameStore.notifyToast(`🕯️ ${pk.label}: ${pk.inspectText || 'Nothing further of note.'}`, 'clue');
+        eventBus.emit('pickup:collected', { pickupId: pk.id, kind: 'inspect', regionId: pk.region }); return;
       }
       if (alreadyDone) return;
-      gameStore.state.collectedPickupKeys.push(key);
-      this.streamer.hideCollectedPickup(pk.id);
+      gameStore.state.collectedPickupKeys.push(key); this.streamer.hideCollectedPickup(pk.id);
       characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup');
       if (pk.itemId) {
-        const qty = pk.qty ?? 1;
-        gameStore.addItem(pk.itemId, qty); audioSystem.playSfx('coin');
+        const qty = pk.qty ?? 1; gameStore.addItem(pk.itemId, qty); audioSystem.playSfx('coin');
         gameStore.notifyToast(`Collected ${qty}× ${ITEM_REGISTRY[pk.itemId]?.name ?? pk.label}!`, 'quest');
         eventBus.emit('pickup:collected', { pickupId: pk.id, kind: pk.kind, regionId: pk.region });
       }
@@ -470,7 +475,7 @@ export class ExplorationController {
       if (lPath && lCur < lPath.length) this.markerLife = 0.35; else this.markerLife -= dt;
       if (this.markerLife <= 0) this.markerMesh.visible = false;
     }
-    if (gameStore.state.mode !== 'exploration' || party.length === 0) return;
+    if (gameStore.state.mode !== 'exploration' || party.length === 0) { this.pathMesh.visible = false; return; }
     const leader = party[leadIdx] ?? party[0], zone = this.streamer.activeZone;
     let anyMoving = false, leaderMoving = false;
     const movingFlags = new Array<boolean>(party.length).fill(false);
@@ -498,10 +503,8 @@ export class ExplorationController {
         if (this.streamer.findNearbyEnemies(leader.gridX, leader.gridZ, aggroRad).length > 0) {
           this.clearAllPaths(true); this.pendingInteraction = null; this.aggroCooldown = 4.0;
           const pack = this.streamer.findNearbyEnemies(leader.gridX, leader.gridZ, 10.0);
-          gameStore.notifyToast('⚔️ Ambushed by nearby hostiles!', 'combat');
-          audioSystem.playSfx('sword');
-          eventBus.emit('combat:start', { enemyInstanceIndices: pack.slice(0, 4), regionId: gameStore.state.currentRegionId });
-          return;
+          gameStore.notifyToast('⚔️ Ambushed by nearby hostiles!', 'combat'); audioSystem.playSfx('sword');
+          eventBus.emit('combat:start', { enemyInstanceIndices: pack.slice(0, 4), regionId: gameStore.state.currentRegionId }); return;
         }
       }
     } else this.followingMove = false;
@@ -514,17 +517,18 @@ export class ExplorationController {
       const d = Math.hypot(leader.gridX - pi.targetX, leader.gridZ - pi.targetZ);
       const leadDone = !this.heroPaths[leadIdx] || (this.heroCursors[leadIdx] ?? 0) >= this.heroPaths[leadIdx].length;
       if (leadDone && d <= pi.interactRadius + 1.5) {
-        this.pendingInteraction = null; this.clearAllPaths(true); this.markerMesh.visible = false;
+        this.pendingInteraction = null; this.clearAllPaths(true);
         const leadMesh = this.streamer.getHeroGroup(leadIdx);
         if (leadMesh && d > 0.15) leadMesh.rotation.y = Math.atan2(pi.targetX - leader.gridX, pi.targetZ - leader.gridZ);
         this.executeInteraction(pi.pick);
       } else if (leadDone) this.pendingInteraction = null;
     }
+    this.syncPathVisual();
     this.streamer.syncPartyPositions(timeSec);
     for (let idx = 0; idx < party.length; idx++) characterAnimator.setMoving(`hero_${idx}`, movingFlags[idx], 1.0);
   }
   private clearAllPaths(snapHeroes = false): void {
-    this.heroPaths = []; this.heroCursors = []; this.markerMesh.visible = false; this.markerLife = 0;
+    this.heroPaths = []; this.heroCursors = []; this.markerMesh.visible = false; this.pathMesh.visible = false; this.markerDest = null; this.markerLife = 0;
     for (let i = 0; i < gameStore.state.party.length; i++) characterAnimator.setMoving(`hero_${i}`, false);
     if (!snapHeroes || !this.streamer.activeZone) return;
     const zone = this.streamer.activeZone;

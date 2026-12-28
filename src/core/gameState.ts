@@ -17,7 +17,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   theme: 'obsidian', musicVolume: 0.65, sfxVolume: 0.7, musicMuted: false,
   autoRegionMusic: true, ambientAudio: true, preferredTrackOverride: null,
   lighting: 'tabletop', lightingCustom: clonePresetSliders('tabletop'), lightingCustomized: false,
-  showGrid: true, streetView: false, highQualityShadows: true, cameraFollowOnMove: true,
+  showGrid: true, showMovementPath: true, streetView: false, highQualityShadows: true, cameraFollowOnMove: true,
   graphicsQuality: 'balanced', hideCooldownAbilities: false, snowFlurries: true,
 };
 
@@ -362,7 +362,7 @@ class GameStateStore {
     if (patch.theme !== undefined && patch.theme !== prev.theme) { this.applyTheme(patch.theme); eventBus.emit('theme:changed', { theme: patch.theme }); }
     if ((patch.lighting !== undefined && patch.lighting !== prev.lighting) || patch.lightingCustom !== undefined) eventBus.emit('lighting:changed', { lighting: next.lighting });
     const changed = (keys: Array<keyof GameSettings>) => keys.some((k) => patch[k] !== undefined && patch[k] !== prev[k]);
-    if (changed(['graphicsQuality', 'showGrid', 'snowFlurries', 'streetView', 'highQualityShadows', 'cameraFollowOnMove'])) eventBus.emit('world:settingsChanged');
+    if (changed(['graphicsQuality', 'showGrid', 'showMovementPath', 'snowFlurries', 'streetView', 'highQualityShadows', 'cameraFollowOnMove'])) eventBus.emit('world:settingsChanged');
     if (changed(['musicVolume', 'sfxVolume', 'musicMuted', 'ambientAudio', 'autoRegionMusic', 'preferredTrackOverride', 'lighting'])) eventBus.emit('audio:contextChanged');
     if (!opts?.silentUi) this.emitChange();
   }

@@ -77,7 +77,7 @@ export interface GameSettings {
   theme: UIThemeId; musicVolume: number; sfxVolume: number; musicMuted: boolean;
   autoRegionMusic: boolean; ambientAudio: boolean; preferredTrackOverride: string | null;
   lighting: LightingPreset; lightingCustom: CustomLightingSettings; lightingCustomized: boolean;
-  showGrid: boolean; streetView: boolean; highQualityShadows: boolean; cameraFollowOnMove: boolean;
+  showGrid: boolean; showMovementPath: boolean; streetView: boolean; highQualityShadows: boolean; cameraFollowOnMove: boolean;
   graphicsQuality: GraphicsQuality; hideCooldownAbilities: boolean; snowFlurries: boolean;
 }
 

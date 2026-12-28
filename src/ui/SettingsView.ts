@@ -32,6 +32,7 @@ const THEMES: Array<{ id: UIThemeId; badge: string; title: string; desc: string;
 ];
 const TOGGLE_DEFS = [
   { key: 'showGrid', id: 'toggle-grid-btn', label: 'Exploration Tile Grid' },
+  { key: 'showMovementPath', id: 'toggle-move-path-btn', label: 'Show Movement Path' },
   { key: 'snowFlurries', id: 'toggle-snow-btn', label: 'Alpine Snow Flurries' },
   { key: 'streetView', id: 'toggle-street-btn', label: 'Street-View Camera' },
   { key: 'cameraFollowOnMove', id: 'toggle-cam-follow-btn', label: 'Recenter Camera on Move' },
