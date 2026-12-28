@@ -149,7 +149,7 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   return { group, chunks, dispose: () => { for (const g of allGeos) g.dispose(); leafMat.dispose(); } };
 }
 
-export interface TerrainChunkLOD { mesh: THREE.Mesh; cx: number; cz: number; highGeo: THREE.BufferGeometry | null; lowGeo: THREE.BufferGeometry | null; isLow: boolean; ensureHigh: () => void; ensureLow: () => void; }
+export interface TerrainChunkLOD { mesh: THREE.Mesh; cx: number; cz: number; tier: 0 | 1 | 2; setTier: (t: 0 | 1 | 2) => void; dispose: () => void; }
 
 function buildOuterSkirt(zone: WorldZoneData): THREE.Mesh {
   const W = zone.width, D = zone.depth, STEP = 2, rings = [0, 18, 52, 130], perim: Array<{ x: number; z: number; h: number; ox: number; oz: number }> = [];
@@ -236,19 +236,43 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
       const gz = Math.min(D - 1, cz + Math.round((r / rows) * segZ));
       for (let c = 0; c <= cols; c++) { const gx = Math.min(W - 1, cx + Math.round((c / cols) * segX)); pos.setXYZ(r * (cols + 1) + c, gx, zone.height[gz * W + gx] ?? defH, gz); }
     }
-    geo.computeVertexNormals(); geo.computeBoundingSphere(); return geo;
+    geo.computeVertexNormals();
+    if (step > 1) {
+      const nrm = geo.attributes.normal as THREE.BufferAttribute, idx0 = geo.getIndex()!;
+      const pArr = Array.from(pos.array as Float32Array), nArr = Array.from(nrm.array as Float32Array), iArr = Array.from(idx0.array);
+      const addSkirt = (ring: number[], flip: boolean) => {
+        const base = pArr.length / 3;
+        for (const vi of ring) { pArr.push(pos.getX(vi), pos.getY(vi) - 0.55, pos.getZ(vi)); nArr.push(nrm.getX(vi), nrm.getY(vi), nrm.getZ(vi)); }
+        for (let k = 0; k < ring.length - 1; k++) { const a = ring[k], b = ring[k + 1], a2 = base + k, b2 = base + k + 1; if (flip) iArr.push(a, a2, b, b, a2, b2); else iArr.push(a, b, a2, b, b2, a2); }
+      };
+      const nc = cols + 1, eN: number[] = [], eS: number[] = [], eW: number[] = [], eE: number[] = [];
+      for (let c = 0; c <= cols; c++) { eN.push(c); eS.push(rows * nc + c); }
+      for (let r = 0; r <= rows; r++) { eW.push(r * nc); eE.push(r * nc + cols); }
+      addSkirt(eN, false); addSkirt(eS, true); addSkirt(eW, true); addSkirt(eE, false);
+      const out = new THREE.BufferGeometry();
+      out.setAttribute('position', new THREE.Float32BufferAttribute(pArr, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nArr, 3));
+      out.setIndex(iArr); out.computeBoundingSphere(); geo.dispose(); return out;
+    }
+    geo.computeBoundingSphere(); return geo;
   };
-  const CHUNK = 48;
+  const CHUNK = 48, STEPS: readonly [number, number, number] = [1, 2, 4];
   for (let cz = 0; cz < D - 1; cz += CHUNK) for (let cx = 0; cx < W - 1; cx += CHUNK) {
     const segX = Math.min(CHUNK, W - 1 - cx), segZ = Math.min(CHUNK, D - 1 - cz), midX = cx + segX * 0.5, midZ = cz + segZ * 0.5;
-    const startLow = isOverworld && Math.hypot(midX - initialFocusX, midZ - initialFocusZ) > 68, initGeo = buildChunkGeo(cx, cz, segX, segZ, startLow ? 2 : 1, 0.4), mesh = new THREE.Mesh(initGeo, material);
+    const initDist = Math.hypot(midX - initialFocusX, midZ - initialFocusZ), startTier: 0 | 1 | 2 = !isOverworld || initDist <= 64 ? 0 : initDist <= 122 ? 1 : 2;
+    const geos: [THREE.BufferGeometry | null, THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [null, null, null];
+    geos[startTier] = buildChunkGeo(cx, cz, segX, segZ, STEPS[startTier], 0.4);
+    const mesh = new THREE.Mesh(geos[startTier]!, material);
     mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); group.add(mesh); terrainMeshes.push(mesh);
-    const chunk: TerrainChunkLOD = { mesh, cx: midX, cz: midZ, highGeo: startLow ? null : initGeo, lowGeo: startLow ? initGeo : null, isLow: startLow, ensureHigh: () => { chunk.highGeo ??= buildChunkGeo(cx, cz, segX, segZ, 1, 0.4); }, ensureLow: () => { chunk.lowGeo ??= buildChunkGeo(cx, cz, segX, segZ, 2, 0.4); } };
+    const chunk: TerrainChunkLOD = {
+      mesh, cx: midX, cz: midZ, tier: startTier,
+      setTier: (t) => { chunk.tier = t; geos[t] ??= buildChunkGeo(cx, cz, segX, segZ, STEPS[t], 0.4); mesh.geometry = geos[t]!; },
+      dispose: () => { for (const g of geos) g?.dispose(); },
+    };
     terrainChunks.push(chunk);
   }
   if (isOverworld) {
     const skirtMesh = buildOuterSkirt(zone); group.add(skirtMesh);
-    terrainChunks.push({ mesh: skirtMesh, cx: W * 0.5, cz: D * 0.5, highGeo: skirtMesh.geometry, lowGeo: null, isLow: false, ensureHigh: () => {}, ensureLow: () => {} });
+    terrainChunks.push({ mesh: skirtMesh, cx: W * 0.5, cz: D * 0.5, tier: 0, setTier: () => {}, dispose: () => skirtMesh.geometry.dispose() });
   }
   return { group, terrainMeshes, terrainChunks, material, setGridVisible: (v: boolean) => { uniforms.uGrid.value = v ? 1.0 : 0.0; } };
 }

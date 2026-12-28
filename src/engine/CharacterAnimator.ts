@@ -3,45 +3,24 @@ import type { ActorClipName, CharacterActorHandle } from '../char/characterActor
 
 export type AnimClipName = ActorClipName;
 
-interface ActorEntry { key: string; actor: CharacterActorHandle; worldAnchor: THREE.Object3D; inCombat: boolean; moving: boolean; dead: boolean; }
+interface ActorEntry { key: string; actor: CharacterActorHandle; worldAnchor: THREE.Object3D; inCombat: boolean; moving: boolean; dead: boolean; lowLod?: boolean; }
 interface ItemUsePropVfx { group: THREE.Group; anchor: THREE.Object3D; age: number; duration: number; kind: 'potion' | 'food' | 'elixir' | 'wine' | 'water' | 'pickup'; }
 
 const CLIP_BASE_DUR: Record<string, number> = { Attack: 0.65, Cast: 0.65, Throw: 0.55, UseItem: 0.85, Hit: 0.36, Death: 0.90, Talk: 0.95 };
 const ITEM_COLORS: Record<ItemUsePropVfx['kind'], number> = { potion: 0x34d399, food: 0xf59e0b, elixir: 0xfef08a, wine: 0xe11d48, water: 0x38bdf8, pickup: 0x38bdf8 };
 
 export class CharacterAnimator {
-  private readonly globalRigs = new Map<string, ActorEntry>();
-  private readonly zoneRigs = new Map<string, Map<string, ActorEntry>>();
-  private activeZoneId = 'overworld';
-  private readonly itemVfxList: ItemUsePropVfx[] = [];
-  private readonly vfxRoot = new THREE.Group();
-  private sceneAttached = false;
-  private frameTick = 0;
-
-  private readonly bottleBodyGeo = new THREE.SphereGeometry(0.085, 8, 6);
-  private readonly bottleNeckGeo = new THREE.CylinderGeometry(0.028, 0.036, 0.075, 6);
-  private readonly cupGeo = new THREE.CylinderGeometry(0.058, 0.046, 0.11, 8);
-  private readonly cupWaterGeo = new THREE.CircleGeometry(0.052, 8);
-  private readonly breadGeo = new THREE.SphereGeometry(0.11, 8, 6);
-  private readonly moteGeo = new THREE.OctahedronGeometry(0.042, 0);
-
-  constructor() {
-    this.vfxRoot.name = 'CharacterItemUseVfxRoot';
-    this.breadGeo.scale(1.25, 0.65, 0.9);
-    this.cupWaterGeo.rotateX(-Math.PI / 2);
-  }
-
-  public attachScene(scene: THREE.Scene): void {
-    if (this.sceneAttached) return;
-    this.sceneAttached = true;
-    scene.add(this.vfxRoot);
-  }
-
+  private readonly globalRigs = new Map<string, ActorEntry>(); private readonly zoneRigs = new Map<string, Map<string, ActorEntry>>();
+  private activeZoneId = 'overworld'; private readonly itemVfxList: ItemUsePropVfx[] = []; private readonly vfxRoot = new THREE.Group();
+  private sceneAttached = false; private frameTick = 0;
+  private readonly bottleBodyGeo = new THREE.SphereGeometry(0.085, 8, 6); private readonly bottleNeckGeo = new THREE.CylinderGeometry(0.028, 0.036, 0.075, 6);
+  private readonly cupGeo = new THREE.CylinderGeometry(0.058, 0.046, 0.11, 8); private readonly cupWaterGeo = new THREE.CircleGeometry(0.052, 8);
+  private readonly breadGeo = new THREE.SphereGeometry(0.11, 8, 6); private readonly moteGeo = new THREE.OctahedronGeometry(0.042, 0);
+  constructor() { this.vfxRoot.name = 'CharacterItemUseVfxRoot'; this.breadGeo.scale(1.25, 0.65, 0.9); this.cupWaterGeo.rotateX(-Math.PI / 2); }
+  public attachScene(scene: THREE.Scene): void { if (!this.sceneAttached) { this.sceneAttached = true; scene.add(this.vfxRoot); } }
   private mapFor(key: string): Map<string, ActorEntry> {
     if (!key.startsWith('ent_')) return this.globalRigs;
-    let zm = this.zoneRigs.get(this.activeZoneId);
-    if (!zm) { zm = new Map(); this.zoneRigs.set(this.activeZoneId, zm); }
-    return zm;
+    let zm = this.zoneRigs.get(this.activeZoneId); if (!zm) { zm = new Map(); this.zoneRigs.set(this.activeZoneId, zm); } return zm;
   }
   public setActiveZone(zoneId: string): void {
     if (this.activeZoneId === zoneId) return;
@@ -49,53 +28,28 @@ export class CharacterAnimator {
     if (prev) for (const e of prev.values()) if (e.moving) { e.moving = false; e.actor.setMoving(false); }
     this.activeZoneId = zoneId;
   }
-  public disposeZone(zoneId: string): void {
-    const zm = this.zoneRigs.get(zoneId);
-    if (!zm) return;
-    for (const e of zm.values()) e.actor.dispose();
-    this.zoneRigs.delete(zoneId);
-  }
-  public clearAllZones(): void {
-    for (const zid of Array.from(this.zoneRigs.keys())) this.disposeZone(zid);
-  }
+  public disposeZone(zoneId: string): void { const zm = this.zoneRigs.get(zoneId); if (!zm) return; for (const e of zm.values()) e.actor.dispose(); this.zoneRigs.delete(zoneId); }
+  public clearAllZones(): void { for (const zid of Array.from(this.zoneRigs.keys())) this.disposeZone(zid); }
   public registerActor(key: string, actor: CharacterActorHandle, opts?: { worldAnchor?: THREE.Object3D; inCombat?: boolean }): void {
     this.unregister(key);
-    const inCombat = Boolean(opts?.inCombat), anchor = opts?.worldAnchor ?? actor.root;
-    actor.setCombatMode(inCombat);
+    const inCombat = Boolean(opts?.inCombat), anchor = opts?.worldAnchor ?? actor.root; actor.setCombatMode(inCombat);
     this.mapFor(key).set(key, { key, actor, worldAnchor: anchor, inCombat, moving: false, dead: false });
     actor.update(0.016, performance.now() * 0.001, anchor);
   }
   public getActor(key: string): CharacterActorHandle | undefined { return this.mapFor(key).get(key)?.actor; }
   public hasRig(key: string): boolean { return this.mapFor(key).has(key); }
-  public unregister(key: string, dispose = true): void {
-    const m = this.mapFor(key), existing = m.get(key);
-    if (!existing) return;
-    m.delete(key);
-    if (dispose) existing.actor.dispose();
-  }
+  public unregister(key: string, dispose = true): void { const m = this.mapFor(key), e = m.get(key); if (e) { m.delete(key); if (dispose) e.actor.dispose(); } }
   public clearByPrefix(prefix: string): void {
-    const maps = prefix.startsWith('ent_') ? [this.zoneRigs.get(this.activeZoneId)] : [this.globalRigs, this.zoneRigs.get(this.activeZoneId)];
-    for (const m of maps) {
+    for (const m of prefix.startsWith('ent_') ? [this.zoneRigs.get(this.activeZoneId)] : [this.globalRigs, this.zoneRigs.get(this.activeZoneId)]) {
       if (!m) continue;
       for (const key of Array.from(m.keys())) if (key.startsWith(prefix)) { const e = m.get(key)!; m.delete(key); e.actor.dispose(); }
     }
   }
-  public setCombatStance(key: string, inCombat: boolean): void {
-    const entry = this.mapFor(key).get(key);
-    if (!entry || entry.dead || entry.inCombat === inCombat) return;
-    entry.inCombat = inCombat; entry.actor.setCombatMode(inCombat);
-  }
+  public setCombatStance(key: string, inCombat: boolean): void { const e = this.mapFor(key).get(key); if (e && !e.dead && e.inCombat !== inCombat) { e.inCombat = inCombat; e.actor.setCombatMode(inCombat); } }
   public setCombatParticipants(activeKeys: Set<string> | null): void {
-    for (const m of [this.globalRigs, this.zoneRigs.get(this.activeZoneId)]) {
-      if (!m) continue;
-      for (const [key, entry] of m.entries()) if (!entry.dead) this.setCombatStance(key, activeKeys !== null && activeKeys.has(key));
-    }
+    for (const m of [this.globalRigs, this.zoneRigs.get(this.activeZoneId)]) if (m) for (const [key, e] of m.entries()) if (!e.dead) this.setCombatStance(key, activeKeys !== null && activeKeys.has(key));
   }
-  public setMoving(key: string, moving: boolean, timeScale = 1.0): void {
-    const entry = this.mapFor(key).get(key);
-    if (!entry || entry.dead) return;
-    entry.moving = moving; entry.actor.setMoving(moving, timeScale);
-  }
+  public setMoving(key: string, moving: boolean, timeScale = 1.0): void { const e = this.mapFor(key).get(key); if (e && !e.dead) { e.moving = moving; e.actor.setMoving(moving, timeScale); } }
   public setSeated(key: string, seated: boolean, seatHeight = 0.45): void { const e = this.mapFor(key).get(key); if (e && !e.dead) e.actor.setSeated?.(seated, seatHeight); }
   public setWorking(key: string, working: boolean): void { const e = this.mapFor(key).get(key); if (e && !e.dead) e.actor.setWorking?.(working); }
   public playOneShot(key: string, clipName: AnimClipName, opts?: { timeScale?: number; onDone?: () => void; holdFinalFrame?: boolean }): number {
@@ -130,19 +84,26 @@ export class CharacterAnimator {
     this.itemVfxList.push({ group: grp, anchor: anchorObj, age: 0, duration: 0.92, kind: itemKind });
   }
 
-  public update(dt: number, focusX: number, focusZ: number, timeSec?: number, groundFn?: (x: number, z: number) => number): void {
+  public update(dt: number, focusX: number, focusZ: number, timeSec?: number, groundFn?: (x: number, z: number) => number, camDist = 24): void {
     const safeDt = Math.min(0.05, Math.max(0.001, dt)), tSec = timeSec ?? performance.now() * 0.001;
     this.frameTick = (this.frameTick + 1) & 0xffff;
+    const maxBox = 54 + Math.max(0, (camDist - 24) * 0.45), camH = Math.max(0, (camDist - 20) * 0.85), heroCamH = Math.max(0, (camDist - 14) * 0.96);
     let idx = 0;
     const stepEntry = (entry: ActorEntry, checkDist: boolean) => {
-      let stepDt = safeDt;
-      if (checkDist && !entry.inCombat) {
-        const pos = entry.worldAnchor.position;
-        if (!entry.worldAnchor.visible || Math.abs(pos.x - focusX) > 54 || Math.abs(pos.z - focusZ) > 54) return;
-        if (!entry.moving && Math.hypot(pos.x - focusX, pos.z - focusZ) > 20) {
-          if (((this.frameTick + idx++) & 1) !== 0) return;
-          stepDt = Math.min(0.05, safeDt * 2);
+      let stepDt = safeDt; const pos = entry.worldAnchor.position;
+      if (checkDist) {
+        if (!entry.worldAnchor.visible || (!entry.inCombat && (Math.abs(pos.x - focusX) > maxBox || Math.abs(pos.z - focusZ) > maxBox))) return;
+        const d3 = Math.hypot(pos.x - focusX, pos.z - focusZ, camH);
+        const wantLow = (!entry.inCombat || camDist > 50) && (entry.lowLod ? d3 > 34 : d3 > 38);
+        if (wantLow !== Boolean(entry.lowLod)) { entry.lowLod = wantLow; entry.actor.setLowLod?.(wantLow); }
+        if (!entry.inCombat) {
+          if (d3 > 58) { const mask = entry.moving ? 1 : 3; if (((this.frameTick + idx++) & mask) !== 0) return; stepDt = Math.min(0.08, safeDt * (mask + 1)); }
+          else if (!entry.moving && d3 > 20) { if (((this.frameTick + idx++) & 1) !== 0) return; stepDt = Math.min(0.05, safeDt * 2); }
         }
+      } else {
+        const hd3 = Math.hypot(pos.x - focusX, pos.z - focusZ, heroCamH);
+        const wantLow = !entry.inCombat && (entry.lowLod ? hd3 > 43 : hd3 > 47);
+        if (wantLow !== Boolean(entry.lowLod)) { entry.lowLod = wantLow; entry.actor.setLowLod?.(wantLow); }
       }
       entry.actor.update(stepDt, tSec, entry.worldAnchor, groundFn);
     };

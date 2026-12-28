@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { buildProceduralAnimal, buildProceduralSpider } from './animalBuilder';
 import {
   buildMorphedBody, buildRigSpec, type CharAssetBundle, type CharacterLook, type CharSkinnedMaterial,
-  createCharDepthMaterial, createCharMaterial, femaleHeightMap, maleHeightMap, mapY, paintCharMaterial, smoothNormals, smoothstep,
+  createCharDepthMaterial, createCharMaterial, femaleHeightMap, maleHeightMap, mapY, paintCharMaterial, smoothNormals, smoothstep, srgbLin,
 } from './charAssets';
 import { CapeSim } from './capePhysics';
 import { buildProceduralBeard, buildProceduralHair } from './hairBeardBuilder';
@@ -33,7 +33,7 @@ export interface BipedPresetConfig {
 export interface CharacterActorHandle {
   readonly root: THREE.Group; setCombatMode(inCombat: boolean): void; setMoving(moving: boolean, speedScale?: number): void;
   setSeated?(seated: boolean, seatHeight?: number): void; setWorking?(working: boolean): void;
-  playOneShot(clip: ActorClipName, onDone?: () => void): void; setDead(dead: boolean): void;
+  playOneShot(clip: ActorClipName, onDone?: () => void): void; setDead(dead: boolean): void; setLowLod?(low: boolean): void;
   update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void;
   rebuildEquipment?(cfg: BipedPresetConfig): void; dispose(): void;
 }
@@ -317,6 +317,57 @@ const beardPartCache = new Map<string, BuiltPart | null>();
 const hatPartCache = new Map<string, BuiltPart>();
 const outfitPartCache = new Map<string, { parts: BuiltPart[]; hide: number[]; hoseTop: number; capeRest: Float32Array | null }>();
 const bipedGeoCache = new Map<string, { geo: THREE.BufferGeometry; hoseTop: number; capeRest: Float32Array | null; armOutL: number; armOutR: number }>();
+const bipedLodGeoCache = new Map<string, THREE.BufferGeometry>();
+let sharedBipedLodMat: THREE.MeshLambertMaterial | null = null;
+function buildCachedLowLodBipedGeo(cfg: BipedPresetConfig, rest: Record<string, [number, number, number]>): THREE.BufferGeometry {
+  const key = `${getBipedGeoKey(cfg)}|${cfg.weaponId || ''}|${cfg.shield ? 1 : 0}`, hit = bipedLodGeoCache.get(key);
+  if (hit) return hit;
+  const fk = cfg.look.kind, foeCol: [number, number, number] | null = fk === 'skeleton' ? [0.84, 0.80, 0.72] : fk === 'goblin' ? [0.58, 0.60, 0.48] : fk === 'demon' ? [0.26, 0.16, 0.22] : null;
+  const C = cfg.colors, cSkin = C.skin ?? foeCol ?? [0.85, 0.68, 0.55], cBody = C.body ?? cSkin, cOver = cfg.eq.over ? (C.trim ?? C.cloak2 ?? cBody) : cBody;
+  const cArms = C.arms ?? cBody, cFore = C.fore ?? cArms, cLegs = C.legs ?? cBody, cLegs2 = C.legs2 ?? cLegs, cFeet = C.feet ?? C.leather ?? cLegs;
+  const isHelm = Boolean(cfg.customHead?.includes('helm')), cCrown = isHelm ? (C.metal ?? [0.74, 0.78, 0.84]) : cfg.eq.head ? (C.hood ?? cBody) : (C.hair ?? cSkin);
+  const cHead = (cfg.customHead === 'knight_helm' || cfg.customHead === 'sentinel_helm') ? cCrown : cSkin;
+  const pos: number[] = [], nrm: number[] = [], col: number[] = [], si: number[] = [], sw: number[] = [], idx: number[] = [];
+  let vOff = 0; const upY = new THREE.Vector3(0, 1, 0), vDir = new THREE.Vector3(), qTmp = new THREE.Quaternion();
+  const addG = (g: THREE.BufferGeometry, bi: number, rgb: [number, number, number]) => {
+    if (!g.getAttribute('normal')) g.computeVertexNormals();
+    const pa = g.getAttribute('position'), na = g.getAttribute('normal'), ix = g.getIndex(), lr = srgbLin(rgb[0]), lg = srgbLin(rgb[1]), lb = srgbLin(rgb[2]);
+    for (let i = 0; i < pa.count; i++) { pos.push(pa.getX(i), pa.getY(i), pa.getZ(i)); nrm.push(na.getX(i), na.getY(i), na.getZ(i)); col.push(lr, lg, lb); si.push(bi, 0, 0, 0); sw.push(1, 0, 0, 0); }
+    for (let i = 0; i < (ix ? ix.count : pa.count); i++) idx.push((ix ? ix.getX(i) : i) + vOff);
+    vOff += pa.count; g.dispose();
+  };
+  const addSeg = (a: [number, number, number], b: [number, number, number], r0: number, r1: number, bi: number, rgb: [number, number, number]) => {
+    vDir.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const len = vDir.length(); if (len < 0.02) return;
+    const g = new THREE.CylinderGeometry(r0, r1, len, 5, 1, true);
+    qTmp.setFromUnitVectors(upY, vDir.multiplyScalar(-1 / len)); g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(qTmp));
+    g.translate((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5); addG(g, bi, rgb);
+  };
+  addG(new THREE.SphereGeometry(0.105, 6, 5).translate(0, rest.head[1] + 0.085, 0.01), BI.head, cHead);
+  addG(new THREE.SphereGeometry(0.116, 6, 4, 0, Math.PI * 2, 0, Math.PI * 0.62).translate(0, rest.head[1] + 0.092, -0.005), BI.head, cCrown);
+  addG(new THREE.CylinderGeometry(0.165, 0.142, 0.36, 7).scale(1.08, 1, 0.76).translate(0, (rest.chest[1] + rest.head[1]) * 0.5 - 0.02, 0), BI.chest, cOver);
+  addG(new THREE.CylinderGeometry(0.142, 0.156, 0.25, 7).scale(1.04, 1, 0.78).translate(0, rest.hips[1] + 0.03, 0), BI.hips, cBody);
+  if (cfg.eq.body?.t === 'robe') addG(new THREE.CylinderGeometry(0.15, 0.23, 0.54, 7, 1, true).scale(1.04, 1, 0.84).translate(0, 0.43, 0), BI.hips, cBody);
+  if (cfg.eq.cloak) addG(new THREE.BoxGeometry(0.32, 0.80, 0.035).rotateX(0.11).translate(0, 1.02, -0.13), BI.chest, C.cloak ?? cBody);
+  addSeg(rest.lUA, rest.lFA, 0.056, 0.046, BI.lUA, cArms); addSeg(rest.rUA, rest.rFA, 0.056, 0.046, BI.rUA, cArms);
+  addSeg(rest.lFA, rest.lHand, 0.045, 0.036, BI.lFA, cFore); addSeg(rest.rFA, rest.rHand, 0.045, 0.036, BI.rFA, cFore);
+  addSeg(rest.lTh, rest.lSh, 0.074, 0.058, BI.lTh, cLegs); addSeg(rest.rTh, rest.rSh, 0.074, 0.058, BI.rTh, cLegs);
+  addSeg(rest.lSh, rest.lFoot, 0.056, 0.044, BI.lSh, cLegs2); addSeg(rest.rSh, rest.rFoot, 0.056, 0.044, BI.rSh, cLegs2);
+  addG(new THREE.BoxGeometry(0.085, 0.08, 0.16).translate(rest.lFoot[0], 0.045, rest.lFoot[2] + 0.03), BI.lFoot, cFeet);
+  addG(new THREE.BoxGeometry(0.085, 0.08, 0.16).translate(rest.rFoot[0], 0.045, rest.rFoot[2] + 0.03), BI.rFoot, cFeet);
+  if (cfg.shield) addG(new THREE.BoxGeometry(0.038, 0.44, 0.30).translate(rest.lFA[0] + 0.07, rest.lFA[1] - 0.10, rest.lFA[2] + 0.05), BI.lFA, C.trim ?? C.cloak ?? [0.68, 0.15, 0.16]);
+  if (cfg.weaponId) {
+    const w = cfg.weaponId;
+    if (w.includes('staff') || w.includes('halberd') || w.includes('spear') || w.includes('crook')) addG(new THREE.CylinderGeometry(0.022, 0.022, 1.48, 4).translate(rest.rHand[0], rest.rHand[1] + 0.14, rest.rHand[2] + 0.05), BI.rHand, [0.42, 0.27, 0.15]);
+    else if (w.includes('bow')) addG(new THREE.BoxGeometry(0.03, 0.76, 0.07).translate(rest.lHand[0], rest.lHand[1], rest.lHand[2] + 0.05), BI.lHand, [0.45, 0.28, 0.14]);
+    else addG(new THREE.BoxGeometry(0.028, 0.048, 0.62).translate(rest.rHand[0], rest.rHand[1] - 0.03, rest.rHand[2] + 0.28), BI.rHand, C.metal ?? [0.76, 0.80, 0.86]);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); geo.setIndex(idx);
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.0, 0), 2.8); geo.userData.shared = true;
+  bipedLodGeoCache.set(key, geo); return geo;
+}
 
 function computeLegCapsules(P: Float32Array, S: Uint8Array, R: Record<string, [number, number, number]>) {
   const legP: Array<[number, number, number]> = [], rad: [number[], number[], number[]] = [[], [], []];
@@ -468,7 +519,8 @@ export class BipedActor implements CharacterActorHandle {
   public readonly root = new THREE.Group();
   private readonly bundle: CharAssetBundle; private cfg: BipedPresetConfig;
   private readonly mat: CharSkinnedMaterial; private readonly depthMat: THREE.MeshDepthMaterial;
-  private readonly mesh: THREE.SkinnedMesh; private readonly bones: THREE.Bone[];
+  private readonly mesh: THREE.SkinnedMesh; private hiGeo: THREE.BufferGeometry; private loGeo: THREE.BufferGeometry; private readonly bones: THREE.Bone[];
+  private lowLod = false;
   private readonly boneMap: Record<string, THREE.Bone> = {}; private readonly rest: Record<string, [number, number, number]> = {};
   private readonly capeBase: number; private readonly hipH: number; private readonly scale: number;
   private readonly leg: LegDims; private readonly bodyPos: Float32Array; private readonly bodySi: Uint8Array;
@@ -510,8 +562,9 @@ export class BipedActor implements CharacterActorHandle {
     this.mat.charUniforms.uLegR.value.set(...rigMeta.legR);
     const kneeY = this.rest.lSh[1], hipJY = this.rest.lTh[1], anY = this.rest.lFoot[1];
     this.leg = { hh: this.hipH, hj: hipJY - this.hipH, hx: Math.abs(this.rest.lTh[0]), th: Math.max(0.2, hipJY - kneeY), sh: Math.max(0.2, kneeY - anY), an: Math.max(0.05, anY) };
-    this.mesh = new THREE.SkinnedMesh(this.assembleGeometry(body, rigMeta.fist, cfg), this.mat);
-    this.mesh.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.0, 0), 2.8);
+    this.hiGeo = this.assembleGeometry(body, rigMeta.fist, cfg); this.hiGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.0, 0), 2.8);
+    this.loGeo = buildCachedLowLodBipedGeo(cfg, this.rest);
+    this.mesh = new THREE.SkinnedMesh(this.hiGeo, this.mat);
     this.mesh.customDepthMaterial = this.depthMat; this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = true;
     this.mesh.add(bones[0]); for (let k = this.capeBase; k < bones.length; k++) this.mesh.add(bones[k]);
     this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(bones));
@@ -556,12 +609,13 @@ export class BipedActor implements CharacterActorHandle {
       else { const side = w.hand === 'lHand' ? 'l' : 'r'; w.mesh.position.copy(this.grip[side]); attach(w.hand, w.mesh); if (side === 'l') fistL = 1; else fistR = w.carry === 'tome' ? 0.44 : 1; }
       if (w.offhandMesh) { w.offhandMesh.position.copy(this.grip.l); attach('lHand', w.offhandMesh); fistL = 1; }
     }
+    const noCast = (o: THREE.Object3D) => { o.traverse((c) => { if ((c as THREE.Mesh).isMesh) c.castShadow = false; }); return o; };
     if (cfg.shield && (!this.weapon || !this.weapon.hidesShield)) { attach('lHand', buildKnightShield(cfg.shieldVariant ?? 'foix', this.grip.l)); fistL = 1; }
-    if (cfg.scabbard) attach('hips', buildHipScabbard(cfg.weaponId, hipR));
-    if (cfg.quiver) attach('rTh', buildThighQuiver(skirtExtra));
+    if (cfg.scabbard) attach('hips', noCast(buildHipScabbard(cfg.weaponId, hipR)));
+    if (cfg.quiver) attach('rTh', noCast(buildThighQuiver(skirtExtra)));
     if (cfg.customHead) { const hNode = buildCustomHeadgear(cfg.customHead); this.fitCustomHead(hNode); attach('head', hNode); }
-    if (cfg.relicId) attach('hips', buildRelicMesh(cfg.relicId, hipR));
-    if (cfg.beltAccessory) attach('hips', buildBeltAccessory(cfg.beltAccessory, hipR));
+    if (cfg.relicId) attach('hips', noCast(buildRelicMesh(cfg.relicId, hipR)));
+    if (cfg.beltAccessory) attach('hips', noCast(buildBeltAccessory(cfg.beltAccessory, hipR)));
     if (cfg.chestAttachment === 'hollow_shepherd') attach('chest', buildHollowShepherdMantle());
     const openCurl = cfg.creatureStance === 'feral' ? 0.62 : cfg.creatureStance === 'gargoyle' ? 0.55 : 0.24;
     this.baseFistL = fistL || openCurl; this.baseFistR = fistR || openCurl;
@@ -572,10 +626,19 @@ export class BipedActor implements CharacterActorHandle {
     const body = buildMorphedBody(this.bundle, cfg.look), lk = getLookKey(cfg.look);
     const fist = lookRigCache.get(lk)?.fist ?? buildFistMorph(body.pos, body.nrm, body.si, body.sw, this.rest);
     const newGeo = this.assembleGeometry(body, fist, cfg);
-    if (!this.mesh.geometry.userData?.shared) this.mesh.geometry.dispose();
+    if (!this.hiGeo.userData?.shared) this.hiGeo.dispose();
     newGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.0, 0), 2.8);
-    this.mesh.geometry = newGeo; this.setupAttachments(cfg);
+    this.hiGeo = newGeo; this.loGeo = buildCachedLowLodBipedGeo(cfg, this.rest);
+    this.mesh.geometry = this.lowLod ? this.loGeo : this.hiGeo; this.setupAttachments(cfg);
+    if (this.lowLod) for (const n of this.attachedNodes) n.visible = false;
     this.evaluatePose(0.016, performance.now() * 0.001, this.root);
+  }
+  public setLowLod(low: boolean): void {
+    if (this.lowLod === low) return;
+    this.lowLod = low; this.mesh.geometry = low ? this.loGeo : this.hiGeo;
+    this.mesh.material = low ? (sharedBipedLodMat ??= new THREE.MeshLambertMaterial({ vertexColors: true })) : this.mat;
+    this.mesh.customDepthMaterial = low ? undefined : this.depthMat;
+    for (const n of this.attachedNodes) n.visible = !low;
   }
   public setCombatMode(inCombat: boolean): void { this.inCombat = inCombat; }
   public setMoving(moving: boolean): void { this.moving = moving; }
@@ -836,6 +899,7 @@ export class BipedActor implements CharacterActorHandle {
     if (this.bow) this.bow.setDraw(bowDrawK, showArrow);
     worldAnchor.updateWorldMatrix(true, false);
     this.root.updateWorldMatrix(false, true);
+    if (this.lowLod) return;
     if (this.weapon && carry === 'upright') {
       this.weapon.mesh.position.copy(this.grip.r);
       if (!this.dead && !this.oneShotClip && !combatW && this.weapon.buttDist) {
@@ -866,7 +930,7 @@ export class BipedActor implements CharacterActorHandle {
   public dispose(): void {
     for (const n of this.attachedNodes) { n.parent?.remove(n); disposeUnshared(n); }
     this.attachedNodes = []; this.mesh.skeleton?.dispose();
-    if (!this.mesh.geometry.userData?.shared) this.mesh.geometry.dispose();
+    if (!this.hiGeo.userData?.shared) this.hiGeo.dispose();
     this.depthMat.dispose(); this.mat.dispose();
   }
 }
@@ -1033,7 +1097,8 @@ abstract class BipedDecorator implements CharacterActorHandle {
   constructor(bundle: CharAssetBundle, cfg: BipedPresetConfig) { this.inner = new BipedActor(bundle, cfg); this.root.add(this.inner.root); }
   public setCombatMode(c: boolean): void { this.inCombat = c; this.inner.setCombatMode(c); } public setMoving(m: boolean): void { this.moving = m; this.inner.setMoving(m); }
   public setSeated(s: boolean, h?: number): void { this.inner.setSeated(s, h); } public setWorking(w: boolean): void { this.inner.setWorking(w); }
-  public setDead(d: boolean): void { this.dead = d; this.inner.setDead(d); } public playOneShot(clip: ActorClipName, onDone?: () => void): void { this.inner.playOneShot(clip, onDone); }
+  public setDead(d: boolean): void { this.dead = d; this.inner.setDead(d); } public setLowLod(l: boolean): void { this.inner.setLowLod(l); }
+  public playOneShot(clip: ActorClipName, onDone?: () => void): void { this.inner.playOneShot(clip, onDone); }
   public abstract update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void;
   public dispose(): void { this.inner.dispose(); }
 }
@@ -1059,13 +1124,14 @@ export class SpectralWraithActor extends BipedDecorator {
     super(bundle, WRAITH_BIPED_PRESET);
     this.inner.root.traverse((c) => {
       const m = c as THREE.SkinnedMesh;
-      if (m.isSkinnedMesh && m.material && !Array.isArray(m.material)) {
+      if (m.isSkinnedMesh && m.material && !Array.isArray(m.material) && m.material !== sharedBipedLodMat) {
         const mat = m.material as THREE.MeshStandardMaterial;
         mat.transparent = true; mat.opacity = 0.76; mat.emissive.setHex(0x1f7a9c); mat.emissiveIntensity = 0.58; mat.depthWrite = false;
       }
     });
     for (let i = 0; i < 4; i++) { const w = new THREE.Mesh(this.wispGeo, this.wispMat); this.inner.root.add(w); this.wisps.push(w); }
   }
+  public override setLowLod(): void {}
   public update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void {
     this.inner.update(dt, timeSec, worldAnchor, groundFn);
     this.inner.root.position.y = !this.dead ? 0.22 + Math.sin(timeSec * 2.2 + this.seed) * 0.10 : Math.max(0, this.inner.root.position.y - dt * 0.8);

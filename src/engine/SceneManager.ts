@@ -12,41 +12,22 @@ export interface CameraState {
 }
 
 export class SceneManager {
-  public readonly canvas: HTMLCanvasElement;
-  public readonly renderer: THREE.WebGLRenderer;
-  public readonly scene: THREE.Scene;
-  public readonly camera: THREE.PerspectiveCamera;
-  public readonly camState: CameraState;
-  private sunLight: THREE.DirectionalLight;
-  private hemiLight: THREE.HemisphereLight;
-  private fillLight: THREE.DirectionalLight;
-  private rimLight: THREE.DirectionalLight;
-  private skyMesh: THREE.Mesh;
-  private horizonMountains: THREE.Mesh;
-  private sunOffset = new THREE.Vector3(34, 82, 46);
-  private activeLightingZoneMode: 'overworld' | 'interior' | 'crypt' = 'overworld';
-  private lastToneMapping: THREE.ToneMapping = THREE.NeutralToneMapping;
+  public readonly canvas: HTMLCanvasElement; public readonly renderer: THREE.WebGLRenderer; public readonly scene: THREE.Scene;
+  public readonly camera: THREE.PerspectiveCamera; public readonly camState: CameraState;
+  private sunLight: THREE.DirectionalLight; private hemiLight: THREE.HemisphereLight; private fillLight: THREE.DirectionalLight; private rimLight: THREE.DirectionalLight;
+  private skyMesh: THREE.Mesh; private horizonMountains: THREE.Mesh; private sunOffset = new THREE.Vector3(34, 82, 46);
+  private activeLightingZoneMode: 'overworld' | 'interior' | 'crypt' = 'overworld'; private lastToneMapping: THREE.ToneMapping = THREE.NeutralToneMapping;
   private composer: { render: () => void; setPixelRatio: (r: number) => void; setSize: (w: number, h: number) => void } | null = null;
   private gtaoPass: { setSize: (w: number, h: number) => void; blendIntensity: number } | null = null;
   private bloomPass: { setSize: (w: number, h: number) => void; strength: number } | null = null;
-  private ultraLoading = false;
-  private currentQuality: GraphicsQuality = 'balanced';
-  private lastStreetView = false;
-  private lastShadowsOn: boolean | null = null;
-  private lastShadowFrustumD = 34;
-  private readonly shadowC = new THREE.Vector3();
-  private readonly shadowL = new THREE.Vector3();
-  private readonly shadowR = new THREE.Vector3();
-  private readonly shadowU = new THREE.Vector3();
-  private readonly rayTmp = new THREE.Vector3();
+  private ultraLoading = false; private currentQuality: GraphicsQuality = 'balanced'; private lastStreetView = false; private lastShadowsOn: boolean | null = null;
+  private lastShadowFrustumD = 34; private readonly shadowC = new THREE.Vector3(); private readonly shadowL = new THREE.Vector3();
+  private readonly shadowR = new THREE.Vector3(); private readonly shadowU = new THREE.Vector3(); private readonly rayTmp = new THREE.Vector3();
   private shakeTime = 0; private shakeDuration = 0.18; private shakeIntensity = 0;
   private isPointerDown = false; private dragMode: 'orbit' | 'pan' | 'click' | 'none' = 'none'; private activeButton = 0;
-  private lastX = 0; private lastY = 0; private movedDist = 0;
-  private activePointers = new Map<number, { x: number; y: number }>();
+  private lastX = 0; private lastY = 0; private movedDist = 0; private activePointers = new Map<number, { x: number; y: number }>();
   private lastPinchDist = 0; private lastPinchMid = { x: 0, y: 0 };
-  public onTapWorld: ((ndcX: number, ndcY: number) => void) | null = null;
-  public onHoverWorld: ((ndcX: number, ndcY: number) => void) | null = null;
-  public onManualPan: (() => void) | null = null;
+  public onTapWorld: ((ndcX: number, ndcY: number) => void) | null = null; public onHoverWorld: ((ndcX: number, ndcY: number) => void) | null = null; public onManualPan: (() => void) | null = null;
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
@@ -232,7 +213,7 @@ export class SceneManager {
     if (Math.abs(this.shadowL.y) > 0.98) this.shadowU.set(0, 0, 1);
     this.shadowR.crossVectors(this.shadowU, this.shadowL).normalize(); this.shadowU.crossVectors(this.shadowL, this.shadowR).normalize();
     const isOw = this.activeLightingZoneMode === 'overworld', minB = isOw ? -6 : -2, maxB = isOw ? 246 : 104;
-    const maxHoriz = isOw ? cs.dist * 2.25 + 58 : 38, yHigh = cs.target.y + 5, yLow = isOw ? Math.min(cs.target.y - 2, 0.5) : -0.5;
+    const maxHoriz = isOw ? Math.min(144, cs.dist * 1.48 + 38) : 38, yHigh = cs.target.y + 5, yLow = isOw ? Math.min(cs.target.y - 2, 0.5) : -0.5;
     let minR = Infinity, maxR = -Infinity, minU = Infinity, maxU = -Infinity, sumL = 0, cnt = 0;
     const includePt = (wx: number, wy: number, wz: number) => {
       const cx = THREE.MathUtils.clamp(wx, minB, maxB), cz = THREE.MathUtils.clamp(wz, minB, maxB);
@@ -252,7 +233,7 @@ export class SceneManager {
         includePt(camP.x + this.rayTmp.x * t, py, camP.z + this.rayTmp.z * t);
       }
     }
-    const desiredD = Math.ceil(THREE.MathUtils.clamp(Math.max((maxR - minR) * 0.5, (maxU - minU) * 0.5) + 14, 26, 176) / 4) * 4;
+    const desiredD = Math.ceil(THREE.MathUtils.clamp(Math.max((maxR - minR) * 0.5, (maxU - minU) * 0.5) + 14, 26, 118) / 4) * 4;
     const sunDist = Math.max(105, desiredD + 56), farDist = sunDist + desiredD + 76;
     if (desiredD !== this.lastShadowFrustumD) {
       this.lastShadowFrustumD = desiredD; const sc = this.sunLight.shadow.camera;

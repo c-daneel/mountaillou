@@ -152,7 +152,7 @@ async function bootstrap(): Promise<void> {
     combatCtrl.update(dt, timeSec);
     livingWorld.update(dt, timeSec, sceneMgr.camState.target.x, sceneMgr.camState.target.z);
     streamer.syncPartyPositions(timeSec);
-    characterAnimator.update(dt, sceneMgr.camState.target.x, sceneMgr.camState.target.z, timeSec, (x, z) => (streamer.activeZone ? getZoneHeight(streamer.activeZone, x, z) : 0));
+    characterAnimator.update(dt, sceneMgr.camState.target.x, sceneMgr.camState.target.z, timeSec, (x, z) => (streamer.activeZone ? getZoneHeight(streamer.activeZone, x, z) : 0), sceneMgr.camState.dist);
     heroEquipmentVisuals.update(timeSec);
     streamer.updateStreaming(sceneMgr.camState.target.x, sceneMgr.camState.target.z, now, 28, undefined, sceneMgr.camState.dist);
     sceneMgr.update(dt);
