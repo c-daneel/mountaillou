@@ -606,7 +606,7 @@ export class BipedActor implements CharacterActorHandle {
       }
       this.weapon = w; this.bow = w.bow ?? null; this.pendulum = w.pendulum ?? null;
       if (w.hand === 'chest') { attach('chest', w.mesh); fistL = 0.82; fistR = 0.42; }
-      else { const side = w.hand === 'lHand' ? 'l' : 'r'; w.mesh.position.copy(this.grip[side]); attach(w.hand, w.mesh); if (side === 'l') fistL = 1; else fistR = w.carry === 'tome' ? 0.44 : 1; }
+      else { const side = w.hand === 'lHand' ? 'l' : 'r'; w.mesh.position.copy(this.grip[side]); attach(w.hand, w.mesh); if (side === 'l') fistL = 1; else fistR = w.carry === 'tome' ? 0.50 : 1; }
       if (w.offhandMesh) { w.offhandMesh.position.copy(this.grip.l); attach('lHand', w.offhandMesh); fistL = 1; }
     }
     const noCast = (o: THREE.Object3D) => { o.traverse((c) => { if ((c as THREE.Mesh).isMesh) c.castShadow = false; }); return o; };
@@ -773,9 +773,11 @@ export class BipedActor implements CharacterActorHandle {
       setP(P, 'rUA', -0.56 - sPh * 0.03 * move, 0.44, -0.06); setP(P, 'rFA', -1.18 + strum, 0, 0); setP(P, 'rHand', 0.06, 0.28, strum * 0.65);
       if (idle > 0.5) { P[IX.chest + 2] += Math.sin(timeSec * 2.8 + this.seed) * 0.035 * idle; P[IX.head] += 0.08 * idle; }
     } else if (carry === 'tome') {
-      setP(P, 'rUA', -0.36 - sPh * 0.05 * move + breath * 0.012 * idle, 0.28, -0.08); setP(P, 'rFA', -1.08, -0.55, 0); setP(P, 'rHand', 0.06, 0.14, 0.16);
-      if (this.cfg.ambientWork === 'priest' && idle > 0.6 && !this.oneShotClip) {
-        P[IX.head] += 0.12 * idle; setP(P, 'lUA', -0.34, -0.16, 0.11); setP(P, 'lFA', -0.78 + Math.sin(timeSec * 1.6 + this.seed) * 0.06, 0, 0);
+      setP(P, 'rUA', 0.05 - sPh * 0.04 * move + breath * 0.010 * idle, 0.72, -0.09); setP(P, 'rFA', -1.32 + sPh * 0.03 * move - breath * 0.012 * idle, -1.18, 0); setP(P, 'rHand', 0.22, -0.10, -0.18);
+      if (ic > 0.05 && !this.oneShotClip) {
+        const bT = (b: string, x: number, y: number, z: number, k: number) => { const i = IX[b]; P[i] = lerp(P[i], x, k); P[i + 1] = lerp(P[i + 1], y, k); P[i + 2] = lerp(P[i + 2], z, k); };
+        if (this.cfg.ambientWork === 'priest') { P[IX.head] += 0.04 * ic; bT('lUA', 0.02, -0.18, 0.22, ic * 0.88); bT('lFA', -0.68, 0, -0.32, ic * 0.88); bT('lHand', 0.06, 0, -0.06, ic * 0.88); }
+        else if (Math.floor(this.seed * 13) % 2 === 1) { bT('lUA', -0.04, -0.16, 0.24, ic * 0.82); bT('lFA', -0.62, 0, -0.22, ic * 0.82); bT('lHand', 0.05, 0, -0.05, ic * 0.82); }
       }
     } else if (carry === 'upright') {
       const walkBob = -sPh * 0.05 * move, rUA = (combatW ? -0.44 : -0.26) + walkBob + breath * 0.010 * idle, rFA = (combatW ? -0.86 : -0.74) - walkBob * 0.5;
@@ -848,6 +850,7 @@ export class BipedActor implements CharacterActorHandle {
       else { blendB('lUA', -0.26, -0.12, 0.16); blendB('lFA', -0.68, 0, 0); blendB('lHand', 0.12, 0, -0.06); }
       if (carry === 'upright') { blendB('rUA', -0.42, 0, -0.24); blendB('rFA', -0.64, 0, 0); blendB('rHand', -Math.PI * 0.5 - P[IX.rUA] - P[IX.rFA] - P[IX.spine] - P[IX.chest], 0, 0); }
       else if (carry === 'one' || carry === 'greatsword' || carry === 'dual' || carry === 'censer') { blendB('rUA', -0.18, 0.08, -0.24); blendB('rFA', -0.74, 0, 0); blendB('rHand', -0.26, 0, 0); }
+      else if (carry === 'tome') { blendB('rUA', 0.04, 0.70, -0.10); blendB('rFA', -1.28, -1.16, 0); blendB('rHand', 0.22, -0.10, -0.18); }
       else { blendB('rUA', -0.26, 0.12, -0.16); blendB('rFA', -0.68, 0, 0); blendB('rHand', 0.12, 0, 0.06); }
     }
     if ((carry === 'upright' || carry === 'tankard') && !combatW) {

@@ -714,8 +714,8 @@ function buildMiscProp(id: string): THREE.Group {
   } else if (id === 'npc_tome') {
     const tome = new THREE.Group();
     addPart(tome, gBox(0.050, 0.19, 0.24), mat(0x5c1a1c, 0.78, 0.08)); addPart(tome, gBox(0.042, 0.165, 0.215), mat(0xede2c8, 0.90, 0.02), [0, -0.012, 0]);
-    addPart(tome, gBox(0.056, 0.022, 0.040), brass, [0, -0.090, 0]); addPart(tome, gBox(0.054, 0.016, 0.105), brass, [0.002, 0.008, 0]);
-    addPart(tome, gBox(0.054, 0.068, 0.016), brass, [0.002, 0.008, 0.018]); tome.position.set(0.048, -0.024, 0.038); tome.rotation.set(0.08, 0.18, -0.12); g.add(tome);
+    addPart(tome, gBox(0.056, 0.022, 0.040), brass, [0, -0.090, 0]); addPart(tome, gBox(0.005, 0.016, 0.105), brass, [-0.0265, 0.006, 0]);
+    addPart(tome, gBox(0.005, 0.068, 0.016), brass, [-0.0265, 0.006, 0.018]); tome.position.set(0.048, 0.143, 0.031); tome.rotation.set(-1.384, 0.964, 1.665); g.add(tome);
   } else if (id === 'boss_crook') {
     const briar = mat(0x282224, 0.72, 0.42), ember = mat(0xff8c24, 0.18, 0.1, 0xff5a1a, 2.3);
     addPart(g, gCyl(0.026, 0.034, 2.18, 8), briar, [0, 0, 0.11], [Math.PI / 2, 0, 0]);
