@@ -44,6 +44,7 @@ export class UIManager {
     this.autosaveBadge = makeLayer(root, 'panel autosave-pill', true); this.autosaveBadge.textContent = '💾 Saved';
     this.tooltipEl = makeLayer(root, 'panel world-hover-tooltip', true);
     eventBus.on('state:changed', () => this.render());
+    eventBus.on('mode:changed', ({ mode }) => { if (mode === 'exploration') window.setTimeout(() => armoryPreview3D.prewarmParty(gameStore.state.party, gameStore.state.temperedLevels), 150); });
     eventBus.on('toast', ({ text }) => this.showToast(text));
     eventBus.on('autosave:flash', () => this.flashAutosave());
     eventBus.on('banter:show', ({ speaker, text }) => this.showBanter(speaker, text));
@@ -67,6 +68,7 @@ export class UIManager {
     }
     if (st.mode === 'party_select' || st.mode === 'dialogue') return;
     const k = e.key.toLowerCase(), modalMap: Record<string, 'bag' | 'journal' | 'map'> = { b: 'bag', i: 'bag', j: 'journal', m: 'map' };
+    if (st.activeModal === 'loot' && (k === ' ' || k === 'e')) { e.preventDefault(); audioSystem.playSfx('coin'); gameStore.takeAllLoot(); return; }
     if (modalMap[k]) { audioSystem.playSfx('click'); gameStore.setModal(modalMap[k]); return; }
     if (st.activeModal !== 'none') return;
     if (e.key === 'Tab') {
@@ -142,8 +144,9 @@ export class UIManager {
     if (activeModal !== 'journal') this.modalsView.resetQuestSpotlight();
     const modalMap: Record<string, () => void> = {
       none: () => { this.modalLayer.innerHTML = ''; }, settings: () => this.settingsView.render(this.modalLayer),
-      bag: () => this.modalsView.renderBag(this.modalLayer), journal: () => this.modalsView.renderJournal(this.modalLayer),
-      map: () => this.modalsView.renderWorldMap(this.modalLayer), shop: () => this.modalsView.renderShop(this.modalLayer), well: () => this.modalsView.renderWell(this.modalLayer),
+      bag: () => this.modalsView.renderBag(this.modalLayer), loot: () => this.modalsView.renderLoot(this.modalLayer),
+      journal: () => this.modalsView.renderJournal(this.modalLayer), map: () => this.modalsView.renderWorldMap(this.modalLayer),
+      shop: () => this.modalsView.renderShop(this.modalLayer), well: () => this.modalsView.renderWell(this.modalLayer),
       blessing: () => this.modalsView.renderHearthBlessing(this.modalLayer), combat_victory: () => this.modalsView.renderCombatVictory(this.modalLayer),
       victory: () => this.modalsView.renderVictory(this.modalLayer),
     };
@@ -155,7 +158,7 @@ export class UIManager {
     this.lastRenderedModal = activeModal;
     const liftCls = mode === 'combat' ? ' above-combat' : (mode === 'dialogue' || activeModal === 'well') ? ' above-dialogue' : '';
     this.notifStackLayer.className = `center-notif-stack${liftCls}`;
-    const wantHint = mode === 'exploration' && !gameStore.state.dismissedControlsHint;
+    const wantHint = mode === 'exploration' && activeModal === 'none' && !gameStore.state.dismissedControlsHint;
     if (wantHint && !this.hintPillEl) {
       const el = document.createElement('div');
       el.className = 'panel controls-hint-pill ui-interactive'; el.id = 'controls-hint-pill';

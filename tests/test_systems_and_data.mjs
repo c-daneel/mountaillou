@@ -23,11 +23,11 @@ globalThis.document = {
 
 const tmpBundle = path.join(os.tmpdir(), `mont_systems_${process.pid}_${Date.now()}.mjs`);
 const entryCode = `
-  export { gameStore, WELL_ACTIONS } from './src/core/gameState.ts';
+  export { gameStore, WELL_ACTIONS, BASE_OOC_HP_REGEN } from './src/core/gameState.ts';
   export { eventBus } from './src/core/eventBus.ts';
   export { getCachedGameData, loadAllGameData } from './src/core/dataLoader.ts';
   export { HERO_CLASSES, HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility } from './src/data/classes.ts';
-  export { ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad } from './src/data/items.ts';
+  export { BAG_GRID_SLOTS, ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad } from './src/data/items.ts';
   export { ENEMY_REGISTRY } from './src/data/enemies.ts';
   export { statusSystem, STATUS_META } from './src/systems/StatusSystem.ts';
   export { dialogueSystem } from './src/systems/DialogueSystem.ts';
@@ -65,9 +65,9 @@ try {
 
   const mod = await import(pathToFileURL(tmpBundle).href);
   const {
-    gameStore, WELL_ACTIONS, eventBus, loadAllGameData, getCachedGameData,
+    gameStore, WELL_ACTIONS, BASE_OOC_HP_REGEN, eventBus, loadAllGameData, getCachedGameData,
     HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility,
-    ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad, ENEMY_REGISTRY,
+    BAG_GRID_SLOTS, ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad, ENEMY_REGISTRY,
     statusSystem, STATUS_META, dialogueSystem, questSystem, BOUNTY_BOARD_QUEST_IDS,
     getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta,
     buildProceduralAnimal, buildProceduralSpider,
@@ -514,6 +514,82 @@ try {
     assert.equal(gameStore.state.settings.showMovementPath, true);
     assert.equal(settingsEvents, 2);
     unsub();
+  });
+
+  // 15. Out-of-combat slow HP regen, item hpRegen stat, and no full-heal reset on level-up
+  check('Post-combat level-up preserves wounds & slow out-of-combat regen scales with item hpRegen', () => {
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+    const hero = gameStore.state.party[0];
+    assert.equal(hero.hpRegen, BASE_OOC_HP_REGEN);
+    const startMax = hero.maxHp;
+    hero.hp = 20;
+    // Leveling up adds only the +MaxHP delta (+6), NOT full heal!
+    gameStore.grantXpAndGold(120, 0);
+    assert.equal(hero.level, 2);
+    assert.equal(hero.maxHp, startMax + 6);
+    assert.equal(hero.hp, 26, `Level-up should preserve wounds (+6 delta -> 26), got ${hero.hp}`);
+
+    // Base regen is slow/punishing: 0.20 HP/s -> 4.0s gives 0 HP, 5.0s gives +1 HP
+    for (let i = 0; i < 16; i++) gameStore.tickOutOfCombatRegen(0.25);
+    assert.equal(hero.hp, 26, 'Should not regenerate 1 HP in only 4.0s at 0.20 HP/s');
+    for (let i = 0; i < 4; i++) gameStore.tickOutOfCombatRegen(0.25);
+    assert.equal(hero.hp, 27, 'Should regenerate +1 HP after 5.0s at 0.20 HP/s');
+
+    // Equipping hpRegen gear accelerates out-of-combat regen and shows in pills
+    gameStore.addItem('ring_warm_ash', 1);
+    gameStore.addItem('rel_shepherd_charm', 1);
+    assert.ok(formatItemStatPills(ITEM_REGISTRY.ring_warm_ash).includes('HP/s'));
+    assert.equal(gameStore.equipItem('ring_warm_ash', 0), true);
+    assert.equal(gameStore.equipItem('rel_shepherd_charm', 0), true);
+    assert.equal(hero.hpRegen, Math.round((BASE_OOC_HP_REGEN + 0.22 + 0.12) * 100) / 100);
+    const preHp = hero.hp;
+    for (let i = 0; i < 8; i++) gameStore.tickOutOfCombatRegen(0.25); // 2.0s * 0.54 = 1.08 -> +1 HP
+    assert.equal(hero.hp, preHp + 1, 'Regen gear should recover +1 HP within 2.0s');
+  });
+
+  // 16. 4x8 (32-slot) bagSlots rearrangement, swap-in-place equip, and interactive partial Loot Container
+  check('4x8 (32-slot) bagSlots move/swap & interactive Loot Container partial persistence and Take All', () => {
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+    assert.equal(BAG_GRID_SLOTS, 32);
+    assert.equal(gameStore.state.bagSlots.length, 32);
+    const firstId = gameStore.state.bagSlots[0];
+    assert.ok(firstId && gameStore.state.bagSlots[20] === null);
+    assert.equal(gameStore.moveBagSlot(0, 20), true);
+    assert.equal(gameStore.state.bagSlots[0], null);
+    assert.equal(gameStore.state.bagSlots[20], firstId);
+
+    // Unequip relic directly into a chosen 4x8 bag slot
+    gameStore.addItem('rel_shepherd_charm', 1);
+    assert.equal(gameStore.equipItem('rel_shepherd_charm', 0), true);
+    assert.equal(gameStore.unequipItem('relic', 0, 15), true);
+    assert.equal(gameStore.state.bagSlots[15], 'rel_shepherd_charm');
+
+    // Open interactive chest loot container, take 1 item, verify partial persistence & not yet marked opened
+    const preGold = gameStore.state.gold;
+    gameStore.openLootContainer({
+      key: 'chest:overworld:99', kind: 'chest', title: 'Test Strongbox', subtitle: 'Montaillou',
+      zoneId: 'overworld', regionId: 'montaillou', instanceIndex: 99,
+      gold: 40, items: [{ itemId: 'ring_karst_signet', qty: 1 }, { itemId: 'mat_ironroot', qty: 2 }], discoveryXp: 40,
+    });
+    assert.equal(gameStore.state.activeModal, 'loot');
+    assert.equal(gameStore.takeLootItem('mat_ironroot', { targetBagSlot: 25 }), true);
+    assert.equal(gameStore.state.bagSlots[25], 'mat_ironroot');
+    assert.equal(gameStore.state.openedChestKeys.includes('overworld:99'), false, 'Partially looted chest must not be marked empty');
+    gameStore.closeModal();
+    assert.ok(gameStore.state.lootContainers['chest:overworld:99'], 'Unclaimed spoils must persist after closing loot modal');
+
+    // Reopen and Take All -> claims remaining gold & ring, marks chest empty, closes modal
+    gameStore.openLootContainer({
+      key: 'chest:overworld:99', kind: 'chest', title: 'Test Strongbox', subtitle: 'Montaillou',
+      zoneId: 'overworld', regionId: 'montaillou', instanceIndex: 99,
+      gold: 40, items: [{ itemId: 'ring_karst_signet', qty: 1 }],
+    });
+    assert.equal(gameStore.takeAllLoot(), true);
+    assert.equal(gameStore.state.gold, preGold + 40);
+    assert.equal(gameStore.getItemQty('ring_karst_signet'), 1);
+    assert.equal(gameStore.state.openedChestKeys.includes('overworld:99'), true);
+    assert.equal(gameStore.state.lootContainers['chest:overworld:99'], undefined);
+    assert.equal(gameStore.state.activeModal, 'none');
   });
 
   console.log(`  Summary: ${passed} systems & data regression tests passed.`);

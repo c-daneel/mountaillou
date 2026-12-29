@@ -1,4 +1,4 @@
-import type { ActiveModal, GameMode, LightingPreset, ShopId, UIThemeId, WellTarget, ZoneId } from './types';
+import type { ActiveModal, GameMode, LightingPreset, LootContainerState, ShopId, UIThemeId, WellTarget, ZoneId } from './types';
 
 export interface GameEvents {
   'state:changed': void;
@@ -18,12 +18,13 @@ export interface GameEvents {
   'hearth:cleansed': { hearthNumber: number };
   'crypt:unsealed': void;
   'pickup:collected': { pickupId: string; kind: 'book' | 'ore' | 'herb' | 'cask' | 'bounty' | 'loot' | 'inspect'; regionId: string };
+  'loot:emptied': { container: LootContainerState };
   'journal:openBook': { bookId: string };
   'journal:openQuests': { questIds: string[]; newlyAdded: boolean; sourceLabel: string };
   'item:used': { itemId: string; heroIndex: number };
   'equipment:changed': { heroIndex?: number };
   'brazier:lit': void;
-  'combat:start': { enemyInstanceIndices: number[]; regionId: string };
+  'combat:start': { enemyInstanceIndices: number[]; regionId: string; initiatorHeroIndex?: number; engagedEnemyInstanceIndex?: number };
   'combat:end': { victory: boolean; xpGained: number; goldGained: number; defeatedAssets: string[]; regionId: string };
   'combat:selectAbility': { abilityId: string };
   'combat:endTurn': void;

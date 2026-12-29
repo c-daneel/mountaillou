@@ -179,7 +179,7 @@ export class DialogueSystem {
     gameStore.emitChange();
     if (this.pendingCombatAfterClose) {
       const { enemyIndices, regionId } = this.pendingCombatAfterClose; this.pendingCombatAfterClose = null;
-      audioSystem.playSfx('sword'); eventBus.emit('combat:start', { enemyInstanceIndices: enemyIndices, regionId });
+      audioSystem.playSfx('sword'); eventBus.emit('combat:start', { enemyInstanceIndices: enemyIndices, regionId, initiatorHeroIndex: gameStore.state.selectedHeroIndex, engagedEnemyInstanceIndex: enemyIndices[0] });
     }
   }
 }

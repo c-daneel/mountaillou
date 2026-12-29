@@ -1,24 +1,25 @@
 import * as THREE from 'three';
-import { preloadCharacterAssets } from '../char/charAssets';
+import { getCharAssetsSync, preloadCharacterAssets, type CharAssetBundle } from '../char/charAssets';
 import type { CharacterActorHandle } from '../char/characterActor';
 import { createCharacterActor, resolveHeroPreset } from '../char/characterPresets';
 import type { HeroState } from '../core/types';
 
-/** Singleton WebGL 3D Paper-Doll Viewer mounted inside the Armory modal. */
+/** Singleton WebGL 3D Paper-Doll Viewer with pooled hero rigs for instant (<1ms) tab switching. */
 class ArmoryPreview3DController {
   private renderer: THREE.WebGLRenderer | null = null;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(34, 240 / 310, 0.1, 20);
   private heroPivot = new THREE.Group();
-  private currentAsset: string | null = null; private currentHeroClassId: string | null = null;
-  private currentActor: CharacterActorHandle | null = null; private currentSig = '';
+  private actorPool = new Map<string, { actor: CharacterActorHandle; sig: string }>();
+  private activeClassId: string | null = null;
   private previewStance: 'explore' | 'combat' = 'explore';
   private rafId: number | null = null; private lastTs = 0; private loadReqId = 0;
+  private lastW = 0; private lastH = 0;
   private yaw = -0.22; private dragging = false; private dragStartX = 0; private dragStartYaw = 0;
   private mountedHost: HTMLElement | null = null;
 
   constructor() {
-    this.camera.position.set(0, 1.16, 3.55); this.camera.lookAt(0, 0.88, 0);
+    this.camera.position.set(0, 1.24, 3.68); this.camera.lookAt(0, 0.96, 0);
     const hemi = new THREE.HemisphereLight(0xeef4ff, 0x3b2c20, 1.2);
     const key = new THREE.DirectionalLight(0xfff1dc, 2.05); key.position.set(2.4, 3.4, 2.8);
     const fill = new THREE.DirectionalLight(0x9ec5ff, 0.8); fill.position.set(-2.5, 1.8, 2.0);
@@ -43,44 +44,81 @@ class ArmoryPreview3DController {
       return (this.renderer = r);
     } catch { return null; }
   }
+  public isAvailable(): boolean { return Boolean(this.ensureRenderer()); }
   private computeSig(hero: HeroState, t: Record<string, number>): string {
     return `${hero.classId}|w:${hero.weaponId}:${t[hero.weaponId] ?? 0}|a:${hero.armorId}:${t[hero.armorId] ?? 0}|rel:${hero.relicId ?? ''}|rng:${hero.ringId ?? ''}`;
   }
-  public mount(host: HTMLElement, hero: HeroState, tempered: Record<string, number>, fallbackImg?: HTMLImageElement | null): void {
-    const renderer = this.ensureRenderer(); if (!renderer) return;
+  private ensurePooledActor(bundle: CharAssetBundle, hero: HeroState, tempered: Record<string, number>, visible: boolean): { actor: CharacterActorHandle; sig: string } {
+    const sig = this.computeSig(hero, tempered);
+    let entry = this.actorPool.get(hero.classId);
+    if (!entry) {
+      const actor = createCharacterActor(bundle, hero.modelAsset, hero, tempered);
+      actor.setCombatMode(this.previewStance === 'combat');
+      actor.root.visible = visible;
+      this.heroPivot.add(actor.root);
+      actor.update(0.016, performance.now() * 0.001, this.heroPivot);
+      entry = { actor, sig };
+      this.actorPool.set(hero.classId, entry);
+    } else if (entry.sig !== sig && entry.actor.rebuildEquipment) {
+      entry.sig = sig;
+      entry.actor.rebuildEquipment(resolveHeroPreset(hero.classId, hero, tempered));
+    }
+    return entry;
+  }
+  public prewarmParty(party: HeroState[], tempered: Record<string, number>): void {
+    const bundle = getCharAssetsSync();
+    if (!bundle) { preloadCharacterAssets().then(() => this.prewarmParty(party, tempered)).catch(() => {}); return; }
+    let added = false;
+    for (const h of party) { if (!this.actorPool.has(h.classId)) added = true; this.ensurePooledActor(bundle, h, tempered, h.classId === this.activeClassId); }
+    if (added) this.ensureRenderer()?.compile(this.scene, this.camera);
+  }
+  private activateSync(bundle: CharAssetBundle, hero: HeroState, tempered: Record<string, number>, party?: HeroState[]): void {
+    const entry = this.ensurePooledActor(bundle, hero, tempered, true);
+    for (const [cid, e] of this.actorPool) e.actor.root.visible = cid === hero.classId;
+    this.activeClassId = hero.classId;
+    entry.actor.setCombatMode(this.previewStance === 'combat');
+    this.updateCameraFraming();
+    const now = performance.now();
+    this.heroPivot.rotation.y = this.dragging ? this.yaw : this.yaw + Math.sin(now * 0.0007) * 0.14;
+    entry.actor.update(0.001, now * 0.001, this.heroPivot);
+    this.renderer?.render(this.scene, this.camera);
+    this.startLoop();
+    if (party && party.some((h) => !this.actorPool.has(h.classId))) {
+      window.setTimeout(() => this.prewarmParty(party, tempered), 0);
+    }
+  }
+  public mount(host: HTMLElement, hero: HeroState, tempered: Record<string, number>, fallbackImg?: HTMLImageElement | null, party?: HeroState[]): void {
+    const renderer = this.ensureRenderer();
+    if (!renderer) { if (fallbackImg) fallbackImg.style.display = 'block'; return; }
+    if (fallbackImg) fallbackImg.style.display = 'none';
     this.mountedHost = host;
     const rect = host.getBoundingClientRect(), w = Math.max(180, Math.round(rect.width || 220)), h = Math.max(220, Math.round(rect.height || 270));
-    renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
-    if (renderer.domElement.parentElement !== host) { host.innerHTML = ''; host.appendChild(renderer.domElement); }
-    this.currentHeroClassId = hero.classId; this.updateCameraFraming();
-    const sig = this.computeSig(hero, tempered);
-    if (this.currentAsset === hero.modelAsset && this.currentActor) {
-      if (this.currentSig !== sig && this.currentActor.rebuildEquipment) { this.currentSig = sig; this.currentActor.rebuildEquipment(resolveHeroPreset(hero.classId, hero, tempered)); }
-      this.currentActor.setCombatMode(this.previewStance === 'combat');
-      if (fallbackImg) fallbackImg.style.opacity = '0';
-      this.startLoop(); return;
+    if (w !== this.lastW || h !== this.lastH) {
+      this.lastW = w; this.lastH = h;
+      renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     }
+    if (renderer.domElement.parentElement !== host) { host.innerHTML = ''; host.appendChild(renderer.domElement); }
+    const syncBundle = getCharAssetsSync();
+    if (syncBundle) { this.activateSync(syncBundle, hero, tempered, party); return; }
     const reqId = ++this.loadReqId;
-    if (this.currentActor) { this.heroPivot.remove(this.currentActor.root); this.currentActor.dispose(); this.currentActor = null; }
-    this.currentAsset = hero.modelAsset; this.currentSig = sig; this.yaw = -0.22;
     preloadCharacterAssets().then((bundle) => {
       if (reqId !== this.loadReqId || !this.mountedHost) return;
-      const actor = createCharacterActor(bundle, hero.modelAsset, hero, tempered);
-      actor.setCombatMode(this.previewStance === 'combat'); this.heroPivot.add(actor.root); this.currentActor = actor;
-      actor.update(0.016, performance.now() * 0.001, this.heroPivot);
-      if (fallbackImg) fallbackImg.style.opacity = '0';
-      this.startLoop();
+      this.activateSync(bundle, hero, tempered, party);
     }).catch(() => {});
   }
   public getStance(): 'explore' | 'combat' { return this.previewStance; }
   public setStance(stance: 'explore' | 'combat'): void {
     if (this.previewStance === stance) return;
-    this.previewStance = stance; this.updateCameraFraming(); this.currentActor?.setCombatMode(stance === 'combat');
+    this.previewStance = stance; this.updateCameraFraming();
+    if (this.activeClassId) {
+      const e = this.actorPool.get(this.activeClassId);
+      if (e) { e.actor.setCombatMode(stance === 'combat'); e.actor.update(0.001, performance.now() * 0.001, this.heroPivot); this.renderer?.render(this.scene, this.camera); }
+    }
   }
   public toggleStance(): 'explore' | 'combat' { const next = this.previewStance === 'explore' ? 'combat' : 'explore'; this.setStance(next); return next; }
   private updateCameraFraming(): void {
-    const crouch = this.currentHeroClassId === 'rogue' && this.previewStance === 'combat';
-    this.camera.position.set(0, crouch ? 0.96 : 1.16, crouch ? 3.15 : 3.55); this.camera.lookAt(0, crouch ? 0.68 : 0.88, 0);
+    const crouch = this.activeClassId === 'rogue' && this.previewStance === 'combat';
+    this.camera.position.set(0, crouch ? 1.02 : 1.24, crouch ? 3.25 : 3.68); this.camera.lookAt(0, crouch ? 0.74 : 0.96, 0);
   }
   public unmount(): void {
     this.mountedHost = null;
@@ -94,7 +132,7 @@ class ArmoryPreview3DController {
       if (!this.mountedHost || !this.renderer || !this.renderer.domElement.isConnected) { this.rafId = null; return; }
       const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTs) / 1000)); this.lastTs = now;
       this.heroPivot.rotation.y = this.dragging ? this.yaw : this.yaw + Math.sin(now * 0.0007) * 0.14;
-      this.currentActor?.update(dt, now * 0.001, this.heroPivot);
+      if (this.activeClassId) this.actorPool.get(this.activeClassId)?.actor.update(dt, now * 0.001, this.heroPivot);
       this.renderer.render(this.scene, this.camera); this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);

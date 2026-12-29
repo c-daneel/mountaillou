@@ -1,27 +1,16 @@
 import * as THREE from 'three';
 
-export interface BowController {
-  root: THREE.Group;
-  setDraw(k: number, showArrow: boolean): void;
-  getNockWorldPos(out: THREE.Vector3): THREE.Vector3;
-}
+export interface BowController { root: THREE.Group; setDraw(k: number, showArrow: boolean): void; getNockWorldPos(out: THREE.Vector3): THREE.Vector3; }
 export interface PendulumController { pivot: THREE.Group; update(dt: number): void; }
 export interface BuiltWeapon {
   mesh: THREE.Group; hand: 'rHand' | 'lHand' | 'chest'; offhandMesh?: THREE.Group;
   carry: 'one' | 'upright' | 'greatsword' | 'bow' | 'dual' | 'censer' | 'crossbow' | 'torch' | 'basket' | 'tankard' | 'hammer' | 'lute' | 'tome';
   hidesShield: boolean; buttDist?: number; bow?: BowController; pendulum?: PendulumController;
 }
-
-const geoCache = new Map<string, THREE.BufferGeometry>();
-const matCache = new Map<string, THREE.MeshStandardMaterial>();
-const bakedCache = new Map<string, THREE.Group>();
-
+const geoCache = new Map<string, THREE.BufferGeometry>(), matCache = new Map<string, THREE.MeshStandardMaterial>(), bakedCache = new Map<string, THREE.Group>();
 function sharedGeo(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
-  let g = geoCache.get(key);
-  if (!g) { g = make(); g.userData.shared = true; geoCache.set(key, g); }
-  return g;
+  let g = geoCache.get(key); if (!g) { g = make(); g.userData.shared = true; geoCache.set(key, g); } return g;
 }
-
 function makeSharedBaseMat(roughness: number, metalness: number, doubleSided: boolean): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness, metalness, side: doubleSided ? THREE.DoubleSide : THREE.FrontSide });
   m.userData.shared = true; return m;
@@ -434,105 +423,63 @@ export function buildArticulatedBow(recurve: boolean): { mesh: THREE.Group; bow:
   return { mesh: root, bow: { root, setDraw, getNockWorldPos: (out) => { root.updateWorldMatrix(true, false); return out.copy(nockPos).applyMatrix4(root.matrixWorld); } } };
 }
 
-/** Cylindrically curved medieval heater shield mounted to lHand strictly outside x >= +0.058 (ZERO hand clipping!) with leather grip bar & enarme strap. */
 export function buildKnightShield(variant: 'foix' | 'castellan' = 'foix', gripL?: THREE.Vector3): THREE.Group {
-  const gx = gripL?.x ?? -0.034, gy = gripL?.y ?? -0.098;
-  const k = `shield2_${variant}_${Math.round(gx * 1000)}_${Math.round(gy * 1000)}`;
+  const gx = gripL?.x ?? -0.034, gy = gripL?.y ?? -0.098, k = `shield2_${variant}_${Math.round(gx * 1000)}_${Math.round(gy * 1000)}`;
   return cachedBakedGroup(k, () => {
-    const g = new THREE.Group();
-    const isCast = variant === 'castellan';
+    const g = new THREE.Group(), isCast = variant === 'castellan';
     const buildCurvedPlate = (key: string, zOff: number, scaleXY = 1.0, flip = false) => sharedGeo(key, () => {
       const W = 8, H = 9, R = 0.72, pos: number[] = [], idx: number[] = [];
       for (let j = 0; j <= H; j++) {
-        const v = j / H, y = (0.28 - v * 0.60) * scaleXY;
-        const halfW = (v < 0.35 ? 0.215 : 0.215 * Math.pow(1 - ((v - 0.35) / 0.65) ** 1.75, 0.72)) * scaleXY;
-        for (let i = 0; i <= W; i++) {
-          const u = (i / W) * 2 - 1, x = u * halfW;
-          const z = Math.sqrt(Math.max(0.01, R * R - x * x)) - R + zOff;
-          pos.push(x, y, z);
-        }
+        const v = j / H, y = (0.28 - v * 0.60) * scaleXY, halfW = (v < 0.35 ? 0.215 : 0.215 * Math.pow(1 - ((v - 0.35) / 0.65) ** 1.75, 0.72)) * scaleXY;
+        for (let i = 0; i <= W; i++) { const x = ((i / W) * 2 - 1) * halfW; pos.push(x, y, Math.sqrt(Math.max(0.01, R * R - x * x)) - R + zOff); }
       }
-      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-        const a = j * (W + 1) + i, b = a + 1, c = a + W + 1, d = c + 1;
-        if (flip) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d);
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setIndex(idx); geo.computeVertexNormals();
-      return geo;
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const a = j * (W + 1) + i, b = a + 1, c = a + W + 1, d = c + 1; if (flip) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals(); return geo;
     });
-    const rimMat = mat(isCast ? 0xdca632 : 0xb8c2cc, 0.26, 0.86);
-    const faceMat = mat(isCast ? 0x2a3242 : 0x9e1b22, isCast ? 0.32 : 0.56, isCast ? 0.76 : 0.14);
-    const goldMat = mat(0xdfa62e, 0.28, 0.84), oakMat = mat(0x4a301e, 0.84, 0.06);
-    const leatherMat = mat(0x2d1b10, 0.86, 0.06), ironMat = mat(0x525862, 0.38, 0.80);
-    // Shield board sits strictly outside x >= +0.058 in lHand local space (facing +X away from forearm/knuckles!)
+    const rimMat = mat(isCast ? 0xdca632 : 0xb8c2cc, 0.26, 0.86), faceMat = mat(isCast ? 0x2a3242 : 0x9e1b22, isCast ? 0.32 : 0.56, isCast ? 0.76 : 0.14);
+    const goldMat = mat(0xdfa62e, 0.28, 0.84), oakMat = mat(0x4a301e, 0.84, 0.06), leatherMat = mat(0x2d1b10, 0.86, 0.06), ironMat = mat(0x525862, 0.38, 0.80);
     const board = new THREE.Group();
-    addPart(board, buildCurvedPlate('sh2_rim_f', 0.014, 1.03, false), rimMat);
-    addPart(board, buildCurvedPlate('sh2_face_f', 0.022, 0.94, false), faceMat);
-    addPart(board, buildCurvedPlate('sh2_back', -0.008, 1.00, true), oakMat);
-    addPart(board, gBox(0.046, 0.52, 0.014), goldMat, [0, -0.01, 0.026]);
+    addPart(board, buildCurvedPlate('sh2_rim_f', 0.014, 1.03, false), rimMat); addPart(board, buildCurvedPlate('sh2_face_f', 0.022, 0.94, false), faceMat);
+    addPart(board, buildCurvedPlate('sh2_back', -0.008, 1.00, true), oakMat); addPart(board, gBox(0.046, 0.52, 0.014), goldMat, [0, -0.01, 0.026]);
     addPart(board, gBox(0.35, 0.046, 0.014), goldMat, [0, 0.08, 0.022]);
     if (isCast) {
       for (const s of [-1, 1]) addPart(board, gBox(0.022, 0.23, 0.012), goldMat, [s * 0.088, -0.04, 0.020], [0, 0, s * 0.55]);
       addPart(board, gCyl(0.068, 0.078, 0.022, 10), goldMat, [0, 0.08, 0.030], [Math.PI / 2, 0, 0]);
       addPart(board, gOct(0.040, 0), mat(0xff9a2e, 0.18, 0.18, 0xff7a1a, 1.6), [0, 0.08, 0.045], [0, 0, 0], [1, 1.25, 0.6]);
     } else {
-      addPart(board, gSph(0.064, 12, 8), mat(0xc8d0da, 0.24, 0.88), [0, 0.08, 0.032], [0, 0, 0], [1, 1, 0.52]);
-      addPart(board, gTor(0.064, 0.008, 6, 14), goldMat, [0, 0.08, 0.034]);
+      addPart(board, gSph(0.064, 12, 8), mat(0xc8d0da, 0.24, 0.88), [0, 0.08, 0.032], [0, 0, 0], [1, 1, 0.52]); addPart(board, gTor(0.064, 0.008, 6, 14), goldMat, [0, 0.08, 0.034]);
     }
-    board.position.set(0.096, 0.095, 0.015);
-    board.rotation.set(0, Math.PI / 2, 0);
-    g.add(board);
-    // Leather fist grip bar passing through closed lHand fist (gripL) + tucked iron U-posts clearing thumb/pinky
-    const xBack = 0.084;
-    addPart(g, gCyl(0.014, 0.014, 0.156, 8), leatherMat, [gx, gy, 0], [Math.PI / 2, 0, 0]);
+    board.position.set(0.096, 0.095, 0.015); board.rotation.set(0, Math.PI / 2, 0); g.add(board);
+    const xBack = 0.084; addPart(g, gCyl(0.014, 0.014, 0.156, 8), leatherMat, [gx, gy, 0], [Math.PI / 2, 0, 0]);
     for (const s of [-1, 1]) addPart(g, gBox(xBack - gx, 0.020, 0.014), ironMat, [(gx + xBack) * 0.5, gy, s * 0.074]);
-    // Forearm enarme leather strap looping around the vambrace above the wrist
     addPart(g, gTor(0.052, 0.010, 5, 12), leatherMat, [0.026, 0.135, 0.004], [Math.PI / 2, 0, 0], [1.18, 0.90, 1]);
     return g;
   });
 }
-
 export function buildHipScabbard(weaponId?: string, hipR = 0.19): THREE.Group {
-  const k = `scab2_${weaponId ?? 'std'}_${Math.round(hipR * 1000)}`;
-  return cachedBakedGroup(k, () => {
-    const g = new THREE.Group();
-    const isRelic = weaponId === 'wpn_silver_blade' || weaponId === 'wpn_cathar_greatsword';
-    const leath = mat(weaponId === 'wpn_silver_blade' ? 0x1e293b : 0x452415, 0.80, 0.08);
-    const trim = mat(weaponId === 'wpn_silver_blade' ? 0xc0ccd8 : 0xd4a238, 0.28, 0.84);
-    addPart(g, gBox(0.022, 0.048, 0.68), leath, [0, 0, -0.33]);
-    addPart(g, gBox(0.028, 0.054, 0.064), trim, [0, 0, -0.01]);
+  return cachedBakedGroup(`scab2_${weaponId ?? 'std'}_${Math.round(hipR * 1000)}`, () => {
+    const g = new THREE.Group(), isRelic = weaponId === 'wpn_silver_blade' || weaponId === 'wpn_cathar_greatsword';
+    const leath = mat(weaponId === 'wpn_silver_blade' ? 0x1e293b : 0x452415, 0.80, 0.08), trim = mat(weaponId === 'wpn_silver_blade' ? 0xc0ccd8 : 0xd4a238, 0.28, 0.84);
+    addPart(g, gBox(0.022, 0.048, 0.68), leath, [0, 0, -0.33]); addPart(g, gBox(0.028, 0.054, 0.064), trim, [0, 0, -0.01]);
     addPart(g, gBox(0.026, 0.050, 0.034), trim, [0, 0, -0.24]);
     for (const zr of [-0.02, -0.24]) addPart(g, gTor(0.014, 0.004, 5, 8), trim, [0, 0.030, zr], [0, Math.PI / 2, 0]);
     addPart(g, gCone(0.025, 0.088, 4), trim, [0, 0, -0.71], [-Math.PI / 2, Math.PI / 4, 0], [0.45, 1, 1]);
     if (isRelic) addPart(g, gBox(0.026, 0.014, 0.58), trim, [0, 0, -0.33]);
-    // Steeper suspension along left hip/thigh so chape stays forward of back capes!
-    g.position.set(hipR + 0.024, -0.04, 0.025); g.rotation.set(-1.02, -0.08, 0.08);
-    return g;
+    g.position.set(hipR + 0.024, -0.04, 0.025); g.rotation.set(-1.02, -0.08, 0.08); return g;
   });
 }
-
-/** Properly sized medieval archer's thigh quiver strapped directly to rTh (ZERO cape or leg clipping!). */
 export function buildThighQuiver(skirtExtra = 0): THREE.Group {
-  const k = `thigh_quiver_${Math.round(skirtExtra * 1000)}`;
-  return cachedBakedGroup(k, () => {
-    const g = new THREE.Group();
-    const leath = mat(0x4c2c18, 0.80, 0.08), dark = mat(0x18100c, 0.92, 0.02), brass = mat(0xd4a238, 0.30, 0.80);
-    const tube = new THREE.Group();
+  return cachedBakedGroup(`thigh_quiver_${Math.round(skirtExtra * 1000)}`, () => {
+    const g = new THREE.Group(), leath = mat(0x4c2c18, 0.80, 0.08), dark = mat(0x18100c, 0.92, 0.02), brass = mat(0xd4a238, 0.30, 0.80), tube = new THREE.Group();
     addPart(tube, gCyl(0.036, 0.025, 0.27, 10), leath, [0, 0, 0], [0, 0, 0], [0.76, 1, 1.12]);
     addPart(tube, gCyl(0.031, 0.031, 0.016, 10), dark, [0, 0.130, 0], [0, 0, 0], [0.76, 1, 1.12]);
     for (const y of [0.118, 0.01, -0.105]) addPart(tube, gTor(0.036 - (0.12 - y) * 0.035, 0.0055, 5, 12), brass, [0, y, 0], [Math.PI / 2, 0, 0], [0.78, 1.14, 1]);
     for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + 0.35, rx = Math.cos(a) * 0.013, rz = Math.sin(a) * 0.019;
-      const tiltX = Math.sin(a) * 0.07, tiltZ = -Math.cos(a) * 0.07;
+      const a = (i / 5) * Math.PI * 2 + 0.35, rx = Math.cos(a) * 0.013, rz = Math.sin(a) * 0.019, tiltX = Math.sin(a) * 0.07, tiltZ = -Math.cos(a) * 0.07;
       addPart(tube, gCyl(0.0038, 0.0038, 0.145, 5), mat(0x9e713e, 0.76, 0.04), [rx, 0.175, rz], [tiltX, 0, tiltZ]);
       addPart(tube, gBox(0.0025, 0.052, 0.020), i % 2 === 0 ? mat(0xc42c24, 0.82, 0.02) : mat(0xe6decb, 0.84, 0.02), [rx * 1.25, 0.228, rz * 1.25], [tiltX, a, tiltZ]);
     }
-    const xOff = -(0.146 + skirtExtra);
-    tube.position.set(xOff, -0.268, 0.045);
-    tube.rotation.set(0.28, 0.04, -0.06);
-    g.add(tube);
-    // Leather thigh-strap wrapping rTh + upper belt tether strap (clears jerkin & bearhide hauberk hems!)
+    const xOff = -(0.146 + skirtExtra); tube.position.set(xOff, -0.268, 0.045); tube.rotation.set(0.28, 0.04, -0.06); g.add(tube);
     addPart(g, gTor(0.094 + skirtExtra * 0.5, 0.0085, 5, 14), dark, [-0.020, -0.255, 0.014], [Math.PI / 2, 0, 0], [1.24, 1.06, 1]);
     addPart(g, gBox(0.014, 0.18, 0.024), dark, [xOff + 0.024, -0.115, 0.044], [0.16, 0, -0.22]);
     addPart(g, gBox(0.018, 0.020, 0.030), brass, [xOff + 0.020, -0.090, 0.046], [0.16, 0, -0.22]);

@@ -62,7 +62,7 @@ export class CombatController {
     this.statusCueGroup.name = 'CombatStatusCueGroup'; this.beaconGroup.name = 'CombatBeaconGroup';
     this.hoverPreviewGroup.name = 'CombatHoverPreviewGroup';
     this.sceneMgr.scene.add(this.hazardGroup, this.summonGroup, this.statusCueGroup, this.beaconGroup, this.hoverPreviewGroup);
-    eventBus.on('combat:start', ({ enemyInstanceIndices, regionId }) => this.startCombat(enemyInstanceIndices, regionId));
+    eventBus.on('combat:start', ({ enemyInstanceIndices, regionId, initiatorHeroIndex, engagedEnemyInstanceIndex }) => this.startCombat(enemyInstanceIndices, regionId, initiatorHeroIndex, engagedEnemyInstanceIndex));
     eventBus.on('combat:selectAbility', ({ abilityId }) => {
       const combat = gameStore.state.combat;
       if (!combat || this.comboMoving || combat.comboPendingTarget) return;
@@ -125,7 +125,7 @@ export class CombatController {
     if (!combat || combat.turn !== 'party' || this.comboMoving || combat.comboPendingTarget) return;
     const unit = combat.units.find((u) => u.isHero && u.heroIndex === combat.activeHeroIndex && u.hp > 0);
     if (!unit || unit.hasActed) return;
-    this.cancelAutoTimers(); statusSystem.apply(unit, 'guarded', 2, 1); unit.hasActed = true;
+    this.cancelAutoTimers(); statusSystem.apply(unit, 'guarded', 2, 1); unit.hasActed = true; unit.hasMoved = true;
     const y = getZoneHeight(this.streamer.activeZone, unit.gridX, unit.gridZ);
     this.triggerCastRiseAnim(unit);
     this.vfx.spawnRing(unit.gridX, y + 0.16, unit.gridZ, 0x60a5fa, 1.35);
@@ -150,7 +150,7 @@ export class CombatController {
     eventBus.emit('brazier:lit');
     this.clearHoverPreview(); this.scheduleAutoAdvanceOrEnd(); this.rebuildOverlays(); gameStore.emitChange();
   }
-  public startCombat(enemyIndices: number[], regionId: string): void {
+  public startCombat(enemyIndices: number[], regionId: string, initiatorHeroIndex?: number, engagedEnemyInstanceIndex?: number): void {
     const zone = this.streamer.activeZone, units: CombatUnit[] = [];
     this.abortCombatScene();
     const hasSurefooted = gameStore.hasBlessing('surefooted'), hasBeaconsFury = gameStore.hasBlessing('beacons_fury');
@@ -201,19 +201,24 @@ export class CombatController {
     }
     const firstEnemy = units.find((u) => !u.isHero);
     if (!firstEnemy) { gameStore.notifyToast('No active hostiles nearby to engage.', 'info'); return; }
-    if (Math.hypot(units[0].gridX - firstEnemy.gridX, units[0].gridZ - firstEnemy.gridZ) > 14) {
+    const prefIdx = initiatorHeroIndex ?? gameStore.state.selectedHeroIndex;
+    const openingHeroUnit = units.find((u) => u.isHero && u.heroIndex === prefIdx && u.hp > 0) ?? units.find((u) => u.isHero && u.hp > 0) ?? units[0];
+    const startHeroIdx = openingHeroUnit?.heroIndex ?? 0;
+    const engagedEnemy = (engagedEnemyInstanceIndex !== undefined ? units.find((u) => !u.isHero && u.worldInstanceIndex === engagedEnemyInstanceIndex) : undefined) ?? firstEnemy;
+    if (Math.hypot(openingHeroUnit.gridX - engagedEnemy.gridX, openingHeroUnit.gridZ - engagedEnemy.gridZ) > 14) {
       const offsets: Array<[number, number]> = [[0, 5], [-2, 6], [2, 6]];
       units.filter((u) => u.isHero).forEach((hu, i) => {
-        const safe = findNearestWalkable(zone, Math.max(2, Math.min(zone.width - 3, firstEnemy.gridX + offsets[i][0])), Math.max(2, Math.min(zone.depth - 3, firstEnemy.gridZ + offsets[i][1])), 4);
+        const safe = findNearestWalkable(zone, Math.max(2, Math.min(zone.width - 3, engagedEnemy.gridX + offsets[i][0])), Math.max(2, Math.min(zone.depth - 3, engagedEnemy.gridZ + offsets[i][1])), 4);
         hu.gridX = safe.x; hu.gridZ = safe.z;
         const hState = gameStore.state.party[hu.heroIndex!];
         if (hState) { hState.gridX = safe.x; hState.gridZ = safe.z; }
       });
     }
+    gameStore.selectHero(startHeroIdx);
     gameStore.state.combat = {
-      active: true, round: 1, turn: 'party', activeHeroIndex: 0,
-      selectedAbilityId: getActiveHeroAbilities(gameStore.state.party[0])[0].id,
-      selectedThrowableId: null, selectedTargetUid: null,
+      active: true, round: 1, turn: 'party', activeHeroIndex: startHeroIdx,
+      selectedAbilityId: getActiveHeroAbilities(gameStore.state.party[startHeroIdx])[0].id,
+      selectedThrowableId: null, selectedTargetUid: engagedEnemy.uid,
       comboPendingTarget: false, comboPendingHindered: false, autoEndingTurn: false,
       units, telegraphs: [], hazards: [], braziersLit: true,
       log: [`⚔️ Tactical skirmish joined against ${units.filter((u) => !u.isHero).map((e) => e.name).join(', ')}!`],
@@ -230,10 +235,10 @@ export class CombatController {
     this.streamer.syncPartyPositions(performance.now() * 0.001);
     characterAnimator.setCombatParticipants(rigKeys);
     if (window.innerWidth < 768) this.sceneMgr.camState.desiredDist = Math.max(this.sceneMgr.camState.desiredDist, 20.5);
-    const midX = (units[0].gridX + firstEnemy.gridX) * 0.5, midZ = (units[0].gridZ + firstEnemy.gridZ) * 0.5;
+    const midX = (openingHeroUnit.gridX + engagedEnemy.gridX) * 0.5, midZ = (openingHeroUnit.gridZ + engagedEnemy.gridZ) * 0.5;
     this.sceneMgr.focusPoint(midX, getZoneHeight(zone, midX, midZ), midZ, false);
     this.rebuildOverlays(); this.focusActiveHero(false);
-    this.emitCallout(`⚔️ Round 1 — Your Turn!`, 'turn');
+    this.emitCallout(`⚔️ Round 1 — ${shortUnitName(openingHeroUnit.name, true)}'s Turn!`, 'turn');
     gameStore.emitChange();
   }
   public focusActiveHero(snap = false): void {
@@ -811,8 +816,9 @@ export class CombatController {
     const combat = gameStore.state.combat;
     if (!combat || !unit.isHero || unit.hp <= 0) return true;
     if (combat.comboPendingTarget && unit.heroIndex === combat.activeHeroIndex) return false;
-    if (unit.hasActed) return true;
-    if (!unit.hasMoved) return false;
+    const cantMove = unit.hasMoved || statusSystem.has(unit, 'rooted');
+    if (unit.hasActed) return cantMove;
+    if (!cantMove) return false;
     const hero = unit.heroIndex !== undefined ? gameStore.state.party[unit.heroIndex] : undefined;
     if (!hero) return true;
     const zone = this.streamer.activeZone, enemies = combat.units.filter((u) => !u.isHero && u.hp > 0), allies = combat.units.filter((u) => u.isHero && u.hp > 0);
@@ -876,7 +882,14 @@ export class CombatController {
     gameStore.emitChange();
   }
   public retreatFromCombat(): void {
-    if (!gameStore.state.combat) return;
+    const combat = gameStore.state.combat;
+    if (!combat) return;
+    for (const u of combat.units) {
+      if (u.isHero && u.heroIndex !== undefined && gameStore.state.party[u.heroIndex]) {
+        const h = gameStore.state.party[u.heroIndex];
+        h.hp = Math.max(1, Math.min(h.maxHp, u.hp));
+      }
+    }
     this.abortCombatScene();
     gameStore.state.combat = null;
     gameStore.setMode('exploration');
@@ -1253,6 +1266,12 @@ export class CombatController {
         if (u.def.lootItemId) { gameStore.addItem(u.def.lootItemId, 1); lootItemIds.push(u.def.lootItemId); }
         if (u.asset === 'enemy_skeletal_miner') { gameStore.addItem('mat_roman_silver_ore', 1); lootItemIds.push('mat_roman_silver_ore'); }
         else if (u.asset === 'enemy_coven_warlock' || u.asset === 'enemy_wicker_fiend') { gameStore.addItem('mat_black_hearth_ember', 1); lootItemIds.push('mat_black_hearth_ember'); }
+      }
+    }
+    for (const u of combat.units) {
+      if (u.isHero && u.heroIndex !== undefined && gameStore.state.party[u.heroIndex]) {
+        const h = gameStore.state.party[u.heroIndex];
+        h.hp = Math.max(1, Math.min(h.maxHp, u.hp));
       }
     }
     this.abortCombatScene();

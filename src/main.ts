@@ -41,7 +41,10 @@ function formatHoverTooltip(pick: PickedWorldEntity, streamer: WorldStreamer): s
   if (pick.kind === 'pickup' && pick.pickup) {
     const pk = pick.pickup, done = (activeZoneId ? gameStore.state.collectedPickupKeys.includes(`${activeZoneId}:${pk.id}`) : false) || Boolean(pk.bookId && gameStore.state.unlockedBooks.includes(pk.bookId));
     if (pk.kind === 'book') return done ? `📖 ${pk.label} (Read — Click to Open in Journal)` : `📖 ${pk.label} — Click to Take Book`;
-    if (pk.kind === 'loot') return done ? `🔍 ${pk.label} (Searched — Click to Inspect)` : `🔍 ${pk.label} — Click to Search`;
+    if (pk.kind === 'loot') {
+      const rem = activeZoneId ? Boolean(gameStore.state.lootContainers[`pickup:${activeZoneId}:${pk.id}`]) : false;
+      return done ? `🔍 ${pk.label} (Searched — Click to Inspect)` : rem ? `🔍 ${pk.label} (Items Remaining — Click to Loot)` : `🔍 ${pk.label} — Click to Search`;
+    }
     if (pk.kind === 'inspect') return `🕯️ ${pk.label} — Click to Inspect`;
     if (pk.kind === 'bounty') return `📋 ${pk.label} — Click to Read Bounties`;
     return `${PICKUP_ICONS[pk.kind]} ${pk.label} — Click to Interact`;
@@ -53,7 +56,12 @@ function formatHoverTooltip(pick: PickedWorldEntity, streamer: WorldStreamer): s
     const clean = gameStore.state.cleansedHearths.includes(pick.hearthNumber);
     return `🔥 Hearth-Stone #${pick.hearthNumber} (${clean ? 'Cleansed' : 'Click to Cleanse'})`;
   }
-  if (pick.kind === 'chest' && pick.instance) return `📦 ${pick.instance.label || 'Strongbox'} — Click to Loot`;
+  if (pick.kind === 'chest' && pick.instance) {
+    const ck = activeZoneId && pick.instanceIndex !== undefined ? `${activeZoneId}:${pick.instanceIndex}` : '';
+    const empty = Boolean(ck && gameStore.state.openedChestKeys.includes(ck));
+    const rem = Boolean(ck && gameStore.state.lootContainers[`chest:${ck}`]);
+    return `📦 ${pick.instance.label || 'Strongbox'}${empty ? ' (Empty)' : rem ? ' (Items Remaining — Click to Loot)' : ' — Click to Loot'}`;
+  }
   if (pick.kind === 'portal' && pick.instance) {
     if (pick.instance.label === 'Collapsed Château Masonry') return '🪨 Collapsed Château Masonry — Click to Inspect';
     return pick.portalTargetZone === 'overworld'

@@ -3,7 +3,7 @@ export type ToneMappingMode = 'neutral' | 'agx' | 'aces';
 export type LightingPreset = 'tabletop' | 'alpine' | 'golden' | 'soft' | 'twilight' | 'clean_tabletop' | 'classic' | 'crypt';
 export type GraphicsQuality = 'performance' | 'balanced' | 'ultra';
 export type GameMode = 'party_select' | 'exploration' | 'combat' | 'dialogue';
-export type ActiveModal = 'none' | 'bag' | 'journal' | 'map' | 'settings' | 'camp' | 'shop' | 'well' | 'blessing' | 'combat_victory' | 'victory';
+export type ActiveModal = 'none' | 'bag' | 'loot' | 'journal' | 'map' | 'settings' | 'camp' | 'shop' | 'well' | 'blessing' | 'combat_victory' | 'victory';
 export type HeroClassId = 'knight' | 'mage' | 'ranger' | 'cleric' | 'rogue';
 export type ZoneId = 'overworld' | 'dungeon_pass_cavern' | 'dungeon_crossroads_hideout' | 'dungeon_mill_cellars' | 'dungeon_river_grotto' | 'dungeon_mines' | 'dungeon_abbey_crypt' | 'dungeon_watchtower_vault' | 'dungeon_crypt' | (string & {});
 export type VitalityBand = 'stalwart' | 'bloodied' | 'last_stand';
@@ -48,7 +48,7 @@ export interface HeroClassDef {
 
 export interface HeroState {
   classId: HeroClassId; name: string; title: string; classTag: string; modelAsset: string; accentColor: string;
-  level: number; xp: number; maxHp: number; hp: number; moveRange: number; attackBonus: number; defense: number;
+  level: number; xp: number; maxHp: number; hp: number; hpRegen: number; moveRange: number; attackBonus: number; defense: number;
   weaponId: string; armorId: string; relicId: string | null; ringId: string | null;
   wellFed: boolean; cooldowns: Record<string, number>; gridX: number; gridZ: number;
 }
@@ -65,13 +65,18 @@ export interface ItemDef {
   slot: 'weapon' | 'armor' | 'relic' | 'ring' | 'consumable' | 'throwable' | 'material' | 'quest';
   rarity: 'common' | 'uncommon' | 'rare' | 'relic';
   icon: string; image?: string; weight?: number; value: number; description: string;
-  atkBonus?: number; defBonus?: number; hpBonus?: number; moveBonus?: number; rangeBonus?: number;
+  atkBonus?: number; defBonus?: number; hpBonus?: number; hpRegen?: number; moveBonus?: number; rangeBonus?: number;
   healHp?: number; buffAtk?: number; buffMove?: number; cleanseAll?: boolean; cureBleed?: boolean;
   throwKind?: 'oil' | 'holy_water' | 'frost_salt' | 'ash_chalk';
   passiveId?: string; passiveText?: string;
 }
 
 export interface InventoryEntry { itemId: string; qty: number; }
+export interface LootContainerState {
+  key: string; kind: 'chest' | 'pickup'; title: string; subtitle: string;
+  zoneId: ZoneId; regionId: string; instanceIndex?: number; pickupId?: string; pickupKind?: WorldPickupData['kind'];
+  gold: number; bookId?: string; items: InventoryEntry[]; xpGranted?: boolean;
+}
 
 export interface GameSettings {
   theme: UIThemeId; musicVolume: number; sfxVolume: number; musicMuted: boolean;
@@ -175,10 +180,11 @@ export interface SaveSlotMeta {
 
 export interface GameState {
   worldSeed: number; mode: GameMode; activeModal: ActiveModal; zone: ZoneId; currentRegionId: string;
-  party: HeroState[]; selectedHeroIndex: number; gold: number; inventory: InventoryEntry[];
+  party: HeroState[]; selectedHeroIndex: number; gold: number; inventory: InventoryEntry[]; bagSlots: Array<string | null>;
   temperedLevels: Record<string, number>; discoveredRegions: string[]; cleansedHearths: number[];
   hearthBlessings: Record<number, HearthBlessingId>; pendingBlessingHearth: number | null;
   defeatedEnemyKeys: string[]; openedChestKeys: string[]; collectedPickupKeys: string[];
+  lootContainers: Record<string, LootContainerState>; activeLootKey: string | null;
   unlockedBooks: string[]; discoveredClues: string[]; moralFlags: Record<string, string>;
   questProgress: Record<string, QuestProgress>;
   activeDialogueId: string | null; activeDialogueNodeId: string | null; activeShopId: ShopId | null; activeWell: WellTarget | null;

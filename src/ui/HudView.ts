@@ -77,10 +77,12 @@ export class HudView {
     onClick(container, '[data-party-idx]', (el) => { audioSystem.playSfx('click'); gameStore.selectHero(Number(el.dataset.partyIdx)); });
     onClick(container, '[data-open-modal]', (el) => { this.mobileMenuOpen = false; audioSystem.playSfx('click'); gameStore.setModal(el.dataset.openModal as 'bag' | 'journal' | 'map' | 'settings'); });
     onClick(container, '#desk-skirmish-btn, #mob-skirmish-btn', () => {
-      this.mobileMenuOpen = false; const leader = gameStore.state.party[0]; if (!leader) return;
+      this.mobileMenuOpen = false;
+      const selIdx = Math.max(0, Math.min(gameStore.state.party.length - 1, gameStore.state.selectedHeroIndex));
+      const leader = gameStore.state.party[selIdx] ?? gameStore.state.party[0]; if (!leader) return;
       const near = this.streamer.findNearbyEnemies(leader.gridX, leader.gridZ, 28);
       if (!near.length) { gameStore.notifyToast('No hostiles nearby. Travel outside towns to skirmish!', 'info'); return; }
-      audioSystem.playSfx('sword'); eventBus.emit('combat:start', { enemyInstanceIndices: near.slice(0, 3), regionId: gameStore.state.currentRegionId });
+      audioSystem.playSfx('sword'); eventBus.emit('combat:start', { enemyInstanceIndices: near.slice(0, 3), regionId: gameStore.state.currentRegionId, initiatorHeroIndex: selIdx, engagedEnemyInstanceIndex: near[0] });
     });
     onClick(container, '#desk-camp-btn, #mob-camp-btn', () => { this.mobileMenuOpen = false; audioSystem.playSfx('hearth'); gameStore.restAtCamp(); this.explorationCtrl.tryTriggerContextualBanter(undefined, true); });
     onClick(container, '#mobile-menu-toggle', () => { audioSystem.playSfx('click'); this.mobileMenuOpen = !this.mobileMenuOpen; this.renderExploration(container); });
@@ -112,8 +114,12 @@ export class HudView {
           : summary.attackTargets > 0 ? `⚡ FREE: Tap a red-ringed foe to cast ${selAbility.name} — keeps your main Attack!` : `⚡ FREE: Move closer first or pick another skill (${selAbility.name} range ${selAbility.range}).`;
         promptTone = 'action';
       } else if (activeUnit.hasActed) {
-        const ready = aliveHeroes.filter((u) => !this.combatCtrl.isHeroTurnExhausted(u) && u.uid !== activeUnit.uid);
-        promptBanner = ready.length ? `✓ ${activeHeroShort} acted! Advancing to ${shortHero(ready[0].name)}…` : '✓ Whole party has acted — End Turn →'; promptTone = 'done';
+        if (!activeUnit.hasMoved && !statusSystem.has(activeUnit, 'rooted')) {
+          promptBanner = `👟 ${activeHeroShort} acted — tap a blue tile to reposition, or press Tab / click another hero!`; promptTone = 'move';
+        } else {
+          const ready = aliveHeroes.filter((u) => !this.combatCtrl.isHeroTurnExhausted(u) && u.uid !== activeUnit.uid);
+          promptBanner = ready.length ? `✓ ${activeHeroShort} acted! Advancing to ${shortHero(ready[0].name)}…` : '✓ Whole party has acted — End Turn →'; promptTone = 'done';
+        }
       } else if (shoveActive) { promptBanner = summary.attackTargets > 0 ? '🤲 Tap an orange-ringed adjacent foe to Shove!' : '🤲 No adjacent foe to Shove — move closer or pick a skill.'; promptTone = summary.attackTargets > 0 ? 'action' : 'move'; }
       else if (combat.selectedThrowableId) { promptBanner = `🎯 Tap any amber tile within 5 spaces to hurl ${ITEM_REGISTRY[combat.selectedThrowableId]?.name ?? 'item'}!`; promptTone = 'action'; }
       else if (selAbility && (selAbility.kind === 'heal' || selAbility.kind === 'buff')) { promptBanner = `💚 Tap a green-ringed ally to cast ${selAbility.name}!`; promptTone = 'action'; }

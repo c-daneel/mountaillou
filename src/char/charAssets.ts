@@ -7,66 +7,37 @@ export interface UnpackedMesh {
   dF?: Float32Array; dSlim?: Float32Array; dStout?: Float32Array; dOld?: Float32Array;
   nF?: Float32Array; nSlim?: Float32Array; nStout?: Float32Array; nOld?: Float32Array;
 }
-
-export interface CharacterLook {
-  sex?: 'm' | 'f'; build?: 'slim' | 'average' | 'stout'; age?: 'young' | 'old';
-  hair?: string; beard?: string; kind?: string;
-}
-
+export interface CharacterLook { sex?: 'm' | 'f'; build?: 'slim' | 'average' | 'stout'; age?: 'young' | 'old'; hair?: string; beard?: string; kind?: string; }
 export interface BodyData {
-  n: number; pos: Float32Array; nrm: Float32Array; uv: Float32Array; ao: Uint8Array;
-  si: Uint8Array; sw: Uint8Array; index: Uint16Array;
+  n: number; pos: Float32Array; nrm: Float32Array; uv: Float32Array; ao: Uint8Array; si: Uint8Array; sw: Uint8Array; index: Uint16Array;
   neck?: Float32Array; neckF?: (lift: number) => Float32Array; neckP?: Float32Array; canonPos?: Float32Array | null;
 }
-
-// Only unpack & fetch foes actually spawned in Montaillou (eliminates wasted boot PNG fetches!)
 const USED_FOES = ['goblin', 'demon', 'skeleton'] as const;
-
 const TYPED_MAP: Record<string, new (buf: ArrayBuffer, off: number, len: number) => ArrayBufferView> = {
   float32: Float32Array, uint8: Uint8Array, uint16: Uint16Array, uint32: Uint32Array, int8: Int8Array, int16: Int16Array,
 };
-
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
-export function smoothstep(a: number, b: number, x: number): number {
-  const t = clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-}
+export function smoothstep(a: number, b: number, x: number): number { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 export const srgbLin = (v: number): number => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
 
 function unpackEntry(e: Record<string, unknown>, bin: ArrayBuffer): UnpackedMesh {
   const out: Record<string, unknown> = { count: e.count };
-  for (const k in e) {
-    if (k === 'count') continue;
-    const [off, len, kind] = e[k] as [number, number, string];
-    const Ctor = TYPED_MAP[kind];
-    if (Ctor) out[k] = new Ctor(bin, off, len);
-  }
+  for (const k in e) { if (k === 'count') continue; const [off, len, kind] = e[k] as [number, number, string], Ctor = TYPED_MAP[kind]; if (Ctor) out[k] = new Ctor(bin, off, len); }
   return out as unknown as UnpackedMesh;
 }
-
 function loadRawDataTexture(url: string): Promise<THREE.Texture | null> {
   return new Promise((resolve) => {
     const img = new Image(); img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      const tex = new THREE.Texture(img); tex.colorSpace = THREE.NoColorSpace;
-      tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = 4; tex.needsUpdate = true; resolve(tex);
-    };
+    img.onload = () => { const tex = new THREE.Texture(img); tex.colorSpace = THREE.NoColorSpace; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = 4; tex.needsUpdate = true; resolve(tex); };
     img.onerror = () => resolve(null); img.src = url;
   });
 }
-
 function createNoiseTexture(): THREE.DataTexture {
   const size = 128, data = new Uint8Array(size * size * 4);
-  let seed = 1337;
-  const next = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-  for (let i = 0; i < size * size; i++) {
-    data[i * 4] = (next() * 255) | 0; data[i * 4 + 1] = (next() * 255) | 0; data[i * 4 + 2] = (next() * 255) | 0; data[i * 4 + 3] = 255;
-  }
+  let seed = 1337; const next = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < size * size; i++) { data[i * 4] = (next() * 255) | 0; data[i * 4 + 1] = (next() * 255) | 0; data[i * 4 + 2] = (next() * 255) | 0; data[i * 4 + 3] = 255; }
   const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.minFilter = tex.magFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  return tex;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true; return tex;
 }
 
 export interface CharAssetBundle {
@@ -120,84 +91,53 @@ export function preloadCharacterAssets(): Promise<CharAssetBundle> {
   return bundlePromise;
 }
 
-const M_LAND = [0, 0.085, 0.48, 0.91, 1.52, 1.615, 1.861];
-const MALE_LAND = [0, 0.085, 0.488, 0.92, 1.475, 1.57, 1.816];
-const MALE_ARM_SCALE = 0.955;
-
+const M_LAND = [0, 0.085, 0.48, 0.91, 1.52, 1.615, 1.861], MALE_LAND = [0, 0.085, 0.488, 0.92, 1.475, 1.57, 1.816], MALE_ARM_SCALE = 0.955;
 function plerp1(y: number, s: number[], d: number[]): number {
   if (y <= s[0]) return d[0] + ((y - s[0]) * (d[1] - d[0])) / (s[1] - s[0]);
   for (let i = 1; i < s.length; i++) if (y <= s[i]) return d[i - 1] + ((y - s[i - 1]) * (d[i] - d[i - 1])) / (s[i] - s[i - 1]);
-  const n = s.length - 1;
-  return d[n] + ((y - s[n]) * (d[n] - d[n - 1])) / (s[n] - s[n - 1]);
+  const n = s.length - 1; return d[n] + ((y - s[n]) * (d[n] - d[n - 1])) / (s[n] - s[n - 1]);
 }
-
-export interface HeightMap {
-  toF: (y: number) => number; toM: (y: number) => number;
-  mapPart?: (pos: Float32Array, si: Uint8Array | Uint16Array, sw: Uint8Array | Float32Array) => Float32Array;
-  isMale: boolean;
-}
-
+export interface HeightMap { toF: (y: number) => number; toM: (y: number) => number; mapPart?: (pos: Float32Array, si: Uint8Array | Uint16Array, sw: Uint8Array | Float32Array) => Float32Array; isMale: boolean; }
 export function femaleHeightMap(bundle: CharAssetBundle): HeightMap | null {
-  const j = bundle.jointsF;
-  if (!j) return null;
+  const j = bundle.jointsF; if (!j) return null;
   const F = [0, j.lAnkle[1], j.lSh[1], j.lTh[1], j.lUA[1], j.head[1], j.headTop[1]];
   return { toF: (y) => plerp1(y, M_LAND, F), toM: (y) => plerp1(y, F, M_LAND), isMale: false };
 }
-
 export function maleHeightMap(): HeightMap {
   const ySh0 = 1.52 + MALE_SHAPE.shDrop, ySh1 = plerp1(1.52, M_LAND, MALE_LAND) + MALE_SHAPE.shDrop;
   const toF = (y: number) => plerp1(y, M_LAND, MALE_LAND), toM = (y: number) => plerp1(y, MALE_LAND, M_LAND);
   const mapPart = (pos: Float32Array, si: Uint8Array | Uint16Array, sw: Uint8Array | Float32Array) => {
     const o = new Float32Array(pos), n = o.length / 3, w8 = sw instanceof Uint8Array ? 1 / 255 : 1;
     for (let v = 0; v < n; v++) {
-      let wArm = 0;
-      for (let k = 0; k < 4; k++) {
-        const b = si[v * 4 + k];
-        if (b >= BI.lUA && b <= BI.rHand) wArm += sw[v * 4 + k] * w8;
-      }
-      const y = o[v * 3 + 1], yB = toF(y);
-      o[v * 3 + 1] = yB + (ySh1 + (y - ySh0) * MALE_ARM_SCALE - yB) * clamp(wArm, 0, 1);
+      let wArm = 0; for (let k = 0; k < 4; k++) { const b = si[v * 4 + k]; if (b >= BI.lUA && b <= BI.rHand) wArm += sw[v * 4 + k] * w8; }
+      const y = o[v * 3 + 1], yB = toF(y); o[v * 3 + 1] = yB + (ySh1 + (y - ySh0) * MALE_ARM_SCALE - yB) * clamp(wArm, 0, 1);
     }
     return o;
   };
   return { toF, toM, mapPart, isMale: true };
 }
-
 export function mapY(pos: Float32Array, fn: (y: number) => number): Float32Array {
-  const o = new Float32Array(pos);
-  for (let i = 1; i < o.length; i += 3) o[i] = fn(o[i]);
-  return o;
+  const o = new Float32Array(pos); for (let i = 1; i < o.length; i += 3) o[i] = fn(o[i]); return o;
 }
-
 export function smoothNormals(pos: Float32Array, index: Uint16Array | Uint32Array, src?: Uint16Array): Float32Array {
   const nv = pos.length / 3, out = new Float32Array(pos.length);
-  let ns = nv;
-  if (src) { ns = 0; for (let i = 0; i < src.length; i++) if (src[i] + 1 > ns) ns = src[i] + 1; }
+  let ns = nv; if (src) { ns = 0; for (let i = 0; i < src.length; i++) if (src[i] + 1 > ns) ns = src[i] + 1; }
   const acc = src ? new Float32Array(ns * 3) : out;
   for (let t = 0; t < index.length; t += 3) {
-    const ia = index[t], ib = index[t + 1], ic = index[t + 2];
-    const a = ia * 3, b = ib * 3, c = ic * 3;
+    const ia = index[t], ib = index[t + 1], ic = index[t + 2], a = ia * 3, b = ib * 3, c = ic * 3;
     const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
     const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    for (const v of [ia, ib, ic]) {
-      const k = (src ? src[v] : v) * 3;
-      acc[k] += nx; acc[k + 1] += ny; acc[k + 2] += nz;
-    }
+    for (const v of [ia, ib, ic]) { const k = (src ? src[v] : v) * 3; acc[k] += nx; acc[k + 1] += ny; acc[k + 2] += nz; }
   }
-  for (let i = 0; i < nv; i++) {
-    const k = (src ? src[i] : i) * 3, l = Math.hypot(acc[k], acc[k + 1], acc[k + 2]) || 1;
-    out[i * 3] = acc[k] / l; out[i * 3 + 1] = acc[k + 1] / l; out[i * 3 + 2] = acc[k + 2] / l;
-  }
+  for (let i = 0; i < nv; i++) { const k = (src ? src[i] : i) * 3, l = Math.hypot(acc[k], acc[k + 1], acc[k + 2]) || 1; out[i * 3] = acc[k] / l; out[i * 3 + 1] = acc[k + 1] / l; out[i * 3 + 2] = acc[k + 2] / l; }
   return out;
 }
-
 export function neckFieldFor(bundle: CharAssetBundle, lift = 0): Float32Array {
   if (bundle.neckCache[lift]) return bundle.neckCache[lift];
   const P = bundle.humanMeshes.body.pos, n = P.length / 3, F = new Float32Array(n);
   for (let v = 0; v < n; v++) {
-    const x = P[v * 3], py = P[v * 3 + 1], dz = P[v * 3 + 2] - NECK.zc;
-    const chin = dz > 0 ? Math.max(0, py - (NECK.y0 + 0.015)) : 0;
+    const x = P[v * 3], py = P[v * 3 + 1], dz = P[v * 3 + 2] - NECK.zc, chin = dz > 0 ? Math.max(0, py - (NECK.y0 + 0.015)) : 0;
     F[v] = 1 - Math.hypot(x / NECK.ax, dz / (dz > 0 ? NECK.az : NECK.zb)) + (py - lift - NECK.y0) / NECK.h + chin * (10 + chin * 600);
   }
   return (bundle.neckCache[lift] = F);

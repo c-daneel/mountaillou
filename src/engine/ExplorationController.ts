@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { getCachedGameData } from '../core/dataLoader';
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
+import type { HeroState } from '../core/types';
+import { getActiveHeroAbilities } from '../data/classes';
 import { ITEM_REGISTRY, REGION_CHEST_LOOT } from '../data/items';
 import { DUNGEON_PARENT_REGION, getRegionConfig, isDungeonZone } from '../data/regions';
 import { audioSystem } from '../systems/AudioSystem';
@@ -11,7 +13,7 @@ import { getZonePhysics } from '../world/WorldPhysics';
 import { characterAnimator } from './CharacterAnimator';
 import { getInteriorMeta, isInteriorZone } from './InteriorZones';
 import { livingWorld } from './LivingWorldSystem';
-import { clampDestinationOutsideObstacles, findNearestWalkable, findPathAStar, getZoneHeight, isTileWalkable, type GridPoint } from './Pathfinding';
+import { checkLineOfSight, clampDestinationOutsideObstacles, findNearestWalkable, findPathAStar, getZoneHeight, isTileWalkable, type GridPoint } from './Pathfinding';
 import type { SceneManager } from './SceneManager';
 import { createTerrainTileOutlineMesh, updateTerrainTileOutline, type BenchSeatTarget, type PickedWorldEntity, type WorldStreamer } from './WorldStreamer';
 
@@ -42,6 +44,7 @@ export class ExplorationController {
     this.pathMesh.visible = false; this.pathMesh.frustumCulled = false; this.pathMesh.renderOrder = 18;
     this.sceneMgr.scene.add(this.markerMesh, this.pathMesh);
     eventBus.on('combat:start', () => { this.pendingInteraction = null; this.clearAllPaths(true); this.streamer.clearAllSeatedHeroes(); });
+    eventBus.on('loot:emptied', ({ container }) => { if (container.pickupId) this.streamer.hideCollectedPickup(container.pickupId); });
     eventBus.on('zone:changed', ({ zone, spawnX, spawnZ, regionId }) => {
       this.streamer.clearAllSeatedHeroes();
       if (this.streamer.activeZone?.id === 'overworld' && zone !== 'overworld') {
@@ -264,6 +267,12 @@ export class ExplorationController {
     if (dest) { this.followingMove = gameStore.state.settings.cameraFollowOnMove; this.pendingInteraction = { pick, targetX: tx, targetZ: tz, interactRadius }; this.showMarker(dest); }
     else gameStore.notifyToast('Cannot find a walkable path there.', 'info');
   }
+  private getSelectedHeroEngageRadius(leader: HeroState, tx: number, tz: number): number {
+    const primary = getActiveHeroAbilities(leader)[0], wRng = ITEM_REGISTRY[leader.weaponId]?.rangeBonus ?? 0;
+    const eff = primary.range + (primary.kind === 'ranged' || primary.kind === 'combo_strafe' ? wRng : 0);
+    if (eff > 4.5 && checkLineOfSight(this.streamer.activeZone, Math.round(leader.gridX), Math.round(leader.gridZ), Math.round(tx), Math.round(tz), []) !== 'blocked') return eff + 0.35;
+    return 4.5;
+  }
   private getInteractionTarget(pick: PickedWorldEntity): { tx: number; tz: number; interactRadius: number } | null {
     const liveProp = pick.instanceIndex !== undefined ? this.streamer.getPropEntry(pick.instanceIndex) : undefined;
     const lx = liveProp ? liveProp.group.position.x : pick.instance?.x;
@@ -274,7 +283,10 @@ export class ExplorationController {
     if (pick.kind === 'npc' && lx !== undefined && lz !== undefined) return { tx: lx, tz: lz, interactRadius: 2.7 };
     if (pick.kind === 'chest' && pick.instance) return { tx: pick.instance.x, tz: pick.instance.z, interactRadius: 2.8 };
     if (pick.kind === 'hearth' && pick.instance) return { tx: pick.instance.x, tz: pick.instance.z, interactRadius: 3.4 };
-    if ((pick.kind === 'enemy' || pick.kind === 'wildlife') && lx !== undefined && lz !== undefined) return { tx: lx, tz: lz, interactRadius: 4.5 };
+    if ((pick.kind === 'enemy' || pick.kind === 'wildlife') && lx !== undefined && lz !== undefined) {
+      const party = gameStore.state.party, lead = party[Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex))] ?? party[0];
+      return { tx: lx, tz: lz, interactRadius: lead ? this.getSelectedHeroEngageRadius(lead, lx, lz) : 4.5 };
+    }
     if (pick.kind === 'portal') {
       if (pick.portalTargetZone && isInteriorZone(pick.portalTargetZone) && pick.instance) {
         const yaw = pick.instance.yaw || 0;
@@ -326,30 +338,27 @@ export class ExplorationController {
         audioSystem.playSfx('page'); gameStore.unlockBook(pk.bookId, book?.title ?? pk.label);
         eventBus.emit('pickup:collected', { pickupId: pk.id, kind: 'book', regionId: pk.region }); return;
       }
-      if (pk.kind === 'loot') {
+      if (pk.kind === 'loot' || pk.kind === 'cask' || pk.kind === 'ore' || pk.kind === 'herb') {
         if (alreadyDone) { audioSystem.playSfx('click'); gameStore.notifyToast(pk.inspectText || `You already searched the ${pk.label}.`, 'info'); return; }
-        gameStore.state.collectedPickupKeys.push(key); this.streamer.hideCollectedPickup(pk.id);
-        characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup'); audioSystem.playSfx('coin');
-        const found: string[] = [];
-        if (pk.gold) { gameStore.state.gold += pk.gold; found.push(`+${pk.gold}g`); }
-        if (pk.itemId) { const qty = pk.qty ?? 1; gameStore.addItem(pk.itemId, qty); found.push(`${qty}× ${ITEM_REGISTRY[pk.itemId]?.name ?? pk.itemId}`); }
+        characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup');
         if (pk.clueText) gameStore.addClue(pk.clueText);
-        gameStore.emitChange(); gameStore.notifyToast(`🔍 Searched ${pk.label}: ${found.join(' & ') || 'empty'}.`, 'quest');
-        eventBus.emit('pickup:collected', { pickupId: pk.id, kind: pk.itemId?.startsWith('mat_roman_silver') ? 'ore' : pk.itemId?.startsWith('mat_') ? 'herb' : 'loot', regionId: pk.region }); return;
+        const items = pk.itemId ? [{ itemId: pk.itemId, qty: pk.qty ?? 1 }] : [], gold = pk.gold ?? 0;
+        if (items.length === 0 && gold <= 0) {
+          gameStore.state.collectedPickupKeys.push(key); this.streamer.hideCollectedPickup(pk.id); audioSystem.playSfx('click');
+          gameStore.notifyToast(`🔍 Searched ${pk.label}: empty.`, 'info'); return;
+        }
+        audioSystem.playSfx('click');
+        gameStore.openLootContainer({
+          key: `pickup:${key}`, kind: 'pickup', title: pk.label, subtitle: pk.inspectText || 'Searchable Container',
+          zoneId: this.streamer.activeZone.id, regionId: pk.region, pickupId: pk.id, pickupKind: pk.kind, gold, items,
+        });
+        return;
       }
       if (pk.kind === 'inspect') {
         if (!alreadyDone) gameStore.state.collectedPickupKeys.push(key);
         if (pk.clueText) gameStore.addClue(pk.clueText);
         audioSystem.playSfx('page'); gameStore.notifyToast(`🕯️ ${pk.label}: ${pk.inspectText || 'Nothing further of note.'}`, 'clue');
         eventBus.emit('pickup:collected', { pickupId: pk.id, kind: 'inspect', regionId: pk.region }); return;
-      }
-      if (alreadyDone) return;
-      gameStore.state.collectedPickupKeys.push(key); this.streamer.hideCollectedPickup(pk.id);
-      characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup');
-      if (pk.itemId) {
-        const qty = pk.qty ?? 1; gameStore.addItem(pk.itemId, qty); audioSystem.playSfx('coin');
-        gameStore.notifyToast(`Collected ${qty}× ${ITEM_REGISTRY[pk.itemId]?.name ?? pk.label}!`, 'quest');
-        eventBus.emit('pickup:collected', { pickupId: pk.id, kind: pk.kind, regionId: pk.region });
       }
       return;
     }
@@ -367,7 +376,7 @@ export class ExplorationController {
     if (pick.kind === 'wildlife' && pick.instance && pick.instanceIndex !== undefined) {
       const wProp = this.streamer.getPropEntry(pick.instanceIndex), wx = wProp ? wProp.group.position.x : pick.instance.x, wz = wProp ? wProp.group.position.z : pick.instance.z;
       const targets = [pick.instanceIndex, ...this.streamer.findNearbyEnemies(wx, wz, 5.0, pick.instance.asset).filter((i) => i !== pick.instanceIndex).slice(0, 2), ...this.streamer.findNearbyEnemies(wx, wz, 6.5)].slice(0, 4);
-      audioSystem.playSfx('sword'); eventBus.emit('combat:start', { enemyInstanceIndices: targets, regionId: pick.instance.region || gameStore.state.currentRegionId }); return;
+      audioSystem.playSfx('sword'); eventBus.emit('combat:start', { enemyInstanceIndices: targets, regionId: pick.instance.region || gameStore.state.currentRegionId, initiatorHeroIndex: leadIdx, engagedEnemyInstanceIndex: pick.instanceIndex }); return;
     }
     if (pick.kind === 'enemy' && pick.instance && pick.instanceIndex !== undefined) {
       const eProp = this.streamer.getPropEntry(pick.instanceIndex);
@@ -383,7 +392,7 @@ export class ExplorationController {
         gameStore.state.moralFlags.met_shepherd = 'seen'; dialogueSystem.queueBossCombatAfterDialogue(enemies, regionId);
         eventBus.emit('dialogue:open', { dialogueId: 'dlg_hollow_shepherd' }); return;
       }
-      audioSystem.playSfx('sword'); eventBus.emit('combat:start', { enemyInstanceIndices: enemies, regionId });
+      audioSystem.playSfx('sword'); eventBus.emit('combat:start', { enemyInstanceIndices: enemies, regionId, initiatorHeroIndex: leadIdx, engagedEnemyInstanceIndex: pick.instanceIndex });
       return;
     }
     if (pick.kind === 'hearth' && pick.hearthNumber) {
@@ -408,18 +417,18 @@ export class ExplorationController {
     if (pick.kind === 'chest' && pick.instanceIndex !== undefined) {
       const key = `${this.streamer.activeZone.id}:${pick.instanceIndex}`;
       if (gameStore.state.openedChestKeys.includes(key)) { gameStore.notifyToast('This strongbox has already been emptied.', 'info'); return; }
-      gameStore.state.openedChestKeys.push(key);
-      const curated = REGION_CHEST_LOOT[pick.instance?.region || gameStore.state.currentRegionId];
+      const regId = pick.instance?.region || gameStore.state.currentRegionId, curated = REGION_CHEST_LOOT[regId];
       const gold = curated ? curated.gold : 32 + Math.floor(Math.random() * 22);
-      const rewardItemId = curated ? curated.itemId : 'con_rowan_tonic';
-      gameStore.grantXpAndGold(40, gold); gameStore.addItem(rewardItemId, 1);
-      if (curated?.bonusMat) gameStore.addItem(curated.bonusMat, 1);
-      if (curated?.bookId) {
-        const book = getCachedGameData()?.story.books.find((b) => b.id === curated.bookId);
-        if (book) gameStore.unlockBook(book.id, book.title);
-      }
-      audioSystem.playSfx('coin');
-      gameStore.notifyToast(`Looted ${pick.instance?.label || 'Strongbox'}: +${gold}g & ${ITEM_REGISTRY[rewardItemId]?.name ?? 'Rowan Tonic'}!`, 'quest');
+      const items = [{ itemId: curated ? curated.itemId : 'con_rowan_tonic', qty: 1 }];
+      if (curated?.bonusMat) items.push({ itemId: curated.bonusMat, qty: 1 });
+      characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup');
+      audioSystem.playSfx('click');
+      gameStore.openLootContainer({
+        key: `chest:${key}`, kind: 'chest', title: pick.instance?.label || 'Iron-Bound Strongbox',
+        subtitle: getCachedGameData()?.world.regions.find((r) => r.id === regId)?.name ?? regId.replace(/_/g, ' '),
+        zoneId: this.streamer.activeZone.id, regionId: regId, instanceIndex: pick.instanceIndex,
+        gold, bookId: curated?.bookId, items, discoveryXp: 40,
+      });
       return;
     }
     if (pick.kind === 'portal' && pick.portalTargetZone) {
@@ -478,6 +487,7 @@ export class ExplorationController {
       if (this.markerLife <= 0) this.markerMesh.visible = false;
     }
     if (gameStore.state.mode !== 'exploration' || party.length === 0) { this.pathMesh.visible = false; return; }
+    gameStore.tickOutOfCombatRegen(dt);
     const leader = party[leadIdx] ?? party[0], zone = this.streamer.activeZone;
     let anyMoving = false, leaderMoving = false;
     const movingFlags = new Array<boolean>(party.length).fill(false);
@@ -518,7 +528,8 @@ export class ExplorationController {
       }
       const d = Math.hypot(leader.gridX - pi.targetX, leader.gridZ - pi.targetZ);
       const leadDone = !this.heroPaths[leadIdx] || (this.heroCursors[leadIdx] ?? 0) >= this.heroPaths[leadIdx].length;
-      if (leadDone && d <= pi.interactRadius + 1.5) {
+      const inRangeNow = (pi.pick.kind === 'enemy' || pi.pick.kind === 'wildlife') && d <= this.getSelectedHeroEngageRadius(leader, pi.targetX, pi.targetZ);
+      if (inRangeNow || (leadDone && d <= pi.interactRadius + 1.5)) {
         this.pendingInteraction = null; this.clearAllPaths(true);
         const leadMesh = this.streamer.getHeroGroup(leadIdx);
         if (leadMesh && d > 0.15) leadMesh.rotation.y = Math.atan2(pi.targetX - leader.gridX, pi.targetZ - leader.gridZ);
