@@ -111,14 +111,20 @@ export function placeClosedWallLoop(host: WallBuilderHost, opts: WallLoopOpts): 
   }
 }
 
-export function placeCliffBand(host: WallBuilderHost, points: Array<[number, number]>, region: string, scale = 1.25, spacing = 4.1, flip = false): void {
+export function placeCliffBand(host: WallBuilderHost, points: Array<[number, number]>, region: string, scale = 1.25, spacing = 4.1, flip = false, asset = 'kit_limestone_cliff_face', yOverride?: number): void {
+  let seg = 0;
   for (let i = 0; i < points.length - 1; i++) {
     const a = points[i], b = points[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (len < 0.8) continue;
     const n = Math.max(1, Math.round(len / spacing)), yaw = Math.atan2(-(b[1] - a[1]), b[0] - a[0]) + (flip ? Math.PI : 0);
     for (let k = 0; k < n; k++) {
       const t = (k + 0.5) / n;
-      host.place('kit_limestone_cliff_face', lerp(a[0], b[0], t), lerp(a[1], b[1], t), yaw, scale, region, undefined, { occRadius: 1.85 });
+      const useAsset = asset === 'tall_alt' ? (seg % 2 === 0 ? 'kit_cliff_wall_tall_a' : 'kit_cliff_wall_tall_b') : asset;
+      host.place(useAsset, lerp(a[0], b[0], t), lerp(a[1], b[1], t), yaw, scale, region, undefined, {
+        ...(yOverride !== undefined ? { yOverride } : {}),
+        occRadius: useAsset.includes('tall') ? 2.1 : 1.85,
+      });
+      seg++;
     }
   }
 }

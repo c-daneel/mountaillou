@@ -131,32 +131,33 @@ for (let slot = 0; slot < 12; slot++) {
         bumpH = 0.42 + tuft * 0.22 + (softBlade - 0.5) * 0.12;
 
         if (slot === SLOT_GRASS) {
-          r = 56 + tuft * 34 + softBlade * 8;
-          g = 76 + tuft * 36 + softBlade * 10;
-          b = 34 + tuft * 18 + softBlade * 4;
+          const sunGold = n1 > 0.52 ? (n1 - 0.52) * 1.45 : 0;
+          r = 96 + tuft * 44 + softBlade * 10 + sunGold * 34;
+          g = 112 + tuft * 40 + softBlade * 12 + sunGold * 20;
+          b = 50 + tuft * 22 + softBlade * 6 + sunGold * 8;
         } else if (slot === SLOT_MEADOW) {
-          const dry = n1 > 0.56 ? (n1 - 0.56) * 1.6 : 0;
-          r = 66 + tuft * 34 + dry * 44;
-          g = 80 + tuft * 32 + dry * 26;
-          b = 38 + tuft * 18 + dry * 6;
+          const dry = n1 > 0.44 ? (n1 - 0.44) * 1.55 : 0;
+          r = 122 + tuft * 42 + dry * 40;
+          g = 124 + tuft * 34 + dry * 26;
+          b = 58 + tuft * 22 + dry * 10;
         } else {
-          r = 44 + tuft * 28 + (softBlade > 0.72 ? 22 : 0);
-          g = 58 + tuft * 28 + (softBlade > 0.72 ? 10 : 0);
-          b = 30 + tuft * 16;
+          r = 72 + tuft * 34 + (softBlade > 0.70 ? 24 : 0);
+          g = 88 + tuft * 32 + (softBlade > 0.70 ? 12 : 0);
+          b = 42 + tuft * 18;
         }
-        if (n2 < 0.24) {
-          const soilM = (0.24 - n2) / 0.24;
-          r = r * (1 - soilM * 0.48) + 86 * (soilM * 0.48);
-          g = g * (1 - soilM * 0.48) + 70 * (soilM * 0.48);
-          b = b * (1 - soilM * 0.48) + 48 * (soilM * 0.48);
+        if (n2 < 0.26) {
+          const soilM = (0.26 - n2) / 0.26;
+          r = r * (1 - soilM * 0.50) + 144 * (soilM * 0.50);
+          g = g * (1 - soilM * 0.50) + 128 * (soilM * 0.50);
+          b = b * (1 - soilM * 0.50) + 98 * (soilM * 0.50);
         }
       } else if (slot === SLOT_WHEAT) {
         const nSoil = fbmTile(u, v, 6, 44);
         const furrow = Math.sin(v * Math.PI * 8 + nSoil * 1.8) * 0.5 + 0.5;
         const grain = fbmTile(u, v, 12, 49);
-        r = 118 + furrow * 22 + grain * 16;
-        g = 98 + furrow * 18 + grain * 14;
-        b = 50 + furrow * 9 + grain * 8;
+        r = 156 + furrow * 26 + grain * 18;
+        g = 132 + furrow * 22 + grain * 14;
+        b = 68 + furrow * 12 + grain * 8;
         bumpH = 0.32 + furrow * 0.24 + grain * 0.16;
       } else if (slot === SLOT_COBBLE_ROAD || slot === SLOT_PLAZA || slot === SLOT_DUNGEON) {
         const rows = slot === SLOT_PLAZA ? 4 : slot === SLOT_DUNGEON ? 3 : 5;
@@ -180,20 +181,20 @@ for (let slot = 0; slot < 12; slot++) {
         bumpH = 0.18 + dome * (0.58 + grain * 0.14);
 
         if (slot === SLOT_COBBLE_ROAD) {
-          const sr = 124 + shade * 30 + (warmShift - 0.5) * 18 + grain * 10;
-          const sg = 115 + shade * 26 + (warmShift - 0.5) * 10 + grain * 9;
-          const sb = 100 + shade * 20 - (warmShift - 0.5) * 8 + grain * 8;
-          const mossy = grain < 0.32;
-          const mr = mossy ? 64 : 74, mg = mossy ? 76 : 67, mb = mossy ? 46 : 55;
+          const sr = 148 + shade * 26 + (warmShift - 0.5) * 16 + grain * 10;
+          const sg = 140 + shade * 24 + (warmShift - 0.5) * 10 + grain * 9;
+          const sb = 124 + shade * 18 - (warmShift - 0.5) * 6 + grain * 8;
+          const mossy = grain < 0.28;
+          const mr = mossy ? 102 : 114, mg = mossy ? 108 : 105, mb = mossy ? 74 : 88;
           r = mr + (sr - mr) * stoneMask;
           g = mg + (sg - mg) * stoneMask;
           b = mb + (sb - mb) * stoneMask;
         } else if (slot === SLOT_PLAZA) {
-          const sr = 138 + shade * 26 + (warmShift - 0.5) * 16 + grain * 10;
-          const sg = 129 + shade * 24 + (warmShift - 0.5) * 10 + grain * 9;
-          const sb = 113 + shade * 18 - (warmShift - 0.5) * 6 + grain * 8;
-          const mossy = grain < 0.34;
-          const mr = mossy ? 62 : 76, mg = mossy ? 78 : 70, mb = mossy ? 48 : 58;
+          const sr = 156 + shade * 24 + (warmShift - 0.5) * 14 + grain * 10;
+          const sg = 148 + shade * 22 + (warmShift - 0.5) * 10 + grain * 9;
+          const sb = 132 + shade * 18 - (warmShift - 0.5) * 6 + grain * 8;
+          const mossy = grain < 0.28;
+          const mr = mossy ? 102 : 118, mg = mossy ? 110 : 110, mb = mossy ? 78 : 94;
           r = mr + (sr - mr) * stoneMask;
           g = mg + (sg - mg) * stoneMask;
           b = mb + (sb - mb) * stoneMask;
@@ -208,33 +209,25 @@ for (let slot = 0; slot < 12; slot++) {
       } else if (slot === SLOT_DIRT_ROAD) {
         const n1 = fbmTile(u, v, 6, 201);
         const n2 = fbmTile(u, v, 14, 211);
-        r = 128 + n1 * 28 + n2 * 14;
-        g = 107 + n1 * 23 + n2 * 11;
-        b = 78 + n1 * 17 + n2 * 9;
+        const peb = fbmTile(u, v, 28, 223);
+        r = 154 + n1 * 30 + n2 * 14 + (peb - 0.5) * 14;
+        g = 136 + n1 * 26 + n2 * 12 + (peb - 0.5) * 12;
+        b = 104 + n1 * 20 + n2 * 10 + (peb - 0.5) * 10;
         bumpH = 0.32 + n1 * 0.24 + n2 * 0.16;
       } else if (slot === SLOT_CLIFF) {
-        const warp = (fbmTile(u, v, 4, 301) - 0.5) * 0.20;
-        const strataPos = v * 5.0 + warp * 3.0;
-        const bandId = Math.floor(strataPos);
-        const bandFrac = strataPos - bandId;
-        const ledgeShadow = Math.min(1, Math.min(bandFrac, 1 - bandFrac) * 6.0);
-        const bandTint = hash2(((bandId % 5) + 5) % 5, 3, 311);
+        // Pale warm-grey fractured Pyrenean karst limestone (zero repeating horizontal zebra stripes!)
+        const nMacro = fbmTile(u, v, 4, 301);
         const nMed = fbmTile(u, v, 8, 317);
-        const nFine = fbmTile(u, v, 16, 331);
-        let cr = 108 + bandTint * 20 + nMed * 22 + nFine * 10;
-        let cg = 101 + bandTint * 18 + nMed * 20 + nFine * 9;
-        let cb = 90 + bandTint * 14 + nMed * 16 + nFine * 8;
-        const shadeF = 0.78 + 0.22 * ledgeShadow;
-        r = cr * shadeF;
-        g = cg * shadeF;
-        b = cb * shadeF;
-        if (bandFrac < 0.22 && nMed > 0.44) {
-          const mossM = ((0.22 - bandFrac) / 0.22) * 0.42;
-          r = r * (1 - mossM) + 66 * mossM;
-          g = g * (1 - mossM) + 84 * mossM;
-          b = b * (1 - mossM) + 42 * mossM;
-        }
-        bumpH = 0.30 + ledgeShadow * 0.28 + nMed * 0.20 + nFine * 0.10;
+        const nFine = fbmTile(u, v, 18, 331);
+        const joint = Math.abs(fbmTile(u + nMacro * 0.12, v * 0.8 + nMed * 0.10, 6, 349) - 0.5);
+        const crackShade = 0.80 + 0.20 * Math.min(1, joint * 6.5);
+        let cr = 148 + nMacro * 24 + nMed * 18 + nFine * 10;
+        let cg = 142 + nMacro * 22 + nMed * 17 + nFine * 9;
+        let cb = 131 + nMacro * 18 + nMed * 15 + nFine * 8;
+        r = cr * crackShade;
+        g = cg * crackShade;
+        b = cb * crackShade;
+        bumpH = 0.35 + crackShade * 0.25 + nMed * 0.20 + nFine * 0.10;
       } else if (slot === SLOT_RIVERBED) {
         const n1 = fbmTile(u, v, 12, 401);
         const peb = fbmTile(u, v, 28, 409);

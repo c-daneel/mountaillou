@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
+import { KarstCluster, KARST_PAL } from './rockSculptHelper.mjs';
 
 const ROOT = path.resolve('D:/Montaillou');
 const MODELS_DIR = path.join(ROOT, 'models');
@@ -35,6 +36,10 @@ class AssetBuilder {
     if (x || y || z) g.translate(x, y, z);
     if (!g.getAttribute('normal')) g.computeVertexNormals();
     this.buckets[bucket].push({ geo: g, rgb: hexToLinRgb(hex, shade) });
+  }
+  addVColGeo(geo, colors, bucket = 'matte') {
+    if (!geo.getAttribute('normal')) geo.computeVertexNormals();
+    this.buckets[bucket].push({ geo, colors });
   }
   box(w, h, d, hex, x, y, z, ry = 0, bucket = 'matte', rx = 0, rz = 0, shade = 1) {
     this.addGeo(new THREE.BoxGeometry(w, h, d), hex, bucket, x, y, z, rx, ry, rz, 1, 1, 1, shade);
@@ -76,6 +81,21 @@ class AssetBuilder {
     this.cyl(0.32 * scale, 0.20 * scale, 0.28 * scale, 8, iron, x, yBase + 0.46 * scale, z, 0, 0, 0, 'metal');
     this.addGeo(new THREE.OctahedronGeometry(0.24 * scale, 0), flameA, 'emissive', x, yBase + 0.70 * scale, z, 0.2, 0.4, 0, 0.9, 1.35, 0.9);
     this.addGeo(new THREE.OctahedronGeometry(0.16 * scale, 0), flameB, 'emissive', x, yBase + 0.84 * scale, z, -0.1, 0.9, 0.1, 0.75, 1.4, 0.75);
+  }
+  stoneCourse(w, h, d, yBase, zCenter, cols, rows, pal = [PAL.stoneA, PAL.stoneB, PAL.stoneC, PAL.quoin], jitter = 0.035, xCenter = 0) {
+    const cw = w / cols, ch = h / rows;
+    for (let r = 0; r < rows; r++) {
+      const stagger = (r % 2) * cw * 0.42;
+      for (let c = 0; c < cols; c++) {
+        const bx = -w * 0.5 + (c + 0.5) * cw + (stagger > 0 && c === cols - 1 ? -cw * 0.25 : stagger * 0.35);
+        const bw = Math.min(cw * 0.94, w * 0.5 - Math.abs(bx) + cw * 0.45);
+        if (bw < 0.14) continue;
+        const hash = Math.abs(Math.sin(r * 19.7 + c * 43.1 + yBase * 7.3));
+        const hex = pal[Math.floor(hash * pal.length) % pal.length];
+        const zOff = (hash - 0.5) * jitter;
+        this.box(bw, ch * 0.90, d + Math.abs(zOff) * 1.4, hex, xCenter + bx, yBase + (r + 0.5) * ch, zCenter + zOff * 0.5, 0, 'matte', 0, 0, 0.92 + hash * 0.14);
+      }
+    }
   }
   windowLit(x, y, z, w, h, d, axis = 'z', frameHex = 0x482d1a) {
     const glow = 0xffc86b;
@@ -122,9 +142,11 @@ class AssetBuilder {
       const idxArr = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
       const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
       let vo = 0, io = 0;
-      for (const { geo, rgb } of parts) {
+      for (const { geo, rgb, colors } of parts) {
         const pa = geo.getAttribute('position'), na = geo.getAttribute('normal'), ix = geo.getIndex();
-        const r8 = Math.round(rgb[0] * 255), g8 = Math.round(rgb[1] * 255), b8 = Math.round(rgb[2] * 255);
+        const r8 = rgb ? Math.round(rgb[0] * 255) : 255;
+        const g8 = rgb ? Math.round(rgb[1] * 255) : 255;
+        const b8 = rgb ? Math.round(rgb[2] * 255) : 255;
         for (let i = 0; i < pa.count; i++) {
           const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), o = (vo + i) * 3, c = (vo + i) * 4;
           posArr[o] = x; posArr[o + 1] = y; posArr[o + 2] = z;
@@ -134,7 +156,12 @@ class AssetBuilder {
             if (v < overallMin[a]) overallMin[a] = v; if (v > overallMax[a]) overallMax[a] = v;
           }
           nrmArr[o] = na.getX(i); nrmArr[o + 1] = na.getY(i); nrmArr[o + 2] = na.getZ(i);
-          colArr[c] = r8; colArr[c + 1] = g8; colArr[c + 2] = b8; colArr[c + 3] = 255;
+          if (colors) {
+            const sc = i * 4;
+            colArr[c] = colors[sc]; colArr[c + 1] = colors[sc + 1]; colArr[c + 2] = colors[sc + 2]; colArr[c + 3] = colors[sc + 3];
+          } else {
+            colArr[c] = r8; colArr[c + 1] = g8; colArr[c + 2] = b8; colArr[c + 3] = 255;
+          }
         }
         if (ix) for (let i = 0; i < ix.count; i++) idxArr[io + i] = ix.getX(i) + vo;
         else for (let i = 0; i < pa.count; i++) idxArr[io + i] = i + vo;
@@ -177,12 +204,16 @@ class AssetBuilder {
 }
 
 const PAL = {
-  stoneA: 0xa49c8e, stoneB: 0x8f8779, stoneC: 0x787268, quoin: 0xb9b0a1,
-  greyA: 0x8c8f94, greyB: 0x74787f, greyC: 0x5d626a, darkStone: 0x4b515a,
-  slateA: 0x3b4450, slateB: 0x4b5563, slateDark: 0x2f3742,
-  oakDark: 0x4c301c, oakMid: 0x6c4829, oakLight: 0x8a613c,
-  plaster: 0xd8cdb6, plasterWarm: 0xcabca1, iron: 0x323740,
-  foixRed: 0xb32025, foixGold: 0xdfa932, moss: 0x556c38,
+  stoneA: 0x918775, stoneB: 0x7e7463, stoneC: 0x675f51, quoin: 0xa49986,
+  greyA: 0x8a8274, greyB: 0x766e61, greyC: 0x625b4f, darkStone: 0x4c4740,
+  slateA: 0x484a4d, slateB: 0x56585b, slateDark: 0x393b3e,
+  oakDark: 0x482d1a, oakMid: 0x6a4628, oakLight: 0x885f3a,
+  plaster: 0xd4c6ab, plasterWarm: 0xc2b294, iron: 0x32363c,
+  foixRed: 0xb32025, foixGold: 0xdfa932, moss: 0x566935,
+  dirtA: 0xa28e6d, dirtB: 0x8e7b5c, dirtDark: 0x6f5f47,
+  karstHi: 0xc2bcb0, karstMid: 0xa29c90, karstLo: 0x6b665d,
+  ashlarA: 0x999286, ashlarB: 0x817b70, ashlarC: 0x656057,
+  abbeyA: 0xb4ab9b, abbeyB: 0x9b9282, abbeyC: 0x7c7568, abbeyDark: 0x383635,
 };
 
 const ASSETS = {
@@ -259,10 +290,12 @@ const ASSETS = {
   },
 
   kit_castellas_bailey_wall(b) {
-    // Clean continuous crenellated castle curtain wall (x: -2.35..2.35, z: -0.52..0.52, deep skirt to -1.15)
-    b.box(4.76, 1.35, 1.04, PAL.stoneC, 0, -0.48, 0);
-    b.box(4.70, 2.55, 0.88, PAL.stoneA, 0, 1.44, 0);
-    for (const mx of [-1.96, -0.98, 0, 0.98, 1.96]) b.box(0.56, 0.62, 0.36, PAL.quoin, mx, 3.02, 0.28);
+    // Clean continuous weathered limestone crenellated castle curtain wall (x: -2.35..2.35, deep skirt to -1.65)
+    b.box(4.76, 1.85, 1.08, PAL.stoneC, 0, -0.72, 0);
+    b.box(4.70, 2.55, 0.88, PAL.stoneB, 0, 1.44, 0);
+    b.stoneCourse(4.66, 2.40, 0.92, 0.18, 0, 6, 4);
+    b.box(4.76, 0.16, 1.00, PAL.quoin, 0, 2.74, 0);
+    for (const mx of [-1.96, -0.98, 0, 0.98, 1.96]) b.box(0.56, 0.62, 0.36, PAL.quoin, mx, 3.10, 0.28);
     // Inner timber catwalk beam
     b.box(4.62, 0.14, 0.62, PAL.oakMid, 0, 2.26, -0.58);
     for (const px of [-1.65, 0, 1.65]) b.box(0.14, 2.35, 0.14, PAL.oakDark, px, 1.12, -0.80);
@@ -270,26 +303,26 @@ const ASSETS = {
 
   // === 2. MODULAR ZERO-GAP WALL, GATE & BRIDGE KITS ===
   kit_drystone_wall_seg(b) {
-    b.box(4.32, 0.88, 0.72, PAL.stoneC, 0, -0.34, 0);
-    b.box(4.28, 0.96, 0.62, PAL.stoneB, 0, 0.56, 0);
+    b.box(4.32, 1.18, 0.72, PAL.stoneC, 0, -0.48, 0);
+    b.box(4.28, 0.96, 0.60, PAL.stoneC, 0, 0.56, 0);
+    b.stoneCourse(4.24, 0.94, 0.66, 0.08, 0, 7, 3);
     for (let i = 0; i < 7; i++) {
       const sx = -1.86 + i * 0.62;
       b.box(0.56, 0.20, 0.68, i % 2 === 0 ? PAL.stoneA : PAL.quoin, sx, 1.10 + (i % 3) * 0.02, 0);
-      b.box(0.48, 0.28, 0.66, i % 2 === 1 ? PAL.stoneA : PAL.stoneC, sx + 0.08, 0.44 + (i % 2) * 0.22, 0);
     }
-    for (const sx of [-2.12, 2.12]) b.cyl(0.32, 0.36, 1.65, 8, PAL.stoneB, sx, 0.28, 0);
+    for (const sx of [-2.12, 2.12]) b.cyl(0.32, 0.36, 1.75, 8, PAL.stoneB, sx, 0.24, 0);
   },
 
   kit_drystone_corner_pier(b) {
-    b.cyl(0.48, 0.56, 1.92, 10, PAL.stoneB, 0, 0.18, 0);
+    b.cyl(0.48, 0.56, 2.02, 10, PAL.stoneB, 0, 0.14, 0);
     b.cyl(0.54, 0.52, 0.20, 10, PAL.quoin, 0, 1.20, 0);
   },
 
   kit_drystone_paddock_gate(b) {
     // Left & right drystone piers + wings (x in [-2.16,-0.98] & [0.98,2.16]) leaving central 1.96m walkable!
     for (const sx of [-1, 1]) {
-      b.box(1.16, 1.68, 0.68, PAL.stoneB, sx * 1.58, 0.18, 0);
-      b.box(0.52, 1.96, 0.66, PAL.stoneA, sx * 1.18, 0.38, 0);
+      b.box(1.16, 1.88, 0.68, PAL.stoneB, sx * 1.58, 0.10, 0);
+      b.box(0.52, 2.06, 0.66, PAL.stoneA, sx * 1.18, 0.34, 0);
       b.box(0.58, 0.16, 0.72, PAL.quoin, sx * 1.18, 1.40, 0);
     }
     // Open wooden gate leaf swung inward on left pier
@@ -299,10 +332,13 @@ const ASSETS = {
   },
 
   kit_castrum_perimeter_wall(b) {
-    b.box(4.56, 1.35, 0.96, PAL.stoneC, 0, -0.52, 0);
-    b.box(4.52, 2.58, 0.84, PAL.stoneA, 0, 1.38, 0);
-    b.box(4.58, 0.20, 0.98, PAL.slateA, 0, 2.74, 0);
-    for (const bx of [-1.45, 0, 1.45]) b.box(0.38, 2.25, 0.22, PAL.stoneB, bx, 1.18, 0.48);
+    // Authentic warm Pyrenean crenellated rubble-stone village curtain wall (NO blue cap!)
+    b.box(4.56, 1.85, 1.00, PAL.stoneC, 0, -0.76, 0);
+    b.box(4.52, 2.38, 0.84, PAL.stoneB, 0, 1.24, 0);
+    b.stoneCourse(4.48, 2.28, 0.90, 0.08, 0, 6, 4);
+    b.box(4.58, 0.16, 0.96, PAL.quoin, 0, 2.48, 0);
+    for (const mx of [-1.86, -0.93, 0, 0.93, 1.86]) b.box(0.52, 0.44, 0.34, PAL.stoneA, mx, 2.74, 0.24);
+    for (const bx of [-1.45, 0, 1.45]) b.box(0.38, 2.25, 0.24, PAL.stoneC, bx, 1.14, 0.48);
   },
 
   kit_castrum_round_turret(b) {
@@ -380,8 +416,9 @@ const ASSETS = {
   },
 
   kit_valfoix_bastion_wall(b) {
-    b.box(4.56, 1.45, 1.12, PAL.greyC, 0, -0.58, 0);
-    b.box(4.52, 2.68, 0.94, PAL.greyA, 0, 1.42, 0);
+    b.box(4.56, 1.85, 1.12, PAL.greyC, 0, -0.78, 0);
+    b.box(4.52, 2.68, 0.94, PAL.greyB, 0, 1.42, 0);
+    b.stoneCourse(4.48, 2.50, 0.98, 0.14, 0, 6, 4, [PAL.greyA, PAL.greyB, PAL.greyC, PAL.quoin]);
     b.box(4.52, 0.14, 0.72, PAL.oakMid, 0, 2.48, -0.62);
     for (const mx of [-1.90, -0.95, 0, 0.95, 1.90]) b.box(0.54, 0.62, 0.36, PAL.quoin, mx, 3.06, 0.28);
   },
@@ -757,23 +794,147 @@ const ASSETS = {
   },
 
   kit_abbey_ruined_nave(b) {
-    // Multi-bay ruined Gothic Cistercian abbey nave arcade walls & broken pillars
-    b.box(8.80, 0.42, 5.20, PAL.greyC, 0, -0.05, 0);
-    for (const sz of [-2.42, 2.42]) {
-      for (const px of [-3.9, -1.95, 0, 1.95, 3.9]) {
-        const h = Math.abs(px) < 2.5 ? 4.35 : 3.45;
-        b.box(0.62, h, 0.68, PAL.greyA, px, h * 0.5 + 0.12, sz);
+    // Soaring Gothic Cistercian abbey ruined nave matching 15_sunken_abbey_angled.jpg
+    // Preserves exact footprint X=[-4.35..5.85], Z=[-2.72..2.72], deep plinth to -0.85
+    // Foundation & nave floor slab
+    b.box(9.85, 1.00, 5.24, PAL.abbeyC, 0.72, -0.35, 0);
+    b.box(8.10, 0.14, 3.60, PAL.abbeyB, 0.05, 0.08, 0);
+
+    // === TALL INTACT WEST GABLE FACADE ON -X END (x = -3.86) ===
+    // Flanking stepped Gothic corner buttress piers (staying strictly inside [-4.35..5.85, -2.72..2.72])
+    for (const sz of [-1, 1]) {
+      b.box(0.68, 5.55, 0.54, PAL.abbeyA, -3.86, 2.75, sz * 2.38);
+      b.box(0.84, 3.20, 0.60, PAL.abbeyB, -3.90, 1.60, sz * 2.36);
+      b.box(0.74, 0.24, 0.62, PAL.quoin, -3.88, 3.24, sz * 2.36);
+      b.box(0.62, 0.22, 0.56, PAL.quoin, -3.86, 5.58, sz * 2.38);
+      // Corner pinnacle spires
+      b.cone(0.28, 0.92, 4, PAL.abbeyA, -3.86, 6.14, sz * 2.38, 0, Math.PI * 0.25);
+    }
+    // Lower west facade flanking portal jamb walls + pointed Gothic doorway arch
+    for (const sz of [-1, 1]) {
+      b.box(0.56, 5.45, 1.48, PAL.abbeyA, -3.84, 2.72, sz * 1.62);
+      b.box(0.68, 2.35, 0.34, PAL.quoin, -3.88, 1.18, sz * 0.92);
+    }
+    // Recessed dark portal opening + pointed arch hoodmould
+    b.box(0.36, 2.25, 1.56, PAL.abbeyDark, -3.76, 1.12, 0);
+    b.box(0.76, 0.22, 2.15, PAL.abbeyB, -3.90, 0.08, 0);
+    for (let k = -4; k <= 4; k++) {
+      const a = (k / 4) * 1.15;
+      const py = 2.02 + Math.cos(a) * 0.52 + (1 - Math.abs(k) / 4) * 0.24;
+      const pz = Math.sin(a) * 0.86;
+      b.box(0.66, 0.26, 0.28, k === 0 ? PAL.quoin : PAL.abbeyA, -3.88, py, pz, 0, 'matte', a * 0.8);
+    }
+    // Mid-spandrel masonry around & above the Rose Window
+    b.box(0.54, 0.58, 4.40, PAL.abbeyA, -3.84, 2.86, 0);
+    b.box(0.54, 0.48, 4.40, PAL.abbeyB, -3.84, 5.42, 0);
+    for (const sz of [-1, 1]) {
+      b.box(0.54, 2.15, 0.95, PAL.abbeyA, -3.84, 4.18, sz * 1.72);
+    }
+    // === CIRCULAR STONE TRACERIED ROSE WINDOW (center x=-3.84, y=4.18, z=0, R=1.12) ===
+    const roseY = 4.18, roseR = 1.12;
+    // Recessed dark window backdrop disc so tracery reads sharply from both sides
+    b.cyl(roseR - 0.06, roseR - 0.06, 0.16, 16, PAL.abbeyDark, -3.84, roseY, 0, 0, 0, Math.PI * 0.5);
+    // Outer stone circular ring (16 segments)
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      const cy = roseY + Math.cos(a) * roseR;
+      const cz = Math.sin(a) * roseR;
+      b.box(0.62, 0.24, 0.46, k % 2 === 0 ? PAL.quoin : PAL.abbeyA, -3.84, cy, cz, 0, 'matte', a);
+    }
+    // Inner circular tracery ring & central stone hub
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      const midR = roseR * 0.56;
+      b.box(0.36, 0.09, 0.34, PAL.quoin, -3.84, roseY + Math.cos(a) * midR, Math.sin(a) * midR, 0, 'matte', a);
+      // 12 radial stone wheel spokes
+      const spR = roseR * 0.54;
+      b.box(0.34, roseR * 0.92, 0.085, PAL.abbeyA, -3.84, roseY + Math.cos(a) * spR * 0.96, Math.sin(a) * spR * 0.96, 0, 'matte', a);
+    }
+    b.cyl(0.24, 0.24, 0.44, 12, PAL.quoin, -3.84, roseY, 0, 0, 0, Math.PI * 0.5);
+
+    // Tall triangular West Gable peak (y = 5.45 .. 8.48) with stone coping & upper lancet window
+    const gableShape = new THREE.Shape();
+    gableShape.moveTo(-2.34, 5.45);
+    gableShape.lineTo(2.34, 5.45);
+    gableShape.lineTo(0, 8.48);
+    gableShape.closePath();
+    const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 0.52, bevelEnabled: false });
+    gableGeo.rotateY(Math.PI * 0.5);
+    gableGeo.translate(-4.10, 0, 0);
+    gableGeo.computeVertexNormals();
+    b.buckets.matte.push({ geo: gableGeo, rgb: hexToLinRgb(PAL.abbeyA) });
+    // Upper gable lancet opening & stone coping rafters + apex finial
+    b.box(0.60, 0.92, 0.44, PAL.abbeyDark, -3.84, 6.62, 0);
+    b.box(0.66, 0.14, 0.62, PAL.quoin, -3.84, 6.12, 0);
+    const gSlope = Math.atan2(3.03, 2.34);
+    const gLen = Math.hypot(3.03, 2.34) + 0.22;
+    b.box(0.68, 0.22, gLen, PAL.quoin, -3.84, 7.02, -1.18, 0, 'matte', gSlope);
+    b.box(0.68, 0.22, gLen, PAL.quoin, -3.84, 7.02, 1.18, 0, 'matte', -gSlope);
+    b.box(0.32, 0.46, 0.32, PAL.quoin, -3.84, 8.60, 0);
+
+    // === NAVE CLERESTORY WALLS, POINTED LANCETS & SOARING FLYING BUTTRESSES ===
+    const bayX = [-2.25, -0.55, 1.15, 2.85];
+    for (const sz of [-1, 1]) {
+      // Lower side-aisle outer wall
+      b.box(7.55, 2.38, 0.42, PAL.abbeyB, 0.15, 1.22, sz * 2.34);
+      // Low dark-slate pitched side-aisle roof connecting outer aisle wall to clerestory
+      b.box(7.40, 0.14, 0.88, PAL.slateA, 0.15, 2.66, sz * 2.02, 0, 'matte', sz * 0.42);
+      // Inner nave clerestory piers & arched clerestory bays
+      for (let bi = 0; bi < bayX.length; bi++) {
+        const px = bayX[bi];
+        const colH = bi < 3 ? 5.25 : 4.65;
+        // Inner clerestory pier
+        b.box(0.54, colH, 0.48, PAL.abbeyA, px, colH * 0.5 + 0.05, sz * 1.66);
+        // Outer Gothic buttress pier (z = ±2.40 -> edge ±2.69 <= 2.72)
+        const bH = bi < 3 ? 4.35 : 3.75;
+        b.box(0.52, bH, 0.50, PAL.abbeyA, px, bH * 0.5 + 0.05, sz * 2.40);
+        b.box(0.58, 0.18, 0.56, PAL.quoin, px, bH + 0.10, sz * 2.40);
+        b.cone(0.24, 0.72, 4, PAL.abbeyA, px, bH + 0.54, sz * 2.40, 0, Math.PI * 0.25);
+        // Soaring Gothic flying buttress arch leaping inward from outer pier to clerestory wall!
+        const flyY = bH - 0.52;
+        b.box(0.32, 0.34, 1.12, PAL.quoin, px, flyY + 0.44, sz * 2.06, 0, 'matte', sz * 0.64);
+        b.box(0.26, 0.20, 0.96, PAL.abbeyB, px, flyY + 0.12, sz * 2.08, 0, 'matte', sz * 0.46);
+        // Ruined transverse nave vault rib stubs curving upward into open sky
+        if (bi < 3) {
+          b.box(0.26, 0.32, 1.25, PAL.abbeyB, px, colH + 0.25, sz * 1.28, 0, 'matte', -sz * 0.62);
+        }
       }
-      // Upper ruined arcade lintels & broken clerestory merlons
-      b.box(6.15, 0.68, 0.54, PAL.greyB, 0, 3.85, sz);
-      b.box(1.45, 0.52, 0.54, PAL.quoin, -2.95, 2.92, sz);
-      b.box(1.45, 0.52, 0.54, PAL.quoin, 2.95, 2.92, sz);
+      // Upper clerestory spandrels & pointed window arches between piers
+      const midX = [-3.10, -1.40, 0.30, 2.00];
+      for (let mi = 0; mi < midX.length; mi++) {
+        const mx = midX[mi];
+        const topH = mi < 3 ? 5.18 : 4.25;
+        // Lower sill wall & upper pointed arch lintel leaving tall Gothic lancet openings
+        b.box(1.22, 2.55, 0.40, PAL.abbeyB, mx, 1.32, sz * 1.66);
+        b.box(1.24, 0.56, 0.42, PAL.abbeyA, mx, topH - 0.24, sz * 1.66);
+        // Pointed arch haunches inside each clerestory window
+        b.box(0.56, 0.24, 0.44, PAL.quoin, mx - 0.26, topH - 0.68, sz * 1.66, 0, 'matte', 0, 0.62);
+        b.box(0.56, 0.24, 0.44, PAL.quoin, mx + 0.26, topH - 0.68, sz * 1.66, 0, 'matte', 0, -0.62);
+        // Side-aisle pointed lancet dark recess
+        b.box(0.68, 1.35, 0.46, PAL.abbeyDark, mx, 1.28, sz * 2.36);
+      }
+      // Jagged broken masonry teeth along clerestory parapet
+      for (let ti = 0; ti < 6; ti++) {
+        const tx = -3.2 + ti * 1.25;
+        const th = 0.25 + ((ti * 37) % 5) * 0.10;
+        b.box(0.68, th, 0.44, ti % 2 === 0 ? PAL.quoin : PAL.abbeyB, tx, 5.28 + th * 0.45 - (ti > 4 ? 0.55 : 0), sz * 1.66);
+      }
     }
-    // Semicircular broken eastern apse wall
-    for (let k = -2; k <= 2; k++) {
-      const a = k * 0.42;
-      b.box(0.68, 3.15 - Math.abs(k) * 0.25, 0.56, PAL.greyA, 4.4 + Math.cos(a) * 1.4, 1.52, Math.sin(a) * 2.2, -a);
+
+    // === BROKEN RUINED EASTERN APSE CHANCEL (x = 3.85..5.78, z in [-2.35..2.35]) ===
+    for (let k = -3; k <= 3; k++) {
+      const a = k * 0.44;
+      const ax = 4.05 + Math.cos(a) * 1.48;
+      const az = Math.sin(a) * 2.02;
+      const ah = 3.45 - Math.abs(k) * 0.34 + (k === 0 ? 0.55 : 0);
+      b.box(0.56, ah, 0.68, k % 2 === 0 ? PAL.abbeyA : PAL.abbeyB, ax, ah * 0.5 + 0.04, az, -a);
+      if (Math.abs(k) <= 2) {
+        b.box(0.32, 0.42, 0.38, PAL.quoin, ax, ah + 0.18, az, -a);
+      }
     }
+    // Fallen stone masonry blocks inside ruined east choir
+    b.box(0.75, 0.42, 0.58, PAL.abbeyB, 3.65, 0.24, -0.55, 0.42);
+    b.box(0.64, 0.36, 0.52, PAL.abbeyC, 4.15, 0.20, 0.72, -0.35);
   },
 
   kit_watchtower_beacon_plinth(b) {
@@ -782,6 +943,613 @@ const ASSETS = {
     b.box(5.60, 0.36, 5.60, PAL.greyC, 0, 0.46, 0);
     b.box(4.60, 0.34, 4.60, PAL.greyB, 0, 0.80, 0);
     for (const sx of [-2.45, 2.45]) for (const sz of [-2.45, 2.45]) b.brazierFire(sx, 0.64, sz, 1.05);
+  },
+
+  // === 4. SCULPTED FACETED KARST LIMESTONE CLIFFS, CANYON WALLS, ARCHES & WALKABLE TIERS ===
+  kit_limestone_cliff_face(b) {
+    // Upgraded faceted columnar Pyrenean karst limestone cliff face
+    // Exact bounds: X=[-2.50, 2.50], Z=[-1.45, 1.55], Y=[-2.80, 4.10]
+    const bounds = { minX: -2.50, maxX: 2.50, minY: -2.80, maxY: 4.10, minZ: -1.45, maxZ: 1.55 };
+    const k = new KarstCluster(3101, { bounds, moss: 0.07, ochre: 0.16, strataFreq: 2.6 });
+    // 5 interlocking sheer vertical faceted limestone columns across X=[-2.45..2.45] with -2.80m root
+    k.column({ x: -1.82, yBottom: -2.80, yTop: 3.72, z: -0.08, rx: 0.88, rz: 1.02, taperX: 0.88, taperZ: 0.84, rotY: 0.18, shelfCount: 3, shelfAmp: 0.15 });
+    k.column({ x: -0.78, yBottom: -2.80, yTop: 4.10, z: 0.12, rx: 0.94, rz: 1.08, taperX: 0.90, taperZ: 0.82, rotY: -0.24, shelfCount: 4, shelfAmp: 0.16 });
+    k.column({ x: 0.36, yBottom: -2.80, yTop: 3.96, z: -0.04, rx: 0.96, rz: 1.04, taperX: 0.86, taperZ: 0.84, rotY: 0.32, shelfCount: 3, shelfAmp: 0.15 });
+    k.column({ x: 1.48, yBottom: -2.80, yTop: 3.65, z: 0.06, rx: 0.92, rz: 1.00, taperX: 0.87, taperZ: 0.83, rotY: -0.15, shelfCount: 3, shelfAmp: 0.14 });
+    k.column({ x: 0.02, yBottom: -2.80, yTop: 3.45, z: -0.78, rx: 2.38, rz: 0.78, taperX: 0.95, taperZ: 0.92, radialSegs: 8, heightSegs: 6, shelfCount: 2, shelfAmp: 0.08 });
+    // Projecting faceted cliff brow & angular fracture slabs
+    k.block({ x: -1.32, y: 2.15, z: 0.62, rx: 0.92, ry: 1.15, rz: 0.84, rotY: 0.22, detail: 2, cuts: 8, flatTop: 0.18, strataAmp: 0.10 });
+    k.block({ x: 0.58, y: 2.45, z: 0.68, rx: 1.05, ry: 1.25, rz: 0.82, rotY: -0.18, detail: 2, cuts: 9, flatTop: 0.15, strataAmp: 0.10 });
+    // Basal talus & angular karst scree slabs wedged at foot
+    k.block({ x: -1.65, y: 0.28, z: 0.96, rx: 0.82, ry: 0.98, rz: 0.66, rotY: 0.35, detail: 1, cuts: 7, flatTop: 0.12 });
+    k.block({ x: -0.18, y: 0.18, z: 1.04, rx: 0.88, ry: 0.92, rz: 0.62, rotY: -0.28, detail: 1, cuts: 7, flatTop: 0.14 });
+    k.block({ x: 1.42, y: 0.22, z: 0.94, rx: 0.86, ry: 0.96, rz: 0.64, rotY: 0.16, detail: 1, cuts: 7, flatTop: 0.10 });
+    k.emitTo(b, 'matte');
+  },
+
+  kit_cliff_wall_tall_a(b) {
+    // Towering 9.6m sheer columnar limestone canyon & mountain escarpment wall (Variant A)
+    // Exact bounds: X=[-3.45, 3.45], Z=[-2.10, 2.10], Y=[-3.80, 9.60]
+    const bounds = { minX: -3.45, maxX: 3.45, minY: -3.80, maxY: 9.60, minZ: -2.10, maxZ: 2.10 };
+    const k = new KarstCluster(4101, { bounds, moss: 0.05, ochre: 0.16, strataFreq: 1.85 });
+    // Deep continuous solid rock backing spine so canyon walls have zero see-through seams
+    k.column({ x: 0.0, yBottom: -3.80, yTop: 8.65, z: -1.08, rx: 3.38, rz: 1.06, taperX: 0.96, taperZ: 0.90, radialSegs: 8, heightSegs: 9, shelfCount: 4, shelfAmp: 0.10 });
+    // 6 tall staggered sheer vertical limestone columns with crisp vertical fissures & horizontal karst shelves
+    k.column({ x: -2.65, yBottom: -3.80, yTop: 9.35, z: 0.15, rx: 1.04, rz: 1.38, taperX: 0.88, taperZ: 0.84, rotY: 0.16, heightSegs: 10, shelfCount: 4, shelfAmp: 0.16 });
+    k.column({ x: -1.42, yBottom: -3.80, yTop: 9.60, z: 0.48, rx: 1.06, rz: 1.46, taperX: 0.90, taperZ: 0.86, rotY: -0.22, heightSegs: 10, shelfCount: 5, shelfAmp: 0.17 });
+    k.column({ x: -0.15, yBottom: -3.80, yTop: 8.85, z: -0.12, rx: 0.98, rz: 1.34, taperX: 0.86, taperZ: 0.82, rotY: 0.34, heightSegs: 9, shelfCount: 4, shelfAmp: 0.15 });
+    k.column({ x: 1.12, yBottom: -3.80, yTop: 9.48, z: 0.42, rx: 1.12, rz: 1.44, taperX: 0.89, taperZ: 0.84, rotY: -0.14, heightSegs: 10, shelfCount: 5, shelfAmp: 0.16 });
+    k.column({ x: 2.48, yBottom: -3.80, yTop: 8.95, z: 0.08, rx: 1.10, rz: 1.36, taperX: 0.87, taperZ: 0.82, rotY: 0.25, heightSegs: 9, shelfCount: 4, shelfAmp: 0.15 });
+    // Projecting mid-height karst bedding ledges & overhanging upper cornice blocks
+    k.block({ x: -1.85, y: 6.45, z: 1.18, rx: 1.32, ry: 1.55, rz: 0.96, rotY: 0.12, detail: 2, cuts: 8, flatTop: 0.20, strataAmp: 0.12 });
+    k.block({ x: 1.48, y: 4.85, z: 1.24, rx: 1.38, ry: 1.65, rz: 0.98, rotY: -0.18, detail: 2, cuts: 9, flatTop: 0.22, strataAmp: 0.12 });
+    k.block({ x: -0.25, y: 7.55, z: 0.82, rx: 1.45, ry: 1.42, rz: 0.92, rotY: 0.08, detail: 2, cuts: 8, flatTop: 0.24, strataAmp: 0.10 });
+    // Basal talus & fractured scree rock shoulders at canyon floor
+    k.block({ x: -2.25, y: 0.55, z: 1.38, rx: 1.18, ry: 1.68, rz: 0.82, rotY: 0.28, detail: 1, cuts: 7, flatTop: 0.16 });
+    k.block({ x: 0.18, y: 0.42, z: 1.44, rx: 1.26, ry: 1.58, rz: 0.80, rotY: -0.20, detail: 1, cuts: 7, flatTop: 0.18 });
+    k.block({ x: 2.35, y: 0.68, z: 1.32, rx: 1.14, ry: 1.75, rz: 0.84, rotY: 0.15, detail: 1, cuts: 7, flatTop: 0.14 });
+    k.emitTo(b, 'matte');
+  },
+
+  kit_cliff_wall_tall_b(b) {
+    // Towering 9.6m sheer columnar limestone canyon & mountain escarpment wall (Variant B — promontory silhouette)
+    // Exact bounds: X=[-3.45, 3.45], Z=[-2.10, 2.10], Y=[-3.80, 9.60]
+    const bounds = { minX: -3.45, maxX: 3.45, minY: -3.80, maxY: 9.60, minZ: -2.10, maxZ: 2.10 };
+    const k = new KarstCluster(4207, { bounds, moss: 0.05, ochre: 0.17, strataFreq: 1.95 });
+    // Solid stratified rear rock core
+    k.column({ x: 0.0, yBottom: -3.80, yTop: 8.40, z: -1.12, rx: 3.38, rz: 1.04, taperX: 0.95, taperZ: 0.90, radialSegs: 8, heightSegs: 9, shelfCount: 4, shelfAmp: 0.11 });
+    // Dramatic central projecting promontory column + asymmetric stepped flank columns
+    k.column({ x: -2.55, yBottom: -3.80, yTop: 8.55, z: -0.04, rx: 1.06, rz: 1.36, taperX: 0.85, taperZ: 0.82, rotY: -0.28, heightSegs: 9, shelfCount: 4, shelfAmp: 0.16 });
+    k.column({ x: -1.18, yBottom: -3.80, yTop: 9.15, z: 0.34, rx: 1.12, rz: 1.44, taperX: 0.88, taperZ: 0.85, rotY: 0.22, heightSegs: 10, shelfCount: 4, shelfAmp: 0.16 });
+    k.column({ x: 0.18, yBottom: -3.80, yTop: 9.60, z: 0.62, rx: 1.18, rz: 1.52, taperX: 0.91, taperZ: 0.87, rotY: -0.10, heightSegs: 10, shelfCount: 5, shelfAmp: 0.18 });
+    k.column({ x: 1.58, yBottom: -3.80, yTop: 8.90, z: 0.22, rx: 1.08, rz: 1.38, taperX: 0.87, taperZ: 0.84, rotY: 0.30, heightSegs: 9, shelfCount: 4, shelfAmp: 0.15 });
+    k.column({ x: 2.68, yBottom: -3.80, yTop: 8.20, z: -0.12, rx: 0.98, rz: 1.28, taperX: 0.84, taperZ: 0.82, rotY: -0.18, heightSegs: 9, shelfCount: 4, shelfAmp: 0.14 });
+    // Stepped diagonal fracture shelves & overhanging mid-cliff rock slab
+    k.block({ x: 0.25, y: 5.15, z: 1.32, rx: 1.52, ry: 1.58, rz: 0.95, rotY: -0.14, rotZ: 0.08, detail: 2, cuts: 9, flatTop: 0.22, strataAmp: 0.12 });
+    k.block({ x: -1.95, y: 3.45, z: 1.16, rx: 1.28, ry: 1.72, rz: 0.92, rotY: 0.24, detail: 2, cuts: 8, flatTop: 0.18, strataAmp: 0.11 });
+    k.block({ x: 1.92, y: 6.85, z: 0.98, rx: 1.26, ry: 1.48, rz: 0.88, rotY: -0.22, detail: 2, cuts: 8, flatTop: 0.20, strataAmp: 0.10 });
+    // Basal talus boulders
+    k.block({ x: -1.45, y: 0.45, z: 1.45, rx: 1.22, ry: 1.65, rz: 0.82, rotY: -0.26, detail: 1, cuts: 7, flatTop: 0.15 });
+    k.block({ x: 1.38, y: 0.58, z: 1.42, rx: 1.24, ry: 1.72, rz: 0.84, rotY: 0.20, detail: 1, cuts: 7, flatTop: 0.16 });
+    k.emitTo(b, 'matte');
+  },
+
+  kit_cliff_crag_buttress(b) {
+    // Projecting 3D angular karst rock crag buttress (Montaillou crags / Montsegur flanks)
+    // Exact bounds: X=[-2.85, 2.85], Z=[-2.60, 2.60], Y=[-3.20, 6.40]
+    const bounds = { minX: -2.85, maxX: 2.85, minY: -3.20, maxY: 6.40, minZ: -2.60, maxZ: 2.60 };
+    const k = new KarstCluster(4309, { bounds, moss: 0.08, ochre: 0.15, strataFreq: 2.15 });
+    // Tall steep rear karst crag peak
+    k.column({ x: -0.18, yBottom: -3.20, yTop: 6.40, z: -1.15, rx: 1.48, rz: 1.45, taperX: 0.78, taperZ: 0.76, rotY: 0.22, heightSegs: 9, shelfCount: 4, shelfAmp: 0.16, topSlopeZ: -0.26 });
+    // Flanking stepped shoulder crags
+    k.column({ x: -1.68, yBottom: -3.20, yTop: 5.15, z: -0.62, rx: 1.24, rz: 1.34, taperX: 0.80, taperZ: 0.78, rotY: -0.32, heightSegs: 8, shelfCount: 3, shelfAmp: 0.15, topSlopeX: 0.22 });
+    k.column({ x: 1.62, yBottom: -3.20, yTop: 4.85, z: -0.45, rx: 1.26, rz: 1.32, taperX: 0.79, taperZ: 0.78, rotY: 0.28, heightSegs: 8, shelfCount: 3, shelfAmp: 0.15, topSlopeX: -0.22 });
+    // Dramatic projecting central angular rock spur jutting toward +Z
+    k.column({ x: 0.12, yBottom: -3.20, yTop: 4.35, z: 0.72, rx: 1.32, rz: 1.48, taperX: 0.82, taperZ: 0.74, rotY: -0.12, heightSegs: 8, shelfCount: 3, shelfAmp: 0.17, topSlopeZ: -0.32 });
+    // Lower forward-jutting angular karst blocks creating crisp faceted crag relief
+    k.block({ x: -0.95, y: 1.65, z: 1.55, rx: 1.15, ry: 1.95, rz: 1.10, rotX: 0.14, rotY: 0.30, detail: 2, cuts: 8, flatTop: 0.20, strataAmp: 0.11 });
+    k.block({ x: 1.12, y: 1.35, z: 1.48, rx: 1.18, ry: 1.78, rz: 1.08, rotX: 0.12, rotY: -0.26, detail: 2, cuts: 8, flatTop: 0.18, strataAmp: 0.11 });
+    k.block({ x: 0.05, y: 0.45, z: 1.92, rx: 1.22, ry: 1.55, rz: 0.82, rotX: 0.18, rotY: 0.08, detail: 2, cuts: 8, flatTop: 0.22 });
+    k.block({ x: -1.95, y: 0.35, z: 0.92, rx: 0.95, ry: 1.65, rz: 1.05, rotY: 0.42, detail: 1, cuts: 7, flatTop: 0.16 });
+    k.block({ x: 1.98, y: 0.28, z: 0.85, rx: 0.92, ry: 1.58, rz: 1.02, rotY: -0.36, detail: 1, cuts: 7, flatTop: 0.16 });
+    k.emitTo(b, 'matte');
+  },
+
+  kit_canyon_natural_arch_bridge(b) {
+    // Massive sculpted faceted natural limestone rock arch spanning 16.4m canyon gap (media_1798578870435_a292d0bb.jpg)
+    // Exact bounds: X=[-8.20, 8.20], Z=[-2.30, 2.30], Y=[-9.50, 1.85]
+    // Matches WalkSurfaceSpec: arch_bridge x0=-8.0, x1=8.0, z0=-1.35, z1=1.35, endY=0.10, crownY=1.35
+    const bounds = { minX: -8.20, maxX: 8.20, minY: -9.50, maxY: 1.85, minZ: -2.30, maxZ: 2.30 };
+    const evalDeckY = (lx) => {
+      const u = Math.min(1, Math.abs(lx) / (8.0 * 0.96));
+      return 0.10 + (1.35 - 0.10) * (1 - u * u);
+    };
+    const k = new KarstCluster(4411, { bounds, moss: 0.06, ochre: 0.16, strataFreq: 2.0 });
+
+    // Deep canyon-wall rock abutments descending to -9.50 on both ends
+    for (const sx of [-1, 1]) {
+      k.column({ x: sx * 7.25, yBottom: -9.50, yTop: 0.24, z: 0.0, rx: 1.25, rz: 2.25, taperX: 0.94, taperZ: 0.92, rotY: sx * 0.14, heightSegs: 10, shelfCount: 5, shelfAmp: 0.14 });
+      k.column({ x: sx * 6.05, yBottom: -9.50, yTop: 0.56, z: -0.25, rx: 1.15, rz: 1.98, taperX: 0.90, taperZ: 0.88, rotY: -sx * 0.20, heightSegs: 10, shelfCount: 5, shelfAmp: 0.15 });
+      k.column({ x: sx * 5.85, yBottom: -9.20, yTop: 0.62, z: 0.55, rx: 1.05, rz: 1.65, taperX: 0.88, taperZ: 0.86, rotY: sx * 0.28, heightSegs: 9, shelfCount: 4, shelfAmp: 0.14 });
+      // Angled springer rock haunches curving up out of canyon walls into the arch
+      k.block({ x: sx * 4.95, y: -2.45, z: 0.0, rx: 1.68, ry: 2.55, rz: 2.15, rotZ: sx * 0.34, detail: 2, cuts: 8, flatTop: 0.14, strataAmp: 0.10 });
+      k.block({ x: sx * 4.35, y: -0.78, z: 0.05, rx: 1.48, ry: 1.62, rz: 2.10, rotZ: sx * 0.28, detail: 2, cuts: 8, flatTop: 0.18, strataAmp: 0.10 });
+    }
+
+    // Interlocking faceted natural limestone arch rib slabs across the span (x = -4.2 .. +4.2)
+    const archSteps = 9;
+    for (let i = 0; i < archSteps; i++) {
+      const t = i / (archSteps - 1);
+      const ax = -4.2 + t * 8.4;
+      const dy = evalDeckY(ax);
+      const u = Math.abs(ax) / 8.0;
+      const ribThick = 1.65 + u * u * 1.35; // ~1.65m thick at crown, thicker toward haunches
+      const slopeAng = Math.atan2(-2 * 1.25 * ax / (7.68 * 7.68), 1);
+      k.block({
+        x: ax,
+        y: dy - ribThick * 0.54,
+        z: (i % 2 === 0 ? 0.06 : -0.06),
+        rx: 0.96,
+        ry: ribThick * 0.58,
+        rz: 2.14,
+        rotZ: slopeAng * 0.72,
+        rotY: (i % 2 === 0 ? 0.05 : -0.05),
+        detail: 2,
+        cuts: 8,
+        flatTop: 0.28,
+        strataAmp: 0.09,
+        bounds: { ...bounds, maxY: dy - 0.03 },
+      });
+    }
+
+    // Low weathered karst limestone curb boulders along BOTH edges (z in [-2.18,-1.38] & [1.38,2.18])
+    for (const sz of [-1, 1]) {
+      for (let i = 0; i < 15; i++) {
+        const cx = -7.65 + (i / 14) * 15.30;
+        const dy = evalDeckY(cx);
+        const h = 0.30 + ((i * 29 + (sz > 0 ? 7 : 3)) % 4) * 0.045;
+        k.block({
+          x: cx,
+          y: dy + h * 0.42,
+          z: sz * 1.78,
+          rx: 0.68,
+          ry: Math.min(0.46, h * 0.85),
+          rz: 0.42,
+          rotY: (i % 3 - 1) * 0.14,
+          detail: 1,
+          cuts: 7,
+          flatTop: 0.26,
+          bounds: { minX: -8.15, maxX: 8.15, minY: dy - 0.25, maxY: Math.min(1.84, dy + 0.48), minZ: sz > 0 ? 1.38 : -2.26, maxZ: sz > 0 ? 2.26 : -1.38 },
+        });
+      }
+    }
+    k.emitTo(b, 'matte');
+
+    // Walkable arched dirt-and-flagstone trail surface matching exact arch_bridge profile
+    const deckSegs = 16;
+    const segW = 16.2 / deckSegs;
+    for (let i = 0; i < deckSegs; i++) {
+      const x0 = -8.1 + i * segW;
+      const x1 = x0 + segW;
+      const xm = (x0 + x1) * 0.5;
+      const y0 = evalDeckY(x0);
+      const y1 = evalDeckY(x1);
+      const ym = (y0 + y1) * 0.5;
+      const ang = Math.atan2(y1 - y0, x1 - x0);
+      const len = Math.hypot(x1 - x0, y1 - y0) + 0.08;
+      // Warm compacted dirt roadway slab
+      b.box(len, 0.24, 2.76, i % 2 === 0 ? PAL.dirtA : PAL.dirtB, xm, ym - 0.12, 0, 0, 'matte', 0, ang);
+      // Embedded natural pale limestone trail flagstones along the path
+      const fz = ((i % 3) - 1) * 0.52;
+      b.box(len * 0.62, 0.04, 0.78, i % 2 === 0 ? PAL.karstHi : PAL.karstMid, xm, ym - 0.005, fz, 0, 'matte', 0, ang);
+    }
+  },
+
+  kit_cliff_ledge_terrace(b) {
+    // Carved 4.9m walkable cliffside ledge pathway + sheer -6.8m cliff base + dry-stone outer parapet
+    // Exact bounds: X=[-2.45, 2.45], Z=[-1.45, 1.55], Y=[-6.80, 1.15]
+    // Matches WalkSurfaceSpec: flat_deck x0=-2.45, x1=2.45, z0=-1.10, z1=1.10, deckY=0.18
+    const rockBounds = { minX: -2.45, maxX: 2.45, minY: -6.80, maxY: 0.14, minZ: -1.45, maxZ: 1.54 };
+    const k = new KarstCluster(4513, { bounds: rockBounds, moss: 0.04, ochre: 0.16, strataFreq: 2.1 });
+    // Solid stratified cliff backing core under the entire ledge
+    k.column({ x: 0.0, yBottom: -6.80, yTop: 0.12, z: -0.42, rx: 2.44, rz: 1.04, taperX: 0.98, taperZ: 0.96, radialSegs: 8, heightSegs: 8, shelfCount: 4, shelfAmp: 0.08 });
+    // 4 sheer columnar faceted karst limestone pillars forming the sheer canyon drop face (+Z)
+    k.column({ x: -1.78, yBottom: -6.80, yTop: 0.14, z: 0.68, rx: 0.86, rz: 0.92, taperX: 0.94, taperZ: 0.92, rotY: 0.14, heightSegs: 9, shelfCount: 4, shelfAmp: 0.14 });
+    k.column({ x: -0.58, yBottom: -6.80, yTop: 0.14, z: 0.78, rx: 0.92, rz: 0.94, taperX: 0.95, taperZ: 0.94, rotY: -0.22, heightSegs: 9, shelfCount: 4, shelfAmp: 0.15 });
+    k.column({ x: 0.64, yBottom: -6.80, yTop: 0.14, z: 0.72, rx: 0.90, rz: 0.92, taperX: 0.94, taperZ: 0.92, rotY: 0.20, heightSegs: 9, shelfCount: 4, shelfAmp: 0.14 });
+    k.column({ x: 1.82, yBottom: -6.80, yTop: 0.14, z: 0.66, rx: 0.84, rz: 0.90, taperX: 0.93, taperZ: 0.90, rotY: -0.16, heightSegs: 8, shelfCount: 4, shelfAmp: 0.13 });
+    // Stepped rock ledges jutting on the cliff wall below the path
+    k.block({ x: -0.95, y: -2.45, z: 1.05, rx: 1.15, ry: 1.18, rz: 0.62, rotY: 0.14, detail: 2, cuts: 7, flatTop: 0.24 });
+    k.block({ x: 1.12, y: -4.15, z: 1.02, rx: 1.18, ry: 1.25, rz: 0.64, rotY: -0.18, detail: 2, cuts: 7, flatTop: 0.24 });
+    k.emitTo(b, 'matte');
+
+    // Walkable compacted dirt & flagstone canyon trail (deckY = 0.18 exact across z in [-1.10..1.10])
+    b.box(4.90, 0.22, 2.66, PAL.dirtA, 0, 0.07, -0.06);
+    // Embedded flat worn limestone trail pavers (top = 0.18)
+    for (let i = -3; i <= 3; i++) {
+      const fx = i * 0.68;
+      const fz = ((i * 3) % 2 === 0 ? 0.24 : -0.28);
+      b.box(0.54, 0.04, 0.52, i % 2 === 0 ? PAL.karstHi : PAL.karstMid, fx, 0.165, fz, (i % 3 - 1) * 0.08);
+    }
+    // Inner trail-edge stone curb stones (z in [-1.42..-1.14], outside walkable [-1.10..1.10])
+    for (let i = 0; i < 6; i++) {
+      b.box(0.76, 0.24, 0.28, i % 2 === 0 ? PAL.karstMid : PAL.karstLo, -2.02 + i * 0.81, 0.20, -1.28);
+    }
+    // Rough coursed dry-stone parapet wall along outer +Z canyon edge (z in [1.14..1.52], y = 0.18..1.12)
+    b.box(4.88, 0.84, 0.34, PAL.stoneC, 0, 0.56, 1.33);
+    b.stoneCourse(4.84, 0.82, 0.38, 0.16, 1.33, 8, 3, [PAL.karstHi, PAL.karstMid, PAL.stoneA, PAL.stoneB]);
+    for (let i = 0; i < 8; i++) {
+      const sx = -2.12 + i * 0.605;
+      b.box(0.56, 0.16, 0.40, i % 2 === 0 ? PAL.karstHi : PAL.quoin, sx, 1.04 + (i % 3) * 0.015, 1.33);
+    }
+  },
+
+  kit_cliff_stone_steps(b) {
+    // Carved stone canyon/mountain staircase rising from z=+1.80 (y=0) up to z=-1.80 (y=1.85)
+    // Exact bounds: X=[-1.35, 1.35], Z=[-1.85, 1.85], Y=[-2.80, 2.05]
+    // Matches WalkSurfaceSpec: stair_ramp axis='z', x0=-0.92, x1=0.92, z0=-1.80, z1=1.80, lowPos=1.80, highPos=-1.80, yLow=0, yHigh=1.85
+    const rockBounds = { minX: -1.34, maxX: 1.34, minY: -2.80, maxY: 1.80, minZ: -1.84, maxZ: 1.84 };
+    const k = new KarstCluster(4617, { bounds: rockBounds, moss: 0.04, ochre: 0.14, strataFreq: 2.4 });
+    // Solid faceted limestone rock cliff base under the rising staircase down to -2.80
+    k.column({ x: 0.0, yBottom: -2.80, yTop: 1.65, z: -1.05, rx: 1.32, rz: 0.82, taperX: 0.96, taperZ: 0.94, heightSegs: 6, shelfCount: 3, shelfAmp: 0.10 });
+    k.column({ x: 0.0, yBottom: -2.80, yTop: 0.82, z: 0.05, rx: 1.32, rz: 0.92, taperX: 0.96, taperZ: 0.94, heightSegs: 6, shelfCount: 3, shelfAmp: 0.10 });
+    k.column({ x: 0.0, yBottom: -2.80, yTop: -0.02, z: 1.12, rx: 1.30, rz: 0.78, taperX: 0.96, taperZ: 0.94, heightSegs: 5, shelfCount: 2, shelfAmp: 0.10 });
+    k.emitTo(b, 'matte');
+
+    // 11 carved weathered limestone stair treads across x in [-0.94, 0.94]
+    const nSteps = 11;
+    const dz = 3.60 / nSteps;
+    const dy = 1.85 / nSteps;
+    for (let i = 0; i < nSteps; i++) {
+      const zCenter = 1.80 - (i + 0.5) * dz;
+      const topY = (i + 1) * dy;
+      const treadH = dy + 0.24;
+      b.box(1.90, treadH, dz + 0.05, i % 2 === 0 ? PAL.karstHi : PAL.karstMid, 0, topY - treadH * 0.5, zCenter);
+      // Slight weathered step nosing stone strip
+      b.box(1.86, 0.06, 0.10, PAL.quoin, 0, topY - 0.03, zCenter + dz * 0.44);
+    }
+    // Stepped rough dry-stone side parapets along x in [-1.34,-0.93] & [0.93,1.34]
+    const pSegs = 6;
+    const pdz = 3.64 / pSegs;
+    for (const sx of [-1, 1]) {
+      for (let i = 0; i < pSegs; i++) {
+        const pz = 1.82 - (i + 0.5) * pdz;
+        const stepY = ((i + 0.5) / pSegs) * 1.85;
+        const topY = Math.min(1.98, stepY + 0.58 - (i === pSegs - 1 ? 0.26 : 0));
+        const baseY = stepY - 0.35;
+        const h = Math.max(0.45, topY - baseY);
+        b.box(0.40, h, pdz + 0.02, i % 2 === 0 ? PAL.stoneA : PAL.stoneB, sx * 1.14, baseY + h * 0.5, pz);
+        b.box(0.42, 0.10, pdz, PAL.karstHi, sx * 1.14, topY, pz);
+      }
+    }
+  },
+
+  kit_cliff_overhang_alcove(b) {
+    // Deep carved limestone rock cave overhang alcove (media_1798578870435_a292d0bb.jpg)
+    // Exact bounds: X=[-3.60, 3.60], Z=[-2.40, 1.60], Y=[-3.50, 6.80]
+    // Central alcove x in [-2.10, 2.10], z in [-1.02, 1.55], y in [0.05..3.55] completely open!
+    const allBounds = { minX: -3.60, maxX: 3.60, minY: -3.50, maxY: 6.80, minZ: -2.40, maxZ: 1.60 };
+    const k = new KarstCluster(4723, { bounds: allBounds, moss: 0.05, ochre: 0.16, strataFreq: 1.9 });
+
+    // Solid rear sheer cave wall (z strictly <= -1.08)
+    const rearBounds = { ...allBounds, maxZ: -1.08 };
+    k.column({ x: -2.45, yBottom: -3.50, yTop: 6.65, z: -1.78, rx: 1.25, rz: 0.72, taperX: 0.94, taperZ: 0.92, heightSegs: 9, shelfCount: 4, shelfAmp: 0.12, bounds: rearBounds });
+    k.column({ x: -0.82, yBottom: -3.50, yTop: 6.75, z: -1.76, rx: 1.22, rz: 0.74, taperX: 0.95, taperZ: 0.92, heightSegs: 9, shelfCount: 4, shelfAmp: 0.12, bounds: rearBounds });
+    k.column({ x: 0.84, yBottom: -3.50, yTop: 6.70, z: -1.78, rx: 1.22, rz: 0.72, taperX: 0.95, taperZ: 0.92, heightSegs: 9, shelfCount: 4, shelfAmp: 0.12, bounds: rearBounds });
+    k.column({ x: 2.48, yBottom: -3.50, yTop: 6.55, z: -1.76, rx: 1.24, rz: 0.74, taperX: 0.94, taperZ: 0.92, heightSegs: 9, shelfCount: 4, shelfAmp: 0.12, bounds: rearBounds });
+
+    // Flanking sheer karst cave mouth pillars (x <= -2.18 and x >= 2.18, z in [-1.25..1.12])
+    const leftBounds = { ...allBounds, maxX: -2.18, maxZ: 1.12 };
+    const rightBounds = { ...allBounds, minX: 2.18, maxZ: 1.12 };
+    k.column({ x: -2.88, yBottom: -3.50, yTop: 6.60, z: -0.42, rx: 0.82, rz: 0.92, taperX: 0.92, taperZ: 0.88, rotY: 0.18, heightSegs: 9, shelfCount: 4, shelfAmp: 0.15, bounds: leftBounds });
+    k.column({ x: -2.92, yBottom: -3.50, yTop: 6.10, z: 0.48, rx: 0.80, rz: 0.78, taperX: 0.88, taperZ: 0.86, rotY: -0.22, heightSegs: 8, shelfCount: 3, shelfAmp: 0.15, bounds: leftBounds });
+    k.column({ x: 2.88, yBottom: -3.50, yTop: 6.55, z: -0.40, rx: 0.82, rz: 0.92, taperX: 0.92, taperZ: 0.88, rotY: -0.16, heightSegs: 9, shelfCount: 4, shelfAmp: 0.15, bounds: rightBounds });
+    k.column({ x: 2.92, yBottom: -3.50, yTop: 6.05, z: 0.46, rx: 0.80, rz: 0.78, taperX: 0.88, taperZ: 0.86, rotY: 0.24, heightSegs: 8, shelfCount: 3, shelfAmp: 0.15, bounds: rightBounds });
+
+    // Massive projecting faceted limestone overhang brow overhead (y in [3.62..6.80], extending to z=+1.58)
+    const roofBounds = { ...allBounds, minY: 3.62 };
+    k.block({ x: -2.25, y: 5.25, z: 0.22, rx: 1.65, ry: 1.62, rz: 1.52, rotY: 0.14, detail: 2, cuts: 8, flatTop: 0.18, flatBottom: 0.22, strataAmp: 0.12, bounds: roofBounds });
+    k.block({ x: -0.58, y: 5.38, z: 0.42, rx: 1.68, ry: 1.65, rz: 1.48, rotY: -0.10, detail: 2, cuts: 9, flatTop: 0.16, flatBottom: 0.25, strataAmp: 0.12, bounds: roofBounds });
+    k.block({ x: 1.05, y: 5.32, z: 0.36, rx: 1.66, ry: 1.62, rz: 1.46, rotY: 0.12, detail: 2, cuts: 9, flatTop: 0.18, flatBottom: 0.24, strataAmp: 0.12, bounds: roofBounds });
+    k.block({ x: 2.38, y: 5.18, z: 0.18, rx: 1.56, ry: 1.58, rz: 1.48, rotY: -0.16, detail: 2, cuts: 8, flatTop: 0.18, flatBottom: 0.22, strataAmp: 0.11, bounds: roofBounds });
+    // Deep rock floor apron below alcove floor (y in [-3.50..0.02]) so cave never floats
+    const floorBounds = { ...allBounds, maxY: 0.02 };
+    k.column({ x: 0.0, yBottom: -3.50, yTop: 0.02, z: -0.32, rx: 3.45, rz: 1.72, taperX: 0.98, taperZ: 0.96, radialSegs: 8, heightSegs: 5, shelfCount: 2, shelfAmp: 0.08, bounds: floorBounds });
+    k.emitTo(b, 'matte');
+  },
+
+  kit_wooden_cliff_ladder(b) {
+    // Rustic weathered oak cliffside ladder with 11 rungs (media_1798578870435_a292d0bb.jpg)
+    // Exact bounds: X=[-0.42, 0.42], Z=[-0.35, 0.35], Y=[-0.20, 3.80]
+    const tiltX = -0.135; // gentle cliff lean: bottom at z=+0.27, top at z=-0.27
+    const railLen = 4.02;
+    const yMid = 1.80;
+    for (const sx of [-0.34, 0.34]) {
+      b.cyl(0.052, 0.062, railLen, 7, PAL.oakDark, sx, yMid, 0, tiltX, 0, 0);
+    }
+    const rungs = 11;
+    for (let i = 0; i < rungs; i++) {
+      const t = (i + 0.5) / rungs;
+      const ry = 0.04 + t * 3.52;
+      const rz = (ry - yMid) * Math.tan(tiltX);
+      b.cyl(0.036, 0.038, 0.78, 6, i % 2 === 0 ? PAL.oakMid : PAL.oakLight, 0, ry, rz + 0.02, 0, 0, Math.PI * 0.5);
+      // Hemp/iron lashing knots at side rails
+      for (const sx of [-0.34, 0.34]) {
+        b.box(0.11, 0.09, 0.11, PAL.iron, sx, ry, rz, 0, 'matte');
+      }
+    }
+  },
+
+  kit_chasm_stone_bridge(b) {
+    // Heavy weathered ashlar medieval arch stone viaduct bridge (ingame_16_watchtower_angled.jpg)
+    // Exact bounds: X=[-5.60, 5.60], Z=[-1.85, 1.85], Y=[-7.50, 1.45]
+    // Matches WalkSurfaceSpec: arch_bridge x0=-5.5, x1=5.5, z0=-1.25, z1=1.25, endY=0.12, crownY=0.68
+    const evalDeckY = (lx) => {
+      const u = Math.min(1, Math.abs(lx) / (5.5 * 0.96));
+      return 0.12 + (0.68 - 0.12) * (1 - u * u);
+    };
+
+    // Massive tall battered stone piers descending to -7.50 at both chasm ends
+    for (const sx of [-1, 1]) {
+      b.box(2.04, 7.62, 3.60, PAL.ashlarC, sx * 4.56, -3.69, 0);
+      b.box(2.12, 0.24, 3.68, PAL.ashlarA, sx * 4.56, -1.65, 0);
+      b.box(2.12, 0.24, 3.68, PAL.ashlarA, sx * 4.56, -4.25, 0);
+      // Pier pilasters/buttresses on +Z and -Z faces
+      for (const sz of [-1, 1]) {
+        b.box(0.86, 7.45, 0.22, PAL.ashlarB, sx * 4.15, -3.72, sz * 1.74);
+      }
+    }
+
+    // Semicircular medieval stone arch vault + protruding cut-stone voussoirs (x in [-3.75..3.75])
+    const archR = 3.72;
+    const archCY = -3.78;
+    const vCount = 15;
+    for (let i = 0; i < vCount; i++) {
+      const t = i / (vCount - 1);
+      const a = -1.12 + t * 2.24; // angle from vertical crown (0)
+      const vx = Math.sin(a) * archR;
+      const vy = archCY + Math.cos(a) * archR;
+      // Arch barrel vault ring block
+      b.box(0.68, 0.72, 3.46, i % 2 === 0 ? PAL.ashlarB : PAL.ashlarC, vx, vy, 0, 0, 'matte', 0, -a);
+      // Prominent cut-stone facade voussoir rings on both sides
+      for (const sz of [-1, 1]) {
+        b.box(0.56, 0.78, 0.16, i === 7 ? PAL.quoin : (i % 2 === 0 ? PAL.ashlarA : PAL.ashlarB), vx, vy + 0.02, sz * 1.76, 0, 'matte', 0, -a);
+      }
+      // Spandrel masonry columns filling smoothly between arch ring top and bridge deck
+      const deckY = evalDeckY(vx);
+      const spTop = deckY - 0.10;
+      const spBot = vy + 0.18;
+      if (spTop > spBot + 0.05) {
+        b.box(0.82, spTop - spBot, 3.48, i % 2 === 0 ? PAL.ashlarB : PAL.ashlarA, vx, (spTop + spBot) * 0.5, 0);
+      }
+    }
+
+    // Arched cobbled/flagged roadway deck + stone parapets with heavy coping slabs
+    const segs = 12;
+    const segW = 11.08 / segs;
+    for (let i = 0; i < segs; i++) {
+      const x0 = -5.54 + i * segW;
+      const x1 = x0 + segW;
+      const xm = (x0 + x1) * 0.5;
+      const y0 = evalDeckY(x0);
+      const y1 = evalDeckY(x1);
+      const ym = (y0 + y1) * 0.5;
+      const ang = Math.atan2(y1 - y0, x1 - x0);
+      const len = Math.hypot(x1 - x0, y1 - y0) + 0.04;
+
+      // Roadway stone slab & warm dusty cobbled flagstone tracks
+      b.box(len, 0.24, 2.58, PAL.ashlarB, xm, ym - 0.12, 0, 0, 'matte', 0, ang);
+      b.box(len * 0.92, 0.04, 1.92, i % 2 === 0 ? PAL.dirtA : PAL.dirtB, xm, ym - 0.01, 0, 0, 'matte', 0, ang);
+      for (const fz of [-0.62, 0.04, 0.66]) {
+        b.box(len * 0.52, 0.035, 0.44, (i + Math.round(fz * 3)) % 2 === 0 ? PAL.ashlarA : PAL.quoin, xm, ym - 0.004, fz, 0, 'matte', 0, ang);
+      }
+
+      // Thick ashlar stone parapets on BOTH sides (z in [-1.80,-1.28] & [1.28,1.80])
+      for (const sz of [-1, 1]) {
+        b.box(len, 0.66, 0.48, i % 2 === 0 ? PAL.ashlarA : PAL.ashlarB, xm, ym + 0.28, sz * 1.53, 0, 'matte', 0, ang);
+        // Heavy stone coping slab on top
+        b.box(len + 0.02, 0.14, 0.56, PAL.quoin, xm, ym + 0.64, sz * 1.53, 0, 'matte', 0, ang);
+      }
+    }
+    // End newel parapet piers & mid-span stone buttress caps (capped <= 1.45)
+    for (const px of [-5.26, -2.65, 0, 2.65, 5.26]) {
+      const py = evalDeckY(px);
+      for (const sz of [-1, 1]) {
+        b.box(0.54, 0.78, 0.56, PAL.ashlarA, px, Math.min(1.04, py + 0.36), sz * 1.53);
+        b.box(0.60, 0.12, 0.62, PAL.quoin, px, Math.min(1.39, py + 0.72), sz * 1.53);
+      }
+    }
+  },
+
+  kit_palisade_stone_wall_seg(b) {
+    // Coursed grey-stone masonry base (0..1.05m) topped with pointed oak palisade logs (14_silver_mines_angled.jpg)
+    // Exact bounds: X=[-2.20, 2.20], Z=[-0.45, 0.45], Y=[-0.85, 2.35]
+    b.box(4.40, 1.88, 0.86, PAL.greyC, 0, 0.09, 0);
+    b.stoneCourse(4.36, 1.02, 0.88, 0.02, 0, 7, 3, [PAL.greyA, PAL.greyB, PAL.greyC, PAL.quoin], 0.025);
+    b.box(4.40, 0.10, 0.90, PAL.quoin, 0, 1.02, 0);
+    // 15 vertical pointed weathered oak palisade logs
+    const nLogs = 15;
+    for (let i = 0; i < nLogs; i++) {
+      const lx = -2.02 + (i / (nLogs - 1)) * 4.04;
+      const hVar = ((i * 37) % 5) * 0.028;
+      const shaftH = 1.00 + hVar;
+      const col = i % 3 === 0 ? PAL.oakMid : (i % 3 === 1 ? PAL.oakLight : PAL.oakDark);
+      b.cyl(0.115, 0.128, shaftH, 7, col, lx, 0.94 + shaftH * 0.5, 0);
+      b.cone(0.118, 0.28, 7, PAL.oakLight, lx, 0.94 + shaftH + 0.14, 0);
+    }
+    // Horizontal timber cross-rails & iron bands
+    for (const ry of [1.30, 1.78]) {
+      b.box(4.38, 0.11, 0.10, PAL.oakDark, 0, ry, 0.16);
+      b.box(4.38, 0.11, 0.10, PAL.oakDark, 0, ry, -0.16);
+    }
+    for (const px of [-1.55, 0, 1.55]) {
+      b.box(0.16, 1.15, 0.18, PAL.oakDark, px, 1.48, -0.26);
+      b.box(0.06, 0.14, 0.42, PAL.iron, px, 1.78, 0, 0, 'metal');
+    }
+  },
+
+  kit_mine_trestle_chute(b) {
+    // Sloped wooden ore-chute trough resting on tall X-braced timber trestle bents (14_silver_mines_angled.jpg)
+    // Exact bounds: X=[-1.10, 1.10], Z=[-2.80, 2.80], Y=[-2.60, 2.40]
+    const zTop = -2.65, yTop = 2.02;
+    const zBot = 2.65, yBot = 0.44;
+    const slopeAng = Math.atan2(yBot - yTop, zBot - zTop); // negative slope descending along +Z
+    const chuteLen = Math.hypot(zBot - zTop, yBot - yTop);
+    const ym = (yTop + yBot) * 0.5;
+
+    // Sloped chute plank floor & twin raised oak sideboards
+    b.box(1.16, 0.12, chuteLen, PAL.oakMid, 0, ym, 0, 0, 'matte', -slopeAng);
+    for (const sx of [-0.56, 0.56]) {
+      b.box(0.10, 0.38, chuteLen, PAL.oakDark, sx, ym + 0.18, 0, 0, 'matte', -slopeAng);
+      b.box(0.12, 0.08, chuteLen, PAL.oakLight, sx, ym + 0.36, 0, 0, 'matte', -slopeAng);
+    }
+    // Cross-cleats & silver ore chunks inside the chute
+    for (let i = -3; i <= 3; i++) {
+      const cz = i * 0.72;
+      const cy = ym + (cz / 5.30) * (yBot - yTop);
+      b.box(1.26, 0.08, 0.12, PAL.oakDark, 0, cy - 0.08, cz, 0, 'matte', -slopeAng);
+      if (i % 2 === 0) {
+        b.addGeo(new THREE.OctahedronGeometry(0.18, 0), PAL.greyB, 'matte', (i * 0.12) % 0.3, cy + 0.15, cz, 0.4, 0.7, 0.2, 1.1, 0.75, 1.0);
+        b.addGeo(new THREE.OctahedronGeometry(0.14, 0), PAL.ashlarA, 'matte', -0.22, cy + 0.13, cz + 0.22, 0.2, 0.3, 0.5, 1.0, 0.7, 1.1);
+      }
+    }
+    // Upper timber loading hopper frame at -Z intake
+    for (const sx of [-0.72, 0.72]) b.box(0.14, 0.48, 0.14, PAL.oakDark, sx, 2.12, -2.55);
+    b.box(1.62, 0.14, 0.16, PAL.oakMid, 0, 2.31, -2.55);
+
+    // 3 tall X-braced timber trestle bents descending down to -2.60
+    const bents = [[-2.05, 1.84], [0.0, 1.23], [2.05, 0.62]];
+    for (const [bz, topY] of bents) {
+      const legH = topY - (-2.60);
+      const legMid = (topY - 2.60) * 0.5;
+      for (const sx of [-0.76, 0.76]) {
+        b.box(0.18, legH, 0.18, PAL.oakDark, sx, legMid, bz);
+      }
+      // Cap timber beam & mid cross-beams
+      b.box(1.88, 0.18, 0.22, PAL.oakMid, 0, topY - 0.14, bz);
+      b.box(1.64, 0.14, 0.14, PAL.oakMid, 0, topY - 1.45, bz);
+      b.box(1.64, 0.14, 0.14, PAL.oakMid, 0, -1.65, bz);
+      // Diagonal X-bracing
+      const brY = topY - 0.80;
+      b.box(1.85, 0.10, 0.10, PAL.oakLight, 0, brY, bz + 0.10, 0, 'matte', 0, 0.62);
+      b.box(1.85, 0.10, 0.10, PAL.oakLight, 0, brY, bz - 0.10, 0, 'matte', 0, -0.62);
+    }
+    // Longitudinal sway braces between bents
+    for (const sx of [-0.76, 0.76]) {
+      b.box(0.12, 0.14, 4.24, PAL.oakMid, sx, -0.65, 0);
+    }
+  },
+
+  kit_camurac_wooden_gatehouse(b) {
+    // Stone masonry lower arched portcullis gatehouse + overhanging dark-oak guard gallery + slate gable roof (04_camurac_angled.jpg)
+    // Exact bounds: X=[-2.70, 2.70], Z=[-1.25, 1.25], Y=[-0.80, 5.65]
+    // Central passage x in [-1.18..1.18] completely clear & walkable!
+    for (const sx of [-1, 1]) {
+      // Solid battered stone gatehouse piers (x in [-2.68,-1.18] & [1.18,2.68])
+      b.box(1.48, 3.76, 2.24, PAL.stoneB, sx * 1.93, 1.08, 0);
+      b.stoneCourse(1.46, 2.84, 2.28, 0.04, 0, 3, 5, [PAL.stoneA, PAL.stoneB, PAL.stoneC, PAL.quoin], 0.02, sx * 1.93);
+      b.box(1.56, 0.18, 2.34, PAL.quoin, sx * 1.93, 2.94, 0);
+      // Front pier iron wall torch brackets with warm flame glow
+      b.box(0.08, 0.34, 0.16, PAL.iron, sx * 1.44, 1.92, 1.18, 0, 'metal');
+      b.addGeo(new THREE.OctahedronGeometry(0.10, 0), 0xffa638, 'emissive', sx * 1.44, 2.15, 1.20, 0, 0.4, 0, 0.85, 1.35, 0.85);
+    }
+    // Semicircular cut-stone arch vault & voussoirs over central passage (y = 2.15..3.02)
+    b.box(2.46, 0.62, 2.18, PAL.stoneA, 0, 2.72, 0);
+    for (let k = -4; k <= 4; k++) {
+      const a = (k / 4) * 1.30;
+      const vx = Math.sin(a) * 1.16;
+      const vy = 1.62 + Math.cos(a) * 0.94;
+      b.box(0.32, 0.30, 2.30, k === 0 ? PAL.quoin : PAL.stoneA, vx, vy, 0, 0, 'matte', 0, -a);
+    }
+    // Raised iron portcullis grille & teeth visible under arch
+    for (let i = -3; i <= 3; i++) {
+      b.box(0.055, 0.64, 0.055, PAL.iron, i * 0.30, 2.36, 0.42, 0, 'metal');
+    }
+    for (const hy of [2.22, 2.52]) b.box(2.26, 0.06, 0.06, PAL.iron, 0, hy, 0.42, 0, 'metal');
+
+    // Heavy overhanging dark-oak timber corbel brackets supporting upper guard gallery
+    for (let i = -4; i <= 4; i++) {
+      b.box(0.16, 0.34, 2.48, PAL.oakDark, i * 0.62, 2.94, 0);
+    }
+    // Overhanging dark-oak half-timbered guard gallery (y = 3.06..4.34, x in [-2.68..2.68], z in [-1.24..1.24])
+    b.box(5.32, 1.24, 2.40, PAL.oakMid, 0, 3.70, 0);
+    for (const sz of [-1, 1]) {
+      // Sill, lintel & vertical half-timber framing posts
+      b.box(5.38, 0.14, 0.08, PAL.oakDark, 0, 3.12, sz * 1.21);
+      b.box(5.38, 0.14, 0.08, PAL.oakDark, 0, 4.28, sz * 1.21);
+      for (let i = -4; i <= 4; i++) {
+        b.box(0.12, 1.24, 0.09, PAL.oakDark, i * 0.65, 3.70, sz * 1.21);
+      }
+      // 4 recessed dark watch-gallery shutter slits on front & back
+      for (const wx of [-1.62, -0.54, 0.54, 1.62]) {
+        b.box(0.36, 0.46, 0.08, PAL.slateDark, wx, 3.72, sz * 1.20);
+        b.box(0.42, 0.06, 0.10, PAL.oakLight, wx, 3.47, sz * 1.21);
+      }
+    }
+    // End walls & triangular timber-framed gables (x = ±2.66)
+    const gShape = new THREE.Shape();
+    gShape.moveTo(-1.18, 4.30);
+    gShape.lineTo(1.18, 4.30);
+    gShape.lineTo(0, 5.56);
+    gShape.closePath();
+    const gGeo = new THREE.ExtrudeGeometry(gShape, { depth: 5.26, bevelEnabled: false });
+    gGeo.rotateY(Math.PI * 0.5);
+    gGeo.translate(-2.63, 0, 0);
+    gGeo.computeVertexNormals();
+    b.buckets.matte.push({ geo: gGeo, rgb: hexToLinRgb(PAL.plasterWarm) });
+    for (const sx of [-1, 1]) {
+      b.box(0.10, 1.24, 2.42, PAL.oakDark, sx * 2.66, 3.70, 0);
+      b.box(0.12, 1.22, 0.12, PAL.oakDark, sx * 2.66, 4.92, 0);
+    }
+    // Steep pitched charcoal-slate gable roof (ridge along X, slopes down along ±Z, bounded strictly in Z=[-1.25..1.25])
+    const rDy = 1.24, rHz = 1.15;
+    const rAng = Math.atan2(rDy, rHz);
+    const rLen = Math.hypot(rDy, rHz) + 0.02;
+    b.box(5.38, 0.12, rLen, PAL.slateA, 0, 4.94, -0.58, 0, 'matte', rAng);
+    b.box(5.38, 0.12, rLen, PAL.slateB, 0, 4.94, 0.58, 0, 'matte', -rAng);
+    b.box(5.38, 0.14, 0.20, PAL.slateDark, 0, 5.58, 0);
+  },
+
+  kit_border_watch_ruin(b) {
+    // Jagged ruined 1244 limestone watch-keep tower on rock cliff (08_switchback_angled.jpg)
+    // Exact bounds: X=[-2.40, 2.40], Z=[-2.20, 2.20], Y=[-0.90, 6.20]
+    // Deep weathered foundation base
+    b.box(4.68, 1.05, 3.45, PAL.stoneC, -0.02, -0.38, -0.25);
+
+    // Main tall jagged ruined watch-keep tower (x in [-2.28, 0.56], z in [-1.96, 1.08])
+    // Built from 4 corner piers + stepped jagged curtain walls so broken silhouette reads sharply!
+    b.box(2.76, 4.85, 2.94, PAL.stoneB, -0.86, 2.45, -0.44);
+    b.stoneCourse(2.80, 4.45, 2.98, 0.12, -0.44, 5, 7, [PAL.stoneA, PAL.stoneB, PAL.stoneC, PAL.quoin], 0.028, -0.86);
+    // Jagged broken upper battlement towers/merlons peaking at y = 6.20
+    const crownCols = [
+      [-1.92, -1.56, 0.72, 1.38, 0.72, PAL.stoneA], // tallest NW broken corner -> y=6.20
+      [-1.92, -0.48, 0.64, 0.86, 0.76, PAL.quoin],
+      [-1.92, 0.68, 0.72, 1.15, 0.72, PAL.stoneA],
+      [-0.86, -1.56, 0.88, 0.76, 0.56, PAL.stoneB],
+      [-0.86, 0.72, 0.82, 0.62, 0.56, PAL.stoneB],
+      [0.18, -1.56, 0.74, 1.02, 0.72, PAL.quoin],
+      [0.18, 0.68, 0.72, 0.54, 0.72, PAL.stoneC],
+    ];
+    for (const [cx, cz, w, h, d, hex] of crownCols) {
+      b.box(w, h, d, hex, cx, 4.82 + h * 0.5, cz);
+    }
+    // Recessed arched stone doorway on +Z face (x = -0.86) + weathered stone steps
+    b.box(1.06, 1.72, 0.36, PAL.abbeyDark, -0.86, 0.88, 0.96);
+    for (const sx of [-0.62, 0.62]) b.box(0.24, 1.78, 0.28, PAL.quoin, -0.86 + sx, 0.90, 1.04);
+    for (let k = -2; k <= 2; k++) {
+      const a = k * 0.55;
+      b.box(0.28, 0.24, 0.32, k === 0 ? PAL.quoin : PAL.stoneA, -0.86 + Math.sin(a) * 0.56, 1.66 + Math.cos(a) * 0.32, 1.06, 0, 'matte', 0, -a);
+    }
+    b.box(1.52, 0.20, 0.52, PAL.stoneA, -0.86, 0.08, 1.32);
+    b.box(1.68, 0.14, 0.38, PAL.stoneB, -0.86, 0.02, 1.68);
+    // Recessed arrow-slit windows
+    b.box(0.24, 0.68, 0.22, PAL.abbeyDark, -0.86, 3.45, 1.02);
+    b.box(0.22, 0.62, 0.22, PAL.abbeyDark, -1.55, 4.25, 1.02);
+    b.box(0.22, 0.66, 0.24, PAL.abbeyDark, -2.24, 3.65, -0.44);
+
+    // Ruined lower eastern wing with open ruined window arch (x in [0.56, 2.34], z in [-1.62, 0.98])
+    b.box(1.76, 1.25, 2.48, PAL.stoneB, 1.44, 0.64, -0.32);
+    // Rear & east jagged wing walls
+    b.box(1.78, 2.85, 0.52, PAL.stoneA, 1.44, 2.15, -1.32);
+    b.box(0.56, 3.35, 2.42, PAL.stoneB, 2.08, 1.92, -0.32);
+    b.box(0.58, 0.54, 0.72, PAL.quoin, 2.08, 3.82, -1.16);
+    b.box(0.58, 0.42, 0.66, PAL.stoneA, 2.08, 3.52, 0.48);
+    // Front (+Z) wing piers framing a dramatic open ruined stone window arch
+    b.box(0.52, 2.45, 0.52, PAL.stoneA, 0.82, 1.95, 0.72);
+    b.box(0.52, 2.72, 0.52, PAL.stoneA, 2.06, 2.08, 0.72);
+    for (let k = -2; k <= 2; k++) {
+      const a = k * 0.58;
+      b.box(0.26, 0.22, 0.54, PAL.quoin, 1.44 + Math.sin(a) * 0.52, 2.46 + Math.cos(a) * 0.34, 0.72, 0, 'matte', 0, -a);
+    }
+
+    // Angular faceted limestone rubble pile around the ruin base
+    const rubbleBounds = { minX: -2.38, maxX: 2.38, minY: -0.60, maxY: 1.05, minZ: -2.18, maxZ: 2.18 };
+    const rk = new KarstCluster(4831, { bounds: rubbleBounds, moss: 0.04, ochre: 0.14 });
+    rk.block({ x: 1.35, y: 0.32, z: 1.52, rx: 0.68, ry: 0.48, rz: 0.58, rotY: 0.35, detail: 1, cuts: 6 });
+    rk.block({ x: 0.52, y: 0.22, z: 1.72, rx: 0.54, ry: 0.38, rz: 0.46, rotY: -0.25, detail: 1, cuts: 6 });
+    rk.block({ x: -1.85, y: 0.26, z: 1.62, rx: 0.56, ry: 0.42, rz: 0.48, rotY: 0.48, detail: 1, cuts: 6 });
+    rk.block({ x: 1.82, y: 0.28, z: -1.82, rx: 0.52, ry: 0.40, rz: 0.42, rotY: -0.40, detail: 1, cuts: 6 });
+    rk.emitTo(b, 'matte');
   },
 };
 

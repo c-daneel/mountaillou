@@ -306,14 +306,16 @@ def build_armature_trunk(bucket, rng, offset_x=0.0, offset_z=0.0, height=2.5, r_
                          birch_rings=False, segs=7):
     c_bot = hex_lin(bark_bot)
     c_top = hex_lin(bark_top)
+    segs = min(segs, 6)
+    n_roots = min(n_roots, 3)
     pts, rads = [], []
-    steps = 6
+    steps = 4
     for i in range(steps + 1):
         t = i / steps
         sway = math.sin(t * math.pi * 0.88)
         x = offset_x + lean_x * sway + rng.uniform(-0.02, 0.02) * t
         z = offset_z + lean_z * sway + rng.uniform(-0.02, 0.02) * t
-        y = -0.22 + t * (height + 0.22)
+        y = -0.24 + t * (height + 0.24)
         r = r_base * ((1.0 - t) ** 0.72) + r_top * t
         if i == 0:
             r *= 1.38
@@ -323,7 +325,7 @@ def build_armature_trunk(bucket, rng, offset_x=0.0, offset_z=0.0, height=2.5, r_
         rads.append(r)
     add_tube(bucket, pts, rads, segs=segs, col_bot=c_bot, col_top=c_top, flute=0.16, birch_rings=birch_rings)
 
-    # Spreading buttress roots anchored -0.22m into hillside
+    # Spreading buttress roots anchored -0.24m into hillside
     for k in range(n_roots):
         a = (k / n_roots) * math.tau + rng.uniform(-0.28, 0.28)
         rlen = rng.uniform(0.52, 0.82) * (r_base / 0.30)
@@ -331,8 +333,8 @@ def build_armature_trunk(bucket, rng, offset_x=0.0, offset_z=0.0, height=2.5, r_
         rpts = [
             (offset_x + ca * r_base * 0.42, 0.28, offset_z + sa * r_base * 0.42),
             (offset_x + ca * rlen * 0.52, 0.10, offset_z + sa * rlen * 0.52),
-            (offset_x + ca * rlen * 0.88, -0.05, offset_z + sa * rlen * 0.88),
-            (offset_x + ca * rlen * 1.10, -0.22, offset_z + sa * rlen * 1.10),
+            (offset_x + ca * rlen * 0.88, -0.06, offset_z + sa * rlen * 0.88),
+            (offset_x + ca * rlen * 1.10, -0.24, offset_z + sa * rlen * 1.10),
         ]
         rrads = [r_base * 0.40, r_base * 0.26, r_base * 0.14, r_base * 0.05]
         add_tube(bucket, rpts, rrads, segs=5, col_bot=c_bot, col_top=lerp3(c_bot, c_top, 0.5), flute=0.0)
@@ -365,6 +367,8 @@ def add_flock_clump(bucket, center, rx, ry, rz, rings=5, segs=8, wobble=0.18, rn
     """
     if rng is None:
         rng = random.Random(10)
+    rings = min(rings, 4)
+    segs = min(segs, 7)
     if crown_center is None:
         crown_center = (center[0], center[1] - ry * 0.4, center[2])
     p1 = rng.uniform(0, math.tau)
@@ -411,66 +415,290 @@ def add_flock_clump(bucket, center, rx, ry, rz, rings=5, segs=8, wobble=0.18, rn
             bucket.add_quad(grid[ir][iseg], grid[ir][sn], grid[ir + 1][sn], grid[ir + 1][iseg])
 
 
+def add_conifer_bough_skirt(bucket, center_x, center_z, y_top, y_skirt_rim, y_under, r_top, r_outer,
+                            n_boughs=11, twist=0.0, wind_bias=0.0, droop_amt=0.18, cleft_depth=0.28,
+                            rng=None, col_deep=(0.04, 0.11, 0.03), col_mid=(0.11, 0.24, 0.07),
+                            col_hi=(0.24, 0.40, 0.14), snow_cap=0.0):
+    """
+    Sculpted conical drooping Pyrenean pine/fir bough skirt matching the concept art:
+    - Upper collar tucked cleanly inside the tier above (zero gaps)
+    - Gently flared upper needle slope with subtle bough-rib ridges
+    - 10-12 scalloped radial bough tips that droop slightly at their outer tips
+    - Thickened volumetric tip lip + shadowed underside closing back onto the trunk spine
+    - Guaranteed outward-facing CCW winding and smooth slightly upward-biased normals.
+    """
+    if rng is None:
+        rng = random.Random(42)
+
+    n_boughs = min(n_boughs, 7)
+    segs = n_boughs * 2  # alternating outer bough lobe (even) and scalloped cleft (odd)
+    # Per-bough organic variation so no two branches look mechanically identical
+    bough_r_var = [rng.uniform(0.90, 1.12) for _ in range(n_boughs)]
+    bough_y_var = [rng.uniform(-0.045, 0.045) for _ in range(n_boughs)]
+    bough_ang_var = [rng.uniform(-0.07, 0.07) for _ in range(n_boughs)]
+
+    # 4 crisp rings: upper collar -> sunlit upper shoulder -> outer drooping scalloped bough rim -> shadowed underside closure
+    ring_specs = [
+        (0.0,  0.00, 0.08, 0.00, 0.10, False),  # 0: deep shadowed upper collar tucked under tier above
+        (0.62, 0.48, 0.65, 0.28, 0.72, False),  # 1: sunlit upper bough shoulder
+        (1.00, 0.92, 1.00, 0.92, 0.98, False),  # 2: outer scalloped drooping bough tips (brightest sunlit fringe)
+        (0.20, 0.78, 0.20, 0.18, 0.04, True),   # 3: deep shadowed underside closing to spine
+    ]
+
+    ring_pts = []
+    ring_cols = []
+    ring_is_under = []
+
+    for ri, (rf, yf, sc_s, dr_s, shade_t, is_under) in enumerate(ring_specs):
+        pts_row = []
+        cols_row = []
+        for s in range(segs):
+            bi = s // 2
+            is_tip = (s % 2 == 0)
+            base_ang = (s / segs) * math.tau + twist
+            ang = base_ang + (bough_ang_var[bi] if is_tip else 0.0)
+            ca, sa = math.cos(ang), math.sin(ang)
+
+            # Windward compression & leeward sweep for windswept crag pines
+            wind_mul = 1.0 + wind_bias * 0.65 * ca if wind_bias > 0.02 else 1.0
+
+            # Scalloped radial modulation: tips reach full bough radius, clefts tuck inward
+            if is_tip:
+                rad_mod = bough_r_var[bi]
+                droop_mod = 1.0 + bough_y_var[bi] * 2.2
+            else:
+                rad_mod = (1.0 - cleft_depth * sc_s) * 0.5 * (bough_r_var[bi] + bough_r_var[(bi + 1) % n_boughs])
+                droop_mod = 0.25
+
+            r = (r_top + (r_outer - r_top) * rf) * (1.0 + (rad_mod - 1.0) * sc_s) * wind_mul
+            if is_under:
+                r = max(0.06, r_top * 0.85)
+                y = y_under
+            else:
+                # Slight concave bell curve + drooping radial bough tips
+                y = y_top + (y_skirt_rim - y_top) * yf - droop_amt * dr_s * droop_mod
+                if is_tip:
+                    y += bough_y_var[bi] * sc_s
+
+            px = center_x + ca * r
+            pz = center_z + sa * r
+            pts_row.append((px, y, pz))
+
+            # Painterly 3-stop pine color: dark shadow undersides/clefts -> rich mid pine -> sunlit olive-pine bough ridges
+            tip_boost = 0.14 if is_tip else -0.14
+            t_col = max(0.0, min(1.0, shade_t + tip_boost * sc_s))
+            if t_col < 0.48:
+                col = lerp3(col_deep, col_mid, t_col / 0.48)
+            else:
+                col = lerp3(col_mid, col_hi, (t_col - 0.48) / 0.52)
+
+            # Subtle organic bough-to-bough tint variation
+            if is_tip:
+                var = 1.0 + (bough_r_var[bi] - 1.0) * 0.45
+                col = (min(1.0, col[0] * var), min(1.0, col[1] * var), min(1.0, col[2] * var))
+
+            # Optional crisp alpine snow dusting concentrated on sunlit outer bough tips & upper ridges (leaving rich spruce green visible!)
+            if snow_cap > 0.0 and not is_under and ri in (1, 2):
+                if is_tip:
+                    snow_amt = snow_cap * (1.25 if ri == 2 else 0.78)
+                else:
+                    snow_amt = snow_cap * (0.28 if ri == 2 else 0.12)
+                snow_amt = max(0.0, min(0.86, snow_amt))
+                col = lerp3(col, (0.88, 0.92, 0.96), snow_amt)
+
+            cols_row.append(col)
+        ring_pts.append(pts_row)
+        ring_cols.append(cols_row)
+        ring_is_under.append(is_under)
+
+    # Compute smooth slightly upward-biased normals from neighboring grid points
+    n_rings = len(ring_pts)
+    grid = []
+    for ri in range(n_rings):
+        row_idx = []
+        for s in range(segs):
+            p = ring_pts[ri][s]
+            p_prev = ring_pts[ri][(s - 1) % segs]
+            p_next = ring_pts[ri][(s + 1) % segs]
+            t_ang = sub3(p_next, p_prev)
+            if ri == 0:
+                t_mer = sub3(ring_pts[1][s], p)
+            elif ri == n_rings - 1:
+                t_mer = sub3(p, ring_pts[ri - 1][s])
+            else:
+                t_mer = sub3(ring_pts[ri + 1][s], ring_pts[ri - 1][s])
+            # Cross tangent x meridian -> check outward radial sign
+            gn = normalize(cross(t_mer, t_ang))
+            rad_dir = normalize((p[0] - center_x, 0.0, p[2] - center_z))
+            if ring_is_under[ri]:
+                # Underside faces downward & slightly outward
+                nrm = normalize((rad_dir[0] * 0.35, -0.92, rad_dir[2] * 0.35))
+            else:
+                if gn[0] * rad_dir[0] + gn[2] * rad_dir[2] < 0.0:
+                    gn = (-gn[0], -gn[1], -gn[2])
+                # Blend surface normal with smooth upward-biased conical foliage normal
+                up_bias = 0.42 if ri <= 2 else -0.10
+                nrm = normalize((gn[0] * 0.65 + rad_dir[0] * 0.35, gn[1] * 0.60 + up_bias, gn[2] * 0.65 + rad_dir[2] * 0.35))
+            row_idx.append(bucket.add_v(p, nrm, ring_cols[ri][s]))
+        grid.append(row_idx)
+
+    # Emit quads with verified outward-facing winding
+    for ri in range(n_rings - 1):
+        for s in range(segs):
+            sn = (s + 1) % segs
+            i0, i1, i2, i3 = grid[ri][s], grid[ri][sn], grid[ri + 1][sn], grid[ri + 1][s]
+            p0, p1, p2 = bucket.positions[i0], bucket.positions[i1], bucket.positions[i2]
+            fn = cross(sub3(p1, p0), sub3(p2, p0))
+            # Expected outward vector: radially outward for upper skirt, downward for underside closure
+            mid_x = 0.25 * (bucket.positions[i0][0] + bucket.positions[i1][0] + bucket.positions[i2][0] + bucket.positions[i3][0]) - center_x
+            mid_z = 0.25 * (bucket.positions[i0][2] + bucket.positions[i1][2] + bucket.positions[i2][2] + bucket.positions[i3][2]) - center_z
+            exp_n = (mid_x * 0.3, -1.0, mid_z * 0.3) if ri == n_rings - 2 else (mid_x, 0.35, mid_z)
+            if fn[0] * exp_n[0] + fn[1] * exp_n[1] + fn[2] * exp_n[2] >= 0.0:
+                bucket.add_quad(i0, i1, i2, i3)
+            else:
+                bucket.add_quad(i0, i3, i2, i1)
+
+
+def add_conifer_leader_spire(bucket, center_x, center_z, y_base, y_tip, r_base, n_boughs=7,
+                             twist=0.0, wind_bias=0.0, rng=None,
+                             col_deep=(0.04, 0.11, 0.03), col_mid=(0.11, 0.24, 0.07),
+                             col_hi=(0.24, 0.40, 0.14), snow_cap=0.0):
+    """Natural tapered pointed evergreen leader crown at the very apex of a Pyrenean pine/fir."""
+    if rng is None:
+        rng = random.Random(99)
+    n_boughs = min(n_boughs, 5)
+    segs = n_boughs * 2
+    ring_specs = [
+        (0.28, 0.86, 0.45, 0.90),  # upper shoulder
+        (0.72, 0.44, 0.80, 0.84),  # mid spire
+        (1.00, 0.05, 1.00, 0.72),  # scalloped base rim
+        (0.20, 0.14, 0.15, 0.10),  # underside tuck into tier below
+    ]
+    tip_col = lerp3(col_hi, (0.88, 0.92, 0.96), min(0.90, snow_cap * 1.4)) if snow_cap > 0.0 else col_hi
+    tip_idx = bucket.add_v((center_x + wind_bias * 0.08, y_tip, center_z), (0.0, 1.0, 0.0), tip_col)
+
+    grid = []
+    for ri, (rf, yf, sc_s, shade_t) in enumerate(ring_specs):
+        row = []
+        for s in range(segs):
+            is_tip = (s % 2 == 0)
+            ang = (s / segs) * math.tau + twist
+            ca, sa = math.cos(ang), math.sin(ang)
+            sc = (1.06 if is_tip else 0.78)
+            r = r_base * rf * (1.0 + (sc - 1.0) * sc_s)
+            y = y_base + (y_tip - y_base) * yf - (0.04 if (ri == 2 and is_tip) else 0.0)
+            px = center_x + ca * r + wind_bias * 0.06 * yf
+            pz = center_z + sa * r
+            nrm = normalize((ca * 0.65, -0.75 if ri == 3 else 0.72, sa * 0.65))
+            t_col = max(0.0, min(1.0, shade_t + (0.08 if is_tip else -0.10) * sc_s))
+            col = lerp3(col_deep, col_mid, t_col / 0.48) if t_col < 0.48 else lerp3(col_mid, col_hi, (t_col - 0.48) / 0.52)
+            if snow_cap > 0.0 and ri < 3:
+                col = lerp3(col, (0.86, 0.90, 0.95), min(0.90, snow_cap * (1.25 - ri * 0.25)))
+            row.append(bucket.add_v((px, y, pz), nrm, col))
+        grid.append(row)
+
+    # Tip fan
+    for s in range(segs):
+        sn = (s + 1) % segs
+        i0, i1, i2 = tip_idx, grid[0][s], grid[0][sn]
+        p0, p1, p2 = bucket.positions[i0], bucket.positions[i1], bucket.positions[i2]
+        fn = cross(sub3(p1, p0), sub3(p2, p0))
+        mid_x = 0.5 * (p1[0] + p2[0]) - center_x
+        mid_z = 0.5 * (p1[2] + p2[2]) - center_z
+        if fn[0] * mid_x + fn[1] * 0.6 + fn[2] * mid_z >= 0.0:
+            bucket.add_tri(i0, i1, i2)
+        else:
+            bucket.add_tri(i0, i2, i1)
+
+    for ri in range(len(grid) - 1):
+        for s in range(segs):
+            sn = (s + 1) % segs
+            i0, i1, i2, i3 = grid[ri][s], grid[ri][sn], grid[ri + 1][sn], grid[ri + 1][s]
+            p0, p1, p2 = bucket.positions[i0], bucket.positions[i1], bucket.positions[i2]
+            fn = cross(sub3(p1, p0), sub3(p2, p0))
+            mid_x = 0.25 * (bucket.positions[i0][0] + bucket.positions[i1][0] + bucket.positions[i2][0] + bucket.positions[i3][0]) - center_x
+            mid_z = 0.25 * (bucket.positions[i0][2] + bucket.positions[i1][2] + bucket.positions[i2][2] + bucket.positions[i3][2]) - center_z
+            exp_n = (mid_x * 0.2, -1.0, mid_z * 0.2) if ri == len(grid) - 2 else (mid_x, 0.45, mid_z)
+            if fn[0] * exp_n[0] + fn[1] * exp_n[1] + fn[2] * exp_n[2] >= 0.0:
+                bucket.add_quad(i0, i1, i2, i3)
+            else:
+                bucket.add_quad(i0, i3, i2, i1)
+
+
 # ==============================================================================
-# SPECIES ARCHETYPE BUILDERS (ALL STYLE 10 HOBBY FLOCK!)
+# SPECIES ARCHETYPE BUILDERS (CONCEPT-ART SCULPTED PYRENEAN PINES + BROADLEAVES!)
 # ==============================================================================
-def build_conifer(rng, total_h=4.4, max_r=1.35, lean_x=0.06, lean_z=0.04,
-                  c_deep=0x13331A, c_mid=0x265A2B, c_hi=0x4E883E,
-                  bark_bot=0x2A1A12, bark_top=0x5C3E2A, snow_cap=0.0,
-                  wind_bias=0.0, tiers_n=7, base_y_frac=0.22):
+def build_conifer(rng, total_h=4.55, max_r=1.38, lean_x=0.06, lean_z=0.04,
+                  c_deep=0x162B17, c_mid=0x2B4E26, c_hi=0x4B7438,
+                  bark_bot=0x261810, bark_top=0x4E3422, snow_cap=0.0,
+                  wind_bias=0.0, tiers_n=7, base_y_frac=0.20, boughs_base=12):
     b_trunk = MeshBucket("VCol_matte", roughness=0.92)
-    b_flock = MeshBucket("VCol_flock", roughness=0.96)
+    b_flock = MeshBucket("VCol_flock", roughness=0.95)
     cd, cm, ch = hex_lin(c_deep), hex_lin(c_mid), hex_lin(c_hi)
 
-    build_armature_trunk(b_trunk, rng, height=total_h * 0.92, r_base=max(0.18, max_r * 0.19), r_top=0.04,
+    # CRITICAL: Cap wooden trunk at 0.74 * total_h deep inside foliage spire so ZERO bare brown spike ever pokes out!
+    trunk_h = total_h * 0.74
+    build_armature_trunk(b_trunk, rng, height=trunk_h, r_base=max(0.16, max_r * 0.17), r_top=0.045,
                          lean_x=lean_x, lean_z=lean_z, n_roots=5, n_branches=0,
-                         bark_bot=bark_bot, bark_top=bark_top, segs=6)
-    crown_c = (lean_x * 0.65, total_h * 0.58, lean_z * 0.65)
+                         bark_bot=bark_bot, bark_top=bark_top, segs=7)
+
+    # 6-8 overlapping conical drooping bough skirts tapering smoothly up to a natural pointed pine leader
+    y_start = total_h * base_y_frac
+    y_spire_base = total_h * 0.84
+    tier_span = y_spire_base - y_start
 
     for ti in range(tiers_n):
-        ht = ti / max(1, tiers_n - 1)
-        y = total_h * (base_y_frac + (0.94 - base_y_frac) * ht)
-        rad = max_r * ((1.0 - ht * 0.88) ** 0.92)
-        ox_base = lean_x * math.sin(ht * math.pi * 0.88) + wind_bias * ht
-        oz_base = lean_z * math.sin(ht * math.pi * 0.88)
+        ht = ti / max(1, tiers_n)
+        ht_next = (ti + 1) / max(1, tiers_n)
 
-        # Tier-tinted colors (deeper lower boughs, brighter sunlit spire!)
-        t_deep = lerp3(cd, cm, ht * 0.25)
-        t_mid = lerp3(cm, ch, ht * 0.35)
-        t_hi = lerp3(cm, ch, 0.55 + ht * 0.45)
+        # Generous yet crisp vertical tiering so every drooping bough skirt reads clearly in silhouette
+        y_rim = y_start + tier_span * ht
+        skirt_h = (tier_span / tiers_n) * (1.52 if ti < tiers_n - 1 else 1.48)
+        y_top = min(total_h * 0.93, y_rim + skirt_h)
+        y_under = y_rim + skirt_h * 0.18
 
-        if ti == tiers_n - 1:
-            add_flock_clump(b_flock, (ox_base, y, oz_base), max(0.22, rad * 1.15), total_h * 0.085, max(0.22, rad * 1.15),
-                            rings=4, segs=7, wobble=0.16, rng=rng, crown_center=crown_c,
-                            col_deep=t_deep, col_mid=t_mid, col_hi=t_hi, snow_cap=snow_cap)
-            continue
+        # Smooth conical taper with subtly fuller lower-middle boughs matching concept art pines
+        taper = (1.0 - ht * 0.78) ** 0.92
+        r_outer = max_r * taper * rng.uniform(0.96, 1.05)
+        r_top = max(0.07, r_outer * 0.16)
 
-        # Inner spine cushion so there are zero bare holes
-        add_flock_clump(b_flock, (ox_base, y + 0.04, oz_base), rad * 0.64, total_h * 0.082, rad * 0.64,
-                        rings=4, segs=6, wobble=0.12, rng=rng, crown_center=crown_c,
-                        col_deep=t_deep, col_mid=t_mid, col_hi=t_hi, snow_cap=snow_cap * 0.7)
+        # Spine center following trunk lean + optional wind sway
+        spine_t = min(1.0, (y_rim / max(0.1, trunk_h)))
+        cx = lean_x * math.sin(spine_t * math.pi * 0.88) + wind_bias * (ht ** 1.2) * 0.55
+        cz = lean_z * math.sin(spine_t * math.pi * 0.88)
 
-        cnt = max(4, int(round(7.5 - ht * 3.5)))
-        for k in range(cnt):
-            a = (k / cnt) * math.tau + ti * 0.65 + rng.uniform(-0.22, 0.22)
-            wind_stretch = (1.0 + 0.35 * max(0.0, math.cos(a))) if wind_bias > 0.05 else 1.0
-            r_pos = rad * rng.uniform(0.56, 0.78) * wind_stretch
-            cx = ox_base + math.cos(a) * r_pos
-            cz = oz_base + math.sin(a) * r_pos
-            cr = max(0.24, rad * rng.uniform(0.38, 0.52))
-            add_flock_clump(b_flock, (cx, y + rng.uniform(-0.08, 0.10), cz), cr, cr * 0.72, cr,
-                            rings=4, segs=7, wobble=0.20, rng=rng, crown_center=crown_c,
-                            col_deep=jitter_lin(t_deep, 0.10, rng),
-                            col_mid=jitter_lin(t_mid, 0.10, rng),
-                            col_hi=jitter_lin(t_hi, 0.10, rng),
-                            flat_bottom=0.30, snow_cap=snow_cap)
+        # Deeper mossy shadow on lower tiers, brighter sunlit pine green toward crown
+        t_deep = lerp3(cd, cm, ht * 0.22)
+        t_mid = lerp3(cm, ch, ht * 0.34)
+        t_hi = lerp3(cm, ch, 0.54 + ht * 0.46)
+
+        n_boughs = max(8, int(round(boughs_base - ht * 3.0)))
+        droop = min(0.28, r_outer * (0.22 if ht < 0.7 else 0.16))
+        cleft = 0.35 + (0.04 if ht < 0.5 else -0.02)
+
+        add_conifer_bough_skirt(
+            b_flock, cx, cz, y_top, y_rim, y_under, r_top, r_outer,
+            n_boughs=n_boughs, twist=ti * 0.53 + rng.uniform(-0.12, 0.12),
+            wind_bias=wind_bias, droop_amt=droop, cleft_depth=cleft, rng=rng,
+            col_deep=t_deep, col_mid=t_mid, col_hi=t_hi, snow_cap=snow_cap
+        )
+
+    # Pointed natural pine leader apex overlapping cleanly over the top skirt
+    top_cx = lean_x * math.sin(0.88 * math.pi) + wind_bias * 0.55
+    top_cz = lean_z * math.sin(0.88 * math.pi)
+    add_conifer_leader_spire(
+        b_flock, top_cx, top_cz, y_base=total_h * 0.81, y_tip=total_h,
+        r_base=max(0.22, max_r * 0.28), n_boughs=7, twist=tiers_n * 0.53,
+        wind_bias=wind_bias, rng=rng,
+        col_deep=lerp3(cd, cm, 0.28), col_mid=lerp3(cm, ch, 0.42), col_hi=ch, snow_cap=snow_cap
+    )
 
     return [b_trunk, b_flock]
 
 
 def build_broadleaf(rng, total_h=4.3, crown_rx=1.65, crown_ry=1.15, trunk_h_frac=0.56,
                     r_base=0.36, lean_x=0.18, lean_z=-0.08,
-                    c_deep=0x1F4B1C, c_mid=0x3E7B28, c_hi=0x82B83C,
+                    c_deep=0x223D1A, c_mid=0x41682A, c_hi=0x6F9740,
                     bark_bot=0x2B1E16, bark_top=0x5D4A38, n_clumps=24,
                     birch_rings=False, accent_hex=None, accent_prob=0.0):
     b_trunk = MeshBucket("VCol_matte", roughness=0.92)
@@ -491,52 +719,60 @@ def build_broadleaf(rng, total_h=4.3, crown_rx=1.65, crown_ry=1.15, trunk_h_frac
     cz_center = trunk_top[2]
     crown_c = (cx_center, cy_center - crown_ry * 0.18, cz_center)
 
+    # Asymmetric directional skew so crowns have natural painterly lobes instead of a symmetric sphere
+    asym_a = rng.uniform(0, math.tau)
+    asym_x = math.cos(asym_a) * crown_rx * 0.14
+    asym_z = math.sin(asym_a) * crown_rx * 0.14
+
     # Solid inner flock heart embedding trunk_top & branch forks cleanly (ZERO gaps from eye level!)
-    add_flock_clump(b_flock, (cx_center, cy_center, cz_center), crown_rx * 0.78, crown_ry * 0.82, crown_rx * 0.78,
-                    rings=5, segs=8, wobble=0.12, rng=rng, crown_center=crown_c,
+    add_flock_clump(b_flock, (cx_center + asym_x * 0.4, cy_center, cz_center + asym_z * 0.4),
+                    crown_rx * 0.76, crown_ry * 0.80, crown_rx * 0.74,
+                    rings=5, segs=8, wobble=0.14, rng=rng, crown_center=crown_c,
                     col_deep=cd, col_mid=cm, col_hi=ch, flat_bottom=0.22)
 
-    # Anchor a lush clump directly onto EVERY branch tip so ZERO bare sticks ever poke into thin air!
-    for bt in branch_tips:
-        cr_b = crown_rx * rng.uniform(0.36, 0.46)
-        add_flock_clump(b_flock, (bt[0], bt[1] + cr_b * 0.10, bt[2]), cr_b * 1.08, cr_b * 0.82, cr_b * 1.08,
-                        rings=4, segs=7, wobble=0.18, rng=rng, crown_center=crown_c,
+    # Anchor a lush organic lobe directly onto EVERY branch tip with varied radii so silhouette feels hand-sculpted
+    for bi, bt in enumerate(branch_tips):
+        lobe_scale = rng.uniform(0.84, 1.24)
+        cr_b = crown_rx * rng.uniform(0.36, 0.47) * lobe_scale
+        y_off = cr_b * rng.uniform(0.04, 0.24)
+        add_flock_clump(b_flock, (bt[0], bt[1] + y_off, bt[2]), cr_b * 1.08, cr_b * 0.80, cr_b * 1.04,
+                        rings=4, segs=7, wobble=0.20, rng=rng, crown_center=crown_c,
                         col_deep=jitter_lin(cd, 0.08, rng), col_mid=jitter_lin(cm, 0.10, rng),
                         col_hi=jitter_lin(ch, 0.10, rng), flat_bottom=0.24)
 
-    # 24-28 tightly overlapping rounded Woodland Scenics hobby clump cushions!
+    # 22-28 overlapping painterly foliage puffs grouped with subtle asymmetric bough billows
     for k in range(n_clumps):
         u = (k + 0.5) / n_clumps
         phi = math.acos(1.0 - 1.48 * u)
-        th = k * 2.39996 + rng.uniform(-0.20, 0.20)
+        th = k * 2.39996 + rng.uniform(-0.24, 0.24)
         dx, dy, dz = math.sin(phi) * math.cos(th), math.cos(phi), math.sin(phi) * math.sin(th)
-        px = cx_center + dx * crown_rx * rng.uniform(0.56, 0.82)
-        py = cy_center + dy * crown_ry * rng.uniform(0.58, 0.84)
-        pz = cz_center + dz * crown_rx * rng.uniform(0.56, 0.82)
-        cr = crown_rx * rng.uniform(0.32, 0.46)
+        lobe_pull = 1.0 + 0.18 * math.sin(th * 2.0 + asym_a) + 0.10 * math.cos(th * 3.0 - asym_a)
+        px = cx_center + asym_x * (0.4 + 0.6 * max(0.0, dy)) + dx * crown_rx * rng.uniform(0.54, 0.82) * lobe_pull
+        py = cy_center + dy * crown_ry * rng.uniform(0.56, 0.86) + 0.10 * crown_ry * math.sin(th * 2.0 + asym_a)
+        pz = cz_center + asym_z * (0.4 + 0.6 * max(0.0, dy)) + dz * crown_rx * rng.uniform(0.54, 0.82) * lobe_pull
+        cr = crown_rx * rng.uniform(0.31, 0.45)
         ht = max(0.0, min(1.0, (dy * 0.5 + 0.5)))
 
         t_deep = jitter_lin(lerp3(cd, cm, ht * 0.25), 0.10, rng)
         t_mid = jitter_lin(lerp3(cm, ch, ht * 0.35), 0.12, rng)
         t_hi = jitter_lin(lerp3(cm, ch, 0.55 + ht * 0.45), 0.12, rng)
 
-        # Optional apple-blossom pink/white hobby flock puffs!
         if c_acc is not None and rng.random() < accent_prob:
-            t_mid = lerp3(t_mid, c_acc, 0.72)
-            t_hi = lerp3(c_acc, (0.98, 0.94, 0.95), 0.45)
+            t_mid = lerp3(t_mid, c_acc, 0.68)
+            t_hi = lerp3(c_acc, (0.96, 0.92, 0.93), 0.42)
 
-        add_flock_clump(b_flock, (px, py, pz), cr * rng.uniform(0.90, 1.15), cr * rng.uniform(0.68, 0.86),
-                        cr * rng.uniform(0.90, 1.15), rings=4, segs=7, wobble=0.22, rng=rng,
+        add_flock_clump(b_flock, (px, py, pz), cr * rng.uniform(0.88, 1.16), cr * rng.uniform(0.66, 0.86),
+                        cr * rng.uniform(0.88, 1.16), rings=4, segs=7, wobble=0.22, rng=rng,
                         crown_center=crown_c, col_deep=t_deep, col_mid=t_mid, col_hi=t_hi, flat_bottom=0.26)
 
     return [b_trunk, b_flock]
 
 
 def build_birch_grove(rng):
-    """Twin silver-white birch saplings in bright spring-lime hobby flock (H=3.2m, W=2.0m)."""
+    """Twin silver-white birch saplings in rich painterly olive-gold Pyrenean foliage (H=3.2m, W=2.0m)."""
     b_trunk = MeshBucket("VCol_matte", roughness=0.90)
     b_flock = MeshBucket("VCol_flock", roughness=0.96)
-    cd, cm, ch = hex_lin(0x2B5B1E), hex_lin(0x5E9B2D), hex_lin(0xA6D448)
+    cd, cm, ch = hex_lin(0x2B4A1C), hex_lin(0x547B2C), hex_lin(0x89A846)
 
     saplings = [
         (-0.34, -0.14, 3.15, 0.12, -0.14, 0.08, 0.76, 0.68, 12),
@@ -570,10 +806,10 @@ def build_birch_grove(rng):
 
 
 def build_weeping_willow(rng):
-    """Graceful riverside weeping willow with cascading drooping hobby-flock curtains (H=4.3m, W=3.2m)."""
+    """Graceful riverside weeping willow with cascading drooping olive-sage curtains (H=4.3m, W=3.2m)."""
     b_trunk = MeshBucket("VCol_matte", roughness=0.92)
     b_flock = MeshBucket("VCol_flock", roughness=0.96)
-    cd, cm, ch = hex_lin(0x234D28), hex_lin(0x4A7E3C), hex_lin(0x8BB95C)
+    cd, cm, ch = hex_lin(0x1E3C20), hex_lin(0x3B6331), hex_lin(0x698F4A)
 
     top_pt, tips = build_armature_trunk(
         b_trunk, rng, height=2.85, r_base=0.38, r_top=0.14, lean_x=0.24, lean_z=0.10,
@@ -595,7 +831,7 @@ def build_weeping_willow(rng):
                         0.58, 0.50, 0.58, rings=4, segs=7, wobble=0.18, rng=rng, crown_center=crown_c,
                         col_deep=jitter_lin(cd, 0.1, rng), col_mid=jitter_lin(cm, 0.1, rng), col_hi=jitter_lin(ch, 0.1, rng))
 
-    # 12 continuously overlapping vertical drooping willow-flock curtains hanging from the dome!
+    # 12 continuously overlapping vertical drooping willow curtains hanging from the dome
     for k in range(12):
         a = (k / 12.0) * math.tau + rng.uniform(-0.14, 0.14)
         r = rng.uniform(0.96, 1.24)
@@ -623,15 +859,12 @@ def build_blighted_deadwood(rng):
     )
     crown_c = (top_pt[0], top_pt[1] - 0.35, top_pt[2])
 
-    # Anchor a tuft DIRECTLY onto trunk_top and EVERY SINGLE branch_tip (overlapping deep into the wood — ZERO floating blobs!)
     anchors = [(top_pt, 0.52)] + [(bt, rng.uniform(0.38, 0.48)) for bt in branch_tips]
     for pt, cr in anchors:
-        # Center the clump right on the branch tip (slight inward tuck so wood embeds firmly inside the moss!)
         add_flock_clump(b_flock, (pt[0], pt[1] + cr * 0.08, pt[2]), cr * 1.15, cr * 0.78, cr * 1.10,
                         rings=4, segs=7, wobble=0.22, rng=rng, crown_center=crown_c,
                         col_deep=jitter_lin(cd, 0.08, rng), col_mid=jitter_lin(cm, 0.10, rng),
                         col_hi=jitter_lin(ch, 0.10, rng), flat_bottom=0.22)
-        # Secondary companion puff overlapping by >65% of radius for organic silhouette
         off_a = rng.uniform(0, math.tau)
         sr = cr * 0.68
         add_flock_clump(b_flock, (pt[0] + math.cos(off_a) * cr * 0.42, pt[1] + cr * 0.22, pt[2] + math.sin(off_a) * cr * 0.42),
@@ -642,65 +875,65 @@ def build_blighted_deadwood(rng):
 
 
 # ==============================================================================
-# ALL 14 MONTAILLOU TREE SPECIES DEFINITIONS
+# ALL 14 MONTAILLOU TREE SPECIES DEFINITIONS (CONCEPT-ART PALETTES!)
 # ==============================================================================
 SPECIES_BUILDERS = {
     "terrain_pine_cluster": lambda rng: build_conifer(
-        rng, total_h=4.55, max_r=1.34, lean_x=0.08, lean_z=0.04,
-        c_deep=0x123219, c_mid=0x24592B, c_hi=0x4A883D, tiers_n=7
+        rng, total_h=4.62, max_r=1.40, lean_x=0.07, lean_z=0.04,
+        c_deep=0x162B17, c_mid=0x2B4E26, c_hi=0x4B7438, tiers_n=7, base_y_frac=0.19, boughs_base=12
     ),
     "tree_tall_larch_gold": lambda rng: build_conifer(
-        rng, total_h=4.90, max_r=1.22, lean_x=0.06, lean_z=-0.05,
-        c_deep=0x6B4310, c_mid=0xBD7D18, c_hi=0xF0BA34,
-        bark_bot=0x342014, bark_top=0x6B432A, tiers_n=8
+        rng, total_h=4.96, max_r=1.24, lean_x=0.05, lean_z=-0.04,
+        c_deep=0x6B4214, c_mid=0xB4741E, c_hi=0xDFA236,
+        bark_bot=0x342014, bark_top=0x6B432A, tiers_n=8, base_y_frac=0.20, boughs_base=11
     ),
     "tree_alpine_cypress": lambda rng: build_conifer(
-        rng, total_h=5.05, max_r=0.82, lean_x=0.04, lean_z=0.03,
-        c_deep=0x0E2B1E, c_mid=0x1C4D34, c_hi=0x387850, tiers_n=8, base_y_frac=0.16
+        rng, total_h=5.12, max_r=0.82, lean_x=0.04, lean_z=0.02,
+        c_deep=0x13271C, c_mid=0x234731, c_hi=0x3D6A49, tiers_n=8, base_y_frac=0.15, boughs_base=10
     ),
     "tree_windswept_crag_pine": lambda rng: build_conifer(
-        rng, total_h=3.75, max_r=1.25, lean_x=0.38, lean_z=0.10, wind_bias=0.22,
-        c_deep=0x153520, c_mid=0x2B5E36, c_hi=0x528A4C, tiers_n=6, base_y_frac=0.28
+        rng, total_h=3.80, max_r=1.28, lean_x=0.34, lean_z=0.08, wind_bias=0.24,
+        c_deep=0x18301D, c_mid=0x2F5430, c_hi=0x507A42, tiers_n=6, base_y_frac=0.26, boughs_base=11
     ),
     "tree_snow_dusted_spruce": lambda rng: build_conifer(
-        rng, total_h=4.68, max_r=1.36, lean_x=0.05, lean_z=0.04,
-        c_deep=0x102C1E, c_mid=0x1E4D36, c_hi=0x3D7454, snow_cap=0.46, tiers_n=7
+        rng, total_h=4.74, max_r=1.42, lean_x=0.05, lean_z=0.04,
+        c_deep=0x142B1F, c_mid=0x244C36, c_hi=0x426F50, snow_cap=0.34, tiers_n=7, base_y_frac=0.19, boughs_base=12
     ),
     "tree_beech_canopy": lambda rng: build_broadleaf(
         rng, total_h=4.55, crown_rx=1.82, crown_ry=1.22, r_base=0.38,
-        c_deep=0x1E4A1A, c_mid=0x3D7A27, c_hi=0x7EB439,
+        c_deep=0x223D1A, c_mid=0x41682A, c_hi=0x6F9740,
         bark_bot=0x352E28, bark_top=0x6A6055, n_clumps=26
     ),
     "tree_ancient_gnarled_oak": lambda rng: build_broadleaf(
         rng, total_h=4.70, crown_rx=1.92, crown_ry=1.28, trunk_h_frac=0.54, r_base=0.46,
         lean_x=0.22, lean_z=0.10,
-        c_deep=0x183E17, c_mid=0x306824, c_hi=0x669E36,
+        c_deep=0x1B3315, c_mid=0x355723, c_hi=0x5D8236,
         bark_bot=0x261B13, bark_top=0x523F2E, n_clumps=28
     ),
     "terrain_oak_wheat": lambda rng: build_broadleaf(
         rng, total_h=4.25, crown_rx=1.72, crown_ry=1.12, r_base=0.36,
         lean_x=-0.14, lean_z=0.08,
-        c_deep=0x24521C, c_mid=0x4B882B, c_hi=0x90C240,
+        c_deep=0x26421B, c_mid=0x49712B, c_hi=0x779B42,
         bark_bot=0x2E2016, bark_top=0x5E4734, n_clumps=24
     ),
     "tree_crimson_maple": lambda rng: build_broadleaf(
         rng, total_h=3.95, crown_rx=1.48, crown_ry=1.08, r_base=0.32,
         lean_x=-0.16, lean_z=0.06,
-        c_deep=0x761E0E, c_mid=0xC44615, c_hi=0xF6A22C,
+        c_deep=0x6C2810, c_mid=0xB04F1A, c_hi=0xD9842A,
         bark_bot=0x2B1915, bark_top=0x5B3A30, n_clumps=24
     ),
     "terrain_autumn_birch": lambda rng: build_broadleaf(
         rng, total_h=3.88, crown_rx=1.24, crown_ry=1.05, trunk_h_frac=0.58, r_base=0.22,
         lean_x=0.16, lean_z=-0.08,
-        c_deep=0x7C480D, c_mid=0xD48A18, c_hi=0xF8CC3E,
+        c_deep=0x764812, c_mid=0xC07E20, c_hi=0xE2B042,
         bark_bot=0x827C74, bark_top=0xE4E0D8, birch_rings=True, n_clumps=22
     ),
     "tree_blossoming_apple_orchard": lambda rng: build_broadleaf(
         rng, total_h=3.25, crown_rx=1.38, crown_ry=0.92, trunk_h_frac=0.52, r_base=0.26,
         lean_x=0.12, lean_z=-0.06,
-        c_deep=0x265822, c_mid=0x4E8E32, c_hi=0x88BE46,
+        c_deep=0x24421C, c_mid=0x456E2B, c_hi=0x719640,
         bark_bot=0x332219, bark_top=0x63493A, n_clumps=24,
-        accent_hex=0xF5B5C6, accent_prob=0.34
+        accent_hex=0xF0C2CC, accent_prob=0.30
     ),
     "tree_young_birch_sapling_grove": build_birch_grove,
     "kit_weeping_willow_tree": build_weeping_willow,
@@ -798,6 +1031,12 @@ if __name__ == "__main__":
         n_clumps = verify_zero_floating_clumps(name, buckets)
         out_path = os.path.join(MODELS_DIR, f"{name}.glb")
         tris, nbytes = export_glb(buckets, out_path)
+        all_pts = np.concatenate([np.array(b.positions, dtype=np.float32) for b in buckets if b.positions], axis=0)
+        mn, mx = all_pts.min(axis=0), all_pts.max(axis=0)
+        trunk_max_y = max(p[1] for p in buckets[0].positions) if buckets[0].positions else 0.0
         total_kb += nbytes / 1024.0
-        print(f"BUILT {name:34s} | {tris:4d} tris | {nbytes / 1024:5.1f} KB | clumps={n_clumps} (0 floating)")
+        print(
+            f"BUILT {name:34s} | {tris:4d} tris | {nbytes / 1024:5.1f} KB | clumps={n_clumps:2d} (0 floating) "
+            f"| X:[{mn[0]:5.2f},{mx[0]:5.2f}] Y:[{mn[1]:5.2f},{mx[1]:5.2f}] Z:[{mn[2]:5.2f},{mx[2]:5.2f}] trunkTop={trunk_max_y:.2f}"
+        )
     print(f"CONNECTIVITY_OK: 14/14 Style 10 trees verified (0 floating blobs) | Total GLBs: {total_kb:.1f} KB")

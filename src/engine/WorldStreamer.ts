@@ -837,9 +837,9 @@ export class WorldStreamer {
     const mats = getBatchedWorldMaterials();
     const caps: Record<typeof zoneKind, Array<[BatchPoolKey, THREE.Material, boolean, boolean, number, number, number]>> = {
       overworld: [
-        ['matteShadow', mats.matte, true, true, 16384, 360000, 720000], ['matteNoShadow', mats.matte, false, true, 20480, 220000, 440000],
-        ['flock', mats.flock, true, true, 16384, 200000, 500000], ['flockNoShadow', mats.flock, false, true, 16384, 96000, 260000],
-        ['metal', mats.metal, true, true, 512, 49152, 98304], ['emissive', mats.emissive, false, false, 640, 32768, 65536], ['water', mats.water, false, true, 96, 24576, 49152],
+        ['matteShadow', mats.matte, true, true, 24576, 524288, 1048576], ['matteNoShadow', mats.matte, false, true, 24576, 262144, 524288],
+        ['flock', mats.flock, true, true, 24576, 327680, 786432], ['flockNoShadow', mats.flock, false, true, 16384, 131072, 327680],
+        ['metal', mats.metal, true, true, 1024, 65536, 131072], ['emissive', mats.emissive, false, false, 1024, 49152, 98304], ['water', mats.water, false, true, 192, 32768, 65536],
       ],
       interior: [
         ['matteShadow', mats.matte, true, true, 32, 32768, 65536], ['matteNoShadow', mats.matte, false, true, 16, 8192, 16384],
@@ -1053,10 +1053,7 @@ export class WorldStreamer {
       for (const p of b.placements) maxR = Math.max(maxR, Math.hypot(p.x - b.cx, p.z - b.cz));
       b.radius = maxR + 3; this.instancedBuckets.push(b);
     }
-    if (zone.id === 'overworld') {
-      for (const b of this.instancedBuckets) if (SCENERY_LOD_ASSETS.has(b.asset)) b.lodTier = 1;
-      this.mountTreeLodBuckets(zone);
-    }
+    // Zero scenery LOD decimation: render 100% full-resolution LOD0 geometry for all trees, rocks, cliffs & foliage!
     livingWorld.initZone(zone, this.worldData, this.spawnedProps);
     if (isInt) this.touchInteriorLru(zoneId);
     if (!deferStream) this.forceStreamNow(this.lastFocusX, this.lastFocusZ);
@@ -1135,27 +1132,28 @@ export class WorldStreamer {
       transparent: true, depthWrite: false,
       uniforms: {
         uTime, uNoiseTex: { value: getDetailTexture() },
-        uDeepCol: { value: new THREE.Color(isSub ? 0x0a3b50 : 0x0e4760) },
-        uShallowCol: { value: new THREE.Color(isSub ? 0x1aa8ad : 0x2a8f9f) },
-        uFoamCol: { value: new THREE.Color(isSub ? 0x9cf5ff : 0xdbf2f8) },
-        uAlpha: { value: isSub ? 0.86 : 0.85 },
+        uDeepCol: { value: new THREE.Color(isSub ? 0x0a3b50 : 0x125a6e) },
+        uShallowCol: { value: new THREE.Color(isSub ? 0x1aa8ad : 0x359ea8) },
+        uFoamCol: { value: new THREE.Color(isSub ? 0x9cf5ff : 0xf0fbff) },
+        uAlpha: { value: isSub ? 0.86 : 0.88 },
       },
       vertexShader: `attribute vec2 aFlow; attribute float aDepth; varying vec3 vWPos; varying vec2 vFlow; varying float vDepth;
         void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWPos = wp.xyz; vFlow = aFlow; vDepth = aDepth; gl_Position = projectionMatrix * viewMatrix * wp; }`,
       fragmentShader: `uniform float uTime, uAlpha; uniform sampler2D uNoiseTex; uniform vec3 uDeepCol, uShallowCol, uFoamCol; varying vec3 vWPos; varying vec2 vFlow; varying float vDepth;
         void main() {
           vec2 fl = length(vFlow) > 0.01 ? normalize(vFlow) : vec2(1.0, 0.0);
-          float cyc = uTime * 0.34, ph0 = fract(cyc), ph1 = fract(cyc + 0.5), wBlend = abs(2.0 * ph0 - 1.0);
+          float cyc = uTime * 0.40, ph0 = fract(cyc), ph1 = fract(cyc + 0.5), wBlend = abs(2.0 * ph0 - 1.0);
           vec2 p = vWPos.xz * 0.145;
-          vec4 n1 = mix(texture2D(uNoiseTex, p - fl * (ph0 * 0.54)), texture2D(uNoiseTex, p - fl * (ph1 * 0.54) + vec2(0.37, 0.61)), wBlend);
-          vec2 p2 = p * 1.9 + (n1.rg - 0.5) * 0.09;
-          vec4 n2 = mix(texture2D(uNoiseTex, p2 - fl * (ph0 * 0.82)), texture2D(uNoiseTex, p2 - fl * (ph1 * 0.82) + vec2(0.53, 0.29)), wBlend);
-          float ripple = clamp(n1.b * 0.52 + n2.r * 0.48, 0.0, 1.0);
-          vec3 col = mix(uShallowCol, uDeepCol, smoothstep(0.08, 0.82, vDepth));
-          col = mix(col * 0.92, col * 1.14, smoothstep(0.24, 0.80, ripple));
-          float bankFoam = smoothstep(0.30, 0.03, vDepth) * smoothstep(0.38, 0.72, n2.g * 0.6 + n1.r * 0.4) * 0.65;
-          float crestSparkle = smoothstep(0.70, 0.88, n2.g * 0.55 + n1.b * 0.45) * 0.28;
-          gl_FragColor = vec4(mix(col, uFoamCol, clamp(bankFoam + crestSparkle, 0.0, 0.72)), mix(uAlpha * 0.72, uAlpha, smoothstep(0.0, 0.22, vDepth)));
+          vec4 n1 = mix(texture2D(uNoiseTex, p - fl * (ph0 * 0.62)), texture2D(uNoiseTex, p - fl * (ph1 * 0.62) + vec2(0.37, 0.61)), wBlend);
+          vec2 p2 = p * 2.0 + (n1.rg - 0.5) * 0.11;
+          vec4 n2 = mix(texture2D(uNoiseTex, p2 - fl * (ph0 * 0.92)), texture2D(uNoiseTex, p2 - fl * (ph1 * 0.92) + vec2(0.53, 0.29)), wBlend);
+          float ripple = clamp(n1.b * 0.50 + n2.r * 0.50, 0.0, 1.0);
+          vec3 col = mix(uShallowCol, uDeepCol, smoothstep(0.08, 0.84, vDepth));
+          col = mix(col * 0.94, col * 1.18, smoothstep(0.22, 0.78, ripple));
+          float highlandRapids = smoothstep(0.3, 4.5, vWPos.y) * smoothstep(0.46, 0.78, n2.g * 0.55 + n1.b * 0.45) * 0.58;
+          float bankFoam = smoothstep(0.36, 0.02, vDepth) * smoothstep(0.34, 0.70, n2.g * 0.6 + n1.r * 0.4) * 0.76;
+          float crestSparkle = smoothstep(0.64, 0.86, n2.g * 0.55 + n1.b * 0.45) * 0.40;
+          gl_FragColor = vec4(mix(col, uFoamCol, clamp(bankFoam + crestSparkle + highlandRapids, 0.0, 0.86)), mix(uAlpha * 0.76, uAlpha, smoothstep(0.0, 0.20, vDepth)));
         }`,
     });
     this.waterMaterial = wMat;
@@ -1448,7 +1446,6 @@ export class WorldStreamer {
       this.instancedPropsGroup.add(im); fallbacks.push(im);
     }
     bucket.batchedHandles = handles; bucket.fallbackMeshes = fallbacks; bucket.loaded = bucket.visible = true; bucket.loading = false;
-    if (SCENERY_LOD_ASSETS.has(bucket.asset)) { bucket.appliedTier = -1; this.applyBucketVisibility(bucket); }
     eventBus.emit('scene:shadowsDirty');
   }
   private mountSpawnedEntity(entry: SpawnedProp, bundle: CharAssetBundle): void {
@@ -1464,20 +1461,20 @@ export class WorldStreamer {
     this.lastStreamCheck = nowMs; this.lastFocusX = focusX; this.lastFocusZ = focusZ; this.lastCamDist = camDist;
     const streamStart = performance.now(), isOverworld = this.activeZone.id === 'overworld';
     const perfMode = gameStore.state.settings.graphicsQuality === 'performance';
-    const isPartySelect = gameStore.state.mode === 'party_select', zoomBoost = Math.max(0, (camDist - 24) * 2.85);
+    const isPartySelect = gameStore.state.mode === 'party_select', zoomOut = Math.max(0, camDist - 24), zoomBoost = zoomOut * 3.4;
     const isInt = isInteriorZone(this.activeZone.id);
-    const loadRadius = radiusOverride ?? (isOverworld ? (isPartySelect ? 54 : (perfMode ? 78 : 96) + zoomBoost * 1.18) : isInt ? 48 : 86 + zoomBoost);
-    const hideRadius = isOverworld ? (perfMode ? 94 : 114) + zoomBoost * 1.18 : isInt ? 56 : 104 + zoomBoost;
+    const loadRadius = radiusOverride ?? (isOverworld ? (isPartySelect ? 52 : (perfMode ? 72 : 88) + zoomOut * 3.8) : isInt ? 48 : 84 + zoomOut * 2.5);
+    const hideRadius = isOverworld ? loadRadius + 22 : isInt ? 56 : 102 + zoomOut * 2.5;
     let queued = 0, moreWork = false;
     this.updateActiveLightPool(focusX, focusZ, nowMs * 0.001, camDist, true); this.updateMicroFloraVisibility(focusX, focusZ, camDist);
-    const camH = Math.max(0, (camDist - 12) * 1.04), setBVis = (b: InstancedPropBucket, vis: boolean) => {
+    const setBVis = (b: InstancedPropBucket, vis: boolean) => {
       b.visible = vis;
       for (const h of b.batchedHandles) for (const id of h.instIds) h.pool.mesh.setVisibleAt(id, vis);
       for (const im of b.fallbackMeshes) im.visible = vis;
     };
     if (isOverworld) {
-      const tCamH = Math.max(0, (camDist - 16) * 0.95), t0 = perfMode ? 52 : 72, t1 = perfMode ? 112 : 144;
-      const t2 = 175 + Math.max(0, (camDist - 24) * 3.2), t3 = 260 + Math.max(0, (camDist - 24) * 5.2);
+      const tCamH = Math.max(0, (camDist - 16) * 0.95), t0 = perfMode ? 52 : 76, t1 = perfMode ? 120 : 156;
+      const t2 = 220 + Math.max(0, (camDist - 24) * 4.5), t3 = 380 + Math.max(0, (camDist - 24) * 8.5);
       const chunkSwap: Array<{ tc: TerrainChunkLOD; want: -1 | 0 | 1 | 2 | 3; d: number }> = [];
       for (const tc of this.terrainChunks) {
         const d = Math.hypot(tc.cx - focusX, tc.cz - focusZ, tCamH);
@@ -1492,44 +1489,22 @@ export class WorldStreamer {
         if (want >= 0) builtChunks++;
       }
     }
-    // 1. Prioritize static architecture & prop buckets FIRST so buildings/rooms never wait behind town NPCs/wildlife
+    // 1. Stream ALL static architecture, cliffs, rocks, bushes & trees at 100% crisp full-resolution LOD0 (zero mangled LOD decimation!)
     const activeZoneRef = this.activeZone, pendingBuckets: Array<{ bucket: InstancedPropBucket; dist: number }> = [];
-    const treeL0 = perfMode ? 18 : 22, treeL1 = perfMode ? 46 : 58;
-    const rockL0 = perfMode ? 20 : 24, rockL1 = perfMode ? 46 : 56;
-    const folL0 = perfMode ? 16 : 20, folL1 = perfMode ? 38 : 48;
-    const sceneryMaxR = (perfMode ? 135 : 170) + Math.max(0, (camDist - 24) * 5.6);
-    let treeShadowsDirty = false;
+    const sceneryMaxR = (perfMode ? 82 : 98) + zoomOut * 5.6;
     for (const bucket of this.instancedBuckets) {
       const centerDist = Math.hypot(bucket.cx - focusX, bucket.cz - focusZ);
       const distToEdge = Math.max(0, centerDist - bucket.radius), a = bucket.asset;
-      if (isOverworld && !isPartySelect && !radiusOverride && SCENERY_LOD_ASSETS.has(a)) {
-        if (distToEdge > sceneryMaxR) {
-          bucket.lodTier = -1;
-          if (this.applyBucketVisibility(bucket)) treeShadowsDirty = true;
-          continue;
-        }
-        const lodDist = centerDist;
-        const l0 = TREE_ASSETS.has(a) ? treeL0 : ROCK_LOD_ASSETS.has(a) ? rockL0 : folL0;
-        const l1 = TREE_ASSETS.has(a) ? treeL1 : ROCK_LOD_ASSETS.has(a) ? rockL1 : folL1;
-        const d3 = Math.hypot(lodDist, camH), farTier: 1 | 2 = d3 <= l1 ? 1 : 2;
-        if (d3 <= l0) {
-          bucket.lodTier = 0;
-          if (this.applyBucketVisibility(bucket)) treeShadowsDirty = true;
-          if (!bucket.loaded && !bucket.loading) pendingBuckets.push({ bucket, dist: distToEdge });
-        } else if (d3 > l0 + 5 || bucket.lodTier !== 0) {
-          bucket.lodTier = farTier;
-          if (this.applyBucketVisibility(bucket)) treeShadowsDirty = true;
-        }
-        continue;
-      }
-      const bLoad = isOverworld && !isPartySelect && !radiusOverride && a === 'terrain_stone_bridge' ? Math.max(195, loadRadius) : loadRadius;
+      const isScenery = SCENERY_LOD_ASSETS.has(a);
+      const bLoad = isOverworld && !isPartySelect && !radiusOverride
+        ? (isScenery ? sceneryMaxR : a === 'terrain_stone_bridge' || a.startsWith('kit_cliff_') || a.startsWith('kit_canyon_') ? Math.max(135, loadRadius * 1.22) : loadRadius)
+        : loadRadius;
       const bHide = Math.max(hideRadius, bLoad + 22);
       if (distToEdge <= bLoad) {
         if (bucket.loaded) { if (!bucket.visible) setBVis(bucket, true); }
         else if (!bucket.loading) pendingBuckets.push({ bucket, dist: distToEdge });
       } else if (distToEdge > bHide && bucket.loaded && bucket.visible) setBVis(bucket, false);
     }
-    if (treeShadowsDirty) eventBus.emit('scene:shadowsDirty');
     pendingBuckets.sort((a, b) => a.dist - b.dist);
     for (const { bucket } of pendingBuckets) {
       const syncSub = this.resolvedSubmeshes.get(bucket.asset);

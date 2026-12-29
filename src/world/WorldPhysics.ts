@@ -28,6 +28,9 @@ const EXPLICIT_Y_ASSETS = new Set([
   'kit_stepping_stone_ford', 'foliage_river_reeds_lilies', 'terrain_mine_entrance', 'prop_mine_rail_track',
   'dng_mine_rail_curve_switch', 'kit_timber_trestle_bridge', 'kit_stone_millrace_flume',
   'kit_granary_cellar_portal', 'kit_city_watergate_arch', 'kit_river_quay_wall', 'kit_thermal_stepped_pool',
+  'kit_canyon_natural_arch_bridge', 'kit_cliff_ledge_terrace', 'kit_cliff_stone_steps', 'kit_chasm_stone_bridge',
+  'kit_mine_trestle_chute', 'kit_wooden_cliff_ladder', 'kit_cliff_wall_tall_a', 'kit_cliff_wall_tall_b',
+  'kit_cliff_crag_buttress', 'kit_cliff_overhang_alcove',
 ]);
 const TREE_SNAP_ASSETS = new Set(['terrain_pine_cluster', 'terrain_autumn_birch', 'terrain_oak_wheat', 'kit_weeping_willow_tree']);
 

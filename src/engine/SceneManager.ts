@@ -88,6 +88,7 @@ export class SceneManager {
     return { calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures, programs: programs?.length ?? 0 };
   }
   private getTargetDpr(): number {
+    if (this.isSoftwareGl) return 1.0;
     const w = window.innerWidth, dpr = window.devicePixelRatio || 1;
     return this.currentQuality === 'performance' ? 1.0 : Math.min(dpr, this.currentQuality === 'balanced' ? (w < 768 ? 1.25 : 1.5) : (w < 768 ? 1.5 : 2.0));
   }
@@ -305,8 +306,9 @@ export class SceneManager {
     this.sunLight.position.copy(this.shadowC).addScaledVector(this.shadowL, sunDist); this.sunLight.target.position.copy(this.shadowC);
     this.sunLight.target.updateMatrixWorld(); this.sunLight.updateMatrixWorld();
     if (this.renderer.shadowMap.enabled) {
-      const cadence = this.isSoftwareGl ? 6 : 3;
-      if (this.camera.position.distanceToSquared(this.prevCamPos) > 1e-3) { this.prevCamPos.copy(this.camera.position); this.renderer.shadowMap.needsUpdate = true; }
+      const cadence = this.isSoftwareGl ? 12 : 3;
+      const moveSq = this.isSoftwareGl ? 1.4 : 1e-3;
+      if (this.camera.position.distanceToSquared(this.prevCamPos) > moveSq) { this.prevCamPos.copy(this.camera.position); this.renderer.shadowMap.needsUpdate = true; }
       else if (((this.shadowTick = (this.shadowTick + 1) & 0xffff) % cadence) === 0) this.renderer.shadowMap.needsUpdate = true;
     }
   }

@@ -24,17 +24,17 @@ const mkSliders = (
 
 const TABLETOP_BASE = {
   toneMapping: 'neutral' as ToneMappingMode,
-  skyTop: 0x346394, skyMid: 0x8dbce0, skyBot: 0xe5e3dc, mountainLow: 0xc8d0d6, mountainPeak: 0x6f8ca8,
-  fogColor: 0xd2dbe3, baseFogDensity: 0.0028, hemiSky: 0xebf4ff, hemiGroundDark: 0x4b463e, hemiGroundLight: 0x8c8478,
-  fillColor: 0x99c6f7, fillPos: [-65, 48, 35] as [number, number, number], rimColor: 0xfff2cc, rimPos: [-26, 38, -78] as [number, number, number],
-  sunAzimuthDeg: 34, bloomStrength: 0.22, gtaoIntensity: 0.68,
+  skyTop: 0x3b72ad, skyMid: 0x98c6e8, skyBot: 0xebe8df, mountainLow: 0xc8d0d6, mountainPeak: 0x7694b0,
+  fogColor: 0xd8e0e6, baseFogDensity: 0.0022, hemiSky: 0xf2f8ff, hemiGroundDark: 0x6b6558, hemiGroundLight: 0xa69d8b,
+  fillColor: 0xa8d0fa, fillPos: [-65, 48, 35] as [number, number, number], rimColor: 0xfff4d6, rimPos: [-26, 38, -78] as [number, number, number],
+  sunAzimuthDeg: 38, bloomStrength: 0.22, gtaoIntensity: 0.68,
 };
 
 export const LIGHTING_PRESETS: Record<LightingPreset, LightingPresetDef> = {
   tabletop: {
     ...TABLETOP_BASE, id: 'tabletop', icon: '🎲', label: 'Tabletop Studio',
     shortDesc: '3-point diorama lamp, crisp rim light & vivid painted miniatures (Default)', suggestGrid: true,
-    sliders: mkSliders('neutral', 1.06, 2.1, 1.18, 0.72, 0.62, 48, 62, 1.16, 1.55, 50),
+    sliders: mkSliders('neutral', 1.08, 2.22, 1.30, 0.80, 0.58, 44, 58, 1.14, 1.50, 42),
   },
   alpine: {
     id: 'alpine', icon: '🏔️', label: 'Alpine Daylight', shortDesc: 'Crisp sunlit Pyrenean morning with cool sky shadow fill & true colors',
@@ -71,7 +71,7 @@ export const LIGHTING_PRESETS: Record<LightingPreset, LightingPresetDef> = {
   clean_tabletop: {
     ...TABLETOP_BASE, id: 'clean_tabletop', icon: '🧼', label: 'Tabletop (No Grid)',
     shortDesc: 'Tabletop Studio lighting with uncluttered floor (grid off while exploring)', suggestGrid: false,
-    sliders: mkSliders('neutral', 1.06, 2.1, 1.18, 0.72, 0.62, 48, 62, 1.18, 1.55, 50),
+    sliders: mkSliders('neutral', 1.08, 2.22, 1.30, 0.80, 0.58, 44, 58, 1.14, 1.50, 42),
   },
   classic: {
     id: 'classic', icon: '🕯️', label: 'Classic Golden', shortDesc: 'Original high-contrast ACESFilmic golden preset with deep dramatic shadows',
