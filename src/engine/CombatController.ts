@@ -655,7 +655,8 @@ export class CombatController {
       if (gameStore.hasBlessing('winters_edge') && (statusSystem.has(victim, 'chilled') || statusSystem.has(victim, 'bleeding'))) comboBonus += 2;
       if (gameStore.hasBlessing('silver_tempered')) comboBonus += 2;
       const isCrit = forceCrit || Math.random() < (band.band === 'last_stand' ? 0.30 : 0.14);
-      let rawDmg = Math.round((roll + Math.floor((hero.attackBonus + band.atkDelta + bannerBuff + wineBuff) * 0.65) + (attacker.tacticalAtkMod ?? 0) + highGround + ((victim.quarryMarkedTurns ?? 0) > 0 ? 0 : coverPenalty) + comboBonus) * statusSystem.getOutgoingDamageMultiplier(attacker));
+      const eMit = Math.max(0, Math.floor((victim.defense + statusSystem.getDefenseDelta(victim) - 10) * (isFireOrRadiant ? 0.25 : 0.45)));
+      let rawDmg = Math.max(3, Math.round((roll + Math.floor((hero.attackBonus + band.atkDelta + bannerBuff + wineBuff) * 0.65) + (attacker.tacticalAtkMod ?? 0) + highGround + ((victim.quarryMarkedTurns ?? 0) > 0 ? 0 : coverPenalty) + comboBonus) * statusSystem.getOutgoingDamageMultiplier(attacker)) - eMit);
       if (victim.harmonicWard && (ability.kind === 'ranged' || ability.kind === 'combo_strafe')) {
         if (ability.dispel) { victim.harmonicWard = false; comboNotes.push('WARD BROKEN!'); }
         else { rawDmg = Math.max(2, Math.round(rawDmg * 0.5)); comboNotes.push('WARDED'); }
@@ -797,7 +798,7 @@ export class CombatController {
     gameStore.state.enemiesSlainCount += 1;
     if (victim.asset === 'enemy_coven_acolyte') {
       const bossAlly = combat.units.find((u) => !u.isHero && u.hp > 0 && (u.asset === 'enemy_coven_witch' || u.asset === 'enemy_coven_warlock'));
-      if (bossAlly) { bossAlly.hp = Math.min(bossAlly.maxHp, bossAlly.hp + 10); combat.log.unshift(`🕯️ Fanatic Offering! ${victim.name}'s death heals ${bossAlly.name} (+10 HP)!`); }
+      if (bossAlly) { bossAlly.hp = Math.min(bossAlly.maxHp, bossAlly.hp + 16); combat.log.unshift(`🕯️ Fanatic Offering! ${victim.name}'s death heals ${bossAlly.name} (+16 HP)!`); }
     }
     if (victim.isSummon) {
       const sm = this.summonMeshes.get(victim.uid);
@@ -992,7 +993,7 @@ export class CombatController {
       }
       hitAny = true;
       const raw = tele.damageMin + Math.floor(Math.random() * (tele.damageMax - tele.damageMin + 1));
-      const dmg = Math.max(4, raw - Math.max(0, Math.floor((h.defense + statusSystem.getDefenseDelta(h) - 10) * 0.42)));
+      const dmg = Math.max(5, raw - Math.max(0, Math.floor((h.defense + statusSystem.getDefenseDelta(h) - 10) * 0.38)));
       this.damageHeroUnit(h, dmg, `${tele.casterName}'s ${tele.abilityName}`, true, caster.gridX, caster.gridZ);
       if (tele.statusEffect && h.hp > 0) statusSystem.apply(h, tele.statusEffect, 2, 3, this.getHeroImmunities(h));
       if (tele.knockback && h.hp > 0) this.pushUnitAwayFrom(h, caster.gridX, caster.gridZ, tele.knockback);
@@ -1012,17 +1013,18 @@ export class CombatController {
       const sh = combat.units.find((u) => u.asset === 'enemy_wicker_fiend' && u.hp > 0);
       if (sh) {
         if (Math.hypot(sh.gridX - enemy.gridX, sh.gridZ - enemy.gridZ) <= 2.2) {
-          sh.hp = Math.min(sh.maxHp, sh.hp + 12); enemy.hp = 0; this.markEnemySlain(enemy);
-          this.emitCallout(`🐑 Sheep-Wisp heals Hollow Shepherd (+12 HP)!`, 'enemy');
-          combat.log.unshift(`🐑 Spectral Sheep-Wisp merges into the Hollow Shepherd (+12 HP)!`); return true;
+          sh.hp = Math.min(sh.maxHp, sh.hp + 20); enemy.hp = 0; this.markEnemySlain(enemy);
+          this.emitCallout(`🐑 Sheep-Wisp heals Hollow Shepherd (+20 HP)!`, 'enemy');
+          combat.log.unshift(`🐑 Spectral Sheep-Wisp merges into the Hollow Shepherd (+20 HP)!`); return true;
         }
         this.stepEnemyToward(enemy, sh.gridX, sh.gridZ, 3, true); return false;
       }
     }
     const livingHeroes = combat.units.filter((u) => u.isHero && u.hp > 0);
     if (livingHeroes.length === 0) return false;
-    let target = livingHeroes.find((h) => (h.tauntTurns ?? 0) > 0)
-      ?? livingHeroes.reduce((b, h) => (Math.hypot(h.gridX - enemy.gridX, h.gridZ - enemy.gridZ) < Math.hypot(b.gridX - enemy.gridX, b.gridZ - enemy.gridZ) ? h : b));
+    const smartFocus = enemy.attackRange > 2.5 || enemy.isBoss || enemy.asset === 'enemy_dire_wolf' || enemy.asset === 'enemy_crypt_ghoul' || enemy.asset === 'enemy_river_wraith';
+    const scoreTarget = (h: CombatUnit) => Math.hypot(h.gridX - enemy.gridX, h.gridZ - enemy.gridZ) + (smartFocus ? (h.defense - 12) * 0.35 + (h.hp / Math.max(1, h.maxHp)) * 2.4 : 0);
+    let target = livingHeroes.find((h) => (h.tauntTurns ?? 0) > 0) ?? livingHeroes.reduce((b, h) => (scoreTarget(h) < scoreTarget(b) ? h : b));
     const bestD = Math.hypot(target.gridX - enemy.gridX, target.gridZ - enemy.gridZ), hpRatio = enemy.hp / enemy.maxHp;
     if (enemy.asset === 'enemy_coven_warlock') {
       if (hpRatio <= 0.66 && !enemy.phase2Triggered) {
@@ -1053,7 +1055,7 @@ export class CombatController {
       if (hpRatio <= 0.33 && combat.round % 2 === 1) {
         const tiles: Array<{ x: number; z: number }> = [];
         for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) if (Math.hypot(dx, dz) <= 4.3 && isTileWalkable(zone, enemy.gridX + dx, enemy.gridZ + dz)) tiles.push({ x: enemy.gridX + dx, z: enemy.gridZ + dz });
-        combat.telegraphs.push({ casterUid: enemy.uid, casterName: enemy.name, abilityName: 'Requiem of Ash (Hide Behind Pillars!)', tiles, damageMin: 18, damageMax: 26, statusEffect: 'hexed', requiresLoS: true, originX: enemy.gridX, originZ: enemy.gridZ });
+        combat.telegraphs.push({ casterUid: enemy.uid, casterName: enemy.name, abilityName: 'Requiem of Ash (Hide Behind Pillars!)', tiles, damageMin: 24, damageMax: 34, statusEffect: 'hexed', requiresLoS: true, originX: enemy.gridX, originZ: enemy.gridZ });
         this.triggerCastRiseAnim(enemy); audioSystem.playSfx('telegraph');
         this.emitCallout(`⚠️ Hollow Shepherd channels REQUIEM OF ASH!`, 'enemy');
         combat.log.unshift(`⚠️ BAND III: Hollow Shepherd channels REQUIEM OF ASH! Shelter behind Crypt Pillars!`); return true;
@@ -1065,25 +1067,25 @@ export class CombatController {
       }
     }
     if (enemy.asset === 'enemy_mountain_bear') {
-      if (hpRatio <= 0.5 && !enemy.enragedTriggered) {
-        enemy.enragedTriggered = true; enemy.moveRange += 2; enemy.damageMin += 4; enemy.damageMax += 4;
-        combat.log.unshift(`🐻 ENRAGED ROAR! ${enemy.name} surges (+2 Move, +4 Dmg)!`);
+      if (hpRatio <= 0.55 && !enemy.enragedTriggered) {
+        enemy.enragedTriggered = true; enemy.moveRange += 2; enemy.damageMin += 5; enemy.damageMax += 5;
+        combat.log.unshift(`🐻 ENRAGED ROAR! ${enemy.name} surges (+2 Move, +5 Dmg)!`);
       }
       if (combat.round % 2 === 1 && bestD <= 7.5) {
-        combat.telegraphs.push({ casterUid: enemy.uid, casterName: enemy.name, abilityName: 'Crag-Shaker Slam', tiles: this.buildSquareTiles(target.gridX, target.gridZ, 1), damageMin: enemy.damageMin + 4, damageMax: enemy.damageMax + 6, statusEffect: 'bleeding', knockback: 1 });
+        combat.telegraphs.push({ casterUid: enemy.uid, casterName: enemy.name, abilityName: 'Crag-Shaker Slam', tiles: this.buildSquareTiles(target.gridX, target.gridZ, 1), damageMin: enemy.damageMin + 5, damageMax: enemy.damageMax + 7, statusEffect: 'bleeding', knockback: 1 });
         this.triggerCastRiseAnim(enemy); audioSystem.playSfx('telegraph');
         this.emitCallout(`⚠️ ${shortUnitName(enemy.name, false)} prepares Crag-Shaker Slam!`, 'enemy');
         combat.log.unshift(`⚠️ ${enemy.name} rears up for Crag-Shaker Slam! Clear the crimson tiles!`); return true;
       }
     }
     if (enemy.asset === 'enemy_wild_boar' && combat.round % 2 === 1 && bestD <= 5.5) {
-      combat.telegraphs.push({ casterUid: enemy.uid, casterName: enemy.name, abilityName: 'Tusker Gore-Charge', tiles: this.buildLineTiles(enemy.gridX, enemy.gridZ, target.gridX, target.gridZ, 4), damageMin: enemy.damageMin + 3, damageMax: enemy.damageMax + 5, statusEffect: 'staggered', knockback: 1 });
+      combat.telegraphs.push({ casterUid: enemy.uid, casterName: enemy.name, abilityName: 'Tusker Gore-Charge', tiles: this.buildLineTiles(enemy.gridX, enemy.gridZ, target.gridX, target.gridZ, 4), damageMin: enemy.damageMin + 4, damageMax: enemy.damageMax + 6, statusEffect: 'staggered', knockback: 1 });
       this.triggerCastRiseAnim(enemy); audioSystem.playSfx('telegraph');
       this.emitCallout(`🐗 ${shortUnitName(enemy.name, false)} telegraphs Gore-Charge!`, 'enemy');
       combat.log.unshift(`🐗 ${enemy.name} paws the earth — Tusker Gore-Charge telegraphed!`); return true;
     }
     if (enemy.asset === 'enemy_stone_gargoyle') {
-      if (enemy.petrifiedShell) { enemy.hp = Math.min(enemy.maxHp, enemy.hp + 8); enemy.petrifiedShell = false; this.emitCallout(`🗿 ${shortUnitName(enemy.name, false)} mends +8 HP!`, 'enemy'); combat.log.unshift(`🗿 ${enemy.name} mends +8 HP inside its Petrified Shell!`); }
+      if (enemy.petrifiedShell) { enemy.hp = Math.min(enemy.maxHp, enemy.hp + 14); enemy.petrifiedShell = false; this.emitCallout(`🗿 ${shortUnitName(enemy.name, false)} mends +14 HP!`, 'enemy'); combat.log.unshift(`🗿 ${enemy.name} mends +14 HP inside its Petrified Shell!`); }
       else if (combat.round % 2 === 0) { enemy.petrifiedShell = true; this.triggerCastRiseAnim(enemy); this.emitCallout(`🗿 ${shortUnitName(enemy.name, false)} hardens into Stone Shell!`, 'enemy'); combat.log.unshift(`🗿 ${enemy.name} hardens into Petrified Shell (70% resist — Stagger to break!)`); return true; }
       else if (livingHeroes.length > 1) { target = [...livingHeroes].sort((a, b) => a.defense - b.defense)[0]; this.stepEnemyToward(enemy, target.gridX, target.gridZ, 6, true); }
     }
@@ -1095,12 +1097,12 @@ export class CombatController {
     }
     if (Math.hypot(target.gridX - enemy.gridX, target.gridZ - enemy.gridZ) <= enemy.attackRange + 0.65) {
       let raw = enemy.damageMin + Math.floor(Math.random() * (enemy.damageMax - enemy.damageMin + 1));
-      if (enemy.asset === 'enemy_dire_wolf' && combat.units.some((o) => o.uid !== enemy.uid && o.asset === 'enemy_dire_wolf' && o.hp > 0 && Math.hypot(o.gridX - target.gridX, o.gridZ - target.gridZ) <= 2.2)) raw += 2;
-      if (!combat.braziersLit) raw += 3;
+      if (enemy.asset === 'enemy_dire_wolf' && combat.units.some((o) => o.uid !== enemy.uid && o.asset === 'enemy_dire_wolf' && o.hp > 0 && Math.hypot(o.gridX - target.gridX, o.gridZ - target.gridZ) <= 2.4)) raw += 3;
+      if (!combat.braziersLit) raw += 4;
       if (enemy.tacticalAtkMod) raw = Math.max(2, raw + enemy.tacticalAtkMod);
       raw = Math.round(raw * statusSystem.getOutgoingDamageMultiplier(enemy));
       const effDef = Math.max(8, target.defense + statusSystem.getDefenseDelta(target) - (enemy.asset === 'enemy_skeletal_miner' ? 4 : 0));
-      const dmg = Math.max(2, raw - Math.max(0, Math.floor((effDef - 10) * 0.45)));
+      const dmg = Math.max(3, raw - Math.max(0, Math.floor((effDef - 10) * 0.40)));
       const dealt = this.damageHeroUnit(target, dmg, enemy.name, enemy.asset.includes('coven'), enemy.gridX, enemy.gridZ, true);
       const tx = target.gridX, tz = target.gridZ, ty = getZoneHeight(zone, tx, tz);
       const isRanged = enemy.attackRange > 2.5, isArrow = enemy.asset === 'enemy_brigand_archer';
@@ -1117,6 +1119,8 @@ export class CombatController {
       this.emitCallout(`${isArrow ? '🏹' : isRanged ? '🔮' : '⚔️'} ${shortUnitName(enemy.name, false)} hits ${shortUnitName(target.name, true)} (-${dealt} DMG)`, 'enemy');
       const imm = this.getHeroImmunities(target);
       if (enemy.asset === 'enemy_dire_wolf') statusSystem.apply(target, 'bleeding', 2, 3, imm);
+      if (enemy.asset === 'enemy_giant_spider') { statusSystem.apply(target, 'rooted', 1, 1, imm); statusSystem.apply(target, 'bleeding', 2, 3, imm); }
+      if (enemy.asset === 'enemy_plague_rat' || enemy.asset === 'animal_wood_spider') statusSystem.apply(target, 'bleeding', 2, 2, imm);
       if (enemy.asset === 'enemy_brigand') this.pullUnitToward(target, enemy.gridX, enemy.gridZ, 1);
       if (enemy.asset === 'enemy_brigand_archer' || enemy.asset === 'enemy_river_wraith') statusSystem.apply(target, 'chilled', 2, 2, imm);
       if (enemy.asset === 'enemy_coven_acolyte') { this.spawnHazardPatch('fire', target.gridX, target.gridZ, 0, 2, false, 4); statusSystem.apply(target, 'burning', 2, 4, imm); }
@@ -1455,14 +1459,11 @@ export class CombatController {
     } else grp.add(createSheepWispVisual());
     grp.position.set(sx, getZoneHeight(zone, sx, sz) + 0.02, sz);
     this.summonGroup.add(grp); this.summonMeshes.set(uid, grp);
-    combat.units.push({ uid, isHero: false, isSummon: true, summonKind: kind, name, asset: kind === 'acolyte' ? 'enemy_coven_acolyte' : 'enemy_wicker_fiend', hp: kind === 'sheep_wisp' ? 14 : 18, maxHp: kind === 'sheep_wisp' ? 14 : 18, moveRange: 4, attackRange: kind === 'sheep_wisp' ? 1.5 : 4.5, damageMin: 5, damageMax: 8, defense: 11, gridX: sx, gridZ: sz, hasMoved: false, hasActed: false, statuses: [] });
+    combat.units.push({ uid, isHero: false, isSummon: true, summonKind: kind, name, asset: kind === 'acolyte' ? 'enemy_coven_acolyte' : 'enemy_wicker_fiend', hp: kind === 'sheep_wisp' ? 24 : 30, maxHp: kind === 'sheep_wisp' ? 24 : 30, moveRange: 4, attackRange: kind === 'sheep_wisp' ? 1.5 : 5.0, damageMin: kind === 'sheep_wisp' ? 6 : 9, damageMax: kind === 'sheep_wisp' ? 9 : 14, defense: kind === 'sheep_wisp' ? 11 : 12, gridX: sx, gridZ: sz, hasMoved: false, hasActed: false, statuses: [] });
   }
   private clearHazardsAndSummons(): void {
-    disposeGroupUnshared(this.hazardGroup);
-    disposeGroupUnshared(this.statusCueGroup);
-    characterAnimator.clearByPrefix('sum_');
-    disposeGroupUnshared(this.summonGroup);
-    this.summonMeshes.clear();
+    disposeGroupUnshared(this.hazardGroup); disposeGroupUnshared(this.statusCueGroup);
+    characterAnimator.clearByPrefix('sum_'); disposeGroupUnshared(this.summonGroup); this.summonMeshes.clear();
   }
   private buildLineTiles(x0: number, z0: number, x1: number, z1: number, maxLen: number): Array<{ x: number; z: number }> {
     const len = Math.hypot(x1 - x0, z1 - z0) || 1, tiles: Array<{ x: number; z: number }> = [], seen = new Set<string>();
@@ -1489,7 +1490,7 @@ export class CombatController {
         : u.asset === 'enemy_wicker_fiend' ? (u.hp / u.maxHp <= 0.33 ? '⚠️ Requiem of Ash' : '🌑 Crook & Hex')
         : u.asset === 'enemy_mountain_bear' && combat.round % 2 === 1 ? '⚠️ Crag Slam'
         : u.asset === 'enemy_wild_boar' && combat.round % 2 === 1 ? '⚠️ Gore-Charge'
-        : u.asset === 'enemy_stone_gargoyle' ? (u.petrifiedShell ? '🗿 Regen +8' : '🦅 Perch Dive')
+        : u.asset === 'enemy_stone_gargoyle' ? (u.petrifiedShell ? '🗿 Regen +14' : '🦅 Perch Dive')
         : `⚔️ ${u.damageMin}–${u.damageMax}`;
     }
   }
@@ -1512,16 +1513,9 @@ export class CombatController {
     }
     return out;
   }
-  private emitPopup(worldX: number, worldY: number, worldZ: number, text: string, tone: 'damage' | 'crit' | 'heal' | 'status'): void {
-    eventBus.emit('combat:popup', { worldX, worldY, worldZ, text, tone });
-  }
-  private emitCallout(text: string, tone: 'hero' | 'enemy' | 'heal' | 'turn' = 'hero'): void {
-    eventBus.emit('combat:callout', { text, tone });
-  }
-  private clearBeacons(): void {
-    disposeGroupUnshared(this.beaconGroup);
-    this.activeBeaconMesh = null; this.targetReticleMeshes = [];
-  }
+  private emitPopup(worldX: number, worldY: number, worldZ: number, text: string, tone: 'damage' | 'crit' | 'heal' | 'status'): void { eventBus.emit('combat:popup', { worldX, worldY, worldZ, text, tone }); }
+  private emitCallout(text: string, tone: 'hero' | 'enemy' | 'heal' | 'turn' = 'hero'): void { eventBus.emit('combat:callout', { text, tone }); }
+  private clearBeacons(): void { disposeGroupUnshared(this.beaconGroup); this.activeBeaconMesh = null; this.targetReticleMeshes = []; }
   private rebuildBeacons(): void {
     this.clearBeacons();
     const combat = gameStore.state.combat;

@@ -11,6 +11,8 @@ import type {
 } from './types';
 
 export const BASE_OOC_HP_REGEN = 0.20;
+export const XP_THRESHOLDS = [0, 180, 380, 640, 960] as const;
+export const getXpForNextLevel = (level: number): number => XP_THRESHOLDS[level] ?? level * 240;
 const SAVE_PREFIX = 'montaillou_chronicle_slot_', LEGACY_SAVE_KEY = 'montaillou_chronicle_save_v1', SETTINGS_KEY = 'montaillou_settings_v1';
 const PARTY_OFFSETS: Array<[number, number]> = [[0, 0], [-1, 1], [1, 1]];
 
@@ -491,10 +493,8 @@ class GameStateStore {
     const levelUps: Array<{ heroName: string; newLevel: number }> = [];
     for (const hero of this.state.party) {
       hero.xp += xp;
-      const threshold = hero.level * 120;
-      if (hero.xp >= threshold && hero.level < 5) {
-        const prevMax = hero.maxHp;
-        hero.xp -= threshold; hero.level += 1; this.recomputeHeroStats(hero);
+      while (hero.level < 5 && hero.xp >= getXpForNextLevel(hero.level)) {
+        const prevMax = hero.maxHp; hero.xp -= getXpForNextLevel(hero.level); hero.level += 1; this.recomputeHeroStats(hero);
         hero.hp = Math.min(hero.maxHp, Math.max(1, hero.hp) + Math.max(0, hero.maxHp - prevMax));
         levelUps.push({ heroName: hero.name, newLevel: hero.level }); this.notifyToast(`⭐ ${hero.name} reached Level ${hero.level}!`, 'quest');
       }
@@ -520,7 +520,7 @@ class GameStateStore {
   public isCryptUnlocked(): boolean { return this.state.cleansedHearths.length >= 7; }
   public cleanseHearth(hearthNumber: number): void {
     if (this.state.cleansedHearths.includes(hearthNumber)) return;
-    this.state.cleansedHearths.push(hearthNumber); this.grantXpAndGold(95, 40);
+    this.state.cleansedHearths.push(hearthNumber); this.grantXpAndGold(35, 40);
     if (hearthNumber === 4 || hearthNumber === 7) this.addItem('mat_black_hearth_ember', 1);
     if (this.state.cleansedHearths.length >= 7) {
       this.notifyToast('🔥 All 7 Hearth-Stones cleansed! The ley-lines converge behind Château de Montaillou — the hidden Sunken Crypt has unsealed!', 'quest');

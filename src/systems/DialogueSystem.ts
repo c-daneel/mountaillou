@@ -153,7 +153,7 @@ export class DialogueSystem {
     else if (l.includes('wine') || l.includes('claret')) gameStore.addItem('con_spiced_wine', 1);
     else if (l.includes('oil')) gameStore.addItem('thr_pitch_oil', 1);
     else if (l.includes('holy')) gameStore.addItem('thr_holy_water', 1);
-    else if (l.includes('silver') || l.includes('gold') || l.includes('denier')) { gameStore.grantXpAndGold(25, 30); audioSystem.playSfx('coin'); }
+    else if (l.includes('silver') || l.includes('gold') || l.includes('denier')) { gameStore.grantXpAndGold(10, 30); audioSystem.playSfx('coin'); }
   }
   private evaluateMoralChoiceConsequence(dialogueId: string, choiceLabel: string, choiceTag?: string): void {
     const l = choiceLabel.toLowerCase(), tag = (choiceTag || '').toLowerCase(), has = (...w: string[]) => w.some((s) => l.includes(s));

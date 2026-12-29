@@ -1,6 +1,6 @@
 import { getCachedGameData } from '../core/dataLoader';
 import { eventBus } from '../core/eventBus';
-import { gameStore, WELL_ACTIONS } from '../core/gameState';
+import { gameStore, getXpForNextLevel, WELL_ACTIONS } from '../core/gameState';
 import type { HeroState, HearthBlessingId, ItemDef, LootContainerState } from '../core/types';
 import { getHeroBand, HERO_CLASSES } from '../data/classes';
 import { BAG_GRID_SLOTS, BREW_RECIPES, computeHeroEquipLoad, computePartyPackWeight, getItemWeight, HEARTH_BLESSING_CHOICES, ITEM_REGISTRY, SHOP_REGISTRY } from '../data/items';
@@ -114,7 +114,7 @@ export class ModalsView {
   private buildHeroTabsHtml(heroIdx: number): string {
     return gameStore.state.party.map((h, i) => {
       const hPct = Math.max(0, Math.min(100, Math.round((h.hp / Math.max(1, h.maxHp)) * 100)));
-      const hXpNext = h.level * 120, hXpPct = h.level >= 5 ? 100 : Math.max(0, Math.min(100, Math.round((h.xp / Math.max(1, hXpNext)) * 100)));
+      const hXpNext = getXpForNextLevel(h.level), hXpPct = h.level >= 5 ? 100 : Math.max(0, Math.min(100, Math.round((h.xp / Math.max(1, hXpNext)) * 100)));
       const hLoad = computeHeroEquipLoad(h), hBand = getHeroBand(h.hp, h.maxHp, h.classId);
       return `<button class="rpg-hero-tab ${i === heroIdx ? 'active' : ''}" data-bag-hero="${i}"><img class="rpg-hero-tab-avatar" src="${getHeroPortraitUrl(h.classId)}" alt="${h.name}" loading="eager" decoding="sync" /><div class="rpg-hero-tab-info">
         <div class="rpg-hero-tab-name"><span>${shortUnitName(h.name, true)}${h.wellFed ? ' 🍖' : ''}</span><span class="rpg-hero-tab-lvl party-chip-lvl"><b>Lv${h.level}</b><span class="party-chip-xp-track"><i class="party-chip-xp-fill" style="width:${hXpPct}%"></i></span></span></div>
@@ -352,7 +352,7 @@ export class ModalsView {
     const def = HERO_CLASSES[hero.classId], band = getHeroBand(hero.hp, hero.maxHp, hero.classId);
     const load = computeHeroEquipLoad(hero), packWeight = computePartyPackWeight(state.inventory);
     const hpPct = Math.max(0, Math.min(100, Math.round((hero.hp / Math.max(1, hero.maxHp)) * 100)));
-    const xpNext = hero.level * 120, xpPct = Math.max(0, Math.min(100, Math.round((hero.xp / Math.max(1, xpNext)) * 100)));
+    const xpNext = getXpForNextLevel(hero.level), xpPct = hero.level >= 5 ? 100 : Math.max(0, Math.min(100, Math.round((hero.xp / Math.max(1, xpNext)) * 100)));
     const { qtyMap, counts, slotIds } = this.resolveSatchelData(hero);
     const metaHtml = `<span>💰 <strong>${state.gold}g</strong></span><span>⚖️ Pack <strong>${packWeight.toFixed(1)} lb</strong></span><span>✨ Hearths <strong>${Object.keys(state.hearthBlessings).length}/7</strong></span>`;
     const heroTabsHtml = this.buildHeroTabsHtml(heroIdx);
@@ -750,8 +750,8 @@ export class ModalsView {
       return `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-color:${RARITY_BORDER[it.rarity]}"><span style="font-size:12.5px"><strong>${it.icon} ${it.name}</strong> <span class="badge">${it.rarity}</span></span><div style="display:flex;gap:6px;align-items:center"><button class="btn btn-sm" data-take-loot="${idx}">Take</button>${eqBtn}</div></div>`;
     }).join('')}</div></div>` : '';
     const xpHtml = gameStore.state.party.map((h) => {
-      const pct = Math.min(100, Math.round((h.xp / (h.level * 120)) * 100));
-      return `<div style="font-size:12px"><div style="display:flex;justify-content:space-between"><strong>${h.name} (Lv ${h.level})</strong><span>${h.xp}/${h.level * 120} XP</span></div><div class="hp-bar-track" style="margin-top:3px"><div class="hp-bar-fill" style="width:${pct}%;background:var(--accent)"></div></div></div>`;
+      const nextXp = getXpForNextLevel(h.level), pct = h.level >= 5 ? 100 : Math.min(100, Math.round((h.xp / nextXp) * 100));
+      return `<div style="font-size:12px"><div style="display:flex;justify-content:space-between"><strong>${h.name} (Lv ${h.level})</strong><span>${h.level >= 5 ? 'MAX' : `${h.xp}/${nextXp} XP`}</span></div><div class="hp-bar-track" style="margin-top:3px"><div class="hp-bar-fill" style="width:${pct}%;background:var(--accent)"></div></div></div>`;
     }).join('');
     container.innerHTML = modalShell(
       `<div><span class="badge">Skirmish Won</span><h2 class="font-display" style="font-size:20px;color:var(--accent);margin-top:4px">⚔️ Victory on the Tabletop!</h2></div>`,

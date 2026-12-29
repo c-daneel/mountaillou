@@ -23,7 +23,7 @@ globalThis.document = {
 
 const tmpBundle = path.join(os.tmpdir(), `mont_systems_${process.pid}_${Date.now()}.mjs`);
 const entryCode = `
-  export { gameStore, WELL_ACTIONS, BASE_OOC_HP_REGEN } from './src/core/gameState.ts';
+  export { gameStore, WELL_ACTIONS, BASE_OOC_HP_REGEN, getXpForNextLevel } from './src/core/gameState.ts';
   export { eventBus } from './src/core/eventBus.ts';
   export { getCachedGameData, loadAllGameData } from './src/core/dataLoader.ts';
   export { HERO_CLASSES, HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility } from './src/data/classes.ts';
@@ -65,7 +65,7 @@ try {
 
   const mod = await import(pathToFileURL(tmpBundle).href);
   const {
-    gameStore, WELL_ACTIONS, BASE_OOC_HP_REGEN, eventBus, loadAllGameData, getCachedGameData,
+    gameStore, WELL_ACTIONS, BASE_OOC_HP_REGEN, getXpForNextLevel, eventBus, loadAllGameData, getCachedGameData,
     HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility,
     BAG_GRID_SLOTS, ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad, ENEMY_REGISTRY,
     statusSystem, STATUS_META, dialogueSystem, questSystem, BOUNTY_BOARD_QUEST_IDS,
@@ -523,8 +523,11 @@ try {
     assert.equal(hero.hpRegen, BASE_OOC_HP_REGEN);
     const startMax = hero.maxHp;
     hero.hp = 20;
-    // Leveling up adds only the +MaxHP delta (+6), NOT full heal!
+    // Leveling up requires 180 XP (not 120!) and adds only the +MaxHP delta (+6), NOT full heal!
+    assert.equal(getXpForNextLevel(1), 180);
     gameStore.grantXpAndGold(120, 0);
+    assert.equal(hero.level, 1, '120 XP should not level up under the steeper 180 XP curve');
+    gameStore.grantXpAndGold(60, 0);
     assert.equal(hero.level, 2);
     assert.equal(hero.maxHp, startMax + 6);
     assert.equal(hero.hp, 26, `Level-up should preserve wounds (+6 delta -> 26), got ${hero.hp}`);
@@ -590,6 +593,34 @@ try {
     assert.equal(gameStore.state.openedChestKeys.includes('overworld:99'), true);
     assert.equal(gameStore.state.lootContainers['chest:overworld:99'], undefined);
     assert.equal(gameStore.state.activeModal, 'none');
+  });
+
+  // 17. Rebalanced enemy difficulty tiers & reduced XP economy across combat, quests, and hearths
+  check('Enemies are scaled harder across all tiers and XP payouts/thresholds keep leveling paced', () => {
+    assert.deepEqual([1, 2, 3, 4].map((lv) => getXpForNextLevel(lv)), [180, 380, 640, 960]);
+    // Verify boosted enemy durability/offense and cut XP payouts across tiers
+    assert.ok(ENEMY_REGISTRY.enemy_dire_wolf.maxHp >= 34 && ENEMY_REGISTRY.enemy_dire_wolf.xpReward <= 15);
+    assert.ok(ENEMY_REGISTRY.enemy_brigand.maxHp >= 42 && ENEMY_REGISTRY.enemy_brigand.xpReward <= 20);
+    assert.ok(ENEMY_REGISTRY.enemy_giant_spider.maxHp >= 42 && ENEMY_REGISTRY.enemy_giant_spider.xpReward <= 22);
+    assert.ok(ENEMY_REGISTRY.enemy_mountain_bear.maxHp >= 90 && ENEMY_REGISTRY.enemy_mountain_bear.xpReward <= 50);
+    assert.ok(ENEMY_REGISTRY.enemy_stone_gargoyle.maxHp >= 88 && ENEMY_REGISTRY.enemy_stone_gargoyle.defense >= 16);
+    assert.ok(ENEMY_REGISTRY.enemy_coven_warlock.maxHp >= 140 && ENEMY_REGISTRY.enemy_coven_warlock.xpReward <= 100);
+    assert.ok(ENEMY_REGISTRY.enemy_wicker_fiend.maxHp >= 200 && ENEMY_REGISTRY.enemy_wicker_fiend.xpReward <= 185);
+    for (const def of Object.values(ENEMY_REGISTRY)) {
+      if (def.role === 'Wildlife') assert.ok(def.xpReward <= 9, `Wildlife ${def.asset} XP too high: ${def.xpReward}`);
+    }
+    // Verify reduced Hearth-Stone & Quest XP awards
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+    gameStore.cleanseHearth(1);
+    assert.equal(gameStore.state.party[0].xp, 35, 'Hearth cleansing should grant 35 XP');
+    questSystem.activateQuest('mq_02_shepherd_stone', true);
+    const mq2 = questSystem.getAllQuests().find((q) => q.id === 'mq_02_shepherd_stone');
+    mq2.objectives.forEach((_, idx) => questSystem.completeObjective('mq_02_shepherd_stone', idx));
+    assert.equal(gameStore.state.party[0].xp, 80, 'Main quest completion should grant +45 XP (35 + 45 = 80)');
+    questSystem.activateQuest('sq_01_herbs_for_winter', true);
+    const sq1 = questSystem.getAllQuests().find((q) => q.id === 'sq_01_herbs_for_winter');
+    sq1.objectives.forEach((_, idx) => questSystem.completeObjective('sq_01_herbs_for_winter', idx));
+    assert.equal(gameStore.state.party[0].xp, 110, 'Side quest completion should grant +30 XP (80 + 30 = 110)');
   });
 
   console.log(`  Summary: ${passed} systems & data regression tests passed.`);

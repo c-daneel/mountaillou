@@ -205,7 +205,7 @@ try {
     // Verify character plate tiny XP bars render directly under Lv and reflect XP progress
     const xpBarCheck = await page.evaluate(() => {
       const g = window.__MONT_GAME__;
-      g.store.state.party[0].xp = 60;
+      g.store.state.party[0].xp = 90;
       g.store.emitChange();
       const chips = Array.from(document.querySelectorAll('.party-chip')).map((chip) => {
         const b = chip.querySelector('.party-chip-lvl b')?.getBoundingClientRect();
@@ -220,7 +220,7 @@ try {
     });
     assert.equal(xpBarCheck.length, 3, 'Expected 3 party character plates');
     assert.ok(xpBarCheck.every((c) => c.okPos), `Character plate XP bar positioning failed: ${JSON.stringify(xpBarCheck)}`);
-    assert.equal(xpBarCheck[0].fillW, '50%', `Expected 60/120 XP to render 50% width, got ${xpBarCheck[0].fillW}`);
+    assert.equal(xpBarCheck[0].fillW, '50%', `Expected 90/180 XP to render 50% width, got ${xpBarCheck[0].fillW}`);
 
     // Save clean exploration state to Slot 3 for Bug #2 test later
     const saved = await page.evaluate(() => window.__MONT_GAME__.store.save(3, true));
@@ -1033,7 +1033,7 @@ try {
     }
     assert.ok(wildCombat, 'Clicked wildlife did not join combat units');
     assert.equal(wildCombat.asset, 'animal_red_deer');
-    assert.equal(wildCombat.maxHp, 24);
+    assert.equal(wildCombat.maxHp, 36);
     assert.equal(wildCombat.tier, 'beast');
     assert.equal(wildCombat.role, 'Wildlife');
 

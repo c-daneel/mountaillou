@@ -1,6 +1,6 @@
 import { getCachedGameData } from '../core/dataLoader';
 import { eventBus } from '../core/eventBus';
-import { gameStore } from '../core/gameState';
+import { gameStore, getXpForNextLevel } from '../core/gameState';
 import { getActiveHeroAbilities, getHeroBand, getHeroFreeAbility, HERO_CLASSES } from '../data/classes';
 import { ITEM_REGISTRY } from '../data/items';
 import { getRegionConfig } from '../data/regions';
@@ -40,7 +40,7 @@ export class HudView {
     const track = audioSystem.getCurrentTrack();
     const partyHtml = state.party.map((h, i) => {
       const pct = Math.max(0, Math.min(100, Math.round((h.hp / h.maxHp) * 100))), band = getHeroBand(h.hp, h.maxHp, h.classId);
-      const xpNext = h.level * 120, xpPct = h.level >= 5 ? 100 : Math.max(0, Math.min(100, Math.round((h.xp / Math.max(1, xpNext)) * 100)));
+      const xpNext = getXpForNextLevel(h.level), xpPct = h.level >= 5 ? 100 : Math.max(0, Math.min(100, Math.round((h.xp / Math.max(1, xpNext)) * 100)));
       const xpTip = h.level >= 5 ? `Lv${h.level} (MAX)` : `Lv${h.level} • ${h.xp}/${xpNext} XP`;
       return `<div class="panel party-chip ${i === state.selectedHeroIndex ? 'active' : ''}" data-party-idx="${i}" title="${xpTip} • ${band.summary}">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:4px"><span style="font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${HERO_CLASSES[h.classId].portraitEmoji} ${shortHero(h.name)}${h.wellFed ? '🍖' : ''}</span><span class="party-chip-lvl" title="${xpTip}"><b>Lv${h.level}</b><span class="party-chip-xp-track"><i class="party-chip-xp-fill" style="width:${xpPct}%"></i></span></span></div>

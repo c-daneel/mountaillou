@@ -144,11 +144,9 @@ export class QuestSystem {
     if (prog.completedObjectives.includes(objIndex)) return;
     prog.completedObjectives.push(objIndex);
     if (prog.completedObjectives.length >= def.objectives.length && prog.status !== 'completed') {
-      prog.status = 'completed';
-      gameStore.grantXpAndGold(120, 65);
-      audioSystem.playSfx('victory');
-      gameStore.notifyToast(`✅ Quest Completed: ${def.title} (+120 XP, +65g)`, 'quest');
-      gameStore.autoSave();
+      const qXp = questId.startsWith('sq_') ? 30 : 45, qGold = questId.startsWith('sq_') ? 45 : 65;
+      prog.status = 'completed'; gameStore.grantXpAndGold(qXp, qGold); audioSystem.playSfx('victory');
+      gameStore.notifyToast(`✅ Quest Completed: ${def.title} (+${qXp} XP, +${qGold}g)`, 'quest'); gameStore.autoSave();
     }
     gameStore.emitChange();
   }

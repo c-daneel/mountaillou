@@ -427,7 +427,7 @@ export class ExplorationController {
         key: `chest:${key}`, kind: 'chest', title: pick.instance?.label || 'Iron-Bound Strongbox',
         subtitle: getCachedGameData()?.world.regions.find((r) => r.id === regId)?.name ?? regId.replace(/_/g, ' '),
         zoneId: this.streamer.activeZone.id, regionId: regId, instanceIndex: pick.instanceIndex,
-        gold, bookId: curated?.bookId, items, discoveryXp: 40,
+        gold, bookId: curated?.bookId, items, discoveryXp: 10,
       });
       return;
     }
