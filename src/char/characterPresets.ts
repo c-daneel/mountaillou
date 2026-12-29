@@ -33,6 +33,10 @@ const ARMOR_STYLE_MAP: Record<string, ArmorStyleOverride> = {
     colors: { body: [0.19, 0.17, 0.22], arms: [0.19, 0.17, 0.22], legs: [0.14, 0.13, 0.16], trim: [0.86, 0.80, 0.64], hood: [0.20, 0.18, 0.23], brass: [0.88, 0.70, 0.24], leather: [0.28, 0.18, 0.11], feet: [0.24, 0.17, 0.12] } },
   arm_shadow_leathers: { bodyType: 'jerkin', feetType: 'boots', headType: 'hood', cloakType: 'oilcloak', customHead: null, beltAccessory: 'rogue_pouches',
     colors: { body: [0.18, 0.19, 0.24], arms: [0.15, 0.16, 0.20], fore: [0.14, 0.13, 0.16], legs: [0.14, 0.15, 0.19], hood: [0.16, 0.17, 0.22], cloak: [0.15, 0.15, 0.19], leather: [0.14, 0.13, 0.15], trim: [0.64, 0.16, 0.22], brass: [0.80, 0.64, 0.28], feet: [0.16, 0.15, 0.17] } },
+  arm_yellow_cross_mantle: { bodyType: 'robe', feetType: 'boots', overType: 'tabard', customHead: null,
+    colors: { body: [0.24, 0.21, 0.19], arms: [0.24, 0.21, 0.19], legs: [0.17, 0.15, 0.14], trim: [0.88, 0.72, 0.16], cloak2: [0.88, 0.72, 0.16], brass: [0.82, 0.66, 0.20], leather: [0.28, 0.18, 0.12], feet: [0.24, 0.17, 0.12] } },
+  arm_shepherd_wool_cloak: { bodyType: 'gambeson', feetType: 'ridingboots', cloakType: 'woolcloak', customHead: null, beltAccessory: 'ranger_pouch',
+    colors: { body: [0.76, 0.72, 0.63], arms: [0.46, 0.36, 0.26], fore: [0.30, 0.20, 0.13], legs: [0.28, 0.24, 0.20], cloak: [0.84, 0.80, 0.72], cloak2: [0.58, 0.44, 0.28], leather: [0.30, 0.19, 0.12], feet: [0.28, 0.18, 0.12], brass: [0.80, 0.64, 0.24] } },
 };
 const HERO_BASE: Record<HeroClassId, BipedPresetConfig> = {
   knight: { scale: 1.03, look: { sex: 'm', build: 'average', hair: 'short', beard: 'short' }, eq: { body: { t: 'lightplate' }, legs: { t: 'heavygreaves' }, feet: { t: 'sabatons' }, over: { t: 'tabard' } },
@@ -49,24 +53,39 @@ const HERO_BASE: Record<HeroClassId, BipedPresetConfig> = {
 
 export function resolveHeroPreset(classId: HeroClassId, hero?: Partial<HeroState>, temperedLevels?: Record<string, number>): BipedPresetConfig {
   const preset = structuredClone(HERO_BASE[classId] ?? HERO_BASE.knight);
-  if (hero?.weaponId) {
-    preset.weaponId = hero.weaponId; preset.quiver = hero.weaponId.includes('bow');
-    preset.scabbard = hero.weaponId.includes('sword') || hero.weaponId.includes('blade') || hero.weaponId === 'wpn_tempered_halberd';
+  preset.isHero = true;
+  if (hero && 'weaponId' in hero) {
+    if (hero.weaponId) {
+      preset.weaponId = hero.weaponId; preset.quiver = hero.weaponId.includes('bow');
+      preset.scabbard = hero.weaponId.includes('sword') || hero.weaponId.includes('blade') || hero.weaponId === 'wpn_tempered_halberd';
+      if (temperedLevels) preset.temperLevel = temperedLevels[hero.weaponId] ?? 0;
+    } else {
+      delete preset.weaponId; preset.quiver = false; preset.scabbard = false; preset.temperLevel = 0;
+    }
   }
-  if (hero?.armorId && ARMOR_STYLE_MAP[hero.armorId]) {
-    const ov = ARMOR_STYLE_MAP[hero.armorId], nextEq: OutfitEquipment = { ...preset.eq, body: { t: ov.bodyType } };
-    if (ov.legsType) nextEq.legs = { t: ov.legsType }; else delete nextEq.legs;
-    if (ov.feetType) nextEq.feet = { t: ov.feetType };
-    if (ov.cloakType) nextEq.cloak = { t: ov.cloakType }; else delete nextEq.cloak;
-    if (ov.overType) nextEq.over = { t: ov.overType }; else delete nextEq.over;
-    if (ov.headType) nextEq.head = { t: ov.headType }; else delete nextEq.head;
-    preset.eq = nextEq; preset.colors = { ...preset.colors, ...ov.colors };
-    if (ov.customHead !== undefined) { if (ov.customHead === null) delete preset.customHead; else preset.customHead = ov.customHead; }
-    if (ov.shieldVariant) preset.shieldVariant = ov.shieldVariant;
-    if (ov.beltAccessory) preset.beltAccessory = ov.beltAccessory;
+  if (hero && 'armorId' in hero) {
+    if (hero.armorId && ARMOR_STYLE_MAP[hero.armorId]) {
+      const ov = ARMOR_STYLE_MAP[hero.armorId], nextEq: OutfitEquipment = { ...preset.eq, body: { t: ov.bodyType } };
+      if (ov.legsType) nextEq.legs = { t: ov.legsType }; else delete nextEq.legs;
+      if (ov.feetType) nextEq.feet = { t: ov.feetType };
+      if (ov.cloakType) nextEq.cloak = { t: ov.cloakType }; else delete nextEq.cloak;
+      if (ov.overType) nextEq.over = { t: ov.overType }; else delete nextEq.over;
+      if (ov.headType) nextEq.head = { t: ov.headType }; else delete nextEq.head;
+      preset.eq = nextEq; preset.colors = { ...preset.colors, ...ov.colors };
+      if (ov.customHead !== undefined) { if (ov.customHead === null) delete preset.customHead; else preset.customHead = ov.customHead; }
+      if (ov.shieldVariant) preset.shieldVariant = ov.shieldVariant;
+      if (ov.beltAccessory) preset.beltAccessory = ov.beltAccessory;
+    } else if (!hero.armorId) {
+      preset.eq = { body: { t: 'tunic' }, feet: { t: 'boots' } };
+      delete preset.customHead; delete preset.beltAccessory; preset.shield = false;
+      preset.colors = {
+        skin: preset.colors.skin, hair: preset.colors.hair, body: [0.66, 0.61, 0.52], arms: [0.66, 0.61, 0.52],
+        fore: [0.64, 0.59, 0.50], legs: [0.27, 0.23, 0.19], legs2: [0.25, 0.21, 0.18],
+        leather: [0.28, 0.18, 0.12], feet: [0.24, 0.16, 0.11], brass: [0.76, 0.60, 0.24],
+      };
+    }
   }
-  if (hero?.relicId) preset.relicId = hero.relicId;
-  if (hero?.weaponId && temperedLevels) preset.temperLevel = temperedLevels[hero.weaponId] ?? 0;
+  if (hero && 'relicId' in hero) { if (hero.relicId) preset.relicId = hero.relicId; else delete preset.relicId; }
   return preset;
 }
 

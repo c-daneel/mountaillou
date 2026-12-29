@@ -1,6 +1,7 @@
 import type { GroundHazard, WorldInstance, WorldZoneData } from '../core/types';
 import { getTerrainHeightExact } from '../engine/TabletopTerrain';
 import { getAssetFootprint, type WalkSurfaceSpec } from './footprints';
+import { ensureZoneTerrainUnpacked } from './worldMath';
 
 export const HERO_RADIUS = 0.42, HERO_NAV_RADIUS = 0.44, TILE_NAV_RADIUS = 0.36;
 const HASH_CELL = 4.0;
@@ -25,6 +26,7 @@ const EXPLICIT_Y_ASSETS = new Set(['kit_stone_staircase_wide', 'kit_retaining_wa
 const TREE_SNAP_ASSETS = new Set(['terrain_pine_cluster', 'terrain_autumn_birch', 'terrain_oak_wheat', 'kit_weeping_willow_tree']);
 
 export function computeSnappedY(zone: WorldZoneData, inst: WorldInstance): number {
+  ensureZoneTerrainUnpacked(zone);
   const a = inst.asset, keepExplicitY = zone.id !== 'overworld' || (a === 'npc_city_guard' && (inst.label || '').includes('Rampart')) || EXPLICIT_Y_ASSETS.has(a);
   let snappedY = keepExplicitY ? inst.y : getTerrainHeightExact(zone, inst.x, inst.z);
   if (keepExplicitY) return snappedY;
@@ -88,8 +90,10 @@ export class ZonePhysics {
   private readonly hashW: number; private readonly hashD: number;
   private readonly colliderCells: SolidCollider[][]; private readonly surfaceCells: WalkSurfaceInstance[][];
   private readonly interiorBlocked: Uint8Array | null = null; private readonly isInterior: boolean;
-  private aStarG: Float32Array; private aStarPrev: Int32Array; private aStarDir: Int8Array; private aStarStamp: Uint32Array; private aStarClosed: Uint32Array; private aStarRunId = 1;
+  private readonly navChunkSize = 64; private readonly navChunkW: number; private readonly navChunkD: number; private readonly bakedChunks: Uint8Array;
+  private aStarG: Float32Array | null = null; private aStarPrev: Int32Array | null = null; private aStarDir: Int8Array | null = null; private aStarStamp: Uint32Array | null = null; private aStarClosed: Uint32Array | null = null; private aStarRunId = 1;
   constructor(zone: WorldZoneData) {
+    ensureZoneTerrainUnpacked(zone);
     this.zone = zone; this.width = zone.width; this.depth = zone.depth;
     this.isInterior = typeof zone.id === 'string' && zone.id.startsWith('int_bldg_');
     this.hashW = Math.ceil(this.width / HASH_CELL) + 1; this.hashD = Math.ceil(this.depth / HASH_CELL) + 1;
@@ -100,8 +104,11 @@ export class ZonePhysics {
       for (const idx of zone.blockedTiles ?? []) if (idx >= 0 && idx < this.interiorBlocked.length) this.interiorBlocked[idx] = 1;
     } else this.registerWorldInstances();
     this.navMask = new Uint8Array(totalTiles); this.surfaceMask = new Uint8Array(totalTiles); this.navHeight = new Float32Array(totalTiles);
-    this.aStarG = new Float32Array(totalTiles); this.aStarPrev = new Int32Array(totalTiles); this.aStarDir = new Int8Array(totalTiles); this.aStarStamp = new Uint32Array(totalTiles); this.aStarClosed = new Uint32Array(totalTiles);
-    this.bakeNavGrid();
+    this.navChunkW = Math.ceil(this.width / this.navChunkSize); this.navChunkD = Math.ceil(this.depth / this.navChunkSize);
+    this.bakedChunks = new Uint8Array(this.navChunkW * this.navChunkD);
+    if (this.width <= 160 && this.depth <= 160) {
+      for (let cz = 0; cz < this.navChunkD; cz++) for (let cx = 0; cx < this.navChunkW; cx++) this.bakeNavChunk(cx, cz);
+    }
   }
   private registerWorldInstances(): void {
     const zone = this.zone;
@@ -180,25 +187,58 @@ export class ZonePhysics {
     if (this.hitsSolidCollider(x, z, radius)) return false;
     return Boolean(this.sampleWalkSurface(x, z, surfApron)) || this.isTerrainDryAndLevel(x, z, 0.08, 19.5);
   }
-  private bakeNavGrid(): void {
-    const W = this.width, D = this.depth;
-    for (let gz = 1; gz < D - 1; gz++) for (let gx = 1; gx < W - 1; gx++) {
-      const idx = gz * W + gx;
-      if (this.sampleWalkSurface(gx, gz, 0.28)) this.surfaceMask[idx] = 1;
-      this.navHeight[idx] = this.groundH(gx, gz); this.navMask[idx] = this.isPointWalkable(gx, gz, TILE_NAV_RADIUS) ? 1 : 0;
+  private bakeNavChunk(cx: number, cz: number): void {
+    const cIdx = cz * this.navChunkW + cx;
+    if (this.bakedChunks[cIdx]) return;
+    this.bakedChunks[cIdx] = 1;
+    const W = this.width, D = this.depth, cs = this.navChunkSize, isOw = this.zone.id === 'overworld', wFloor = this.zone.waterLevel + 0.08;
+    const x0 = Math.max(1, cx * cs), x1 = Math.min(W - 2, (cx + 1) * cs - 1);
+    const z0 = Math.max(1, cz * cs), z1 = Math.min(D - 2, (cz + 1) * cs - 1);
+    for (let gz = z0; gz <= z1; gz++) {
+      const row = gz * W, hz = clamp(gz >> 2, 0, this.hashD - 1) * this.hashW;
+      for (let gx = x0; gx <= x1; gx++) {
+        const idx = row + gx;
+        if (this.isInterior && this.interiorBlocked) {
+          this.navHeight[idx] = 0; this.navMask[idx] = this.interiorBlocked[idx] === 0 ? 1 : 0; continue;
+        }
+        const hCell = hz + clamp(gx >> 2, 0, this.hashW - 1);
+        const hasSurfCell = this.surfaceCells[hCell].length > 0, hasColCell = this.colliderCells[hCell].length > 0;
+        if (!hasSurfCell && !hasColCell) {
+          const tt = this.zone.tileType[idx], h = this.zone.height[idx] ?? 0;
+          this.navHeight[idx] = h;
+          this.navMask[idx] = tt !== 8 && (isOw ? h >= wFloor && h <= 19.5 : tt !== 12 && tt !== 13 && tt !== 15 && h <= 2.2) ? 1 : 0;
+          continue;
+        }
+        const surf = hasSurfCell ? this.sampleWalkSurface(gx, gz, 0.28) : null;
+        if (surf) this.surfaceMask[idx] = 1;
+        const baseH = this.zone.height[idx] ?? 0;
+        this.navHeight[idx] = surf ? Math.max(baseH, surf.height) : baseH;
+        const hitCol = hasColCell && Boolean(this.hitsSolidCollider(gx, gz, TILE_NAV_RADIUS));
+        this.navMask[idx] = !hitCol && (Boolean(surf) || this.isTerrainDryAndLevel(gx, gz, 0.08, 19.5)) ? 1 : 0;
+      }
     }
+  }
+  private ensureNavChunkAt(gx: number, gz: number): void {
+    const cx = clamp(gx >> 6, 0, this.navChunkW - 1), cz = clamp(gz >> 6, 0, this.navChunkD - 1);
+    if (!this.bakedChunks[cz * this.navChunkW + cx]) this.bakeNavChunk(cx, cz);
   }
   public isTileWalkable(gx: number, gz: number): boolean {
     const rx = Math.round(gx), rz = Math.round(gz);
-    return rx >= 1 && rz >= 1 && rx < this.width - 1 && rz < this.depth - 1 && this.navMask[rz * this.width + rx] === 1;
+    if (rx < 1 || rz < 1 || rx >= this.width - 1 || rz >= this.depth - 1) return false;
+    this.ensureNavChunkAt(rx, rz);
+    return this.navMask[rz * this.width + rx] === 1;
   }
   public canStepTile(x0: number, z0: number, dx: number, dz: number): boolean {
     const x1 = x0 + dx, z1 = z0 + dz, W = this.width;
     if (x1 < 1 || z1 < 1 || x1 >= W - 1 || z1 >= this.depth - 1) return false;
+    this.ensureNavChunkAt(x0, z0); this.ensureNavChunkAt(x1, z1);
     const i0 = z0 * W + x0, i1 = z1 * W + x1;
     if (!this.navMask[i1]) return false;
     const onSurf = this.surfaceMask[i0] === 1 || this.surfaceMask[i1] === 1, isDiag = dx !== 0 && dz !== 0;
-    if (isDiag && !onSurf && (!this.navMask[z0 * W + x1] || !this.navMask[z1 * W + x0])) return false;
+    if (isDiag && !onSurf) {
+      this.ensureNavChunkAt(x1, z0); this.ensureNavChunkAt(x0, z1);
+      if (!this.navMask[z0 * W + x1] || !this.navMask[z1 * W + x0]) return false;
+    }
     const maxStep = onSurf ? 0.65 : 0.46, edgeR = isDiag && onSurf ? TILE_NAV_RADIUS : 0.06, apr = onSurf ? 0.38 : 0.28;
     let py = this.navHeight[i0];
     for (let s = 1; s <= 4; s++) {
@@ -257,13 +297,13 @@ export class ZonePhysics {
   }
   public findNearestWalkablePoint(x: number, z: number, maxRadius = 12): WorldPoint2D {
     const W = this.width, D = this.depth, rx = clamp(Math.round(x), 1, W - 2), rz = clamp(Math.round(z), 1, D - 2);
-    if (this.navMask[rz * W + rx]) return { x: rx, z: rz };
+    if (this.isTileWalkable(rx, rz)) return { x: rx, z: rz };
     for (let r = 1, maxR = Math.max(1, Math.ceil(maxRadius)); r <= maxR; r++) {
       let bestX = rx, bestZ = rz, bestD = Infinity;
       for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
         if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
         const tx = rx + dx, tz = rz + dz;
-        if (tx < 1 || tz < 1 || tx >= W - 1 || tz >= D - 1 || !this.navMask[tz * W + tx]) continue;
+        if (tx < 1 || tz < 1 || tx >= W - 1 || tz >= D - 1 || !this.isTileWalkable(tx, tz)) continue;
         const d = Math.hypot(tx - x, tz - z); if (d < bestD) { bestD = d; bestX = tx; bestZ = tz; }
       }
       if (bestD < Infinity) return { x: bestX, z: bestZ };
@@ -309,11 +349,19 @@ export class ZonePhysics {
     const gl = this.clampDestinationOutsideObstacles(goalX, goalZ, st.x, st.z);
     if (!this.isTileWalkable(gl.x, gl.z)) return [];
     if (st.x === gl.x && st.z === gl.z) return [gl];
+    if (!this.aStarG) {
+      const n = W * D;
+      this.aStarG = new Float32Array(n); this.aStarPrev = new Int32Array(n); this.aStarDir = new Int8Array(n);
+      this.aStarStamp = new Uint32Array(n); this.aStarClosed = new Uint32Array(n);
+    }
+    const aG = this.aStarG, aPrev = this.aStarPrev!, aDir = this.aStarDir!, aStamp = this.aStarStamp!, aClosed = this.aStarClosed!;
     const startIdx = st.z * W + st.x, goalIdx = gl.z * W + gl.x;
-    if (++this.aStarRunId >= 0xfffffffe) { this.aStarStamp.fill(0); this.aStarClosed.fill(0); this.aStarRunId = 1; }
+    if (++this.aStarRunId >= 0xfffffffe) { aStamp.fill(0); aClosed.fill(0); this.aStarRunId = 1; }
     const runId = this.aStarRunId, octH = (x: number, z: number) => { const ax = Math.abs(gl.x - x), az = Math.abs(gl.z - z); return ax >= az ? ax + DIAG_EXTRA * az : az + DIAG_EXTRA * ax; };
-    this.aStarStamp[startIdx] = runId; this.aStarG[startIdx] = 0; this.aStarPrev[startIdx] = -1; this.aStarDir[startIdx] = -1;
-    const heapIdx = [startIdx], heapF = [octH(st.x, st.z)];
+    const totalDist = octH(st.x, st.z), expCap = totalDist > 80 ? Math.min(180000, Math.max(maxExpansions, Math.round(totalDist * 420))) : maxExpansions;
+    const hWeight = totalDist > 160 ? 1.018 : 1.002;
+    aStamp[startIdx] = runId; aG[startIdx] = 0; aPrev[startIdx] = -1; aDir[startIdx] = -1;
+    const heapIdx = [startIdx], heapF = [totalDist];
     const push = (idx: number, f: number) => { let pos = heapIdx.length; heapIdx.push(idx); heapF.push(f); while (pos > 0) { const par = (pos - 1) >> 1; if (heapF[par] <= f) break; heapIdx[pos] = heapIdx[par]; heapF[pos] = heapF[par]; pos = par; } heapIdx[pos] = idx; heapF[pos] = f; };
     const pop = (): number => {
       const top = heapIdx[0], lastIdx = heapIdx.pop()!, lastF = heapF.pop()!, len = heapIdx.length;
@@ -324,26 +372,27 @@ export class ZonePhysics {
       }
       return top;
     };
-    let bestIdx = startIdx, bestH = octH(st.x, st.z), expanded = 0;
-    while (heapIdx.length > 0 && expanded < maxExpansions) {
-      const curIdx = pop(); if (this.aStarClosed[curIdx] === runId) continue;
-      this.aStarClosed[curIdx] = runId; expanded++; if (curIdx === goalIdx) { bestIdx = curIdx; break; }
-      const cx = curIdx % W, cz = (curIdx / W) | 0, curG = this.aStarG[curIdx], curDir = this.aStarDir[curIdx];
+    let bestIdx = startIdx, bestH = totalDist, expanded = 0;
+    while (heapIdx.length > 0 && expanded < expCap) {
+      const curIdx = pop(); if (aClosed[curIdx] === runId) continue;
+      aClosed[curIdx] = runId; expanded++; if (curIdx === goalIdx) { bestIdx = curIdx; break; }
+      const cx = curIdx % W, cz = (curIdx / W) | 0, curG = aG[curIdx], curDir = aDir[curIdx];
       for (let d = 0; d < 8; d++) {
         const [dx, dz, stepC] = ASTAR_DIRS[d], nx = cx + dx, nz = cz + dz; if (nx < 1 || nz < 1 || nx >= W - 1 || nz >= D - 1) continue;
+        this.ensureNavChunkAt(nx, nz);
         const nIdx = nz * W + nx;
-        if (this.aStarClosed[nIdx] === runId || !this.navMask[nIdx] || (blockedTileKeys && nIdx !== goalIdx && blockedTileKeys.has(`${nx},${nz}`)) || !this.canStepTile(cx, cz, dx, dz)) continue;
+        if (aClosed[nIdx] === runId || !this.navMask[nIdx] || (blockedTileKeys && nIdx !== goalIdx && blockedTileKeys.has(`${nx},${nz}`)) || !this.canStepTile(cx, cz, dx, dz)) continue;
         const tc = curDir < 0 || curDir === d ? 0 : (ASTAR_DIRS[curDir][0] * dx + ASTAR_DIRS[curDir][1] * dz > 0 ? TURN_PENALTY : TURN_PENALTY + SHARP_TURN_EXTRA);
-        const ng = curG + stepC + tc, hTurn = turnRemH(d, gl.x - nx, gl.z - nz), seen = this.aStarStamp[nIdx] === runId, prevG = this.aStarG[nIdx];
-        if (!seen || ng < prevG - 1e-6 || (ng <= prevG + 1e-6 && this.aStarDir[nIdx] >= 0 && hTurn < turnRemH(this.aStarDir[nIdx], gl.x - nx, gl.z - nz))) {
-          this.aStarStamp[nIdx] = runId; this.aStarG[nIdx] = ng; this.aStarPrev[nIdx] = curIdx; this.aStarDir[nIdx] = d;
+        const ng = curG + stepC + tc, hTurn = turnRemH(d, gl.x - nx, gl.z - nz), seen = aStamp[nIdx] === runId, prevG = aG[nIdx];
+        if (!seen || ng < prevG - 1e-6 || (ng <= prevG + 1e-6 && aDir[nIdx] >= 0 && hTurn < turnRemH(aDir[nIdx], gl.x - nx, gl.z - nz))) {
+          aStamp[nIdx] = runId; aG[nIdx] = ng; aPrev[nIdx] = curIdx; aDir[nIdx] = d;
           const h = octH(nx, nz); if (h < bestH) { bestH = h; bestIdx = nIdx; }
-          push(nIdx, ng + (h + hTurn) * 1.002);
+          push(nIdx, ng + (h + hTurn) * hWeight);
         }
       }
     }
     const raw: WorldPoint2D[] = [];
-    for (let trace = bestIdx; trace !== -1 && trace !== startIdx; trace = this.aStarPrev[trace]) raw.push({ x: trace % W, z: (trace / W) | 0 });
+    for (let trace = bestIdx; trace !== -1 && trace !== startIdx; trace = aPrev[trace]) raw.push({ x: trace % W, z: (trace / W) | 0 });
     raw.reverse();
     return raw.length >= 3 ? this.smoothGridTurns([st, ...raw], goalIdx, blockedTileKeys).slice(1) : raw;
   }

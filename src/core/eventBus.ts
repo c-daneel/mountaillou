@@ -17,9 +17,12 @@ export interface GameEvents {
   'well:action': { actionId: string; heroIndex: number; well: WellTarget };
   'hearth:cleansed': { hearthNumber: number };
   'crypt:unsealed': void;
-  'pickup:collected': { pickupId: string; kind: 'book' | 'ore' | 'herb' | 'cask' | 'bounty' | 'loot' | 'inspect'; regionId: string };
+  'pickup:collected': { pickupId: string; kind: 'book' | 'ore' | 'herb' | 'fleece' | 'cask' | 'bounty' | 'loot' | 'inspect'; regionId: string };
+  'book:unlocked': { bookId: string };
+  'time:changed': { hours: number };
   'loot:emptied': { container: LootContainerState };
   'journal:openBook': { bookId: string };
+  'journal:openTribunal': void;
   'journal:openQuests': { questIds: string[]; newlyAdded: boolean; sourceLabel: string };
   'item:used': { itemId: string; heroIndex: number };
   'equipment:changed': { heroIndex?: number };

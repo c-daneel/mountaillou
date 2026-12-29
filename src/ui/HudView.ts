@@ -3,6 +3,7 @@ import { eventBus } from '../core/eventBus';
 import { gameStore, getXpForNextLevel } from '../core/gameState';
 import { getActiveHeroAbilities, getHeroBand, getHeroFreeAbility, HERO_CLASSES } from '../data/classes';
 import { ITEM_REGISTRY } from '../data/items';
+import { formatTimeOfDay, getSuspicionTier } from '../data/professions';
 import { getRegionConfig } from '../data/regions';
 import type { CombatController } from '../engine/CombatController';
 import type { ExplorationController } from '../engine/ExplorationController';
@@ -18,7 +19,7 @@ const shortHero = (name: string) => shortUnitName(name, true);
 const onClick = (root: HTMLElement, sel: string, fn: (el: HTMLElement) => void) =>
   root.querySelectorAll<HTMLElement>(sel).forEach((el) => el.addEventListener('click', () => fn(el)));
 const toggleCameraFollow = () => {
-  audioSystem.playSfx('click'); const next = !gameStore.state.settings.cameraFollowOnMove;
+  const next = !gameStore.state.settings.cameraFollowOnMove;
   gameStore.updateSettings({ cameraFollowOnMove: next });
   gameStore.notifyToast(next ? '🎯 Recenter Camera on Move: ON' : '🔓 Free Camera: Move won’t recenter camera', 'info');
 };
@@ -38,6 +39,9 @@ export class HudView {
     const activeProg = activeQuestId ? state.questProgress[activeQuestId] : undefined;
     const nextObj = activeQuest ? activeQuest.objectives.find((_, i) => !activeProg?.completedObjectives.includes(i)) ?? activeQuest.objectives[0] : '';
     const track = audioSystem.getCurrentTrack();
+    const timeInfo = formatTimeOfDay(state.timeOfDayHours);
+    const disguised = state.party.some((h) => ITEM_REGISTRY[h.armorId]?.passiveId === 'yellow_cross_disguise');
+    const suspTier = getSuspicionTier(state.inquisitionSuspicion, disguised);
     const partyHtml = state.party.map((h, i) => {
       const pct = Math.max(0, Math.min(100, Math.round((h.hp / h.maxHp) * 100))), band = getHeroBand(h.hp, h.maxHp, h.classId);
       const xpNext = getXpForNextLevel(h.level), xpPct = h.level >= 5 ? 100 : Math.max(0, Math.min(100, Math.round((h.xp / Math.max(1, xpNext)) * 100)));
@@ -51,6 +55,8 @@ export class HudView {
       <div class="hud-top-right">
         ${interior ? `<button class="btn btn-sm btn-primary ui-interactive" id="hud-exit-interior-btn" title="Step back outside">🚪 Exit</button>` : ''}
         ${activeQuest ? `<div class="panel quest-tracker-box ui-interactive" id="hud-quest-box" title="Open Journal (J)"><div style="font-size:10px;text-transform:uppercase;color:var(--accent);font-weight:700">Active Quest</div><div style="font-size:12.5px;font-weight:700;margin-top:2px">${activeQuest.title}</div><div style="font-size:11px;color:var(--text-secondary);margin-top:2px;line-height:1.3">${nextObj || activeQuest.summary.slice(0, 65)}</div></div>` : ''}
+        <button class="btn btn-sm ui-interactive" id="hud-time-btn" title="${timeInfo.label}${timeInfo.curfew ? ' — Market stalls shuttered; secret foganhos active' : ''} (Click for Camp & Time)">${timeInfo.icon} ${timeInfo.clock}</button>
+        <button class="btn btn-sm ui-interactive" id="hud-susp-btn" title="Inquisition Suspicion: ${suspTier.label} — ${suspTier.desc} (Click for Tribunal & Ostals)" style="border-color:${suspTier.color};color:${suspTier.color}">⚖️ ${state.inquisitionSuspicion}%</button>
         <button class="btn btn-sm ui-interactive" id="hud-map-btn" title="Open World Map (M)" aria-label="Open World Map">🗺️</button>
         <button class="btn btn-sm ui-interactive" id="hud-focus-btn" title="Center Camera on Party (Space)" aria-label="Center Camera on Party">🧭</button>
         <button class="btn btn-sm ${state.settings.cameraFollowOnMove ? 'btn-primary' : ''} ui-interactive" id="hud-cam-follow-btn" title="Recenter Camera on Move: ${state.settings.cameraFollowOnMove ? 'ON' : 'OFF'} (Click to toggle)" aria-label="Toggle Recenter Camera on Move" aria-pressed="${state.settings.cameraFollowOnMove ? 'true' : 'false'}">${state.settings.cameraFollowOnMove ? '🎯' : '🔓'}</button>
@@ -67,15 +73,17 @@ export class HudView {
           <button class="btn" id="mob-skirmish-btn">⚔️ Engage Nearby Foe</button><button class="btn" id="mob-camp-btn">🔥 Camp & Rest</button><button class="btn" id="mob-save-btn">💾 Save Chronicle</button><button class="btn btn-primary" data-open-modal="settings">⚙️ Settings & Themes</button></div>` : ''}
           <button class="btn btn-primary mobile-menu-trigger" id="mobile-menu-toggle" aria-expanded="${this.mobileMenuOpen ? 'true' : 'false'}">${this.mobileMenuOpen ? '✕' : '☰ Menu'}</button></div>
       </div>`;
-    onClick(container, '#hud-exit-interior-btn', () => { if (!interior) return; audioSystem.playSfx('click'); gameStore.setZone('overworld', interior.exitX, interior.exitZ, interior.parentRegion); gameStore.notifyToast('Stepped back outside.', 'info'); });
-    onClick(container, '#hud-region-btn, #hud-map-btn', () => { audioSystem.playSfx('click'); gameStore.setModal('map'); });
-    onClick(container, '#hud-quest-box', () => { audioSystem.playSfx('click'); gameStore.setModal('journal'); });
-    onClick(container, '#hud-focus-btn', () => { audioSystem.playSfx('click'); eventBus.emit('camera:focusHero'); });
+    onClick(container, '#hud-exit-interior-btn', () => { if (!interior) return; gameStore.setZone('overworld', interior.exitX, interior.exitZ, interior.parentRegion); gameStore.notifyToast('Stepped back outside.', 'info'); });
+    onClick(container, '#hud-region-btn, #hud-map-btn', () => { gameStore.setModal('map'); });
+    onClick(container, '#hud-time-btn', () => { gameStore.setModal('camp'); });
+    onClick(container, '#hud-susp-btn', () => { eventBus.emit('journal:openTribunal'); });
+    onClick(container, '#hud-quest-box', () => { gameStore.setModal('journal'); });
+    onClick(container, '#hud-focus-btn', () => { eventBus.emit('camera:focusHero'); });
     onClick(container, '#hud-cam-follow-btn', toggleCameraFollow);
     onClick(container, '#hud-save-btn, #mob-save-btn', () => { this.mobileMenuOpen = false; audioSystem.playSfx('hearth'); gameStore.save(); });
     onClick(container, '#hud-mute-btn', () => gameStore.toggleMusicMute());
-    onClick(container, '[data-party-idx]', (el) => { audioSystem.playSfx('click'); gameStore.selectHero(Number(el.dataset.partyIdx)); });
-    onClick(container, '[data-open-modal]', (el) => { this.mobileMenuOpen = false; audioSystem.playSfx('click'); gameStore.setModal(el.dataset.openModal as 'bag' | 'journal' | 'map' | 'settings'); });
+    onClick(container, '[data-party-idx]', (el) => { gameStore.selectHero(Number(el.dataset.partyIdx)); });
+    onClick(container, '[data-open-modal]', (el) => { this.mobileMenuOpen = false; gameStore.setModal(el.dataset.openModal as 'bag' | 'journal' | 'map' | 'settings'); });
     onClick(container, '#desk-skirmish-btn, #mob-skirmish-btn', () => {
       this.mobileMenuOpen = false;
       const selIdx = Math.max(0, Math.min(gameStore.state.party.length - 1, gameStore.state.selectedHeroIndex));
@@ -84,8 +92,8 @@ export class HudView {
       if (!near.length) { gameStore.notifyToast('No hostiles nearby. Travel outside towns to skirmish!', 'info'); return; }
       audioSystem.playSfx('sword'); eventBus.emit('combat:start', { enemyInstanceIndices: near.slice(0, 3), regionId: gameStore.state.currentRegionId, initiatorHeroIndex: selIdx, engagedEnemyInstanceIndex: near[0] });
     });
-    onClick(container, '#desk-camp-btn, #mob-camp-btn', () => { this.mobileMenuOpen = false; audioSystem.playSfx('hearth'); gameStore.restAtCamp(); this.explorationCtrl.tryTriggerContextualBanter(undefined, true); });
-    onClick(container, '#mobile-menu-toggle', () => { audioSystem.playSfx('click'); this.mobileMenuOpen = !this.mobileMenuOpen; this.renderExploration(container); });
+    onClick(container, '#desk-camp-btn, #mob-camp-btn', () => { this.mobileMenuOpen = false; gameStore.setModal('camp'); });
+    onClick(container, '#mobile-menu-toggle', () => { this.mobileMenuOpen = !this.mobileMenuOpen; this.renderExploration(container); });
   }
 
   public renderCombat(container: HTMLElement): void {
@@ -200,22 +208,22 @@ export class HudView {
             <div class="combat-controls-row" style="display:flex;gap:6px"><button class="btn btn-sm btn-danger" id="combat-retreat-btn">Retreat</button><button class="btn btn-sm btn-primary desktop-only-inline ${endReadyCls}" id="combat-end-turn-btn" ${combat.turn !== 'party' ? 'disabled' : ''}>${allHeroesActed ? 'End Turn ✓ →' : 'End Turn →'}</button></div>
           </div>
         </div></div>`;
-    onClick(container, '#mob-foes-toggle', () => { audioSystem.playSfx('click'); this.mobileFoesOpen = !this.mobileFoesOpen; this.renderCombat(container); });
-    onClick(container, '#mob-board-peek-btn', () => { audioSystem.playSfx('click'); this.mobileBoardPeek = !this.mobileBoardPeek; this.renderCombat(container); });
-    onClick(container, '[data-mob-tab-btn]', (el) => { audioSystem.playSfx('click'); this.mobileCombatTab = el.dataset.mobTabBtn as 'skills' | 'items' | 'party'; this.mobileBoardPeek = false; this.renderCombat(container); });
-    onClick(container, '#combat-end-turn-btn, #mob-end-turn-btn', () => { audioSystem.playSfx('click'); eventBus.emit('combat:endTurn'); });
+    onClick(container, '#mob-foes-toggle', () => { this.mobileFoesOpen = !this.mobileFoesOpen; this.renderCombat(container); });
+    onClick(container, '#mob-board-peek-btn', () => { this.mobileBoardPeek = !this.mobileBoardPeek; this.renderCombat(container); });
+    onClick(container, '[data-mob-tab-btn]', (el) => { this.mobileCombatTab = el.dataset.mobTabBtn as 'skills' | 'items' | 'party'; this.mobileBoardPeek = false; this.renderCombat(container); });
+    onClick(container, '#combat-end-turn-btn, #mob-end-turn-btn', () => { eventBus.emit('combat:endTurn'); });
     onClick(container, '#combat-hide-cd-btn, #mob-hide-cd-btn', () => gameStore.updateSettings({ hideCooldownAbilities: !hideCd }));
-    onClick(container, '#combat-skip-combo-btn', () => { audioSystem.playSfx('click'); this.combatCtrl.skipComboAttack(); });
-    onClick(container, '#combat-focus-btn', () => { audioSystem.playSfx('click'); this.combatCtrl.focusActiveHero(false); });
+    onClick(container, '#combat-skip-combo-btn', () => { this.combatCtrl.skipComboAttack(); });
+    onClick(container, '#combat-focus-btn', () => { this.combatCtrl.focusActiveHero(false); });
     onClick(container, '#combat-cam-follow-btn', toggleCameraFollow);
     onClick(container, '#combat-settings-btn', () => gameStore.setModal('settings'));
     onClick(container, '#combat-shove-btn', () => this.combatCtrl.toggleShoveMode());
     onClick(container, '#combat-guard-btn', () => this.combatCtrl.executeGuardAction());
     onClick(container, '#combat-brazier-btn', () => this.combatCtrl.relightCryptBraziers());
-    onClick(container, '[data-combat-hero]', (el) => { audioSystem.playSfx('click'); this.combatCtrl.selectActiveHero(Number(el.dataset.combatHero)); });
-    onClick(container, '[data-ability-id]', (el) => { audioSystem.playSfx('click'); eventBus.emit('combat:selectAbility', { abilityId: el.dataset.abilityId! }); });
+    onClick(container, '[data-combat-hero]', (el) => { this.combatCtrl.selectActiveHero(Number(el.dataset.combatHero)); });
+    onClick(container, '[data-ability-id]', (el) => { eventBus.emit('combat:selectAbility', { abilityId: el.dataset.abilityId! }); });
     onClick(container, '[data-combat-item]', (el) => this.combatCtrl.useCombatConsumable(el.dataset.combatItem!));
     onClick(container, '[data-combat-throw]', (el) => this.combatCtrl.selectThrowable(el.dataset.combatThrow!));
-    onClick(container, '#combat-retreat-btn', () => { audioSystem.playSfx('click'); this.combatCtrl.retreatFromCombat(); });
+    onClick(container, '#combat-retreat-btn', () => { this.combatCtrl.retreatFromCombat(); });
   }
 }

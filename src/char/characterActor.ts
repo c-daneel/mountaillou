@@ -27,7 +27,7 @@ export interface BipedPresetConfig {
   beltAccessory?: 'scholar_satchel' | 'ranger_pouch' | 'monk_rosary' | 'rogue_pouches';
   chestAttachment?: 'hollow_shepherd';
   creatureStance?: 'feral' | 'undead' | 'gargoyle';
-  ambientWork?: 'none' | 'smith' | 'bard' | 'guard' | 'priest'; isRogue?: boolean;
+  ambientWork?: 'none' | 'smith' | 'bard' | 'guard' | 'priest'; isRogue?: boolean; isHero?: boolean;
 }
 
 export interface CharacterActorHandle {
@@ -71,6 +71,22 @@ function sampleClip(keys: Array<[number, 'base' | PartialPose]>, t: number, base
     out[k] = va + (vb - va) * s;
   }
 }
+
+const GAIT_WALK_HIP: Array<[number, number]> = [[0, 26], [0.1, 22], [0.3, 6], [0.5, -10], [0.6, -8], [0.72, 8], [0.86, 26], [1, 26]];
+const GAIT_WALK_KNEE: Array<[number, number]> = [[0, 4], [0.12, 17], [0.26, 7], [0.42, 5], [0.55, 22], [0.66, 52], [0.74, 60], [0.86, 30], [0.95, 6], [1, 4]];
+const GAIT_RUN_HIP: Array<[number, number]> = [[0, 30], [0.18, 6], [0.36, -16], [0.5, -4], [0.68, 36], [0.84, 44], [1, 30]];
+const GAIT_RUN_KNEE: Array<[number, number]> = [[0, 22], [0.12, 40], [0.34, 16], [0.5, 70], [0.66, 108], [0.8, 70], [0.93, 26], [1, 22]];
+
+function loopCR(keys: Array<[number, number]>, u: number): number {
+  u -= Math.floor(u);
+  let i = 0;
+  while (i < keys.length - 2 && keys[i + 1][0] <= u) i++;
+  const k0 = keys[i], k1 = keys[i + 1], t = (u - k0[0]) / Math.max(1e-6, k1[0] - k0[0]);
+  const pv = i > 0 ? keys[i - 1][1] : keys[keys.length - 2][1], nx = i + 2 < keys.length ? keys[i + 2][1] : keys[1][1];
+  return 0.5 * (2 * k0[1] + (-pv + k1[1]) * t + (2 * pv - 5 * k0[1] + 4 * k1[1] - nx) * t * t + (-pv + 3 * k0[1] - 3 * k1[1] + nx) * t * t * t);
+}
+
+const strideLen = (v: number) => 0.52 + 0.22 * v;
 
 type ClipTrack = Array<[number, 'base' | PartialPose]>;
 const CLIP_SLASH: ClipTrack = [[0, 'base'],
@@ -638,51 +654,98 @@ export class BipedActor implements CharacterActorHandle {
     const P = this.basePose;
     P.fill(0);
     const { x: wx, y: wy, z: wz } = worldAnchor.position;
-    const stepFor = (spd: number, rk: number) => clamp(0.28 + 0.135 * (spd / this.scale), 0.24, 0.52 + 0.22 * rk);
+    const isHero = !!this.cfg.isHero;
+    const walkStepFor = (spd: number) => {
+      const wStep = clamp(0.36 + 0.135 * (spd / this.scale), 0.36, 0.58);
+      return this.runBlend > 0.05 ? lerp(wStep, (strideLen(spd) * 0.72) / this.scale, this.runBlend) : wStep;
+    };
     let instSpeed = 0;
     if (!Number.isNaN(this.prevWorldX) && dt > 1e-4 && dt < 0.25) {
       const ds = Math.hypot(wx - this.prevWorldX, wz - this.prevWorldZ);
-      if (ds < Math.max(0.45, dt * 16.0)) { instSpeed = ds / dt; if (ds > 0.0003) this.phase = (this.phase + (Math.PI * ds) / (stepFor(Math.min(5.5, instSpeed), this.runBlend) * this.scale)) % (Math.PI * 2); }
-      else { this.smoothSpeed = 0; this.moveBlend = 0; this.runBlend = 0; }
+      if (ds < Math.max(0.45, dt * 16.0)) {
+        instSpeed = ds / dt;
+        if (ds > (isHero ? 0.0005 : 0.0003)) {
+          const dStep = isHero ? strideLen(Math.min(5.5, instSpeed)) : walkStepFor(Math.min(5.5, instSpeed)) * this.scale;
+          this.phase = (this.phase + (Math.PI * ds) / dStep) % (Math.PI * 2);
+        }
+      } else { this.smoothSpeed = 0; this.moveBlend = 0; this.runBlend = 0; }
     }
     this.prevWorldX = wx; this.prevWorldZ = wz;
-    const fallbackSpd = this.smoothSpeed > 0.2 ? this.smoothSpeed : this.moveSpeedHint, targetSpeed = instSpeed > 0.03 ? instSpeed : this.moving ? fallbackSpd : 0;
-    if (instSpeed <= 0.03 && this.moving) this.phase = (this.phase + (Math.PI * fallbackSpd * dt) / (stepFor(fallbackSpd, this.runBlend) * this.scale)) % (Math.PI * 2);
-    this.smoothSpeed = damp(this.smoothSpeed, targetSpeed, 16, dt);
-    const wantMove = this.moving || instSpeed > 0.05 ? smoothstep(0.05, 0.48, Math.max(this.smoothSpeed, instSpeed)) : smoothstep(0.08, 0.55, this.smoothSpeed);
-    this.moveBlend = damp(this.moveBlend, wantMove, 16, dt);
-    this.runBlend = damp(this.runBlend, smoothstep(0.58, 1.05, clamp(this.smoothSpeed / 4.2, 0, 1.35)) * this.moveBlend, 8, dt);
+    if (isHero) {
+      const targetSpeed = instSpeed > 0.08 ? instSpeed : this.moving ? 3.8 : 0;
+      if (instSpeed <= 0.08 && this.moving) this.phase = (this.phase + (Math.PI * 3.8 * dt) / strideLen(3.8)) % (Math.PI * 2);
+      this.smoothSpeed = damp(this.smoothSpeed, targetSpeed, 14, dt);
+      const spNorm = clamp(this.smoothSpeed / 4.2, 0, 1.35);
+      this.moveBlend = damp(this.moveBlend, spNorm > 0.06 ? clamp(spNorm * 2.2, 0, 1) : 0, 14, dt);
+      this.runBlend = damp(this.runBlend, smoothstep(0.55, 1.05, spNorm) * this.moveBlend, 8, dt);
+    } else {
+      const fallbackSpd = this.smoothSpeed > 0.2 ? this.smoothSpeed : this.moveSpeedHint;
+      const targetSpeed = instSpeed > 0.03 ? instSpeed : this.moving ? fallbackSpd : 0;
+      if (instSpeed <= 0.03 && this.moving) this.phase = (this.phase + (Math.PI * fallbackSpd * dt) / (walkStepFor(fallbackSpd) * this.scale)) % (Math.PI * 2);
+      this.smoothSpeed = damp(this.smoothSpeed, targetSpeed, 16, dt);
+      const wantMove = this.moving || instSpeed > 0.05 ? smoothstep(0.05, 0.48, Math.max(this.smoothSpeed, instSpeed)) : smoothstep(0.08, 0.55, this.smoothSpeed);
+      this.moveBlend = damp(this.moveBlend, wantMove, 16, dt);
+      this.runBlend = damp(this.runBlend, smoothstep(0.58, 1.05, clamp(this.smoothSpeed / 4.2, 0, 1.35)) * this.moveBlend, 8, dt);
+    }
     const move = this.moveBlend, runK = this.runBlend, walkK = move * (1 - runK), idle = 1 - move;
-    const stepLen = stepFor(Math.max(this.smoothSpeed, instSpeed), runK), aw = clamp(stepLen / 0.50, 0.45, 1.22), ar = clamp(stepLen / 0.72, 0.65, 1.18);
+    const L = strideLen(this.smoothSpeed);
+    const stepLen = isHero ? L : walkStepFor(Math.max(this.smoothSpeed, instSpeed));
+    const aw = isHero ? clamp(L / 0.85, 0.35, 1.25) : clamp(stepLen / 0.50, 0.45, 1.22);
+    const ar = isHero ? clamp(L / 1.48, 0.55, 1.18) : clamp(L / 1.48, 0.55, 1.18);
     const uL = (this.phase - Math.PI / 2) / (2 * Math.PI), uR = uL + 0.5, c2 = Math.cos(2 * Math.PI * uL), s2 = Math.sin(2 * Math.PI * uL);
-    const yawPelv = c2 * (0.095 * walkK + 0.075 * runK) * Math.min(1, aw), rollPelv = s2 * (0.052 * walkK + 0.036 * runK);
-    const maxReach = this.leg.th + this.leg.sh - 0.0035, standDy = this.leg.hh + this.leg.hj - this.leg.an;
-    const dsDrop = Math.min(-0.012, Math.sqrt(Math.max(0.09, maxReach * maxReach - (0.5 * stepLen) ** 2)) - standDy);
-    const midDrop = 0.004 * (1 - runK) - 0.022 * runK, bobWave = 0.5 - 0.5 * Math.cos(4 * Math.PI * uL);
+    const yawPelv = c2 * ((isHero ? 0.095 : 0.12) * walkK + 0.075 * runK) * Math.min(1, aw), rollPelv = s2 * (0.052 * walkK + 0.036 * runK);
     const carry = this.weapon?.carry, combatW = this.inCombat ? 1 : 0, sPh = Math.sin(this.phase), cs = this.cfg.creatureStance;
     const isGuard = this.cfg.ambientWork === 'guard', stSide = this.cfg.shield || carry ? (carry === 'bow' ? -1 : 1) : ((Math.floor(this.seed * 7) & 1) ? 1 : -1);
     const wShift = stSide * (0.76 + 0.24 * (Math.sin(timeSec * 0.52 + this.seed * 1.7) * 0.65 + Math.sin(timeSec * 0.23 + this.seed) * 0.35));
     const breath = Math.sin(timeSec * 1.75 + this.seed * 2.1), ic = idle * (1 - combatW), iroll = wShift * 0.068 * ic;
     setP(P, 'hips', -0.015 * ic, yawPelv - stSide * 0.11 * ic, rollPelv + iroll);
-    const lean = 0.025 + 0.065 * walkK + 0.18 * runK;
+    const lean = 0.025 + (isHero ? 0.065 : 0.045) * walkK + 0.18 * runK;
     setP(P, 'spine', lean + Math.cos(4 * Math.PI * uL) * 0.015 * move + breath * 0.01 * idle, -yawPelv * 0.6 + stSide * 0.055 * ic, -rollPelv * 0.6 - wShift * 0.048 * ic);
-    setP(P, 'chest', breath * 0.026 * idle + 0.02 * runK - (isGuard ? 0.04 * ic : 0), -yawPelv * 0.85 + stSide * 0.075 * ic, -rollPelv * 0.35 - wShift * 0.055 * ic);
-    const lookIdle = idle * (Math.sin(timeSec * 0.36 + this.seed * 3.1) * 0.18 + Math.sin(timeSec * 0.92 + this.seed) * 0.05);
+    setP(P, 'chest', breath * 0.026 * idle + 0.02 * runK - (isGuard ? 0.04 * ic : 0), -yawPelv * (isHero ? 0.85 : 1.0) + stSide * 0.075 * ic, -rollPelv * 0.35 - wShift * 0.055 * ic);
+    const lookIdle = (isHero ? idle : idle + 0.30 * walkK) * (Math.sin(timeSec * 0.36 + this.seed * 3.1) * 0.18 + Math.sin(timeSec * 0.92 + this.seed) * 0.05);
     setP(P, 'head', -lean * 0.4 + breath * 0.012 * idle, yawPelv * 0.5 - stSide * 0.02 * ic + lookIdle, rollPelv * 0.35 + wShift * 0.030 * ic);
-    const addL = -(0.048 * walkK + 0.068 * runK); P[HY] = (dsDrop + (midDrop - dsDrop) * bobWave) * move; P[HZ] = 0.035 * runK;
-    for (const [uRaw, side, sg] of [[uL, 'l', 1], [uR, 'r', -1]] as const) {
-      const u = uRaw - Math.floor(uRaw);
-      let dz: number, liftY: number, footExtra: number;
-      if (u <= 0.5) {
-        const push = smoothstep(0.38, 0.50, u), strike = 1 - smoothstep(0.0, 0.09, u);
-        dz = stepLen * (0.5 - 2 * u) + sg * this.leg.hx * yawPelv; liftY = push * (0.024 + 0.016 * runK); footExtra = -0.20 * strike + 0.28 * push;
-      } else {
-        const s = (u - 0.5) * 2, s2h = s * s, s3h = s2h * s;
-        dz = stepLen * (-0.5 * (2 * s3h - 3 * s2h + 1) - (s3h - 2 * s2h + s) + 0.5 * (-2 * s3h + 3 * s2h) - 0.68 * (s3h - s2h)) + sg * this.leg.hx * yawPelv;
-        liftY = (0.072 + 0.135 * runK) * Math.pow(Math.sin(Math.PI * s), 0.85); footExtra = 0.28 * (1 - smoothstep(0, 0.28, s)) - 0.20 * smoothstep(0.68, 1.0, s);
+    const addL = -(0.048 * walkK + 0.068 * runK); P[HZ] = 0.035 * runK;
+    if (isHero) {
+      const hL = (loopCR(GAIT_WALK_HIP, uL) * walkK * aw + loopCR(GAIT_RUN_HIP, uL) * runK * ar) * D;
+      const kL = (loopCR(GAIT_WALK_KNEE, uL) * walkK * Math.min(1, aw * 1.1) + loopCR(GAIT_RUN_KNEE, uL) * runK) * D;
+      const hR = (loopCR(GAIT_WALK_HIP, uR) * walkK * aw + loopCR(GAIT_RUN_HIP, uR) * runK * ar) * D;
+      const kR = (loopCR(GAIT_WALK_KNEE, uR) * walkK * Math.min(1, aw * 1.1) + loopCR(GAIT_RUN_KNEE, uR) * runK) * D;
+      const bob = -(0.5 + 0.5 * Math.cos(4 * Math.PI * uL)) * 0.028 * walkK * aw - (0.5 + 0.5 * Math.cos(4 * Math.PI * (uL - 0.12))) * 0.055 * runK;
+      setP(P, 'lTh', -hL, 0, addL - rollPelv); setP(P, 'rTh', -hR, 0, -addL - rollPelv);
+      setP(P, 'lSh', kL, 0, 0); setP(P, 'rSh', kR, 0, 0);
+      P[HY] = bob - 0.018 * runK;
+    } else {
+      const uHalf = uL - Math.floor(uL * 2) * 0.5, dzArc = stepLen * (0.5 - 2 * uHalf);
+      const rArc = (this.leg.th + this.leg.sh) * 0.994, standDy = this.leg.hh + this.leg.hj - this.leg.an;
+      const loadDip = 0.006 * Math.sin(Math.PI * smoothstep(0.0, 0.28, uHalf));
+      const arcY = Math.sqrt(Math.max(0.12, rArc * rArc - dzArc * dzArc)) - standDy - loadDip;
+      P[HY] = arcY * move;
+      for (const [uRaw, side, sg] of [[uL, 'l', 1], [uR, 'r', -1]] as const) {
+        const u = uRaw - Math.floor(uRaw);
+        let dz: number, liftY: number, footExtra: number;
+        if (u <= 0.5) {
+          const push = smoothstep(0.41, 0.50, u), strike = 1 - smoothstep(0.0, 0.14, u);
+          dz = stepLen * (0.5 - 2 * u) + sg * this.leg.hx * yawPelv;
+          liftY = push * 0.022; footExtra = -0.26 * strike + 0.34 * push;
+        } else {
+          const s = (u - 0.5) * 2, s2h = s * s, s3h = s2h * s;
+          const h00 = 2 * s3h - 3 * s2h + 1, h10 = s3h - 2 * s2h + s, h01 = -2 * s3h + 3 * s2h, h11 = s3h - s2h;
+          dz = stepLen * (-0.5 * h00 - 1.0 * h10 + 0.5 * h01 - 1.0 * h11) + sg * this.leg.hx * yawPelv;
+          liftY = 0.022 * (1 - smoothstep(0.0, 0.32, s)) + 0.076 * Math.sin(Math.PI * Math.pow(s, 0.74)) * (1 - 0.35 * smoothstep(0.55, 0.95, s));
+          footExtra = 0.34 * (1 - smoothstep(0.0, 0.34, s)) - 0.26 * smoothstep(0.52, 1.0, s);
+        }
+        solveLeg2Bone(P, side, dz * move - P[HZ], this.leg.an + liftY * move - (this.leg.hh + P[HY] + this.leg.hj + sg * this.leg.hx * rollPelv), this.leg);
+        P[IX[side + 'Th'] + 2] = sg * addL - rollPelv; P[IX[side + 'Foot']] = -(P[IX.hips] + P[IX[side + 'Th']] + P[IX[side + 'Sh']]) + footExtra * move;
       }
-      solveLeg2Bone(P, side, dz * move - P[HZ], this.leg.an + liftY * move - (this.leg.hh + P[HY] + this.leg.hj + sg * this.leg.hx * rollPelv), this.leg);
-      P[IX[side + 'Th'] + 2] = sg * addL - rollPelv; P[IX[side + 'Foot']] = -(P[IX.hips] + P[IX[side + 'Th']] + P[IX[side + 'Sh']]) + footExtra * move;
+      if (runK > 0.001) {
+        const hL = loopCR(GAIT_RUN_HIP, uL) * ar * D, kL = loopCR(GAIT_RUN_KNEE, uL) * D;
+        const hR = loopCR(GAIT_RUN_HIP, uR) * ar * D, kR = loopCR(GAIT_RUN_KNEE, uR) * D;
+        const runBob = -(0.5 + 0.5 * Math.cos(4 * Math.PI * (uL - 0.12))) * 0.055 - 0.018;
+        P[IX.lTh] = lerp(P[IX.lTh], -hL, runK); P[IX.lSh] = lerp(P[IX.lSh], kL, runK);
+        P[IX.rTh] = lerp(P[IX.rTh], -hR, runK); P[IX.rSh] = lerp(P[IX.rSh], kR, runK);
+        P[IX.lFoot] = lerp(P[IX.lFoot], 0, runK); P[IX.rFoot] = lerp(P[IX.rFoot], 0, runK);
+        P[HY] = lerp(P[HY], runBob, runK);
+      }
     }
     if ((combatW > 0 || cs === 'feral' || cs === 'gargoyle') && idle > 0.05) {
       const prevLTh = P[IX.lTh], prevLSh = P[IX.lSh], prevRTh = P[IX.rTh], prevRSh = P[IX.rSh];
@@ -709,15 +772,16 @@ export class BipedActor implements CharacterActorHandle {
       P[IX.rTh + 2] = lerp(P[IX.rTh + 2], -(stSide > 0 ? spF : spW) - P[IX.hips + 2], ic);
       P[IX.lFoot] = lerp(P[IX.lFoot], -(P[IX.hips] + P[IX.lTh] + P[IX.lSh]), ic); P[IX.rFoot] = lerp(P[IX.rFoot], -(P[IX.hips] + P[IX.rTh] + P[IX.rSh]), ic);
     }
-    const armA = 0.30 * walkK * Math.min(1.25, aw) + 0.52 * runK * ar;
+    const armA = (isHero ? 0.30 * Math.min(1.25, aw) : 0.31 * Math.min(1.15, aw)) * walkK + 0.52 * runK * ar;
     for (const [u, side] of [[uL, 'l'], [uR, 'r']] as const) {
       const ph = 2 * Math.PI * (u - 0.57), sw = Math.cos(ph), fwd = Math.max(0, sw), lfwd = Math.max(0, Math.cos(ph - 0.45));
       const sg = side === 'l' ? 1 : -1, isW = (side === 'l') === (stSide > 0);
       const sh = -sw * armA - (0.05 * walkK + 0.09 * runK) + (isW ? 0.03 : -0.04) * idle + breath * 0.012 * idle;
       const ab = (isW ? 0.072 : 0.092) * idle + 0.075 * move + 0.04 * runK - fwd * (0.03 * walkK + 0.08 * runK) + breath * 0.006 * idle;
-      const elb = (isW ? 0.15 : 0.23) * idle + walkK * (0.24 + lfwd * 0.40) + runK * (1.18 + lfwd * 0.30);
+      const elb = (isW ? 0.15 : 0.23) * idle + walkK * (isHero ? 0.24 + lfwd * 0.40 : 0.22 + lfwd * 0.30) + runK * (1.18 + lfwd * 0.30);
+      const wristX = isHero ? -0.02 * idle + 0.08 * move : -0.02 * idle + 0.08 * runK + Math.sin(ph - 0.6) * 0.09 * walkK;
       setP(P, side + 'UA', sh, -sg * (0.03 * idle + fwd * 0.10 * move), sg * ab);
-      setP(P, side + 'FA', -elb, 0, -sg * 0.035 * idle); setP(P, side + 'Hand', -0.02 * idle + 0.08 * move, 0, -sg * 0.02 * idle);
+      setP(P, side + 'FA', -elb, 0, -sg * 0.035 * idle); setP(P, side + 'Hand', wristX, 0, -sg * 0.02 * idle);
     }
     if (!carry && !this.cfg.shield && !cs && ic > 0.2) {
       const pv = Math.floor(this.seed * 13) % 3, fSide = stSide > 0 ? 'r' : 'l', fSg = fSide === 'l' ? 1 : -1;
@@ -884,13 +948,14 @@ export class BipedActor implements CharacterActorHandle {
           if (wantY > ay + 0.005) {
             const oldSum = this.outPose[IX[side + 'Th']] + this.outPose[IX[side + 'Sh']];
             solveLeg2Bone(this.outPose, side, az, wantY - (this.leg.hh + this.outPose[HY] + this.leg.hj), this.leg);
-            this.outPose[IX[side + 'Foot']] -= this.outPose[IX[side + 'Th']] + this.outPose[IX[side + 'Sh']] - oldSum;
+            if (!isHero) this.outPose[IX[side + 'Foot']] -= this.outPose[IX[side + 'Th']] + this.outPose[IX[side + 'Sh']] - oldSum;
           }
         }
       }
     }
     for (let i = 1; i < NB; i++) this.bones[i].rotation.set(this.outPose[i * 3], this.outPose[i * 3 + 1], this.outPose[i * 3 + 2]);
-    this.bones[1].position.set(0, this.hipH + this.outPose[HY], this.outPose[HZ]);
+    const hipX = isHero || this.dead ? 0 : s2 * 0.015 * walkK * (1 - sitK);
+    this.bones[1].position.set(hipX, this.hipH + this.outPose[HY], this.outPose[HZ]);
     const twoHGreatsword = carry === 'greatsword' && combatW > 0 && !this.dead && !this.oneShotClip && this.weapon;
     const twoHCrossbow = carry === 'crossbow' && !this.dead && sitK < 0.5 && this.weapon;
     const twoHLute = carry === 'lute' && !this.dead && !this.oneShotClip && this.weapon;
@@ -934,6 +999,64 @@ export class BipedActor implements CharacterActorHandle {
   }
 }
 
+export type QuadrupedWalkCycleId = 'natural_4beat' | 'high_step_pasture' | 'diagonal_trot' | 'heavy_ambling_sway' | 'stalking_prowl';
+export interface QuadrupedWalkCycleSpec {
+  id: QuadrupedWalkCycleId; label: string; summary: string;
+  starts: [number, number, number, number]; duty: number; strideRatio: number;
+  frontLiftRatio: number; hindLiftRatio: number; frontFoldBoost: number; liftSkew: number;
+  stanceFlexRatio: number; crouchRatio: number; bobRatio: number; pitchRad: number;
+  rollRad: number; swayRatio: number; headNodRad: number; neckOffsetRad: number;
+}
+export const QUADRUPED_WALK_CYCLE_ORDER: QuadrupedWalkCycleId[] = [
+  'natural_4beat', 'high_step_pasture', 'diagonal_trot', 'heavy_ambling_sway', 'stalking_prowl',
+];
+export const QUADRUPED_WALK_CYCLES: Record<QuadrupedWalkCycleId, QuadrupedWalkCycleSpec> = {
+  natural_4beat: {
+    id: 'natural_4beat', label: '1. Natural 4-Beat Lateral Walk (Default)',
+    summary: 'Balanced Muybridge LH→LF→RH→RF walk with 62% grounded linear stance, crisp carpus/hock fold, and subtle head nod.',
+    starts: [0.25, 0.75, 0.00, 0.50], duty: 0.62, strideRatio: 0.30, frontLiftRatio: 0.24, hindLiftRatio: 0.18,
+    frontFoldBoost: 0.28, liftSkew: 0.80, stanceFlexRatio: 0.036, crouchRatio: -0.012, bobRatio: 0.026,
+    pitchRad: 0.028, rollRad: 0.042, swayRatio: 0.020, headNodRad: 0.065, neckOffsetRad: 0.0,
+  },
+  high_step_pasture: {
+    id: 'high_step_pasture', label: '2. High-Stepping Alpine March',
+    summary: 'Spirited proud march with dramatic knee/hock clearance and snappy carpal tuck that reads clearly even zoomed out.',
+    starts: [0.30, 0.80, 0.00, 0.50], duty: 0.56, strideRatio: 0.31, frontLiftRatio: 0.34, hindLiftRatio: 0.24,
+    frontFoldBoost: 0.42, liftSkew: 0.75, stanceFlexRatio: 0.030, crouchRatio: -0.008, bobRatio: 0.042,
+    pitchRad: 0.036, rollRad: 0.038, swayRatio: 0.016, headNodRad: 0.055, neckOffsetRad: -0.10,
+  },
+  diagonal_trot: {
+    id: 'diagonal_trot', label: '3. Crisp 2-Beat Diagonal Trot',
+    summary: 'Athletic synchronized diagonal pairs (LH+RF, RH+LF) with springy suspension bounce and brisk ground reach.',
+    starts: [0.53, 0.03, 0.00, 0.50], duty: 0.52, strideRatio: 0.35, frontLiftRatio: 0.27, hindLiftRatio: 0.21,
+    frontFoldBoost: 0.32, liftSkew: 0.84, stanceFlexRatio: 0.042, crouchRatio: -0.015, bobRatio: 0.052,
+    pitchRad: 0.022, rollRad: 0.024, swayRatio: 0.010, headNodRad: 0.035, neckOffsetRad: -0.05,
+  },
+  heavy_ambling_sway: {
+    id: 'heavy_ambling_sway', label: '4. Heavy Pastoral Amble & Roll',
+    summary: 'Unhurried lateral amble with deep stance cushion, pronounced barrel shoulder/hip roll, and weighty livestock sway.',
+    starts: [0.16, 0.66, 0.00, 0.50], duty: 0.67, strideRatio: 0.27, frontLiftRatio: 0.20, hindLiftRatio: 0.16,
+    frontFoldBoost: 0.24, liftSkew: 0.82, stanceFlexRatio: 0.058, crouchRatio: -0.022, bobRatio: 0.024,
+    pitchRad: 0.026, rollRad: 0.082, swayRatio: 0.042, headNodRad: 0.085, neckOffsetRad: 0.08,
+  },
+  stalking_prowl: {
+    id: 'stalking_prowl', label: '5. Low Coiled Stalking Prowl',
+    summary: 'Crouched predatory stealth walk keeping knees and hocks continuously flexed with long slinking reach and lowered head.',
+    starts: [0.28, 0.78, 0.00, 0.50], duty: 0.65, strideRatio: 0.34, frontLiftRatio: 0.22, hindLiftRatio: 0.17,
+    frontFoldBoost: 0.34, liftSkew: 0.74, stanceFlexRatio: 0.045, crouchRatio: -0.072, bobRatio: 0.014,
+    pitchRad: 0.018, rollRad: 0.048, swayRatio: 0.022, headNodRad: 0.024, neckOffsetRad: 0.18,
+  },
+};
+let activeQuadrupedWalkCycle: QuadrupedWalkCycleId = 'natural_4beat';
+export const getActiveQuadrupedWalkCycle = (): QuadrupedWalkCycleId => activeQuadrupedWalkCycle;
+export function setActiveQuadrupedWalkCycle(id: QuadrupedWalkCycleId): void {
+  if (QUADRUPED_WALK_CYCLES[id]) activeQuadrupedWalkCycle = id;
+}
+
+interface QuadLegGeom {
+  up: string; lo: string; isFront: boolean; upRest: THREE.Vector3;
+  dy1: number; dz1: number; dy2: number; dz2: number; L1: number; L2: number; legH: number; a1Rest: number; a2Rest: number;
+}
 export interface QuadrupedPresetConfig {
   kind: 'wolf' | 'boar' | 'bear' | 'sheep' | 'squirrel' | 'rat' | 'deer' | 'goat' | 'cow' | 'dog'; scale: number;
   main: [number, number, number]; dark: [number, number, number]; light: [number, number, number]; eye?: [number, number, number]; canRear?: boolean;
@@ -946,8 +1069,9 @@ let sharedQuadDepthMat: THREE.MeshDepthMaterial | null = null;
 export class QuadrupedActor implements CharacterActorHandle {
   public readonly root = new THREE.Group(); private readonly mesh: THREE.SkinnedMesh;
   private readonly B: Record<string, THREE.Bone> = {}; private readonly rest: Record<string, THREE.Vector3> = {};
+  private readonly legs: QuadLegGeom[] = []; private readonly avgLegH: number;
   private readonly cfg: QuadrupedPresetConfig; private readonly seed = Math.random() * 50;
-  private phase = Math.random() * Math.PI * 2; private prevX = NaN; private prevZ = NaN;
+  private phase = Math.random(); private prevX = NaN; private prevZ = NaN;
   private smoothSpeed = 0; private moveSpeedHint = 2.6; private moving = false; private inCombat = false; private dead = false; private deathT = 0;
   private oneShotClip: ActorClipName | null = null; private oneShotAge = 0; private oneShotDur = 0.72; private oneShotOnDone?: () => void;
   constructor(cfg: QuadrupedPresetConfig) {
@@ -960,6 +1084,17 @@ export class QuadrupedActor implements CharacterActorHandle {
     Object.assign(this.B, built.boneMap); Object.assign(this.rest, built.rest);
     this.mesh.add(built.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(built.bones));
     this.root.add(this.mesh); this.root.scale.setScalar(cfg.scale);
+    const bodyY = this.rest.body?.y ?? 0.52;
+    let sumLegH = 0;
+    for (const [up, lo, isFront] of [['lf', 'lf2', true], ['rf', 'rf2', true], ['lb', 'lb2', false], ['rb', 'rb2', false]] as const) {
+      const upRest = this.rest[up] ?? new THREE.Vector3(), loRest = this.rest[lo] ?? new THREE.Vector3(0, -0.25, 0);
+      const legH = Math.max(0.08, bodyY + upRest.y), dy1 = loRest.y, dz1 = loRest.z;
+      const dy2 = -(legH + dy1), dz2 = isFront ? -dz1 * 0.5 : -dz1 * 1.04;
+      const L1 = Math.max(0.03, Math.hypot(dz1, dy1)), L2 = Math.max(0.03, Math.hypot(dz2, dy2));
+      this.legs.push({ up, lo, isFront, upRest, dy1, dz1, dy2, dz2, L1, L2, legH, a1Rest: Math.atan2(dz1, -dy1), a2Rest: Math.atan2(dz2, -dy2) });
+      sumLegH += legH;
+    }
+    this.avgLegH = Math.max(0.10, sumLegH * 0.25);
   }
   public setCombatMode(c: boolean): void { this.inCombat = c; this.moving = false; this.smoothSpeed = 0; this.prevX = NaN; this.prevZ = NaN; }
   public setMoving(m: boolean, speedScale = 1): void { this.moving = m; if (m) this.moveSpeedHint = clamp(3.8 * speedScale, 0.4, 5.5); }
@@ -978,48 +1113,89 @@ export class QuadrupedActor implements CharacterActorHandle {
     this.prevX = wx; this.prevZ = wz;
     const fallbackSpd = this.smoothSpeed > 0.2 ? this.smoothSpeed : this.moveSpeedHint;
     this.smoothSpeed = damp(this.smoothSpeed, instSpeed > 0.03 ? instSpeed : this.moving ? fallbackSpd : 0, 14, dt);
-    const spd = Math.max(this.smoothSpeed, instSpeed), mv = smoothstep(0.04, 0.42, spd), amp = clamp(0.30 + 0.10 * (spd / this.cfg.scale), 0.26, 0.54);
-    const moveDs = ds > 0.0003 ? ds : this.moving ? fallbackSpd * dt : 0;
-    if (moveDs > 0) this.phase = (this.phase + moveDs / (Math.max(0.18, this.rest.body?.y ?? 0.52) * amp * this.cfg.scale)) % (Math.PI * 2);
+    const spd = Math.max(this.smoothSpeed, instSpeed), mv = smoothstep(0.03, 0.36, spd);
+    const cycle = QUADRUPED_WALK_CYCLES[activeQuadrupedWalkCycle];
+    const spdMul = clamp(0.84 + 0.20 * (spd / Math.max(0.4, 1.4 * this.cfg.scale)), 0.80, 1.18);
+    const strideHalfAvg = this.avgLegH * cycle.strideRatio * spdMul;
+    const fullCycleMeters = Math.max(0.08, (2 * strideHalfAvg / cycle.duty) * this.cfg.scale);
+    const moveDs = ds > 0.0002 ? ds : this.moving ? fallbackSpd * dt : 0;
+    if (moveDs > 0) this.phase = (this.phase + moveDs / fullCycleMeters) % 1;
     const B = this.B, body = B.body;
     if (!body) return;
     if (this.dead) {
-      this.deathT = Math.min(1, this.deathT + dt * 1.6); const k = smoothstep(0, 1, this.deathT);
-      body.rotation.set(0, 0, k * Math.PI * 0.48); body.position.copy(this.rest.body); body.position.y -= this.rest.body.y * 0.55 * k; return;
-    }
-    for (const [up, lo, off, dir] of [['lf', 'lf2', 0, 1], ['rf', 'rf2', Math.PI, 1], ['lb', 'lb2', Math.PI * 0.5, -1], ['rb', 'rb2', Math.PI * 1.5, -1]] as const) {
-      const ph = this.phase + off, lift = Math.max(0, Math.cos(ph)) * 0.52 * mv;
-      if (B[up]) B[up].rotation.set(-Math.sin(ph) * amp * mv, 0, 0);
-      if (B[lo]) B[lo].rotation.set(dir > 0 ? lift : -lift * 0.75, 0, 0);
+      this.deathT = Math.min(1, this.deathT + dt * 1.6); const dk = smoothstep(0, 1, this.deathT);
+      body.rotation.set(0, 0, dk * Math.PI * 0.48); body.position.copy(this.rest.body); body.position.y -= this.rest.body.y * 0.55 * dk; return;
     }
     const k = this.cfg.kind, isGrazer = k === 'sheep' || k === 'cow' || k === 'deer' || k === 'goat';
-    const isHopper = k === 'squirrel', isRat = k === 'rat';
+    const isHopper = k === 'squirrel', isRat = k === 'rat', tau = Math.PI * 2;
     const breath = Math.sin(timeSec * (isRat || isHopper ? 4.4 : 2.2) + this.seed);
-    let bodyPitch = Math.sin(this.phase * (isHopper ? 1 : 2)) * (isHopper ? 0.14 : 0.05) * mv;
-    let bodyYOff = Math.abs(Math.sin(this.phase)) * (isHopper ? 0.12 : 0.04) * mv;
-    let neckPitch = breath * 0.05 * (1 - mv) + (isGrazer && !mv ? (k === 'deer' ? 0.36 : 0.46) * Math.max(0, Math.sin(timeSec * 0.55 + this.seed)) : 0);
+    let bodyPitch = Math.sin(this.phase * 2 * tau) * cycle.pitchRad * mv;
+    let bodyYOff = (cycle.crouchRatio + Math.sin((this.phase * 2 - 0.15) * tau) * cycle.bobRatio) * this.avgLegH * mv;
+    const bodyRoll = Math.sin(this.phase * tau) * cycle.rollRad * mv;
+    const bodySwayX = Math.cos(this.phase * tau) * cycle.swayRatio * this.avgLegH * mv;
+    let neckPitch = breath * 0.045 * (1 - mv)
+      + (cycle.neckOffsetRad + Math.sin((this.phase * 2 + 0.12) * tau) * cycle.headNodRad) * mv
+      + (isGrazer && !mv ? (k === 'deer' ? 0.36 : 0.46) * Math.max(0, Math.sin(timeSec * 0.55 + this.seed)) : 0);
     let jawOpen = this.inCombat ? 0.14 + Math.max(0, breath) * 0.12 : 0.03;
+    let rearAmt = 0;
     if (this.oneShotClip) {
       this.oneShotAge += dt;
       const u = clamp(this.oneShotAge / this.oneShotDur, 0, 1);
       if (this.oneShotClip === 'Attack') {
-        if (this.cfg.canRear) {
-          const rear = Math.sin(Math.PI * smoothstep(0, 0.72, u)); bodyPitch -= rear * 0.92; bodyYOff += rear * 0.22; jawOpen = 0.52 * rear;
-          if (B.lf) B.lf.rotation.x = -rear * 1.15; if (B.rf) B.rf.rotation.x = -rear * 1.15;
-        } else { const snap = Math.sin(Math.PI * u); bodyPitch += snap * 0.24; neckPitch -= snap * 0.35; jawOpen = 0.55 * snap; }
+        if (this.cfg.canRear) { rearAmt = Math.sin(Math.PI * smoothstep(0, 0.72, u)); bodyPitch -= rearAmt * 0.92; bodyYOff += rearAmt * 0.22; jawOpen = 0.52 * rearAmt; }
+        else { const snap = Math.sin(Math.PI * u); bodyPitch += snap * 0.24; neckPitch -= snap * 0.35; jawOpen = 0.55 * snap; }
       } else if (this.oneShotClip === 'Hit') bodyPitch -= Math.sin(Math.PI * u) * 0.28;
       if (u >= 1) { const done = this.oneShotOnDone; this.oneShotClip = null; this.oneShotOnDone = undefined; done?.(); }
     }
-    body.rotation.set(bodyPitch, 0, Math.sin(this.phase) * 0.04 * mv);
-    body.position.copy(this.rest.body); body.position.y += bodyYOff;
+    body.rotation.set(bodyPitch, 0, bodyRoll);
+    body.position.set(this.rest.body.x + bodySwayX, this.rest.body.y + bodyYOff, this.rest.body.z);
+    for (let li = 0; li < this.legs.length; li++) {
+      const lg = this.legs[li], bUp = B[lg.up], bLo = B[lg.lo];
+      if (!bUp || !bLo) continue;
+      if (rearAmt > 0 && lg.isFront) { bUp.rotation.set(-rearAmt * 1.15, 0, 0); bLo.rotation.set(rearAmt * 0.75, 0, 0); continue; }
+      const u = ((this.phase - cycle.starts[li]) % 1 + 1) % 1;
+      const strideH = lg.legH * cycle.strideRatio * spdMul;
+      let footDz = 0, footLiftY = 0, stanceDip = 0, swingS = -1;
+      if (u < cycle.duty) {
+        const st = u / cycle.duty;
+        footDz = lerp(strideH, -strideH, st);
+        stanceDip = Math.sin(st * Math.PI) * cycle.stanceFlexRatio * lg.legH;
+      } else {
+        swingS = (u - cycle.duty) / Math.max(0.05, 1 - cycle.duty);
+        const ease = swingS * swingS * (3 - 2 * swingS);
+        footDz = lerp(-strideH, strideH, ease);
+        const liftCurve = Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(swingS, cycle.liftSkew))), 0.85);
+        footLiftY = liftCurve * (lg.isFront ? cycle.frontLiftRatio : cycle.hindLiftRatio) * lg.legH;
+      }
+      const socketDY = bodyYOff - Math.sin(bodyPitch) * lg.upRest.z + Math.sin(bodyRoll) * lg.upRest.x - stanceDip * mv;
+      const Tz = (lg.dz1 + lg.dz2) + footDz * mv;
+      const Ty = (lg.dy1 + lg.dy2) + (footLiftY * mv - socketDY);
+      const maxReach = (lg.L1 + lg.L2) * 0.994, minReach = Math.abs(lg.L1 - lg.L2) + 0.015;
+      const D = clamp(Math.hypot(Tz, Ty), minReach, maxReach);
+      const chordA = Math.atan2(Tz, -Ty);
+      const beta1 = Math.acos(clamp((lg.L1 * lg.L1 + D * D - lg.L2 * lg.L2) / (2 * lg.L1 * D), -1, 1));
+      const extBend = Math.PI - Math.acos(clamp((lg.L1 * lg.L1 + lg.L2 * lg.L2 - D * D) / (2 * lg.L1 * lg.L2), -1, 1));
+      let a1: number, a2: number;
+      if (lg.isFront) {
+        const curl = swingS > 0 && swingS < 0.78 ? Math.sin(Math.PI * (swingS / 0.78)) * cycle.frontFoldBoost * mv : 0;
+        a1 = chordA + beta1 + curl * 0.45;
+        a2 = a1 - extBend - curl * 0.95;
+      } else {
+        a1 = chordA - beta1;
+        a2 = a1 + extBend;
+      }
+      const rUp = lg.a1Rest - a1, rLo = (lg.a2Rest - a2) - rUp;
+      bUp.rotation.set(rUp, 0, -bodyRoll * 0.45);
+      bLo.rotation.set(rLo, 0, 0);
+    }
     const headScan = Math.sin(timeSec * (isRat || isHopper ? 2.6 : 0.8) + this.seed) * (isRat ? 0.22 : 0.14) * (1 - mv);
-    if (B.neck) B.neck.rotation.set(neckPitch, headScan, 0);
+    if (B.neck) B.neck.rotation.set(neckPitch, headScan, -bodyRoll * 0.45);
     if (B.head) B.head.rotation.set(-neckPitch * 0.35 + (isRat && !mv ? Math.sin(timeSec * 9.5 + this.seed) * 0.06 : 0), 0, 0);
     if (B.jaw) B.jaw.rotation.set(jawOpen, 0, 0);
     if (B.tail) {
       if (isHopper) B.tail.rotation.set(Math.sin(timeSec * 4.2 + this.seed) * 0.18 + mv * 0.22, Math.sin(timeSec * 3.1 + this.seed) * 0.12, 0);
       else if (k === 'dog') B.tail.rotation.set(0.20, Math.sin(timeSec * 6.4 + this.seed) * (0.42 + 0.18 * mv), 0);
-      else B.tail.rotation.set(0.15, Math.sin(timeSec * 3.8 + this.seed) * (0.28 + 0.22 * mv), 0);
+      else B.tail.rotation.set(0.15 + Math.sin(this.phase * 2 * tau) * 0.08 * mv, Math.sin(timeSec * 3.6 + this.seed) * (0.24 + 0.22 * mv) - bodyRoll * 1.4, 0);
     }
   }
   public dispose(): void { this.mesh.skeleton?.dispose(); if (!this.mesh.geometry.userData?.shared) this.mesh.geometry.dispose(); }

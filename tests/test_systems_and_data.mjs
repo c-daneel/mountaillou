@@ -28,12 +28,15 @@ const entryCode = `
   export { getCachedGameData, loadAllGameData } from './src/core/dataLoader.ts';
   export { HERO_CLASSES, HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility } from './src/data/classes.ts';
   export { BAG_GRID_SLOTS, ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad } from './src/data/items.ts';
+  export { CRAFT_RECIPES, OSTAL_DEFS, PROFESSION_DEFS, getOstalTierLabel, getSuspicionTier, isNightCurfew } from './src/data/professions.ts';
   export { ENEMY_REGISTRY } from './src/data/enemies.ts';
   export { statusSystem, STATUS_META } from './src/systems/StatusSystem.ts';
   export { dialogueSystem } from './src/systems/DialogueSystem.ts';
   export { questSystem, BOUNTY_BOARD_QUEST_IDS } from './src/systems/QuestSystem.ts';
   export { getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta } from './src/ui/ModalsView.ts';
   export { buildProceduralAnimal, buildProceduralSpider } from './src/char/animalBuilder.ts';
+  export { QuadrupedActor, QUADRUPED_WALK_CYCLES, QUADRUPED_WALK_CYCLE_ORDER, getActiveQuadrupedWalkCycle, setActiveQuadrupedWalkCycle } from './src/char/characterActor.ts';
+  export * as THREE from 'three';
 `;
 
 await esbuild.build({
@@ -68,9 +71,11 @@ try {
     gameStore, WELL_ACTIONS, BASE_OOC_HP_REGEN, getXpForNextLevel, eventBus, loadAllGameData, getCachedGameData,
     HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility,
     BAG_GRID_SLOTS, ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad, ENEMY_REGISTRY,
+    CRAFT_RECIPES, OSTAL_DEFS, PROFESSION_DEFS, getOstalTierLabel, getSuspicionTier, isNightCurfew,
     statusSystem, STATUS_META, dialogueSystem, questSystem, BOUNTY_BOARD_QUEST_IDS,
     getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta,
     buildProceduralAnimal, buildProceduralSpider,
+    QuadrupedActor, QUADRUPED_WALK_CYCLES, QUADRUPED_WALK_CYCLE_ORDER, getActiveQuadrupedWalkCycle, setActiveQuadrupedWalkCycle, THREE,
   } = mod;
 
   await loadAllGameData();
@@ -322,11 +327,11 @@ try {
     assert.equal(startedBoss, true);
   });
 
-  // 8. QuestSystem (full 10-quest campaign simulation)
-  check('QuestSystem simulates full 10-quest campaign progression cleanly', () => {
+  // 8. QuestSystem (full 14-quest campaign simulation)
+  check('QuestSystem simulates full 14-quest campaign progression cleanly', () => {
     gameStore.resetNewGame(['knight', 'mage', 'ranger']);
     const quests = questSystem.getAllQuests();
-    assert.equal(quests.length, 10);
+    assert.equal(quests.length, 14);
     for (const q of quests) {
       questSystem.activateQuest(q.id);
       q.objectives.forEach((_, idx) => questSystem.completeObjective(q.id, idx));
@@ -371,9 +376,9 @@ try {
     gameStore.resetNewGame(['knight', 'mage', 'ranger']);
     gameStore.state.gold = 400;
     const stalls = worldJson.zones.overworld.instances.filter((i) => MARKET_STALL_ASSETS.has(i.asset));
-    assert.equal(stalls.length, 4, `Expected 4 town market stalls in overworld, got ${stalls.length}`);
+    assert.equal(stalls.length, 5, `Expected 5 town market stalls in overworld, got ${stalls.length}`);
     const resolvedIds = stalls.map((s) => resolveStallShopId(s));
-    assert.equal(new Set(resolvedIds).size, 4, `Expected 4 distinct stall shop IDs, got ${JSON.stringify(resolvedIds)}`);
+    assert.equal(new Set(resolvedIds).size, 5, `Expected 5 distinct stall shop IDs, got ${JSON.stringify(resolvedIds)}`);
     for (const sid of resolvedIds) {
       const shop = SHOP_REGISTRY[sid];
       assert.ok(shop && shop.stock.length >= 5, `Stall shop ${sid} missing valid stock`);
@@ -567,6 +572,23 @@ try {
     assert.equal(gameStore.unequipItem('relic', 0, 15), true);
     assert.equal(gameStore.state.bagSlots[15], 'rel_shepherd_charm');
 
+    // Unequip weapon into an empty bag slot and armor onto an occupied bag slot (displacing occupant cleanly)
+    const h0 = gameStore.state.party[0], startWpn = h0.weaponId, startArm = h0.armorId;
+    const preAtk = h0.attackBonus, preDef = h0.defense;
+    assert.equal(gameStore.unequipItem('weapon', 0, 28), true);
+    assert.equal(h0.weaponId, '');
+    assert.equal(gameStore.state.bagSlots[28], startWpn);
+    assert.ok(h0.attackBonus < preAtk, 'Unequipping weapon must reduce hero ATK');
+    assert.equal(gameStore.unequipItem('armor', 0, 20), true);
+    assert.equal(h0.armorId, '');
+    assert.equal(gameStore.state.bagSlots[20], startArm, 'Dropping armor on occupied slot must place armor there');
+    assert.ok(gameStore.state.bagSlots.includes(firstId), 'Displaced item must remain safely in satchel');
+    assert.ok(h0.defense < preDef, 'Unequipping armor must reduce hero DEF');
+    assert.equal(gameStore.equipItem(startWpn, 0), true);
+    assert.equal(gameStore.equipItem(startArm, 0), true);
+    assert.equal(h0.weaponId, startWpn);
+    assert.equal(h0.armorId, startArm);
+
     // Open interactive chest loot container, take 1 item, verify partial persistence & not yet marked opened
     const preGold = gameStore.state.gold;
     gameStore.openLootContainer({
@@ -621,6 +643,83 @@ try {
     const sq1 = questSystem.getAllQuests().find((q) => q.id === 'sq_01_herbs_for_winter');
     sq1.objectives.forEach((_, idx) => questSystem.completeObjective('sq_01_herbs_for_winter', idx));
     assert.equal(gameStore.state.party[0].xp, 110, 'Side quest completion should grant +30 XP (80 + 30 = 110)');
+  });
+
+  // 18. Inquisition Suspicion, Yellow-Cross Disguise, 5 Ostals Trust, 4 Professions Crafting & Day/Night Curfew
+  check('Inquisition Suspicion, Yellow-Cross Disguise, Ostal Trust, 4 Professions & Day/Night Curfew work cleanly', () => {
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+    assert.equal(PROFESSION_DEFS.length, 4);
+    assert.equal(OSTAL_DEFS.length, 5);
+    assert.equal(CRAFT_RECIPES.length, 12);
+    // Suspicion & Yellow-Cross Disguise (-50% suspicion gain)
+    const baseSusp = gameStore.state.inquisitionSuspicion;
+    gameStore.adjustSuspicion(20, 'Test Testimony');
+    assert.equal(gameStore.state.inquisitionSuspicion, baseSusp + 20);
+    gameStore.addItem('arm_yellow_cross_mantle', 1);
+    assert.equal(gameStore.equipItem('arm_yellow_cross_mantle', 0), true);
+    gameStore.adjustSuspicion(20, 'Disguised Cordon');
+    assert.equal(gameStore.state.inquisitionSuspicion, baseSusp + 30, 'Yellow-Cross Mantle must halve positive suspicion gains');
+    assert.equal(getSuspicionTier(gameStore.state.inquisitionSuspicion, true).label, 'Unnoticed');
+
+    // Ostal Hearth Trust across 5 households
+    gameStore.adjustOstalTrust('maury', 50, 'Sheltered Pierre Maury');
+    assert.ok(gameStore.state.ostalTrust.maury >= 65);
+    assert.ok(['Trusted Kin', 'Hearth-Sworn'].includes(getOstalTierLabel(gameStore.state.ostalTrust.maury).label));
+
+    // All 4 Pyrenean Professions XP & Crafting
+    gameStore.state.gold = 500;
+    for (const rec of CRAFT_RECIPES) {
+      while (gameStore.state.professions[rec.profession].level < rec.minLevel) gameStore.grantProfessionXp(rec.profession, 60);
+      for (const m of rec.materials) gameStore.addItem(m.itemId, m.qty);
+      const before = gameStore.getItemQty(rec.resultItemId);
+      assert.equal(gameStore.craftProfessionRecipe(rec.id), true, `Profession recipe ${rec.id} failed to craft`);
+      assert.equal(gameStore.getItemQty(rec.resultItemId), before + rec.qty);
+    }
+
+    // Day/Night Cycle & Curfew
+    assert.equal(isNightCurfew(gameStore.state.timeOfDayHours), false, 'Default morning start must not be curfew');
+    gameStore.advanceTimeTo(21.5);
+    assert.equal(isNightCurfew(gameStore.state.timeOfDayHours), true, '21:30 must trigger night curfew');
+    gameStore.advanceTimeTo(7.5);
+    assert.equal(isNightCurfew(gameStore.state.timeOfDayHours), false, '07:30 dawn must end curfew');
+  });
+
+  // 19. 2-Bone Quadruped IK Walk Cycles (5 selectable cycles articulate both upper & lower leg bones)
+  check('All 5 quadruped 2-bone walk cycles articulate upper & lower front/hind legs cleanly', () => {
+    assert.equal(QUADRUPED_WALK_CYCLE_ORDER.length, 5);
+    assert.equal(getActiveQuadrupedWalkCycle(), 'natural_4beat');
+    const samples = [
+      { kind: 'cow', scale: 1.16, main: [0.55, 0.31, 0.17], dark: [0.26, 0.15, 0.10], light: [0.88, 0.82, 0.72] },
+      { kind: 'wolf', scale: 0.96, main: [0.34, 0.33, 0.36], dark: [0.14, 0.14, 0.16], light: [0.68, 0.66, 0.64] },
+    ];
+    for (const cycleId of QUADRUPED_WALK_CYCLE_ORDER) {
+      assert.ok(QUADRUPED_WALK_CYCLES[cycleId], `Missing walk cycle ${cycleId}`);
+      setActiveQuadrupedWalkCycle(cycleId);
+      for (const cfg of samples) {
+        const actor = new QuadrupedActor(cfg);
+        actor.setMoving(true, 0.75);
+        const anchor = new THREE.Object3D();
+        const mins = { lf: Infinity, lf2: Infinity, lb: Infinity, lb2: Infinity };
+        const maxs = { lf: -Infinity, lf2: -Infinity, lb: -Infinity, lb2: -Infinity };
+        for (let step = 0; step < 90; step++) {
+          anchor.position.z += 0.032;
+          actor.update(0.025, step * 0.025, anchor);
+          if (step < 18) continue;
+          for (const k of ['lf', 'lf2', 'lb', 'lb2']) {
+            const rx = actor.B[k].rotation.x;
+            assert.ok(Number.isFinite(rx), `${cfg.kind}/${cycleId} ${k} non-finite rotX`);
+            if (rx < mins[k]) mins[k] = rx;
+            if (rx > maxs[k]) maxs[k] = rx;
+          }
+        }
+        for (const k of ['lf', 'lf2', 'lb', 'lb2']) {
+          const span = maxs[k] - mins[k];
+          assert.ok(span >= 0.45, `${cfg.kind}/${cycleId} ${k} 2-bone bend range too small: ${(span * 57.3).toFixed(1)} deg`);
+        }
+        actor.dispose();
+      }
+    }
+    setActiveQuadrupedWalkCycle('natural_4beat');
   });
 
   console.log(`  Summary: ${passed} systems & data regression tests passed.`);

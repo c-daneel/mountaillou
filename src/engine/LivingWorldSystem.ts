@@ -167,6 +167,7 @@ export class LivingWorldSystem {
   }
 
   public isEntityInsideBuilding(instanceIndex: number): boolean { return this.agentByIndex.get(instanceIndex)?.state === 'inside_building'; }
+  public getDialogueNpc(): number | null { return this.dialogueNpcIdx; }
   public setDialogueNpc(instanceIndex: number | null): void {
     this.dialogueNpcIdx = instanceIndex;
     const ag = instanceIndex !== null ? this.agentByIndex.get(instanceIndex) : undefined;

@@ -1,13 +1,14 @@
 import { HERO_CLASSES } from '../data/classes';
 import { BAG_GRID_SLOTS, BREW_RECIPES, HEARTH_BLESSING_CHOICES, ITEM_REGISTRY } from '../data/items';
 import { clonePresetSliders, getLightingPresetDef } from '../data/lightingPresets';
+import { CRAFT_RECIPES, getProfessionXpThreshold, isNightCurfew } from '../data/professions';
 import { getRegionConfig } from '../data/regions';
 import { DEFAULT_WORLD_SEED } from '../world/ProceduralWorldGenerator';
 import { getCachedGameData, regenerateWorldForSeed } from './dataLoader';
 import { eventBus } from './eventBus';
 import type {
   ActiveModal, CombatVictorySummary, CustomLightingSettings, GameMode, GameSettings, GameState,
-  HearthBlessingId, HeroClassId, HeroState, LightingPreset, LootContainerState, SaveSlotMeta, ShopId, UIThemeId, WellTarget, ZoneId,
+  HearthBlessingId, HeroClassId, HeroState, LightingPreset, LootContainerState, OstalId, ProfessionId, SaveSlotMeta, ShopId, UIThemeId, WellTarget, ZoneId,
 } from './types';
 
 export const BASE_OOC_HP_REGEN = 0.20;
@@ -77,6 +78,13 @@ export function createInitialState(selectedClasses: HeroClassId[] = ['knight', '
     unlockedBooks: ['book_01_parish_register', 'book_13_hearth_craft'],
     discoveredClues: ['Thirty-nine hearths burn in Montaillou, yet the Parish Register lists forty.'],
     moralFlags: {}, questProgress: { mq_01_mountain_road: { status: 'active', completedObjectives: [] } },
+    inquisitionSuspicion: 12,
+    ostalTrust: { maury: 25, planissoles: 20, clergue: 15, lizier: 15, authie: 10 },
+    professions: {
+      herbalism: { level: 1, xp: 0, crafted: 0 }, cooking: { level: 1, xp: 0, crafted: 0 },
+      woolcraft: { level: 1, xp: 0, crafted: 0 }, smithing: { level: 1, xp: 0, crafted: 0 },
+    },
+    timeOfDayHours: 10.5,
     activeDialogueId: null, activeDialogueNodeId: null, activeShopId: null, activeWell: null, endingChoice: null,
     enemiesSlainCount: 0, seenBanterIds: [], dismissedControlsHint: false, activeSaveSlot: 1,
     combatVictorySummary: null, combat: null, settings: loadPersistedSettings(), toastMessage: null,
@@ -152,6 +160,10 @@ class GameStateStore {
       ...base, ...parsed, worldSeed: savedSeed, activeSaveSlot: slot, activeModal: 'none', activeDialogueId: null,
       activeDialogueNodeId: null, activeWell: null, activeLootKey: null, lootContainers: parsed.lootContainers ?? {},
       bagSlots: Array.isArray(parsed.bagSlots) ? parsed.bagSlots : [],
+      inquisitionSuspicion: typeof parsed.inquisitionSuspicion === 'number' ? parsed.inquisitionSuspicion : base.inquisitionSuspicion,
+      ostalTrust: { ...base.ostalTrust, ...(parsed.ostalTrust ?? {}) },
+      professions: { ...base.professions, ...(parsed.professions ?? {}) },
+      timeOfDayHours: typeof parsed.timeOfDayHours === 'number' && Number.isFinite(parsed.timeOfDayHours) ? parsed.timeOfDayHours : 10.5,
       combat: null, combatVictorySummary: null, mode: 'exploration', settings: preservedSettings,
     };
     this.regenCarry = [];
@@ -388,8 +400,10 @@ class GameStateStore {
     const item = ITEM_REGISTRY[itemId], hero = this.state.party[heroIndex];
     if (!item || item.slot !== 'consumable' || !hero || !this.consumeItem(itemId, 1)) return false;
     const heal = Math.round((item.healHp ?? 15) * (this.hasBlessing('benediction') ? 1.25 : 1.0));
+    if (itemId === 'con_mutton_chestnut_stew' || itemId === 'con_trout_herb_broth') { hero.wellFed = true; this.recomputeHeroStats(hero); }
     hero.hp = Math.min(hero.maxHp, hero.hp + heal);
-    this.notifyToast(`${hero.name} restored +${heal} HP.`, 'info'); eventBus.emit('item:used', { itemId, heroIndex }); this.emitChange(); return true;
+    this.notifyToast(`${hero.name} restored +${heal} HP${hero.wellFed && (itemId === 'con_mutton_chestnut_stew' || itemId === 'con_trout_herb_broth') ? ' & Well-Fed!' : '.'}`, 'info');
+    eventBus.emit('item:used', { itemId, heroIndex }); this.emitChange(); return true;
   }
   public equipItem(itemId: string, heroIndex: number, preferredSlot?: number): boolean {
     const item = ITEM_REGISTRY[itemId], hero = this.state.party[heroIndex];
@@ -403,10 +417,26 @@ class GameStateStore {
     this.recomputeHeroStats(hero); this.notifyToast(`${hero.name} equipped ${item.name}.`, 'info');
     eventBus.emit('equipment:changed', { heroIndex }); this.emitChange(); return true;
   }
-  public unequipItem(slot: 'relic' | 'ring', heroIndex: number, targetBagSlot?: number): boolean {
-    const hero = this.state.party[heroIndex], key = (slot + 'Id') as 'relicId' | 'ringId', prevId = hero?.[key];
-    if (!hero || !prevId) return false;
-    hero[key] = null; this.addItem(prevId, 1, targetBagSlot); this.recomputeHeroStats(hero);
+  public unequipItem(slot: 'weapon' | 'armor' | 'relic' | 'ring', heroIndex: number, targetBagSlot?: number): boolean {
+    const hero = this.state.party[heroIndex];
+    if (!hero) return false;
+    const prevId = slot === 'weapon' ? hero.weaponId : slot === 'armor' ? hero.armorId : slot === 'relic' ? hero.relicId : hero.ringId;
+    if (!prevId) return false;
+    const hadStack = this.state.inventory.some((e) => e.itemId === prevId && e.qty > 0);
+    if (slot === 'weapon') hero.weaponId = '';
+    else if (slot === 'armor') hero.armorId = '';
+    else if (slot === 'relic') hero.relicId = null;
+    else hero.ringId = null;
+    this.addItem(prevId, 1, targetBagSlot);
+    if (!hadStack && targetBagSlot !== undefined && targetBagSlot >= 0 && targetBagSlot < this.state.bagSlots.length) {
+      const curIdx = this.state.bagSlots.indexOf(prevId);
+      if (curIdx >= 0 && curIdx !== targetBagSlot) {
+        const displaced = this.state.bagSlots[targetBagSlot];
+        this.state.bagSlots[targetBagSlot] = prevId;
+        this.state.bagSlots[curIdx] = displaced;
+      }
+    }
+    this.recomputeHeroStats(hero);
     this.notifyToast(`${hero.name} unequipped ${ITEM_REGISTRY[prevId]?.name ?? 'item'}.`, 'info');
     eventBus.emit('equipment:changed', { heroIndex }); this.emitChange(); return true;
   }
@@ -441,7 +471,10 @@ class GameStateStore {
     const entry = c.items[idx], wantEquip = opts?.equipHeroIndex !== undefined && ['weapon', 'armor', 'relic', 'ring'].includes(item.slot);
     if (wantEquip) { entry.qty -= 1; if (entry.qty <= 0) c.items.splice(idx, 1); this.addItem(itemId, 1); this.equipItem(itemId, opts!.equipHeroIndex!); }
     else { const qty = entry.qty; c.items.splice(idx, 1); this.addItem(itemId, qty, opts?.targetBagSlot); this.notifyToast(`Taken: ${qty > 1 ? `${qty}× ` : ''}${item.name}.`, 'info'); }
-    if (c.kind === 'pickup' && c.pickupId) eventBus.emit('pickup:collected', { pickupId: c.pickupId, kind: itemId.startsWith('mat_roman_silver') ? 'ore' : itemId.startsWith('mat_') ? 'herb' : (c.pickupKind && c.pickupKind !== 'brazier' ? c.pickupKind : 'loot'), regionId: c.regionId });
+    if (c.kind === 'pickup' && c.pickupId) {
+      this.grantGatherXpForItem(itemId);
+      eventBus.emit('pickup:collected', { pickupId: c.pickupId, kind: itemId.startsWith('mat_roman_silver') || itemId === 'mat_ariege_iron_ore' ? 'ore' : itemId === 'mat_pyrenean_fleece' ? 'fleece' : itemId.startsWith('mat_') ? 'herb' : (c.pickupKind && c.pickupKind !== 'brazier' ? c.pickupKind : 'loot'), regionId: c.regionId });
+    }
     this.finalizeLootContainerIfEmpty(c); this.emitChange(); return true;
   }
   public takeAllLoot(key = this.state.activeLootKey): boolean {
@@ -451,7 +484,10 @@ class GameStateStore {
     if (c.bookId) { const bid = c.bookId; c.bookId = undefined; const book = getCachedGameData()?.story.books.find((b) => b.id === bid); this.unlockBook(bid, book?.title); parts.push(book?.title ?? 'Codex'); }
     for (const e of [...c.items]) {
       this.addItem(e.itemId, e.qty); parts.push(`${e.qty > 1 ? `${e.qty}× ` : ''}${ITEM_REGISTRY[e.itemId]?.name ?? e.itemId}`);
-      if (c.kind === 'pickup' && c.pickupId) eventBus.emit('pickup:collected', { pickupId: c.pickupId, kind: e.itemId.startsWith('mat_roman_silver') ? 'ore' : e.itemId.startsWith('mat_') ? 'herb' : (c.pickupKind && c.pickupKind !== 'brazier' ? c.pickupKind : 'loot'), regionId: c.regionId });
+      if (c.kind === 'pickup' && c.pickupId) {
+        this.grantGatherXpForItem(e.itemId);
+        eventBus.emit('pickup:collected', { pickupId: c.pickupId, kind: e.itemId.startsWith('mat_roman_silver') || e.itemId === 'mat_ariege_iron_ore' ? 'ore' : e.itemId === 'mat_pyrenean_fleece' ? 'fleece' : e.itemId.startsWith('mat_') ? 'herb' : (c.pickupKind && c.pickupKind !== 'brazier' ? c.pickupKind : 'loot'), regionId: c.regionId });
+      }
     }
     c.items = []; this.finalizeLootContainerIfEmpty(c);
     if (this.state.activeModal === 'loot' && this.state.activeLootKey === c.key) this.closeModal();
@@ -507,10 +543,65 @@ class GameStateStore {
     else this.notifyToast('The party rested by the hearth. All HP & skills restored.', 'info');
     this.emitChange();
   }
+  public adjustSuspicion(delta: number, reason?: string): number {
+    const effDelta = delta > 0 && this.partyHasPassive('yellow_cross_disguise') ? Math.max(1, Math.round(delta * 0.5)) : delta;
+    this.state.inquisitionSuspicion = Math.max(0, Math.min(100, Math.round(this.state.inquisitionSuspicion + effDelta)));
+    if (reason) this.notifyToast(`⚖️ Tribunal Suspicion ${effDelta >= 0 ? `+${effDelta}` : effDelta}% (${reason})`, effDelta > 0 ? 'combat' : 'quest');
+    this.emitChange(); return this.state.inquisitionSuspicion;
+  }
+  public adjustOstalTrust(ostalId: OstalId, delta: number): number {
+    const cur = this.state.ostalTrust[ostalId] ?? 0;
+    this.state.ostalTrust[ostalId] = Math.max(0, Math.min(100, Math.round(cur + delta)));
+    if (delta !== 0) this.notifyToast(`🏠 Ostal ${ostalId[0].toUpperCase() + ostalId.slice(1)} Trust ${delta > 0 ? `+${delta}` : delta}`, delta > 0 ? 'quest' : 'info');
+    this.emitChange(); return this.state.ostalTrust[ostalId];
+  }
+  public grantProfessionXp(profId: ProfessionId, xp: number): void {
+    const p = this.state.professions[profId]; if (!p || xp <= 0) return;
+    p.xp += xp;
+    while (p.level < 5 && p.xp >= getProfessionXpThreshold(p.level)) {
+      p.xp -= getProfessionXpThreshold(p.level); p.level += 1;
+      this.notifyToast(`✨ ${profId[0].toUpperCase() + profId.slice(1)} reached Level ${p.level}!`, 'quest');
+    }
+    this.emitChange();
+  }
+  private grantGatherXpForItem(itemId: string): void {
+    if (itemId === 'mat_mountain_rue' || itemId === 'mat_golden_gentian' || itemId === 'mat_frost_lavender' || itemId === 'mat_ironroot') this.grantProfessionXp('herbalism', 18);
+    else if (itemId === 'mat_pyrenean_fleece') this.grantProfessionXp('woolcraft', 18);
+    else if (itemId === 'mat_ariege_iron_ore' || itemId === 'mat_roman_silver_ore') this.grantProfessionXp('smithing', 18);
+  }
+  public craftProfessionRecipe(recipeId: string): boolean {
+    const rec = CRAFT_RECIPES.find((r) => r.id === recipeId); if (!rec) return false;
+    const p = this.state.professions[rec.profession];
+    if (!p || p.level < rec.minLevel) { this.notifyToast(`Requires ${rec.profession} Lv ${rec.minLevel}.`, 'info'); return false; }
+    if (this.state.gold < rec.goldCost) { this.notifyToast(`Need ${rec.goldCost}g to craft ${rec.name}.`, 'info'); return false; }
+    for (const m of rec.materials) if (this.getItemQty(m.itemId) < m.qty) { this.notifyToast(`Missing ${m.qty}× ${ITEM_REGISTRY[m.itemId]?.name ?? m.itemId}.`, 'info'); return false; }
+    this.state.gold -= rec.goldCost;
+    for (const m of rec.materials) this.consumeItem(m.itemId, m.qty);
+    this.addItem(rec.resultItemId, rec.qty); p.crafted += 1; this.grantProfessionXp(rec.profession, rec.xpReward);
+    this.notifyToast(`🔨 Crafted ${rec.qty}× ${ITEM_REGISTRY[rec.resultItemId]?.name ?? rec.name}! (+${rec.xpReward} ${rec.profession} XP)`, 'quest');
+    this.autoSave(); return true;
+  }
+  public advanceTimeTo(targetHour: number, withRest = false): void {
+    this.state.timeOfDayHours = ((targetHour % 24) + 24) % 24;
+    if (withRest) this.restAtCamp();
+    eventBus.emit('time:changed', { hours: this.state.timeOfDayHours });
+    this.notifyToast(isNightCurfew(this.state.timeOfDayHours) ? '🌙 Night Curfew falls over Pays d’Aillou — stalls shutter and secret foganhas stir.' : '🌅 Morning light breaks over Montaillou and the high passes.', 'info');
+    this.emitChange();
+  }
+  private lastTimeEmitHour = 10.5;
+  public tickTimeOfDay(dt: number): void {
+    if (this.state.mode !== 'exploration' || this.state.activeModal !== 'none' || this.state.zone !== 'overworld' || dt <= 0) return;
+    this.state.timeOfDayHours = (this.state.timeOfDayHours + Math.min(dt, 0.2) * 0.05) % 24;
+    if (Math.abs(this.state.timeOfDayHours - this.lastTimeEmitHour) >= 0.08) {
+      this.lastTimeEmitHour = this.state.timeOfDayHours;
+      eventBus.emit('time:changed', { hours: this.state.timeOfDayHours });
+    }
+  }
   public unlockBook(bookId: string, title?: string): void {
     if (this.state.unlockedBooks.includes(bookId)) return;
     this.state.unlockedBooks.push(bookId);
     if (title) this.notifyToast(`📖 Codex Unlocked: ${title}`, 'clue');
+    eventBus.emit('book:unlocked', { bookId });
     this.emitChange();
   }
   public addClue(clueText: string): void {

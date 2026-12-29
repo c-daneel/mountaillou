@@ -16,7 +16,8 @@ const seed = argSeed ? Number(argSeed.split('=')[1]) : 1308;
 const bundled = await build({
   stdin: {
     contents: `export { generateProceduralOverworld } from './src/world/ProceduralWorldGenerator.ts';
-export { getZonePhysics } from './src/world/WorldPhysics.ts';`,
+export { getZonePhysics } from './src/world/WorldPhysics.ts';
+export { packZoneTerrain } from './src/world/worldMath.ts';`,
     resolveDir: ROOT,
     loader: 'ts',
   },
@@ -29,7 +30,7 @@ export { getZonePhysics } from './src/world/WorldPhysics.ts';`,
 
 const tmpModPath = path.join(ROOT, 'scripts/.tmp_proc_gen.mjs');
 fs.writeFileSync(tmpModPath, bundled.outputFiles[0].text);
-const { generateProceduralOverworld, getZonePhysics } = await import(`file:///${tmpModPath.replace(/\\/g, '/')}`);
+const { generateProceduralOverworld, getZonePhysics, packZoneTerrain } = await import(`file:///${tmpModPath.replace(/\\/g, '/')}`);
 
 const worldPath = path.join(ROOT, 'world/world_data.json');
 const existing = JSON.parse(fs.readFileSync(worldPath, 'utf8'));
@@ -43,6 +44,12 @@ const freshWorld = generateProceduralOverworld(seed, {
 });
 const elapsedMs = Date.now() - t0;
 
+const ow = freshWorld.zones.overworld;
+if (ow && ow.height?.length >= ow.width * ow.depth) {
+  ow.packedTerrain = packZoneTerrain(ow.height, ow.tileType, ow.width, ow.depth);
+  ow.height = [];
+  ow.tileType = [];
+}
 const json = JSON.stringify(freshWorld);
 fs.writeFileSync(worldPath, json);
 fs.writeFileSync(path.join(ROOT, 'public/data/world_data.json'), json);

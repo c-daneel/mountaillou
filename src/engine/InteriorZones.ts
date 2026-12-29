@@ -27,10 +27,19 @@ const MODEL_BY_ASSET: Record<string, string> = {
   bldg_miller_farmhouse: 'int_farmhouse_kitchen', bldg_grain_barn: 'int_grain_barn', bldg_tenant_farm_ostal: 'int_tenant_farm_ostal',
   bldg_west_field_farmhouse: 'int_west_field_farmhouse', bldg_switchback_ostal: 'int_switchback_ostal', bldg_abandoned_shepherd_hut: 'int_abandoned_shepherd_hut',
   bldg_cheesemaker_bothy: 'int_cheesemaker_bothy', bldg_forester_cabin: 'int_forester_cabin', bldg_ferryman_tollhouse: 'int_ferryman_tollhouse',
+  bldg_carnesses_chapel: 'int_carnesses_chapel',
 };
 
 export function resolveInteriorModelAsset(inst: WorldInstance): string {
   const a = inst.asset, r = inst.region || '', lbl = (inst.label || '').toLowerCase();
+  if (a === 'bldg_carnesses_chapel') return 'int_carnesses_chapel';
+  if (r === 'montaillou' && lbl.includes('lizier')) return 'int_montaillou_lizier_ostal';
+  if (r === 'montaillou' && lbl.includes('fort')) return 'int_montaillou_fort_ostal';
+  if (r === 'prades_village') return lbl.includes('maury') ? 'int_prades_maury_kin' : 'int_prades_tavernier_loom';
+  if (r === 'comus_pastures') return 'int_comus_shepherd_borde';
+  if (r === 'camurac_frontier') return 'int_camurac_frontier_post';
+  if (r === 'ax_les_thermes') return lbl.includes('bath') || lbl.includes('thermal') ? 'int_ax_thermal_bathhouse' : 'int_ax_authie_notary';
+  if (r === 'montsegur_crag') return 'int_montsegur_hermitage';
   if (a === 'bldg_herbalist_ostal') return r === 'valfoix' || lbl.includes('scribe') ? 'int_scribe_house' : 'int_herbalist_ostal';
   if (a === 'bldg_upper_weaver_ostal') return r === 'valfoix' ? 'int_townhouse_draper_tailor' : 'int_montaillou_weaver';
   if (a === 'bldg_maury_shepherd_ostal') return r === 'valfoix' || lbl.includes('merchant') ? 'int_townhouse_spice_merchant' : 'int_shepherd_ostal';
@@ -57,6 +66,13 @@ export function resolveIndoorNpcsForBuilding(inst: WorldInstance): InteriorNpcSp
   if (a === 'bldg_valfoix_apothecary' || (lbl.includes('apothecary') && reg === 'valfoix')) return [{ asset: 'npc_apothecary', label: 'Valfoix Master Apothecary', x: 7, z: 6, yaw: 0, region: 'valfoix' }];
   if (a === 'bldg_valfoix_tribunal_courthouse') return [{ asset: 'npc_inquisitor', label: 'Brother Matthieu (Inquisitor)', x: 7, z: 6, yaw: 0, region: 'valfoix' }];
   if (a === 'bldg_montaillou_chateau') return [{ asset: 'npc_city_guard', label: 'Castellan Bailiff of Foix', x: 7, z: 6, yaw: 0, region: 'montaillou' }];
+  if (a === 'bldg_carnesses_chapel') return [{ asset: 'npc_village_priest', label: 'Sacristan Guilhem Benet', x: 7, z: 6, yaw: 0, region: 'montaillou' }];
+  if (reg === 'montaillou' && lbl.includes('lizier')) return [{ asset: 'npc_villager_woman', label: 'Grazide Lizier', x: 7, z: 7, yaw: 0, region: 'montaillou' }];
+  if (reg === 'montaillou' && lbl.includes('fort')) return [{ asset: 'npc_villager_man', label: 'Guillaume Fort', x: 7, z: 7, yaw: 0, region: 'montaillou' }];
+  if (reg === 'prades_village' && !lbl.includes('maury')) return [{ asset: 'npc_villager_man', label: 'Prades Tavernier', x: 7, z: 7, yaw: 0, region: 'prades_village' }];
+  if (reg === 'camurac_frontier') return [{ asset: 'npc_inquisitor', label: 'Gaillard de Pomies (Sub-Inquisitor)', x: 7, z: 7, yaw: 0, region: 'camurac_frontier' }];
+  if (reg === 'ax_les_thermes' && !lbl.includes('bath') && !lbl.includes('thermal')) return [{ asset: 'npc_merchant', label: 'Arnaud Sicre (Cobbler Spy)', x: 7, z: 7, yaw: 0, region: 'ax_les_thermes' }];
+  if (reg === 'montsegur_crag') return [{ asset: 'npc_village_priest', label: 'Hermit of the Pog', x: 7, z: 7, yaw: 0, region: 'montsegur_crag' }];
   return [];
 }
 
@@ -80,6 +96,10 @@ const LIGHTS_BY_MODEL: Record<string, InteriorLightSpec[]> = {
   int_valfoix_south_bakery: [mkL(0xff7828, 5.8, 2.2, 4.6, 26, 16, true), mkL(0xffd89c, 7.4, 3.2, 8.2, 15, 14)],
   int_tribunal_courthouse: [mkL(0xffb85c, 7, 2.8, 4.6, 22, 15, true), mkL(0xffe4b5, 7, 3.4, 8.4, 15, 14)],
   int_parish_rectory: [mkL(0xffb85c, 7, 2.8, 4.6, 22, 15, true), mkL(0xffe4b5, 7, 3.4, 8.4, 15, 14)],
+  int_carnesses_chapel: [mkL(0xffcb74, 6.8, 2.6, 3.8, 24, 16, true), mkL(0xd8e4f0, 7.2, 3.5, 8.2, 16, 16)],
+  int_ax_thermal_bathhouse: [mkL(0x4be6ee, 7, 1.9, 6.4, 20, 14), mkL(0xffaa4c, 4.2, 2.2, 4.6, 18, 14, true)],
+  int_montsegur_hermitage: [mkL(0xffb858, 5.2, 2.2, 5.0, 20, 14, true), mkL(0xc6d8ec, 7.4, 3.2, 7.8, 14, 14)],
+  int_camurac_frontier_post: [mkL(0xff9c44, 6.6, 2.3, 4.6, 22, 15, true), mkL(0xdce6f2, 7.4, 3.2, 8.2, 15, 14)],
 };
 const DEFAULT_LIGHTS: InteriorLightSpec[] = [mkL(0xff9a3c, 6.4, 2.0, 4.5, 24, 15, true), mkL(0xffcf88, 7.4, 3.2, 8.2, 15, 14)];
 
@@ -133,6 +153,16 @@ const INTERIOR_DEFS: Record<string, InteriorDef> = {
   int_weaver_silk_house: [13.4, [0,0,0x8,0x230,0x3f0,0x3e0,0x3e0,0x3e0,0x3e0,0x1c0], [[4.95,10.42,3.14,'study_table'],[9.1,10.48,3.14,'chest_coffer'],[4.35,7.6,1.57,'workbench']]],
   int_west_field_farmhouse: [12.6, [0,0,0,0x7f0,0x7f0,0x7f0,0x7e0,0x7e0,0x7f0,0x1c0], [[9.2,3.95,0,'larder'],[10.92,7.8,-1.57,'study_table'],[4.5,10.58,3.14,'chest_coffer']]],
   int_woodcutter_forester: [13.4, [0,0,0x208,0x220,0x3e0,0x3e0,0xbe8,0x3e0,0x3f0,0x1c0], [[4.8,10.42,3.14,'study_table'],[11.04,7.8,-1.57,'workbench'],[9,10.48,3.14,'chest_coffer']]],
+  int_carnesses_chapel: [14.2, [0,0xc18,0xc18,0xff8,0xff8,0xf88,0xff8,0xf88,0xdf8,0x1c0], [[11.44,4.8,-1.57,'shrine_cabinet'],[9.8,2.42,0,'lectern'],[4.2,10.58,3.14,'chest_coffer']]],
+  int_montaillou_lizier_ostal: [12.6, [0,0,0,0x7e0,0x6e0,0x7e0,0x7e0,0x7e0,0x7f0,0x1c0], [[9,3.95,0,'larder'],[10.82,7.6,-1.57,'study_table'],[4.6,10.58,3.14,'chest_coffer']]],
+  int_montaillou_fort_ostal: [12.6, [0,0,0,0x7f0,0x630,0x7f0,0x7f0,0x7f0,0x7f0,0x1c0], [[5,4.08,0,'study_table'],[10.83,6.5,-1.57,'workbench'],[9.4,10.58,3.14,'chest_coffer']]],
+  int_prades_tavernier_loom: [12.8, [0,0,0x730,0x7f0,0x7e0,0x7e0,0x7e0,0x7e0,0x7f0,0x1c0], [[9.1,3.74,0,'bookshelf'],[10.93,7.8,-1.57,'workbench'],[4.5,10.58,3.14,'chest_coffer']]],
+  int_prades_maury_kin: [12.4, [0,0,0,0x720,0x360,0x3f0,0x3f0,0x3f0,0x7f0,0x1c0], [[9,4.15,0,'larder'],[3.28,7.6,1.57,'study_table'],[9.4,10.58,3.14,'chest_coffer']]],
+  int_comus_shepherd_borde: [12.2, [0,0,0,0x730,0x7f0,0x7f0,0x7f0,0x7e0,0x7f0,0x1c0], [[8.9,4.55,0,'larder'],[10.53,7.6,-1.57,'alchemy_table'],[4.8,10.58,3.14,'chest_coffer']]],
+  int_camurac_frontier_post: [13, [0,0,0x720,0x7e0,0x7e0,0x7f8,0x7f8,0xff8,0xff8,0x1c0], [[9.2,3.88,0,'study_table'],[2.84,7.8,1.57,'bookshelf'],[9.6,10.58,3.14,'chest_coffer']]],
+  int_ax_authie_notary: [13.4, [0,0,0xe38,0xff0,0xff0,0xe30,0xe38,0xff8,0xff8,0x1c0], [[4.8,3.34,0,'bookshelf'],[11.22,6.6,-1.57,'study_table'],[9.8,10.58,3.14,'chest_coffer']]],
+  int_ax_thermal_bathhouse: [13.6, [0,0,0x7f0,0xc18,0xc18,0xc10,0xc10,0xff0,0xff8,0x1c0], [[2.55,5.4,1.57,'larder'],[11.33,5.4,-1.57,'alchemy_table'],[9.8,10.58,3.14,'chest_coffer']]],
+  int_montsegur_hermitage: [12.6, [0,0,0,0x7e0,0x7f0,0x7f0,0x3f0,0x3f0,0x3f0,0x1c0], [[7,4.02,0,'lectern'],[3.16,6.6,1.57,'shrine_cabinet'],[9.4,10.58,3.14,'chest_coffer']]],
 };
 
 export function getInteriorMeta(zoneId: ZoneId, worldData: WorldData): InteriorMeta | null {
@@ -155,6 +185,10 @@ const BOOKS_BY_MODEL: Record<string, BookPlacement[]> = {
   int_valfoix_chancellery: [[0, 'book_11_valfoix_charter', 'Chancellery Desk — Charter of Valfoix']], int_blacksmith_smithy: [[0, 'book_12_smith_treatise', "Forge Workbench — Master Guilhem's Smithing Treatise"]],
   int_valfoix_apothecary: [[0, 'book_18_apothecary_compendium', "Apothecary Bookshelf — Anselme's Compendium"]], int_golden_fleece_tavern: [[0, 'book_19_troubadour_songbook', "Tavern Table — Jaufre's Troubadour Songbook"]],
   int_watch_barracks_toll: [[0, 'book_20_arnaud_watch_log', "Guard Desk — Sergeant Arnaud's Watch Log"]],
+  int_carnesses_chapel: [[0, 'book_23_carnesses_altar_epitaph', 'Priest-Hole Ambry — Mengarde Clergue Altar Epitaph']],
+  int_montsegur_hermitage: [[0, 'book_24_authie_gospel_john', 'Hermit Lectern — Authié Gospel of John Fragment']],
+  int_camurac_frontier_post: [[0, 'book_25_fournier_interrogation_roll', 'Checkpoint Desk — Fournier Interrogation Roll']],
+  int_ax_authie_notary: [[0, 'book_26_sicre_cobbler_cipher', 'Notary Bookshelf — Arnaud Sicre Cobbler Cipher']],
 };
 
 const HOUSE_LORE_POOL: Array<[string, string]> = [

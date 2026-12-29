@@ -1,5 +1,4 @@
 import { gameStore } from '../core/gameState';
-import { audioSystem } from '../systems/AudioSystem';
 import { dialogueSystem } from '../systems/DialogueSystem';
 
 export class DialogueView {
@@ -43,16 +42,14 @@ export class DialogueView {
 
     container.querySelector('#dlg-shop-btn')?.addEventListener('click', () => {
       if (!shopId) return;
-      audioSystem.playSfx('click');
       dialogueSystem.closeDialogue();
       gameStore.openShop(shopId);
     });
-    const close = () => { audioSystem.playSfx('click'); dialogueSystem.closeDialogue(); };
+    const close = () => { dialogueSystem.closeDialogue(); };
     container.querySelector('#dlg-close-btn')?.addEventListener('click', close);
     container.querySelector('#dlg-finish-btn')?.addEventListener('click', close);
     container.querySelectorAll<HTMLElement>('[data-choice-idx]').forEach((el) => {
       el.addEventListener('click', () => {
-        audioSystem.playSfx('click');
         dialogueSystem.selectChoice(Number(el.dataset.choiceIdx));
       });
     });

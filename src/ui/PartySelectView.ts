@@ -54,7 +54,7 @@ export class PartySelectView {
               Selected Company (${this.selected.length}/3): <span style="color:var(--accent)">${names}</span>
             </div>
             <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">
-              World Seed <strong>#${gameStore.state.worldSeed}</strong> • Theme: ${gameStore.state.settings.theme.toUpperCase()} • Procedural 240×240 Pyrenees
+              World Seed <strong>#${gameStore.state.worldSeed}</strong> • Theme: ${gameStore.state.settings.theme.toUpperCase()} • Procedural 960×960 Pays d’Aillou • 16 Regions
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -71,7 +71,6 @@ export class PartySelectView {
     container.querySelectorAll<HTMLElement>('[data-hero-id]').forEach((el) => {
       el.addEventListener('click', () => {
         const id = el.dataset.heroId as HeroClassId;
-        audioSystem.playSfx('click');
         this.selected = this.selected.includes(id)
           ? this.selected.filter((x) => x !== id)
           : this.selected.length < 3
@@ -81,7 +80,6 @@ export class PartySelectView {
       });
     });
     container.querySelector('#ps-settings-btn')?.addEventListener('click', () => {
-      audioSystem.playSfx('click');
       gameStore.setModal('settings');
     });
     container.querySelector('#ps-new-world-btn')?.addEventListener('click', () => {
@@ -91,7 +89,6 @@ export class PartySelectView {
       this.render(container);
     });
     container.querySelector('#ps-continue-btn')?.addEventListener('click', () => {
-      audioSystem.playSfx('click');
       if (gameStore.load()) gameStore.setMode('exploration');
     });
     container.querySelector('#ps-begin-btn')?.addEventListener('click', () => {

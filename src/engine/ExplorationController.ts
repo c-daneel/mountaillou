@@ -5,6 +5,7 @@ import { gameStore } from '../core/gameState';
 import type { HeroState } from '../core/types';
 import { getActiveHeroAbilities } from '../data/classes';
 import { ITEM_REGISTRY, REGION_CHEST_LOOT } from '../data/items';
+import { isNightCurfew } from '../data/professions';
 import { DUNGEON_PARENT_REGION, getRegionConfig, isDungeonZone } from '../data/regions';
 import { audioSystem } from '../systems/AudioSystem';
 import { dialogueSystem } from '../systems/DialogueSystem';
@@ -44,7 +45,10 @@ export class ExplorationController {
     this.pathMesh.visible = false; this.pathMesh.frustumCulled = false; this.pathMesh.renderOrder = 18;
     this.sceneMgr.scene.add(this.markerMesh, this.pathMesh);
     eventBus.on('combat:start', () => { this.pendingInteraction = null; this.clearAllPaths(true); this.streamer.clearAllSeatedHeroes(); });
+    eventBus.on('time:changed', ({ hours }) => this.sceneMgr.syncTimeOfDay(hours));
+    this.sceneMgr.syncTimeOfDay(gameStore.state.timeOfDayHours);
     eventBus.on('loot:emptied', ({ container }) => { if (container.pickupId) this.streamer.hideCollectedPickup(container.pickupId); });
+    eventBus.on('mode:changed', ({ mode }) => { if (mode !== 'dialogue') livingWorld.setDialogueNpc(null); });
     eventBus.on('zone:changed', ({ zone, spawnX, spawnZ, regionId }) => {
       this.streamer.clearAllSeatedHeroes();
       if (this.streamer.activeZone?.id === 'overworld' && zone !== 'overworld') {
@@ -88,7 +92,8 @@ export class ExplorationController {
     eventBus.on('well:action', ({ actionId, heroIndex, well }) => {
       const h = gameStore.state.party[heroIndex], hm = this.streamer.getHeroGroup(heroIndex);
       if (h && hm) hm.rotation.y = Math.atan2(well.x - h.gridX, well.z - h.gridZ);
-      audioSystem.playSfx(actionId === 'drink' ? 'heal' : 'click'); characterAnimator.playItemUse(`hero_${heroIndex}`, hm, actionId === 'drink' ? 'water' : 'pickup');
+      if (actionId === 'drink') audioSystem.playSfx('heal');
+      characterAnimator.playItemUse(`hero_${heroIndex}`, hm, actionId === 'drink' ? 'water' : 'pickup');
     });
     window.addEventListener('keydown', (e) => {
       if (gameStore.state.activeModal !== 'none' || gameStore.state.mode === 'party_select' || (e.target as HTMLElement | null)?.matches?.('input,textarea')) return;
@@ -117,7 +122,7 @@ export class ExplorationController {
   private showMarker(dest: GridPoint): void {
     updateTerrainTileOutline(this.markerMesh, this.streamer.activeZone, dest.x, dest.z, 0.485, 0.072);
     this.markerMesh.visible = true; this.markerLife = 0.45; this.markerDest = { x: dest.x, z: dest.z };
-    this.syncPathVisual(); audioSystem.playSfx('click');
+    this.syncPathVisual();
   }
   private syncPathVisual(): void {
     const party = gameStore.state.party, leadIdx = Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex));
@@ -217,7 +222,6 @@ export class ExplorationController {
     const leader = party[leadIdx] ?? party[0];
     if (!leader) return;
     if (pick.kind === 'hero' && pick.heroIndex !== undefined && party[pick.heroIndex]) {
-      audioSystem.playSfx('click');
       if (pick.heroIndex === gameStore.state.selectedHeroIndex && this.streamer.getHeroSeat(leadIdx)) {
         this.standHeroUp(leadIdx); gameStore.notifyToast(`${leader.name} stands up.`, 'info'); return;
       }
@@ -227,7 +231,7 @@ export class ExplorationController {
     if (pick.kind === 'bench' && pick.bench) {
       const seat = pick.bench;
       this.pendingInteraction = null;
-      if (this.streamer.getHeroSeat(leadIdx)?.seatKey === seat.seatKey) { this.standHeroUp(leadIdx); audioSystem.playSfx('click'); gameStore.notifyToast(`${leader.name} stands up.`, 'info'); return; }
+      if (this.streamer.getHeroSeat(leadIdx)?.seatKey === seat.seatKey) { this.standHeroUp(leadIdx); gameStore.notifyToast(`${leader.name} stands up.`, 'info'); return; }
       if (this.streamer.getHeroSeat(leadIdx)) this.standHeroUp(leadIdx);
       const approach = this.findBenchApproachTile(seat, leadIdx);
       if (Math.hypot(leader.gridX - seat.seatX, leader.gridZ - seat.seatZ) <= 2.45 && Math.hypot(leader.gridX - approach.x, leader.gridZ - approach.z) <= 1.65) {
@@ -279,6 +283,7 @@ export class ExplorationController {
     const lz = liveProp ? liveProp.group.position.z : pick.instance?.z;
     if (pick.kind === 'well' && pick.well) return { tx: pick.well.x, tz: pick.well.z, interactRadius: 2.55 };
     if (pick.kind === 'stall' && pick.stall) return { tx: pick.stall.frontX, tz: pick.stall.frontZ, interactRadius: 2.25 };
+    if (pick.kind === 'signpost' && pick.signpost) return { tx: pick.signpost.x, tz: pick.signpost.z, interactRadius: 2.8 };
     if (pick.kind === 'pickup' && pick.pickup) return { tx: pick.pickup.x, tz: pick.pickup.z, interactRadius: 2.5 };
     if (pick.kind === 'npc' && lx !== undefined && lz !== undefined) return { tx: lx, tz: lz, interactRadius: 2.7 };
     if (pick.kind === 'chest' && pick.instance) return { tx: pick.instance.x, tz: pick.instance.z, interactRadius: 2.8 };
@@ -304,18 +309,29 @@ export class ExplorationController {
       for (let i = 0; i < gameStore.state.party.length; i++) if (i !== leadIdx && this.streamer.getHeroSeat(i)?.seatKey === seat.seatKey) this.standHeroUp(i);
       const dismount = this.findBenchApproachTile(seat, leadIdx);
       leader.gridX = dismount.x; leader.gridZ = dismount.z; this.streamer.setHeroSeated(leadIdx, seat);
-      audioSystem.playSfx('click'); gameStore.notifyToast(`🪑 ${leader.name} sits on the ${seat.label}.`, 'info'); return;
+      gameStore.notifyToast(`🪑 ${leader.name} sits on the ${seat.label}.`, 'info'); return;
     }
     this.standHeroUp(leadIdx);
     if (pick.kind === 'well' && pick.well) {
       const leader = gameStore.state.party[leadIdx], leadMesh = this.streamer.getHeroGroup(leadIdx);
       if (leader && leadMesh) leadMesh.rotation.y = Math.atan2(pick.well.x - leader.gridX, pick.well.z - leader.gridZ);
-      audioSystem.playSfx('click'); gameStore.openWell(pick.well); return;
+      gameStore.openWell(pick.well); return;
     }
     if (pick.kind === 'stall' && pick.stall) {
       const leader = gameStore.state.party[leadIdx], leadMesh = this.streamer.getHeroGroup(leadIdx);
       if (leader && leadMesh) leadMesh.rotation.y = Math.atan2(pick.stall.x - leader.gridX, pick.stall.z - leader.gridZ);
-      audioSystem.playSfx('coin'); gameStore.openShop(pick.stall.shopId); return;
+      if (isNightCurfew(gameStore.state.timeOfDayHours)) {
+        gameStore.notifyToast(`🌙 ${pick.stall.label} is shuttered for night curfew (until 06:00). Rest until dawn or seek indoor hearths!`, 'info');
+        return;
+      }
+      gameStore.openShop(pick.stall.shopId); return;
+    }
+    if (pick.kind === 'signpost' && pick.signpost) {
+      const sp = pick.signpost;
+      if (sp.region && sp.region !== 'wild_roads' && !gameStore.state.discoveredRegions.includes(sp.region)) gameStore.state.discoveredRegions.push(sp.region);
+      gameStore.notifyToast(`🪧 Read ${sp.label} — Pyrenean routes charted on your World Map.`, 'info');
+      gameStore.setModal('map');
+      return;
     }
     if (pick.kind === 'pickup' && pick.pickup) {
       const pk = pick.pickup, key = `${this.streamer.activeZone.id}:${pk.id}`;
@@ -326,7 +342,11 @@ export class ExplorationController {
         eventBus.emit('pickup:collected', { pickupId: pk.id, kind: 'bounty', regionId: pk.region });
         eventBus.emit('journal:openQuests', { questIds: addedIds.length > 0 ? addedIds : allBoardIds, newlyAdded: addedIds.length > 0, sourceLabel: pk.label || 'Valfoix Market Bounty Board' }); return;
       }
-      if (pk.kind === 'brazier') { audioSystem.playSfx('hearth'); gameStore.notifyToast('🔥 You kindle the ancient Crypt Brazier — warm hearth-light fills the nave!', 'quest'); return; }
+      if (pk.kind === 'brazier') {
+        if (!alreadyDone) gameStore.state.collectedPickupKeys.push(key);
+        audioSystem.playSfx('hearth'); eventBus.emit('brazier:lit');
+        gameStore.notifyToast('🔥 You kindle the ancient Crypt Brazier — warm hearth-light fills the nave!', 'quest'); return;
+      }
       if (pk.kind === 'book' && pk.bookId) {
         if (alreadyDone) {
           if (!gameStore.state.collectedPickupKeys.includes(key)) gameStore.state.collectedPickupKeys.push(key);
@@ -338,16 +358,15 @@ export class ExplorationController {
         audioSystem.playSfx('page'); gameStore.unlockBook(pk.bookId, book?.title ?? pk.label);
         eventBus.emit('pickup:collected', { pickupId: pk.id, kind: 'book', regionId: pk.region }); return;
       }
-      if (pk.kind === 'loot' || pk.kind === 'cask' || pk.kind === 'ore' || pk.kind === 'herb') {
-        if (alreadyDone) { audioSystem.playSfx('click'); gameStore.notifyToast(pk.inspectText || `You already searched the ${pk.label}.`, 'info'); return; }
+      if (pk.kind === 'loot' || pk.kind === 'cask' || pk.kind === 'ore' || pk.kind === 'herb' || pk.kind === 'fleece') {
+        if (alreadyDone) { gameStore.notifyToast(pk.inspectText || `You already searched the ${pk.label}.`, 'info'); return; }
         characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup');
         if (pk.clueText) gameStore.addClue(pk.clueText);
         const items = pk.itemId ? [{ itemId: pk.itemId, qty: pk.qty ?? 1 }] : [], gold = pk.gold ?? 0;
         if (items.length === 0 && gold <= 0) {
-          gameStore.state.collectedPickupKeys.push(key); this.streamer.hideCollectedPickup(pk.id); audioSystem.playSfx('click');
+          gameStore.state.collectedPickupKeys.push(key); this.streamer.hideCollectedPickup(pk.id);
           gameStore.notifyToast(`🔍 Searched ${pk.label}: empty.`, 'info'); return;
         }
-        audioSystem.playSfx('click');
         gameStore.openLootContainer({
           key: `pickup:${key}`, kind: 'pickup', title: pk.label, subtitle: pk.inspectText || 'Searchable Container',
           zoneId: this.streamer.activeZone.id, regionId: pk.region, pickupId: pk.id, pickupKind: pk.kind, gold, items,
@@ -370,7 +389,7 @@ export class ExplorationController {
         characterAnimator.playOneShot(`ent_${pick.instanceIndex}`, 'Talk');
       }
       const dlg = dialogueSystem.findDialogueForNpc(pick.instance.asset, pick.instance.label, pick.instance.region);
-      if (dlg) { audioSystem.playSfx('click'); eventBus.emit('dialogue:open', { dialogueId: dlg.id }); }
+      if (dlg) { eventBus.emit('dialogue:open', { dialogueId: dlg.id }); }
       return;
     }
     if (pick.kind === 'wildlife' && pick.instance && pick.instanceIndex !== undefined) {
@@ -422,7 +441,6 @@ export class ExplorationController {
       const items = [{ itemId: curated ? curated.itemId : 'con_rowan_tonic', qty: 1 }];
       if (curated?.bonusMat) items.push({ itemId: curated.bonusMat, qty: 1 });
       characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup');
-      audioSystem.playSfx('click');
       gameStore.openLootContainer({
         key: `chest:${key}`, kind: 'chest', title: pick.instance?.label || 'Iron-Bound Strongbox',
         subtitle: getCachedGameData()?.world.regions.find((r) => r.id === regId)?.name ?? regId.replace(/_/g, ' '),
@@ -435,11 +453,10 @@ export class ExplorationController {
       const target = pick.portalTargetZone;
       if (isInteriorZone(target)) {
         const meta = getInteriorMeta(target, this.streamer.worldData);
-        audioSystem.playSfx('click'); gameStore.setZone(target, 7, 9, meta?.parentRegion ?? gameStore.state.currentRegionId);
+        gameStore.setZone(target, 7, 9, meta?.parentRegion ?? gameStore.state.currentRegionId);
         gameStore.notifyToast(`🚪 Entered ${meta?.name ?? 'Building'}.`, 'info');
       } else if (isDungeonZone(target)) {
         if (target === 'dungeon_crypt' && !gameStore.isCryptUnlocked()) {
-          audioSystem.playSfx('click');
           gameStore.notifyToast(`Collapsed dry-stone rubble chokes a cleft behind the Château. Cleanse all 7 Hearth-Stones to break its seal (${gameStore.state.cleansedHearths.length}/7).`, 'clue');
           return;
         }
@@ -447,7 +464,6 @@ export class ExplorationController {
         audioSystem.playSfx('magic'); gameStore.setZone(target, cfg.spawnX, cfg.spawnZ, target);
         gameStore.notifyToast(`Descended into ${dReg?.name ?? target}.`, target === 'dungeon_crypt' ? 'combat' : 'info');
       } else {
-        audioSystem.playSfx('click');
         const ow = this.streamer.worldData.zones.overworld, anchors = ow.poiAnchors;
         if (isInteriorZone(gameStore.state.zone)) {
           const meta = getInteriorMeta(gameStore.state.zone, this.streamer.worldData);
@@ -488,6 +504,7 @@ export class ExplorationController {
     }
     if (gameStore.state.mode !== 'exploration' || party.length === 0) { this.pathMesh.visible = false; return; }
     gameStore.tickOutOfCombatRegen(dt);
+    gameStore.tickTimeOfDay(dt);
     const leader = party[leadIdx] ?? party[0], zone = this.streamer.activeZone;
     let anyMoving = false, leaderMoving = false;
     const movingFlags = new Array<boolean>(party.length).fill(false);

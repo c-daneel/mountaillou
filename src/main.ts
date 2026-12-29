@@ -2,6 +2,7 @@ import './styles/themes.css';
 import './styles/app.css';
 
 import { preloadCharacterAssets } from './char/charAssets';
+import { getActiveQuadrupedWalkCycle, QUADRUPED_WALK_CYCLES, setActiveQuadrupedWalkCycle } from './char/characterActor';
 import { getCachedGameData, loadAllGameData } from './core/dataLoader';
 import { eventBus } from './core/eventBus';
 import { gameStore } from './core/gameState';
@@ -21,7 +22,7 @@ import { UIManager } from './ui/UIManager';
 
 void CharacterAnimator;
 
-const PICKUP_ICONS = { book: '📖', ore: '⛏️', herb: '🌿', cask: '🛢️', bounty: '📋', brazier: '🔥', loot: '🔍', inspect: '🕯️' } as const;
+const PICKUP_ICONS = { book: '📖', ore: '⛏️', herb: '🌿', fleece: '🐑', cask: '🛢️', bounty: '📋', brazier: '🔥', loot: '🔍', inspect: '🕯️' } as const;
 
 function formatHoverTooltip(pick: PickedWorldEntity, streamer: WorldStreamer): string | null {
   const activeZoneId = streamer.activeZone?.id;
@@ -38,6 +39,7 @@ function formatHoverTooltip(pick: PickedWorldEntity, streamer: WorldStreamer): s
   }
   if (pick.kind === 'well' && pick.well) return `🪣 ${pick.well.label} — Click to Drink / Interact`;
   if (pick.kind === 'stall' && pick.stall) return `🛒 ${pick.stall.label} — Click to Browse Wares`;
+  if (pick.kind === 'signpost' && pick.signpost) return `🪧 ${pick.signpost.label} — Click to Chart Routes / Fast Travel`;
   if (pick.kind === 'pickup' && pick.pickup) {
     const pk = pick.pickup, done = (activeZoneId ? gameStore.state.collectedPickupKeys.includes(`${activeZoneId}:${pk.id}`) : false) || Boolean(pk.bookId && gameStore.state.unlockedBooks.includes(pk.bookId));
     if (pk.kind === 'book') return done ? `📖 ${pk.label} (Read — Click to Open in Journal)` : `📖 ${pk.label} — Click to Take Book`;
@@ -117,6 +119,15 @@ async function bootstrap(): Promise<void> {
     if (!worldInited || gameStore.state.activeModal !== 'none') return;
     const pick = streamer.pickAtNDC(ndcX, ndcY, sceneMgr.camera);
     if (!pick) return;
+    if (gameStore.state.mode === 'dialogue') {
+      const prevNpcIdx = livingWorld.getDialogueNpc();
+      dialogueSystem.closeDialogue();
+      const postMode: string = gameStore.state.mode;
+      if (postMode === 'exploration' && !(pick.kind === 'npc' && pick.instanceIndex !== undefined && pick.instanceIndex === prevNpcIdx)) {
+        explorationCtrl.handleWorldPick(pick);
+      }
+      return;
+    }
     if (gameStore.state.mode === 'exploration') explorationCtrl.handleWorldPick(pick);
     else if (gameStore.state.mode === 'combat') combatCtrl.handleWorldPick(pick);
   };
@@ -150,6 +161,7 @@ async function bootstrap(): Promise<void> {
   (window as unknown as Record<string, unknown>).__MONT_GAME__ = {
     store: gameStore, eventBus, audioSystem, dialogueSystem, questSystem,
     streamer, sceneMgr, explorationCtrl, combatCtrl, uiMgr, livingWorld, characterAnimator,
+    animalWalkCycles: QUADRUPED_WALK_CYCLES, getAnimalWalkCycle: getActiveQuadrupedWalkCycle, setAnimalWalkCycle: setActiveQuadrupedWalkCycle,
   };
 
   let lastNow = performance.now();

@@ -1156,6 +1156,225 @@ const NEW_INTERIORS = {
       b.addRug(0.4, zN + 3.8, 2.2, 1.6, 0x8e4c2e, 0xd4a448);
     },
   },
+
+  // 32. Chapelle Notre-Dame-de-Carnesses — austere Romanesque nave, Mengarde Clergue's altar burial slab, priest-hole & oak pews
+  int_carnesses_chapel: {
+    W: 9.6, D: 9.0, H: 4.15, cam: 14.2,
+    slots: [wallSlot(9.6, 9.0, 'E', -2.2, 'shrine_cabinet'), wallSlot(9.6, 9.0, 'N', 2.8, 'lectern'), wallSlot(9.6, 9.0, 'S', -2.8, 'chest_coffer')],
+    build(b) {
+      const { hw, zN, H } = b.buildShell({ W: 9.6, D: 9.0, H: 4.15, wallCol: 0x9b9588, dadoCol: 0x767166, trimCol: 0x4b3b2c, floorStyle: 'flagstone', floorColA: 0x7e796f, floorColB: 0x6b675e, stoneWall: true, windows: [{ wall: 'N', pos: -2.4, y: 2.35, w: 0.62, h: 1.48, lit: true }, { wall: 'W', pos: -1.8, y: 2.35, w: 0.62, h: 1.38, lit: true }] });
+      // Romanesque pilasters framing the sanctuary apse
+      for (const sx of [-1, 1]) {
+        b.box(0.26, H - 0.05, 0.30, 0x837e72, sx * (hw - 0.19), (H - 0.01) / 2, zN + 2.1);
+        b.box(0.26, H - 0.05, 0.30, 0x837e72, sx * (hw - 0.19), (H - 0.01) / 2, zN + 4.7);
+      }
+      // Raised sanctuary stone dais + dressed limestone altar with linen altar cloth, gilt cross & beeswax tapers
+      b.box(3.8, 0.156, 1.55, 0x7a756b, -0.2, 0.082, zN + 0.90);
+      b.box(2.15, 0.92, 0.86, 0xaba598, -0.2, 0.62, zN + 0.78);
+      b.box(2.22, 0.05, 0.92, 0xede5d4, -0.2, 1.11, zN + 0.78);
+      // Gilt Occitan cross & twin beeswax tapers on altar
+      b.box(0.06, 0.56, 0.06, 0xd4a438, -0.2, 1.43, zN + 0.66, 0, 'metal');
+      b.box(0.32, 0.06, 0.06, 0xd4a438, -0.2, 1.52, zN + 0.66, 0, 'metal');
+      for (const tx of [-0.95, 0.55]) {
+        b.cyl(0.04, 0.055, 0.24, 8, 0xd4a438, tx, 1.26, zN + 0.76, 0, 0, 0, 'metal');
+        b.cyl(0.025, 0.028, 0.26, 8, 0xf5ecd4, tx, 1.51, zN + 0.76);
+        b.sphere(0.036, 0xffd27a, tx, 1.67, zN + 0.76, 1, 1.4, 1, 'emissive', 0);
+      }
+      // Mengarde Clergue's inscribed slate altar burial slab (strictly >= 16mm above flagstones, walkable!)
+      b.box(1.18, 0.020, 1.82, 0x454950, -0.2, 0.026, zN + 2.75);
+      b.box(0.94, 0.016, 1.56, 0x626770, -0.2, 0.046, zN + 2.75);
+      // Secret NE priest-hole timber partition & velvet tapestry beside the altar
+      b.addBanner(hw - 0.14, 2.25, zN + 1.25, -Math.PI / 2, 0x6b242c, 0xd4a438, 0.92, 1.65);
+      // Two sittable Romanesque oak prayer pews on the West nave (local x=-2.35, z=0.35 & z=1.65 => world x=4.65, z=7.35 & z=8.65)
+      for (const pz of [0.35, 1.65]) {
+        b.box(2.1, 0.07, 0.42, 0x6b4528, -2.35, 0.46, pz);
+        b.box(2.1, 0.44, 0.07, 0x5c3a20, -2.35, 0.72, pz + 0.18);
+        for (const lx of [-3.25, -1.45]) b.box(0.10, 0.46, 0.44, 0x4c2f19, lx, 0.23, pz);
+      }
+      // Carved stone holy-water stoup near south entrance east jamb
+      b.cyl(0.24, 0.16, 0.78, 10, 0x8a8478, 2.15, 0.39, 3.15);
+      b.cyl(0.20, 0.20, 0.03, 10, 0x64a8c8, 2.15, 0.80, 3.15, 0, 0, 0, 'water');
+      b.addSconce(-hw + 0.14, 2.25, zN + 3.4); b.addSconce(hw - 0.14, 2.25, zN + 3.4);
+    },
+  },
+
+  // 33. Grazide Lizier's Ostal (Montaillou) — terraced sunlit limewash cottage with spinning wheel & alpine herbs
+  int_montaillou_lizier_ostal: {
+    W: 8.6, D: 7.4, H: 3.4, cam: 12.6,
+    slots: [wallSlot(8.6, 7.4, 'N', 2.0, 'larder'), wallSlot(8.6, 7.4, 'E', 0.6, 'study_table'), wallSlot(8.6, 7.4, 'S', -2.4, 'chest_coffer')],
+    build(b) {
+      const { hw, zN } = b.buildShell({ W: 8.6, D: 7.4, H: 3.4, wallCol: 0xe6dac4, dadoCol: 0x8a6d52, trimCol: 0x543822, floorStyle: 'planks', floorColA: 0x8d6741, floorColB: 0x795634, windows: [{ wall: 'N', pos: 2.0, y: 1.98, w: 1.0, h: 0.94, lit: true }] });
+      b.addHearth(-0.5, zN + 0.28, 0, { lit: true, wide: 1.55, stoneCol: 0x82796e, hoodH: 2.9, cauldron: true });
+      b.addBed(-hw + 0.78, zN + 2.0, 0, { wood: 0x5c3c22, blanket: 0x9c4838 });
+      // Wooden spinning wheel & flax basket on West mid-wall
+      b.box(0.42, 0.08, 0.86, 0x6b4528, -hw + 0.85, 0.44, zN + 4.4);
+      b.torus(0.32, 0.032, 0x54341c, -hw + 0.85, 0.84, zN + 4.15, 0, Math.PI / 2, 0);
+      b.cyl(0.24, 0.18, 0.34, 9, 0x8a6236, -hw + 0.72, 0.17, zN + 5.25);
+      b.sphere(0.22, 0xe8ddc8, -hw + 0.72, 0.40, zN + 5.25, 1, 0.7, 1, 'matte', 1);
+      b.addRug(0.2, zN + 3.9, 2.2, 1.5, 0x9c4838, 0xd8b468);
+      b.addStool(0.6, zN + 2.8);
+    },
+  },
+
+  // 34. Guillaume Fort's Ostal (Montaillou) — stone Cathar foganha gathering house with secret solier floor hatch
+  int_montaillou_fort_ostal: {
+    W: 8.6, D: 7.4, H: 3.4, cam: 12.6,
+    slots: [wallSlot(8.6, 7.4, 'N', -2.0, 'study_table'), wallSlot(8.6, 7.4, 'E', -0.5, 'workbench'), wallSlot(8.6, 7.4, 'S', 2.4, 'chest_coffer')],
+    build(b) {
+      const { hw, zN } = b.buildShell({ W: 8.6, D: 7.4, H: 3.4, wallCol: 0xc8c0b0, dadoCol: 0x6f685c, trimCol: 0x4b321d, floorStyle: 'planks', floorColA: 0x7a5634, floorColB: 0x664628, stoneWall: true, windows: [{ wall: 'N', pos: 2.0, y: 1.98, w: 0.96, h: 0.92, lit: true }] });
+      b.addHearth(0.1, zN + 0.28, 0, { lit: true, wide: 1.65, stoneCol: 0x756f66, hoodH: 2.9, cauldron: true });
+      // Secret raised solier cellar trapdoor ring near West wall (y in [0.008, 0.026])
+      b.box(1.15, 0.018, 1.15, 0x563920, -hw + 1.15, 0.017, zN + 2.9);
+      b.torus(0.08, 0.018, 0x353942, -hw + 1.15, 0.044, zN + 3.25, Math.PI / 2, 0, 0, 'metal');
+      // Cathar foganha fellowship bench & stools around hearth
+      b.box(1.75, 0.07, 0.40, 0x6b4528, 0.1, 0.44, zN + 2.55);
+      for (const lx of [-0.62, 0.82]) b.box(0.09, 0.44, 0.38, 0x4d3019, lx, 0.22, zN + 2.55);
+      b.addSack(-hw + 0.62, zN + 4.8, 0xc4aa78, 1.0);
+      b.addBarrel(-hw + 0.62, zN + 5.6, 0.28, 0.72, 0x634022);
+      b.addRug(0.1, zN + 4.1, 2.2, 1.4, 0x485c44, 0xc8a962);
+    },
+  },
+
+  // 35. Prades Tavernier's Weaver Ostal (Prades d'Aillou) — upright Cathar weaver loom & walnut dye tub
+  int_prades_tavernier_loom: {
+    W: 8.8, D: 7.6, H: 3.45, cam: 12.8,
+    slots: [wallSlot(8.8, 7.6, 'N', 2.1, 'bookshelf'), wallSlot(8.8, 7.6, 'E', 0.8, 'workbench'), wallSlot(8.8, 7.6, 'S', -2.5, 'chest_coffer')],
+    build(b) {
+      const { hw, zN } = b.buildShell({ W: 8.8, D: 7.6, H: 3.45, wallCol: 0xd8d0be, dadoCol: 0x6d6458, trimCol: 0x4b331e, floorStyle: 'planks', floorColA: 0x825e3b, floorColB: 0x6e4e30, stoneWall: true, windows: [{ wall: 'N', pos: -2.1, y: 2.0, w: 1.0, h: 0.94, lit: true }] });
+      b.addHearth(-0.3, zN + 0.28, 0, { lit: true, wide: 1.55, stoneCol: 0x767067, hoodH: 2.95, cauldron: true });
+      // Upright vertical tapestry loom against West wall
+      for (const lz of [zN + 2.0, zN + 4.1]) b.box(0.12, 2.35, 0.12, 0x52341b, -hw + 0.56, 1.175, lz);
+      b.box(0.14, 0.12, 2.24, 0x6b4528, -hw + 0.56, 2.32, zN + 3.05);
+      b.box(0.05, 1.65, 1.92, 0x2f4d6c, -hw + 0.56, 1.32, zN + 3.05);
+      b.box(0.07, 0.42, 1.94, 0xd4a438, -hw + 0.58, 1.48, zN + 3.05);
+      // Indigo dye vat & wool sacks (water cleanly inside tub rim & 22mm above top)
+      b.cyl(0.40, 0.36, 0.56, 12, 0x5c3c22, -hw + 0.72, 0.28, zN + 5.15);
+      b.cyl(0.33, 0.33, 0.036, 12, 0x244684, -hw + 0.72, 0.598, zN + 5.15, 0, 0, 0, 'water');
+      b.addRug(0.2, zN + 4.0, 2.2, 1.6, 0x2f4d6c, 0xd4a438);
+      b.addStool(-hw + 1.35, zN + 3.05);
+    },
+  },
+
+  // 36. Maury Kin Transhumance Ostal (Prades d'Aillou) — Pyrenean shepherd kin house with salt tubs & flock tallies
+  int_prades_maury_kin: {
+    W: 8.4, D: 7.2, H: 3.35, cam: 12.4,
+    slots: [wallSlot(8.4, 7.2, 'N', 2.0, 'larder'), wallSlot(8.4, 7.2, 'W', 0.6, 'study_table'), wallSlot(8.4, 7.2, 'S', 2.4, 'chest_coffer')],
+    build(b) {
+      const { hw, zN } = b.buildShell({ W: 8.4, D: 7.2, H: 3.35, wallCol: 0xcdc4b2, dadoCol: 0x766c5c, trimCol: 0x523720, floorStyle: 'flagstone', floorColA: 0x78736a, floorColB: 0x646058, stoneWall: true, windows: [{ wall: 'N', pos: -2.0, y: 1.95, w: 0.96, h: 0.92, lit: true }] });
+      b.addHearth(-0.3, zN + 0.28, 0, { lit: true, wide: 1.55, stoneCol: 0x706c64, hoodH: 2.85, cauldron: true });
+      b.addBed(hw - 0.74, zN + 2.8, 0, { wood: 0x52341b, blanket: 0x7e5a38 });
+      // Shearing table & salt-block tubs on East south corner
+      b.addCrate(hw - 0.68, zN + 4.7, 0.74, 0.56, 0.64, 0.05, 0x78502e);
+      b.addSack(-hw + 0.65, zN + 1.5, 0xe2d8c4, 1.05);
+      b.addBarrel(-hw + 0.65, zN + 2.35, 0.28, 0.70, 0x694324);
+      b.addRug(0, zN + 3.6, 2.0, 1.4, 0xc8b48e, 0x7c5c3c);
+      b.addStool(0.4, zN + 2.4);
+    },
+  },
+
+  // 37. Comus High-Meadow Borde (Comus Pastures) — alpine timber-and-slate shepherd shelter with drying herbs
+  int_comus_shepherd_borde: {
+    W: 8.0, D: 6.8, H: 3.25, cam: 12.2,
+    slots: [wallSlot(8.0, 6.8, 'N', 1.9, 'larder'), wallSlot(8.0, 6.8, 'E', 0.6, 'alchemy_table'), wallSlot(8.0, 6.8, 'S', -2.2, 'chest_coffer')],
+    build(b) {
+      const { hw, zN } = b.buildShell({ W: 8.0, D: 6.8, H: 3.25, wallCol: 0x726d64, dadoCol: 0x58534c, trimCol: 0x45301c, floorStyle: 'flagstone', floorColA: 0x68655e, floorColB: 0x57544e, stoneWall: true, windows: [{ wall: 'N', pos: -2.0, y: 1.92, w: 0.90, h: 0.88, lit: true }] });
+      b.addHearth(-0.5, zN + 0.28, 0, { lit: true, wide: 1.48, stoneCol: 0x646058, hoodH: 2.75, cauldron: true });
+      // Drying alpine gentian & mountain rue herb bundles + copper milk pails along West wall
+      b.addWallRack(-hw + 0.24, zN + 2.5, Math.PI / 2, 2.2, 1.68, 3, 0x52341b, (k, sy, toW) => {
+        for (const lx of [-0.68, 0, 0.68]) {
+          b.sphere(0.14, k === 1 ? 0xd4a438 : 0x487a44, ...toW(lx, sy + 0.14, 0), 1.1, 0.8, 0.9, 'matte', 1);
+        }
+      });
+      b.cyl(0.20, 0.16, 0.36, 10, 0xb86d3b, -hw + 0.72, 0.18, zN + 4.4, 0, 0, 0, 'metal');
+      b.cyl(0.20, 0.16, 0.36, 10, 0xb86d3b, -hw + 0.72, 0.18, zN + 5.05, 0, 0, 0, 'metal');
+      b.addRug(0, zN + 3.5, 1.9, 1.3, 0x567248, 0xb89c68);
+    },
+  },
+
+  // 38. Col de Camurac Frontier Post (Camurac Frontier) — royal/Foix border garrison & Inquisition checkpoint
+  int_camurac_frontier_post: {
+    W: 9.0, D: 7.6, H: 3.55, cam: 13.0,
+    slots: [wallSlot(9.0, 7.6, 'N', 2.2, 'study_table'), wallSlot(9.0, 7.6, 'W', 0.8, 'bookshelf'), wallSlot(9.0, 7.6, 'S', 2.6, 'chest_coffer')],
+    build(b) {
+      const { hw, zN } = b.buildShell({ W: 9.0, D: 7.6, H: 3.55, wallCol: 0x8a8b8e, dadoCol: 0x62656a, trimCol: 0x433020, floorStyle: 'flagstone', floorColA: 0x76787c, floorColB: 0x626468, stoneWall: true, windows: [{ wall: 'N', pos: -2.2, y: 2.02, w: 0.92, h: 1.0, lit: true }] });
+      b.addHearth(-0.4, zN + 0.28, 0, { lit: true, wide: 1.6, stoneCol: 0x6e7074, hoodH: 3.05, cauldron: false });
+      b.addBanner(-2.1, 2.25, zN + 0.13, 0, 0x9e1f24, 0xe2b13c, 0.80, 1.55);
+      b.addBanner(hw - 0.13, 2.25, zN + 2.2, -Math.PI / 2, 0x224278, 0xe2b13c, 0.80, 1.55);
+      b.addWeaponStand(hw - 0.48, zN + 4.0, -Math.PI / 2);
+      b.addArmorMannequin(hw - 0.82, zN + 1.15, -0.4, 0x9e1f24);
+      b.addBed(-hw + 0.78, zN + 1.75, 0, { wood: 0x4c2f1a, blanket: 0x7c2628 });
+      b.addRug(0.2, zN + 4.0, 2.4, 1.6, 0x7c2628, 0xd4a438);
+      b.addSconce(-hw + 0.14, 2.15, zN + 3.2); b.addSconce(hw - 0.14, 2.15, zN + 3.2);
+    },
+  },
+
+  // 39. Authié Brothers' Former Notary House (Ax-les-Thermes) — walnut notarial archive & secret Cathar ledger room
+  int_ax_authie_notary: {
+    W: 9.4, D: 8.0, H: 3.65, cam: 13.4,
+    slots: [wallSlot(9.4, 8.0, 'N', -2.2, 'bookshelf'), wallSlot(9.4, 8.0, 'E', -0.4, 'study_table'), wallSlot(9.4, 8.0, 'S', 2.8, 'chest_coffer')],
+    build(b) {
+      const { hw, zN } = b.buildShell({ W: 9.4, D: 8.0, H: 3.65, wallCol: 0xe6dac2, dadoCol: 0x543824, trimCol: 0x3e2616, floorStyle: 'herringbone', floorColA: 0x7d5532, floorColB: 0x674325, windows: [{ wall: 'N', pos: 2.3, y: 2.08, w: 1.12, h: 1.12, lit: true }] });
+      b.addHearth(0.2, zN + 0.28, 0, { lit: true, wide: 1.65, stoneCol: 0x867e70, hoodH: 3.15, cauldron: false });
+      // Notarial deed pigeonholes along West wall + scholar's reading table
+      b.addWallRack(-hw + 0.24, zN + 3.2, Math.PI / 2, 2.4, 1.75, 4, 0x4a2e18, (_k, sy, toW) => {
+        for (const lx of [-0.75, -0.25, 0.25, 0.75]) b.cyl(0.048, 0.048, 0.28, 7, 0xefe3c8, ...toW(lx, sy + 0.05, 0), Math.PI / 2);
+      });
+      b.addRug(0, zN + 4.2, 3.0, 2.2, 0x2a486e, 0xd4a438);
+      b.addTable(0, zN + 4.2, 1.9, 0.96, 0, 0x4e301c, (toW) => {
+        b.box(0.56, 0.036, 0.40, 0xf0e4ca, ...toW(-0.25, 0.822, 0));
+        b.cyl(0.05, 0.06, 0.14, 8, 0xc99c3c, ...toW(0.45, 0.87, -0.14), 0, 0, 0, 'metal');
+      });
+      b.addStool(0, zN + 5.05);
+      b.addSconce(-hw + 0.14, 2.2, zN + 1.4); b.addSconce(hw - 0.14, 2.2, zN + 1.4);
+    },
+  },
+
+  // 40. Bassin des Ladres Thermal Bathhouse (Ax-les-Thermes) — Romanesque sulfur-spring pool with raised stone curb
+  int_ax_thermal_bathhouse: {
+    W: 9.6, D: 8.2, H: 3.7, cam: 13.6,
+    slots: [wallSlot(9.6, 8.2, 'W', -1.6, 'larder'), wallSlot(9.6, 8.2, 'E', -1.6, 'alchemy_table'), wallSlot(9.6, 8.2, 'S', 2.8, 'chest_coffer')],
+    build(b) {
+      const { hw, zN, H } = b.buildShell({ W: 9.6, D: 8.2, H: 3.7, wallCol: 0x9c988e, dadoCol: 0x6f7578, trimCol: 0x4b4740, floorStyle: 'checker', floorColA: 0x9b968a, floorColB: 0x76746c, stoneWall: true, windows: [{ wall: 'N', pos: -2.4, y: 2.15, w: 0.86, h: 1.15, lit: true }, { wall: 'N', pos: 2.4, y: 2.15, w: 0.86, h: 1.15, lit: true }] });
+      // Central raised stone coping curb surrounding steaming turquoise thermal spring water (strictly >= 24mm separation)
+      const pz = zN + 3.6;
+      b.box(3.4, 0.36, 0.28, 0x8a867c, 0, 0.18, pz - 1.16);
+      b.box(3.4, 0.36, 0.28, 0x8a867c, 0, 0.18, pz + 1.16);
+      b.box(0.28, 0.36, 2.02, 0x8a867c, -1.56, 0.18, pz);
+      b.box(0.28, 0.36, 2.02, 0x8a867c, 1.56, 0.18, pz);
+      b.box(2.82, 0.04, 2.02, 0x3ac6cc, 0, 0.26, pz, 0, 'water');
+      // Brass sulfur-spring lion-spout fountain head on north curb + warming braziers
+      b.box(0.56, 0.72, 0.38, 0x7e7a70, 0, 0.72, pz - 1.18);
+      b.cyl(0.06, 0.08, 0.26, 8, 0xd4a438, 0, 0.76, pz - 0.94, Math.PI / 2, 0, 0, 'metal');
+      for (const bx of [-hw + 0.82, hw - 0.82]) {
+        b.cyl(0.32, 0.22, 0.56, 8, 0x353942, bx, 0.28, zN + 1.0, 0, 0, 0, 'metal');
+        b.sphere(0.20, 0xff9238, bx, 0.62, zN + 1.0, 1.1, 0.6, 1.1, 'emissive', 0);
+      }
+      // Linen towel benches along rear corners
+      b.box(0.46, 0.44, 1.65, 0x6b4528, -hw + 0.52, 0.22, zN + 5.2);
+      b.box(0.38, 0.06, 0.56, 0xf2ead8, -hw + 0.52, 0.48, zN + 5.2);
+      b.addSconce(-1.8, 2.25, zN + 0.14); b.addSconce(1.8, 2.25, zN + 0.14);
+      for (const sx of [-1, 1]) b.box(0.24, H - 0.05, 0.26, 0x7e7a70, sx * (hw - 0.18), (H - 0.01) / 2, zN + 3.6);
+    },
+  },
+
+  // 41. Pog de Montségur Pilgrim Hermitage (Montségur Crag) — austere limestone mountain cell & 1244 memorial stele
+  int_montsegur_hermitage: {
+    W: 8.4, D: 7.4, H: 3.5, cam: 12.6,
+    slots: [wallSlot(8.4, 7.4, 'N', 0, 'lectern'), wallSlot(8.4, 7.4, 'W', -0.4, 'shrine_cabinet'), wallSlot(8.4, 7.4, 'S', 2.4, 'chest_coffer')],
+    build(b) {
+      const { hw, zN } = b.buildShell({ W: 8.4, D: 7.4, H: 3.5, wallCol: 0x8b8982, dadoCol: 0x66655f, trimCol: 0x453b30, floorStyle: 'flagstone', floorColA: 0x74726b, floorColB: 0x626059, stoneWall: true, windows: [{ wall: 'N', pos: -2.1, y: 2.05, w: 0.65, h: 1.25, lit: true }, { wall: 'N', pos: 2.1, y: 2.05, w: 0.65, h: 1.25, lit: true }] });
+      // Stone memorial stele to the 1244 Prat dels Cremats martyrs on East wall
+      b.box(0.42, 1.75, 0.92, 0x9c9990, hw - 0.42, 0.875, zN + 2.4);
+      b.box(0.08, 0.46, 0.08, 0xd8d2c4, hw - 0.66, 1.18, zN + 2.4);
+      b.box(0.08, 0.08, 0.36, 0xd8d2c4, hw - 0.66, 1.24, zN + 2.4);
+      // Simple straw pallet of a Bon Homme hermit & stone hearth bowl
+      b.addBed(hw - 0.78, zN + 5.0, 0, { wood: 0x4f3520, blanket: 0x3b4858 });
+      b.cyl(0.38, 0.28, 0.44, 10, 0x5c5a54, -hw + 1.05, 0.22, zN + 1.25);
+      b.sphere(0.22, 0xffa842, -hw + 1.05, 0.50, zN + 1.25, 1.1, 0.65, 1.1, 'emissive', 0);
+      b.addRug(0, zN + 3.6, 1.8, 1.8, 0x364456, 0xc8b272);
+      b.addSconce(-1.4, 2.15, zN + 0.14); b.addSconce(1.4, 2.15, zN + 0.14);
+    },
+  },
 };
 
 // Wall-flush verified slots for the 16 existing unique int_*.glb models (inner walls: W=2.55, E=11.45, N=3.10, S=10.85)
@@ -1294,7 +1513,7 @@ function computeWalkRowsAndAudit(tris, W, D, slots) {
 // ---------------------------------------------------------------------------
 // Main: Generate 31 New GLBs + Audit All 47 Interior GLBs
 // ---------------------------------------------------------------------------
-console.log('=== Building 31 Purpose-Built Unique Interior GLBs ===');
+console.log(`=== Building ${Object.keys(NEW_INTERIORS).length} Purpose-Built Unique Interior GLBs ===`);
 let newTotalKb = 0;
 for (const [name, spec] of Object.entries(NEW_INTERIORS)) {
   const b = new RoomBuilder();
@@ -1305,9 +1524,9 @@ for (const [name, spec] of Object.entries(NEW_INTERIORS)) {
   newTotalKb += kb;
   console.log(`  [BUILT] ${name.padEnd(32)} ${spec.W}×${spec.D}m | ${String(tris).padStart(4)} tris | ${kb.toFixed(1)} KB`);
 }
-console.log(`Built 31 new interior GLBs (${(newTotalKb / 1024).toFixed(2)} MB total).\n`);
+console.log(`Built ${Object.keys(NEW_INTERIORS).length} new interior GLBs (${(newTotalKb / 1024).toFixed(2)} MB total).\n`);
 
-console.log('=== Auditing All 47 Interior GLBs (Walkability + Wall-Flush Fixtures) ===');
+console.log(`=== Auditing All ${Object.keys(EXISTING_SLOTS).length + Object.keys(NEW_INTERIORS).length} Interior GLBs (Walkability + Wall-Flush Fixtures) ===`);
 const dm = await loadDraco();
 const auditReport = {};
 let totalIssues = 0;
@@ -1353,7 +1572,7 @@ function tri2DOverlapArea(ax0, ay0, ax1, ay1, ax2, ay2, bx0, by0, bx1, by1, bx2,
   for (let i = 1; i + 1 < poly.length; i++) a += 0.5 * Math.abs((poly[i][0] - poly[0][0]) * (poly[i + 1][1] - poly[0][1]) - (poly[i + 1][0] - poly[0][0]) * (poly[i][1] - poly[0][1]));
   return a;
 }
-console.log('\n=== Coplanar Z-Fighting Self-Audit (31 New Interiors, sep < 12mm, ny >= -0.3) ===');
+console.log(`\n=== Coplanar Z-Fighting Self-Audit (${Object.keys(NEW_INTERIORS).length} New Interiors, sep < 12mm, ny >= -0.3) ===`);
 let totalCoplanarPairs = 0;
 for (const name of Object.keys(NEW_INTERIORS).sort()) {
   const buf = fs.readFileSync(path.join(MODELS_DIR, `${name}.glb`)), jLen = buf.readUInt32LE(12);
@@ -1394,5 +1613,5 @@ for (const name of Object.keys(NEW_INTERIORS).sort()) {
   totalCoplanarPairs += hits.length;
   if (hits.length) console.log(`  [ZFIGHT] ${name.padEnd(32)} pairs=${hits.length} | ${hits.slice(0, 3).join(' ; ')}`);
 }
-if (totalCoplanarPairs > 0) { console.error(`FAILED: ${totalCoplanarPairs} coplanar overlap pairs remain across 31 new interiors.`); process.exit(1); }
-console.log('  [PASS] All 31 new interiors have 0 coplanar overlaps (sep < 12mm).');
+if (totalCoplanarPairs > 0) { console.error(`FAILED: ${totalCoplanarPairs} coplanar overlap pairs remain across ${Object.keys(NEW_INTERIORS).length} new interiors.`); process.exit(1); }
+console.log(`  [PASS] All ${Object.keys(NEW_INTERIORS).length} new interiors have 0 coplanar overlaps (sep < 12mm).`);

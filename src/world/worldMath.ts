@@ -1,4 +1,6 @@
-export const WORLD_W = 240, WORLD_D = 240, WATER_LEVEL = 0.08;
+import type { WorldZoneData } from '../core/types';
+
+export const WORLD_W = 960, WORLD_D = 960, WATER_LEVEL = 0.08;
 
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -59,32 +61,84 @@ function sampleCatmullRom(pts: Array<[number, number, number]>, stepsPerSeg: num
 }
 
 export function buildRiverSystem(seed: number, W = WORLD_W, D = WORLD_D): RiverSystem {
-  const rng = mulberry32(seed ^ 0x51a9c3), j = (amp: number) => (rng() * 2 - 1) * amp, bend = (rng() * 2 - 1) * 14;
+  const rng = mulberry32(seed ^ 0x51a9c3), j = (amp: number) => (rng() * 2 - 1) * amp;
+  const sx = W / 960, sz = D / 960, sw = Math.max(0.75, Math.min(1.45, Math.sqrt(sx * sz)));
+  const pt = (x: number, z: number, w: number): [number, number, number] => [x * sx, z * sz, w * sw];
+  // Main river (Ariège): flows north-northwest from Ax-les-Thermes valley through Pine Crossroads & Wheat Farms past Valfoix's western ramparts
   const main = sampleCatmullRom([
-    [-4, clamp(122 + bend * 0.7 + j(8), 104, 140), 3.1], [28, clamp(134 + bend * 0.5 + j(9), 116, 152), 3.2],
-    [64, clamp(148 + j(11), 132, 164), 3.5], [102, clamp(150 - bend * 0.4 + j(11), 132, 166), 3.6],
-    [142, clamp(154 - bend * 0.5 + j(11), 136, 170), 3.7], [180, clamp(166 + j(10), 146, 180), 3.6],
-    [214, clamp(172 + j(9), 152, 186), 3.5], [244, clamp(168 + j(9), 148, 186), 3.4],
-  ], 18, 'main');
-  const conf = main[Math.min(main.length - 1, Math.max(10, Math.round(main.length * (0.27 + rng() * 0.14))))];
-  const tribStartX = clamp(36 + j(10), 28, 52);
+    pt(492 + j(12), 968, 4.4), pt(412 + j(12), 840 + j(10), 4.5), pt(382 + j(14), 690 + j(12), 4.7),
+    pt(318 + j(14), 545 + j(12), 4.9), pt(222 + j(12), 430 + j(12), 5.1), pt(168 + j(12), 315 + j(10), 5.2),
+    pt(142 + j(10), 215 + j(10), 5.2), pt(118 + j(10), 95 + j(10), 5.0), pt(96 + j(10), -12, 4.8),
+  ], 24, 'main');
+  const conf = main[Math.min(main.length - 1, Math.max(12, Math.round(main.length * (0.41 + rng() * 0.06))))];
+  // Tributary (Hers-Vif / Lasset): drops south from NE alpine ridge through Gorges de la Frau past River Shrine to join the Ariège
   const trib = sampleCatmullRom([
-    [tribStartX, 30, 1.9], [clamp(tribStartX + 6 + j(6), 30, 56), 60 + j(5), 2.2],
-    [clamp(lerp(tribStartX + 8, conf.x, 0.45) + j(6), 36, 66), 98 + j(6), 2.5], [conf.x - 6 + j(5), conf.z - 20, 2.7], [conf.x, conf.z, 2.9],
-  ], 16, 'trib');
-  const all = [...main, ...trib], waterDistGrid = new Float32Array(W * D);
-  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
-    let best = 1e9;
-    for (let i = 0; i < all.length; i++) { const d = Math.hypot(x - all[i].x, z - all[i].z) - all[i].w; if (d < best) best = d; }
-    waterDistGrid[z * W + x] = best;
+    pt(745 + j(12), 88 + j(10), 2.5), pt(662 + j(10), 192 + j(10), 2.8), pt(636 + j(10), 305 + j(10), 3.1),
+    pt(590 + j(10), 455 + j(10), 3.5), pt(475 + j(12), 495 + j(10), 3.8),
+    [conf.x + 26 * sx, conf.z - 16 * sz, 4.0 * sw], [conf.x, conf.z, 4.2 * sw],
+  ], 20, 'trib');
+  const all = [...main, ...trib], waterDistGrid = new Float32Array(W * D).fill(1e5);
+  // Fast narrow-band exact distance stamp (24m around every river sample) + 2-pass chamfer sweep for distant tiles
+  const BAND = Math.ceil(24 * sw);
+  for (let i = 0; i < all.length; i++) {
+    const s = all[i], r = BAND + Math.ceil(s.w);
+    const x0 = Math.max(0, Math.floor(s.x - r)), x1 = Math.min(W - 1, Math.ceil(s.x + r));
+    const z0 = Math.max(0, Math.floor(s.z - r)), z1 = Math.min(D - 1, Math.ceil(s.z + r));
+    for (let z = z0; z <= z1; z++) {
+      const row = z * W, dz = z - s.z;
+      for (let x = x0; x <= x1; x++) {
+        const d = Math.hypot(x - s.x, dz) - s.w;
+        if (d < waterDistGrid[row + x]) waterDistGrid[row + x] = d;
+      }
+    }
+  }
+  for (let z = 0; z < D; z++) {
+    const row = z * W;
+    for (let x = 0; x < W; x++) {
+      let d = waterDistGrid[row + x];
+      if (d <= 16) continue;
+      if (x > 0) d = Math.min(d, waterDistGrid[row + x - 1] + 1);
+      if (z > 0) { d = Math.min(d, waterDistGrid[row - W + x] + 1); if (x > 0) d = Math.min(d, waterDistGrid[row - W + x - 1] + 1.4142); if (x < W - 1) d = Math.min(d, waterDistGrid[row - W + x + 1] + 1.4142); }
+      waterDistGrid[row + x] = d;
+    }
+  }
+  for (let z = D - 1; z >= 0; z--) {
+    const row = z * W;
+    for (let x = W - 1; x >= 0; x--) {
+      let d = waterDistGrid[row + x];
+      if (d <= 16) continue;
+      if (x < W - 1) d = Math.min(d, waterDistGrid[row + x + 1] + 1);
+      if (z < D - 1) { d = Math.min(d, waterDistGrid[row + W + x] + 1); if (x < W - 1) d = Math.min(d, waterDistGrid[row + W + x + 1] + 1.4142); if (x > 0) d = Math.min(d, waterDistGrid[row + W + x - 1] + 1.4142); }
+      waterDistGrid[row + x] = d;
+    }
+  }
+  // Spatial 32m cell grid for O(1) nearestSample() queries across 960×960
+  const GCELL = 32, gw = Math.ceil(W / GCELL) + 1, gd = Math.ceil(D / GCELL) + 1;
+  const gridAll: RiverSample[][] = Array.from({ length: gw * gd }, () => []);
+  for (const s of all) {
+    const gx = clamp(Math.floor(s.x / GCELL), 0, gw - 1), gz = clamp(Math.floor(s.z / GCELL), 0, gd - 1);
+    gridAll[gz * gw + gx].push(s);
   }
   return {
     main, trib, all, confluence: [conf.x, conf.z], waterDistGrid,
     waterDist: (x, z) => sampleHeightBilinear(waterDistGrid, W, D, x, z),
     nearestSample(x, z, riverId) {
-      const list = riverId === 'main' ? main : riverId === 'trib' ? trib : all;
-      let best = list[0], bestD = 1e9;
-      for (let i = 0; i < list.length; i++) { const d = Math.hypot(x - list[i].x, z - list[i].z); if (d < bestD) { bestD = d; best = list[i]; } }
+      let best: RiverSample | null = null, bestD = 1e9;
+      if (!riverId) {
+        const gx0 = clamp(Math.floor(x / GCELL), 0, gw - 1), gz0 = clamp(Math.floor(z / GCELL), 0, gd - 1);
+        for (let r = 0; r <= 2 && !best; r++) {
+          for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+            const cx = gx0 + dx, cz = gz0 + dz; if (cx < 0 || cz < 0 || cx >= gw || cz >= gd) continue;
+            const list = gridAll[cz * gw + cx];
+            for (let i = 0; i < list.length; i++) { const d = Math.hypot(x - list[i].x, z - list[i].z); if (d < bestD) { bestD = d; best = list[i]; } }
+          }
+        }
+      }
+      if (!best) {
+        const list = riverId === 'main' ? main : riverId === 'trib' ? trib : all;
+        best = list[0];
+        for (let i = 0; i < list.length; i++) { const d = Math.hypot(x - list[i].x, z - list[i].z); if (d < bestD) { bestD = d; best = list[i]; } }
+      }
       return { sample: best, dist: bestD, signedDist: bestD - best.w };
     },
   };
@@ -260,7 +314,8 @@ export function routeRoadAStar(
   };
   const DIRS: ReadonlyArray<readonly [number, number, number]> = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [-1, 1, 1.414], [1, -1, 1.414], [-1, -1, 1.414]];
   let found = false, steps = 0;
-  while (heapIdx.length > 0 && steps++ < 90000) {
+  const maxSteps = Math.max(90000, Math.min(480000, Math.round(W * D * 0.52))), hWeight = W > 400 ? 1.35 : 1.0;
+  while (heapIdx.length > 0 && steps++ < maxSteps) {
     const cur = pop();
     if (cur === goalIdx) { found = true; break; }
     if (closed[cur]) continue;
@@ -279,10 +334,14 @@ export function routeRoadAStar(
       else if (wd < 0.0) cost += (Math.hypot(nx - rivers.confluence[0], nz - rivers.confluence[1]) < 19 || existingBridges.some((b) => Math.hypot(nx - b.x, nz - b.z) < 22)) ? 260.0 : 19.0;
       else if (wd < 4.5) cost += (4.5 - wd) * 4.8;
       const ng = curG + cost;
-      if (ng < gScore[nIdx]) { gScore[nIdx] = ng; prev[nIdx] = cur; push(nIdx, ng + Math.hypot(goalX - nx, goalZ - nz)); }
+      if (ng < gScore[nIdx]) { gScore[nIdx] = ng; prev[nIdx] = cur; push(nIdx, ng + Math.hypot(goalX - nx, goalZ - nz) * hWeight); }
     }
   }
-  if (!found) return [[startX, startZ], [goalX, goalZ]];
+  if (!found) {
+    const fb: Array<[number, number]> = [], nSteps = Math.max(2, Math.ceil(Math.hypot(goalX - startX, goalZ - startZ)));
+    for (let s = 0; s <= nSteps; s++) fb.push([Math.round(lerp(startX, goalX, s / nSteps)), Math.round(lerp(startZ, goalZ, s / nSteps))]);
+    return fb;
+  }
   const raw: Array<[number, number]> = [];
   for (let p = goalIdx; p !== -1; p = prev[p]) raw.push([p % W, (p - (p % W)) / W]);
   return raw.reverse();
@@ -303,4 +362,70 @@ export function smoothRoadPolyline(pts: Array<[number, number]>, lockedIndices: 
 export function localToWorld(ox: number, oz: number, yaw: number, lx: number, lz: number): [number, number] {
   const c = Math.cos(yaw), s = Math.sin(yaw);
   return [ox + lx * c + lz * s, oz - lx * s + lz * c];
+}
+
+// Compact synchronous terrain packing (1-byte delta-Int16 quantized height + RLE tileType -> ~1.3MB for 960×960)
+function bytesToBase64(bytes: Uint8Array): string {
+  const gBuf = (globalThis as { Buffer?: { from(b: Uint8Array): { toString(enc: string): string } } }).Buffer;
+  if (gBuf) return gBuf.from(bytes).toString('base64');
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  return btoa(bin);
+}
+function base64ToBytes(b64: string): Uint8Array {
+  const gBuf = (globalThis as { Buffer?: { from(s: string, enc: string): Uint8Array } }).Buffer;
+  if (gBuf) { const b = gBuf.from(b64, 'base64'); return new Uint8Array(b.buffer, b.byteOffset, b.byteLength); }
+  const bin = atob(b64), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export function packZoneTerrain(height: ArrayLike<number>, tileType: ArrayLike<number>, W: number, D: number): string {
+  const N = W * D, rle: number[] = [];
+  for (let i = 0; i < N;) {
+    const v = (tileType[i] ?? 0) & 0xff;
+    let run = 1;
+    while (i + run < N && run < 255 && ((tileType[i + run] ?? 0) & 0xff) === v) run++;
+    rle.push(run, v); i += run;
+  }
+  const hBuf = new Uint8Array(N * 3);
+  let hp = 0, prevQ = 0;
+  for (let i = 0; i < N; i++) {
+    const q = clamp(Math.round((height[i] ?? 0) * 100), -32000, 32000), d = q - prevQ;
+    prevQ = q;
+    if (d >= -127 && d <= 127) { hBuf[hp++] = d & 0xff; }
+    else { hBuf[hp++] = 0x80; hBuf[hp++] = q & 0xff; hBuf[hp++] = (q >> 8) & 0xff; }
+  }
+  const out = new Uint8Array(12 + rle.length + hp), dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x4d543101, true); dv.setUint16(4, W, true); dv.setUint16(6, D, true); dv.setUint32(8, rle.length, true);
+  out.set(rle, 12); out.set(hBuf.subarray(0, hp), 12 + rle.length);
+  return bytesToBase64(out);
+}
+
+export function ensureZoneTerrainUnpacked(zone: WorldZoneData): void {
+  if ((zone.height?.length ?? 0) >= zone.width * zone.depth && (zone.tileType?.length ?? 0) >= zone.width * zone.depth) return;
+  if (!zone.packedTerrain) return;
+  const bytes = base64ToBytes(zone.packedTerrain), dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const W = dv.getUint16(4, true), D = dv.getUint16(6, true), rleLen = dv.getUint32(8, true), N = W * D;
+  const tileType = new Uint8Array(N), height = new Float32Array(N);
+  let tp = 0;
+  for (let i = 12, end = 12 + rleLen; i + 1 < end && tp < N; i += 2) {
+    const run = bytes[i], v = bytes[i + 1];
+    tileType.fill(v, tp, Math.min(N, tp + run)); tp += run;
+  }
+  let hp = 12 + rleLen, prevQ = 0;
+  for (let i = 0; i < N && hp < bytes.length; i++) {
+    const b = bytes[hp++];
+    let q: number;
+    if (b === 0x80) {
+      const raw = bytes[hp] | (bytes[hp + 1] << 8); hp += 2;
+      q = raw >= 0x8000 ? raw - 0x10000 : raw;
+    } else {
+      const d = b >= 128 ? b - 256 : b;
+      q = prevQ + d;
+    }
+    prevQ = q; height[i] = q * 0.01;
+  }
+  zone.height = height as unknown as number[];
+  zone.tileType = tileType as unknown as number[];
 }

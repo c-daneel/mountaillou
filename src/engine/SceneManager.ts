@@ -16,7 +16,7 @@ export class SceneManager {
   public readonly camera: THREE.PerspectiveCamera; public readonly camState: CameraState;
   private sunLight: THREE.DirectionalLight; private hemiLight: THREE.HemisphereLight; private fillLight: THREE.DirectionalLight; private rimLight: THREE.DirectionalLight;
   private skyMesh: THREE.Mesh; private horizonMountains: THREE.Mesh; private sunOffset = new THREE.Vector3(34, 82, 46);
-  private activeLightingZoneMode: 'overworld' | 'interior' | 'crypt' = 'overworld'; private lastToneMapping: THREE.ToneMapping = THREE.NeutralToneMapping;
+  private activeLightingZoneMode: 'overworld' | 'interior' | 'crypt' = 'overworld'; private lastToneMapping: THREE.ToneMapping = THREE.NeutralToneMapping; private lastSyncedHours = -1;
   private composer: { render: () => void; setPixelRatio: (r: number) => void; setSize: (w: number, h: number) => void } | null = null;
   private gtaoPass: { setSize: (w: number, h: number) => void; blendIntensity: number } | null = null;
   private bloomPass: { setSize: (w: number, h: number) => void; strength: number } | null = null;
@@ -35,8 +35,8 @@ export class SceneManager {
     this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.toneMappingExposure = 1.06;
     Object.assign(this.renderer.shadowMap, { enabled: true, type: THREE.PCFShadowMap, autoUpdate: true, needsUpdate: true });
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.FogExp2(0x1f2433, 0.0055);
-    this.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 620);
-    this.camState = { target: new THREE.Vector3(182, 9.0, 58), desiredTarget: new THREE.Vector3(182, 9.0, 58), dist: 24, desiredDist: 24, yaw: 0.25, desiredYaw: 0.25, pitch: 0.46, desiredPitch: 0.46 };
+    this.camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.5, 1200);
+    this.camState = { target: new THREE.Vector3(695, 9.0, 535), desiredTarget: new THREE.Vector3(695, 9.0, 535), dist: 24, desiredDist: 24, yaw: 0.25, desiredYaw: 0.25, pitch: 0.46, desiredPitch: 0.46 };
     this.hemiLight = new THREE.HemisphereLight(0xfef3c7, 0x2a2433, 0.95); this.scene.add(this.hemiLight);
     this.sunLight = new THREE.DirectionalLight(0xffe4aa, 2.0);
     this.sunLight.position.set(140, 110, 80); this.sunLight.castShadow = true; this.sunLight.shadow.mapSize.set(2048, 2048);
@@ -59,6 +59,7 @@ export class SceneManager {
       this.renderer.shadowMap.needsUpdate = true;
     });
     eventBus.on('lighting:changed', ({ lighting }) => { this.applyLighting(this.activeLightingZoneMode === 'overworld' ? lighting : this.activeLightingZoneMode); });
+    eventBus.on('state:changed', () => { const h = gameStore.state.timeOfDayHours ?? 10.5; if (this.activeLightingZoneMode === 'overworld' && Math.abs(h - this.lastSyncedHours) > 1e-4) this.syncTimeOfDay(h); });
     eventBus.on('camera:preset', (p) => { this.camState.desiredTarget.set(p.x, p.y, p.z); this.camState.desiredDist = p.dist; this.camState.desiredYaw = p.yaw; this.camState.desiredPitch = p.pitch; });
     eventBus.on('world:settingsChanged', () => {
       this.applyGraphicsQuality(gameStore.state.settings.graphicsQuality);
@@ -119,7 +120,7 @@ export class SceneManager {
     } finally { this.ultraLoading = false; }
   }
   private createSkyDome(): THREE.Mesh {
-    return new THREE.Mesh(new THREE.SphereGeometry(460, 32, 20), new THREE.ShaderMaterial({
+    return new THREE.Mesh(new THREE.SphereGeometry(980, 32, 20), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false,
       uniforms: { uTop: { value: new THREE.Color(0x1a2847) }, uMid: { value: new THREE.Color(0x4c6b94) }, uBot: { value: new THREE.Color(0xd99b66) } },
       vertexShader: `varying vec3 vPos; void main() { vPos = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
@@ -127,19 +128,19 @@ export class SceneManager {
     }));
   }
   private createHorizonMountains(): THREE.Mesh {
-    const geo = new THREE.CylinderGeometry(380, 380, 120, 128, 4, true), pos = geo.attributes.position as THREE.BufferAttribute;
+    const geo = new THREE.CylinderGeometry(820, 820, 160, 128, 4, true), pos = geo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i);
-      if (y > 0) { const ang = Math.atan2(pos.getZ(i), pos.getX(i)); pos.setY(i, y + (Math.sin(ang * 4.0 + 0.6) * 14 + Math.sin(ang * 9.0 - 1.2) * 8 + Math.cos(ang * 15.0 + 2.1) * 3.5) * (y / 60)); }
+      if (y > 0) { const ang = Math.atan2(pos.getZ(i), pos.getX(i)); pos.setY(i, y + (Math.sin(ang * 4.0 + 0.6) * 22 + Math.sin(ang * 9.0 - 1.2) * 12 + Math.cos(ang * 15.0 + 2.1) * 5.5) * (y / 80)); }
     }
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       side: THREE.BackSide, transparent: true, depthTest: true, depthWrite: false, fog: false,
       uniforms: { uLowCol: { value: new THREE.Color(0xc5c4b8) }, uPeakCol: { value: new THREE.Color(0x6e85a0) } },
-      vertexShader: `varying float vH; void main() { vH = clamp((position.y + 30.0) / 105.0, 0.0, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      vertexShader: `varying float vH; void main() { vH = clamp((position.y + 40.0) / 140.0, 0.0, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `uniform vec3 uLowCol, uPeakCol; varying float vH; void main() { gl_FragColor = vec4(mix(uLowCol, uPeakCol, smoothstep(0.18, 0.85, vH)), smoothstep(0.0, 0.14, vH) * (1.0 - smoothstep(0.92, 1.0, vH)) * 0.85); }`,
     }));
-    mesh.position.set(120, -10, 120);
+    mesh.position.set(480, -10, 480);
     return mesh;
   }
   private mapToneMapping(mode: ToneMappingMode): THREE.ToneMapping { return mode === 'agx' ? THREE.AgXToneMapping : mode === 'aces' ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping; }
@@ -180,6 +181,43 @@ export class SceneManager {
     if (this.bloomPass) this.bloomPass.strength = def.bloomStrength; if (this.gtaoPass) this.gtaoPass.blendIntensity = def.gtaoIntensity;
     fog.color.setHex(def.fogColor); fog.density = def.baseFogDensity * THREE.MathUtils.clamp(sliders.fogAmount / 50, 0, 2.2) * 0.55; this.scene.background = new THREE.Color(def.fogColor);
     setEmissiveGlowBoost(isCryptOverride ? Math.max(def.sliders.emissiveGlow, custom.emissiveGlow) : custom.emissiveGlow); setHeroBrightnessBoost(custom.heroBrightness);
+    if (this.activeLightingZoneMode === 'overworld') this.syncTimeOfDay(gameStore.state.timeOfDayHours ?? 10.5);
+  }
+  public syncTimeOfDay(hours: number): void {
+    if (this.activeLightingZoneMode !== 'overworld') return;
+    this.lastSyncedHours = hours;
+    const h = ((hours % 24) + 24) % 24;
+    const def = getLightingPresetDef(gameStore.state.settings.lighting), sliders = gameStore.state.settings.lightingCustom;
+    const u = (this.skyMesh.material as THREE.ShaderMaterial).uniforms, mu = (this.horizonMountains.material as THREE.ShaderMaterial).uniforms;
+    const fog = this.scene.fog as THREE.FogExp2;
+    // Bright day window (8.0..17.0) preserves the crisp tabletop daylight preset verbatim
+    let duskT = 0, nightT = 0;
+    if (h >= 17.0 && h < 20.5) { duskT = Math.sin(((h - 17.0) / 3.5) * Math.PI); nightT = THREE.MathUtils.smoothstep(h, 18.2, 20.5); }
+    else if (h >= 20.5 || h < 5.5) { nightT = 1; }
+    else if (h >= 5.5 && h < 8.0) { duskT = Math.sin(((h - 5.5) / 2.5) * Math.PI); nightT = 1 - THREE.MathUtils.smoothstep(h, 5.5, 7.6); }
+    const baseSkyTop = new THREE.Color(def.skyTop), baseSkyMid = new THREE.Color(def.skyMid), baseSkyBot = new THREE.Color(def.skyBot);
+    const duskCol = new THREE.Color(0xe68448), nightTop = new THREE.Color(0x0a1124), nightMid = new THREE.Color(0x162442), nightBot = new THREE.Color(0x223254);
+    u.uTop.value.copy(baseSkyTop).lerp(nightTop, nightT * 0.88);
+    u.uMid.value.copy(baseSkyMid).lerp(duskCol, duskT * 0.45).lerp(nightMid, nightT * 0.85);
+    u.uBot.value.copy(baseSkyBot).lerp(duskCol, duskT * 0.65).lerp(nightBot, nightT * 0.82);
+    mu.uLowCol.value.setHex(def.mountainLow).lerp(new THREE.Color(0x283652), nightT * 0.80);
+    mu.uPeakCol.value.setHex(def.mountainPeak).lerp(new THREE.Color(0x1b263d), nightT * 0.82);
+    const baseSunCol = this.computeSunColorFromWarmth(sliders.sunWarmth);
+    this.sunLight.color.copy(baseSunCol).lerp(new THREE.Color(0xff9442), duskT * 0.60).lerp(new THREE.Color(0x7ca6e8), nightT * 0.90);
+    this.sunLight.intensity = sliders.sunIntensity * (1 - nightT * 0.78 - duskT * 0.24);
+    const bounceT = THREE.MathUtils.clamp((sliders.ambientIntensity - 0.55) / 1.05, 0, 1);
+    const baseGround = new THREE.Color(def.hemiGroundDark).lerp(new THREE.Color(def.hemiGroundLight), bounceT);
+    this.hemiLight.color.setHex(def.hemiSky).lerp(new THREE.Color(0x5272ab), nightT * 0.84);
+    this.hemiLight.groundColor.copy(baseGround).lerp(new THREE.Color(0x3a2a24), duskT * 0.30).lerp(new THREE.Color(0x161d2e), nightT * 0.78);
+    this.hemiLight.intensity = sliders.ambientIntensity * (1 - nightT * 0.56 - duskT * 0.14);
+    this.fillLight.color.setHex(def.fillColor).lerp(new THREE.Color(0xd9824c), duskT * 0.32).lerp(new THREE.Color(0x4a6da6), nightT * 0.84);
+    this.fillLight.intensity = sliders.fillIntensity * (1 - nightT * 0.68 - duskT * 0.18);
+    this.rimLight.color.setHex(def.rimColor).lerp(new THREE.Color(0xffbe78), duskT * 0.35).lerp(new THREE.Color(0x88b0e8), nightT * 0.82);
+    this.rimLight.intensity = sliders.rimIntensity * (1 - nightT * 0.48 - duskT * 0.10);
+    if (this.bloomPass) this.bloomPass.strength = def.bloomStrength + nightT * 0.10 + duskT * 0.05;
+    fog.color.setHex(def.fogColor).lerp(new THREE.Color(0x52362a), duskT * 0.35).lerp(new THREE.Color(0x151e34), nightT * 0.85);
+    this.scene.background = fog.color.clone();
+    setEmissiveGlowBoost(sliders.emissiveGlow + nightT * 0.95 + duskT * 0.35);
   }
   public focusPoint(x: number, y: number, z: number, snap = false): void {
     const cs = this.camState; cs.desiredTarget.set(x, y, z);
@@ -216,7 +254,7 @@ export class SceneManager {
     if (Math.abs(this.shadowL.y) > 0.98) this.shadowU.set(0, 0, 1);
     this.shadowR.crossVectors(this.shadowU, this.shadowL).normalize(); this.shadowU.crossVectors(this.shadowL, this.shadowR).normalize();
     const isOw = this.activeLightingZoneMode === 'overworld', isDng = this.activeLightingZoneMode === 'crypt';
-    const minB = isOw || isDng ? -6 : -2, maxB = isOw ? 246 : isDng ? 176 : 24;
+    const minB = isOw || isDng ? -6 : -2, maxB = isOw ? 966 : isDng ? 176 : 24;
     const maxHoriz = isOw ? Math.min(144, cs.dist * 1.48 + 38) : isDng ? Math.min(118, cs.dist * 1.38 + 38) : 32;
     const yHigh = cs.target.y + 5, yLow = isOw ? Math.min(cs.target.y - 2, 0.5) : -0.5;
     let minR = Infinity, maxR = -Infinity, minU = Infinity, maxU = -Infinity, sumL = 0, cnt = 0;

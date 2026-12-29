@@ -202,6 +202,31 @@ try {
     });
     assert.ok(chateauOutline && chateauOutline.visible && Math.abs(chateauOutline.outlineScale - chateauOutline.instScale) < 1e-4, `Château outline scale mismatch: ${JSON.stringify(chateauOutline)}`);
 
+    // Verify fixed 16-light pool, static prop/window light anchors, dynamic handheld lantern, and day->night intensity boost
+    const nightLightCheck = await page.evaluate(async () => {
+      const g = window.__MONT_GAME__, wait2 = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const setHour = async (h) => { g.store.state.timeOfDayHours = h; g.eventBus.emit('time:changed', { hours: h }); await wait2(); };
+      const origH = g.store.state.timeOfDayHours;
+      await setHour(12.0);
+      const daySum = g.streamer.sharedPointLights.reduce((s, l) => s + l.intensity, 0);
+      const daySun = g.sceneMgr.sunLight.intensity;
+      await setHour(22.0);
+      const nightActive = g.streamer.sharedPointLights.filter((l) => l.intensity > 0.5).length;
+      const nightSum = g.streamer.sharedPointLights.reduce((s, l) => s + l.intensity, 0);
+      const nightSun = g.sceneMgr.sunLight.intensity;
+      const poolLen = g.streamer.sharedPointLights.length;
+      const anchorCount = g.streamer.lightAnchors.length;
+      const dynCount = g.streamer.dynamicLightAnchors.length;
+      await setHour(origH);
+      return { poolLen, anchorCount, dynCount, daySum, nightSum, nightActive, daySun, nightSun };
+    });
+    assert.equal(nightLightCheck.poolLen, 8, `Expected fixed 8-light pool, got ${nightLightCheck.poolLen}`);
+    assert.ok(nightLightCheck.anchorCount >= 40, `Expected >=40 overworld static light anchors, got ${nightLightCheck.anchorCount}`);
+    assert.ok(nightLightCheck.dynCount >= 1, `Expected >=1 dynamic character light (Mireille lantern staff), got ${nightLightCheck.dynCount}`);
+    assert.ok(nightLightCheck.nightActive >= 6, `Expected >=6 active point lights in Montaillou at night, got ${nightLightCheck.nightActive}`);
+    assert.ok(nightLightCheck.nightSum > nightLightCheck.daySum * 4, `Expected night point-light total (${nightLightCheck.nightSum.toFixed(1)}) > 4x midday (${nightLightCheck.daySum.toFixed(1)})`);
+    assert.ok(nightLightCheck.nightSun < nightLightCheck.daySun * 0.4, `Expected night moon directional light (${nightLightCheck.nightSun.toFixed(2)}) < 40% of midday sun (${nightLightCheck.daySun.toFixed(2)})`);
+
     // Verify character plate tiny XP bars render directly under Lv and reflect XP progress
     const xpBarCheck = await page.evaluate(() => {
       const g = window.__MONT_GAME__;
@@ -390,6 +415,42 @@ try {
 
   // 3. Dialogue -> Shop -> 3-Tier Smithy Tempering (Bug #3) -> Bag & 3D Paper-Doll Armory Shot #4
   await check('Dialogue -> Smithy Forge Tempering (+2 ATK) -> Bag 3D Paper-Doll & Armory QA screenshot', async () => {
+    // Verify clicking on walkable ground outside dialogue card implicitly leaves dialogue and starts walking
+    await page.evaluate(() => {
+      window.__MONT_GAME__.eventBus.emit('dialogue:open', { dialogueId: 'dlg_pierre_shepherd' });
+    });
+    await page.waitForSelector('.dialogue-card', { timeout: 5000 });
+    const clickTarget = await page.evaluate(() => {
+      const g = window.__MONT_GAME__, h = g.store.state.party[0], rect = document.querySelector('.dialogue-card')?.getBoundingClientRect();
+      const cam = g.sceneMgr.camera, cw = window.innerWidth, ch = window.innerHeight;
+      const maxY = rect ? Math.min(ch * 0.48, rect.top - 40) : ch * 0.42;
+      for (const fx of [0.5, 0.38, 0.62, 0.28, 0.72]) {
+        for (const fy of [0.36, 0.28, 0.44, 0.22]) {
+          const sx = Math.round(cw * fx), sy = Math.round(Math.min(maxY, ch * fy));
+          if (sy < 96) continue;
+          const ndcX = (sx / cw) * 2 - 1, ndcY = -(sy / ch) * 2 + 1;
+          const pick = g.streamer.pickAtNDC(ndcX, ndcY, cam);
+          if (pick?.kind === 'ground' && Math.hypot(pick.point.x - h.gridX, pick.point.z - h.gridZ) >= 1.8) {
+            return { sx, sy, startX: h.gridX, startZ: h.gridZ };
+          }
+        }
+      }
+      return null;
+    });
+    assert.ok(clickTarget, 'Could not find clickable ground tile above dialogue card');
+    await page.mouse.click(clickTarget.sx, clickTarget.sy);
+    await page.waitForTimeout(300);
+    const afterDlgMove = await page.evaluate(({ startX, startZ }) => {
+      const g = window.__MONT_GAME__, h = g.store.state.party[0];
+      const moved = Math.hypot(h.gridX - startX, h.gridZ - startZ);
+      const hasPath = (g.explorationCtrl?.heroPaths?.[0]?.length ?? 0) > 0;
+      return { mode: g.store.state.mode, activeDialogueId: g.store.state.activeDialogueId, hasCard: Boolean(document.querySelector('.dialogue-card')), moved, hasPath };
+    }, clickTarget);
+    assert.equal(afterDlgMove.mode, 'exploration', `Expected click-to-move to leave dialogue, got mode=${afterDlgMove.mode}`);
+    assert.equal(afterDlgMove.activeDialogueId, null, 'activeDialogueId must clear on implicit click-to-move leave');
+    assert.equal(afterDlgMove.hasCard, false, 'Dialogue card must close on implicit click-to-move leave');
+    assert.ok(afterDlgMove.moved > 0.05 || afterDlgMove.hasPath, `Expected hero to move after clicking ground out of dialogue (moved=${afterDlgMove.moved.toFixed(3)})`);
+
     await page.evaluate(() => {
       const g = window.__MONT_GAME__;
       g.store.state.gold = 500;
@@ -429,6 +490,51 @@ try {
     await page.click('#paperdoll-stance-btn');
     await page.waitForTimeout(500);
     await page.screenshot({ path: path.join(ARTIFACT_DIR, 'refactor_qa_04_armory.png') });
+
+    // Verify drag-to-unequip weapon into satchel cell, quick-unequip armor, grid-gap drag-to-unequip, and clean re-equip
+    const dragBetween = async (srcSel, dstSel) => {
+      const a = await page.locator(srcSel).boundingBox();
+      const b = await page.locator(dstSel).boundingBox();
+      assert.ok(a && b, `Missing drag boxes for ${srcSel} -> ${dstSel}`);
+      await page.mouse.move(a.x + a.width * 0.5, a.y + a.height * 0.5);
+      await page.mouse.down();
+      await page.mouse.move(b.x + b.width * 0.5, b.y + b.height * 0.5, { steps: 10 });
+      await page.mouse.up();
+      await page.waitForTimeout(160);
+    };
+    const origGear = await page.evaluate(() => ({ w: window.__MONT_GAME__.store.state.party[0].weaponId, a: window.__MONT_GAME__.store.state.party[0].armorId }));
+    await dragBetween('[data-equip-slot="weapon"]', '[data-bag-slot="30"]');
+    const afterDragWpn = await page.evaluate(() => ({ w: window.__MONT_GAME__.store.state.party[0].weaponId, slot30: window.__MONT_GAME__.store.state.bagSlots[30] }));
+    assert.equal(afterDragWpn.w, '', 'Dragging weapon to satchel slot 30 failed to unequip weapon');
+    assert.equal(afterDragWpn.slot30, origGear.w, `Expected unequipped weapon in slot 30, got ${afterDragWpn.slot30}`);
+
+    await page.click('[data-quick-unequip="armor"]');
+    await page.waitForTimeout(160);
+    const afterClickArm = await page.evaluate(() => ({ a: window.__MONT_GAME__.store.state.party[0].armorId, inBag: window.__MONT_GAME__.store.state.bagSlots.includes(window.__MONT_GAME__.store.state.inventory.find((e) => e.itemId === 'arm_fluted_cuirass')?.itemId ?? '') }));
+    assert.equal(afterClickArm.a, '', 'Clicking quick-unequip X on armor failed to unequip armor');
+    assert.equal(afterClickArm.inBag, true, 'Unequipped armor missing from satchel');
+
+    // Re-equip weapon by dragging back onto weapon slot, then drag onto #rpg-item-grid padding to verify grid-container unequip
+    await dragBetween('[data-bag-slot="30"]', '[data-equip-slot="weapon"]');
+    const reEqWpn = await page.evaluate(() => window.__MONT_GAME__.store.state.party[0].weaponId);
+    assert.equal(reEqWpn, origGear.w, 'Dragging weapon back onto weapon slot failed to re-equip');
+    const wBox = await page.locator('[data-equip-slot="weapon"]').boundingBox();
+    const gBox = await page.locator('#rpg-item-grid').boundingBox();
+    assert.ok(wBox && gBox, 'Missing weapon or grid bounding box');
+    await page.mouse.move(wBox.x + wBox.width * 0.5, wBox.y + wBox.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(gBox.x + 3, gBox.y + 3, { steps: 10 });
+    await page.mouse.up();
+    await page.waitForTimeout(160);
+    const afterPadDrop = await page.evaluate(() => window.__MONT_GAME__.store.state.party[0].weaponId);
+    assert.equal(afterPadDrop, '', 'Dragging weapon onto satchel grid padding failed to unequip');
+
+    // Restore Alaric's weapon & armor so combat check starts with full loadout
+    await page.evaluate(({ w, a }) => {
+      window.__MONT_GAME__.store.equipItem(w, 0);
+      window.__MONT_GAME__.store.equipItem(a, 0);
+    }, origGear);
+    await page.waitForTimeout(200);
     await page.click('#modal-close-btn');
   });
 

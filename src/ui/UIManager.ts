@@ -23,7 +23,7 @@ function makeLayer(root: HTMLElement, className?: string, hidden = false): HTMLD
 }
 
 export class UIManager {
-  private readonly sceneMgr: SceneManager; private readonly combatCtrl: CombatController;
+  private readonly sceneMgr: SceneManager; private readonly combatCtrl: CombatController; private readonly explorationCtrl: ExplorationController;
   private readonly primaryLayer: HTMLDivElement; private readonly nameplateLayer: HTMLDivElement;
   private readonly modalLayer: HTMLDivElement; private readonly notifStackLayer: HTMLDivElement;
   private readonly autosaveBadge: HTMLDivElement; private readonly popupLayer: HTMLDivElement;
@@ -36,7 +36,7 @@ export class UIManager {
   private nameplateEls = new Map<string, { el: HTMLDivElement; sig: string }>();
 
   constructor(root: HTMLElement, combatCtrl: CombatController, explorationCtrl: ExplorationController, streamer: WorldStreamer, sceneMgr: SceneManager) {
-    this.sceneMgr = sceneMgr; this.combatCtrl = combatCtrl;
+    this.sceneMgr = sceneMgr; this.combatCtrl = combatCtrl; this.explorationCtrl = explorationCtrl;
     this.hudView = new HudView(combatCtrl, explorationCtrl, streamer);
     this.nameplateLayer = makeLayer(root, 'combat-nameplate-layer'); this.primaryLayer = makeLayer(root);
     this.popupLayer = makeLayer(root, 'combat-popup-layer'); this.calloutLayer = makeLayer(root);
@@ -51,6 +51,11 @@ export class UIManager {
     eventBus.on('combat:popup', ({ worldX, worldY, worldZ, text, tone }) => this.spawnCombatPopup(worldX, worldY, worldZ, text, tone));
     eventBus.on('combat:callout', ({ text, tone }) => this.showCombatCallout(text, tone ?? 'hero'));
     eventBus.on('journal:openBook', ({ bookId }) => { this.modalsView.openJournalBook(bookId); gameStore.setModal('journal'); });
+    eventBus.on('journal:openTribunal', () => {
+      this.modalsView.openJournalTribunal();
+      if (gameStore.state.activeModal !== 'journal') gameStore.setModal('journal'); else this.render();
+    });
+    eventBus.on('time:changed', () => { if (gameStore.state.mode === 'exploration') this.render(); });
     eventBus.on('journal:openQuests', ({ questIds, newlyAdded, sourceLabel }) => {
       this.modalsView.openJournalQuests(questIds, newlyAdded, sourceLabel);
       if (gameStore.state.activeModal !== 'journal') gameStore.setModal('journal'); else this.render();
@@ -69,21 +74,21 @@ export class UIManager {
     if (st.mode === 'party_select' || st.mode === 'dialogue') return;
     const k = e.key.toLowerCase(), modalMap: Record<string, 'bag' | 'journal' | 'map'> = { b: 'bag', i: 'bag', j: 'journal', m: 'map' };
     if (st.activeModal === 'loot' && (k === ' ' || k === 'e')) { e.preventDefault(); audioSystem.playSfx('coin'); gameStore.takeAllLoot(); return; }
-    if (modalMap[k]) { audioSystem.playSfx('click'); gameStore.setModal(modalMap[k]); return; }
+    if (modalMap[k]) { gameStore.setModal(modalMap[k]); return; }
     if (st.activeModal !== 'none') return;
     if (e.key === 'Tab') {
-      e.preventDefault(); audioSystem.playSfx('click');
+      e.preventDefault();
       if (st.mode === 'combat') this.combatCtrl.cycleReadyHero(); else gameStore.selectHero((st.selectedHeroIndex + 1) % st.party.length);
     } else if (k === ' ') { e.preventDefault(); eventBus.emit(st.mode === 'combat' ? 'combat:endTurn' : 'camera:focusHero'); }
     else if (k === 'enter' && st.mode === 'combat') eventBus.emit('combat:endTurn');
     else if (k === 'f' && st.mode === 'combat' && st.combat) {
       const hero = st.party[st.combat.activeHeroIndex], freeAb = hero ? getHeroFreeAbility(hero) : null;
-      if (freeAb) { audioSystem.playSfx('click'); eventBus.emit('combat:selectAbility', { abilityId: freeAb.id }); }
+      if (freeAb) { eventBus.emit('combat:selectAbility', { abilityId: freeAb.id }); }
     } else if (k >= '1' && k <= '4') {
       const idx = Number(k) - 1;
       if (st.mode === 'combat' && st.combat) {
         const hero = st.party[st.combat.activeHeroIndex], ab = hero ? getActiveHeroAbilities(hero)[idx] : undefined;
-        if (ab) { audioSystem.playSfx('click'); eventBus.emit('combat:selectAbility', { abilityId: ab.id }); }
+        if (ab) { eventBus.emit('combat:selectAbility', { abilityId: ab.id }); }
       } else if (idx < st.party.length) gameStore.selectHero(idx);
     }
   }
@@ -147,6 +152,7 @@ export class UIManager {
       bag: () => this.modalsView.renderBag(this.modalLayer), loot: () => this.modalsView.renderLoot(this.modalLayer),
       journal: () => this.modalsView.renderJournal(this.modalLayer), map: () => this.modalsView.renderWorldMap(this.modalLayer),
       shop: () => this.modalsView.renderShop(this.modalLayer), well: () => this.modalsView.renderWell(this.modalLayer),
+      camp: () => this.modalsView.renderCamp(this.modalLayer, () => this.explorationCtrl.tryTriggerContextualBanter(undefined, true)),
       blessing: () => this.modalsView.renderHearthBlessing(this.modalLayer), combat_victory: () => this.modalsView.renderCombatVictory(this.modalLayer),
       victory: () => this.modalsView.renderVictory(this.modalLayer),
     };

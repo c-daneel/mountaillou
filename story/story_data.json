@@ -1,10 +1,10 @@
 {
-  "version": "0.3-montaillou-complete-narrative",
+  "version": "0.4-cathar-twilight-montaillou",
   "generatedAt": "2026-12-25T05:58:00.082Z",
   "meta": {
     "title": "Montaillou: The Seven Hearths",
-    "era": "Late Autumn, Year 1321 — High Pyrenean March of Valfoix",
-    "tagline": "Seven ancient boundary stones ring the valley. Someone has turned a ward into a summoning circle—and every thread leads home.",
+    "era": "Autumn 1321 — Pays d’Aillou & Haute-Ariège (Bishop Jacques Fournier’s Inquisition)",
+    "tagline": "Between Bishop Fournier’s Inquisition, secret Cathar Bons Hommes sheltered around Montaillou’s hearths, and a corrupted Black Hearth splinter twisting the Seven Boundary Stones, your choices decide who survives the winter.",
     "acts": [
       {
         "act": "Act I",
@@ -15,7 +15,7 @@
           "Whispering Pine Crossroads",
           "Walled City of Valfoix"
         ],
-        "summary": "Your 3-hero company sets out from quiet, stone-walled Montaillou with Father Bernard's warm blessing to answer valley contracts and earn coin in Valfoix. Along the passes and forest road, missing flocks, brazen brigands, and freshly carved silver runes on ancient Hearth-Stones hint that the province's troubles share a single hand.",
+        "summary": "Your 3-hero company sets out from terraced Montaillou beneath intact Le Castellas and downslope Chapelle Notre-Dame-de-Carnesses. Between Bishop Fournier’s road cordons, sympathetic Cathar ostals (foganhos), and silver-inlaid runes defiling the Seven Boundary Stones, every clue points to a deadly three-way struggle.",
         "turningPoint": "In Valfoix, Gaston's bounty board and Brother Matthieu's Tribunal rumors point to blighted wheat fields, a poisoned river ford, and undead pouring out of the old Roman Silver Mines—while you discover a tarnished silver key beside Hearth-Stone #1 stamped with Montaillou's own three-crook parish mark."
       },
       {
@@ -28,7 +28,7 @@
           "Sunken Abbey of Sainte-Croix",
           "Watchtower Ridge"
         ],
-        "summary": "Pursuing contracts across the countryside and descending into the flooded Roman Silver Mines, your party uncovers the truth behind the Seven Hearths: they were forged centuries ago to imprison an ancient limestone-and-wicker forest spirit called The Hollow Shepherd. Now a secret Coven of the Black Hearth is inlaying mined silver to invert the stones into a life-draining siphon.",
+        "summary": "Across Pays d’Aillou, Prades, Ax-les-Thermes, Gorges de la Frau, and the dismantled 1244 crag of Montségur, you uncover the truth: peaceful Cathar Bons Hommes like Guillaume Bélibaste are being framed by a radicalized Black Hearth splinter—funded by Roman silver and Rector Clergue’s double-dealing—who twist Rex Mundi dualism to invert the Seven Hearths.",
         "turningPoint": "Inside the Sunken Abbey of Sainte-Croix, a torn chronicle proves the Seventh Hearth can only be reversed using the Montaillou Parish Seal and the names of every living household (ostal). Atop Watchtower Ridge, the Black Hearth Warlock confirms all seven ley-lines lock directly onto Château de Montaillou."
       },
       {
@@ -39,7 +39,7 @@
           "Hilltop Château de Montaillou",
           "Montaillou Sunken Crypt"
         ],
-        "summary": "Returning home beneath a sky laced with seven violet-amber ley-lines, you confront Father Bernard—the beloved priest who struck a desperate pact with The Hollow Shepherd to shield Montaillou from famine and the Valfoix Inquisition's tax-blade, never realizing the ancient spirit intends to swallow the entire valley.",
+        "summary": "Returning beneath seven converging ley-lines toward Le Castellas, you must navigate Inquisition Suspicion, household Ostal Trust, and Clergue’s betrayal—exposing the Black Hearth before Bishop Fournier’s Tribunal crushes innocent villagers along with the Hollow Shepherd.",
         "turningPoint": "Choose whether to share your proof with Inquisitor Matthieu for city guard support or handle the parish quietly to spare Montaillou from Tribunal reprisals; confront Father Bernard to break the seal or fight through his zealots; then descend beneath Château de Montaillou to face The Hollow Shepherd and decide the fate of the Seven Hearths."
       }
     ],
@@ -215,6 +215,66 @@
       ],
       "rewards": "Free Party Rest at the Golden Fleece forever • 90 Silver • Rumor about the Roman Mines",
       "moralChoice": "Return the debt ledger unopened (Gaston's lifelong gratitude) or peek inside to learn which Valfoix alderman has been paying off highwaymen."
+    },
+    {
+      "id": "sq_03_carnesses_vigil",
+      "type": "Ostal & Chapel Quest",
+      "title": "Vigil at Notre-Dame-de-Carnesses",
+      "giver": "Sacristan Guilhem Benet (Carnesses Chapel)",
+      "region": "Montaillou • Chapelle Notre-Dame-de-Carnesses",
+      "summary": "Beneath the twin-arched bell-gable of Notre-Dame-de-Carnesses lies Mengarde Clergue’s altar slab—and whispers of a hidden vestry ambry tied to Rector Clergue’s double life and Béatrice de Planissoles’s vigil.",
+      "objectives": [
+        "Speak with Sacristan Guilhem Benet inside Chapelle Notre-Dame-de-Carnesses.",
+        "Search the NE priest-hole ambry for Mengarde Clergue’s Altar Epitaph & Vestry Ledger.",
+        "Bring what you uncovered to Béatrice de Planissoles or Grazide Lizier in Montaillou."
+      ],
+      "rewards": "110 Silver • +20 Planissoles & Lizier Ostal Trust • Unlocks Vestry Clue",
+      "moralChoice": "Share the vestry ledger quietly with Montaillou’s ostals (lowering Tribunal reach) or deliver it to Brother Matthieu in Valfoix."
+    },
+    {
+      "id": "sq_04_consolamentum_dawn",
+      "type": "Cathar Hearth Quest",
+      "title": "Consolamentum Before Dawn",
+      "giver": "Guillaume Fort / Pierre Maury (Montaillou)",
+      "region": "Montaillou → Comus → Gorges de la Frau",
+      "summary": "A dying villager’s kin begs for the secret Cathar blessing of the Consolamentum. Earn the trust of Montaillou’s ostals and follow the mountain goat-track north to Guillaume Bélibaste’s hidden refuge in the Gorges de la Frau.",
+      "objectives": [
+        "Speak with Guillaume Fort or Prades Tavernier about the midnight foganha road.",
+        "Travel through Comus High Pastures into the Gorges de la Frau.",
+        "Meet Bon Homme Guillaume Bélibaste and learn how the Black Hearth splinter perverted the ancient ward-stones."
+      ],
+      "rewards": "145 Silver • Good Christian Woven Cord • +25 Authié & Maury Trust",
+      "moralChoice": "Swear to protect the Bons Hommes from Arnaud Sicre (+Ostal Trust, +Suspicion risk) or urge Bélibaste to flee across the Catalan passes."
+    },
+    {
+      "id": "sq_05_sicre_cipher",
+      "type": "Inquisition Intrigue",
+      "title": "The Cobbler’s Cipher",
+      "giver": "Arnaud Sicre / Authié Notary House",
+      "region": "Ax-les-Thermes (SW Ariège Valley)",
+      "summary": "In the thermal town of Ax-les-Thermes, cobbler-spy Arnaud Sicre rents benches near the former Authié Notary House while mapping Cathar safe-houses for Bishop Fournier’s Pamiers register.",
+      "objectives": [
+        "Enter the Authié Brothers’ Former Notary House in Ax-les-Thermes.",
+        "Recover Arnaud Sicre’s Cobbler Cipher from the notarial bookshelf.",
+        "Confront Arnaud Sicre and decide whether to burn the cipher or hand it to Sub-Inquisitor Gaillard at Col de Camurac."
+      ],
+      "rewards": "150 Silver • +20 Authié Trust or -20 Inquisition Suspicion",
+      "moralChoice": "Burn the betrayal list to shield Montaillou’s ostals, or trade it at Camurac Frontier to lift Inquisition roadblocks."
+    },
+    {
+      "id": "sq_06_montsegur_flame",
+      "type": "Historical Relic Quest",
+      "title": "Ashes of the Pog",
+      "giver": "Hermit of the Pog (Montségur Crag)",
+      "region": "Pog de Montségur Crag (NW)",
+      "summary": "High above the Gorges de la Frau stand the dismantled 1244 ruins of Château de Montségur. Recover the Authié Gospel of John fragment from the Pilgrim Hermitage to prove peaceful Cathars abhor Corvin’s blood-silver sorcery.",
+      "objectives": [
+        "Ascend to the 1244 ruins atop Pog de Montségur Crag.",
+        "Read the Authié Gospel of John Fragment on the Pilgrim Hermitage lectern.",
+        "Defeat the Black Hearth Relic Seeker prowling the Prat dels Cremats memorial stele."
+      ],
+      "rewards": "185 Silver • Authié Silver-Inlaid Blade Pattern • Key Cathar Proof",
+      "moralChoice": "Present the peaceful Gospel fragment at Valfoix Tribunal to clear Montaillou’s name, or return it to Bélibaste in Gorges de la Frau."
     }
   ],
   "characters": {
@@ -1567,6 +1627,319 @@
           "choices": []
         }
       }
+    },
+    {
+      "id": "dlg_carnesses_vigil",
+      "npcId": "npc_village_priest",
+      "npcName": "Sacristan Guilhem Benet",
+      "title": "Keeper of Notre-Dame-de-Carnesses",
+      "location": "Chapelle Notre-Dame-de-Carnesses",
+      "accent": "#f59e0b",
+      "startNode": "n0",
+      "nodes": {
+        "n0": {
+          "speaker": "Sacristan Guilhem Benet",
+          "mood": "Hushed & Watchful",
+          "text": "Step softly across the nave, travellers. Before the altar lies Mengarde Clergue’s slate slab. By day the parish hears Mass beneath our twin-arched bell-gable; after dusk, secrets pass through the vestry curtain that even the stones dare not repeat.",
+          "choices": [
+            {
+              "label": "Ask about Rector Clergue and Béatrice de Planissoles’s Christmas vigil.",
+              "next": "n1",
+              "clue": "Carnesses Chapel holds Rector Clergue’s hidden vestry accounts behind the eastern tapestry."
+            },
+            {
+              "label": "Promise to keep the churchyard’s secrets from Fournier’s clerks.",
+              "next": "n2",
+              "reward": "+Ostal Trust (Planissoles)"
+            },
+            {
+              "label": "Leave the sacristan to his tapers.",
+              "next": null
+            }
+          ]
+        },
+        "n1": {
+          "speaker": "Sacristan Guilhem Benet",
+          "text": "Lady Béatrice knelt right on that oak pew trembling at winter curfew while Pierre Clergue unlocked the NE priest-hole ambry. Search that cabinet if you want proof of who pays for the black silver leaving Montaillou—just do not let Bailiff Bernard catch you.",
+          "choices": [
+            {
+              "label": "We will inspect the vestry ambry carefully.",
+              "next": null
+            }
+          ]
+        },
+        "n2": {
+          "speaker": "Sacristan Guilhem Benet",
+          "text": "Bless you. In Pays d’Aillou a quiet tongue saves more souls than an iron blade. Take a sprig of consecrated rue for the road.",
+          "choices": [
+            {
+              "label": "Peace be with this chapel.",
+              "next": null,
+              "reward": "Herb Pouch (+1 Rowan Tonic)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dlg_grazide_lizier",
+      "npcId": "npc_villager_woman",
+      "npcName": "Grazide Lizier",
+      "title": "Montaillou Ostal Keeper",
+      "location": "Grazide Lizier’s Ostal (Montaillou)",
+      "accent": "#eab308",
+      "startNode": "n0",
+      "nodes": {
+        "n0": {
+          "speaker": "Grazide Lizier",
+          "mood": "Guarded yet Candid",
+          "text": "Another armed band climbing la solane? Look—around our foganha hearth we share rye bread, mend fleece, and pray Bishop Fournier’s summoners pass us by. If you are hunting the rot in the stones, do not blame simple ostals for Rector Clergue’s bargains.",
+          "choices": [
+            {
+              "label": "Swear your company will defend Montaillou’s innocent families.",
+              "next": "n1",
+              "clue": "Grazide Lizier confirms Montaillou’s villagers fear both the Inquisition and the Black Hearth."
+            },
+            {
+              "label": "Ask where the midnight Cathar meetings gather after curfew.",
+              "next": "n2"
+            },
+            {
+              "label": "Wish her a warm hearth.",
+              "next": null
+            }
+          ]
+        },
+        "n1": {
+          "speaker": "Grazide Lizier",
+          "text": "Those are rare words this autumn. Share our hearth-ash and you will have the Lizier household’s word—and if you bring mountain rue or ewe-tomme to a campfire, I’ll gladly teach you our alpine pot-stews.",
+          "choices": [
+            {
+              "label": "We will stand by Montaillou.",
+              "next": null,
+              "reward": "Lizier Hospitality (+15 Silver)"
+            }
+          ]
+        },
+        "n2": {
+          "speaker": "Grazide Lizier",
+          "text": "After nightfall, when the market stalls shutter and watch lanterns walk the road, Guillaume Fort’s ostal opens its solier hatch to trusted friends—and shepherds lead seekers north past Comus to the Gorges de la Frau.",
+          "choices": [
+            {
+              "label": "Thank you, Grazide. Your secret is safe.",
+              "next": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dlg_bernard_bailiff",
+      "npcId": "npc_city_guard",
+      "npcName": "Bailiff Bernard Clergue",
+      "title": "Tribunal Bailiff & Border Warden",
+      "location": "Col de Camurac Frontier",
+      "accent": "#f97316",
+      "startNode": "n0",
+      "nodes": {
+        "n0": {
+          "speaker": "Bailiff Bernard Clergue",
+          "mood": "Cold & Calculating",
+          "text": "Halt at the Camurac cordon! By warrant of Bishop Jacques Fournier of Pamiers, every cart, wool bale, and wayfarer leaving Pays d’Aillou submits to inspection. Are you sheltering unconfessed Cathars—or carrying testimony for the Tribunal?",
+          "choices": [
+            {
+              "label": "Report Black Hearth silver-smugglers (Lower Inquisition Suspicion).",
+              "next": "n1",
+              "clue": "Bailiff Bernard Clergue enforces Fournier’s border cordon while quietly profiting from Clergue family influence."
+            },
+            {
+              "label": "Refuse to inform on Montaillou’s ostals (Defy the Cordon).",
+              "next": "n2"
+            },
+            {
+              "label": "Present a Yellow-Cross Mantle or Parish Pass and move on.",
+              "next": null
+            }
+          ]
+        },
+        "n1": {
+          "speaker": "Bailiff Bernard Clergue",
+          "text": "Sensible folk! Sub-Inquisitor Gaillard de Pomiès inside the frontier post rewards cooperative tongues—and keeps his halberdiers off your backs at curfew. Mind you keep your pass stamped.",
+          "choices": [
+            {
+              "label": "Noted, Bailiff.",
+              "next": null,
+              "reward": "Tribunal Permit (+20 Silver)"
+            }
+          ]
+        },
+        "n2": {
+          "speaker": "Bailiff Bernard Clergue",
+          "text": "Stubborn as Montaillou limestone! Remember my words when Fournier’s clerks write your names in the Pamiers register—and watch your backs after sundown.",
+          "choices": [
+            {
+              "label": "We answer to truth, not fear.",
+              "next": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dlg_belibaste_parfait",
+      "npcId": "npc_village_priest",
+      "npcName": "Guillaume Bélibaste",
+      "title": "Last Wandering Cathar Bon Homme",
+      "location": "Gorges de la Frau Refuge",
+      "accent": "#2dd4bf",
+      "startNode": "n0",
+      "nodes": {
+        "n0": {
+          "speaker": "Guillaume Bélibaste",
+          "mood": "Serene & Wary",
+          "text": "Peace to all who climb the limestone narrows in good faith. Few beyond Pierre Maury and Prades Tavernier know this ledge. Tell me—have you come with Fournier’s warrants, or to hear the truth about the Seven Stones?",
+          "choices": [
+            {
+              "label": "We seek the truth: are the Cathars behind the Black Hearth rituals?",
+              "next": "n1",
+              "clue": "Guillaume Bélibaste proves peaceful Bons Hommes oppose Corvin’s blood-silver Black Hearth splinter."
+            },
+            {
+              "label": "Warn him about cobbler-spy Arnaud Sicre in Ax-les-Thermes.",
+              "next": "n2",
+              "reward": "Good Christian Blessing (+25 Silver)"
+            },
+            {
+              "label": "Receive his blessing in silence.",
+              "next": null
+            }
+          ]
+        },
+        "n1": {
+          "speaker": "Guillaume Bélibaste",
+          "text": "Never! A true Bon Homme sheds no blood and binds no spirit in iron or silver. That madman Corvin twisted our talk of Rex Mundi into a dark siphon—and Rector Clergue sold him silence. Climb to the 1244 ruins of Montségur and read the Authié Gospel fragment if you need proof to clear Montaillou.",
+          "choices": [
+            {
+              "label": "We will clear the innocent and break Corvin’s circle.",
+              "next": null
+            }
+          ]
+        },
+        "n2": {
+          "speaker": "Guillaume Bélibaste",
+          "text": "Arnaud Sicre—the cobbler from Ax whose mother lost her lands? Then my refuge in the Frau is no longer safe past winter. Take our blessing and guard Montaillou’s hearths when the frost deepens.",
+          "choices": [
+            {
+              "label": "Travel safely over the Catalan passes, Bon Homme.",
+              "next": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dlg_arnaud_sicre_spy",
+      "npcId": "npc_merchant",
+      "npcName": "Arnaud Sicre",
+      "title": "Cobbler & Secret Inquisition Informant",
+      "location": "Authié Notary House (Ax-les-Thermes)",
+      "accent": "#06b6d4",
+      "startNode": "n0",
+      "nodes": {
+        "n0": {
+          "speaker": "Arnaud Sicre",
+          "mood": "Sly & Restless",
+          "text": "Care for new hobnails for those mountain boots? No—you have the eyes of people who read more than shoemaker tallies. Speak plain: what do you want in the Authié brothers’ old chambers?",
+          "choices": [
+            {
+              "label": "Confront him over the Cobbler Cipher and demand he burn it!",
+              "next": "n1",
+              "clue": "Arnaud Sicre tracks Cathar fugitives for Bishop Fournier in exchange for his confiscated family estate."
+            },
+            {
+              "label": "Offer a quiet truce: share what he knows about the Black Hearth silver.",
+              "next": "n2"
+            },
+            {
+              "label": "Leave him to his awl and leather.",
+              "next": null
+            }
+          ]
+        },
+        "n1": {
+          "speaker": "Arnaud Sicre",
+          "text": "Burn my livelihood?! Bishop Fournier swore to return my family’s Ax-les-Thermes fields if I deliver Bélibaste! Still... if you have armed steel and eyes on my ledger, I will stay out of your road—just expect the Tribunal to notice.",
+          "choices": [
+            {
+              "label": "Montaillou’s ostals are not yours to sell.",
+              "next": null
+            }
+          ]
+        },
+        "n2": {
+          "speaker": "Arnaud Sicre",
+          "text": "Smart. I hunt heretics for land, not mountain demons. Hear this for free: the silver ingots funding Watchtower Ridge pass through Rector Clergue’s hands right beneath Montaillou’s church bells.",
+          "choices": [
+            {
+              "label": "We will verify that at Carnesses Chapel.",
+              "next": null,
+              "reward": "Informant Tip (+15 Silver)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dlg_prades_tavernier",
+      "npcId": "npc_villager_man",
+      "npcName": "Prades Tavernier",
+      "title": "Cathar Weaver of Prades d’Aillou",
+      "location": "Prades Tavernier’s Loom (Prades d’Aillou)",
+      "accent": "#fb923c",
+      "startNode": "n0",
+      "nodes": {
+        "n0": {
+          "speaker": "Prades Tavernier",
+          "mood": "Warm & Steadfast",
+          "text": "Welcome to Prades d’Aillou, neighbours of Montaillou! My shuttle weaves wool from Pierre Maury’s flocks into cloaks stout enough to turn both Pyrenean sleet and curious Tribunal eyes.",
+          "choices": [
+            {
+              "label": "Ask about the hidden wool & message trails to Comus and Gorges de la Frau.",
+              "next": "n1",
+              "clue": "Prades Tavernier weaves signal threads into wool bales to warn ostals of Inquisition raids."
+            },
+            {
+              "label": "Ask about Pyrenean Woolcraft and crafting a Yellow-Cross disguise.",
+              "next": "n2"
+            },
+            {
+              "label": "Thank him and head back to the road.",
+              "next": null
+            }
+          ]
+        },
+        "n1": {
+          "speaker": "Prades Tavernier",
+          "text": "When Bailiff Bernard’s patrols ride out of Camurac, we hang a dyed blue skein by the loom window. Follow the northern track past Comus’s high borde and you will find Guillaume Bélibaste’s hearth smoke in the Gorges de la Frau.",
+          "choices": [
+            {
+              "label": "We will keep the Prades signal secret.",
+              "next": null,
+              "reward": "Weaver’s Gift (+15 Silver)"
+            }
+          ]
+        },
+        "n2": {
+          "speaker": "Prades Tavernier",
+          "text": "Gather Pyrenean fleece from the plateau pens and craft at any hearth-camp! A Shepherd’s Wool Cloak keeps your vigor mending on long marches—and a stitched Yellow-Cross Mantle lets you slip right past Inquisition cordons unchallenged.",
+          "choices": [
+            {
+              "label": "Valuable craft—thank you, Prades.",
+              "next": null
+            }
+          ]
+        }
+      }
     }
   ],
   "books": [
@@ -1767,6 +2140,42 @@
       "accent": "#f59e0b",
       "clueTag": "Campaign Epilogue Chronicle",
       "body": "Recorded in the Annals of Valfoix & Montaillou, Winter 1321:\n\nLet it be remembered that when seven ancient Hearth-Stones burned violet across the Pyrenees and winter's antlered shadow stirred beneath Château de Montaillou, a company of three heroes from the mountain village walked every valley road, unmasked the Black Hearth Coven, and stood unyielding in the Sunken Crypt.\n\nWhether remembered for the Warm Hearth restored, the Silver Peace sworn with Brother Matthieu, or the dread Black Ember claimed in secret—so long as smoke rises over Montaillou's stone roofs, the troubadours of Valfoix will sing their names."
+    },
+    {
+      "id": "book_23_carnesses_altar_epitaph",
+      "title": "Mengarde Clergue’s Altar Epitaph & Vestry Ledger",
+      "format": "Hidden Vestry Folio",
+      "region": "Montaillou • Carnesses",
+      "accent": "#f59e0b",
+      "clueTag": "Clue #23 • Carnesses Priest-Hole",
+      "body": "Tucked behind the crimson vestry tapestry of Chapelle Notre-Dame-de-Carnesses lies a leather-bound parish account book. Beside the solemn Latin entry for Mengarde Clergue’s burial before the high altar, a second column lists midnight deliveries of Roman silver ingots—paid to Rector Clergue’s brother Bailiff Bernard to keep Bishop Fournier’s sergeants looking the other way while Arch-Heretic Corvin wired the Seven Boundary Stones."
+    },
+    {
+      "id": "book_24_authie_gospel_john",
+      "title": "Authié Brothers’ Occitan Gospel of John Fragment",
+      "format": "Stitched Vellum Quire",
+      "region": "Pog de Montségur Crag",
+      "accent": "#c084fc",
+      "clueTag": "Clue #24 • Peaceful Cathar Proof",
+      "body": "Copied in the clear notarial hand of Pierre and Guillaume Authié before their arrest, these gentle Occitan verses open with \"Al comensament era la Paraula.\" Marginal notes in faded walnut ink explicitly forbid oaths, bloodshed, and iron sorcery—proving beyond doubt that the Black Hearth’s violent silver-ward rituals are a rogue perversion, not the faith of Montaillou’s Bons Hommes."
+    },
+    {
+      "id": "book_25_fournier_interrogation_roll",
+      "title": "Bishop Fournier’s Camurac Interrogation Roll",
+      "format": "Wax-Sealed Tribunal Scroll",
+      "region": "Col de Camurac Frontier",
+      "accent": "#f97316",
+      "clueTag": "Clue #25 • Tribunal Roll",
+      "body": "Transcripts signed by Sub-Inquisitor Gaillard de Pomiès at the Col de Camurac checkpoint. Every Montaillou ostal—Maury, Planissoles, Lizier, Fort, Belot—is graded by rumor and curfew violations. Yellow felt crosses (croix jaunes) are sewn onto suspects’ tunics; a single sworn witness linking the village hearths to the Black Hearth coven will authorize a total seizure of Montaillou."
+    },
+    {
+      "id": "book_26_sicre_cobbler_cipher",
+      "title": "Arnaud Sicre’s Cobbler Cipher",
+      "format": "Chalk-Marked Bootmaker’s Tally",
+      "region": "Ax-les-Thermes",
+      "accent": "#06b6d4",
+      "clueTag": "Clue #26 • Informant Cipher",
+      "body": "Disguised as shoe-sole sizes and Catalan hide orders from Ax-les-Thermes, Arnaud Sicre’s cipher tracks every path used by Pierre Maury and Prades Tavernier to carry wool, cheese, and messages toward Guillaume Bélibaste in the Gorges de la Frau. Margin marks name Bishop Fournier’s promised bounty: restoration of Sicre’s confiscated family land in Ax."
     }
   ],
   "bestiary": [

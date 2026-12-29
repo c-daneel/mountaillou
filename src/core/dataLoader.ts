@@ -3,6 +3,7 @@ import { syncRegionSpawnsFromWorld } from '../data/regions';
 import { getDetailTexture } from '../engine/MaterialEnhancer';
 import { getBiomeAtlasTexture } from '../engine/TabletopTerrain';
 import { DEFAULT_WORLD_SEED, generateProceduralOverworld } from '../world/ProceduralWorldGenerator';
+import { ensureZoneTerrainUnpacked } from '../world/worldMath';
 
 export interface LoadedGameData {
   world: WorldData;
@@ -37,6 +38,7 @@ export async function loadAllGameData(): Promise<LoadedGameData> {
     soundRes.json(),
   ])) as [WorldData, StoryData, SoundtrackManifest];
 
+  for (const z of Object.values(world.zones)) ensureZoneTerrainUnpacked(z);
   syncRegionSpawnsFromWorld(world.regions);
   cachedData = { world, story, soundtrack };
   return cachedData;

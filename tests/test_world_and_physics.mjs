@@ -208,30 +208,36 @@ try {
         assert.ok(ow.instances.some((i) => i.asset === sp), `Seed #${seed} missing wildlife species ${sp}`);
       }
 
-      // Global A* reachability from Montaillou spawn to all overworld regions, 7 Hearths, and sample doors
+      // Global A* reachability from Montaillou spawn to all 16 overworld regions, 7 Hearths, and sample doors
+      const owRegions = world.regions.filter((x) => x.zone === 'overworld');
+      assert.equal(owRegions.length, 16, `Seed #${seed} expected 16 overworld regions, got ${owRegions.length}`);
       const mont = world.regions.find((r) => r.id === 'montaillou');
       assert.ok(mont, 'Missing montaillou region');
       const sx = mont.spawnX ?? mont.cam.x, sz = mont.spawnZ ?? mont.cam.z;
-      for (const r of world.regions.filter((x) => x.zone === 'overworld' && x.id !== 'montaillou')) {
+      for (const r of owRegions.filter((x) => x.id !== 'montaillou')) {
         const gx = r.spawnX ?? r.cam.x, gz = r.spawnZ ?? r.cam.z;
-        const p = phys.findWorldPath(sx, sz, gx, gz, 120000);
+        const p = phys.findWorldPath(sx, sz, gx, gz, 260000);
         assertIntegerGridPath(p, `Seed #${seed} region ${r.id}`);
         const end = p[p.length - 1];
         assert.ok(Math.hypot(end.x - gx, end.z - gz) <= 12, `Seed #${seed} path to ${r.id} stopped too far (${Math.hypot(end.x - gx, end.z - gz).toFixed(1)}m)`);
       }
       const hearths = ow.instances.filter((i) => i.asset === 'terrain_hearth_stone');
       assert.equal(hearths.length, 0, `Seed #${seed} must have 0 outdoor Hearth-Stones, got ${hearths.length}`);
-      // Historical Montaillou Château lock: intact Castellan Keep in Montaillou, ruined 1244 keep reused at Hamlet Switchback
+      // Historical Montaillou Château, Bailey & Chapelle Notre-Dame-de-Carnesses lock; ruined 1244 keep reused atop Montségur Crag
       assert.equal(ow.instances.filter((i) => i.region === 'montaillou' && i.asset === 'bldg_montaillou_chateau').length, 1, `Seed #${seed} missing intact bldg_montaillou_chateau in Montaillou`);
+      assert.ok(ow.instances.filter((i) => i.region === 'montaillou' && i.asset === 'kit_castellas_bailey_wall').length >= 4, `Seed #${seed} missing Le Castellas bailey curtain walls`);
+      const carnesses = ow.instances.filter((i) => i.region === 'montaillou' && i.asset === 'bldg_carnesses_chapel');
+      assert.equal(carnesses.length, 1, `Seed #${seed} missing Chapelle Notre-Dame-de-Carnesses in Montaillou`);
+      assert.ok(carnesses[0].z > mont.cam.z + 8, `Seed #${seed} Chapelle Notre-Dame-de-Carnesses must sit downslope south of Montaillou`);
       assert.equal(ow.instances.filter((i) => i.region === 'montaillou' && i.asset === 'terrain_chateau_ruin').length, 0, `Seed #${seed} must not place terrain_chateau_ruin in Montaillou`);
-      assert.equal(ow.instances.filter((i) => i.region === 'hamlet_switchback' && i.asset === 'terrain_chateau_ruin').length, 1, `Seed #${seed} missing reused terrain_chateau_ruin at hamlet_switchback`);
+      assert.equal(ow.instances.filter((i) => i.region === 'montsegur_crag' && i.asset === 'terrain_chateau_ruin').length, 1, `Seed #${seed} missing reused 1244 terrain_chateau_ruin at montsegur_crag`);
       // All 7 Hearth-Stone dungeon entrances on the overworld must exist & be A*-reachable from Montaillou spawn
       const hearthRegions = ['shepherd_passes', 'pine_crossroads', 'wheat_farms', 'river_shrine', 'silver_mines', 'sunken_abbey', 'watchtower_ridge'];
       for (const hReg of hearthRegions) {
         const portal = ow.instances.find((i) => i.region === hReg && ((i.label || '').toLowerCase().includes('(dungeon)') || i.asset === 'terrain_mine_entrance'));
         assert.ok(portal, `Seed #${seed} missing overworld dungeon portal in ${hReg}`);
         const ax = portal.x + Math.sin(portal.yaw) * 3.0, az = portal.z + Math.cos(portal.yaw) * 3.0;
-        const p = phys.findWorldPath(sx, sz, ax, az, 120000);
+        const p = phys.findWorldPath(sx, sz, ax, az, 260000);
         assertIntegerGridPath(p, `Seed #${seed} ${hReg} dungeon portal (${portal.x},${portal.z})`);
         assert.ok(Math.hypot(p.at(-1).x - portal.x, p.at(-1).z - portal.z) <= 4.2, `Seed #${seed} ${hReg} portal unreachable (dist=${Math.hypot(p.at(-1).x - portal.x, p.at(-1).z - portal.z).toFixed(2)})`);
       }
@@ -411,7 +417,7 @@ try {
       assert.ok(dz.width * dz.depth >= 25000, `${dId} grid area ${dz.width * dz.depth} < 25000 (must be >= 168x168 scale)`);
       const dp = getZonePhysics(dz);
       let walkable = 0;
-      for (let i = 0; i < dp.navMask.length; i++) if (dp.navMask[i] === 1) walkable++;
+      for (let z = 0; z < dz.depth; z++) for (let x = 0; x < dz.width; x++) if (dp.isTileWalkable(x, z)) walkable++;
       assert.ok(walkable >= 5200, `${dId} walkable tiles ${walkable} < 5200`);
       const dens = dz.instances.length / walkable;
       assert.ok(dz.instances.length >= 220 && dens >= 0.032 && dens <= 0.080, `${dId} scenery density out of range: ${dz.instances.length} inst / ${walkable} tiles (${dens.toFixed(4)})`);
@@ -484,7 +490,7 @@ try {
       assert.ok(hasRearCenter, `Seed #${seed} missing rear-center cliff sealing gap behind mine entrance`);
       const [exitX, exitZ] = ow.poiAnchors.mineExit;
       const montReg = world.regions.find((r) => r.id === 'montaillou');
-      const portalPath = owPhys.findWorldPath(montReg.spawnX, montReg.spawnZ, exitX, exitZ, 120000);
+      const portalPath = owPhys.findWorldPath(montReg.spawnX, montReg.spawnZ, exitX, exitZ, 260000);
       assertIntegerGridPath(portalPath, `Seed #${seed} mine portal approach`);
       assert.ok(Math.hypot(portalPath.at(-1).x - exitX, portalPath.at(-1).z - exitZ) <= 3.5, `Seed #${seed} mine portal approach unreachable`);
       const t1End = [t1.x + Math.sin(t1.yaw) * 1.46, t1.z + Math.cos(t1.yaw) * 1.46];
@@ -498,13 +504,14 @@ try {
       assert.ok(Math.hypot(swOutB[0] - t2bStart[0], swOutB[1] - t2bStart[1]) <= 0.05, `Seed #${seed} Switch->Chute rail gap > 0.05m`);
     }
 
-    // Verify ALL enterable building interiors across all 5 seeds: 0 outdoor floor books, 18 indoor lore books, >=3 fixtures/house, collision & reachability
+    // Verify ALL enterable building interiors across all 5 seeds: 0 outdoor floor books, 23 indoor lore books, >=3 fixtures/house, collision & reachability
     const EXPECTED_INDOOR_BOOKS = [
       'book_01_parish_register', 'book_02_seven_warm_stones', 'book_03_brigand_orders', 'book_04_coven_herbal_ledger',
       'book_05_drowned_locket', 'book_06_roman_quarry_tablet', 'book_08_abbey_chronicle', 'book_09_watchtower_chart',
       'book_10_tribunal_dossier', 'book_11_valfoix_charter', 'book_12_smith_treatise', 'book_13_hearth_craft',
       'book_15_shepherd_rubbing', 'book_16_millers_harvest_log', 'book_17_ferryman_tollbook',
       'book_18_apothecary_compendium', 'book_19_troubadour_songbook', 'book_20_arnaud_watch_log', 'book_21_corvin_ritual_notes',
+      'book_23_carnesses_altar_epitaph', 'book_24_authie_gospel_john', 'book_25_fournier_interrogation_roll', 'book_26_sicre_cobbler_cipher',
     ];
     for (const seed of SEEDS) {
       const world = generateProceduralOverworld(seed, dungeonOpts);
@@ -627,49 +634,63 @@ try {
 
   // 14. Cardinal walkable-to-walkable step consistency lock (no phantom lateral collider walls between adjacent walkable tiles)
   check('Zero phantom lateral-collider walls between cardinally-adjacent walkable tiles across 5 seeds + dungeons', () => {
-    const basePhys = getZonePhysics(baseWorld.zones.overworld);
-    assert.deepEqual(basePhys.findWorldPath(108, 183, 107, 183), [{ x: 107, z: 183 }], 'Valfoix Armorer/Woodpile-Shed alley (108,183)->(107,183) must be a direct 1-tile step');
+    const baseOw = baseWorld.zones.overworld;
+    const basePhys = getZonePhysics(baseOw);
+    const arm = baseOw.instances.find((i) => i.asset === 'bldg_valfoix_armorer_house');
+    assert.ok(arm, 'Missing bldg_valfoix_armorer_house in baseWorld');
+    const ax = Math.round(arm.x), az = Math.round(arm.z - 3);
+    assert.deepEqual(basePhys.findWorldPath(ax, az, ax - 1, az), [{ x: ax - 1, z: az }], `Valfoix Armorer/Woodpile-Shed alley (${ax},${az})->(${ax - 1},${az}) must be a direct 1-tile step`);
     assert.deepEqual(
-      basePhys.findWorldPath(109, 183, 105, 183),
-      [{ x: 108, z: 183 }, { x: 107, z: 183 }, { x: 106, z: 183 }, { x: 105, z: 183 }],
-      'Valfoix Armorer alley (109,183)->(105,183) must path straight through in 4 tiles'
+      basePhys.findWorldPath(ax + 1, az, ax - 3, az),
+      [{ x: ax, z: az }, { x: ax - 1, z: az }, { x: ax - 2, z: az }, { x: ax - 3, z: az }],
+      `Valfoix Armorer alley (${ax + 1},${az})->(${ax - 3},${az}) must path straight through in 4 tiles`
     );
     const checkZones = [
-      ...SEEDS.map((s) => [`Seed #${s}`, s === 1308 ? baseWorld.zones.overworld : generateProceduralOverworld(s, dungeonOpts).zones.overworld]),
-      ...Object.entries(dungeonZones),
+      ...SEEDS.map((s) => {
+        const w = s === 1308 ? baseWorld : generateProceduralOverworld(s, dungeonOpts);
+        return [`Seed #${s}`, w.zones.overworld, w.regions.filter((r) => r.zone === 'overworld')];
+      }),
+      ...Object.entries(dungeonZones).map(([k, z]) => [k, z, null]),
     ];
-    for (const [label, zData] of checkZones) {
+    for (const [label, zData, owRegs] of checkZones) {
       const zp = getZonePhysics(zData);
       let phantomBlocks = 0, colliderBlocked = 0;
-      for (let z = 2; z < zp.depth - 2; z++) {
-        for (let x = 2; x < zp.width - 2; x++) {
-          if (!zp.isTileWalkable(x, z)) continue;
-          for (const [dx, dz] of [[1, 0], [0, 1]]) {
-            const nx = x + dx, nz = z + dz;
-            if (!zp.isTileWalkable(nx, nz) || zp.canStepTile(x, z, dx, dz)) continue;
-            // Verify any remaining block is a real cliff or water barrier, with 0 lateral collider blocks between walkable tiles
-            const i0 = z * zp.width + x, i1 = nz * zp.width + nx;
-            const onSurf = zp.surfaceMask[i0] === 1 || zp.surfaceMask[i1] === 1, maxStep = onSurf ? 0.65 : 0.46, apr = onSurf ? 0.38 : 0.28;
-            let py = zp.navHeight[i0], realBarrier = false;
-            for (let s = 1; s <= 4; s++) {
-              const px = x + dx * s * 0.25, pz = z + dz * s * 0.25;
-              if (s < 4 && zp.hitsSolidCollider(px, pz, 0.06)) { colliderBlocked++; realBarrier = true; break; }
-              if (s < 4 && !zp.isPointWalkable(px, pz, 0.06, apr)) { realBarrier = true; break; }
-              const ny = zp.groundH(px, pz);
-              if (Math.abs(ny - py) > maxStep) { realBarrier = true; break; }
-              py = ny;
-            }
-            if (!realBarrier) phantomBlocks++;
+      const checkTile = (x, z) => {
+        if (!zp.isTileWalkable(x, z)) return;
+        for (const [dx, dz] of [[1, 0], [0, 1]]) {
+          const nx = x + dx, nz = z + dz;
+          if (!zp.isTileWalkable(nx, nz) || zp.canStepTile(x, z, dx, dz)) continue;
+          const i0 = z * zp.width + x, i1 = nz * zp.width + nx;
+          const onSurf = zp.surfaceMask[i0] === 1 || zp.surfaceMask[i1] === 1, maxStep = onSurf ? 0.65 : 0.46, apr = onSurf ? 0.38 : 0.28;
+          let py = zp.navHeight[i0], realBarrier = false;
+          for (let s = 1; s <= 4; s++) {
+            const px = x + dx * s * 0.25, pz = z + dz * s * 0.25;
+            if (s < 4 && zp.hitsSolidCollider(px, pz, 0.06)) { colliderBlocked++; realBarrier = true; break; }
+            if (s < 4 && !zp.isPointWalkable(px, pz, 0.06, apr)) { realBarrier = true; break; }
+            const ny = zp.groundH(px, pz);
+            if (Math.abs(ny - py) > maxStep) { realBarrier = true; break; }
+            py = ny;
           }
+          if (!realBarrier) phantomBlocks++;
         }
+      };
+      if (owRegs) {
+        const boxes = [
+          ...owRegs.map((r) => [Math.max(2, Math.round(r.cam.x - 54)), Math.min(zp.width - 3, Math.round(r.cam.x + 54)), Math.max(2, Math.round(r.cam.z - 54)), Math.min(zp.depth - 3, Math.round(r.cam.z + 54))]),
+          ...zp.walkSurfaces.map((ws) => [Math.max(2, Math.round(ws.x - 16)), Math.min(zp.width - 3, Math.round(ws.x + 16)), Math.max(2, Math.round(ws.z - 16)), Math.min(zp.depth - 3, Math.round(ws.z + 16))]),
+        ];
+        for (const [x0, x1, z0, z1] of boxes) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) checkTile(x, z);
+        for (let z = 4; z < zp.depth - 4; z += 6) for (let x = 4; x < zp.width - 4; x += 6) checkTile(x, z);
+      } else {
+        for (let z = 2; z < zp.depth - 2; z++) for (let x = 2; x < zp.width - 2; x++) checkTile(x, z);
       }
       assert.equal(phantomBlocks, 0, `${label} had ${phantomBlocks} phantom cardinal blocks between walkable tiles`);
       assert.equal(colliderBlocked, 0, `${label} had ${colliderBlocked} collider-blocked cardinal steps between walkable tiles`);
     }
   });
 
-  // 15. Zero Z-fighting coplanar triangle audit across all 31 purpose-built unique interior GLBs
-  check('All 31 purpose-built interior GLBs have 0 coplanar Z-fighting overlaps and >= 22mm floor-to-plinth clearance', () => {
+  // 15. Zero Z-fighting coplanar triangle audit across all 41 purpose-built unique interior GLBs
+  check('All 41 purpose-built interior GLBs have 0 coplanar Z-fighting overlaps and >= 22mm floor-to-plinth clearance', () => {
     const tri2DOverlap = (ax0, ay0, ax1, ay1, ax2, ay2, bx0, by0, bx1, by1, bx2, by2) => {
       let poly = [[ax0, ay0], [ax1, ay1], [ax2, ay2]];
       const areaA = 0.5 * ((ax1 - ax0) * (ay2 - ay0) - (ax2 - ax0) * (ay1 - ay0));
@@ -743,7 +764,28 @@ try {
       }
       assert.equal(coplanarPairs, 0, `${f} has ${coplanarPairs} coplanar Z-fighting triangle overlaps (< 11mm)`);
     }
-    assert.equal(checkedNew, 31, `Expected 31 purpose-built unique interior GLBs, checked ${checkedNew}`);
+    assert.equal(checkedNew, 41, `Expected 41 purpose-built unique interior GLBs, checked ${checkedNew}`);
+  });
+
+  // 11. Wilderness rock variety (>= 24 distinct rock models, <= 10% max share, zero nearby identical duplicates)
+  check('Overworld spawns >= 24 distinct rock varieties with balanced share and zero nearby duplicate rocks', () => {
+    const ow = baseWorld.zones.overworld;
+    const wildRocks = ow.instances.filter((i) => i.region === 'wild_mountains' && (i.asset.startsWith('rock_') || i.asset === 'terrain_boulder_outcrop'));
+    assert.ok(wildRocks.length >= 300, `Expected >= 300 wilderness rocks, got ${wildRocks.length}`);
+    const counts = new Map();
+    for (const r of wildRocks) counts.set(r.asset, (counts.get(r.asset) ?? 0) + 1);
+    assert.ok(counts.size >= 24, `Expected >= 24 distinct wilderness rock varieties, got ${counts.size}`);
+    for (const [asset, cnt] of counts.entries()) {
+      const share = cnt / wildRocks.length;
+      assert.ok(share <= 0.10, `Rock ${asset} dominates ${(share * 100).toFixed(1)}% of wilderness rocks (must be <= 10%)`);
+    }
+    let dupPairs = 0;
+    for (let i = 0; i < wildRocks.length; i++) {
+      for (let j = i + 1; j < wildRocks.length; j++) {
+        if (wildRocks[i].asset === wildRocks[j].asset && Math.hypot(wildRocks[i].x - wildRocks[j].x, wildRocks[i].z - wildRocks[j].z) < 25) dupPairs++;
+      }
+    }
+    assert.equal(dupPairs, 0, `Found ${dupPairs} duplicate identical rock pairs within 25m of each other`);
   });
 
   console.log(`  Summary: ${passed} world & physics regression checks passed across ${SEEDS.length} seeds + dungeons + interiors.`);

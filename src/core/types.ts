@@ -8,7 +8,11 @@ export type HeroClassId = 'knight' | 'mage' | 'ranger' | 'cleric' | 'rogue';
 export type ZoneId = 'overworld' | 'dungeon_pass_cavern' | 'dungeon_crossroads_hideout' | 'dungeon_mill_cellars' | 'dungeon_river_grotto' | 'dungeon_mines' | 'dungeon_abbey_crypt' | 'dungeon_watchtower_vault' | 'dungeon_crypt' | (string & {});
 export type VitalityBand = 'stalwart' | 'bloodied' | 'last_stand';
 export type StatusEffectId = 'burning' | 'chilled' | 'bleeding' | 'staggered' | 'guarded' | 'hexed' | 'rooted';
-export type ShopId = 'blacksmith' | 'apothecary' | 'peddler' | 'tavern' | 'herbalist' | 'stall_montaillou_produce' | 'stall_valfoix_draper' | 'stall_valfoix_produce' | 'stall_valfoix_spice';
+export type ShopId = 'blacksmith' | 'apothecary' | 'peddler' | 'tavern' | 'herbalist' | 'stall_montaillou_produce' | 'stall_valfoix_draper' | 'stall_valfoix_produce' | 'stall_valfoix_spice' | 'stall_ax_wool_spice';
+export type OstalId = 'maury' | 'planissoles' | 'clergue' | 'lizier' | 'authie';
+export type ProfessionId = 'herbalism' | 'cooking' | 'woolcraft' | 'smithing';
+export type TimePhase = 'dawn' | 'day' | 'dusk' | 'night';
+export interface ProfessionProgress { level: number; xp: number; crafted: number; }
 export type GroundHazardKind = 'fire' | 'oil' | 'ice' | 'smoke' | 'snare' | 'caltrops' | 'banner' | 'hearth_tile';
 export type HearthBlessingId = 'surefooted' | 'hunters_blood' | 'hearth_spark' | 'trail_craft' | 'harvest_vigor' | 'iron_reap' | 'clear_waters' | 'winters_edge' | 'silver_tempered' | 'prospectors_eye' | 'benediction' | 'unshaken' | 'beacons_fury' | 'warm_hearth_aura';
 export interface CustomLightingSettings {
@@ -88,11 +92,12 @@ export interface GameSettings {
 
 export interface WellTarget { wellKey: string; label: string; region: string; instanceIndex: number; x: number; baseY: number; z: number; }
 export interface StallTarget { stallKey: string; label: string; shopId: ShopId; region: string; instanceIndex: number; x: number; baseY: number; z: number; yaw: number; frontX: number; frontZ: number; }
+export interface SignpostTarget { key: string; label: string; region: string; instanceIndex: number; x: number; baseY: number; z: number; }
 export interface WorldInstance { asset: string; x: number; y: number; z: number; yaw: number; scale: number; region: string; label?: string; }
 export interface WorldLeyLine { id: number; name: string; from: [number, number, number]; to: [number, number, number]; }
 export type FurnitureStyle = 'bookshelf' | 'study_table' | 'lectern' | 'chest_coffer' | 'larder' | 'alchemy_table' | 'workbench' | 'shrine_cabinet';
 export interface WorldPickupData {
-  id: string; zone: ZoneId; region: string; kind: 'book' | 'ore' | 'herb' | 'cask' | 'bounty' | 'brazier' | 'loot' | 'inspect';
+  id: string; zone: ZoneId; region: string; kind: 'book' | 'ore' | 'herb' | 'fleece' | 'cask' | 'bounty' | 'brazier' | 'loot' | 'inspect';
   x: number; y?: number; z: number; yaw?: number; fixture?: FurnitureStyle; label: string;
   bookId?: string; itemId?: string; qty?: number; gold?: number; inspectText?: string; clueText?: string;
 }
@@ -106,7 +111,7 @@ export interface WorldPoiAnchors {
 }
 export interface WorldZoneData {
   id: ZoneId; name: string; width: number; depth: number; chunkSize: number; waterLevel: number;
-  height: number[]; tileType: number[]; blockedTiles?: number[]; instances: WorldInstance[];
+  height: number[]; tileType: number[]; packedTerrain?: string; blockedTiles?: number[]; instances: WorldInstance[];
   leyLines?: WorldLeyLine[]; pickups?: WorldPickupData[]; poiAnchors?: WorldPoiAnchors;
 }
 export interface WorldRegionData {
@@ -187,6 +192,8 @@ export interface GameState {
   lootContainers: Record<string, LootContainerState>; activeLootKey: string | null;
   unlockedBooks: string[]; discoveredClues: string[]; moralFlags: Record<string, string>;
   questProgress: Record<string, QuestProgress>;
+  inquisitionSuspicion: number; ostalTrust: Record<OstalId, number>;
+  professions: Record<ProfessionId, ProfessionProgress>; timeOfDayHours: number;
   activeDialogueId: string | null; activeDialogueNodeId: string | null; activeShopId: ShopId | null; activeWell: WellTarget | null;
   endingChoice: 'rekindle' | 'black_ember' | null; enemiesSlainCount: number; seenBanterIds: string[];
   dismissedControlsHint: boolean; activeSaveSlot: number;

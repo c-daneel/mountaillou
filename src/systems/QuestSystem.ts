@@ -12,6 +12,8 @@ const REGION_QUEST_MAP: Record<string, string> = {
   silver_mines: 'mq_05_silver_mines', dungeon_mines: 'mq_05_silver_mines',
   sunken_abbey: 'mq_06_sunken_abbey', dungeon_abbey_crypt: 'mq_06_sunken_abbey',
   watchtower_ridge: 'mq_07_beacon_ridge', dungeon_watchtower_vault: 'mq_07_beacon_ridge', dungeon_crypt: 'mq_08_hollow_shepherd',
+  comus_pastures: 'sq_04_consolamentum_dawn', gorges_de_la_frau: 'sq_04_consolamentum_dawn',
+  ax_les_thermes: 'sq_05_sicre_cipher', montsegur_crag: 'sq_06_montsegur_flame',
 };
 
 const HEARTH_QUEST_OBJ: Record<number, [string, number]> = {
@@ -25,6 +27,8 @@ const DLG_SIMPLE_TRIGGERS: Record<string, [string, number]> = {
   dlg_alpine_shepherd: ['mq_02_shepherd_stone', 0], dlg_millers_wife: ['mq_03_blighted_mill', 0],
   dlg_river_ferryman: ['mq_04_weeping_ford', 0], dlg_corvin_watchtower: ['mq_07_beacon_ridge', 0],
   dlg_bernard_climax: ['mq_08_hollow_shepherd', 0], dlg_hollow_shepherd: ['mq_08_hollow_shepherd', 0],
+  dlg_carnesses_vigil: ['sq_03_carnesses_vigil', 0], dlg_prades_tavernier: ['sq_04_consolamentum_dawn', 0],
+  dlg_belibaste_parfait: ['sq_04_consolamentum_dawn', 2], dlg_arnaud_sicre_spy: ['sq_05_sicre_cipher', 2],
 };
 
 export class QuestSystem {
@@ -38,6 +42,9 @@ export class QuestSystem {
 
     eventBus.on('region:changed', ({ regionId }) => {
       if (regionId === 'valfoix') this.completeObjective('mq_01_mountain_road', 2);
+      else if (regionId === 'gorges_de_la_frau') { this.activateQuest('sq_04_consolamentum_dawn'); this.completeObjective('sq_04_consolamentum_dawn', 1); }
+      else if (regionId === 'montsegur_crag') { this.activateQuest('sq_06_montsegur_flame'); this.completeObjective('sq_06_montsegur_flame', 0); }
+      else if (regionId === 'ax_les_thermes') { this.activateQuest('sq_05_sicre_cipher'); this.completeObjective('sq_05_sicre_cipher', 0); }
       else if (REGION_QUEST_MAP[regionId]) this.activateQuest(REGION_QUEST_MAP[regionId]);
     });
 
@@ -47,8 +54,11 @@ export class QuestSystem {
       if (dialogueId === 'dlg_guard_arnaud' || dialogueId === 'dlg_inquisitor_matthieu') {
         this.completeObjective('mq_01_mountain_road', 2);
         this.activateQuest('mq_02_shepherd_stone');
+      } else if (dialogueId === 'dlg_grazide_lizier') {
+        if (gameStore.state.unlockedBooks.includes('book_23_carnesses_altar_epitaph')) this.completeObjective('sq_03_carnesses_vigil', 2);
       } else if (dialogueId === 'dlg_beatrice_herbalist') {
         this.activateQuest('sq_01_herbs_for_winter');
+        if (gameStore.state.unlockedBooks.includes('book_23_carnesses_altar_epitaph')) this.completeObjective('sq_03_carnesses_vigil', 2);
         if (gameStore.getItemQty('mat_frost_lavender') >= 1 && gameStore.getItemQty('mat_ironroot') >= 1) {
           [0, 1, 2].forEach((i) => this.completeObjective('sq_01_herbs_for_winter', i));
         }
@@ -110,6 +120,15 @@ export class QuestSystem {
         this.activateQuest('mq_08_hollow_shepherd');
         this.completeObjective('mq_08_hollow_shepherd', 1); this.completeObjective('mq_08_hollow_shepherd', 2);
       }
+      if (regionId === 'montsegur_crag') {
+        this.activateQuest('sq_06_montsegur_flame'); this.completeObjective('sq_06_montsegur_flame', 2);
+      }
+    });
+
+    eventBus.on('book:unlocked', ({ bookId }) => {
+      if (bookId === 'book_23_carnesses_altar_epitaph') { this.activateQuest('sq_03_carnesses_vigil'); this.completeObjective('sq_03_carnesses_vigil', 1); }
+      else if (bookId === 'book_24_authie_gospel_john') { this.activateQuest('sq_06_montsegur_flame'); this.completeObjective('sq_06_montsegur_flame', 1); }
+      else if (bookId === 'book_26_sicre_cobbler_cipher') { this.activateQuest('sq_05_sicre_cipher'); this.completeObjective('sq_05_sicre_cipher', 1); }
     });
 
     eventBus.on('hearth:cleansed', ({ hearthNumber }) => {

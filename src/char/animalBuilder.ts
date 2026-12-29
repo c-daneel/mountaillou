@@ -108,16 +108,23 @@ class AnimalMeshBuilder {
     const x = side * xAbs, segs = 12, midCol = mix3(topCol, loCol, 0.52);
     const up = isHind ? (side > 0 ? BI.lb : BI.rb) : (side > 0 ? BI.lf : BI.rf);
     const lo = isHind ? (side > 0 ? BI.lb2 : BI.rb2) : (side > 0 ? BI.lf2 : BI.rf2);
-    const fetY = Math.min(kneeY * 0.72, Math.max(pawH * 1.48, pawH + 0.024));
+    const fetY = Math.min(kneeY * 0.58, Math.max(pawH * 1.36, pawH + 0.015));
+    const jSpanUp = Math.min(rKnee * 0.70, (hipY - kneeY) * 0.24);
+    const jSpanLo = Math.min(rKnee * 0.66, (kneeY - fetY) * 0.28);
+    const yMidUp = hipY * 0.54 + (kneeY + jSpanUp) * 0.46;
+    const yMidLo = ((kneeY - jSpanLo) + fetY) * 0.50;
+    const yPastern = Math.min(fetY * 0.72, pawH * 0.78);
     const hz = isHind ? hockZ : 0;
     const rings: Array<{ cx: number; y: number; cz: number; rx: number; rz: number; col: RGB3; w: WList }> = [
-      { cx: x * 0.55, y: hipY + rTop * 0.81, cz: z - rTop * 0.15, rx: rTop * (isHind ? 0.92 : 0.84), rz: rTop * (isHind ? 1.38 : 1.24), col: topCol, w: [[BI.body, 0.77], [up, 0.23]] },
-      { cx: x * 0.88, y: hipY + rTop * 0.13, cz: z + rTop * (isHind ? 0.12 : 0.18), rx: rTop * (isHind ? 1.05 : 1.00), rz: rTop * (isHind ? 1.38 : 1.22), col: topCol, w: [[BI.body, 0.34], [up, 0.66]] },
-      { cx: x * 0.98, y: hipY * 0.65 + kneeY * 0.35, cz: z + rTop * (isHind ? 0.36 : -0.32), rx: rTop * 0.72, rz: rTop * (isHind ? 0.94 : 0.86), col: topCol, w: [[up, isHind ? 0.84 : 0.92], [lo, isHind ? 0.16 : 0.08]] },
-      { cx: x, y: kneeY, cz: z + hockZ, rx: rKnee * 1.06, rz: rKnee * (isHind ? 1.36 : 1.14), col: midCol, w: [[up, isHind ? 0.38 : 0.44], [lo, isHind ? 0.62 : 0.56]] },
-      { cx: x, y: (kneeY + fetY) * 0.50, cz: z + hockZ * (isHind ? 0.58 : 0.45), rx: (rKnee + rAnkle) * 0.46, rz: (rKnee + rAnkle) * 0.51, col: loCol, w: [[lo, 1]] },
-      { cx: x, y: fetY, cz: z + (isHind ? hockZ * 0.38 : -rAnkle * 0.22), rx: rAnkle * 1.14, rz: rAnkle * 1.24, col: mix3(loCol, footCol, 0.45), w: [[lo, 1]] },
-      { cx: x, y: pawH * 0.78, cz: z + hz * 0.16 + pawLen * 0.14, rx: rAnkle * 0.96, rz: rAnkle * 1.04, col: footCol, w: [[lo, 1]] },
+      { cx: x * 0.55, y: hipY + rTop * 0.80, cz: z - rTop * 0.15, rx: rTop * (isHind ? 0.92 : 0.84), rz: rTop * (isHind ? 1.38 : 1.24), col: topCol, w: [[BI.body, 0.76], [up, 0.24]] },
+      { cx: x * 0.88, y: hipY + rTop * 0.12, cz: z + rTop * (isHind ? 0.12 : 0.18), rx: rTop * (isHind ? 1.05 : 1.00), rz: rTop * (isHind ? 1.38 : 1.22), col: topCol, w: [[BI.body, 0.24], [up, 0.76]] },
+      { cx: x * 0.98, y: yMidUp, cz: z + rTop * (isHind ? 0.30 : -0.14) + hockZ * 0.25, rx: rTop * 0.74, rz: rTop * (isHind ? 0.94 : 0.86), col: topCol, w: [[up, 0.98], [lo, 0.02]] },
+      { cx: x, y: kneeY + jSpanUp, cz: z + hockZ * 0.82, rx: rKnee * 1.08, rz: rKnee * (isHind ? 1.26 : 1.16), col: mix3(topCol, midCol, 0.55), w: [[up, 0.88], [lo, 0.12]] },
+      { cx: x, y: kneeY, cz: z + hockZ, rx: rKnee * 1.06, rz: rKnee * (isHind ? 1.40 : 1.22), col: midCol, w: [[up, 0.50], [lo, 0.50]] },
+      { cx: x, y: kneeY - jSpanLo, cz: z + hockZ * 0.82, rx: rKnee * 0.96, rz: rKnee * (isHind ? 1.14 : 1.06), col: mix3(midCol, loCol, 0.65), w: [[up, 0.12], [lo, 0.88]] },
+      { cx: x, y: yMidLo, cz: z + hockZ * (isHind ? 0.56 : 0.42), rx: (rKnee + rAnkle) * 0.45, rz: (rKnee + rAnkle) * 0.50, col: loCol, w: [[lo, 1]] },
+      { cx: x, y: fetY, cz: z + (isHind ? hockZ * 0.36 : -rAnkle * 0.16), rx: rAnkle * 1.14, rz: rAnkle * 1.24, col: mix3(loCol, footCol, 0.45), w: [[lo, 1]] },
+      { cx: x, y: yPastern, cz: z + hz * 0.16 + pawLen * 0.14, rx: rAnkle * 0.96, rz: rAnkle * 1.04, col: footCol, w: [[lo, 1]] },
       { cx: x, y: 0.004, cz: z + hz * 0.10 + pawLen * 0.18, rx: rAnkle * 0.90, rz: rAnkle * 0.96, col: footCol, w: [[lo, 1]] },
     ];
     const vTop = this.pushV(x * 0.44, rings[0].y + rTop * 0.24, z, topCol, rings[0].w, 0.90), base = this.pos.length / 3;
@@ -128,7 +135,7 @@ class AnimalMeshBuilder {
         this.pushV(sp.cx + Math.cos(a) * sp.rx, sp.y, sp.cz + Math.sin(a) * sp.rz, sp.col, sp.w, ao * (0.90 + 0.10 * Math.sin(a)));
       }
     }
-    const fZ = rings[7].cz, vBot = this.pushV(x, 0.0, fZ, footCol, [[lo, 1]], 0.74);
+    const fZ = rings[9].cz, vBot = this.pushV(x, 0.0, fZ, footCol, [[lo, 1]], 0.74);
     for (let s = 0; s < segs; s++) {
       const s2 = (s + 1) % segs, last = base + (rings.length - 1) * segs;
       this.idx.push(vTop, base + s2, base + s, vBot, last + s, last + s2);
@@ -140,7 +147,7 @@ class AnimalMeshBuilder {
     if (footKind === 'hoof') {
       for (const h of [-1, 1]) {
         this.blob(x + h * pawW * 0.48, pawH * 0.46, fZ + pawLen * 0.26, pawW * 0.46, pawH * 0.50, pawLen * 0.56, footCol, [[lo, 1]], 8, 5, 0, h * 0.14, 0, 0.92);
-        this.cone(x + h * rAnkle * 0.65, fetY * 0.96, rings[5].cz - rAnkle * 0.7, x + h * rAnkle * 0.78, fetY * 0.52, rings[5].cz - rAnkle * 1.4, rAnkle * 0.34, rAnkle * 0.10, footCol, footCol, [[lo, 1]], 5);
+        this.cone(x + h * rAnkle * 0.65, fetY * 0.96, rings[7].cz - rAnkle * 0.7, x + h * rAnkle * 0.78, fetY * 0.52, rings[7].cz - rAnkle * 1.4, rAnkle * 0.34, rAnkle * 0.10, footCol, footCol, [[lo, 1]], 5);
       }
     } else {
       this.blob(x, pawH * 0.46, fZ + pawLen * 0.20, pawW * 0.92, pawH * 0.46, pawLen * 0.52, footCol, [[lo, 1]], 10, 6);
@@ -278,7 +285,7 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
 
   if (cfg.kind === 'wolf') {
     const eyeCol: RGB3 = cfg.eye ?? [0.95, 0.68, 0.12], silver = mix3(main, light, 0.45);
-    const bp = quadBp([0, 0.62, 0.02], [0, 0.72, 0.36], [0, 0.86, 0.56], [0, 0.81, 0.66], [0, 0.64, -0.44], [0.145, 0.55, 0.29], [0.29, 0.27], [0.148, 0.57, -0.32], [0.30, -0.41]);
+    const bp = quadBp([0, 0.62, 0.02], [0, 0.72, 0.36], [0, 0.86, 0.56], [0, 0.81, 0.66], [0, 0.64, -0.44], [0.145, 0.55, 0.29], [0.29, 0.304], [0.148, 0.57, -0.32], [0.30, -0.415]);
     const coat: CoatFn = (_x, _y, z, sa, _ca, _t, c) => (z > -0.38 && z < 0.38 && sa > 0.12 ? mix3(c, dark, clamp((sa - 0.12) * 1.15, 0, 0.75)) : z > 0.18 && z < 0.46 && sa < 0.15 ? mix3(c, silver, 0.35) : c);
     b.loft([
       rg(0.61, -0.49, 0.092, 0.102, main, wB, { slab: 0.14 }), rg(0.64, -0.32, 0.172, 0.176, main, wB, { slab: 0.20 }),
@@ -298,7 +305,7 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
       b.ear(s, 0.076, 0.94, 0.585, 0.108, 1.105, 0.555, 0.046, 0.008, dark, innerEar, wH, 0.52);
       b.cone(s * 0.027, 0.832, 0.868, s * 0.027, 0.796, 0.876, 0.010, 0.002, ivory, ivory, wH, 5);
       b.cone(s * 0.020, 0.822, 0.850, s * 0.020, 0.844, 0.858, 0.008, 0.002, ivory, ivory, wJ, 4);
-      b.leg(s, 0.145, 0.55, 0.29, 0.29, -0.022, 0.076, 0.044, 0.030, 0.11, 0.046, 0.042, main, silver, dark, false, 'paw', 4);
+      b.leg(s, 0.145, 0.55, 0.29, 0.29, 0.014, 0.076, 0.044, 0.030, 0.11, 0.046, 0.042, main, silver, dark, false, 'paw', 4);
       b.leg(s, 0.148, 0.57, -0.32, 0.30, -0.095, 0.096, 0.048, 0.030, 0.11, 0.046, 0.042, main, silver, dark, true, 'paw', 4);
     }
     b.blob(0, 0.848, 0.935, 0.031, 0.024, 0.020, noseCol, wH, 8, 6);
@@ -312,7 +319,7 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
 
   if (cfg.kind === 'bear') {
     const eyeCol: RGB3 = cfg.eye ?? [0.90, 0.34, 0.14], grizzle = mix3(main, light, 0.46);
-    const bp = quadBp([0, 0.70, 0.0], [0, 0.80, 0.48], [0, 0.82, 0.68], [0, 0.74, 0.78], [0, 0.72, -0.60], [0.225, 0.59, 0.35], [0.30, 0.33], [0.225, 0.61, -0.38], [0.30, -0.45]);
+    const bp = quadBp([0, 0.70, 0.0], [0, 0.80, 0.48], [0, 0.82, 0.68], [0, 0.74, 0.78], [0, 0.72, -0.60], [0.225, 0.59, 0.35], [0.28, 0.365], [0.225, 0.61, -0.38], [0.29, -0.455]);
     const coat: CoatFn = (x, _y, z, sa, _ca, _t, c) => (
       z > 0.16 && z < 0.48 && sa > 0.25 ? mix3(c, grizzle, 0.52) : z > 0.30 && z < 0.56 && sa < -0.45 && Math.abs(x) < 0.14 ? mix3(c, light, 0.65) : c
     );
@@ -337,8 +344,8 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
       b.blob(s * 0.136, 0.980, 0.700, 0.032, 0.036, 0.020, innerEar, wH, 8, 5, -0.1, s * 0.25, -s * 0.15);
       b.cone(s * 0.042, 0.766, 0.945, s * 0.042, 0.720, 0.955, 0.013, 0.003, ivory, ivory, wH, 5);
       b.cone(s * 0.032, 0.742, 0.920, s * 0.032, 0.775, 0.930, 0.010, 0.003, ivory, ivory, wJ, 5);
-      b.leg(s, 0.225, 0.59, 0.35, 0.30, -0.020, 0.148, 0.104, 0.078, 0.20, 0.110, 0.074, main, main, dark, false, 'paw', 4);
-      b.leg(s, 0.225, 0.61, -0.38, 0.30, -0.075, 0.158, 0.108, 0.078, 0.21, 0.110, 0.074, main, main, dark, true, 'paw', 4);
+      b.leg(s, 0.225, 0.59, 0.35, 0.28, 0.015, 0.148, 0.104, 0.078, 0.20, 0.110, 0.074, main, main, dark, false, 'paw', 4);
+      b.leg(s, 0.225, 0.61, -0.38, 0.29, -0.075, 0.158, 0.108, 0.078, 0.21, 0.110, 0.074, main, main, dark, true, 'paw', 4);
     }
     b.blob(0, 0.72, -0.65, 0.070, 0.064, 0.074, dark, wT, 8, 6);
     return { geometry: b.finalize(), ...makeRig(bp) };
@@ -346,7 +353,7 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
 
   if (cfg.kind === 'boar') {
     const snoutPink: RGB3 = [0.54, 0.36, 0.34], eyeCol: RGB3 = cfg.eye ?? [0.76, 0.38, 0.14];
-    const bp = quadBp([0, 0.44, 0.02], [0, 0.48, 0.34], [0, 0.46, 0.50], [0, 0.39, 0.58], [0, 0.48, -0.46], [0.148, 0.36, 0.26], [0.18, 0.25], [0.138, 0.36, -0.28], [0.19, -0.34]);
+    const bp = quadBp([0, 0.44, 0.02], [0, 0.48, 0.34], [0, 0.46, 0.50], [0, 0.39, 0.58], [0, 0.48, -0.46], [0.148, 0.36, 0.26], [0.17, 0.272], [0.138, 0.36, -0.28], [0.18, -0.342]);
     const coat: CoatFn = (_x, _y, z, sa, _ca, _t, c) => (sa > -0.25 && sa < 0.35 && Math.sin(z * 18) > 0.2 ? mix3(c, light, 0.32) : c);
     b.loft([
       rg(0.46, -0.48, 0.12, 0.13, main, wB, { slab: 0.16 }), rg(0.47, -0.28, 0.20, 0.21, main, wB, { ridge: 0.05, slab: 0.18 }),
@@ -367,8 +374,8 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
       b.chain([[s * 0.055, 0.372, 0.71, 0.022, ivory], [s * 0.112, 0.418, 0.765, 0.015, ivory], [s * 0.130, 0.520, 0.775, 0.003, ivory]], [[BI.jaw, 0.5], [BI.head, 0.5]], 6);
       b.eye(s, 0.095, 0.488, 0.628, 0.015, eyeCol, dark, wH);
       b.ear(s, 0.102, 0.56, 0.49, 0.172, 0.68, 0.44, 0.050, 0.010, dark, innerEar, wH, 0.48);
-      b.leg(s, 0.148, 0.36, 0.26, 0.18, -0.016, 0.074, 0.044, 0.030, 0.072, 0.038, 0.038, main, dark, hoofCol, false, 'hoof');
-      b.leg(s, 0.138, 0.36, -0.28, 0.19, -0.062, 0.080, 0.044, 0.030, 0.072, 0.038, 0.038, main, dark, hoofCol, true, 'hoof');
+      b.leg(s, 0.148, 0.36, 0.26, 0.17, 0.012, 0.074, 0.044, 0.030, 0.072, 0.038, 0.038, main, dark, hoofCol, false, 'hoof');
+      b.leg(s, 0.138, 0.36, -0.28, 0.18, -0.062, 0.080, 0.044, 0.030, 0.072, 0.038, 0.038, main, dark, hoofCol, true, 'hoof');
     }
     b.cone(0, 0.48, -0.46, 0, 0.33, -0.63, 0.020, 0.011, dark, dark, wT, 6);
     b.blob(0, 0.31, -0.65, 0.032, 0.042, 0.032, dark, wT, 8, 5, 0, 0, 0, 0.94, 0.08);
@@ -376,7 +383,7 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
   }
 
   if (cfg.kind === 'squirrel') {
-    const bp = quadBp([0, 0.18, -0.01], [0, 0.21, 0.15], [0, 0.235, 0.24], [0, 0.195, 0.30], [0, 0.18, -0.19], [0.068, 0.15, 0.12], [0.075, 0.13], [0.084, 0.165, -0.12], [0.082, -0.14]);
+    const bp = quadBp([0, 0.18, -0.01], [0, 0.21, 0.15], [0, 0.235, 0.24], [0, 0.195, 0.30], [0, 0.18, -0.19], [0.068, 0.15, 0.12], [0.075, 0.130], [0.084, 0.165, -0.12], [0.082, -0.146]);
     b.loft([
       rg(0.17, -0.21, 0.078, 0.080, main, wB), rg(0.215, -0.07, 0.108, 0.114, main, wB, { slab: 0.12 }),
       rg(0.205, 0.09, 0.096, 0.100, main, [[BI.body, 0.85], [BI.neck, 0.15]]), rg(0.22, 0.18, 0.078, 0.082, main, [[BI.neck, 0.60], [BI.head, 0.40]]),
@@ -388,7 +395,7 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
       b.eye(s, 0.056, 0.256, 0.296, 0.017, [0.10, 0.06, 0.04], dark, wH);
       b.ear(s, 0.048, 0.295, 0.235, 0.064, 0.358, 0.218, 0.027, 0.008, main, innerEar, wH, 0.56);
       b.cone(s * 0.064, 0.352, 0.218, s * 0.070, 0.392, 0.210, 0.011, 0.003, dark, dark, wH, 5);
-      b.leg(s, 0.068, 0.15, 0.12, 0.075, 0.008, 0.032, 0.022, 0.015, 0.056, 0.024, 0.022, main, main, dark, false, 'paw', 3);
+      b.leg(s, 0.068, 0.15, 0.12, 0.075, 0.010, 0.032, 0.022, 0.015, 0.056, 0.024, 0.022, main, main, dark, false, 'paw', 3);
       b.leg(s, 0.084, 0.165, -0.12, 0.082, -0.026, 0.048, 0.026, 0.017, 0.072, 0.026, 0.024, main, main, dark, true, 'paw', 3);
     }
     for (const [y, z, rx, ry, rz, col] of [
@@ -401,7 +408,7 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
 
   if (cfg.kind === 'rat') {
     const pink: RGB3 = [0.76, 0.52, 0.54], eyeCol: RGB3 = cfg.eye ?? [0.12, 0.07, 0.06], isPlague = eyeCol[1] > 0.5;
-    const bp = quadBp([0, 0.21, -0.02], [0, 0.21, 0.24], [0, 0.20, 0.36], [0, 0.15, 0.43], [0, 0.19, -0.30], [0.086, 0.16, 0.16], [0.08, 0.16], [0.100, 0.17, -0.16], [0.082, -0.21]);
+    const bp = quadBp([0, 0.21, -0.02], [0, 0.21, 0.24], [0, 0.20, 0.36], [0, 0.15, 0.43], [0, 0.19, -0.30], [0.086, 0.16, 0.16], [0.08, 0.170], [0.100, 0.17, -0.16], [0.082, -0.210]);
     b.loft([
       rg(0.20, -0.32, 0.080, 0.080, main, wB),
       rg(0.25, -0.16, 0.142, 0.144, main, wB, { ridge: isPlague ? 0.03 : 0.012, bump: isPlague ? 0.05 : 0.02 }),
@@ -416,7 +423,7 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
       b.blob(s * 0.076, 0.284, 0.335, 0.038, 0.042, 0.017, dark, wH, 8, 6, 0.1, s * 0.35, -s * 0.25);
       b.blob(s * 0.074, 0.282, 0.348, 0.026, 0.030, 0.012, pink, wH, 7, 5, 0.1, s * 0.35, -s * 0.25);
       b.cone(s * 0.010, 0.168, 0.515, s * 0.010, 0.136, 0.522, 0.007, 0.002, ivory, ivory, wH, 4);
-      b.leg(s, 0.086, 0.16, 0.16, 0.08, -0.010, 0.038, 0.024, 0.017, 0.068, 0.024, 0.020, main, main, pink, false, 'paw', 3);
+      b.leg(s, 0.086, 0.16, 0.16, 0.08, 0.010, 0.038, 0.024, 0.017, 0.068, 0.024, 0.020, main, main, pink, false, 'paw', 3);
       b.leg(s, 0.100, 0.17, -0.16, 0.082, -0.050, 0.054, 0.028, 0.018, 0.076, 0.026, 0.022, main, main, pink, true, 'paw', 3);
     }
     const tailCoat: CoatFn = (_x, _y, z, _sa, _ca, _t, c) => (Math.sin(z * 62) > 0.25 ? mul3(c, 0.84) : c);
@@ -429,7 +436,7 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
 
   if (cfg.kind === 'deer') {
     const bone: RGB3 = [0.73, 0.64, 0.49], tipBone: RGB3 = [0.89, 0.84, 0.72], maneCol = mix3(dark, main, 0.28);
-    const bp = quadBp([0, 0.76, 0.0], [0, 0.96, 0.36], [0, 1.16, 0.50], [0, 1.10, 0.58], [0, 0.78, -0.46], [0.114, 0.68, 0.27], [0.36, 0.26], [0.120, 0.70, -0.32], [0.37, -0.41]);
+    const bp = quadBp([0, 0.76, 0.0], [0, 0.96, 0.36], [0, 1.16, 0.50], [0, 1.10, 0.58], [0, 0.78, -0.46], [0.114, 0.68, 0.27], [0.36, 0.284], [0.120, 0.70, -0.32], [0.37, -0.412]);
     const coat: CoatFn = (x, _y, z, sa, _ca, _t, c) => {
       if (z < -0.40 && sa < 0.45) return mix3(c, light, 0.82);
       if (z > -0.42 && z < 0.32 && sa > 0.72) return mix3(c, dark, 0.65);
@@ -456,7 +463,7 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
       b.chain([[s * 0.120, 1.36, 0.44, 0.014, bone], [s * 0.155, 1.44, 0.55, 0.009, bone], [s * 0.162, 1.54, 0.59, 0.004, tipBone]], wH, 6);
       b.chain([[s * 0.195, 1.47, 0.39, 0.014, bone], [s * 0.222, 1.58, 0.48, 0.009, bone], [s * 0.215, 1.68, 0.51, 0.004, tipBone]], wH, 6);
       b.cone(s * 0.235, 1.53, 0.36, s * 0.168, 1.68, 0.39, 0.013, 0.004, bone, tipBone, wH, 6);
-      b.leg(s, 0.114, 0.68, 0.27, 0.36, -0.016, 0.058, 0.028, 0.018, 0.068, 0.028, 0.038, main, main, hoofCol, false, 'hoof');
+      b.leg(s, 0.114, 0.68, 0.27, 0.36, 0.014, 0.058, 0.028, 0.018, 0.068, 0.028, 0.038, main, main, hoofCol, false, 'hoof');
       b.leg(s, 0.120, 0.70, -0.32, 0.37, -0.092, 0.074, 0.032, 0.019, 0.068, 0.028, 0.038, main, main, hoofCol, true, 'hoof');
     }
     return { geometry: b.finalize(), ...makeRig(bp) };
@@ -464,7 +471,7 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
 
   if (cfg.kind === 'goat') {
     const horn: RGB3 = [0.24, 0.21, 0.18];
-    const bp = quadBp([0, 0.58, 0.0], [0, 0.73, 0.31], [0, 0.86, 0.43], [0, 0.80, 0.51], [0, 0.60, -0.38], [0.110, 0.51, 0.24], [0.26, 0.23], [0.114, 0.52, -0.26], [0.27, -0.33]);
+    const bp = quadBp([0, 0.58, 0.0], [0, 0.73, 0.31], [0, 0.86, 0.43], [0, 0.80, 0.51], [0, 0.60, -0.38], [0.110, 0.51, 0.24], [0.26, 0.252], [0.114, 0.52, -0.26], [0.27, -0.332]);
     const coat: CoatFn = (_x, _y, z, sa, _ca, _t, c) => (sa > 0.74 && z > -0.36 && z < 0.34 ? dark : z > 0.12 && z < 0.28 && sa < 0.25 ? mix3(c, dark, 0.55) : c);
     b.loft([
       rg(0.59, -0.41, 0.105, 0.116, main, wB, { slab: 0.16 }), rg(0.605, -0.24, 0.168, 0.172, main, wB, { slab: 0.20 }),
@@ -480,7 +487,7 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
       b.eye(s, 0.058, 0.875, 0.502, 0.014, [0.90, 0.74, 0.20], dark, wH, true);
       b.ear(s, 0.068, 0.892, 0.43, 0.162, 0.902, 0.40, 0.032, 0.008, main, innerEar, wH, 0.50);
       b.chain([[s * 0.034, 0.925, 0.45, 0.032, horn], [s * 0.066, 1.085, 0.41, 0.025, horn], [s * 0.112, 1.170, 0.27, 0.017, dark], [s * 0.140, 1.100, 0.12, 0.005, horn]], wH, 7, true);
-      b.leg(s, 0.110, 0.51, 0.24, 0.26, -0.014, 0.050, 0.029, 0.020, 0.062, 0.028, 0.036, main, dark, hoofCol, false, 'hoof');
+      b.leg(s, 0.110, 0.51, 0.24, 0.26, 0.012, 0.050, 0.029, 0.020, 0.062, 0.028, 0.036, main, dark, hoofCol, false, 'hoof');
       b.leg(s, 0.114, 0.52, -0.26, 0.27, -0.072, 0.062, 0.032, 0.020, 0.062, 0.028, 0.036, main, dark, hoofCol, true, 'hoof');
     }
     return { geometry: b.finalize(), ...makeRig(bp) };
@@ -488,7 +495,7 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
 
   if (cfg.kind === 'cow') {
     const muzzleCol: RGB3 = [0.64, 0.48, 0.46], mealy: RGB3 = [0.88, 0.82, 0.73], brass: RGB3 = [0.90, 0.72, 0.22], strap: RGB3 = [0.28, 0.16, 0.09];
-    const bp = quadBp([0, 0.68, 0.0], [0, 0.74, 0.46], [0, 0.79, 0.66], [0, 0.70, 0.75], [0, 0.75, -0.57], [0.175, 0.58, 0.33], [0.29, 0.32], [0.180, 0.60, -0.37], [0.30, -0.46]);
+    const bp = quadBp([0, 0.68, 0.0], [0, 0.74, 0.46], [0, 0.79, 0.66], [0, 0.70, 0.75], [0, 0.75, -0.57], [0.175, 0.58, 0.33], [0.27, 0.346], [0.180, 0.60, -0.37], [0.28, -0.465]);
     const coat: CoatFn = (x, _y, z, sa, _ca, _t, c) => {
       if (z > 0.65 && z < 0.85 && sa > 0.40 && Math.abs(x) < 0.058) return mealy;
       if (z > -0.54 && z < 0.44 && sa > 0.78) return mix3(c, dark, 0.62);
@@ -524,8 +531,8 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
       b.eye(s, 0.100, 0.812, 0.755, 0.019, [0.16, 0.11, 0.07], dark, wH);
       b.ear(s, 0.115, 0.840, 0.67, 0.255, 0.815, 0.658, 0.046, 0.012, main, innerEar, wH, 0.45);
       b.chain([[s * 0.090, 0.875, 0.675, 0.035, ivory], [s * 0.210, 0.885, 0.725, 0.025, ivory], [s * 0.295, 0.955, 0.785, 0.015, mix3(ivory, dark, 0.45)], [s * 0.280, 1.045, 0.820, 0.005, dark]], wH, 7);
-      b.leg(s, 0.175, 0.58, 0.33, 0.29, -0.018, 0.098, 0.048, 0.034, 0.088, 0.050, 0.048, main, mix3(main, dark, 0.25), hoofCol, false, 'hoof');
-      b.leg(s, 0.180, 0.60, -0.37, 0.30, -0.095, 0.116, 0.052, 0.035, 0.088, 0.050, 0.048, main, mix3(main, dark, 0.25), hoofCol, true, 'hoof');
+      b.leg(s, 0.175, 0.58, 0.33, 0.27, 0.016, 0.098, 0.048, 0.034, 0.088, 0.050, 0.048, main, mix3(main, dark, 0.25), hoofCol, false, 'hoof');
+      b.leg(s, 0.180, 0.60, -0.37, 0.28, -0.095, 0.116, 0.052, 0.035, 0.088, 0.050, 0.048, main, mix3(main, dark, 0.25), hoofCol, true, 'hoof');
     }
     b.cone(0, 0.75, -0.57, 0, 0.28, -0.68, 0.030, 0.015, main, dark, wT, 7);
     b.blob(0, 0.23, -0.69, 0.042, 0.068, 0.042, dark, wT, 9, 6, 0, 0, 0, 0.92, 0.08);
@@ -534,7 +541,7 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
 
   if (cfg.kind === 'dog') {
     const collarCol: RGB3 = [0.34, 0.19, 0.10], brass: RGB3 = [0.88, 0.70, 0.22], steel: RGB3 = [0.76, 0.80, 0.86], earCol = mix3(main, dark, 0.62);
-    const bp = quadBp([0, 0.56, 0.0], [0, 0.67, 0.32], [0, 0.78, 0.50], [0, 0.70, 0.60], [0, 0.58, -0.40], [0.122, 0.50, 0.27], [0.25, 0.26], [0.126, 0.51, -0.28], [0.26, -0.36]);
+    const bp = quadBp([0, 0.56, 0.0], [0, 0.67, 0.32], [0, 0.78, 0.50], [0, 0.70, 0.60], [0, 0.58, -0.40], [0.122, 0.50, 0.27], [0.25, 0.284], [0.126, 0.51, -0.28], [0.26, -0.360]);
     const coat: CoatFn = (_x, _y, z, sa, _ca, _t, c) => ((z > -0.24 && z < 0.12 && sa > 0.35) || (z > 0.44 && z < 0.62 && sa > 0.35) ? mix3(c, dark, 0.36) : c);
     b.loft([
       rg(0.56, -0.44, 0.118, 0.122, main, wB, { bump: 0.03 }), rg(0.585, -0.28, 0.188, 0.188, main, wB, { slab: 0.14, bump: 0.035 }),
@@ -555,7 +562,7 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
     for (const s of [-1, 1]) {
       b.eye(s, 0.074, 0.810, 0.632, 0.017, [0.22, 0.14, 0.08], earCol, wH);
       b.blob(s * 0.142, 0.738, 0.542, 0.034, 0.102, 0.062, earCol, wH, 9, 6, 0.18, 0, -s * 0.16);
-      b.leg(s, 0.122, 0.50, 0.27, 0.25, -0.020, 0.068, 0.042, 0.030, 0.098, 0.046, 0.042, light, light, main, false, 'paw', 4);
+      b.leg(s, 0.122, 0.50, 0.27, 0.25, 0.014, 0.068, 0.042, 0.030, 0.098, 0.046, 0.042, light, light, main, false, 'paw', 4);
       b.leg(s, 0.126, 0.51, -0.28, 0.26, -0.080, 0.080, 0.044, 0.030, 0.098, 0.046, 0.042, light, light, main, true, 'paw', 4);
     }
     b.loft([
@@ -567,7 +574,7 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
 
   // Pyrenean Sheep: sculpted curly fleece, woolly poll, dark Pyrenean face, hollowed ears & cloven hooves
   const underWool = mix3(main, [0.72, 0.67, 0.60], 0.55);
-  const bp = quadBp([0, 0.48, 0.0], [0, 0.56, 0.30], [0, 0.61, 0.46], [0, 0.55, 0.56], [0, 0.48, -0.37], [0.120, 0.38, 0.21], [0.19, 0.20], [0.122, 0.38, -0.22], [0.20, -0.28]);
+  const bp = quadBp([0, 0.48, 0.0], [0, 0.56, 0.30], [0, 0.61, 0.46], [0, 0.55, 0.56], [0, 0.48, -0.37], [0.120, 0.38, 0.21], [0.18, 0.222], [0.122, 0.38, -0.22], [0.19, -0.276]);
   b.loft([
     rg(0.49, -0.41, 0.118, 0.122, main, wB, { bump: 0.045 }), rg(0.515, -0.29, 0.210, 0.206, main, wB, { bump: 0.062 }),
     rg(0.515, -0.11, 0.236, 0.228, light, wB, { yBias: 0.10, bump: 0.068 }), rg(0.505, 0.08, 0.234, 0.230, light, wB, { yBias: 0.15, bump: 0.068 }),
@@ -587,8 +594,8 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
   for (const s of [-1, 1]) {
     b.eye(s, 0.060, 0.614, 0.548, 0.014, [0.76, 0.64, 0.26], dark, wH, true);
     b.ear(s, 0.064, 0.630, 0.465, 0.165, 0.572, 0.455, 0.036, 0.010, dark, innerEar, wH, 0.50);
-    b.leg(s, 0.120, 0.38, 0.21, 0.19, -0.012, 0.064, 0.028, 0.020, 0.060, 0.030, 0.036, main, dark, hoofCol, false, 'hoof');
-    b.leg(s, 0.122, 0.38, -0.22, 0.20, -0.056, 0.070, 0.029, 0.020, 0.060, 0.030, 0.036, main, dark, hoofCol, true, 'hoof');
+    b.leg(s, 0.120, 0.38, 0.21, 0.18, 0.012, 0.064, 0.028, 0.020, 0.060, 0.030, 0.036, main, dark, hoofCol, false, 'hoof');
+    b.leg(s, 0.122, 0.38, -0.22, 0.19, -0.056, 0.070, 0.029, 0.020, 0.060, 0.030, 0.036, main, dark, hoofCol, true, 'hoof');
   }
   b.loft([rg(0.48, -0.36, 0.062, 0.060, main, [[BI.body, 0.35], [BI.tail, 0.65]], { bump: 0.045 }), rg(0.42, -0.45, 0.056, 0.054, light, wT, { bump: 0.045 }), rg(0.35, -0.49, 0.034, 0.032, main, wT)], 12);
   return { geometry: b.finalize(), ...makeRig(bp) };

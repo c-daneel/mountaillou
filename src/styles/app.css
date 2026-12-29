@@ -277,6 +277,7 @@ html[data-theme="parchment"] .paperdoll-bars { background: rgba(255, 249, 236, 0
 .paperdoll-bar-row { display: flex; align-items: center; gap: 5px; font-size: 9.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .paperdoll-bar-row strong { color: var(--text-primary); font-size: 9.5px; min-width: 40px; text-align: right; }
 .equip-slot-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 5px; border-radius: 10px; border: 1px solid var(--border-muted); background: rgba(12, 11, 18, 0.54); cursor: pointer; transition: border-color 0.14s, transform 0.12s, background 0.14s; }
+.equip-slot-card:not(.is-empty) { cursor: grab; }
 html[data-theme="parchment"] .equip-slot-card { background: rgba(250, 242, 224, 0.86); }
 .equip-slot-card:hover { border-color: var(--border-strong); transform: translateY(-1px); }
 .equip-slot-card.is-selected { border-color: var(--accent); background: var(--accent-soft); }

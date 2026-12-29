@@ -108,16 +108,16 @@ export class SettingsView {
       this.sync(container);
     };
     const onAll = (sel: string, fn: (el: HTMLElement) => void) => container.querySelectorAll<HTMLElement>(sel).forEach((el) => el.addEventListener('click', () => fn(el)));
-    container.querySelector('#modal-close-btn')?.addEventListener('click', () => { audioSystem.playSfx('click'); gameStore.closeModal(); });
+    container.querySelector('#modal-close-btn')?.addEventListener('click', () => { gameStore.closeModal(); });
     container.querySelector('#modal-backdrop')?.addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'modal-backdrop') gameStore.closeModal(); });
-    onAll('[data-settings-tab]', (b) => { audioSystem.playSfx('click'); switchTab(b.dataset.settingsTab as SettingsTab); });
-    container.querySelector('#btn-open-lighting-tab')?.addEventListener('click', () => { audioSystem.playSfx('click'); switchTab('lighting'); });
-    onAll('[data-set-theme]', (el) => { audioSystem.playSfx('click'); gameStore.updateSettings({ theme: el.dataset.setTheme as UIThemeId }); });
-    onAll('[data-set-quality]', (el) => { audioSystem.playSfx('click'); const q = el.dataset.setQuality as GraphicsQuality; gameStore.updateSettings({ graphicsQuality: q, highQualityShadows: q !== 'performance' }); });
-    onAll('[data-set-lighting]', (el) => { audioSystem.playSfx('click'); gameStore.selectLightingPreset(el.dataset.setLighting as LightingPreset); });
-    onAll('[data-set-tonemap]', (el) => { audioSystem.playSfx('click'); gameStore.updateCustomLighting({ toneMapping: el.dataset.setTonemap as ToneMappingMode }); });
-    container.querySelector('#btn-lighting-reset')?.addEventListener('click', () => { audioSystem.playSfx('click'); gameStore.resetLightingToPreset(); });
-    container.querySelector('#lighting-grid-toggle-btn')?.addEventListener('click', () => { audioSystem.playSfx('click'); gameStore.updateSettings({ showGrid: !gameStore.state.settings.showGrid }); });
+    onAll('[data-settings-tab]', (b) => { switchTab(b.dataset.settingsTab as SettingsTab); });
+    container.querySelector('#btn-open-lighting-tab')?.addEventListener('click', () => { switchTab('lighting'); });
+    onAll('[data-set-theme]', (el) => { gameStore.updateSettings({ theme: el.dataset.setTheme as UIThemeId }); });
+    onAll('[data-set-quality]', (el) => { const q = el.dataset.setQuality as GraphicsQuality; gameStore.updateSettings({ graphicsQuality: q, highQualityShadows: q !== 'performance' }); });
+    onAll('[data-set-lighting]', (el) => { gameStore.selectLightingPreset(el.dataset.setLighting as LightingPreset); });
+    onAll('[data-set-tonemap]', (el) => { gameStore.updateCustomLighting({ toneMapping: el.dataset.setTonemap as ToneMappingMode }); });
+    container.querySelector('#btn-lighting-reset')?.addEventListener('click', () => { gameStore.resetLightingToPreset(); });
+    container.querySelector('#lighting-grid-toggle-btn')?.addEventListener('click', () => { gameStore.updateSettings({ showGrid: !gameStore.state.settings.showGrid }); });
     for (const def of LIGHTING_SLIDERS) {
       const inp = container.querySelector<HTMLInputElement>(`[data-light-slider="${def.key}"]`), valEl = container.querySelector<HTMLElement>(`[data-light-val="${def.key}"]`);
       if (!inp) continue;
@@ -125,15 +125,15 @@ export class SettingsView {
       inp.addEventListener('input', () => { const v = Number(inp.value); if (valEl) valEl.textContent = def.format(v); gameStore.updateCustomLighting({ [def.key]: v }, { silentUi: true }); this.syncLightingHeader(container); });
       inp.addEventListener('change', () => { this.isDraggingSlider = false; gameStore.emitChange(); });
     }
-    onAll('[data-toggle-key]', (el) => { const k = el.dataset.toggleKey as (typeof TOGGLE_DEFS)[number]['key']; audioSystem.playSfx('click'); gameStore.updateSettings({ [k]: !gameStore.state.settings[k] }); });
-    container.querySelector('#toggle-automusic-btn')?.addEventListener('click', () => { audioSystem.playSfx('click'); gameStore.updateSettings({ autoRegionMusic: !gameStore.state.settings.autoRegionMusic }); });
+    onAll('[data-toggle-key]', (el) => { const k = el.dataset.toggleKey as (typeof TOGGLE_DEFS)[number]['key']; gameStore.updateSettings({ [k]: !gameStore.state.settings[k] }); });
+    container.querySelector('#toggle-automusic-btn')?.addEventListener('click', () => { gameStore.updateSettings({ autoRegionMusic: !gameStore.state.settings.autoRegionMusic }); });
     container.querySelector('#toggle-mute-btn')?.addEventListener('click', () => gameStore.toggleMusicMute());
-    const bindVol = (sel: string, pctSel: string, onInput: (v: number) => void, clickSfx = false) => {
+    const bindVol = (sel: string, pctSel: string, onInput: (v: number) => void, _unused = false) => {
       const inp = container.querySelector<HTMLInputElement>(sel), pct = container.querySelector<HTMLElement>(pctSel);
       if (!inp) return;
       inp.addEventListener('pointerdown', () => { this.isDraggingSlider = true; });
       inp.addEventListener('input', () => { const v = Number(inp.value); if (pct) pct.textContent = `${v}%`; onInput(v); });
-      inp.addEventListener('change', () => { this.isDraggingSlider = false; if (clickSfx) audioSystem.playSfx('click'); gameStore.emitChange(); });
+      inp.addEventListener('change', () => { this.isDraggingSlider = false; void _unused; gameStore.emitChange(); });
     };
     bindVol('#slider-music-vol', '#music-vol-pct', (v) => { gameStore.updateSettings({ musicVolume: v / 100, musicMuted: v === 0 }, { silentUi: true }); this.syncAudioButtons(container); });
     bindVol('#slider-sfx-vol', '#sfx-vol-pct', (v) => gameStore.updateSettings({ sfxVolume: v / 100 }, { silentUi: true }), true);
@@ -150,7 +150,7 @@ export class SettingsView {
       inp.onchange = () => inp.files?.[0]?.text().then((txt) => { if (gameStore.importSaveJson(txt)) { gameStore.closeModal(); gameStore.setMode('exploration'); } });
       inp.click();
     });
-    container.querySelector('#btn-party-select')?.addEventListener('click', () => { audioSystem.playSfx('click'); gameStore.closeModal(); gameStore.setMode('party_select'); });
+    container.querySelector('#btn-party-select')?.addEventListener('click', () => { gameStore.closeModal(); gameStore.setMode('party_select'); });
   }
   private syncLightingHeader(container: HTMLElement): void {
     const s = gameStore.state.settings, def = getLightingPresetDef(s.lighting);

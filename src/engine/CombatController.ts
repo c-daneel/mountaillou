@@ -111,14 +111,14 @@ export class CombatController {
     if (!combat || combat.turn !== 'party' || this.comboMoving || combat.comboPendingTarget) return;
     this.cancelAutoTimers(); this.shoveMode = !this.shoveMode;
     if (this.shoveMode) combat.selectedThrowableId = null;
-    audioSystem.playSfx('click'); this.clearHoverPreview(); this.rebuildOverlays(); gameStore.emitChange();
+    this.clearHoverPreview(); this.rebuildOverlays(); gameStore.emitChange();
   }
   public selectThrowable(itemId: string | null): void {
     const combat = gameStore.state.combat;
     if (!combat || combat.turn !== 'party' || this.comboMoving || combat.comboPendingTarget) return;
     this.cancelAutoTimers(); this.shoveMode = false;
     combat.selectedThrowableId = combat.selectedThrowableId === itemId ? null : itemId;
-    audioSystem.playSfx('click'); this.clearHoverPreview(); this.rebuildOverlays(); gameStore.emitChange();
+    this.clearHoverPreview(); this.rebuildOverlays(); gameStore.emitChange();
   }
   public executeGuardAction(): void {
     const combat = gameStore.state.combat;
@@ -352,7 +352,7 @@ export class CombatController {
     const clickedAlly = (directHero && (directHero.hp > 0 || Boolean(ability.reviveAllies)) ? directHero : undefined) ?? nearestUnit(combat.units.filter((u) => u.isHero && (u.hp > 0 || Boolean(ability.reviveAllies))));
     if (isAllySkill && canCastCurrent && clickedAlly) { this.cancelAutoTimers(); this.clearHoverPreview(); this.tryExecuteAbilityOnTarget(activeUnit, ability, clickedAlly); return; }
     if (!isAllySkill && canCastCurrent && clickedEnemy) { combat.selectedTargetUid = clickedEnemy.uid; this.cancelAutoTimers(); this.clearHoverPreview(); this.tryExecuteAbilityOnTarget(activeUnit, ability, clickedEnemy); gameStore.emitChange(); return; }
-    if (clickedAlly && clickedAlly.hp > 0 && clickedAlly.heroIndex !== undefined && clickedAlly.heroIndex !== combat.activeHeroIndex) { audioSystem.playSfx('click'); this.selectActiveHero(clickedAlly.heroIndex); return; }
+    if (clickedAlly && clickedAlly.hp > 0 && clickedAlly.heroIndex !== undefined && clickedAlly.heroIndex !== combat.activeHeroIndex) { this.selectActiveHero(clickedAlly.heroIndex); return; }
     if (directHero && directHero.heroIndex === combat.activeHeroIndex) return;
     if (isAllySkill && canCastCurrent && clickedEnemy) { gameStore.notifyToast(`Tap a green-ringed ally (or yourself) to cast ${ability.name}!`, 'info'); return; }
     let tile = this.highlights.find((t) => t.x === gx && t.z === gz && t.kind !== 'telegraph');
@@ -389,7 +389,6 @@ export class CombatController {
       }
       const oldX = activeUnit.gridX, oldZ = activeUnit.gridZ, destX = tile.x, destZ = tile.z;
       activeUnit.gridX = hero.gridX = destX; activeUnit.gridZ = hero.gridZ = destZ; activeUnit.hasMoved = true;
-      audioSystem.playSfx('click');
       combat.log.unshift(`${activeUnit.name} repositions to (${destX}, ${destZ}).`);
       if ((ability.kind === 'combo_charge' || ability.kind === 'combo_strafe') && (tile.kind === 'combo_clear' || tile.kind === 'combo_hindered') && !activeUnit.hasActed) {
         this.comboMoving = true; this.clearOverlays();

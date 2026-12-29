@@ -18,6 +18,8 @@ type BgNpcLine = [string, string, string?, string?];
 const REGION_LABEL: Record<string, string> = {
   montaillou: 'Montaillou Village', valfoix: 'Valfoix Bastide', hamlet_switchback: 'Hamlet Switchback',
   wheat_farms: 'Golden Wheat Farms', shepherd_passes: 'High Shepherd Passes', river_shrine: 'Weeping River Shrine', pine_crossroads: 'Pine Crossroads',
+  prades_village: "Prades d'Aillou", comus_pastures: 'Comus High Pastures', camurac_frontier: 'Col de Camurac Frontier',
+  gorges_de_la_frau: 'Gorges de la Frau', montsegur_crag: 'Pog de Montségur Crag', ax_les_thermes: 'Ax-les-Thermes',
 };
 const BG_NPC_DIALOGUES: Record<string, BgNpcLine> = {
   // Real historical Montaillou villagers (Jacques Fournier's Inquisition register, 1318–1325)
@@ -70,9 +72,23 @@ const BG_NPC_DIALOGUES: Record<string, BgNpcLine> = {
   'mengarde buscailh (farmhand)': ['Wheat Farmhand', 'We stacked the dry sheaves early, yet barn rats still find every spilled ear of grain before the terrier does.'],
   'wheat harvester': ['Valley Harvester', 'The western furrows took that violet blight hard, though the cattle still graze well along the meadow bank.'],
   'pilgrim ermengarde': ['Shrine Pilgrim', 'I came to dip a ribbon at the river shrine for fever, only to find mist-spirits drifting over the stepping-ford.'],
+  'sybille peyre (vigil pilgrim)': ['Carnesses Vigil Pilgrim', 'Lady Béatrice and the village women light beeswax tapers at Carnesses whenever the winter mist rises off la solane.'],
+  'guillaume fort': ['Fort Ostal Keeper', 'Keep your lantern hooded after sunset, friend. Our solier floorboard hides honest neighbours when Fournier’s sergeants ride past Montaillou.'],
+  'guillaume maury (shepherd kin)': ['Prades Shepherd Kin', 'From Montaillou to Prades and over the Col to Catalonia—Pierre’s flocks know every dry stone wall on the plateau.'],
+  'raymonde tavernier': ['Prades Weaver Household', 'We dye our wool with woad and walnut husks. If a blue skein hangs in our window, take the high Comus track instead of Camurac.'],
+  'jean benet (comus herdsman)': ['Comus High-Meadow Herdsman', 'Mountain rue and golden gentian grow thick along the Comus ridges—though wolves prowl the sheep-folds once dusk settles.'],
+  'philippe d’alayrac (guide)': ['Gorges de la Frau Guide', 'Only trusted friends of the Montaillou ostals learn the narrow goat-ledge down to Bon Homme Bélibaste’s fire.'],
+  'hermit of the pog': ['Montségur Crag Hermit', 'Two hundred souls walked into the flames of the Prat dels Cremats in 1244. Read the Authié Gospel on our lectern—peaceful believers never touched Corvin’s silver sorcery.'],
+  'sibille d’ax (bath attendant)': ['Bassin des Ladres Attendant', 'The sulfur springs of Ax-les-Thermes mend chilled bones after a mountain march—though Arnaud Sicre sits by the notary house listening to every whisper.'],
 };
 
 const NPC_MATCH_RULES: Array<{ test: (asset: string, lbl: string, reg: string) => boolean; id: string }> = [
+  { test: (_, l) => l.includes('sacristan') || l.includes('guilhem benet'), id: 'dlg_carnesses_vigil' },
+  { test: (_, l) => l.includes('grazide lizier'), id: 'dlg_grazide_lizier' },
+  { test: (_, l) => l.includes('bailiff bernard') || l.includes('gaillard'), id: 'dlg_bernard_bailiff' },
+  { test: (_, l) => l.includes('belibaste') || l.includes('bélibaste'), id: 'dlg_belibaste_parfait' },
+  { test: (_, l) => l.includes('arnaud sicre'), id: 'dlg_arnaud_sicre_spy' },
+  { test: (_, l) => l.includes('prades tavernier'), id: 'dlg_prades_tavernier' },
   { test: (_, l) => l.includes('pierre'), id: 'dlg_pierre_shepherd' },
   { test: (_, l) => l.includes('beatrice'), id: 'dlg_beatrice_herbalist' },
   { test: (a, l) => l.includes('arnaud') || a === 'npc_city_guard', id: 'dlg_guard_arnaud' },
@@ -114,7 +130,7 @@ export class DialogueSystem {
   }
   public findDialogueForNpc(asset: string, label: string | undefined, regionId: string): DialogueTree | null {
     const lbl = (label || '').trim().toLowerCase();
-    if (lbl.includes('father bernard') || (lbl.includes('bernard') && !lbl.includes('marty'))) {
+    if (lbl.includes('father bernard') || (lbl.includes('bernard') && !lbl.includes('marty') && !lbl.includes('bailiff'))) {
       return this.byId(gameStore.state.cleansedHearths.length >= 4 || regionId === 'dungeon_crypt' ? 'dlg_bernard_climax' : 'dlg_bernard_act1') ?? this.dialogues[0] ?? null;
     }
     if (lbl && BG_NPC_DIALOGUES[lbl]) return this.getOrCreateBgDialogue(asset, label!.trim(), regionId, BG_NPC_DIALOGUES[lbl]);
@@ -158,13 +174,28 @@ export class DialogueSystem {
   private evaluateMoralChoiceConsequence(dialogueId: string, choiceLabel: string, choiceTag?: string): void {
     const l = choiceLabel.toLowerCase(), tag = (choiceTag || '').toLowerCase(), has = (...w: string[]) => w.some((s) => l.includes(s));
     if (dialogueId === 'dlg_inquisitor_matthieu') {
-      if (has('expose', 'report', 'hand over', 'seal')) gameStore.recordMoralChoice('bernard_tribunal', 'exposed_to_matthieu', 'ring_inquisitor_seal');
-      else if (has('shield', 'withhold', 'protect')) gameStore.recordMoralChoice('bernard_tribunal', 'shielded_bernard', 'wpn_penitent_censer');
+      if (has('expose', 'report', 'hand over', 'seal')) { gameStore.recordMoralChoice('bernard_tribunal', 'exposed_to_matthieu', 'ring_inquisitor_seal'); gameStore.adjustSuspicion(-14, 'Cooperated with Valfoix Tribunal'); gameStore.adjustOstalTrust('clergue', -12); }
+      else if (has('shield', 'withhold', 'protect')) { gameStore.recordMoralChoice('bernard_tribunal', 'shielded_bernard', 'wpn_penitent_censer'); gameStore.adjustSuspicion(12, 'Withheld testimony from Tribunal'); gameStore.adjustOstalTrust('maury', 12); }
     } else if (dialogueId === 'dlg_bernard_climax') {
-      if (has('forgive', 'mercy', 'redeem', 'help')) gameStore.recordMoralChoice('bernard_fate', 'spared_penitent', 'wpn_penitent_censer');
-      else if (has('condemn', 'justice', 'tribunal')) gameStore.recordMoralChoice('bernard_fate', 'condemned', 'ring_inquisitor_seal');
+      if (has('forgive', 'mercy', 'redeem', 'help')) { gameStore.recordMoralChoice('bernard_fate', 'spared_penitent', 'wpn_penitent_censer'); gameStore.adjustOstalTrust('clergue', 14); }
+      else if (has('condemn', 'justice', 'tribunal')) { gameStore.recordMoralChoice('bernard_fate', 'condemned', 'ring_inquisitor_seal'); gameStore.adjustSuspicion(-10, 'Delivered Rector Clergue to Tribunal'); }
     } else if ((dialogueId === 'dlg_guard_arnaud' || dialogueId === 'dlg_caravan_peddler') && (has('spare', 'smuggle', 'deal') || tag === 'rogue')) {
-      gameStore.recordMoralChoice('reynaud_choice', 'spared_reynaud', 'ring_smuggler_band'); gameStore.addItem('qst_smuggler_key', 1);
+      gameStore.recordMoralChoice('reynaud_choice', 'spared_reynaud', 'ring_smuggler_band'); gameStore.addItem('qst_smuggler_key', 1); gameStore.adjustSuspicion(8, 'Smuggler pact drew watch eyes');
+    } else if (dialogueId === 'dlg_carnesses_vigil') {
+      if (has('promise', 'secret')) { gameStore.adjustOstalTrust('planissoles', 16); gameStore.adjustOstalTrust('lizier', 10); }
+    } else if (dialogueId === 'dlg_grazide_lizier') {
+      if (has('swear', 'defend')) { gameStore.adjustOstalTrust('lizier', 18); gameStore.adjustOstalTrust('maury', 8); }
+    } else if (dialogueId === 'dlg_bernard_bailiff') {
+      if (has('report', 'lower')) { gameStore.adjustSuspicion(-15, 'Reported smugglers at Camurac cordon'); gameStore.adjustOstalTrust('clergue', 10); }
+      else if (has('refuse', 'defy')) { gameStore.adjustSuspicion(14, 'Defied Bailiff Bernard at Camurac'); gameStore.adjustOstalTrust('maury', 12); gameStore.adjustOstalTrust('lizier', 10); }
+    } else if (dialogueId === 'dlg_belibaste_parfait') {
+      if (has('warn', 'sicre')) { gameStore.adjustOstalTrust('authie', 22); gameStore.adjustOstalTrust('maury', 12); gameStore.adjustSuspicion(8, 'Warned Cathar Bon Homme'); }
+      else if (has('truth', 'clear')) { gameStore.adjustOstalTrust('authie', 14); }
+    } else if (dialogueId === 'dlg_arnaud_sicre_spy') {
+      if (has('confront', 'burn')) { gameStore.adjustOstalTrust('authie', 18); gameStore.adjustSuspicion(12, 'Confronted Fournier informant'); }
+      else if (has('truce', 'quiet')) { gameStore.adjustSuspicion(-10, 'Struck quiet truce with Arnaud Sicre'); }
+    } else if (dialogueId === 'dlg_prades_tavernier' && has('trail', 'wool', 'secret')) {
+      gameStore.adjustOstalTrust('maury', 12); gameStore.adjustOstalTrust('authie', 10);
     }
   }
   private processCurrentNodeRewards(): void {

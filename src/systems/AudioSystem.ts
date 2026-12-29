@@ -10,7 +10,6 @@ export type SfxKind =
 type ToneSpec = [OscillatorType, number, number, number, number?, number?];
 type NoiseSpec = [number, number, number];
 const SFX_TONES: Partial<Record<SfxKind, ToneSpec[]>> = {
-  click: [['triangle', 520, 340, 0.065, 0, 0.45]],
   sword: [['sawtooth', 260, 72, 0.16, 0, 0.9]],
   bow: [['triangle', 680, 190, 0.12, 0, 0.7]],
   fire: [['sawtooth', 180, 90, 0.24, 0, 0.6]],
@@ -145,6 +144,7 @@ export class AudioSystem {
     if (gameStore.state.activeModal === 'settings') gameStore.emitChange();
   }
   public playSfx(kind: SfxKind): void {
+    if (kind === 'click') return;
     const { sfxVolume } = gameStore.state.settings; if (sfxVolume <= 0.01) return;
     try {
       const ctx = this.ensureAudioContext(); if (!ctx) return;

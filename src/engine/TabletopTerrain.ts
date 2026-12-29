@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { WorldZoneData } from '../core/types';
+import { ensureZoneTerrainUnpacked } from '../world/worldMath';
 
 const SLOT_TABLE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 2, 9, 11, 7, 8, 6, 10];
 let cachedAtlasTex: THREE.Texture | null = null;
@@ -14,12 +15,14 @@ export function getBiomeAtlasTexture(): THREE.Texture {
 }
 
 export function getTerrainHeightExact(zone: WorldZoneData, x: number, z: number): number {
+  ensureZoneTerrainUnpacked(zone);
   const W = zone.width, D = zone.depth, cx = Math.max(0, Math.min(W - 1.001, x)), cz = Math.max(0, Math.min(D - 1.001, z));
   const x0 = Math.floor(cx), z0 = Math.floor(cz), fx = cx - x0, fz = cz - z0, r0 = z0 * W + x0, r1 = r0 + W;
   return ((zone.height[r0] ?? 0) * (1 - fx) + (zone.height[r0 + 1] ?? 0) * fx) * (1 - fz) + ((zone.height[r1] ?? 0) * (1 - fx) + (zone.height[r1 + 1] ?? 0) * fx) * fz;
 }
 
 function buildPackedBiomeMapTexture(zone: WorldZoneData): THREE.DataTexture {
+  ensureZoneTerrainUnpacked(zone);
   const W = zone.width, D = zone.depth, isOverworld = zone.id === 'overworld', slots = new Uint8Array(W * D), data = new Uint8Array(W * D * 4);
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     const idx = z * W + x, tt = zone.tileType[idx] ?? 0, h = zone.height[idx] ?? 0;
@@ -38,7 +41,7 @@ function buildPackedBiomeMapTexture(zone: WorldZoneData): THREE.DataTexture {
 }
 
 export interface MicroFloraChunk { cx: number; cz: number; visible: boolean; meshes: THREE.Mesh[]; }
-export interface MicroFloraBundle { group: THREE.Group; chunks: MicroFloraChunk[]; dispose: () => void; }
+export interface MicroFloraBundle { group: THREE.Group; chunks: MicroFloraChunk[]; ensureFloraNear?: (fx: number, fz: number, radius?: number) => void; dispose: () => void; }
 interface PrimitiveTemplate { pos: Float32Array; norm: Float32Array; idx: Uint16Array; vCount: number; iCount: number; }
 interface FloraRec { kind: number; x: number; y: number; z: number; s: number; yaw: number; r: number; g: number; b: number; }
 
@@ -87,7 +90,7 @@ function makeBladeTemplate(blades: number, phase: number, halfW: number, offR: n
   return toTemplate(g);
 }
 
-const BLDG_FLORA_CLEAR = new Set(['terrain_cottage', 'terrain_watermill', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_chateau_ruin']);
+const BLDG_FLORA_CLEAR = new Set(['terrain_cottage', 'terrain_watermill', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_chateau_ruin', 'bldg_carnesses_chapel']);
 
 export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   const group = new THREE.Group(), chunks: MicroFloraChunk[] = [], allGeos: THREE.BufferGeometry[] = [];
@@ -122,7 +125,57 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   const pal = (arr: number[]) => arr.map((hex): [number, number, number] => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; });
   const grassP = pal(isSub ? [0x2a5a44, 0x35694e, 0x244c3b, 0x3f6e4c] : [0x4c6830, 0x5c7738, 0x6d8240, 0x7a8546, 0x425b2a]), rockP = pal(isSub ? [0x5c626e, 0x706a62, 0x4c525e, 0x7c7870] : [0x8b8374, 0x767066, 0x9b9180, 0x67655b]);
   const flowerP = pal(isSub ? [0x38d8d0, 0x7c5ca8, 0xd8a84a] : [0xe8c84a, 0xf2ebe0, 0xd87c4a, 0x9f7ce0]), reedP = pal(isSub ? [0x285a48, 0x346b56, 0x204b3c] : [0x446631, 0x54773a, 0x648040, 0x3b592b]), shrubP = pal(isSub ? [0x285c44, 0x336b4e, 0x224c38, 0x3d6e4a] : [0x46642c, 0x547234, 0x627c3b, 0x3f5b28, 0x6b7b3e]);
-  const CELL = 48, allBuckets = new Map<string, { qx: number; qz: number; list: FloraRec[] }>(), pushRec = (rec: FloraRec) => { const qx = Math.floor(rec.x / CELL), qz = Math.floor(rec.z / CELL), k = `${qx}_${qz}`; let b = allBuckets.get(k); if (!b) { b = { qx, qz, list: [] }; allBuckets.set(k, b); } b.list.push(rec); };
+  const CELL = !isSub && W >= 400 ? 64 : 48;
+  if (!isSub && W >= 400) {
+    // Lazy chunk-streamed micro-flora for 960×960 overworld: zero upfront whole-map scan!
+    const builtCells = new Set<string>(), cols = Math.ceil(W / CELL), rows = Math.ceil(D / CELL);
+    const buildCell = (qx: number, qz: number) => {
+      const k = `${qx}_${qz}`;
+      if (builtCells.has(k) || qx < 0 || qz < 0 || qx >= cols || qz >= rows) return;
+      builtCells.add(k);
+      let seed = ((Math.imul(qx + 17, 73856093) ^ Math.imul(qz + 31, 19349663) ^ 4242) >>> 0);
+      const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+      const pickPal = (p: Array<[number, number, number]>) => p[(rnd() * p.length) | 0];
+      const list: FloraRec[] = [];
+      const x0 = Math.max(10, qx * CELL), x1 = Math.min(W - 10, (qx + 1) * CELL);
+      const z0 = Math.max(14, qz * CELL), z1 = Math.min(D - 12, (qz + 1) * CELL);
+      for (let gz = z0; gz < z1; gz += 2) for (let gx = x0; gx < x1; gx += 2) {
+        const idx = gz * W + gx, tt = zone.tileType[idx], h = zone.height[idx];
+        const adj = (t: number) => zone.tileType[idx - 1] === t || zone.tileType[idx + 1] === t || zone.tileType[idx - W] === t || zone.tileType[idx + W] === t;
+        if ((tt === 9 || (tt !== 8 && adj(8))) && tt !== 4 && tt !== 5 && tt !== 6 && h < 2.2) {
+          const rx = gx + (rnd() - 0.5) * 1.4, rz = gz + (rnd() - 0.5) * 1.4, ry = getTerrainHeightExact(zone, rx, rz);
+          if (ry > -0.15 && ry < 1.3) {
+            if (rnd() < 0.55) { const [r, g, b] = pickPal(reedP); list.push({ kind: 1, x: rx, y: Math.max(0.02, ry - 0.04), z: rz, s: 0.8 + rnd() * 0.65, yaw: rnd() * Math.PI * 2, r, g, b }); }
+            if (rnd() < 0.42) { const [r, g, b] = pickPal(rockP); list.push({ kind: 3, x: rx + (rnd() - 0.5) * 0.7, y: Math.max(-0.02, ry - 0.04), z: rz + (rnd() - 0.5) * 0.7, s: 0.72 + rnd() * 0.9, yaw: rnd() * Math.PI * 2, r, g, b }); }
+          }
+        }
+        if ((tt !== 0 && tt !== 1 && tt !== 2 && tt !== 9) || h < 0.35 || h > 14.5 || Math.abs((zone.height[idx + 1] ?? h) - h) + Math.abs((zone.height[idx + W] ?? h) - h) > 0.78) continue;
+        const rx = gx + (rnd() - 0.5) * 1.75, rz = gz + (rnd() - 0.5) * 1.75;
+        if (bldgBlocked[Math.round(rz) * W + Math.round(rx)]) continue;
+        const ry = getTerrainHeightExact(zone, rx, rz), roll = rnd(), nearRoad = adj(4) || adj(5);
+        if (nearRoad && roll < 0.32) { const [r, g, b] = pickPal(rockP); list.push({ kind: 3, x: rx, y: ry - 0.02, z: rz, s: 0.48 + rnd() * 0.55, yaw: rnd() * Math.PI * 2, r, g, b }); }
+        else if (roll < 0.44) { const [r, g, b] = pickPal(grassP); list.push({ kind: 0, x: rx, y: ry - 0.02, z: rz, s: 0.75 + rnd() * 0.75, yaw: rnd() * Math.PI * 2, r, g, b }); }
+        else if (roll < 0.56) { const [r, g, b] = pickPal(shrubP); list.push({ kind: 2, x: rx, y: ry - 0.04, z: rz, s: 0.62 + rnd() * 0.85, yaw: rnd() * Math.PI * 2, r, g, b }); }
+        else if (roll < 0.66) { const [r, g, b] = pickPal(rockP); list.push({ kind: 3, x: rx, y: ry + 0.01, z: rz, s: 0.55 + rnd() * 0.85, yaw: rnd() * Math.PI * 2, r, g, b }); }
+        else if (roll < 0.74 && tt !== 2) { const [r, g, b] = pickPal(flowerP); list.push({ kind: 4, x: rx, y: ry + 0.14, z: rz, s: 0.65 + rnd() * 0.65, yaw: rnd() * Math.PI * 2, r, g, b }); }
+      }
+      if (!list.length) return;
+      const geo = bakeMergedFloraGeo(allTpls, list); allGeos.push(geo);
+      const m = new THREE.Mesh(geo, leafMat); m.receiveShadow = true; m.castShadow = false; m.matrixAutoUpdate = false; m.updateMatrix();
+      group.add(m); chunks.push({ cx: qx * CELL + CELL * 0.5, cz: qz * CELL + CELL * 0.5, visible: true, meshes: [m] });
+    };
+    const ensureFloraNear = (fx: number, fz: number, radius = 84) => {
+      const qx0 = Math.max(0, Math.floor((fx - radius) / CELL)), qx1 = Math.min(cols - 1, Math.floor((fx + radius) / CELL));
+      const qz0 = Math.max(0, Math.floor((fz - radius) / CELL)), qz1 = Math.min(rows - 1, Math.floor((fz + radius) / CELL));
+      let builtNow = 0;
+      for (let qz = qz0; qz <= qz1 && builtNow < 3; qz++) for (let qx = qx0; qx <= qx1 && builtNow < 3; qx++) {
+        const k = `${qx}_${qz}`;
+        if (!builtCells.has(k) && Math.hypot(qx * CELL + CELL * 0.5 - fx, qz * CELL + CELL * 0.5 - fz) <= radius + CELL * 0.65) { buildCell(qx, qz); builtNow++; }
+      }
+    };
+    return { group, chunks, ensureFloraNear, dispose: () => { for (const g of allGeos) g.dispose(); leafMat.dispose(); } };
+  }
+  const allBuckets = new Map<string, { qx: number; qz: number; list: FloraRec[] }>(), pushRec = (rec: FloraRec) => { const qx = Math.floor(rec.x / CELL), qz = Math.floor(rec.z / CELL), k = `${qx}_${qz}`; let b = allBuckets.get(k); if (!b) { b = { qx, qz, list: [] }; allBuckets.set(k, b); } b.list.push(rec); };
   let seed = 4242, tuftC = 0, reedC = 0, shrubC = 0, rockC = 0, flowerC = 0;
   const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }, pickPal = (p: Array<[number, number, number]>) => p[(rnd() * p.length) | 0];
   for (let gz = isSub ? 6 : 14; gz < D - (isSub ? 6 : 12); gz += 2) for (let gx = isSub ? 6 : 10; gx < W - (isSub ? 6 : 10); gx += 2) {
@@ -164,10 +217,11 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   return { group, chunks, dispose: () => { for (const g of allGeos) g.dispose(); leafMat.dispose(); } };
 }
 
-export interface TerrainChunkLOD { mesh: THREE.Mesh; cx: number; cz: number; tier: 0 | 1 | 2; setTier: (t: 0 | 1 | 2) => void; dispose: () => void; }
+export interface TerrainChunkLOD { mesh: THREE.Mesh; cx: number; cz: number; tier: -1 | 0 | 1 | 2; setTier: (t: -1 | 0 | 1 | 2) => void; dispose: () => void; }
+const EMPTY_CHUNK_GEO = new THREE.BufferGeometry();
 
 function buildOuterSkirt(zone: WorldZoneData): THREE.Mesh {
-  const W = zone.width, D = zone.depth, STEP = 2, rings = [0, 18, 52, 130], perim: Array<{ x: number; z: number; h: number; ox: number; oz: number }> = [];
+  const W = zone.width, D = zone.depth, STEP = Math.max(2, Math.round(W / 120)), rings = W >= 400 ? [0, 32, 95, 220] : [0, 18, 52, 130], perim: Array<{ x: number; z: number; h: number; ox: number; oz: number }> = [];
   const addEdge = (x: number, z: number, ox: number, oz: number) => perim.push({ x, z, h: zone.height[Math.max(0, Math.min(D - 1, Math.round(z))) * W + Math.max(0, Math.min(W - 1, Math.round(x)))] ?? 2.0, ox, oz });
   for (let x = 0; x < W - 1; x += STEP) addEdge(x, 0, 0, -1); for (let z = 0; z < D - 1; z += STEP) addEdge(W - 1, z, 1, 0);
   for (let x = W - 1; x > 0; x -= STEP) addEdge(x, D - 1, 0, 1); for (let z = D - 1; z > 0; z -= STEP) addEdge(0, z, -1, 0);
@@ -270,17 +324,24 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
     }
     geo.computeBoundingSphere(); return geo;
   };
-  const CHUNK = 48, STEPS: readonly [number, number, number] = [1, 2, 4];
+  const CHUNK = isOverworld && W >= 400 ? 64 : 48, STEPS: readonly [number, number, number] = [1, 2, 4];
   for (let cz = 0; cz < D - 1; cz += CHUNK) for (let cx = 0; cx < W - 1; cx += CHUNK) {
     const segX = Math.min(CHUNK, W - 1 - cx), segZ = Math.min(CHUNK, D - 1 - cz), midX = cx + segX * 0.5, midZ = cz + segZ * 0.5;
-    const initDist = Math.hypot(midX - initialFocusX, midZ - initialFocusZ), startTier: 0 | 1 | 2 = !isOverworld || initDist <= 64 ? 0 : initDist <= 122 ? 1 : 2;
+    const initDist = Math.hypot(midX - initialFocusX, midZ - initialFocusZ);
+    const startTier: -1 | 0 | 1 | 2 = !isOverworld ? 0 : initDist <= 74 ? 0 : initDist <= 145 ? 1 : initDist <= 280 ? 2 : -1;
     const geos: [THREE.BufferGeometry | null, THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [null, null, null];
-    geos[startTier] = buildChunkGeo(cx, cz, segX, segZ, STEPS[startTier], 0.4);
-    const mesh = new THREE.Mesh(geos[startTier]!, material);
+    if (startTier !== -1) geos[startTier] = buildChunkGeo(cx, cz, segX, segZ, STEPS[startTier], 0.4);
+    const mesh = new THREE.Mesh(startTier !== -1 ? geos[startTier]! : EMPTY_CHUNK_GEO, material);
+    mesh.visible = startTier !== -1;
     mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); group.add(mesh); terrainMeshes.push(mesh);
     const chunk: TerrainChunkLOD = {
       mesh, cx: midX, cz: midZ, tier: startTier,
-      setTier: (t) => { chunk.tier = t; geos[t] ??= buildChunkGeo(cx, cz, segX, segZ, STEPS[t], 0.4); mesh.geometry = geos[t]!; },
+      setTier: (t) => {
+        chunk.tier = t;
+        if (t === -1) { mesh.visible = false; return; }
+        geos[t] ??= buildChunkGeo(cx, cz, segX, segZ, STEPS[t], 0.4);
+        mesh.geometry = geos[t]!; mesh.visible = true;
+      },
       dispose: () => { for (const g of geos) g?.dispose(); },
     };
     terrainChunks.push(chunk);
