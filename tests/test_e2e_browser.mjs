@@ -959,12 +959,16 @@ try {
       const g = window.__MONT_GAME__;
       const p = g.streamer.getPropEntry(idx), pos = p.group.position;
       g.sceneMgr.focusPoint(pos.x, pos.y + 0.85, pos.z, true);
-      g.sceneMgr.camState.yaw = g.sceneMgr.camState.desiredYaw = 0.65;
       g.sceneMgr.camState.pitch = g.sceneMgr.camState.desiredPitch = 0.44;
       g.sceneMgr.camState.dist = g.sceneMgr.camState.desiredDist = 7.2;
-      g.sceneMgr.update(0.016);
-      const v = g.sceneMgr.camera.position.clone().set(pos.x, pos.y + 0.9, pos.z).project(g.sceneMgr.camera);
-      const pick = g.streamer.pickAtNDC(v.x, v.y, g.sceneMgr.camera);
+      let v = null, pick = null;
+      for (const yaw of [0.65, -0.65, 2.35, -2.35, Math.PI, 0]) {
+        g.sceneMgr.camState.yaw = g.sceneMgr.camState.desiredYaw = yaw;
+        g.sceneMgr.update(0.016);
+        v = g.sceneMgr.camera.position.clone().set(pos.x, pos.y + 0.9, pos.z).project(g.sceneMgr.camera);
+        pick = g.streamer.pickAtNDC(v.x, v.y, g.sceneMgr.camera);
+        if (pick?.kind === 'wildlife' && pick.instanceIndex === idx) break;
+      }
       return {
         modeBeforeClick: g.store.state.mode,
         pickKind: pick?.kind, pickIdx: pick?.instanceIndex,
@@ -1040,9 +1044,15 @@ try {
     // Building doorway entry/exit scale lock: villagers never shrink/grow (scale stays strictly 1.0) and exit from the doorstep threshold
     const doorCheck = await page.evaluate(() => {
       const g = window.__MONT_GAME__, lw = g.livingWorld;
-      const ag = lw.agents.find((a) => a.canVisitBuildings && a.assignedDoors.length > 0);
-      if (!ag) return null;
-      const d = ag.assignedDoors[0], scales = [];
+      const heroTiles = new Set(g.store.state.party.map((h) => `${Math.round(h.gridX)},${Math.round(h.gridZ)}`));
+      let ag = null, d = null;
+      for (const a of lw.agents) {
+        if (!a.canVisitBuildings || !a.assignedDoors.length) continue;
+        const freeDoor = a.assignedDoors.find((dr) => !heroTiles.has(`${dr.doorX},${dr.doorZ}`));
+        if (freeDoor) { ag = a; d = freeDoor; break; }
+      }
+      if (!ag || !d) return null;
+      const scales = [];
       ag.curX = d.doorX; ag.curZ = d.doorZ; ag.path = []; ag.pathIdx = 0;
       ag.activeDoor = d; ag.pendingDoor = null; ag.state = 'entering_door'; ag.doorT = 0;
       let steps = 0;
@@ -1052,6 +1062,8 @@ try {
         steps++;
       }
       const insideVis = ag.prop.group.visible;
+      const moved = [];
+      for (const o of lw.agents) if (o !== ag && o.curX === d.doorX && o.curZ === d.doorZ) { moved.push([o, o.curX]); o.curX += 200; }
       ag.timer = 0.01;
       lw.update(0.05, 10, d.threshX + 120, d.threshZ + 120); // even off-camera (>74m) must stay scale 1 and not freeze!
       scales.push(ag.prop.group.scale.x, ag.prop.group.scale.y, ag.prop.group.scale.z);
@@ -1062,6 +1074,7 @@ try {
         scales.push(ag.prop.group.scale.x, ag.prop.group.scale.y, ag.prop.group.scale.z);
         steps++;
       }
+      for (const [o, ox] of moved) o.curX = ox;
       return { insideVis, finalState: ag.state, finalVis: ag.prop.group.visible, startExitDist, minScale: Math.min(...scales), maxScale: Math.max(...scales) };
     });
     assert.ok(doorCheck, 'No building-visiting town villager found for doorway scale lock');
@@ -1071,6 +1084,75 @@ try {
     assert.ok(doorCheck.startExitDist <= 0.05, `Villager exited ${doorCheck.startExitDist.toFixed(2)}m away from doorstep threshold`);
     assert.equal(doorCheck.minScale, 1, `Villager shrank below 1.0 during building transition (${doorCheck.minScale})`);
     assert.equal(doorCheck.maxScale, 1, `Villager scaled above 1.0 during building transition (${doorCheck.maxScale})`);
+
+    // Foot-locked walking gait regression lock: 60-frame town NPC stride at 1.55 m/s must keep planted feet within <= 0.025m world drift
+    const footSlipCheck = await page.evaluate(() => {
+      const g = window.__MONT_GAME__, ca = g.characterAnimator, zm = ca.zoneRigs.get(ca.activeZoneId);
+      if (!zm) return null;
+      let targetEntry = null;
+      for (const [k, e] of zm.entries()) {
+        if (k.startsWith('ent_') && e.actor?.boneMap?.lFoot && typeof e.actor?.phase === 'number' && e.worldAnchor) { targetEntry = e; break; }
+      }
+      if (!targetEntry) return null;
+      const actor = targetEntry.actor, grp = targetEntry.worldAnchor;
+      const origPos = grp.position.clone(), origRotY = grp.rotation.y, origVis = grp.visible, origLow = Boolean(actor.lowLod);
+      grp.visible = true; actor.setLowLod?.(false); actor.setCombatMode(false); actor.setSeated?.(false); actor.setWorking?.(false);
+      grp.position.set(0, 0, 0); grp.rotation.y = 0;
+      const dt = 1 / 60, spd = 1.55;
+      actor.setMoving(true, spd / 3.8);
+      for (let f = 0; f < 24; f++) { grp.position.z += spd * dt; actor.update(dt, f * dt, grp); }
+      const zStart = grp.position.z;
+      const st = {
+        l: { on: false, minZ: 0, maxZ: 0, minY: 0, maxY: 0, frames: 0 },
+        r: { on: false, minZ: 0, maxZ: 0, minY: 0, maxY: 0, frames: 0 },
+      };
+      let maxDrift = 0, maxYSpread = 0, stanceCount = 0, minStanceY = Infinity, maxSwingY = -Infinity;
+      const flush = (s) => {
+        if (s.on && s.frames >= 8) {
+          stanceCount++;
+          maxDrift = Math.max(maxDrift, s.maxZ - s.minZ);
+          maxYSpread = Math.max(maxYSpread, s.maxY - s.minY);
+        }
+        s.on = false; s.frames = 0;
+      };
+      for (let f = 0; f < 60; f++) {
+        grp.position.z += spd * dt;
+        actor.update(dt, (24 + f) * dt, grp);
+        const uBase = (actor.phase - Math.PI / 2) / (2 * Math.PI);
+        for (const [side, bName, off] of [['l', 'lFoot', 0], ['r', 'rFoot', 0.5]]) {
+          const uRaw = uBase + off, u = uRaw - Math.floor(uRaw);
+          const e = actor.boneMap[bName].matrixWorld.elements;
+          const fy = e[13], fz = e[14], s = st[side];
+          if (u >= 0.02 && u <= 0.40) {
+            if (fy < minStanceY) minStanceY = fy;
+            if (!s.on) { s.on = true; s.minZ = s.maxZ = fz; s.minY = s.maxY = fy; s.frames = 1; }
+            else {
+              if (fz < s.minZ) s.minZ = fz; if (fz > s.maxZ) s.maxZ = fz;
+              if (fy < s.minY) s.minY = fy; if (fy > s.maxY) s.maxY = fy;
+              s.frames++;
+            }
+          } else {
+            flush(s);
+            if (u >= 0.65 && u <= 0.85 && fy > maxSwingY) maxSwingY = fy;
+          }
+        }
+      }
+      flush(st.l); flush(st.r);
+      const res = {
+        rootTravel: grp.position.z - zStart, maxDrift, maxYSpread,
+        swingLift: maxSwingY - minStanceY, stanceCount, moveBlend: actor.moveBlend,
+      };
+      actor.setMoving(false); grp.position.copy(origPos); grp.rotation.y = origRotY; grp.visible = origVis; actor.setLowLod?.(origLow);
+      actor.setCombatMode(false); actor.update(0.016, 0, grp);
+      return res;
+    });
+    assert.ok(footSlipCheck, 'No biped town NPC actor found for foot-slip regression check');
+    assert.ok(footSlipCheck.rootTravel >= 1.50, `Expected NPC to walk >= 1.50m over 60 frames, got ${footSlipCheck.rootTravel.toFixed(3)}m`);
+    assert.ok(footSlipCheck.moveBlend >= 0.99, `Expected walking NPC moveBlend >= 0.99 at 1.55 m/s, got ${footSlipCheck.moveBlend.toFixed(3)}`);
+    assert.ok(footSlipCheck.stanceCount >= 2, `Expected >= 2 planted stance windows over 60 frames, got ${footSlipCheck.stanceCount}`);
+    assert.ok(footSlipCheck.maxDrift <= 0.025, `Walking NPC foot slid ${footSlipCheck.maxDrift.toFixed(4)}m during stance (limit 0.025m)`);
+    assert.ok(footSlipCheck.maxYSpread <= 0.020, `Planted NPC foot bounced ${footSlipCheck.maxYSpread.toFixed(4)}m vertically during stance (limit 0.020m)`);
+    assert.ok(footSlipCheck.swingLift >= 0.040, `Swinging NPC foot lifted only ${footSlipCheck.swingLift.toFixed(4)}m above stance (min 0.040m)`);
 
     // Rebuilt Catacomb Ghoul (goblin slot) manifold geometry & 8-dungeon Hearth relocation lock
     const ghoulMeshDiag = await page.evaluate(async () => {

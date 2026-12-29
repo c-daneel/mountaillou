@@ -252,7 +252,7 @@ export class LivingWorldSystem {
         ag.prop.group.rotation.y = dampYaw(ag.prop.group.rotation.y, Math.atan2(d.bldgX - d.doorX, d.bldgZ - d.doorZ), 14, safeDt);
         const lx = d.doorX + (d.threshX - d.doorX) * u, lz = d.doorZ + (d.threshZ - d.doorZ) * u;
         pos.set(lx, getZoneHeight(zone, lx, lz), lz); ag.prop.group.scale.setScalar(1);
-        characterAnimator.setMoving(`ent_${ag.prop.index}`, true, Math.min(1.15, ag.moveSpeed / 1.8));
+        characterAnimator.setMoving(`ent_${ag.prop.index}`, true, ag.moveSpeed / 3.8);
         if (u >= 1) {
           occupied.delete(`${ag.curX},${ag.curZ}`); ag.prop.group.visible = false;
           characterAnimator.setMoving(`ent_${ag.prop.index}`, false);
@@ -267,7 +267,7 @@ export class LivingWorldSystem {
         ag.prop.group.rotation.y = dampYaw(ag.prop.group.rotation.y, Math.atan2(d.doorX - d.bldgX, d.doorZ - d.bldgZ), 14, safeDt);
         const lx = d.threshX + (d.doorX - d.threshX) * u, lz = d.threshZ + (d.doorZ - d.threshZ) * u;
         pos.set(lx, getZoneHeight(zone, lx, lz), lz); ag.prop.group.scale.setScalar(1);
-        characterAnimator.setMoving(`ent_${ag.prop.index}`, u < 1, Math.min(1.15, ag.moveSpeed / 1.8));
+        characterAnimator.setMoving(`ent_${ag.prop.index}`, u < 1, ag.moveSpeed / 3.8);
         if (u >= 1) { ag.activeDoor = null; ag.state = 'idle'; ag.timer = 0.8 + Math.random() * 1.4; }
         continue;
       }
@@ -283,23 +283,29 @@ export class LivingWorldSystem {
         continue;
       }
       if (ag.state === 'walking') {
-        const target = ag.path[ag.pathIdx];
-        if (!target) { this.finishWalk(ag, zone, isInt); continue; }
-        const curKey = `${ag.curX},${ag.curZ}`, nextKey = `${target.x},${target.z}`;
-        if (curKey !== nextKey) {
-          if (occupied.has(nextKey)) { ag.path = []; ag.pathIdx = 0; ag.pendingDoor = null; ag.state = 'idle'; ag.timer = 1.2 + Math.random() * 2.0; characterAnimator.setMoving(`ent_${ag.prop.index}`, false); continue; }
-          occupied.delete(curKey); occupied.add(nextKey); ag.curX = target.x; ag.curZ = target.z;
+        let rem = ag.moveSpeed * safeDt, lastDx = 0, lastDz = 0;
+        while (rem > 1e-4 && ag.state === 'walking') {
+          const target = ag.path[ag.pathIdx];
+          if (!target) { this.finishWalk(ag, zone, isInt); break; }
+          const curKey = `${ag.curX},${ag.curZ}`, nextKey = `${target.x},${target.z}`;
+          if (curKey !== nextKey) {
+            if (occupied.has(nextKey)) { ag.path = []; ag.pathIdx = 0; ag.pendingDoor = null; ag.state = 'idle'; ag.timer = 1.2 + Math.random() * 2.0; characterAnimator.setMoving(`ent_${ag.prop.index}`, false); break; }
+            occupied.delete(curKey); occupied.add(nextKey); ag.curX = target.x; ag.curZ = target.z;
+          }
+          const dx = target.x - pos.x, dz = target.z - pos.z, dist = Math.hypot(dx, dz);
+          if (dist > 1e-4) { lastDx = dx; lastDz = dz; }
+          if (dist <= rem + 1e-4) {
+            pos.set(target.x, isInt ? 0 : getZoneHeight(zone, target.x, target.z), target.z);
+            rem -= dist; ag.pathIdx++;
+            if (ag.pathIdx >= ag.path.length) { this.finishWalk(ag, zone, isInt); break; }
+          } else {
+            const nx = pos.x + (dx / dist) * rem, nz = pos.z + (dz / dist) * rem;
+            pos.set(nx, isInt ? 0 : getZoneHeight(zone, nx, nz), nz); rem = 0;
+          }
         }
-        const dx = target.x - pos.x, dz = target.z - pos.z, dist = Math.hypot(dx, dz), step = ag.moveSpeed * safeDt;
-        if (dist <= step + 0.01) {
-          pos.set(target.x, isInt ? 0 : getZoneHeight(zone, target.x, target.z), target.z);
-          ag.pathIdx++;
-          if (ag.pathIdx >= ag.path.length) this.finishWalk(ag, zone, isInt);
-        } else {
-          const nx = pos.x + (dx / dist) * step, nz = pos.z + (dz / dist) * step;
-          pos.set(nx, isInt ? 0 : getZoneHeight(zone, nx, nz), nz);
-          ag.prop.group.rotation.y = dampYaw(ag.prop.group.rotation.y, Math.atan2(dx, dz), 11, safeDt);
-          characterAnimator.setMoving(`ent_${ag.prop.index}`, true, Math.min(1.25, ag.moveSpeed / 1.8));
+        if (ag.state === 'walking') {
+          if (lastDx * lastDx + lastDz * lastDz > 1e-8) ag.prop.group.rotation.y = dampYaw(ag.prop.group.rotation.y, Math.atan2(lastDx, lastDz), 11, safeDt);
+          characterAnimator.setMoving(`ent_${ag.prop.index}`, true, ag.moveSpeed / 3.8);
         }
         continue;
       }

@@ -72,22 +72,6 @@ function sampleClip(keys: Array<[number, 'base' | PartialPose]>, t: number, base
   }
 }
 
-const GAIT_WALK_HIP: Array<[number, number]> = [[0, 26], [0.1, 22], [0.3, 6], [0.5, -10], [0.6, -8], [0.72, 8], [0.86, 26], [1, 26]];
-const GAIT_WALK_KNEE: Array<[number, number]> = [[0, 4], [0.12, 17], [0.26, 7], [0.42, 5], [0.55, 22], [0.66, 52], [0.74, 60], [0.86, 30], [0.95, 6], [1, 4]];
-const GAIT_RUN_HIP: Array<[number, number]> = [[0, 30], [0.18, 6], [0.36, -16], [0.5, -4], [0.68, 36], [0.84, 44], [1, 30]];
-const GAIT_RUN_KNEE: Array<[number, number]> = [[0, 22], [0.12, 40], [0.34, 16], [0.5, 70], [0.66, 108], [0.8, 70], [0.93, 26], [1, 22]];
-
-function loopCR(keys: Array<[number, number]>, u: number): number {
-  u -= Math.floor(u);
-  let i = 0;
-  while (i < keys.length - 2 && keys[i + 1][0] <= u) i++;
-  const k0 = keys[i], k1 = keys[i + 1], t = (u - k0[0]) / Math.max(1e-6, k1[0] - k0[0]);
-  const pv = i > 0 ? keys[i - 1][1] : keys[keys.length - 2][1], nx = i + 2 < keys.length ? keys[i + 2][1] : keys[1][1];
-  return 0.5 * (2 * k0[1] + (-pv + k1[1]) * t + (2 * pv - 5 * k0[1] + 4 * k1[1] - nx) * t * t + (-pv + 3 * k0[1] - 3 * k1[1] + nx) * t * t * t);
-}
-
-const strideLen = (v: number) => 0.52 + 0.22 * v;
-
 type ClipTrack = Array<[number, 'base' | PartialPose]>;
 const CLIP_SLASH: ClipTrack = [[0, 'base'],
   [0.28, deg({ chest: [0, -42, 0], spine: [8, -12, 0], rUA: [-62, -18, -74], rFA: [-58, 0, 0], rHand: [10, 0, 0], lUA: [-24, 0, 20], hipY: -0.05 })],
@@ -533,7 +517,7 @@ export class BipedActor implements CharacterActorHandle {
   private inCombat = false; private moving = false; private moveBlend = 0; private runBlend = 0;
   private seated = false; private sitBlend = 0; private sitSeatH = 0.45; private working = false; private workBlend = 0;
   private phase = Math.random() * Math.PI * 2; private prevWorldX = NaN; private prevWorldZ = NaN;
-  private smoothSpeed = 0; private dead = false; private deathT = 0;
+  private smoothSpeed = 0; private moveSpeedHint = 3.8; private dead = false; private deathT = 0;
   private oneShotClip: ActorClipName | null = null; private oneShotAge = 0; private oneShotDur = 0.7; private oneShotOnDone?: () => void;
   constructor(bundle: CharAssetBundle, cfg: BipedPresetConfig) {
     this.bundle = bundle; this.cfg = cfg; this.scale = cfg.scale ?? 1.0;
@@ -641,7 +625,7 @@ export class BipedActor implements CharacterActorHandle {
     for (const n of this.attachedNodes) n.visible = !low;
   }
   public setCombatMode(inCombat: boolean): void { this.inCombat = inCombat; this.moving = false; this.smoothSpeed = 0; this.moveBlend = 0; this.runBlend = 0; this.prevWorldX = NaN; this.prevWorldZ = NaN; }
-  public setMoving(moving: boolean): void { this.moving = moving; }
+  public setMoving(moving: boolean, speedScale = 1): void { this.moving = moving; if (moving) this.moveSpeedHint = clamp(3.8 * speedScale, 0.5, 6.5); }
   public setSeated(seated: boolean, seatHeight = 0.45): void { this.seated = seated; if (seated) { this.sitSeatH = seatHeight; this.moving = false; } }
   public setWorking(working: boolean): void { this.working = working; }
   public setDead(dead: boolean): void { this.dead = dead; if (dead) this.deathT = 0; }
@@ -654,30 +638,27 @@ export class BipedActor implements CharacterActorHandle {
     const P = this.basePose;
     P.fill(0);
     const { x: wx, y: wy, z: wz } = worldAnchor.position;
+    const stepFor = (spd: number, rk: number) => clamp(0.28 + 0.135 * (spd / this.scale), 0.24, 0.52 + 0.22 * rk);
     let instSpeed = 0;
     if (!Number.isNaN(this.prevWorldX) && dt > 1e-4 && dt < 0.25) {
       const ds = Math.hypot(wx - this.prevWorldX, wz - this.prevWorldZ);
-      if (ds < Math.max(0.18, dt * 9.0)) { instSpeed = ds / dt; if (ds > 0.0005) this.phase = (this.phase + (Math.PI * ds) / strideLen(Math.min(5.5, instSpeed))) % (Math.PI * 2); }
+      if (ds < Math.max(0.45, dt * 16.0)) { instSpeed = ds / dt; if (ds > 0.0003) this.phase = (this.phase + (Math.PI * ds) / (stepFor(Math.min(5.5, instSpeed), this.runBlend) * this.scale)) % (Math.PI * 2); }
       else { this.smoothSpeed = 0; this.moveBlend = 0; this.runBlend = 0; }
     }
     this.prevWorldX = wx; this.prevWorldZ = wz;
-    const targetSpeed = instSpeed > 0.08 ? instSpeed : this.moving ? 3.8 : 0;
-    if (instSpeed <= 0.08 && this.moving) this.phase = (this.phase + (Math.PI * 3.8 * dt) / strideLen(3.8)) % (Math.PI * 2);
-    this.smoothSpeed = damp(this.smoothSpeed, targetSpeed, 14, dt);
-    const spNorm = clamp(this.smoothSpeed / 4.2, 0, 1.35);
-    this.moveBlend = damp(this.moveBlend, spNorm > 0.06 ? clamp(spNorm * 2.2, 0, 1) : 0, 14, dt);
-    this.runBlend = damp(this.runBlend, smoothstep(0.55, 1.05, spNorm) * this.moveBlend, 8, dt);
+    const fallbackSpd = this.smoothSpeed > 0.2 ? this.smoothSpeed : this.moveSpeedHint, targetSpeed = instSpeed > 0.03 ? instSpeed : this.moving ? fallbackSpd : 0;
+    if (instSpeed <= 0.03 && this.moving) this.phase = (this.phase + (Math.PI * fallbackSpd * dt) / (stepFor(fallbackSpd, this.runBlend) * this.scale)) % (Math.PI * 2);
+    this.smoothSpeed = damp(this.smoothSpeed, targetSpeed, 16, dt);
+    const wantMove = this.moving || instSpeed > 0.05 ? smoothstep(0.05, 0.48, Math.max(this.smoothSpeed, instSpeed)) : smoothstep(0.08, 0.55, this.smoothSpeed);
+    this.moveBlend = damp(this.moveBlend, wantMove, 16, dt);
+    this.runBlend = damp(this.runBlend, smoothstep(0.58, 1.05, clamp(this.smoothSpeed / 4.2, 0, 1.35)) * this.moveBlend, 8, dt);
     const move = this.moveBlend, runK = this.runBlend, walkK = move * (1 - runK), idle = 1 - move;
-    const L = strideLen(this.smoothSpeed), aw = clamp(L / 0.85, 0.35, 1.25), ar = clamp(L / 1.48, 0.55, 1.18);
-    const uL = (this.phase - Math.PI / 2) / (2 * Math.PI), uR = uL + 0.5;
-    const hL = (loopCR(GAIT_WALK_HIP, uL) * walkK * aw + loopCR(GAIT_RUN_HIP, uL) * runK * ar) * D;
-    const kL = (loopCR(GAIT_WALK_KNEE, uL) * walkK * Math.min(1, aw * 1.1) + loopCR(GAIT_RUN_KNEE, uL) * runK) * D;
-    const hR = (loopCR(GAIT_WALK_HIP, uR) * walkK * aw + loopCR(GAIT_RUN_HIP, uR) * runK * ar) * D;
-    const kR = (loopCR(GAIT_WALK_KNEE, uR) * walkK * Math.min(1, aw * 1.1) + loopCR(GAIT_RUN_KNEE, uR) * runK) * D;
-    const c2 = Math.cos(2 * Math.PI * uL), s2 = Math.sin(2 * Math.PI * uL);
-    const yawPelv = c2 * (0.095 * walkK + 0.075 * runK) * Math.min(1, aw);
-    const rollPelv = s2 * (0.052 * walkK + 0.036 * runK);
-    const bob = -(0.5 + 0.5 * Math.cos(4 * Math.PI * uL)) * 0.028 * walkK * aw - (0.5 + 0.5 * Math.cos(4 * Math.PI * (uL - 0.12))) * 0.055 * runK;
+    const stepLen = stepFor(Math.max(this.smoothSpeed, instSpeed), runK), aw = clamp(stepLen / 0.50, 0.45, 1.22), ar = clamp(stepLen / 0.72, 0.65, 1.18);
+    const uL = (this.phase - Math.PI / 2) / (2 * Math.PI), uR = uL + 0.5, c2 = Math.cos(2 * Math.PI * uL), s2 = Math.sin(2 * Math.PI * uL);
+    const yawPelv = c2 * (0.095 * walkK + 0.075 * runK) * Math.min(1, aw), rollPelv = s2 * (0.052 * walkK + 0.036 * runK);
+    const maxReach = this.leg.th + this.leg.sh - 0.0035, standDy = this.leg.hh + this.leg.hj - this.leg.an;
+    const dsDrop = Math.min(-0.012, Math.sqrt(Math.max(0.09, maxReach * maxReach - (0.5 * stepLen) ** 2)) - standDy);
+    const midDrop = 0.004 * (1 - runK) - 0.022 * runK, bobWave = 0.5 - 0.5 * Math.cos(4 * Math.PI * uL);
     const carry = this.weapon?.carry, combatW = this.inCombat ? 1 : 0, sPh = Math.sin(this.phase), cs = this.cfg.creatureStance;
     const isGuard = this.cfg.ambientWork === 'guard', stSide = this.cfg.shield || carry ? (carry === 'bow' ? -1 : 1) : ((Math.floor(this.seed * 7) & 1) ? 1 : -1);
     const wShift = stSide * (0.76 + 0.24 * (Math.sin(timeSec * 0.52 + this.seed * 1.7) * 0.65 + Math.sin(timeSec * 0.23 + this.seed) * 0.35));
@@ -688,10 +669,21 @@ export class BipedActor implements CharacterActorHandle {
     setP(P, 'chest', breath * 0.026 * idle + 0.02 * runK - (isGuard ? 0.04 * ic : 0), -yawPelv * 0.85 + stSide * 0.075 * ic, -rollPelv * 0.35 - wShift * 0.055 * ic);
     const lookIdle = idle * (Math.sin(timeSec * 0.36 + this.seed * 3.1) * 0.18 + Math.sin(timeSec * 0.92 + this.seed) * 0.05);
     setP(P, 'head', -lean * 0.4 + breath * 0.012 * idle, yawPelv * 0.5 - stSide * 0.02 * ic + lookIdle, rollPelv * 0.35 + wShift * 0.030 * ic);
-    const addL = -(0.048 * walkK + 0.068 * runK);
-    setP(P, 'lTh', -hL, 0, addL - rollPelv); setP(P, 'rTh', -hR, 0, -addL - rollPelv);
-    setP(P, 'lSh', kL, 0, 0); setP(P, 'rSh', kR, 0, 0);
-    P[HY] = bob - 0.018 * runK; P[HZ] = 0.035 * runK;
+    const addL = -(0.048 * walkK + 0.068 * runK); P[HY] = (dsDrop + (midDrop - dsDrop) * bobWave) * move; P[HZ] = 0.035 * runK;
+    for (const [uRaw, side, sg] of [[uL, 'l', 1], [uR, 'r', -1]] as const) {
+      const u = uRaw - Math.floor(uRaw);
+      let dz: number, liftY: number, footExtra: number;
+      if (u <= 0.5) {
+        const push = smoothstep(0.38, 0.50, u), strike = 1 - smoothstep(0.0, 0.09, u);
+        dz = stepLen * (0.5 - 2 * u) + sg * this.leg.hx * yawPelv; liftY = push * (0.024 + 0.016 * runK); footExtra = -0.20 * strike + 0.28 * push;
+      } else {
+        const s = (u - 0.5) * 2, s2h = s * s, s3h = s2h * s;
+        dz = stepLen * (-0.5 * (2 * s3h - 3 * s2h + 1) - (s3h - 2 * s2h + s) + 0.5 * (-2 * s3h + 3 * s2h) - 0.68 * (s3h - s2h)) + sg * this.leg.hx * yawPelv;
+        liftY = (0.072 + 0.135 * runK) * Math.pow(Math.sin(Math.PI * s), 0.85); footExtra = 0.28 * (1 - smoothstep(0, 0.28, s)) - 0.20 * smoothstep(0.68, 1.0, s);
+      }
+      solveLeg2Bone(P, side, dz * move - P[HZ], this.leg.an + liftY * move - (this.leg.hh + P[HY] + this.leg.hj + sg * this.leg.hx * rollPelv), this.leg);
+      P[IX[side + 'Th'] + 2] = sg * addL - rollPelv; P[IX[side + 'Foot']] = -(P[IX.hips] + P[IX[side + 'Th']] + P[IX[side + 'Sh']]) + footExtra * move;
+    }
     if ((combatW > 0 || cs === 'feral' || cs === 'gargoyle') && idle > 0.05) {
       const prevLTh = P[IX.lTh], prevLSh = P[IX.lSh], prevRTh = P[IX.rTh], prevRSh = P[IX.rSh];
       P[HY] = lerp(P[HY], cs === 'feral' ? -0.09 : cs === 'gargoyle' ? -0.10 : this.cfg.isRogue ? -0.14 : -0.055, idle);
@@ -889,7 +881,11 @@ export class BipedActor implements CharacterActorHandle {
           const az = this.leg.th * Math.sin(a) + this.leg.sh * Math.sin(a - kn);
           const ay = this.leg.hh + this.outPose[HY] + this.leg.hj - this.leg.th * Math.cos(a) - this.leg.sh * Math.cos(a - kn);
           const wantY = Math.max(ay, gh + this.leg.an);
-          if (wantY > ay + 0.005) solveLeg2Bone(this.outPose, side, az, wantY - (this.leg.hh + this.outPose[HY] + this.leg.hj), this.leg);
+          if (wantY > ay + 0.005) {
+            const oldSum = this.outPose[IX[side + 'Th']] + this.outPose[IX[side + 'Sh']];
+            solveLeg2Bone(this.outPose, side, az, wantY - (this.leg.hh + this.outPose[HY] + this.leg.hj), this.leg);
+            this.outPose[IX[side + 'Foot']] -= this.outPose[IX[side + 'Th']] + this.outPose[IX[side + 'Sh']] - oldSum;
+          }
         }
       }
     }
@@ -952,7 +948,7 @@ export class QuadrupedActor implements CharacterActorHandle {
   private readonly B: Record<string, THREE.Bone> = {}; private readonly rest: Record<string, THREE.Vector3> = {};
   private readonly cfg: QuadrupedPresetConfig; private readonly seed = Math.random() * 50;
   private phase = Math.random() * Math.PI * 2; private prevX = NaN; private prevZ = NaN;
-  private smoothSpeed = 0; private moving = false; private inCombat = false; private dead = false; private deathT = 0;
+  private smoothSpeed = 0; private moveSpeedHint = 2.6; private moving = false; private inCombat = false; private dead = false; private deathT = 0;
   private oneShotClip: ActorClipName | null = null; private oneShotAge = 0; private oneShotDur = 0.72; private oneShotOnDone?: () => void;
   constructor(cfg: QuadrupedPresetConfig) {
     this.cfg = cfg; const built = buildProceduralAnimal(cfg);
@@ -965,7 +961,8 @@ export class QuadrupedActor implements CharacterActorHandle {
     this.mesh.add(built.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(built.bones));
     this.root.add(this.mesh); this.root.scale.setScalar(cfg.scale);
   }
-  public setCombatMode(c: boolean): void { this.inCombat = c; this.moving = false; this.smoothSpeed = 0; this.prevX = NaN; this.prevZ = NaN; } public setMoving(m: boolean): void { this.moving = m; }
+  public setCombatMode(c: boolean): void { this.inCombat = c; this.moving = false; this.smoothSpeed = 0; this.prevX = NaN; this.prevZ = NaN; }
+  public setMoving(m: boolean, speedScale = 1): void { this.moving = m; if (m) this.moveSpeedHint = clamp(3.8 * speedScale, 0.4, 5.5); }
   public setDead(d: boolean): void { this.dead = d; if (d) this.deathT = 0; }
   public playOneShot(clip: ActorClipName, onDone?: () => void): void {
     if (clip === 'Death') { this.dead = true; this.deathT = 0; return; }
@@ -973,16 +970,18 @@ export class QuadrupedActor implements CharacterActorHandle {
   }
   public update(dt: number, timeSec: number, worldAnchor: THREE.Object3D): void {
     const { x: wx, z: wz } = worldAnchor.position;
-    let instSpeed = 0;
+    let instSpeed = 0, ds = 0;
     if (!Number.isNaN(this.prevX) && dt > 1e-4 && dt < 0.25) {
-      const ds = Math.hypot(wx - this.prevX, wz - this.prevZ);
-      if (ds < Math.max(0.18, dt * 9.0)) { instSpeed = ds / dt; if (ds > 0.0005) this.phase = (this.phase + (ds * 5.2) / this.cfg.scale) % (Math.PI * 2); }
-      else this.smoothSpeed = 0;
+      ds = Math.hypot(wx - this.prevX, wz - this.prevZ);
+      if (ds < Math.max(0.45, dt * 16.0)) instSpeed = ds / dt; else { ds = 0; this.smoothSpeed = 0; }
     }
     this.prevX = wx; this.prevZ = wz;
-    if (instSpeed <= 0.08 && this.moving) this.phase = (this.phase + 4.8 * dt) % (Math.PI * 2);
-    this.smoothSpeed = damp(this.smoothSpeed, instSpeed > 0.08 ? instSpeed : this.moving ? 3.5 : 0, 12, dt);
-    const mv = clamp(this.smoothSpeed / 2.2, 0, 1), B = this.B, body = B.body;
+    const fallbackSpd = this.smoothSpeed > 0.2 ? this.smoothSpeed : this.moveSpeedHint;
+    this.smoothSpeed = damp(this.smoothSpeed, instSpeed > 0.03 ? instSpeed : this.moving ? fallbackSpd : 0, 14, dt);
+    const spd = Math.max(this.smoothSpeed, instSpeed), mv = smoothstep(0.04, 0.42, spd), amp = clamp(0.30 + 0.10 * (spd / this.cfg.scale), 0.26, 0.54);
+    const moveDs = ds > 0.0003 ? ds : this.moving ? fallbackSpd * dt : 0;
+    if (moveDs > 0) this.phase = (this.phase + moveDs / (Math.max(0.18, this.rest.body?.y ?? 0.52) * amp * this.cfg.scale)) % (Math.PI * 2);
+    const B = this.B, body = B.body;
     if (!body) return;
     if (this.dead) {
       this.deathT = Math.min(1, this.deathT + dt * 1.6); const k = smoothstep(0, 1, this.deathT);
@@ -990,7 +989,7 @@ export class QuadrupedActor implements CharacterActorHandle {
     }
     for (const [up, lo, off, dir] of [['lf', 'lf2', 0, 1], ['rf', 'rf2', Math.PI, 1], ['lb', 'lb2', Math.PI * 0.5, -1], ['rb', 'rb2', Math.PI * 1.5, -1]] as const) {
       const ph = this.phase + off, lift = Math.max(0, Math.cos(ph)) * 0.52 * mv;
-      if (B[up]) B[up].rotation.set(Math.sin(ph) * 0.46 * mv, 0, 0);
+      if (B[up]) B[up].rotation.set(-Math.sin(ph) * amp * mv, 0, 0);
       if (B[lo]) B[lo].rotation.set(dir > 0 ? lift : -lift * 0.75, 0, 0);
     }
     const k = this.cfg.kind, isGrazer = k === 'sheep' || k === 'cow' || k === 'deer' || k === 'goat';
@@ -1031,7 +1030,7 @@ export class ArachnidActor implements CharacterActorHandle {
   private readonly B: Record<string, THREE.Bone> = {}; private readonly rest: Record<string, THREE.Vector3> = {};
   private readonly cfg: SpiderPresetConfig; private readonly seed = Math.random() * 50;
   private phase = Math.random() * Math.PI * 2; private prevX = NaN; private prevZ = NaN;
-  private smoothSpeed = 0; private moving = false; private inCombat = false; private dead = false; private deathT = 0;
+  private smoothSpeed = 0; private moveSpeedHint = 2.6; private moving = false; private inCombat = false; private dead = false; private deathT = 0;
   private oneShotClip: ActorClipName | null = null; private oneShotAge = 0; private oneShotDur = 0.62; private oneShotOnDone?: () => void;
   constructor(cfg: SpiderPresetConfig) {
     this.cfg = cfg; const built = buildProceduralSpider(cfg);
@@ -1044,7 +1043,8 @@ export class ArachnidActor implements CharacterActorHandle {
     this.mesh.add(built.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(built.bones));
     this.root.add(this.mesh); this.root.scale.setScalar(cfg.scale);
   }
-  public setCombatMode(c: boolean): void { this.inCombat = c; this.moving = false; this.smoothSpeed = 0; this.prevX = NaN; this.prevZ = NaN; } public setMoving(m: boolean): void { this.moving = m; }
+  public setCombatMode(c: boolean): void { this.inCombat = c; this.moving = false; this.smoothSpeed = 0; this.prevX = NaN; this.prevZ = NaN; }
+  public setMoving(m: boolean, speedScale = 1): void { this.moving = m; if (m) this.moveSpeedHint = clamp(3.8 * speedScale, 0.4, 5.5); }
   public setDead(d: boolean): void { this.dead = d; if (d) this.deathT = 0; }
   public playOneShot(clip: ActorClipName, onDone?: () => void): void {
     if (clip === 'Death') { this.dead = true; this.deathT = 0; return; }
@@ -1055,13 +1055,14 @@ export class ArachnidActor implements CharacterActorHandle {
     let instSpeed = 0;
     if (!Number.isNaN(this.prevX) && dt > 1e-4 && dt < 0.25) {
       const ds = Math.hypot(wx - this.prevX, wz - this.prevZ);
-      if (ds < Math.max(0.18, dt * 9.0)) { instSpeed = ds / dt; if (ds > 0.0005) this.phase = (this.phase + (ds * 7.8) / this.cfg.scale) % (Math.PI * 2); }
+      if (ds < Math.max(0.45, dt * 16.0)) { instSpeed = ds / dt; if (ds > 0.0003) this.phase = (this.phase + (ds * 7.8) / this.cfg.scale) % (Math.PI * 2); }
       else this.smoothSpeed = 0;
     }
     this.prevX = wx; this.prevZ = wz;
-    if (instSpeed <= 0.08 && this.moving) this.phase = (this.phase + 8.0 * dt) % (Math.PI * 2);
-    this.smoothSpeed = damp(this.smoothSpeed, instSpeed > 0.08 ? instSpeed : this.moving ? 3.5 : 0, 14, dt);
-    const mv = clamp(this.smoothSpeed / 2.2, 0, 1), B = this.B, body = B.body;
+    const fallbackSpd = this.smoothSpeed > 0.2 ? this.smoothSpeed : this.moveSpeedHint;
+    if (instSpeed <= 0.03 && this.moving) this.phase = (this.phase + (fallbackSpd * 7.8 * dt) / this.cfg.scale) % (Math.PI * 2);
+    this.smoothSpeed = damp(this.smoothSpeed, instSpeed > 0.03 ? instSpeed : this.moving ? fallbackSpd : 0, 14, dt);
+    const mv = smoothstep(0.04, 0.42, Math.max(this.smoothSpeed, instSpeed)), B = this.B, body = B.body;
     if (!body) return;
     if (this.dead) {
       this.deathT = Math.min(1, this.deathT + dt * 2.0); const k = smoothstep(0, 1, this.deathT);
@@ -1099,7 +1100,7 @@ abstract class BipedDecorator implements CharacterActorHandle {
   protected readonly seed = Math.random() * 25;
   protected inCombat = false; protected moving = false; protected dead = false;
   constructor(bundle: CharAssetBundle, cfg: BipedPresetConfig) { this.inner = new BipedActor(bundle, cfg); this.root.add(this.inner.root); }
-  public setCombatMode(c: boolean): void { this.inCombat = c; this.inner.setCombatMode(c); } public setMoving(m: boolean): void { this.moving = m; this.inner.setMoving(m); }
+  public setCombatMode(c: boolean): void { this.inCombat = c; this.inner.setCombatMode(c); } public setMoving(m: boolean, s?: number): void { this.moving = m; this.inner.setMoving(m, s); }
   public setSeated(s: boolean, h?: number): void { this.inner.setSeated(s, h); } public setWorking(w: boolean): void { this.inner.setWorking(w); }
   public setDead(d: boolean): void { this.dead = d; this.inner.setDead(d); } public setLowLod(l: boolean): void { this.inner.setLowLod(l); }
   public playOneShot(clip: ActorClipName, onDone?: () => void): void { this.inner.playOneShot(clip, onDone); }
