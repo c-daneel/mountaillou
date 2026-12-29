@@ -365,6 +365,36 @@ try {
         }
       }
       assert.ok(gradedChecked >= 40, `Seed #${seed} expected >= 40 graded buildings, got ${gradedChecked}`);
+
+      // Every enterable building must face a connected road/walkway (tt 4/5/6) with zero doorway-corridor obstructions
+      const staticBlockers = ow.instances.filter((o) => !o.asset.startsWith('npc_') && !o.asset.startsWith('animal_') && !o.asset.startsWith('enemy_') && !o.asset.startsWith('foliage_') && o.asset !== 'kit_wheat_field_patch');
+      let doorsChecked = 0;
+      for (const b of ow.instances) {
+        if (!isEnterableBuildingAsset(b.asset)) continue;
+        const spec = getAssetFootprint(b.asset), sc = b.scale || 1, yaw = b.yaw || 0;
+        const z1 = (spec && spec.kind === 'obb' ? spec.z1 : 1.55) * sc, fx = Math.sin(yaw), fz = Math.cos(yaw);
+        doorsChecked++;
+        for (const d of [0.8, 1.8]) {
+          const gx = Math.round(b.x + fx * (z1 + d)), gz = Math.round(b.z + fz * (z1 + d));
+          const tt = ow.tileType[gz * ow.width + gx];
+          assert.ok(tt === 4 || tt === 5 || tt === 6, `Seed #${seed} ${b.label || b.asset} front doorstep d=${d}m sits on non-path tileType=${tt} at (${gx},${gz})`);
+        }
+        const needStreet = (b.region === 'valfoix' || b.region === 'montaillou') && b.asset !== 'bldg_montaillou_chateau' && !(b.label || '').includes('Suburb');
+        let reachedRoad = false;
+        for (let d = 0.8; d <= 5.6; d += 0.6) {
+          const gx = Math.round(b.x + fx * (z1 + d)), gz = Math.round(b.z + fz * (z1 + d));
+          const tt = ow.tileType[gz * ow.width + gx];
+          if (needStreet ? (tt === 4 || tt === 6) : (tt === 4 || tt === 5 || tt === 6)) { reachedRoad = true; break; }
+        }
+        assert.ok(reachedRoad, `Seed #${seed} ${b.label || b.asset} door does not lead to a road/street within 5.6m`);
+        for (const o of staticBlockers) {
+          if (o === b) continue;
+          const vx = o.x - (b.x + fx * z1), vz = o.z - (b.z + fz * z1);
+          const along = vx * fx + vz * fz, across = Math.abs(vx * fz - vz * fx);
+          assert.ok(!(along >= 0.35 && along <= 2.75 && across < 1.05), `Seed #${seed} ${b.label || b.asset} doorway blocked by ${o.asset} at along=${along.toFixed(2)}m across=${across.toFixed(2)}m`);
+        }
+      }
+      assert.ok(doorsChecked >= 40, `Seed #${seed} expected >= 40 enterable building doors checked, got ${doorsChecked}`);
     });
   }
 
