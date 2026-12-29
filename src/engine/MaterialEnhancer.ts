@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { assetUrl } from '../core/dataLoader';
 
 export interface BatchedMaterialSet {
   matte: THREE.MeshLambertMaterial; flock: THREE.MeshLambertMaterial;
@@ -10,7 +11,7 @@ let sharedEmissiveMat: THREE.MeshBasicMaterial | null = null, sharedEntityMatteM
 let cachedBatchedSet: BatchedMaterialSet | null = null, currentEmissiveBoost = 1.55, currentHeroBrightness = 1.16, batchedWaterTimeUniform: { value: number } | null = null;
 export function setBatchedWaterTime(t: number): void { if (batchedWaterTimeUniform) batchedWaterTimeUniform.value = t; }
 function loadRepeatTex(url: string): THREE.Texture {
-  const tex = new THREE.TextureLoader().load(url, (l) => { l.needsUpdate = true; });
+  const tex = new THREE.TextureLoader().load(assetUrl(url), (l) => { l.needsUpdate = true; });
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; return tex;
 }
 export const getDetailTexture = (): THREE.Texture => (cachedDetailTex ??= loadRepeatTex('./textures/detail_triplanar.png'));

@@ -235,7 +235,7 @@ export class SceneManager {
   public update(dt: number): void { this.updateCamera(dt); this.render(); }
   public render(): void { if (this.currentQuality === 'ultra' && this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera); }
   public updateCamera(dt: number): void {
-    const s = Math.min(1, dt * 8.5), cs = this.camState;
+    const s = 1 - Math.exp(-8.5 * dt), cs = this.camState;
     cs.target.lerp(cs.desiredTarget, s); cs.dist += (cs.desiredDist - cs.dist) * s; cs.yaw += (cs.desiredYaw - cs.yaw) * s; cs.pitch += (cs.desiredPitch - cs.pitch) * s;
     let shakeX = 0, shakeY = 0;
     if (this.shakeTime > 0) {

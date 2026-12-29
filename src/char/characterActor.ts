@@ -659,22 +659,28 @@ export class BipedActor implements CharacterActorHandle {
       const wStep = clamp(0.36 + 0.135 * (spd / this.scale), 0.36, 0.58);
       return this.runBlend > 0.05 ? lerp(wStep, (strideLen(spd) * 0.72) / this.scale, this.runBlend) : wStep;
     };
-    let instSpeed = 0;
+    let instSpeed = 0, movedDs = 0;
     if (!Number.isNaN(this.prevWorldX) && dt > 1e-4 && dt < 0.25) {
       const ds = Math.hypot(wx - this.prevWorldX, wz - this.prevWorldZ);
       if (ds < Math.max(0.45, dt * 16.0)) {
+        movedDs = ds;
         instSpeed = ds / dt;
-        if (ds > (isHero ? 0.0005 : 0.0003)) {
-          const dStep = isHero ? strideLen(Math.min(5.5, instSpeed)) : walkStepFor(Math.min(5.5, instSpeed)) * this.scale;
+        if (!isHero && ds > 0.0003) {
+          const dStep = walkStepFor(Math.min(5.5, instSpeed)) * this.scale;
           this.phase = (this.phase + (Math.PI * ds) / dStep) % (Math.PI * 2);
         }
       } else { this.smoothSpeed = 0; this.moveBlend = 0; this.runBlend = 0; }
     }
     this.prevWorldX = wx; this.prevWorldZ = wz;
     if (isHero) {
-      const targetSpeed = instSpeed > 0.08 ? instSpeed : this.moving ? 3.8 : 0;
-      if (instSpeed <= 0.08 && this.moving) this.phase = (this.phase + (Math.PI * 3.8 * dt) / strideLen(3.8)) % (Math.PI * 2);
+      const hintSpd = this.moveSpeedHint;
+      const targetSpeed = this.moving ? Math.max(instSpeed, hintSpd) : 0;
       this.smoothSpeed = damp(this.smoothSpeed, targetSpeed, 14, dt);
+      const stepDs = this.moving ? Math.max(movedDs, hintSpd * dt * 0.98) : movedDs > 0.0005 ? movedDs : 0;
+      if (stepDs > 0) {
+        const strideSpd = clamp(this.smoothSpeed > 0.6 ? this.smoothSpeed : Math.max(targetSpeed, instSpeed), 0.6, 5.5);
+        this.phase = (this.phase + (Math.PI * stepDs) / strideLen(strideSpd)) % (Math.PI * 2);
+      }
       const spNorm = clamp(this.smoothSpeed / 4.2, 0, 1.35);
       this.moveBlend = damp(this.moveBlend, spNorm > 0.06 ? clamp(spNorm * 2.2, 0, 1) : 0, 14, dt);
       this.runBlend = damp(this.runBlend, smoothstep(0.55, 1.05, spNorm) * this.moveBlend, 8, dt);

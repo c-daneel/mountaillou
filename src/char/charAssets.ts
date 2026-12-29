@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { assetUrl } from '../core/dataLoader';
 import { BI, BONES, type BoneTuple, MALE_SHAPE, NECK, REG } from './rigDefs';
 
 export interface UnpackedMesh {
@@ -63,9 +64,9 @@ export function preloadCharacterAssets(): Promise<CharAssetBundle> {
   if (bundlePromise) return bundlePromise;
   bundlePromise = (async () => {
     const [charJson, charBin, bodyTex, bodyOldTex, foeJson, foeBin] = await Promise.all([
-      fetch('./chars/chars.json').then((r) => r.json()), fetch('./chars/chars.bin').then((r) => r.arrayBuffer()),
-      loadRawDataTexture('./chars/body.png'), loadRawDataTexture('./chars/body_old.png'),
-      fetch('./chars/foes.json').then((r) => r.json()), fetch('./chars/foes.bin').then((r) => r.arrayBuffer()),
+      fetch(assetUrl('./chars/chars.json')).then((r) => r.json()), fetch(assetUrl('./chars/chars.bin')).then((r) => r.arrayBuffer()),
+      loadRawDataTexture(assetUrl('./chars/body.png')), loadRawDataTexture(assetUrl('./chars/body_old.png')),
+      fetch(assetUrl('./chars/foes.json')).then((r) => r.json()), fetch(assetUrl('./chars/foes.bin')).then((r) => r.arrayBuffer()),
     ]);
     const humanMeshes: Record<string, UnpackedMesh> = {};
     for (const [name, entry] of Object.entries(charJson.meshes as Record<string, Record<string, unknown>>)) {
@@ -76,7 +77,7 @@ export function preloadCharacterAssets(): Promise<CharAssetBundle> {
       USED_FOES.filter((n) => foeJson.meshes?.[n]).map(async (name) => {
         foeMeshes[name] = unpackEntry(foeJson.meshes[name], foeBin);
         foeBones[name] = withAnkles(foeJson.bones[name]);
-        foeTex[name] = await loadRawDataTexture(`./chars/foe_${name}.png`);
+        foeTex[name] = await loadRawDataTexture(assetUrl(`./chars/foe_${name}.png`));
       })
     );
     const fallbackWhite = new THREE.DataTexture(new Uint8Array([128, 0, 32, 255]), 1, 1, THREE.RGBAFormat);

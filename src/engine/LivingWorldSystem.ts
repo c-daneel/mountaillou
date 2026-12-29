@@ -174,9 +174,9 @@ export class LivingWorldSystem {
     if (ag) { characterAnimator.setWorking(`ent_${instanceIndex}`, false); if (ag.state === 'walking') { ag.path = []; ag.pathIdx = 0; ag.state = 'idle'; ag.timer = 2.0; characterAnimator.setMoving(`ent_${instanceIndex}`, false); } }
   }
   public notifyPlayerApproaching(instanceIndex: number): void {
-    this.approachingNpcIdx = instanceIndex; this.approachingUntil = this.clockSec + 5.0;
+    this.approachingNpcIdx = instanceIndex; this.approachingUntil = this.clockSec + 12.0;
     const ag = this.agentByIndex.get(instanceIndex);
-    if (ag) { characterAnimator.setWorking(`ent_${instanceIndex}`, false); if (ag.state === 'walking') { ag.path = []; ag.pathIdx = 0; ag.state = 'idle'; ag.timer = 3.0; characterAnimator.setMoving(`ent_${instanceIndex}`, false); } }
+    if (ag) { characterAnimator.setWorking(`ent_${instanceIndex}`, false); if (ag.state === 'walking') { ag.path = []; ag.pathIdx = 0; ag.state = 'idle'; ag.timer = Math.max(ag.timer, 5.0); characterAnimator.setMoving(`ent_${instanceIndex}`, false); } }
   }
   public getIndoorVisitorsForBuilding(buildingIndex: number, meta: InteriorMeta): InteriorNpcSpec[] {
     const now = this.clockSec, result: InteriorNpcSpec[] = [];

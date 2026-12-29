@@ -358,8 +358,8 @@ export class ZonePhysics {
     const startIdx = st.z * W + st.x, goalIdx = gl.z * W + gl.x;
     if (++this.aStarRunId >= 0xfffffffe) { aStamp.fill(0); aClosed.fill(0); this.aStarRunId = 1; }
     const runId = this.aStarRunId, octH = (x: number, z: number) => { const ax = Math.abs(gl.x - x), az = Math.abs(gl.z - z); return ax >= az ? ax + DIAG_EXTRA * az : az + DIAG_EXTRA * ax; };
-    const totalDist = octH(st.x, st.z), expCap = totalDist > 80 ? Math.min(180000, Math.max(maxExpansions, Math.round(totalDist * 420))) : maxExpansions;
-    const hWeight = totalDist > 160 ? 1.018 : 1.002;
+    const totalDist = octH(st.x, st.z), expCap = Math.min(320000, Math.max(maxExpansions, 48000, Math.round(totalDist * 950)));
+    const hWeight = totalDist > 90 ? 1.05 : 1.005;
     aStamp[startIdx] = runId; aG[startIdx] = 0; aPrev[startIdx] = -1; aDir[startIdx] = -1;
     const heapIdx = [startIdx], heapF = [totalDist];
     const push = (idx: number, f: number) => { let pos = heapIdx.length; heapIdx.push(idx); heapF.push(f); while (pos > 0) { const par = (pos - 1) >> 1; if (heapF[par] <= f) break; heapIdx[pos] = heapIdx[par]; heapF[pos] = heapF[par]; pos = par; } heapIdx[pos] = idx; heapF[pos] = f; };

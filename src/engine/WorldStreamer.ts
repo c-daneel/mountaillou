@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CHAR_LEGS_GLSL, type CharAssetBundle, type CharMaterialUniforms, getCharAssetsSync, preloadCharacterAssets } from '../char/charAssets';
 import type { CharacterActorHandle } from '../char/characterActor';
 import { createCharacterActor, isEntityGeometryCached, prewarmEntityGeometry } from '../char/characterPresets';
+import { assetUrl } from '../core/dataLoader';
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
 import type { FurnitureStyle, SignpostTarget, StallTarget, WellTarget, WorldData, WorldInstance, WorldPickupData, WorldRegionData, WorldZoneData, ZoneId } from '../core/types';
@@ -312,6 +313,24 @@ const TREE_ASSETS = new Set([
   'terrain_oak_wheat', 'tree_crimson_maple', 'terrain_autumn_birch', 'tree_young_birch_sapling_grove',
   'tree_blossoming_apple_orchard', 'kit_weeping_willow_tree',
 ]);
+const FOLIAGE_LOD_ASSETS = new Set([
+  'foliage_berry_hawthorn_bush', 'foliage_lavender_herb_patch', 'foliage_river_reeds_lilies',
+  'foliage_sunlit_meadow_wildflowers', 'foliage_wild_rose_thicket', 'foliage_woodland_fern_moss_cluster',
+  'prop_wildflower_bush_cluster', 'prop_fallen_log_stump',
+]);
+const ROCK_LOD_ASSETS = new Set([
+  'terrain_boulder_outcrop', 'rock_ariege_karst_pavement', 'rock_dry_wash_boulder_bed',
+  'rock_fern_hollow_boulders', 'rock_flat_stepping_outcrop', 'rock_fractured_dolomite_block',
+  'rock_frost_shattered_crag', 'rock_glacier_granite_erratic', 'rock_jagged_slate_ridge',
+  'rock_layered_sandstone_bluff', 'rock_lichen_saddle_boulder', 'rock_limestone_spire_crag',
+  'rock_meadow_cobble_scatter', 'rock_mossy_forest_boulders', 'rock_moss_draped_monolith',
+  'rock_overhanging_ledge_shelter', 'rock_pasture_fieldstone_tumble', 'rock_quartz_veined_outcrop',
+  'rock_river_gorge_slabs', 'rock_scree_talus_pile', 'rock_silver_vein_quarry_crag',
+  'rock_snow_capped_alpine_tor', 'rock_split_cleft_boulder', 'rock_split_mossy_erratic',
+  'rock_sunwarmed_table_slab', 'rock_tilted_schist_hogback', 'rock_waterworn_river_cobbles',
+  'rock_weathered_alpine_cairn_tor', 'rock_woodland_stepped_ledges',
+]);
+const SCENERY_LOD_ASSETS = new Set([...TREE_ASSETS, ...FOLIAGE_LOD_ASSETS, ...ROCK_LOD_ASSETS]);
 const CRITTER_ASSETS = new Set(['animal_town_rat', 'animal_red_squirrel', 'animal_wood_spider', 'enemy_plague_rat']);
 
 const PICKUP_RING_COLORS: Record<WorldPickupDef['kind'], number> = {
@@ -547,12 +566,12 @@ export class WorldStreamer {
     }
     if (pick.instanceIndex !== undefined) {
       const sp = this.spawnedProps.find((p) => p.index === pick.instanceIndex);
-      if (sp?.group.visible) {
+      if (sp && this.isSpawnedEntityActive(sp)) {
         if (sp.kind === 'portal' && sp.inst.y < -5) {
           this.hoverStencilMesh.visible = this.hoverOutlineMesh.visible = this.hoverLiveGroup.visible = false; this.hoverOutlineFollowObj = null;
           this.hoverDoorFrameMesh.position.set(sp.inst.x, 1.1, sp.inst.z); this.hoverDoorFrameMesh.visible = true; return;
         }
-        if (sp.kind === 'npc' || sp.kind === 'enemy' || sp.kind === 'wildlife') { if (sp.loaded) { this.applyLiveObjectOutline(sp.group); return; } }
+        if (sp.kind === 'npc' || sp.kind === 'enemy' || sp.kind === 'wildlife') { if (sp.loaded && sp.group.visible) { this.applyLiveObjectOutline(sp.group); return; } }
         else { this.applyStaticAssetOutline(`asset:${sp.inst.asset}`, sp.inst.asset, sp.group.position.x, sp.group.position.y, sp.group.position.z, sp.group.rotation.y, sp.inst.scale || 1); return; }
       }
       const bProxy = this.buildingHitProxies.find((bp) => bp.userData?.instanceIndex === pick.instanceIndex);
@@ -797,7 +816,7 @@ export class WorldStreamer {
     this.microFloraTimer = window.setTimeout(() => {
       this.microFloraTimer = 0; if (this.activeZone !== zoneRef || this.microFlora) return;
       const flora = buildBatchedMicroFlora(zoneRef); flora.group.matrixAutoUpdate = false; flora.group.updateMatrix();
-      this.microFlora = flora; this.zoneContainer.add(flora.group); this.updateMicroFloraVisibility(this.lastFocusX, this.lastFocusZ);
+      this.microFlora = flora; this.zoneContainer.add(flora.group); this.updateMicroFloraVisibility(this.lastFocusX, this.lastFocusZ, this.lastCamDist);
     }, 180);
   }
   private disposeBatchedPools(): void { for (const pool of this.batchedPools.values()) { this.instancedPropsGroup.remove(pool.mesh); pool.mesh.dispose(); } this.batchedPools.clear(); }
@@ -806,9 +825,9 @@ export class WorldStreamer {
     const mats = getBatchedWorldMaterials();
     const caps: Record<typeof zoneKind, Array<[BatchPoolKey, THREE.Material, boolean, boolean, number, number, number]>> = {
       overworld: [
-        ['matteShadow', mats.matte, true, true, 4800, 260000, 520000], ['matteNoShadow', mats.matte, false, true, 2200, 96000, 192000],
-        ['flock', mats.flock, true, true, 3600, 160000, 420000], ['flockNoShadow', mats.flock, false, true, 1800, 48000, 144000],
-        ['metal', mats.metal, true, true, 384, 49152, 98304], ['emissive', mats.emissive, false, false, 512, 32768, 65536], ['water', mats.water, false, true, 96, 24576, 49152],
+        ['matteShadow', mats.matte, true, true, 7200, 320000, 640000], ['matteNoShadow', mats.matte, false, true, 6400, 180000, 360000],
+        ['flock', mats.flock, true, true, 4800, 180000, 460000], ['flockNoShadow', mats.flock, false, true, 3600, 64000, 192000],
+        ['metal', mats.metal, true, true, 512, 49152, 98304], ['emissive', mats.emissive, false, false, 640, 32768, 65536], ['water', mats.water, false, true, 96, 24576, 49152],
       ],
       interior: [
         ['matteShadow', mats.matte, true, true, 32, 32768, 65536], ['matteNoShadow', mats.matte, false, true, 16, 8192, 16384],
@@ -1023,7 +1042,7 @@ export class WorldStreamer {
       b.radius = maxR + 6; this.instancedBuckets.push(b);
     }
     if (zone.id === 'overworld') {
-      for (const b of this.instancedBuckets) if (TREE_ASSETS.has(b.asset)) b.lodTier = 1;
+      for (const b of this.instancedBuckets) if (SCENERY_LOD_ASSETS.has(b.asset)) b.lodTier = 1;
       this.mountTreeLodBuckets(zone);
     }
     livingWorld.initZone(zone, this.worldData, this.spawnedProps);
@@ -1057,17 +1076,20 @@ export class WorldStreamer {
       if (this.activeZone !== zoneRef || !this.treeLodSubmeshes) return;
       let mountedAny = false;
       const addTier = (b: InstancedPropBucket, subs: ExtractedSubmesh[], shadow: boolean): BatchedHandle[] => {
-        const handles: BatchedHandle[] = [];
+        const handles: BatchedHandle[] = [], allowShadow = shadow && shouldAssetCastShadow(b.asset);
         for (const sub of subs) {
           if (!sub.batchedGeo) continue;
-          const poolKey: BatchPoolKey = sub.bucket === 'flock' ? (shadow ? 'flock' : 'flockNoShadow') : (shadow ? 'matteShadow' : 'matteNoShadow');
+          const poolKey: BatchPoolKey = sub.bucket === 'flock' ? (allowShadow ? 'flock' : 'flockNoShadow')
+            : sub.bucket === 'metal' ? 'metal'
+            : sub.bucket === 'emissive' ? 'emissive'
+            : (allowShadow ? 'matteShadow' : 'matteNoShadow');
           const pool = this.batchedPools.get(poolKey);
           if (pool) handles.push({ pool, instIds: this.addBatchedInstances(pool, this.getOrAddBatchedGeometry(pool, sub.subKey, sub.batchedGeo), b.placements, sub.localMatrix) });
         }
         return handles;
       };
       for (const b of this.instancedBuckets) {
-        if (!TREE_ASSETS.has(b.asset) || b.lod1Handles) continue;
+        if (!SCENERY_LOD_ASSETS.has(b.asset) || b.lod1Handles) continue;
         const pack = this.treeLodSubmeshes.get(b.asset); if (!pack) continue;
         b.lod1Handles = addTier(b, pack.lod1, true); b.lod2Handles = addTier(b, pack.lod2, false);
         b.appliedTier = -1; this.applyBucketVisibility(b); mountedAny = true;
@@ -1348,7 +1370,7 @@ export class WorldStreamer {
         characterAnimator.setSeated(`hero_${idx}`, true, Math.max(0.26, seat.seatSurfaceY - seat.groundY));
       } else if (!this.heroAnimLocks.has(idx)) {
         const last = this.lastHeroCoords[idx];
-        if (!last || Math.abs(last.x - hero.gridX) > 0.005 || Math.abs(last.z - hero.gridZ) > 0.005) {
+        if (!last || Math.abs(last.x - hero.gridX) > 1e-5 || Math.abs(last.z - hero.gridZ) > 1e-5) {
           holder.position.set(hero.gridX, isInteriorZone(this.activeZone.id) ? 0 : getZoneHeight(this.activeZone, hero.gridX, hero.gridZ), hero.gridZ);
           this.lastHeroCoords[idx] = { x: hero.gridX, z: hero.gridZ };
           eventBus.emit('scene:shadowsDirty');
@@ -1405,10 +1427,10 @@ export class WorldStreamer {
     this.lastStreamCheck = nowMs; this.lastFocusX = focusX; this.lastFocusZ = focusZ; this.lastCamDist = camDist;
     const streamStart = performance.now(), isOverworld = this.activeZone.id === 'overworld';
     const perfMode = gameStore.state.settings.graphicsQuality === 'performance';
-    const isPartySelect = gameStore.state.mode === 'party_select', zoomBoost = Math.max(0, (camDist - 24) * 0.78);
+    const isPartySelect = gameStore.state.mode === 'party_select', zoomBoost = Math.max(0, (camDist - 24) * 2.35);
     const isInt = isInteriorZone(this.activeZone.id);
-    const loadRadius = radiusOverride ?? (isOverworld ? (isPartySelect ? 54 : (perfMode ? 88 : 112) + zoomBoost) : isInt ? 48 : 82 + zoomBoost);
-    const hideRadius = isOverworld ? (perfMode ? 104 : 130) + zoomBoost : isInt ? 56 : 98 + zoomBoost;
+    const loadRadius = radiusOverride ?? (isOverworld ? (isPartySelect ? 54 : (perfMode ? 94 : 116) + zoomBoost) : isInt ? 48 : 86 + zoomBoost);
+    const hideRadius = isOverworld ? (perfMode ? 112 : 138) + zoomBoost : isInt ? 56 : 104 + zoomBoost;
     let queued = 0, moreWork = false;
     this.updateActiveLightPool(focusX, focusZ, nowMs * 0.001, camDist, true); this.updateMicroFloraVisibility(focusX, focusZ, camDist);
     const camH = Math.max(0, (camDist - 12) * 1.04), setBVis = (b: InstancedPropBucket, vis: boolean) => {
@@ -1417,7 +1439,7 @@ export class WorldStreamer {
       for (const im of b.fallbackMeshes) im.visible = vis;
     };
     if (isOverworld) {
-      const tCamH = Math.max(0, (camDist - 16) * 0.95), t0 = perfMode ? 52 : 74, t1 = perfMode ? 112 : 145, tCull = 285;
+      const tCamH = Math.max(0, (camDist - 16) * 0.95), t0 = perfMode ? 52 : 74, t1 = perfMode ? 118 : 155, tCull = 295 + Math.max(0, (camDist - 24) * 2.2);
       const chunkSwap: Array<{ tc: TerrainChunkLOD; want: -1 | 0 | 1 | 2; d: number }> = [];
       for (const tc of this.terrainChunks) {
         const d = Math.hypot(tc.cx - focusX, tc.cz - focusZ, tCamH);
@@ -1432,33 +1454,32 @@ export class WorldStreamer {
     }
     // 1. Prioritize static architecture & prop buckets FIRST so buildings/rooms never wait behind town NPCs/wildlife
     const activeZoneRef = this.activeZone, pendingBuckets: Array<{ bucket: InstancedPropBucket; dist: number }> = [];
-    const treeL0 = perfMode ? 38 : 48, treeL0H = treeL0 + 6, treeL1 = perfMode ? 96 : 122;
+    const treeL0 = perfMode ? 40 : 52, treeL1 = perfMode ? 105 : 138;
+    const rockL0 = perfMode ? 36 : 48, rockL1 = perfMode ? 96 : 128;
+    const folL0 = perfMode ? 30 : 42, folL1 = perfMode ? 82 : 112;
     let treeShadowsDirty = false;
     for (const bucket of this.instancedBuckets) {
       const distToEdge = Math.max(0, Math.hypot(bucket.cx - focusX, bucket.cz - focusZ) - bucket.radius), a = bucket.asset;
-      if (isOverworld && !isPartySelect && !radiusOverride && TREE_ASSETS.has(a)) {
-        const d3 = Math.hypot(distToEdge, camH), farTier: 1 | 2 = d3 <= treeL1 ? 1 : 2;
-        if (d3 <= treeL0) {
+      if (isOverworld && !isPartySelect && !radiusOverride && SCENERY_LOD_ASSETS.has(a)) {
+        const l0 = TREE_ASSETS.has(a) ? treeL0 : ROCK_LOD_ASSETS.has(a) ? rockL0 : folL0;
+        const l1 = TREE_ASSETS.has(a) ? treeL1 : ROCK_LOD_ASSETS.has(a) ? rockL1 : folL1;
+        const d3 = Math.hypot(distToEdge, camH), farTier: 1 | 2 = d3 <= l1 ? 1 : 2;
+        if (d3 <= l0) {
           bucket.lodTier = 0;
           if (this.applyBucketVisibility(bucket)) treeShadowsDirty = true;
           if (!bucket.loaded && !bucket.loading) pendingBuckets.push({ bucket, dist: distToEdge });
-        } else if (d3 > treeL0H || bucket.lodTier !== 0) {
+        } else if (d3 > l0 + 6 || bucket.lodTier !== 0) {
           bucket.lodTier = farTier;
           if (this.applyBucketVisibility(bucket)) treeShadowsDirty = true;
         }
         continue;
       }
-      let cmpD = distToEdge, bLoad = loadRadius, bHide = hideRadius;
-      if (isOverworld && !isPartySelect && !radiusOverride) {
-        if (a === 'terrain_stone_bridge') { bLoad = 175; bHide = 195; }
-        else if (a.startsWith('foliage_') || a === 'prop_wildflower_bush_cluster' || a === 'kit_stepping_stone_ford') { cmpD = Math.hypot(distToEdge, camH); bLoad = perfMode ? 46 : 64; bHide = bLoad + 10; }
-        else if (a.startsWith('prop_') || a.startsWith('kit_wheat') || a === 'npc_sheep_flock') { bLoad = (perfMode ? 54 : 72) + zoomBoost * 0.55; bHide = bLoad + 12; }
-        else if (a.startsWith('rock_') || a === 'terrain_boulder_outcrop') { bLoad = (perfMode ? 68 : 92) + zoomBoost * 0.85; bHide = bLoad + 16; }
-      }
-      if (cmpD <= bLoad) {
+      const bLoad = isOverworld && !isPartySelect && !radiusOverride && a === 'terrain_stone_bridge' ? Math.max(195, loadRadius) : loadRadius;
+      const bHide = Math.max(hideRadius, bLoad + 22);
+      if (distToEdge <= bLoad) {
         if (bucket.loaded) { if (!bucket.visible) setBVis(bucket, true); }
         else if (!bucket.loading) pendingBuckets.push({ bucket, dist: distToEdge });
-      } else if (cmpD > bHide && bucket.loaded && bucket.visible) setBVis(bucket, false);
+      } else if (distToEdge > bHide && bucket.loaded && bucket.visible) setBVis(bucket, false);
     }
     if (treeShadowsDirty) eventBus.emit('scene:shadowsDirty');
     pendingBuckets.sort((a, b) => a.dist - b.dist);
@@ -1476,21 +1497,18 @@ export class WorldStreamer {
       }).catch(() => { bucket.loading = false; });
     }
     // 2. Spawned NPCs, enemies, wildlife & interactive portals (priority-sorted + cache-aware sync budget!)
-    const entLoad = isOverworld && !radiusOverride ? (isPartySelect ? 38 : (perfMode ? 44 : 54) + zoomBoost * 0.42) : loadRadius;
-    const entHide = isOverworld && !radiusOverride ? entLoad + 9 : hideRadius;
-    const wildLoad = isOverworld && !radiusOverride ? (perfMode ? 38 : 48) + zoomBoost * 0.35 : entLoad;
-    const critLoad = isOverworld && !radiusOverride ? (camDist > 66 ? 0 : perfMode ? 28 : 36) : entLoad;
-    const poiLoad = isOverworld && !radiusOverride ? (perfMode ? 58 : 74) + zoomBoost * 0.85 : loadRadius;
+    const entLoad = isOverworld && !radiusOverride ? (isPartySelect ? 38 : (perfMode ? 82 : 108) + zoomBoost * 0.92) : loadRadius;
+    const entHide = isOverworld && !radiusOverride ? entLoad + 14 : hideRadius;
+    const wildLoad = isOverworld && !radiusOverride ? (perfMode ? 76 : 100) + zoomBoost * 0.88 : entLoad;
+    const critLoad = isOverworld && !radiusOverride ? (perfMode ? 52 : 72) + zoomBoost * 0.72 : entLoad;
+    const poiLoad = isOverworld && !radiusOverride ? (perfMode ? 104 : 136) + zoomBoost : loadRadius;
     const pendingEntities: Array<{ entry: SpawnedProp; prio: number }> = [];
     for (const entry of this.spawnedProps) {
-      if ((entry.inst.asset === 'kit_cliff_crypt_grate' && entry.inst.region === 'montaillou' && !gameStore.isCryptUnlocked())
-        || (entry.inst.label === 'Collapsed Château Masonry' && gameStore.isCryptUnlocked())
-        || ((entry.kind === 'enemy' || entry.kind === 'wildlife') && gameStore.state.defeatedEnemyKeys.includes(`${this.activeZone.id}:${entry.index}`))
-        || livingWorld.isEntityInsideBuilding(entry.index)) { entry.group.visible = false; continue; }
+      if (!this.isSpawnedEntityActive(entry)) { entry.group.visible = false; continue; }
       const d = Math.hypot(entry.group.position.x - focusX, entry.group.position.z - focusZ);
       const isPoi = entry.kind === 'portal' || entry.kind === 'hearth' || entry.kind === 'chest', isCrit = CRITTER_ASSETS.has(entry.inst.asset);
       const eLoad = isPoi ? poiLoad : isCrit ? critLoad : entry.kind === 'wildlife' ? wildLoad : entLoad;
-      const eHide = isPoi ? poiLoad + 12 : isCrit ? (camDist > 70 ? 0 : critLoad + 7) : entry.kind === 'wildlife' ? wildLoad + 8 : entHide;
+      const eHide = isPoi ? poiLoad + 16 : isCrit ? critLoad + 12 : entry.kind === 'wildlife' ? wildLoad + 12 : entHide;
       if (d <= eLoad) {
         entry.group.visible = true;
         if (!entry.loaded && !entry.loading) pendingEntities.push({ entry, prio: isPoi ? -100 + d : entry.kind === 'wildlife' ? d + 15 : d });
@@ -1572,13 +1590,27 @@ export class WorldStreamer {
       }
     }
   }
+  private isSpawnedEntityActive(entry: SpawnedProp): boolean {
+    if (!this.activeZone) return false;
+    if ((entry.inst.asset === 'kit_cliff_crypt_grate' && entry.inst.region === 'montaillou' && !gameStore.isCryptUnlocked())
+      || (entry.inst.label === 'Collapsed Château Masonry' && gameStore.isCryptUnlocked())
+      || ((entry.kind === 'enemy' || entry.kind === 'wildlife') && gameStore.state.defeatedEnemyKeys.includes(`${this.activeZone.id}:${entry.index}`))
+      || livingWorld.isEntityInsideBuilding(entry.index)) return false;
+    return true;
+  }
+  private isPickupActive(entry: { def: WorldPickupDef }): boolean {
+    if (!this.activeZone) return false;
+    if (entry.def.fixture || entry.def.kind === 'bounty' || entry.def.kind === 'brazier') return true;
+    const key = `${this.activeZone.id}:${entry.def.id}`;
+    return !gameStore.state.collectedPickupKeys.includes(key) && !(entry.def.bookId && gameStore.state.unlockedBooks.includes(entry.def.bookId));
+  }
   public pickAtNDC(ndcX: number, ndcY: number, camera: THREE.Camera): PickedWorldEntity | null {
     this.pickNdc.set(ndcX, ndcY); this.raycaster.setFromCamera(this.pickNdc, camera);
     this.pickProxyBuf.length = 0;
-    for (const p of this.pickupMeshes.values()) if (p.group.visible) this.pickProxyBuf.push(p.hitProxy);
+    for (const p of this.pickupMeshes.values()) if (this.isPickupActive(p)) { p.group.updateMatrixWorld(false); p.hitProxy.updateMatrixWorld(false); this.pickProxyBuf.push(p.hitProxy); }
     if (this.pickProxyBuf.length > 0) { const hits = this.raycaster.intersectObjects(this.pickProxyBuf, false), def = hits[0]?.object.userData?.pickupDef as WorldPickupDef | undefined; if (def) return { kind: 'pickup', point: hits[0].point, pickup: def }; }
     this.pickProxyBuf.length = 0;
-    for (const p of this.spawnedProps) if (p.kind !== 'prop' && p.group.visible) { p.group.updateMatrixWorld(false); p.hitProxy.updateMatrixWorld(false); this.pickProxyBuf.push(p.hitProxy); }
+    for (const p of this.spawnedProps) if (p.kind !== 'prop' && this.isSpawnedEntityActive(p)) { p.group.updateMatrixWorld(false); p.hitProxy.updateMatrixWorld(false); this.pickProxyBuf.push(p.hitProxy); }
     const combat = gameStore.state.mode === 'combat' ? gameStore.state.combat : null;
     for (let i = 0; i < this.heroHitProxies.length; i++) if (this.heroMeshes[i]?.visible && (!combat?.active || (combat.units.find((u) => u.isHero && u.heroIndex === i)?.hp ?? 0) > 0)) {
       this.heroMeshes[i].updateMatrixWorld(false); this.heroHitProxies[i].updateMatrixWorld(false); this.pickProxyBuf.push(this.heroHitProxies[i]);
@@ -1591,54 +1623,38 @@ export class WorldStreamer {
         return { kind: ud.entityKind, point: hit.point, instanceIndex: ud.instanceIndex, instance: inst, hearthNumber: this.extractHearthNumber(inst), portalTargetZone: this.extractPortalZone(inst) };
       }
     }
-    const cx = camera.position.x, cz = camera.position.z;
     const isExploreOrDlg = gameStore.state.mode === 'exploration' || gameStore.state.mode === 'dialogue';
     if (this.benchHitProxies.length > 0 && isExploreOrDlg) {
-      this.pickProxyBuf.length = 0;
-      for (const bp of this.benchHitProxies) if (Math.hypot(bp.position.x - cx, bp.position.z - cz) <= 45) this.pickProxyBuf.push(bp);
-      const hit = this.pickProxyBuf.length ? this.raycaster.intersectObjects(this.pickProxyBuf, false)[0] : undefined;
+      const hit = this.raycaster.intersectObjects(this.benchHitProxies, false)[0];
       if (hit?.object.userData?.benchTarget) { const ud = hit.object.userData; return { kind: 'bench', point: hit.point, instanceIndex: ud.instanceIndex, instance: ud.instance, bench: ud.benchTarget }; }
     }
     if (this.wellHitProxies.length > 0 && isExploreOrDlg) {
-      this.pickProxyBuf.length = 0;
-      for (const wp of this.wellHitProxies) if (Math.hypot(wp.position.x - cx, wp.position.z - cz) <= 48) this.pickProxyBuf.push(wp);
-      const hit = this.pickProxyBuf.length ? this.raycaster.intersectObjects(this.pickProxyBuf, false)[0] : undefined;
+      const hit = this.raycaster.intersectObjects(this.wellHitProxies, false)[0];
       if (hit?.object.userData?.wellTarget) { const ud = hit.object.userData; return { kind: 'well', point: hit.point, instanceIndex: ud.instanceIndex, instance: ud.instance, well: ud.wellTarget }; }
     }
     if (this.stallHitProxies.length > 0 && isExploreOrDlg) {
-      this.pickProxyBuf.length = 0;
-      for (const sp of this.stallHitProxies) if (Math.hypot(sp.position.x - cx, sp.position.z - cz) <= 48) this.pickProxyBuf.push(sp);
-      const hit = this.pickProxyBuf.length ? this.raycaster.intersectObjects(this.pickProxyBuf, false)[0] : undefined;
+      const hit = this.raycaster.intersectObjects(this.stallHitProxies, false)[0];
       if (hit?.object.userData?.stallTarget) { const ud = hit.object.userData; return { kind: 'stall', point: hit.point, instanceIndex: ud.instanceIndex, instance: ud.instance, stall: ud.stallTarget }; }
     }
     if (this.signpostHitProxies.length > 0 && isExploreOrDlg) {
-      this.pickProxyBuf.length = 0;
-      for (const sgp of this.signpostHitProxies) if (Math.hypot(sgp.position.x - cx, sgp.position.z - cz) <= 52) this.pickProxyBuf.push(sgp);
-      const hit = this.pickProxyBuf.length ? this.raycaster.intersectObjects(this.pickProxyBuf, false)[0] : undefined;
+      const hit = this.raycaster.intersectObjects(this.signpostHitProxies, false)[0];
       if (hit?.object.userData?.signpostTarget) { const ud = hit.object.userData; return { kind: 'signpost', point: hit.point, instanceIndex: ud.instanceIndex, instance: ud.instance, signpost: ud.signpostTarget }; }
     }
     if (this.buildingHitProxies.length > 0) {
-      this.pickProxyBuf.length = 0;
-      for (const bp of this.buildingHitProxies) if (Math.hypot(bp.position.x - cx, bp.position.z - cz) <= 55) this.pickProxyBuf.push(bp);
-      const hit = this.pickProxyBuf.length ? this.raycaster.intersectObjects(this.pickProxyBuf, false)[0] : undefined;
+      const hit = this.raycaster.intersectObjects(this.buildingHitProxies, false)[0];
       if (hit?.object.userData?.portalTargetZone) { const ud = hit.object.userData; return { kind: 'portal', point: hit.point, instanceIndex: ud.instanceIndex, instance: ud.instance, portalTargetZone: ud.portalTargetZone }; }
     }
     if (this.activeZone && isInteriorZone(this.activeZone.id)) {
       const hit = this.interiorFloorPickMesh ? this.raycaster.intersectObject(this.interiorFloorPickMesh, false)[0] : undefined;
       return hit ? { kind: 'ground', point: hit.point } : null;
     }
-    let walkHit: THREE.Intersection | undefined;
-    if (this.walkSurfaceProxies.length > 0) {
-      this.pickProxyBuf.length = 0;
-      for (const wp of this.walkSurfaceProxies) if (Math.hypot(wp.position.x - cx, wp.position.z - cz) <= 110) this.pickProxyBuf.push(wp);
-      if (this.pickProxyBuf.length) walkHit = this.raycaster.intersectObjects(this.pickProxyBuf, false)[0];
-    }
+    const walkHit = this.walkSurfaceProxies.length > 0 ? this.raycaster.intersectObjects(this.walkSurfaceProxies, false)[0] : undefined;
     const z = this.activeZone;
     if (z) {
       const { origin: o, direction: d } = this.raycaster.ray, W = z.width, D = z.depth, isOw = z.id === 'overworld';
       const slab = (ov: number, dv: number, lo: number, hi: number): [number, number] => Math.abs(dv) < 1e-6 ? (ov >= lo && ov <= hi ? [-1e9, 1e9] : [1, 0]) : [Math.min((lo - ov) / dv, (hi - ov) / dv), Math.max((lo - ov) / dv, (hi - ov) / dv)];
-      const [tx0, tx1] = slab(o.x, d.x, -0.5, W - 0.5), [ty0, ty1] = slab(o.y, d.y, -2.5, 28), [tz0, tz1] = slab(o.z, d.z, -0.5, D - 0.5);
-      let t = Math.max(0.4, tx0, ty0, tz0), tMax = Math.min(walkHit ? walkHit.distance : 380, tx1, ty1, tz1), prevT = t;
+      const [tx0, tx1] = slab(o.x, d.x, -0.5, W - 0.5), [ty0, ty1] = slab(o.y, d.y, -3.5, 120), [tz0, tz1] = slab(o.z, d.z, -0.5, D - 0.5);
+      let t = Math.max(0.4, tx0, ty0, tz0), tMax = Math.min(walkHit ? walkHit.distance : 950, tx1, ty1, tz1), prevT = t;
       for (; t <= tMax; prevT = t, t += 0.42) {
         const px = o.x + d.x * t, py = o.y + d.y * t, pz = o.z + d.z * t;
         if (px < 0 || px > W - 1 || pz < 0 || pz > D - 1) continue;
@@ -1683,7 +1699,7 @@ export class WorldStreamer {
   private loadModelTemplate(assetName: string): Promise<CachedModelTemplate> {
     let p = this.modelCache.get(assetName);
     if (!p) {
-      p = new Promise<CachedModelTemplate>((resolve, reject) => this.loader.load(`./models/${assetName}.glb`, (gltf) => {
+      p = new Promise<CachedModelTemplate>((resolve, reject) => this.loader.load(assetUrl(`./models/${assetName}.glb`), (gltf) => {
         gltf.scene.updateMatrixWorld(true); this.fixGlbGeometryDefects(gltf.scene, assetName); enhanceModelMaterials(gltf.scene, assetName);
         const tpl = { scene: gltf.scene, animations: gltf.animations ?? [] }; this.resolvedModels.set(assetName, tpl); resolve(tpl);
       }, undefined, reject));
@@ -2092,9 +2108,21 @@ export class WorldStreamer {
   }
   private updateMicroFloraVisibility(focusX: number, focusZ: number, camDist = 24): void {
     if (!this.microFlora) return;
-    const maxD = gameStore.state.settings.graphicsQuality === 'performance' ? 56 : 78, cy = Math.max(0, (camDist - 16) * 1.06);
-    this.microFlora.ensureFloraNear?.(focusX, focusZ, maxD + 12);
-    for (const ch of this.microFlora.chunks) { const vis = Math.hypot(ch.cx - focusX, ch.cz - focusZ, cy) <= maxD; if (vis === ch.visible) continue; ch.visible = vis; for (const m of ch.meshes) m.visible = vis; }
+    const perf = gameStore.state.settings.graphicsQuality === 'performance';
+    const maxHorizD = (perf ? 115 : 148) + Math.max(0, (camDist - 24) * 2.45);
+    const nearD3 = perf ? 66 : 92, cy = Math.max(0, (camDist - 18) * 0.90);
+    this.microFlora.ensureFloraNear?.(focusX, focusZ, maxHorizD + 24);
+    for (const ch of this.microFlora.chunks) {
+      const hd = Math.hypot(ch.cx - focusX, ch.cz - focusZ), vis = hd <= maxHorizD;
+      ch.visible = vis;
+      if (ch.meshes.length >= 2) {
+        const useHi = vis && Math.hypot(hd, cy) <= nearD3;
+        ch.meshes[0].visible = useHi;
+        ch.meshes[1].visible = vis && !useHi;
+      } else {
+        for (const m of ch.meshes) m.visible = vis;
+      }
+    }
   }
   private refreshDynamicLightAnchors(focusX: number, focusZ: number, isOverworld: boolean, darkness: number): void {
     const dyn = this.dynamicLightAnchors; dyn.length = 0;

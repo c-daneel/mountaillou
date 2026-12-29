@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { assetUrl } from '../core/dataLoader';
 import type { WorldZoneData } from '../core/types';
 import { ensureZoneTerrainUnpacked } from '../world/worldMath';
 
@@ -8,7 +9,7 @@ export function mapTileTypeToAtlasSlot(tt: number, isOverworld: boolean): number
 
 export function getBiomeAtlasTexture(): THREE.Texture {
   if (cachedAtlasTex) return cachedAtlasTex;
-  const tex = new THREE.TextureLoader().load('./textures/biome_atlas_rgba.png', (l) => { l.needsUpdate = true; });
+  const tex = new THREE.TextureLoader().load(assetUrl('./textures/biome_atlas_rgba.png'), (l) => { l.needsUpdate = true; });
   tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.generateMipmaps = false; tex.flipY = true;
   return (cachedAtlasTex = tex);
@@ -108,6 +109,18 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   shrubRaw.setAttribute('position', new THREE.Float32BufferAttribute(fVerts, 3)); shrubRaw.setAttribute('normal', new THREE.Float32BufferAttribute(fNorms, 3));
   const rockRaw = new THREE.OctahedronGeometry(0.16, 1); rockRaw.scale(1.32, 0.56, 1.12);
   const allTpls = [tuftTpl, reedTpl, toTemplate(shrubRaw), toTemplate(rockRaw), toTemplate(new THREE.OctahedronGeometry(0.068, 0))];
+  const tuftFarTpl = makeBladeTemplate(2, 0.35, 0.068, 0, 0.25, 0.08, 2), reedFarTpl = makeBladeTemplate(2, 0.15, 0.044, 0.08, 0.54, 0.14, 2);
+  const shrubFarRaw = new THREE.BufferGeometry(), sfVerts: number[] = [], sfNorms: number[] = [];
+  for (let b = 0; b < 3; b++) {
+    const a = (b / 3) * Math.PI * 2 + 0.18, ca = Math.cos(a), sa = Math.sin(a), px = -sa * 0.095, pz = ca * 0.095, reach = 0.28 + (b % 2) * 0.04;
+    const hMid = 0.18 + (b % 2) * 0.04, hTip = 0.12 + (b % 2) * 0.03;
+    sfVerts.push(ca * 0.02 + px, 0, sa * 0.02 + pz, ca * reach * 0.58 + px * 0.75, hMid, sa * reach * 0.58 + pz * 0.75, ca * 0.02 - px, 0, sa * 0.02 - pz,
+      ca * 0.02 - px, 0, sa * 0.02 - pz, ca * reach * 0.58 + px * 0.75, hMid, sa * reach * 0.58 + pz * 0.75, ca * reach, hTip, sa * reach);
+    for (let k = 0; k < 6; k++) sfNorms.push(ca * 0.25, 0.96, sa * 0.25);
+  }
+  shrubFarRaw.setAttribute('position', new THREE.Float32BufferAttribute(sfVerts, 3)); shrubFarRaw.setAttribute('normal', new THREE.Float32BufferAttribute(sfNorms, 3));
+  const rockFarRaw = new THREE.OctahedronGeometry(0.16, 0); rockFarRaw.scale(1.32, 0.56, 1.12);
+  const farTpls = [tuftFarTpl, reedFarTpl, toTemplate(shrubFarRaw), toTemplate(rockFarRaw), toTemplate(new THREE.TetrahedronGeometry(0.075, 0))];
   const leafMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide });
   leafMat.customProgramCacheKey = () => 'mont_flora_upnormal_v1';
   leafMat.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'); };
@@ -160,15 +173,17 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
         else if (roll < 0.74 && tt !== 2) { const [r, g, b] = pickPal(flowerP); list.push({ kind: 4, x: rx, y: ry + 0.14, z: rz, s: 0.65 + rnd() * 0.65, yaw: rnd() * Math.PI * 2, r, g, b }); }
       }
       if (!list.length) return;
-      const geo = bakeMergedFloraGeo(allTpls, list); allGeos.push(geo);
-      const m = new THREE.Mesh(geo, leafMat); m.receiveShadow = true; m.castShadow = false; m.matrixAutoUpdate = false; m.updateMatrix();
-      group.add(m); chunks.push({ cx: qx * CELL + CELL * 0.5, cz: qz * CELL + CELL * 0.5, visible: true, meshes: [m] });
+      const geo0 = bakeMergedFloraGeo(allTpls, list), geo1 = bakeMergedFloraGeo(farTpls, list);
+      allGeos.push(geo0, geo1);
+      const m0 = new THREE.Mesh(geo0, leafMat); m0.receiveShadow = true; m0.castShadow = false; m0.matrixAutoUpdate = false; m0.updateMatrix();
+      const m1 = new THREE.Mesh(geo1, leafMat); m1.receiveShadow = true; m1.castShadow = false; m1.visible = false; m1.matrixAutoUpdate = false; m1.updateMatrix();
+      group.add(m0, m1); chunks.push({ cx: qx * CELL + CELL * 0.5, cz: qz * CELL + CELL * 0.5, visible: true, meshes: [m0, m1] });
     };
     const ensureFloraNear = (fx: number, fz: number, radius = 84) => {
       const qx0 = Math.max(0, Math.floor((fx - radius) / CELL)), qx1 = Math.min(cols - 1, Math.floor((fx + radius) / CELL));
       const qz0 = Math.max(0, Math.floor((fz - radius) / CELL)), qz1 = Math.min(rows - 1, Math.floor((fz + radius) / CELL));
       let builtNow = 0;
-      for (let qz = qz0; qz <= qz1 && builtNow < 3; qz++) for (let qx = qx0; qx <= qx1 && builtNow < 3; qx++) {
+      for (let qz = qz0; qz <= qz1 && builtNow < 12; qz++) for (let qx = qx0; qx <= qx1 && builtNow < 12; qx++) {
         const k = `${qx}_${qz}`;
         if (!builtCells.has(k) && Math.hypot(qx * CELL + CELL * 0.5 - fx, qz * CELL + CELL * 0.5 - fz) <= radius + CELL * 0.65) { buildCell(qx, qz); builtNow++; }
       }
@@ -210,9 +225,11 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
     else if (roll < 0.84 && tt !== 2 && flowerC < 800) { flowerC++; const [r, g, b] = pickPal(flowerP); pushRec({ kind: 4, x: rx, y: ry + 0.14, z: rz, s: 0.65 + rnd() * 0.65, yaw: rnd() * Math.PI * 2, r, g, b }); }
   }
   for (const { qx, qz, list } of allBuckets.values()) {
-    const geo = bakeMergedFloraGeo(allTpls, list); allGeos.push(geo);
-    const m = new THREE.Mesh(geo, leafMat); m.receiveShadow = true; m.castShadow = false; m.matrixAutoUpdate = false; m.updateMatrix();
-    group.add(m); chunks.push({ cx: qx * CELL + CELL * 0.5, cz: qz * CELL + CELL * 0.5, visible: true, meshes: [m] });
+    const geo0 = bakeMergedFloraGeo(allTpls, list), geo1 = bakeMergedFloraGeo(farTpls, list);
+    allGeos.push(geo0, geo1);
+    const m0 = new THREE.Mesh(geo0, leafMat); m0.receiveShadow = true; m0.castShadow = false; m0.matrixAutoUpdate = false; m0.updateMatrix();
+    const m1 = new THREE.Mesh(geo1, leafMat); m1.receiveShadow = true; m1.castShadow = false; m1.visible = false; m1.matrixAutoUpdate = false; m1.updateMatrix();
+    group.add(m0, m1); chunks.push({ cx: qx * CELL + CELL * 0.5, cz: qz * CELL + CELL * 0.5, visible: true, meshes: [m0, m1] });
   }
   return { group, chunks, dispose: () => { for (const g of allGeos) g.dispose(); leafMat.dispose(); } };
 }

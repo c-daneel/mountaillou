@@ -131,7 +131,7 @@ class GameStateStore {
   }
   private buildSerializable(slot: number) {
     return {
-      ...this.state, activeSaveSlot: slot, activeModal: 'none' as ActiveModal, activeDialogueId: null, activeDialogueNodeId: null, activeWell: null, activeLootKey: null,
+      ...this.state, _mapDim: 960, activeSaveSlot: slot, activeModal: 'none' as ActiveModal, activeDialogueId: null, activeDialogueNodeId: null, activeWell: null, activeLootKey: null,
       combatVictorySummary: null, combat: null, mode: (this.state.mode === 'party_select' ? 'party_select' : 'exploration') as GameMode,
       _savedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
@@ -156,9 +156,13 @@ class GameStateStore {
     const savedSeed = typeof parsed.worldSeed === 'number' && Number.isFinite(parsed.worldSeed) ? parsed.worldSeed : DEFAULT_WORLD_SEED;
     this.ensureWorldSeed(savedSeed);
     const prevMode = this.state.mode, base = createInitialState(undefined, savedSeed);
+    const isLegacySmallMap = (parsed as { _mapDim?: number })._mapDim !== 960 && (parsed.party?.every((h) => (h.gridX ?? 0) < 245 && (h.gridZ ?? 0) < 245) ?? false);
     this.state = {
       ...base, ...parsed, worldSeed: savedSeed, activeSaveSlot: slot, activeModal: 'none', activeDialogueId: null,
-      activeDialogueNodeId: null, activeWell: null, activeLootKey: null, lootContainers: parsed.lootContainers ?? {},
+      activeDialogueNodeId: null, activeWell: null, activeLootKey: null, lootContainers: isLegacySmallMap ? {} : (parsed.lootContainers ?? {}),
+      defeatedEnemyKeys: isLegacySmallMap ? [] : (parsed.defeatedEnemyKeys ?? []),
+      openedChestKeys: isLegacySmallMap ? [] : (parsed.openedChestKeys ?? []),
+      zone: isLegacySmallMap && (!parsed.zone || parsed.zone === 'overworld' || String(parsed.zone).startsWith('int_')) ? 'overworld' : (parsed.zone ?? 'overworld'),
       bagSlots: Array.isArray(parsed.bagSlots) ? parsed.bagSlots : [],
       inquisitionSuspicion: typeof parsed.inquisitionSuspicion === 'number' ? parsed.inquisitionSuspicion : base.inquisitionSuspicion,
       ostalTrust: { ...base.ostalTrust, ...(parsed.ostalTrust ?? {}) },
@@ -169,12 +173,16 @@ class GameStateStore {
     this.regenCarry = [];
     this.syncBagSlots();
     persistSettings(preservedSettings);
-    for (const h of this.state.party) {
-      h.gridX = Math.round(h.gridX); h.gridZ = Math.round(h.gridZ);
+    const migReg = isLegacySmallMap ? getRegionConfig(this.state.currentRegionId || 'montaillou') : null;
+    this.state.party.forEach((h, i) => {
+      if (migReg && this.state.zone === 'overworld') {
+        h.gridX = Math.round(migReg.spawnX) + (PARTY_OFFSETS[i]?.[0] ?? 0);
+        h.gridZ = Math.round(migReg.spawnZ) + (PARTY_OFFSETS[i]?.[1] ?? 0);
+      } else { h.gridX = Math.round(h.gridX); h.gridZ = Math.round(h.gridZ); }
       if (h.ringId === undefined) h.ringId = null;
       if (h.wellFed === undefined) h.wellFed = false;
       this.recomputeHeroStats(h);
-    }
+    });
     if (saveAfterImport) this.autoSave();
     this.applyTheme(this.state.settings.theme); this.emitChange();
     if (prevMode !== 'exploration') eventBus.emit('mode:changed', { mode: 'exploration' });
