@@ -275,7 +275,7 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
     uGrid: { value: showTileGrid ? 1.0 : 0.0 }, uWaterLevel: { value: zone.waterLevel }, uIsOverworld: { value: isOverworld ? 1.0 : 0.0 },
   };
   const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  material.customProgramCacheKey = () => 'mont_terrain_lambert_v8_pyrenees_sunlit';
+  material.customProgramCacheKey = () => 'mont_terrain_lambert_v9_pyrenees_karst';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -284,7 +284,7 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
         vec4 wp = modelMatrix * vec4(transformed, 1.0); vec3 wn = normalize(mat3(modelMatrix) * objectNormal); vWPos = wp.xyz;
         float macro1 = 0.92 + 0.08 * sin(wp.x * 0.045 + 0.5) * cos(wp.z * 0.052 - 0.3), macro2 = 0.96 + 0.04 * sin(wp.x * 0.19 - wp.z * 0.16);
         float slope = clamp(1.0 - wn.y, 0.0, 1.0);
-        float rockMix = smoothstep(0.28, 0.52, slope) * 0.95;
+        float rockMix = smoothstep(0.24, 0.48, slope) * 0.96;
         float snowMix = uIsOverworld > 0.5 ? smoothstep(58.0, 74.0, wp.y) * smoothstep(0.38, 0.74, wn.y) * 0.92 : 0.0;
         float dryMask = smoothstep(uWaterLevel - 0.04, uWaterLevel + 0.16, wp.y), snowFade = uIsOverworld > 0.5 ? (1.0 - smoothstep(60.0, 74.0, wp.y)) : 1.0;
         vTData = vec4(macro1 * macro2, rockMix, snowMix, smoothstep(0.72, 0.90, wn.y) * dryMask * snowFade * (1.0 - smoothstep(14.0, 26.0, length(cameraPosition - wp.xyz))));
@@ -318,10 +318,11 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
           groundCol = mix(groundCol, groundCol * 0.68 + sunMeadow * 0.36, isTurf * 0.52);
         }
         if (vTData.y > 0.01) {
-          vec2 cUV = (vCliffAxis > 0.5 ? vec2(vWPos.z, vWPos.y) : vec2(vWPos.x, vWPos.y)) * 0.32;
-          vec3 cliffCol = sampleBiomeCol(7.0, cUV);
-          float blockShade = 0.90 + 0.10 * sin(vWPos.x * 0.58 + vWPos.z * 0.52) * cos(vWPos.y * 0.44 - vWPos.x * 0.31);
-          cliffCol = mix(cliffCol, vec3(0.66, 0.63, 0.58), uIsOverworld * 0.48) * blockShade;
+          vec2 cUV = (vCliffAxis > 0.5 ? vec2(vWPos.z, vWPos.y) : vec2(vWPos.x, vWPos.y)) * 0.42;
+          vec3 cliffCol = sampleBiomeCol(7.0, cUV) * 0.72 + sampleBiomeCol(7.0, cUV * 2.3 + vec2(0.31, 0.17)) * 0.28;
+          float crack = smoothstep(0.38, 0.62, 0.5 + 0.5 * sin(vWPos.x * 0.85 + vWPos.y * 0.62) * cos(vWPos.z * 0.78 - vWPos.y * 0.55));
+          float strata = 0.88 + 0.18 * crack;
+          cliffCol = mix(cliffCol, vec3(0.70, 0.67, 0.61), uIsOverworld * 0.32) * strata;
           if (uIsOverworld < 0.5) cliffCol *= 0.44;
           groundCol = mix(groundCol, cliffCol, vTData.y);
         }
