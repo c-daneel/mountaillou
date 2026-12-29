@@ -60,6 +60,17 @@ class RoomBuilder {
   torus(r, tube, hex, x, y, z, rx = 0, ry = 0, rz = 0, bucket = 'matte') {
     this.addGeo(new THREE.TorusGeometry(r, tube, 7, 16), hex, bucket, x, y, z, rx, ry, rz);
   }
+  prismX(w, x, yzPts, hex, bucket = 'matte') {
+    const shape = new THREE.Shape();
+    yzPts.forEach(([py, pz], idx) => (idx === 0 ? shape.moveTo(pz, py) : shape.lineTo(pz, py)));
+    shape.closePath();
+    const g = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false });
+    g.translate(0, 0, -w / 2);
+    g.rotateY(-Math.PI / 2);
+    g.translate(x, 0, 0);
+    g.computeVertexNormals();
+    this.buckets[bucket].push({ geo: g, rgb: hexToLinRgb(hex, 1) });
+  }
   // Base cutaway architectural shell anchored at south inner wall = localZ +4.0 (world z = 11.0)
   buildShell(opts) {
     const {
@@ -71,22 +82,22 @@ class RoomBuilder {
       windows = [], // Array of { wall: 'N'|'W'|'E', pos, y, w, h, lit, lancet }
     } = opts;
     const hw = W / 2, zS = 4.0, zN = zS - D, wt = 0.28;
-    // Outer stone foundation plinth (below y = 0 so zero Z-fighting with floor)
-    this.box(W + wt * 2 + 0.08, 0.26, D + wt * 2 + 0.08, 0x3b3530, 0, -0.145, (zN + zS) / 2);
-    // Floor tiles / planks / flagstones (top surface at y = 0.0)
+    // Outer stone foundation plinth (top at y = -0.026 -> 26mm below floor top y = 0.000, 4mm below floor bottom)
+    this.box(W + wt * 2 + 0.08, 0.24, D + wt * 2 + 0.08, 0x3b3530, 0, -0.146, (zN + zS) / 2);
+    // Floor tiles / planks / flagstones (top surface strictly at y = 0.000, bottom at y = -0.022)
     if (floorStyle === 'planks') {
       const nPlanks = Math.max(8, Math.round(D / 0.44)), pD = D / nPlanks;
       for (let i = 0; i < nPlanks; i++) {
         const pz = zN + (i + 0.5) * pD;
         const c = i % 2 === 0 ? floorColA : floorColB;
-        this.box(W - 0.02, 0.04, pD - 0.018, c, 0, -0.02, pz);
+        this.box(W - 0.02, 0.022, pD - 0.018, c, 0, -0.011, pz);
       }
     } else if (floorStyle === 'herringbone') {
       const nx = Math.max(6, Math.round(W / 0.85)), nz = Math.max(6, Math.round(D / 0.85));
       const tw = W / nx, td = D / nz;
       for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
         const c = (ix + iz) % 2 === 0 ? floorColA : floorColB;
-        this.box(tw - 0.02, 0.04, td - 0.02, c, -hw + (ix + 0.5) * tw, -0.02, zN + (iz + 0.5) * td);
+        this.box(tw - 0.02, 0.022, td - 0.02, c, -hw + (ix + 0.5) * tw, -0.011, zN + (iz + 0.5) * td);
       }
     } else if (floorStyle === 'checker' || floorStyle === 'flagstone' || floorStyle === 'terracotta') {
       const step = floorStyle === 'terracotta' ? 0.65 : 0.82;
@@ -95,21 +106,22 @@ class RoomBuilder {
       for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
         const h = ((ix * 7 + iz * 13) % 3);
         const c = floorStyle === 'checker' ? ((ix + iz) % 2 === 0 ? floorColA : floorColB) : (h === 0 ? floorColA : h === 1 ? floorColB : 0x6f6860);
-        this.box(tw - 0.028, 0.04, td - 0.028, c, -hw + (ix + 0.5) * tw, -0.02, zN + (iz + 0.5) * td);
+        this.box(tw - 0.028, 0.022, td - 0.028, c, -hw + (ix + 0.5) * tw, -0.011, zN + (iz + 0.5) * td);
       }
     } else { // beaten earth + scattered flagstones
-      this.box(W, 0.04, D, floorColA, 0, -0.02, (zN + zS) / 2);
+      this.box(W - 0.02, 0.022, D - 0.02, floorColA, 0, -0.011, (zN + zS) / 2);
       for (let k = 0; k < 14; k++) {
         const fx = -hw + 0.8 + ((k * 1.93) % (W - 1.6));
         const fz = zN + 0.8 + ((k * 2.37) % (D - 1.6));
-        this.box(0.55 + (k % 3) * 0.18, 0.022, 0.48 + ((k + 1) % 3) * 0.14, floorColB, fx, 0.002, fz, (k % 5) * 0.15);
+        this.box(0.55 + (k % 3) * 0.18, 0.016, 0.48 + ((k + 1) % 3) * 0.14, floorColB, fx, 0.011, fz, (k % 5) * 0.15);
       }
     }
-    // Entry stone threshold mat at (0, zS - 0.35)
-    this.box(1.75, 0.024, 0.82, 0x8e8679, 0, 0.004, zS - 0.36);
+    // Entry stone threshold mat at (0, zS - 0.36), y in [0.002, 0.016]
+    this.box(1.75, 0.014, 0.82, 0x8e8679, 0, 0.009, zS - 0.36);
 
+    const winClear = (wall, pos, halfSpan) => windows.every((w) => w.wall !== wall || Math.abs(w.pos - pos) >= (w.w ?? 1.05) / 2 + halfSpan + 0.18);
     const buildSideWall = (side) => { // side = -1 (West) or +1 (East)
-      const wx = side * (hw + wt / 2);
+      const wx = side * (hw + wt / 2), wTag = side < 0 ? 'W' : 'E';
       const lowH = ruined ? 0.52 : 0.68;
       if (ruined) {
         // Jagged collapsed dry-stone wall descending toward front & collapsed NE corner
@@ -123,44 +135,54 @@ class RoomBuilder {
         }
         return;
       }
+      const rearD = D * 0.62, frontD = D - rearD;
       if (logWall) {
         const nLogs = Math.round(H / 0.28);
         for (let l = 0; l < nLogs; l++) {
           const ly = 0.14 + l * 0.28;
-          const maxZ = ly <= lowH + 0.1 ? zS : zN + D * Math.max(0.24, 1 - (ly - lowH) / (H - lowH) * 0.74);
-          const len = maxZ - zN + wt;
-          this.cyl(0.145, 0.145, len, 8, l % 2 === 0 ? wallCol : dadoCol, wx, ly, zN - wt / 2 + len / 2, Math.PI / 2);
+          const t = Math.max(0, Math.min(1, (ly - lowH) / Math.max(0.2, H - lowH)));
+          const maxZ = ly <= lowH ? zS + wt : zS - t * frontD;
+          const len = Math.max(1.2, maxZ - zN);
+          this.cyl(0.142, 0.142, len, 8, l % 2 === 0 ? wallCol : dadoCol, wx, ly, zN + len / 2, Math.PI / 2);
         }
         return;
       }
-      // Standard cutaway wall: rear tall section (62% of depth) + stepped/sloped front cutaway
-      const rearD = D * 0.62, frontD = D - rearD;
-      this.box(wt, H, rearD, wallCol, wx, H / 2, zN + rearD / 2);
-      this.box(wt, lowH, frontD + wt, wallCol, wx, lowH / 2, zN + rearD + (frontD + wt) / 2);
-      // Angled coping cap descending from rear tall wall to front cutaway
-      const midZ = zN + rearD + frontD * 0.35;
-      const slopeLen = Math.hypot(frontD * 0.72, H - lowH);
-      const slopeAng = Math.atan2(H - lowH, frontD * 0.72);
-      this.box(wt + 0.05, 0.11, slopeLen, trimCol, wx, (H + lowH) / 2, midZ, 0, 'matte', slopeAng);
-      // Horizontal dado/wainscot & timber posts on inside face (offset 18mm inward -> 0 Z-fighting)
-      const ix = side * (hw - 0.02);
-      this.box(0.04, 0.92, rearD - 0.06, dadoCol, ix, 0.46, zN + rearD / 2);
-      this.box(0.06, 0.08, rearD - 0.04, trimCol, ix, 0.94, zN + rearD / 2);
-      this.box(0.08, 0.10, rearD, trimCol, ix, H - 0.05, zN + rearD / 2);
-      for (const pz of [zN + 0.12, zN + rearD * 0.5, zN + rearD - 0.08]) {
-        this.box(0.11, H, 0.11, trimCol, ix, H / 2, pz);
+      // Solid continuous cutaway wall profile (no floating triangular air hole under the sloped coping cap!)
+      const topH = H - 0.02;
+      this.prismX(wt, wx, [[0, zN], [0, zS + wt], [lowH, zS + wt], [lowH, zS], [topH, zN + rearD], [topH, zN]], wallCol);
+      // Rear horizontal wall-plate cap (y in [H - 0.018, H + 0.062], strictly clear of North cap at zN + 0.036)
+      const capZ0 = zN + 0.036, capLen = Math.max(0.4, rearD - 0.036);
+      this.box(wt + 0.05, 0.08, capLen, trimCol, wx, H + 0.022, capZ0 + capLen / 2);
+      // Sloped timber coping cap seated directly on top of the solid sloped cutaway edge
+      const dZ = frontD, dY = topH - lowH, slopeLen = Math.hypot(dZ, dY), slopeAng = Math.atan2(dY, dZ);
+      const ny = dZ / slopeLen, nz = dY / slopeLen, capT = 0.085;
+      this.box(wt + 0.05, capT, slopeLen - 0.02, trimCol, wx, (topH + lowH) / 2 + ny * (capT / 2 + 0.004), zN + rearD + dZ / 2 + nz * (capT / 2 + 0.004), 0, 'matte', slopeAng);
+      // Short horizontal cap over the corner stub z in [zS + 0.01, zS + wt + 0.02]
+      this.box(wt + 0.05, 0.07, wt + 0.01, trimCol, wx, lowH + 0.039, zS + wt / 2 + 0.015);
+      // Layered interior trim: dado [0.003..0.027], rail [0.003..0.045], vertical posts [0.048..0.105] -> 0 coplanar overlaps
+      const dadoD = rearD - 0.24;
+      this.box(0.024, 0.87, dadoD, dadoCol, side * (hw - 0.015), 0.455, zN + rearD / 2);
+      this.box(0.042, 0.074, dadoD, trimCol, side * (hw - 0.024), 0.931, zN + rearD / 2);
+      for (const pz of [zN + 0.16, zN + rearD * 0.5, zN + rearD - 0.12]) {
+        if (winClear(wTag, pz, 0.08)) this.box(0.057, H - 0.044, 0.11, trimCol, side * (hw - 0.0765), (H - 0.004) / 2, pz);
       }
       if (stoneWall) {
-        for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) {
-          const bz = zN + 0.45 + c * (rearD - 0.9) / 3.5 + (r % 2) * 0.25;
-          if (bz < zN + rearD - 0.2) this.box(0.032, 0.24, 0.56, r % 2 === 0 ? dadoCol : 0x767067, side * (hw - 0.016), 1.18 + r * 0.42, bz);
+        for (let r = 0; r < 5; r++) {
+          const by = 1.18 + r * 0.42;
+          if (by > H - 0.28) continue;
+          for (let c = 0; c < 4; c++) {
+            const bz = zN + 0.45 + c * (rearD - 0.9) / 3.5 + (r % 2) * 0.25;
+            if (bz < zN + rearD - 0.28 && winClear(wTag, bz, 0.30)) {
+              this.box(0.022, 0.24, 0.54, r % 2 === 0 ? dadoCol : 0x767067, side * (hw - 0.014), by, bz);
+            }
+          }
         }
       }
     };
     buildSideWall(-1);
     buildSideWall(1);
 
-    // North back wall
+    // North back wall (z in [zN - wt, zN], cleanly separate from side walls at z >= zN)
     const nz = zN - wt / 2;
     if (ruined) {
       const segs = 6, segW = W / segs;
@@ -172,42 +194,49 @@ class RoomBuilder {
     } else if (logWall) {
       const nLogs = Math.round(H / 0.28);
       for (let l = 0; l < nLogs; l++) {
-        this.cyl(0.145, 0.145, W + wt * 2, 8, l % 2 === 0 ? wallCol : dadoCol, 0, 0.14 + l * 0.28, nz, 0, 0, Math.PI / 2);
+        this.cyl(0.142, 0.142, W + wt * 2, 8, l % 2 === 0 ? wallCol : dadoCol, 0, 0.14 + l * 0.28, nz, 0, 0, Math.PI / 2);
       }
     } else {
-      this.box(W + wt * 2, H, wt, wallCol, 0, H / 2, nz);
-      this.box(W - 0.06, 0.92, 0.04, dadoCol, 0, 0.46, zN + 0.02);
-      this.box(W - 0.04, 0.08, 0.06, trimCol, 0, 0.94, zN + 0.02);
-      this.box(W + wt * 2 + 0.04, 0.12, wt + 0.06, trimCol, 0, H + 0.04, nz);
-      for (const px of [-hw + 0.1, -hw * 0.38, hw * 0.38, hw - 0.1]) {
-        this.box(0.12, H, 0.12, trimCol, px, H / 2, zN + 0.02);
+      const topH = H - 0.02;
+      this.box(W + wt * 2, topH, wt, wallCol, 0, topH / 2, nz);
+      this.box(W - 0.24, 0.87, 0.024, dadoCol, 0, 0.455, zN + 0.015);
+      this.box(W - 0.24, 0.074, 0.042, trimCol, 0, 0.931, zN + 0.024);
+      this.box(W + wt * 2 + 0.05, 0.09, wt + 0.06, trimCol, 0, H + 0.027, nz);
+      for (const px of [-hw + 0.16, -hw * 0.38, hw * 0.38, hw - 0.16]) {
+        if (winClear('N', px, 0.08)) this.box(0.11, H - 0.044, 0.057, trimCol, px, (H - 0.004) / 2, zN + 0.0765);
       }
       if (stoneWall) {
-        for (let r = 0; r < 5; r++) for (let c = 0; c < 6; c++) {
-          const bx = -hw + 0.65 + c * (W - 1.3) / 5 + (r % 2) * 0.22;
-          if (Math.abs(bx) < hw - 0.35) this.box(0.62, 0.24, 0.032, r % 2 === 0 ? dadoCol : 0x767067, bx, 1.18 + r * 0.42, zN + 0.016);
+        for (let r = 0; r < 5; r++) {
+          const by = 1.18 + r * 0.42;
+          if (by > H - 0.28) continue;
+          for (let c = 0; c < 6; c++) {
+            const bx = -hw + 0.65 + c * (W - 1.3) / 5 + (r % 2) * 0.22;
+            if (Math.abs(bx) < hw - 0.40 && winClear('N', bx, 0.34)) {
+              this.box(0.60, 0.24, 0.022, r % 2 === 0 ? dadoCol : 0x767067, bx, by, zN + 0.014);
+            }
+          }
         }
       }
     }
 
-    // Optional chamfered octagonal corners (for Signal Watchtower)
+    // Optional chamfered octagonal corners (for Signal Watchtower, stopping cleanly below H - 0.024)
     if (chamfer > 0) {
       const cLen = chamfer * Math.SQRT2;
       for (const [cx, cz, ry] of [[-hw + chamfer / 2, zN + chamfer / 2, Math.PI / 4], [hw - chamfer / 2, zN + chamfer / 2, -Math.PI / 4]]) {
-        this.box(cLen, H, 0.32, dadoCol, cx, H / 2, cz, ry);
+        this.box(cLen, H - 0.044, 0.30, dadoCol, cx, (H - 0.004) / 2, cz, ry);
       }
     }
 
-    // South low cutaway parapet wall with 1.8m centered entrance gap at x = 0
+    // South low cutaway parapet wall stopping at inner face of side walls (±hw) with 1.8m centered entrance gap
     const sz = zS + wt / 2, sH = ruined ? 0.48 : 0.64, wingW = Math.max(0.5, (W - 1.8) / 2);
     for (const side of [-1, 1]) {
       const wx = side * (0.9 + wingW / 2);
-      this.box(wingW + wt, sH, wt, wallCol, wx, sH / 2, sz);
-      this.box(wingW + wt + 0.04, 0.07, wt + 0.05, trimCol, wx, sH + 0.02, sz);
-      this.box(0.14, sH + 0.14, wt + 0.08, trimCol, side * 0.94, (sH + 0.14) / 2, sz);
+      this.box(wingW - 0.006, sH, wt, wallCol, wx, sH / 2, sz);
+      this.box(wingW - 0.02, 0.068, wt + 0.05, trimCol, wx, sH + 0.038, sz);
+      this.box(0.13, sH + 0.14, wt + 0.08, trimCol, side * 0.83, (sH + 0.14) / 2, sz);
     }
 
-    // Exposed overhead roof beams (rear 58% so camera view stays clear; snapped/broken in ruined hut)
+    // Exposed overhead roof beams (rear 58% so camera view stays clear; inset 12mm from ±hw walls)
     if (ruined) {
       this.box(W * 0.56, 0.13, 0.13, 0x4a3524, -hw * 0.35, H - 0.38, zN + 0.9, 0.08, 'matte', 0, -0.14);
       this.box(W * 0.42, 0.12, 0.12, 0x3f2d1e, -hw * 0.42, H - 0.55, zN + 2.0, -0.05, 'matte', 0, -0.22);
@@ -215,29 +244,36 @@ class RoomBuilder {
       this.box(2.1, 0.12, 0.12, 0x4a3524, hw - 1.25, 0.36, zN + 1.05, 0.42, 'matte', 0, -0.28);
     } else {
       for (const bz of [zN + 0.85, zN + D * 0.34, zN + D * 0.56]) {
-        this.box(W + 0.06, 0.14, 0.14, trimCol, 0, H - 0.14, bz);
+        this.box(W - 0.024, 0.14, 0.14, trimCol, 0, H - 0.14, bz);
       }
     }
 
-    // Windows (never overlapping fixture bays)
+    // Recessed casement windows (4 distinct outer frame bars + recessed glass + non-coplanar muntins -> 0 overlaps)
     for (const win of windows) {
-      const wy = win.y ?? 1.95, ww = win.w ?? 1.05, wh = win.h ?? 1.05;
+      const wy = win.y ?? 1.95, ww = win.w ?? 1.05, wh = win.h ?? 1.05, fT = 0.08;
       const glassCol = win.lit === false ? 0x263242 : 0xffe4a8, glassBkt = win.lit === false ? 'matte' : 'emissive';
       if (win.wall === 'N') {
-        this.box(ww + 0.16, wh + 0.16, 0.09, trimCol, win.pos, wy, zN + 0.04);
-        this.box(ww, wh, 0.05, glassCol, win.pos, wy, zN + 0.075, 0, glassBkt);
-        this.box(ww, 0.05, 0.07, trimCol, win.pos, wy, zN + 0.09);
-        this.box(0.05, wh, 0.07, trimCol, win.pos, wy, zN + 0.09);
-        this.box(ww + 0.24, 0.08, 0.18, dadoCol, win.pos, wy - wh / 2 - 0.06, zN + 0.09);
+        // 4 outer frame members at z in [zN+0.048, zN+0.102]
+        this.box(ww + fT * 2, fT, 0.054, trimCol, win.pos, wy + wh / 2 + fT / 2, zN + 0.075);
+        this.box(ww + fT * 2, fT, 0.054, trimCol, win.pos, wy - wh / 2 - fT / 2, zN + 0.075);
+        this.box(fT, wh - 0.004, 0.054, trimCol, win.pos - ww / 2 - fT / 2, wy, zN + 0.075);
+        this.box(fT, wh - 0.004, 0.054, trimCol, win.pos + ww / 2 + fT / 2, wy, zN + 0.075);
+        this.box(ww - 0.006, wh - 0.006, 0.020, glassCol, win.pos, wy, zN + 0.062, 0, glassBkt);
+        this.box(ww - 0.008, 0.046, 0.017, trimCol, win.pos, wy, zN + 0.0835);
+        this.box(0.046, wh - 0.008, 0.017, trimCol, win.pos, wy, zN + 0.1035);
+        this.box(ww + 0.24, 0.07, 0.16, dadoCol, win.pos, wy - wh / 2 - fT - 0.038, zN + 0.10);
       } else {
-        const s = win.wall === 'W' ? -1 : 1, wx = s * (hw - 0.04);
-        this.box(0.09, wh + 0.16, ww + 0.16, trimCol, wx, wy, win.pos);
-        this.box(0.05, wh, ww, glassCol, s * (hw - 0.075), wy, win.pos, 0, glassBkt);
-        this.box(0.07, 0.05, ww, trimCol, s * (hw - 0.09), wy, win.pos);
-        this.box(0.07, wh, 0.05, trimCol, s * (hw - 0.09), wy, win.pos);
+        const s = win.wall === 'W' ? -1 : 1;
+        this.box(0.054, fT, ww + fT * 2, trimCol, s * (hw - 0.075), wy + wh / 2 + fT / 2, win.pos);
+        this.box(0.054, fT, ww + fT * 2, trimCol, s * (hw - 0.075), wy - wh / 2 - fT / 2, win.pos);
+        this.box(0.054, wh - 0.004, fT, trimCol, s * (hw - 0.075), wy, win.pos - ww / 2 - fT / 2);
+        this.box(0.054, wh - 0.004, fT, trimCol, s * (hw - 0.075), wy, win.pos + ww / 2 + fT / 2);
+        this.box(0.020, wh - 0.006, ww - 0.006, glassCol, s * (hw - 0.062), wy, win.pos, 0, glassBkt);
+        this.box(0.017, 0.046, ww - 0.008, trimCol, s * (hw - 0.0835), wy, win.pos);
+        this.box(0.017, wh - 0.008, 0.046, trimCol, s * (hw - 0.1035), wy, win.pos);
       }
     }
-    if (hasDoor && doorGlow) this.box(1.5, 0.03, 0.12, 0xffd28a, 0, 0.015, zS - 0.02, 0, 'emissive');
+    if (hasDoor && doorGlow) this.box(1.5, 0.016, 0.12, 0xffd28a, 0, 0.026, zS - 0.02, 0, 'emissive');
     return { hw, zN, zS, H };
   }
 
@@ -249,29 +285,30 @@ class RoomBuilder {
         this.box(w, h, d, hex, x + lx * c + lz * s, ly, z - lx * s + lz * c, ry + lry, bkt);
     };
     const put = g();
-    put(0, 0.05, 0.28, wide + 0.34, 0.10, 0.88, 0x625d55); // stone hearth slab
-    put(-wide * 0.42, 0.62, 0.14, 0.28, 1.14, 0.56, stoneCol); // left jamb
-    put(wide * 0.42, 0.62, 0.14, 0.28, 1.14, 0.56, stoneCol); // right jamb
-    put(0, 0.62, -0.06, wide * 0.72, 1.14, 0.14, 0x2b2623); // soot fireback
-    put(0, 1.24, 0.22, wide + 0.22, 0.16, 0.68, 0x5c3c22); // oak mantel beam
-    put(0, 1.24 + (hoodH - 1.24) / 2, 0.06, wide * 0.86, hoodH - 1.24, 0.44, stoneCol); // chimney breast
+    put(0, 0.052, 0.28, wide + 0.34, 0.096, 0.88, 0x625d55); // stone hearth slab y in [0.004, 0.10]
+    put(-wide * 0.42, 0.6415, 0.14, 0.28, 1.077, 0.56, stoneCol); // left jamb y in [0.103, 1.18]
+    put(wide * 0.42, 0.6415, 0.14, 0.28, 1.077, 0.56, stoneCol); // right jamb y in [0.103, 1.18]
+    put(0, 0.6365, -0.06, Math.max(0.24, wide * 0.84 - 0.29), 1.067, 0.14, 0x2b2623); // soot fireback strictly between jambs
+    put(0, 1.2615, 0.22, wide + 0.22, 0.157, 0.68, 0x5c3c22); // oak mantel beam y in [1.183, 1.34]
+    const hoodSpan = Math.max(0.4, hoodH - 1.373);
+    put(0, 1.343 + hoodSpan / 2, 0.06, wide * 0.86, hoodSpan, 0.44, stoneCol); // chimney breast y in [1.343, hoodH - 0.03]
     if (lit) {
-      put(0, 0.18, 0.14, wide * 0.52, 0.12, 0.34, violet ? 0x9b4dff : 0xff6b24, 'emissive');
-      put(-0.18, 0.24, 0.16, 0.48, 0.10, 0.12, 0x3b2617, 'matte', 0.22);
-      put(0.16, 0.26, 0.14, 0.46, 0.10, 0.12, 0x3b2617, 'matte', -0.26);
-      put(0, 0.40, 0.14, 0.26, 0.28, 0.20, violet ? 0xc084fc : 0xffb838, 'emissive', 0.35);
+      put(0, 0.165, 0.14, wide * 0.50, 0.11, 0.32, violet ? 0x9b4dff : 0xff6b24, 'emissive');
+      put(-0.18, 0.275, 0.16, 0.46, 0.09, 0.11, 0x3b2617, 'matte', 0.22);
+      put(0.16, 0.295, 0.14, 0.44, 0.09, 0.11, 0x3b2617, 'matte', -0.26);
+      put(0, 0.44, 0.14, 0.24, 0.24, 0.18, violet ? 0xc084fc : 0xffb838, 'emissive', 0.35);
     } else {
       // Cold dead ash mound & charred stick
-      put(0, 0.13, 0.14, wide * 0.50, 0.07, 0.36, 0x5a5855);
-      put(0.14, 0.18, 0.24, 0.44, 0.07, 0.08, 0x24201d, 'matte', 0.45);
+      put(0, 0.135, 0.14, wide * 0.48, 0.064, 0.34, 0x5a5855);
+      put(0.14, 0.205, 0.24, 0.44, 0.068, 0.08, 0x24201d, 'matte', 0.45);
     }
     if (cauldron) {
       const c = Math.cos(ry), s = Math.sin(ry);
       const cx = x + (lit ? 0 : 0.22) * c + (lit ? 0.16 : 0.42) * s;
       const cz = z - (lit ? 0 : 0.22) * s + (lit ? 0.16 : 0.42) * c;
       if (lit) {
-        this.sphere(0.24, 0x282a2e, cx, 0.52, cz, 1, 0.85, 1, 'metal', 1);
-        this.cyl(0.018, 0.018, 0.65, 6, 0x282a2e, cx, 0.88, cz, 0, 0, 0, 'metal');
+        this.sphere(0.24, 0x282a2e, cx, 0.56, cz, 1, 0.85, 1, 'metal', 1);
+        this.cyl(0.018, 0.018, 0.62, 6, 0x282a2e, cx, 0.90, cz, 0, 0, 0, 'metal');
       } else {
         // Tipped-over rusted kettle on hearth edge
         this.sphere(0.22, 0x5c3828, cx, 0.22, cz, 0.9, 1.0, 0.85, 'metal', 1);
@@ -279,21 +316,21 @@ class RoomBuilder {
     }
   }
   addRug(x, z, w, d, colA, colB, ry = 0) {
-    this.box(w, 0.018, d, colA, x, 0.014, z, ry);
-    this.box(w - 0.32, 0.012, d - 0.32, colB, x, 0.022, z, ry);
+    this.box(w, 0.012, d, colA, x, 0.012, z, ry);
+    this.box(w - 0.32, 0.014, d - 0.32, colB, x, 0.028, z, ry);
   }
   addBed(x, z, ry = 0, { wood = 0x5c3a20, blanket = 0x7d3228, canopy = false, broken = false } = {}) {
     const c = Math.cos(ry), s = Math.sin(ry);
     const P = (lx, ly, lz, w, h, d, hex, lrz = 0) => this.box(w, h, d, hex, x + lx * c + lz * s, ly, z - lx * s + lz * c, ry, 'matte', 0, lrz);
-    P(0, 0.28, 0, 1.18, 0.14, 1.98, wood, broken ? 0.09 : 0);
-    P(0, 0.44, 0.12, 1.08, 0.20, 1.66, broken ? 0x8f826a : 0xdccbb0, broken ? 0.08 : 0);
-    P(0, 0.49, 0.34, 1.10, 0.16, 1.18, blanket, broken ? 0.08 : 0);
-    P(0, 0.58, -0.62, 0.78, 0.16, 0.36, broken ? 0xb5a68e : 0xf0e6d2, broken ? -0.14 : 0);
-    P(0, 0.62, -0.96, 1.22, 0.94, 0.10, wood);
-    P(0, 0.42, 0.96, 1.22, 0.56, 0.10, wood);
+    P(0, 0.27, 0, 1.18, 0.14, 1.88, wood, broken ? 0.08 : 0);
+    P(0, 0.422, 0.04, 1.06, 0.156, 1.72, broken ? 0x8f826a : 0xdccbb0, broken ? 0.08 : 0);
+    P(0, 0.542, 0.26, 1.10, 0.076, 1.16, blanket, broken ? 0.08 : 0);
+    P(0, 0.568, -0.60, 0.76, 0.124, 0.34, broken ? 0xb5a68e : 0xf0e6d2, broken ? -0.14 : 0);
+    P(0, 0.49, -0.99, 1.22, 0.94, 0.09, wood);
+    P(0, 0.30, 0.99, 1.22, 0.56, 0.09, wood);
     if (canopy) {
-      for (const [px, pz] of [[-0.56, -0.94], [0.56, -0.94], [-0.56, 0.94], [0.56, 0.94]]) P(px, 1.15, pz, 0.09, 2.28, 0.09, wood);
-      P(0, 2.28, 0, 1.24, 0.12, 2.02, blanket);
+      for (const [px, pz] of [[-0.56, -0.99], [0.56, -0.99], [-0.56, 0.99], [0.56, 0.99]]) P(px, 1.16, pz, 0.09, 2.24, 0.09, wood);
+      P(0, 2.34, 0, 1.24, 0.11, 2.08, blanket);
       P(-0.56, 1.65, -0.5, 0.06, 1.15, 0.42, blanket); P(0.56, 1.65, -0.5, 0.06, 1.15, 0.42, blanket);
     }
   }
@@ -319,8 +356,8 @@ class RoomBuilder {
   addBanner(x, y, z, ry, colA, colB, w = 0.78, h = 1.65) {
     const c = Math.cos(ry), s = Math.sin(ry);
     this.box(w + 0.18, 0.06, 0.06, 0xc99c3c, x, y + h / 2 + 0.04, z, ry, 'metal');
-    this.box(w, h, 0.04, colA, x, y, z, ry);
-    this.box(w * 0.34, h - 0.14, 0.02, colB, x + 0.024 * s, y, z + 0.024 * c, ry);
+    this.box(w, h, 0.036, colA, x, y, z, ry);
+    this.box(w * 0.34, h - 0.14, 0.024, colB, x + 0.032 * s, y, z + 0.032 * c, ry);
   }
   addSconce(x, y, z, col = 0xffc668) {
     this.box(0.08, 0.22, 0.08, 0x30343c, x, y, z, 0, 'metal');
@@ -353,11 +390,11 @@ class RoomBuilder {
     }
   }
   addArmorMannequin(x, z, ry, surcoatCol = 0x8c2424) {
-    this.box(0.46, 0.08, 0.46, 0x4b2f1a, x, 0.04, z, ry);
-    this.cyl(0.045, 0.055, 1.35, 8, 0x5c3c22, x, 0.72, z);
-    this.box(0.56, 0.08, 0.10, 0x5c3c22, x, 1.36, z, ry);
-    this.box(0.44, 0.56, 0.26, 0x9aa4b0, x, 1.18, z, ry, 'metal');
-    this.box(0.32, 0.42, 0.28, surcoatCol, x, 1.12, z, ry);
+    this.box(0.46, 0.076, 0.46, 0x4b2f1a, x, 0.042, z, ry);
+    this.cyl(0.045, 0.055, 1.32, 8, 0x5c3c22, x, 0.74, z);
+    this.box(0.56, 0.08, 0.10, 0x5c3c22, x, 1.38, z, ry);
+    this.box(0.44, 0.56, 0.25, 0x9aa4b0, x, 1.18, z, ry, 'metal');
+    this.box(0.32, 0.42, 0.304, surcoatCol, x, 1.12, z, ry);
     this.sphere(0.16, 0xaab4c0, x, 1.62, z, 0.95, 1.08, 1.0, 'metal', 1);
   }
   addStool(x, z, tipped = false) {
@@ -511,23 +548,23 @@ const NEW_INTERIORS = {
     slots: [wallSlot(11.2, 9.2, 'W', -1.8, 'bookshelf'), wallSlot(11.2, 9.2, 'E', -1.8, 'study_table'), wallSlot(11.2, 9.2, 'S', 3.4, 'chest_coffer')],
     build(b) {
       const { hw, zN, H } = b.buildShell({ W: 11.2, D: 9.2, H: 4.15, wallCol: 0x8e9296, dadoCol: 0x6c7075, trimCol: 0x493524, floorStyle: 'flagstone', floorColA: 0x7e7a72, floorColB: 0x6b675f, stoneWall: true, windows: [{ wall: 'N', pos: -3.2, y: 2.35, w: 0.78, h: 1.45, lit: true }, { wall: 'N', pos: 3.2, y: 2.35, w: 0.78, h: 1.45, lit: true }] });
-      // Stone pilasters & Foix crimson-and-gold banners
+      // Stone pilasters & Foix crimson-and-gold banners (proud of dado/posts, 0 shared planes)
       for (const sx of [-1, 1]) {
-        for (const bz of [zN + 1.5, zN + 5.0]) b.box(0.30, H, 0.32, 0x73777c, sx * (hw - 0.15), H / 2, bz);
-        b.addBanner(sx * (hw - 0.06), 2.35, zN + 3.3, sx > 0 ? -Math.PI / 2 : Math.PI / 2, 0x9e1f24, 0xe2b13c, 0.85, 1.55);
+        for (const bz of [zN + 1.5, zN + 5.0]) b.box(0.26, H - 0.05, 0.30, 0x73777c, sx * (hw - 0.18), (H - 0.01) / 2, bz);
+        b.addBanner(sx * (hw - 0.13), 2.35, zN + 3.3, sx > 0 ? -Math.PI / 2 : Math.PI / 2, 0x9e1f24, 0xe2b13c, 0.85, 1.55);
       }
-      b.addBanner(-1.85, 2.25, zN + 0.06, 0, 0x9e1f24, 0xe2b13c, 0.82, 1.75);
-      b.addBanner(1.85, 2.25, zN + 0.06, 0, 0x9e1f24, 0xe2b13c, 0.82, 1.75);
+      b.addBanner(-1.85, 2.25, zN + 0.13, 0, 0x9e1f24, 0xe2b13c, 0.82, 1.75);
+      b.addBanner(1.85, 2.25, zN + 0.13, 0, 0x9e1f24, 0xe2b13c, 0.82, 1.75);
       // Grand hooded fireplace on North wall + raised Castellan dais & high table
       b.addHearth(0, zN + 0.32, 0, { lit: true, wide: 2.35, stoneCol: 0x73777c, hoodH: 3.7, cauldron: false });
-      b.box(4.6, 0.16, 2.2, 0x6d6961, 0, 0.08, zN + 2.3);
+      b.box(4.6, 0.156, 2.2, 0x6d6961, 0, 0.082, zN + 2.3);
       b.addTable(0, zN + 2.35, 3.0, 1.05, 0, 0x4d3019, (toW) => {
-        b.box(1.6, 0.02, 0.96, 0x9e1f24, ...toW(0, 0.81, 0));
-        b.cyl(0.08, 0.06, 0.20, 8, 0xd8b146, ...toW(-0.6, 0.90, 0), 0, 0, 0, 'metal');
-        b.cyl(0.08, 0.06, 0.20, 8, 0xd8b146, ...toW(0.6, 0.90, 0), 0, 0, 0, 'metal');
+        b.box(1.6, 0.02, 0.96, 0x9e1f24, ...toW(0, 0.812, 0));
+        b.cyl(0.08, 0.06, 0.20, 8, 0xd8b146, ...toW(-0.6, 0.92, 0), 0, 0, 0, 'metal');
+        b.cyl(0.08, 0.06, 0.20, 8, 0xd8b146, ...toW(0.6, 0.92, 0), 0, 0, 0, 'metal');
       });
-      // Crimson carpet runner down the Great Hall
-      b.addRug(0, 0.75, 2.2, 4.6, 0x8e1f24, 0xc99c3c);
+      // Crimson carpet runner down the Great Hall (cleanly south of dais)
+      b.addRug(0, 0.95, 2.2, 4.3, 0x8e1f24, 0xc99c3c);
       // Guard weapon stands & armor mannequins framing the walls
       b.addWeaponStand(-hw + 0.45, 1.45, Math.PI / 2);
       b.addArmorMannequin(-hw + 0.75, zN + 0.85, 0.4, 0x9e1f24);
@@ -592,8 +629,8 @@ const NEW_INTERIORS = {
       const { hw, zN, H } = b.buildShell({ W: 10.4, D: 8.6, H: 4.1, wallCol: 0x898a82, dadoCol: 0x676b60, trimCol: 0x4d4a42, floorStyle: 'flagstone', floorColA: 0x73746b, floorColB: 0x61635b, stoneWall: true, windows: [{ wall: 'N', pos: 2.5, y: 2.25, w: 0.72, h: 1.55, lit: true }] });
       // Mossy Gothic stone pilasters along side walls + arched stone frame around armarium bookcase
       for (const sx of [-1, 1]) for (const pz of [zN + 1.2, zN + 3.6]) {
-        b.box(0.32, H, 0.34, 0x6f7368, sx * (hw - 0.16), H / 2, pz);
-        b.box(0.42, 0.22, 0.42, 0x5c6652, sx * (hw - 0.2), H - 0.45, pz);
+        b.box(0.24, H - 0.05, 0.30, 0x6f7368, sx * (hw - 0.19), (H - 0.01) / 2, pz);
+        b.box(0.32, 0.22, 0.38, 0x5c6652, sx * (hw - 0.245), H - 0.45, pz);
       }
       // Two rows of angled monastic copyist scriptorium desks along West & East nave
       for (const dz of [zN + 3.2, zN + 5.2]) {
@@ -774,7 +811,7 @@ const NEW_INTERIORS = {
     slots: [wallSlot(9.6, 8.2, 'N', 0, 'study_table'), wallSlot(9.6, 8.2, 'W', -0.8, 'bookshelf'), wallSlot(9.6, 8.2, 'E', -0.8, 'bookshelf')],
     build(b) {
       const { hw, zN } = b.buildShell({ W: 9.6, D: 8.2, H: 3.75, wallCol: 0xded6c6, dadoCol: 0x5c4734, trimCol: 0x423122, floorStyle: 'checker', floorColA: 0xc2b8a4, floorColB: 0x867e70, windows: [{ wall: 'N', pos: -2.6, y: 2.15, w: 0.96, h: 1.25, lit: true }, { wall: 'N', pos: 2.6, y: 2.15, w: 0.96, h: 1.25, lit: true }] });
-      b.addBanner(0, 2.25, zN + 0.06, 0, 0x224278, 0xd8a83e, 0.92, 1.65);
+      b.addBanner(0, 2.25, zN + 0.13, 0, 0x224278, 0xd8a83e, 0.92, 1.65);
       // Green-baize Magistrate's council table with wax-seal press & brass candelabra
       b.addRug(0, zN + 4.1, 3.6, 2.6, 0x224278, 0xc8a448);
       b.addTable(0, zN + 4.1, 2.5, 1.18, 0, 0x4c2f1b, (toW) => {
@@ -867,7 +904,7 @@ const NEW_INTERIORS = {
       }
       b.box(1.26, 0.10, 2.26, 0x6b4528, -hw + 1.05, 1.72, zN + 3.3);
       b.box(1.12, 0.05, 2.05, 0x8e322a, -hw + 1.05, 0.92, zN + 3.3);
-      b.box(1.12, 0.06, 0.45, 0xd8c398, -hw + 1.05, 0.94, zN + 3.3);
+      b.box(1.15, 0.036, 0.45, 0xd8c398, -hw + 1.05, 0.966, zN + 3.3);
       // Raw highland fleece baskets
       for (const [fx, fz] of [[hw - 0.65, zN + 1.4], [hw - 0.65, zN + 2.15]]) {
         b.cyl(0.28, 0.22, 0.36, 9, 0x7c5430, fx, 0.18, fz);
@@ -934,9 +971,9 @@ const NEW_INTERIORS = {
     slots: [wallSlot(8.6, 7.4, 'E', -0.6, 'workbench'), wallSlot(8.6, 7.4, 'N', 2.1, 'larder'), wallSlot(8.6, 7.4, 'S', -2.4, 'chest_coffer')],
     build(b) {
       const { hw, zN } = b.buildShell({ W: 8.6, D: 7.4, H: 3.4, wallCol: 0xdecbb5, dadoCol: 0x8f664b, trimCol: 0x5a3b24, floorStyle: 'terracotta', floorColA: 0x9b6446, floorColB: 0x845338, windows: [{ wall: 'N', pos: -0.2, y: 1.98, w: 1.0, h: 0.94, lit: true }] });
-      // Domed terracotta brick pottery kiln in NW corner
+      // Domed terracotta brick pottery kiln in NW corner (12-seg hemisphere flush with 12-seg cylinder -> 0 rim gaps)
       b.cyl(0.86, 0.96, 1.15, 12, 0x9e5238, -hw + 1.02, 0.575, zN + 1.02);
-      b.sphere(0.84, 0x924a32, -hw + 1.02, 1.15, zN + 1.02, 1, 0.85, 1, 'matte', 1);
+      b.addGeo(new THREE.SphereGeometry(0.86, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), 0x924a32, 'matte', -hw + 1.02, 1.145, zN + 1.02, 0, 0, 0, 1, 0.85, 1);
       b.box(0.42, 0.36, 0.12, 0xff7a26, -hw + 1.02, 0.42, zN + 1.92, 0, 'emissive');
       // Potter's kick-wheel & terracotta pitcher shelves on West wall
       b.addWallRack(-hw + 0.24, zN + 3.8, Math.PI / 2, 2.2, 1.65, 3, 0x5c3c22, (k, sy, toW) => {
@@ -1023,8 +1060,8 @@ const NEW_INTERIORS = {
         b.cyl(0.42, 0.42, 0.04, 12, dCol, -hw + 0.72, 1.04, vz, 0, 0, 0, 'water');
       }
       // Overhead drying poles with hanging indigo & madder-red cloth banners
-      b.addBanner(-1.3, 2.0, zN + 0.10, 0, 0x244684, 0x3b68a8, 0.92, 1.55);
-      b.addBanner(0.1, 2.0, zN + 0.10, 0, 0x8e242c, 0xc24844, 0.92, 1.55);
+      b.addBanner(-1.3, 2.0, zN + 0.13, 0, 0x244684, 0x3b68a8, 0.92, 1.55);
+      b.addBanner(0.1, 2.0, zN + 0.13, 0, 0x8e242c, 0xc24844, 0.92, 1.55);
       b.addBarrel(-hw + 0.56, zN + 4.9, 0.28, 0.70, 0x4f3520);
       b.addSack(hw - 0.65, 2.55, 0x587296, 0.95);
     },
@@ -1044,7 +1081,7 @@ const NEW_INTERIORS = {
           b.box(0.12, 0.18, 0.12, 0x4a2a16, ...toW(lx, sy + 0.22, -0.05));
         }
       });
-      b.addBanner(-hw + 0.08, 1.65, zN + 4.5, Math.PI / 2, 0x8a542c, 0x6b3e1e, 0.75, 1.15);
+      b.addBanner(-hw + 0.13, 1.65, zN + 4.5, Math.PI / 2, 0x8a542c, 0x6b3e1e, 0.75, 1.15);
       b.addBed(hw - 0.74, zN + 4.8, 0, { wood: 0x52341b, blanket: 0x7d4c2c });
       b.addRug(0, zN + 3.6, 1.9, 1.4, 0x7c502c, 0xb88b54);
     },
@@ -1289,3 +1326,73 @@ for (const name of allNames) {
 const reportPath = 'C:/Users/sicky/.gemini/antigravity/brain/b4e86e6d-1ca4-4c1c-a8e9-583766a21fcd/scratch/interior_audit.json';
 fs.writeFileSync(reportPath, JSON.stringify(auditReport, null, 2));
 console.log(`\nAudit complete: ${allNames.length} interiors checked, ${totalIssues} issues. Report -> ${reportPath}`);
+
+// Coplanar Z-fighting self-audit across all 31 newly generated interior GLBs (sep < 12mm, ny >= -0.3)
+function tri2DOverlapArea(ax0, ay0, ax1, ay1, ax2, ay2, bx0, by0, bx1, by1, bx2, by2) {
+  let poly = [[ax0, ay0], [ax1, ay1], [ax2, ay2]];
+  const areaA = 0.5 * ((ax1 - ax0) * (ay2 - ay0) - (ax2 - ax0) * (ay1 - ay0));
+  if (Math.abs(areaA) < 1e-6) return 0; if (areaA < 0) poly.reverse();
+  let clip = [[bx0, by0], [bx1, by1], [bx2, by2]];
+  const areaB = 0.5 * ((bx1 - bx0) * (by2 - by0) - (bx2 - bx0) * (by1 - by0));
+  if (Math.abs(areaB) < 1e-6) return 0; if (areaB < 0) clip.reverse();
+  for (let e = 0; e < 3; e++) {
+    const p1 = clip[e], p2 = clip[(e + 1) % 3], ex = p2[0] - p1[0], ey = p2[1] - p1[1], next = [];
+    for (let i = 0; i < poly.length; i++) {
+      const cur = poly[i], prev = poly[(i + poly.length - 1) % poly.length];
+      const dCur = ex * (cur[1] - p1[1]) - ey * (cur[0] - p1[0]), dPrev = ex * (prev[1] - p1[1]) - ey * (prev[0] - p1[0]);
+      if (dCur >= -1e-6) {
+        if (dPrev < -1e-6) { const t = dPrev / (dPrev - dCur); next.push([prev[0] + (cur[0] - prev[0]) * t, prev[1] + (cur[1] - prev[1]) * t]); }
+        next.push(cur);
+      } else if (dPrev >= -1e-6) {
+        const t = dPrev / (dPrev - dCur); next.push([prev[0] + (cur[0] - prev[0]) * t, prev[1] + (cur[1] - prev[1]) * t]);
+      }
+    }
+    poly = next; if (poly.length < 3) return 0;
+  }
+  let a = 0;
+  for (let i = 1; i + 1 < poly.length; i++) a += 0.5 * Math.abs((poly[i][0] - poly[0][0]) * (poly[i + 1][1] - poly[0][1]) - (poly[i + 1][0] - poly[0][0]) * (poly[i][1] - poly[0][1]));
+  return a;
+}
+console.log('\n=== Coplanar Z-Fighting Self-Audit (31 New Interiors, sep < 12mm, ny >= -0.3) ===');
+let totalCoplanarPairs = 0;
+for (const name of Object.keys(NEW_INTERIORS).sort()) {
+  const buf = fs.readFileSync(path.join(MODELS_DIR, `${name}.glb`)), jLen = buf.readUInt32LE(12);
+  const gltf = JSON.parse(buf.subarray(20, 20 + jLen).toString('utf8')), bin = buf.subarray(20 + jLen + 8);
+  const tris = [];
+  for (const m of gltf.meshes || []) for (const p of m.primitives) {
+    const mName = gltf.materials?.[p.material]?.name || 'm';
+    const pa = gltf.accessors[p.attributes.POSITION], pbv = gltf.bufferViews[pa.bufferView], poff = (pbv.byteOffset || 0) + (pa.byteOffset || 0);
+    const ca = gltf.accessors[p.attributes.COLOR_0], cbv = gltf.bufferViews[ca.bufferView], coff = (cbv.byteOffset || 0) + (ca.byteOffset || 0);
+    const ia = gltf.accessors[p.indices], ibv = gltf.bufferViews[ia.bufferView], ioff = (ibv.byteOffset || 0) + (ia.byteOffset || 0);
+    const pos = new Float32Array(pa.count * 3); for (let i = 0; i < pos.length; i++) pos[i] = bin.readFloatLE(poff + i * 4);
+    for (let t = 0; t < ia.count; t += 3) {
+      const i0 = ia.componentType === 5123 ? bin.readUInt16LE(ioff + t * 2) : bin.readUInt32LE(ioff + t * 4);
+      const i1 = ia.componentType === 5123 ? bin.readUInt16LE(ioff + (t + 1) * 2) : bin.readUInt32LE(ioff + (t + 1) * 4);
+      const i2 = ia.componentType === 5123 ? bin.readUInt16LE(ioff + (t + 2) * 2) : bin.readUInt32LE(ioff + (t + 2) * 4);
+      const x0 = pos[i0 * 3], y0 = pos[i0 * 3 + 1], z0 = pos[i0 * 3 + 2], x1 = pos[i1 * 3], y1 = pos[i1 * 3 + 1], z1 = pos[i1 * 3 + 2], x2 = pos[i2 * 3], y2 = pos[i2 * 3 + 1], z2 = pos[i2 * 3 + 2];
+      const cx = (y1 - y0) * (z2 - z0) - (z1 - z0) * (y2 - y0), cy = (z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0), cz = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0), len = Math.hypot(cx, cy, cz);
+      if (len < 1e-6) continue;
+      const nx = cx / len, ny = cy / len, nz = cz / len, d = nx * x0 + ny * y0 + nz * z0;
+      if (ny < -0.3) continue;
+      const colSig = `${mName}:${bin[coff + i0 * 4]},${bin[coff + i0 * 4 + 1]},${bin[coff + i0 * 4 + 2]}`;
+      tris.push({ x0, y0, z0, x1, y1, z1, x2, y2, z2, nx, ny, nz, d, colSig, minX: Math.min(x0, x1, x2), maxX: Math.max(x0, x1, x2), minY: Math.min(y0, y1, y2), maxY: Math.max(y0, y1, y2), minZ: Math.min(z0, z1, z2), maxZ: Math.max(z0, z1, z2) });
+    }
+  }
+  const hits = [];
+  for (let i = 0; i < tris.length; i++) {
+    const A = tris[i];
+    for (let j = i + 1; j < tris.length; j++) {
+      const B = tris[j];
+      if (A.colSig === B.colSig || Math.abs(A.d - B.d) > 0.012) continue;
+      if (A.maxX < B.minX || B.maxX < A.minX || A.maxY < B.minY || B.maxY < A.minY || A.maxZ < B.minZ || B.maxZ < A.minZ) continue;
+      if (A.nx * B.nx + A.ny * B.ny + A.nz * B.nz < 0.96) continue;
+      const ax = Math.abs(A.nx), ay = Math.abs(A.ny), az = Math.abs(A.nz);
+      const ov = ay >= ax && ay >= az ? tri2DOverlapArea(A.x0, A.z0, A.x1, A.z1, A.x2, A.z2, B.x0, B.z0, B.x1, B.z1, B.x2, B.z2) : ax >= az ? tri2DOverlapArea(A.y0, A.z0, A.y1, A.z1, A.y2, A.z2, B.y0, B.z0, B.y1, B.z1, B.y2, B.z2) : tri2DOverlapArea(A.x0, A.y0, A.x1, A.y1, A.x2, A.y2, B.x0, B.y0, B.x1, B.y1, B.x2, B.y2);
+      if (ov > 0.0005) hits.push(`sep=${(Math.abs(A.d - B.d) * 1000).toFixed(1)}mm a=${ov.toFixed(3)} n=(${A.nx.toFixed(1)},${A.ny.toFixed(1)},${A.nz.toFixed(1)})@(${((A.minX + A.maxX) / 2).toFixed(2)},${((A.minY + A.maxY) / 2).toFixed(2)},${((A.minZ + A.maxZ) / 2).toFixed(2)})`);
+    }
+  }
+  totalCoplanarPairs += hits.length;
+  if (hits.length) console.log(`  [ZFIGHT] ${name.padEnd(32)} pairs=${hits.length} | ${hits.slice(0, 3).join(' ; ')}`);
+}
+if (totalCoplanarPairs > 0) { console.error(`FAILED: ${totalCoplanarPairs} coplanar overlap pairs remain across 31 new interiors.`); process.exit(1); }
+console.log('  [PASS] All 31 new interiors have 0 coplanar overlaps (sep < 12mm).');

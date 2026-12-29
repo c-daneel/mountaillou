@@ -1694,35 +1694,36 @@ export class WorldStreamer {
       if (mName.includes('emissive') || mName.includes('metal') || mName.includes('water')) return;
       if (m.geometry.index) m.geometry = m.geometry.toNonIndexed();
       const pa = m.geometry.getAttribute('position'), ca = m.geometry.getAttribute('color'); if (!pa || !ca) return;
-      interface Patch { nx: number; ny: number; nz: number; d: number; cKey: string; area: number; minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number; tris: number[]; layer: number; }
-      const byNorm = new Map<string, Map<string, Patch>>();
+      type Box6 = [number, number, number, number, number, number];
+      interface Patch { nx: number; ny: number; nz: number; d: number; cKey: string; area: number; b: Box6; tris: number[]; boxes: Box6[]; }
+      const byNorm = new Map<string, Map<string, Patch>>(), qC = (v: number) => Math.round(Math.sqrt(Math.max(0, v)) * 36);
       for (let i = 0; i + 2 < pa.count; i += 3) {
         const x0 = pa.getX(i), y0 = pa.getY(i), z0 = pa.getZ(i), x1 = pa.getX(i + 1), y1 = pa.getY(i + 1), z1 = pa.getZ(i + 1), x2 = pa.getX(i + 2), y2 = pa.getY(i + 2), z2 = pa.getZ(i + 2);
-        const ux = x1 - x0, uy = y1 - y0, uz = z1 - z0, vx = x2 - x0, vy = y2 - y0, vz = z2 - z0;
-        const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, len = Math.hypot(cx, cy, cz); if (len < 1e-6) continue;
+        const cx = (y1 - y0) * (z2 - z0) - (z1 - z0) * (y2 - y0), cy = (z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0), cz = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0), len = Math.hypot(cx, cy, cz); if (len < 1e-6) continue;
         const nx = cx / len, ny = cy / len, nz = cz / len, d = nx * x0 + ny * y0 + nz * z0, nKey = `${Math.round(nx * 8)},${Math.round(ny * 8)},${Math.round(nz * 8)}`;
-        const cKey = `${Math.round(ca.getX(i) * 14)},${Math.round(ca.getY(i) * 14)},${Math.round(ca.getZ(i) * 14)}`, pKey = `${Math.round(d * 130)}|${cKey}`;
+        const cKey = `${qC(ca.getX(i))},${qC(ca.getY(i))},${qC(ca.getZ(i))}`, pKey = `${Math.round(d * 200)}|${cKey}`;
         let group = byNorm.get(nKey); if (!group) { group = new Map(); byNorm.set(nKey, group); }
-        let p = group.get(pKey);
-        if (!p) { p = { nx, ny, nz, d, cKey, area: 0, minX: 1e9, maxX: -1e9, minY: 1e9, maxY: -1e9, minZ: 1e9, maxZ: -1e9, tris: [], layer: 0 }; group.set(pKey, p); }
-        p.area += 0.5 * len; p.tris.push(i);
-        p.minX = Math.min(p.minX, x0, x1, x2); p.maxX = Math.max(p.maxX, x0, x1, x2); p.minY = Math.min(p.minY, y0, y1, y2); p.maxY = Math.max(p.maxY, y0, y1, y2); p.minZ = Math.min(p.minZ, z0, z1, z2); p.maxZ = Math.max(p.maxZ, z0, z1, z2);
+        const tb: Box6 = [Math.min(x0, x1, x2), Math.max(x0, x1, x2), Math.min(y0, y1, y2), Math.max(y0, y1, y2), Math.min(z0, z1, z2), Math.max(z0, z1, z2)];
+        let p = group.get(pKey); if (!p) { p = { nx, ny, nz, d, cKey, area: 0, b: [...tb] as Box6, tris: [], boxes: [] }; group.set(pKey, p); }
+        p.area += 0.5 * len; p.tris.push(i); p.boxes.push(tb);
+        for (let a = 0; a < 6; a += 2) { if (tb[a] < p.b[a]) p.b[a] = tb[a]; if (tb[a + 1] > p.b[a + 1]) p.b[a + 1] = tb[a + 1]; }
       }
       let dirty = false;
       for (const group of byNorm.values()) {
-        const list = Array.from(group.values()).sort((a, b) => b.area - a.area);
-        for (const p of list) if (p.ny > 0.92 && Math.abs(p.d) < 0.008 && p.maxX - p.minX > 6.0 && p.maxZ - p.minZ > 5.0) { for (const t of p.tris) for (let k = 0; k < 3; k++) pa.setY(t + k, pa.getY(t + k) - 0.015); p.d -= 0.015; dirty = true; }
-        for (let b = 0; b < list.length; b++) {
-          const B = list[b]; let maxL = -1;
-          for (let a = 0; a < b; a++) {
-            const A = list[a]; if (A.cKey === B.cKey || Math.abs(A.d - B.d) > 0.0075) continue;
-            const ox = Math.min(A.maxX, B.maxX) - Math.max(A.minX, B.minX), oy = Math.min(A.maxY, B.maxY) - Math.max(A.minY, B.minY), oz = Math.min(A.maxZ, B.maxZ) - Math.max(A.minZ, B.minZ);
-            if ((ox > 0.015 ? 1 : 0) + (oy > 0.015 ? 1 : 0) + (oz > 0.015 ? 1 : 0) >= 2 && ox > -0.008 && oy > -0.008 && oz > -0.008) maxL = Math.max(maxL, A.layer);
+        const list = Array.from(group.values()).sort((a, b) => b.area - a.area), ax = Math.abs(list[0].nx), ay = Math.abs(list[0].ny), az = Math.abs(list[0].nz);
+        const u = ay >= ax && ay >= az ? 0 : ax >= az ? 2 : 0, v = az > ax && az > ay ? 2 : 4;
+        for (let bi = 1; bi < list.length; bi++) {
+          const B = list[bi], conflicts: number[] = [];
+          for (let ai = 0; ai < bi; ai++) {
+            const A = list[ai]; if (A.cKey === B.cKey || Math.abs(A.d - B.d) > 0.045) continue;
+            if (Math.min(A.b[u + 1], B.b[u + 1]) - Math.max(A.b[u], B.b[u]) <= 0.008 || Math.min(A.b[v + 1], B.b[v + 1]) - Math.max(A.b[v], B.b[v]) <= 0.008) continue;
+            if (A.boxes.some((ba) => B.boxes.some((bb) => Math.min(ba[u + 1], bb[u + 1]) - Math.max(ba[u], bb[u]) > 0.006 && Math.min(ba[v + 1], bb[v + 1]) - Math.max(ba[v], bb[v]) > 0.006))) conflicts.push(A.d);
           }
-          if (maxL >= 0) {
-            B.layer = Math.min(4, maxL + 1); const off = 0.0075 * B.layer;
-            for (const t of B.tris) for (let k = 0; k < 3; k++) pa.setXYZ(t + k, pa.getX(t + k) + B.nx * off, pa.getY(t + k) + B.ny * off, pa.getZ(t + k) + B.nz * off);
-            dirty = true;
+          if (!conflicts.length) continue;
+          for (let step = 0; step <= 8; step++) {
+            const off = step * 0.009; if (!conflicts.every((ad) => Math.abs(ad - (B.d + off)) >= 0.0085)) continue;
+            if (off > 0) { B.d += off; for (const t of B.tris) for (let k = 0; k < 3; k++) pa.setXYZ(t + k, pa.getX(t + k) + B.nx * off, pa.getY(t + k) + B.ny * off, pa.getZ(t + k) + B.nz * off); dirty = true; }
+            break;
           }
         }
       }
@@ -1824,7 +1825,7 @@ export class WorldStreamer {
     };
     const oak = 0x6f4a2b, dOak = 0x4b2f1a, wal = 0x5c3a20, iron = 0x353942, brass = 0xd4a246, parch = 0xe9dbc2;
     if (style === 'bookshelf') {
-      b(new THREE.BoxGeometry(1.24, 0.12, 0.44), dOak, 0, 0.044, 0); b(new THREE.BoxGeometry(1.20, 1.72, 0.05), wal, 0, 0.90, -0.19);
+      b(new THREE.BoxGeometry(1.24, 0.12, 0.44), dOak, 0, 0.044, 0); b(new THREE.BoxGeometry(1.09, 1.72, 0.05), wal, 0, 0.90, -0.19);
       for (const sx of [-0.58, 0.58]) b(new THREE.BoxGeometry(0.07, 1.78, 0.42), oak, sx, 0.874, 0);
       b(new THREE.BoxGeometry(1.28, 0.08, 0.46), dOak, 0, 1.78, 0.01);
       for (const sy of [0.46, 0.88, 1.30, 1.70]) b(new THREE.BoxGeometry(1.10, 0.04, 0.36), oak, 0, sy, 0.01);
@@ -1864,12 +1865,12 @@ export class WorldStreamer {
     } else if (style === 'chest_coffer') {
       for (const [fx, fz] of [[-0.41, -0.22], [0.41, -0.22], [-0.41, 0.22], [0.41, 0.22]]) b(new THREE.BoxGeometry(0.09, 0.08, 0.09), dOak, fx, 0.024, fz);
       b(new THREE.BoxGeometry(0.94, 0.38, 0.56), oak, 0, 0.254, 0); b(new THREE.BoxGeometry(0.96, 0.12, 0.58), wal, 0, 0.504, 0); b(new THREE.BoxGeometry(0.90, 0.07, 0.40), wal, 0, 0.59, 0);
-      for (const sx of [-0.34, 0.34]) { b(new THREE.BoxGeometry(0.06, 0.40, 0.59), iron, sx, 0.254, 0); b(new THREE.BoxGeometry(0.06, 0.15, 0.61), iron, sx, 0.51, 0); }
+      for (const sx of [-0.34, 0.34]) { b(new THREE.BoxGeometry(0.06, 0.37, 0.59), iron, sx, 0.250, 0); b(new THREE.BoxGeometry(0.06, 0.15, 0.61), iron, sx, 0.51, 0); }
       b(new THREE.BoxGeometry(0.14, 0.12, 0.03), iron, 0, 0.40, 0.295);
       if (kind === 'book') addTome(remParts, 0, 0.628, 0.02, 0, -0.14);
       else if (kind === 'loot') { r(new THREE.BoxGeometry(0.10, 0.12, 0.05), brass, 0, 0.36, 0.325); r(new THREE.CylinderGeometry(0.10, 0.12, 0.14, 8), 0x9c6e2f, 0.22, 0.69, 0.02); }
     } else if (style === 'larder') {
-      b(new THREE.BoxGeometry(1.20, 0.12, 0.46), dOak, 0, 0.044, 0); b(new THREE.BoxGeometry(1.16, 1.62, 0.05), wal, 0, 0.87, -0.20);
+      b(new THREE.BoxGeometry(1.20, 0.12, 0.46), dOak, 0, 0.044, 0); b(new THREE.BoxGeometry(1.05, 1.62, 0.05), wal, 0, 0.87, -0.20);
       for (const sx of [-0.56, 0.56]) b(new THREE.BoxGeometry(0.07, 1.68, 0.46), oak, sx, 0.824, 0);
       b(new THREE.BoxGeometry(1.24, 0.06, 0.50), dOak, 0, 1.68, 0.01);
       for (const sy of [0.52, 0.98, 1.42]) b(new THREE.BoxGeometry(1.06, 0.04, 0.40), oak, 0, sy, 0.01);
@@ -1891,7 +1892,7 @@ export class WorldStreamer {
       if (kind === 'book') addTome(remParts, 0.04, 0.822, 0.05, 0, 0.12, 0x5c3a20);
       else if (kind === 'loot') { r(new THREE.BoxGeometry(0.30, 0.12, 0.20), 0x8a5628, 0.04, 0.88, 0.06); r(new THREE.BoxGeometry(0.18, 0.07, 0.10), 0x9bd3f0, 0.04, 0.96, 0.06); }
     } else {
-      b(new THREE.BoxGeometry(1.10, 0.84, 0.46), wal, 0, 0.404, 0); b(new THREE.BoxGeometry(1.04, 0.03, 0.48), 0x7c2d2d, 0, 0.84, 0.01);
+      b(new THREE.BoxGeometry(1.10, 0.84, 0.46), wal, 0, 0.404, 0); b(new THREE.BoxGeometry(1.04, 0.03, 0.48), 0x7c2d2d, 0, 0.84, 0.02);
       b(new THREE.BoxGeometry(0.94, 0.88, 0.06), dOak, 0, 1.30, -0.18); b(new THREE.BoxGeometry(1.08, 0.10, 0.24), dOak, 0, 1.74, -0.12);
       for (const sx of [-0.46, 0.46]) b(new THREE.BoxGeometry(0.09, 0.86, 0.12), oak, sx, 1.29, -0.12);
       for (const sx of [-0.34, 0.34]) { b(new THREE.CylinderGeometry(0.03, 0.05, 0.22, 8), brass, sx, 0.96, 0.08); b(new THREE.OctahedronGeometry(0.032, 0), 0xf59e0b, sx, 1.10, 0.08); }
