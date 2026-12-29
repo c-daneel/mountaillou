@@ -22,7 +22,13 @@ const turnRemH = (dir: number, rx: number, rz: number): number => {
   if (dx === sx && dz === sz && (!ax || !az || ax === az)) return 0;
   return (ax && az && dx === sx && dz === sz) || (ax > az && dx === sx && !dz) || (az > ax && !dx && dz === sz) ? TURN_PENALTY : TURN_PENALTY + SHARP_TURN_EXTRA;
 };
-const EXPLICIT_Y_ASSETS = new Set(['kit_stone_staircase_wide', 'kit_retaining_wall_straight', 'terrain_stone_bridge', 'terrain_river_rowboat', 'prop_wooden_dock_pier', 'terrain_watermill', 'kit_mill_waterfall_weir', 'kit_river_cascade_falls', 'kit_stepping_stone_ford', 'foliage_river_reeds_lilies', 'terrain_mine_entrance', 'prop_mine_rail_track', 'dng_mine_rail_curve_switch']);
+const EXPLICIT_Y_ASSETS = new Set([
+  'kit_stone_staircase_wide', 'kit_retaining_wall_straight', 'terrain_stone_bridge', 'terrain_river_rowboat',
+  'prop_wooden_dock_pier', 'terrain_watermill', 'kit_mill_waterfall_weir', 'kit_river_cascade_falls',
+  'kit_stepping_stone_ford', 'foliage_river_reeds_lilies', 'terrain_mine_entrance', 'prop_mine_rail_track',
+  'dng_mine_rail_curve_switch', 'kit_timber_trestle_bridge', 'kit_stone_millrace_flume',
+  'kit_granary_cellar_portal', 'kit_city_watergate_arch', 'kit_river_quay_wall', 'kit_thermal_stepped_pool',
+]);
 const TREE_SNAP_ASSETS = new Set(['terrain_pine_cluster', 'terrain_autumn_birch', 'terrain_oak_wheat', 'kit_weeping_willow_tree']);
 
 export function computeSnappedY(zone: WorldZoneData, inst: WorldInstance): number {
@@ -169,13 +175,15 @@ export class ZonePhysics {
       if (col.kind === 'circle') { const dx = x - col.x, dz = z - col.z, rr = col.r + radius; if (dx * dx + dz * dz < rr * rr) return col; }
       else {
         const dx = x - col.cx, dz = z - col.cz, lx = dx * col.cosY - dz * col.sinY, lz = dx * col.sinY + dz * col.cosY;
-        const ex = lx - clamp(lx, -col.hx, col.hx), ez = lz - clamp(lz, -col.hz, col.hz);
-        if (ex * ex + ez * ez < radius * radius) return col;
+        const cr = col.asset.startsWith('rock_') || col.asset === 'terrain_boulder_outcrop' ? Math.min(0.24, col.hx * 0.45, col.hz * 0.45) : 0;
+        const ihx = col.hx - cr, ihz = col.hz - cr, rr = radius + cr;
+        const ex = lx - clamp(lx, -ihx, ihx), ez = lz - clamp(lz, -ihz, ihz);
+        if (ex * ex + ez * ez < rr * rr) return col;
       }
     }
     return null;
   }
-  private isTerrainDryAndLevel(x: number, z: number, waterMargin = 0.08, maxH = 19.5): boolean {
+  private isTerrainDryAndLevel(x: number, z: number, waterMargin = 0.08, maxH = 95.0): boolean {
     const gx = clamp(Math.round(x), 0, this.width - 1), gz = clamp(Math.round(z), 0, this.depth - 1), tt = this.zone.tileType[gz * this.width + gx];
     if (tt === 8) return false;
     const h = getTerrainHeightExact(this.zone, x, z);
@@ -185,7 +193,7 @@ export class ZonePhysics {
     if (x < 1.0 || z < 1.0 || x >= this.width - 1.0 || z >= this.depth - 1.0) return false;
     if (this.isInterior && this.interiorBlocked) { const rx = Math.round(x), rz = Math.round(z); return rx >= 0 && rz >= 0 && rx < this.width && rz < this.depth && this.interiorBlocked[rz * this.width + rx] === 0; }
     if (this.hitsSolidCollider(x, z, radius)) return false;
-    return Boolean(this.sampleWalkSurface(x, z, surfApron)) || this.isTerrainDryAndLevel(x, z, 0.08, 19.5);
+    return Boolean(this.sampleWalkSurface(x, z, surfApron)) || this.isTerrainDryAndLevel(x, z, 0.08, 95.0);
   }
   private bakeNavChunk(cx: number, cz: number): void {
     const cIdx = cz * this.navChunkW + cx;
@@ -206,7 +214,7 @@ export class ZonePhysics {
         if (!hasSurfCell && !hasColCell) {
           const tt = this.zone.tileType[idx], h = this.zone.height[idx] ?? 0;
           this.navHeight[idx] = h;
-          this.navMask[idx] = tt !== 8 && (isOw ? h >= wFloor && h <= 19.5 : tt !== 12 && tt !== 13 && tt !== 15 && h <= 2.2) ? 1 : 0;
+          this.navMask[idx] = tt !== 8 && (isOw ? h >= wFloor && h <= 95.0 : tt !== 12 && tt !== 13 && tt !== 15 && h <= 2.2) ? 1 : 0;
           continue;
         }
         const surf = hasSurfCell ? this.sampleWalkSurface(gx, gz, 0.28) : null;
@@ -214,7 +222,7 @@ export class ZonePhysics {
         const baseH = this.zone.height[idx] ?? 0;
         this.navHeight[idx] = surf ? Math.max(baseH, surf.height) : baseH;
         const hitCol = hasColCell && Boolean(this.hitsSolidCollider(gx, gz, TILE_NAV_RADIUS));
-        this.navMask[idx] = !hitCol && (Boolean(surf) || this.isTerrainDryAndLevel(gx, gz, 0.08, 19.5)) ? 1 : 0;
+        this.navMask[idx] = !hitCol && (Boolean(surf) || this.isTerrainDryAndLevel(gx, gz, 0.08, 95.0)) ? 1 : 0;
       }
     }
   }
@@ -269,17 +277,19 @@ export class ZonePhysics {
             if (d2 < minR * minR) { const d = Math.sqrt(d2); if (d > 1e-5) { nx = col.x + (dx / d) * minR; nz = col.z + (dz / d) * minR; } else { nx = prevStepX; nz = prevStepZ; } }
           } else {
             const dx = nx - col.cx, dz = nz - col.cz, lx = dx * col.cosY - dz * col.sinY, lz = dx * col.sinY + dz * col.cosY;
-            const ex = lx - clamp(lx, -col.hx, col.hx), ez = lz - clamp(lz, -col.hz, col.hz), d2 = ex * ex + ez * ez;
-            if (d2 < radius * radius) {
+            const cr = col.asset.startsWith('rock_') || col.asset === 'terrain_boulder_outcrop' ? Math.min(0.24, col.hx * 0.45, col.hz * 0.45) : 0;
+            const ihx = col.hx - cr, ihz = col.hz - cr, rr = radius + cr;
+            const ex = lx - clamp(lx, -ihx, ihx), ez = lz - clamp(lz, -ihz, ihz), d2 = ex * ex + ez * ez;
+            if (d2 < rr * rr) {
               let pushLx = 0, pushLz = 0;
-              if (d2 > 1e-8) { const d = Math.sqrt(d2), pen = radius - d; pushLx = (ex / d) * pen; pushLz = (ez / d) * pen; }
+              if (d2 > 1e-8) { const d = Math.sqrt(d2), pen = rr - d; pushLx = (ex / d) * pen; pushLz = (ez / d) * pen; }
               else { const penX = col.hx + radius - Math.abs(lx), penZ = col.hz + radius - Math.abs(lz); if (penX < penZ) pushLx = (lx >= 0 ? 1 : -1) * penX; else pushLz = (lz >= 0 ? 1 : -1) * penZ; }
               nx += pushLx * col.cosY + pushLz * col.sinY; nz += -pushLx * col.sinY + pushLz * col.cosY;
             }
           }
         }
       }
-      const okAt = (tx: number, tz: number) => !this.hitsSolidCollider(tx, tz, radius * 0.96) && (Boolean(this.sampleWalkSurface(tx, tz, 0.28)) || this.isTerrainDryAndLevel(tx, tz, 0.05, 19.6)) && Math.abs(this.groundH(tx, tz) - prevY) <= 0.56;
+      const okAt = (tx: number, tz: number) => !this.hitsSolidCollider(tx, tz, radius * 0.96) && (Boolean(this.sampleWalkSurface(tx, tz, 0.28)) || this.isTerrainDryAndLevel(tx, tz, 0.05, 95.2)) && Math.abs(this.groundH(tx, tz) - prevY) <= 0.56;
       if (!okAt(nx, nz)) { if (okAt(nx, prevStepZ)) nz = prevStepZ; else if (okAt(prevStepX, nz)) nx = prevStepX; else { nx = prevStepX; nz = prevStepZ; } }
       x = nx; z = nz;
     }

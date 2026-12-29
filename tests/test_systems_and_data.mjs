@@ -202,50 +202,45 @@ try {
   });
 
   // 5. Bug #4 Regression Lock: Save/Load & Export/Import across custom procedural seeds #4242 & #7777
-  check('Bug #4 lock: Save/Load and JSON Export/Import restore custom procedural seeds & scrub combat state', () => {
+  // 5. Bug #4 Lock: Save/Load & JSON Export/Import migrate legacy saves onto canonical handcrafted world & scrub combat state
+  check('Bug #4 lock: Save/Load and JSON Export/Import migrate legacy saves onto handcrafted world & scrub combat state', () => {
     let modeEvents = 0, zoneEvents = 0, equipEvents = 0;
     const u1 = eventBus.on('mode:changed', () => { modeEvents++; });
     const u2 = eventBus.on('zone:changed', () => { zoneEvents++; });
     const u3 = eventBus.on('equipment:changed', () => { equipEvents++; });
 
-    gameStore.rollNewWorldSeed(4242);
     gameStore.resetNewGame(['knight', 'cleric', 'ranger']);
+    const canonicalSeed = gameStore.state.worldSeed;
     gameStore.state.gold = 777;
     assert.equal(gameStore.save(2), true);
-    const exported4242 = gameStore.exportSaveJson();
+    const exported = gameStore.exportSaveJson();
 
-    // Switch to another seed #7777 and simulate dirty combat state
-    gameStore.rollNewWorldSeed(7777);
+    // Simulate dirty mid-combat state
     gameStore.resetNewGame(['rogue', 'mage', 'knight']);
     gameStore.state.mode = 'combat';
     gameStore.state.combat = { active: true, round: 3, turn: 'party', activeHeroIndex: 0, selectedAbilityId: '', units: [], hazards: [], telegraphs: [], log: [], regionId: 'montaillou', braziersLit: true };
-    assert.equal(getCachedGameData().world.seed, 7777);
 
-    // Load Slot 2 (Seed #4242) mid-combat -> must restore seed 4242, scrub combat, emit events
+    // Load Slot 2 mid-combat -> must restore gold/party, scrub combat, emit events
     modeEvents = 0; zoneEvents = 0; equipEvents = 0;
     assert.equal(gameStore.load(2), true);
-    assert.equal(gameStore.state.worldSeed, 4242);
-    assert.equal(getCachedGameData().world.seed, 4242);
+    assert.equal(gameStore.state.worldSeed, canonicalSeed);
     assert.equal(gameStore.state.gold, 777);
     assert.equal(gameStore.state.combat, null);
     assert.equal(gameStore.state.mode, 'exploration');
     assert.ok(modeEvents >= 1 && zoneEvents >= 1 && equipEvents >= 1, 'Load must emit mode/zone/equipment events');
 
-    // Import JSON (with legacy missing ringId/wellFed fields) from seed #7777 back to #4242
-    gameStore.rollNewWorldSeed(7777);
-    const parsed = JSON.parse(exported4242);
+    // Import legacy procedural save JSON (different seed + missing ringId/wellFed fields) -> migrates safely onto canonical handcrafted map
+    const parsed = JSON.parse(exported);
+    parsed.worldSeed = 7777;
     delete parsed.party[0].ringId;
     delete parsed.party[0].wellFed;
     assert.equal(gameStore.importSaveJson(JSON.stringify(parsed)), true);
-    assert.equal(gameStore.state.worldSeed, 4242);
-    assert.equal(getCachedGameData().world.seed, 4242);
+    assert.equal(gameStore.state.worldSeed, canonicalSeed);
     assert.equal(gameStore.state.party[0].ringId, null);
     assert.equal(gameStore.state.party[0].wellFed, false);
     assert.equal(gameStore.state.combat, null);
 
     u1(); u2(); u3();
-    // Restore default seed 1308
-    gameStore.rollNewWorldSeed(1308);
   });
 
   // 6. StatusSystem (all 7 statuses, Guarded -50%, Bleed, Burning DoT, cleanse, immunities)
@@ -376,9 +371,9 @@ try {
     gameStore.resetNewGame(['knight', 'mage', 'ranger']);
     gameStore.state.gold = 400;
     const stalls = worldJson.zones.overworld.instances.filter((i) => MARKET_STALL_ASSETS.has(i.asset));
-    assert.equal(stalls.length, 5, `Expected 5 town market stalls in overworld, got ${stalls.length}`);
+    assert.ok(stalls.length >= 9, `Expected >= 9 town market stalls in overworld, got ${stalls.length}`);
     const resolvedIds = stalls.map((s) => resolveStallShopId(s));
-    assert.equal(new Set(resolvedIds).size, 5, `Expected 5 distinct stall shop IDs, got ${JSON.stringify(resolvedIds)}`);
+    assert.equal(new Set(resolvedIds).size, stalls.length, `Expected ${stalls.length} distinct stall shop IDs, got ${JSON.stringify(resolvedIds)}`);
     for (const sid of resolvedIds) {
       const shop = SHOP_REGISTRY[sid];
       assert.ok(shop && shop.stock.length >= 5, `Stall shop ${sid} missing valid stock`);

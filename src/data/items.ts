@@ -94,8 +94,12 @@ export interface ShopDef {
 export const MARKET_STALL_ASSETS = new Set(['terrain_market_stall', 'kit_market_stall_green', 'kit_market_stall_blue']);
 export function resolveStallShopId(inst: { asset: string; region?: string; label?: string }): ShopId {
   const lbl = (inst.label || '').toLowerCase();
+  if (lbl.includes('wool & linen')) return 'stall_montaillou_wool';
+  if (lbl.includes('alpine herb & cheese')) return 'stall_montaillou_herbs';
   if (inst.region === 'montaillou' || lbl.includes('village produce')) return 'stall_montaillou_produce';
   if (inst.region === 'ax_les_thermes' || lbl.includes('ax wool')) return 'stall_ax_wool_spice';
+  if (lbl.includes('cheese & grain')) return 'stall_valfoix_cheese';
+  if (lbl.includes('ironmonger')) return 'stall_valfoix_iron';
   if (inst.asset === 'kit_market_stall_green' || lbl.includes('green herb')) return 'stall_valfoix_produce';
   if (inst.asset === 'kit_market_stall_blue' || lbl.includes('azure') || lbl.includes('spice')) return 'stall_valfoix_spice';
   return 'stall_valfoix_draper';
@@ -128,6 +132,18 @@ export const SHOP_REGISTRY: Record<ShopId, ShopDef> = {
   stall_valfoix_spice: { id: 'stall_valfoix_spice', name: "Raimon's Azure Spice & Trade Stall", keeper: 'Raimon of Perpignan', location: 'Valfoix Market Square (SE)', hasBulkSell: true,
     greeting: 'Catalan spices, mulled claret, alchemical flasks, and silver trade rings hauled over the Pyrenees—plus fair coin for your surplus gear!',
     stock: ['con_spiced_wine', 'con_elixir_saint', 'thr_pitch_oil', 'thr_holy_water', 'thr_ash_chalk', 'ring_karst_signet', 'ring_warm_ash'] },
+  stall_montaillou_wool: { id: 'stall_montaillou_wool', name: 'Montaillou Wool & Linen Stall', keeper: 'Guillemette Maury', location: 'Montaillou Village Square',
+    greeting: 'Carded Pyrenean fleece, warm shepherd cloaks, and linen bolts spun along the la solane terraces!',
+    stock: ['mat_pyrenean_fleece', 'arm_shepherd_wool_cloak', 'arm_indigo_mantle', 'arm_wolf_fur_jerkin', 'rel_shepherd_charm', 'con_hearth_bread'] },
+  stall_montaillou_herbs: { id: 'stall_montaillou_herbs', name: 'Alpine Herb & Cheese Stall', keeper: 'Grazide Lizier', location: 'Montaillou Upper Square',
+    greeting: 'High-pasture gentian, mountain rue, fresh tomme wheels, and cooling frost-salt from the col!',
+    stock: ['mat_ewe_tomme', 'mat_golden_gentian', 'mat_mountain_rue', 'mat_frost_lavender', 'con_gentian_draught', 'thr_frost_salt'] },
+  stall_valfoix_cheese: { id: 'stall_valfoix_cheese', name: 'Pyrenean Cheese & Grain Stall', keeper: 'Béranger the Cheesemonger', location: 'Valfoix Market Square (SW)',
+    greeting: 'Aged Ariège tomme, warm rye loaves, venison cuts, and hearty chestnut stews straight from the valley farms!',
+    stock: ['mat_ewe_tomme', 'mat_raw_venison', 'con_hearth_bread', 'con_mutton_chestnut_stew', 'con_spiced_wine', 'con_rowan_tonic'] },
+  stall_valfoix_iron: { id: 'stall_valfoix_iron', name: 'Ariège Ironmonger Stall', keeper: 'Ramon the Tinker', location: 'Valfoix Market Square (E)',
+    greeting: 'Tempered blades, hunting bows, oil flasks, and ash chalk forged for mountain roads!',
+    stock: ['wpn_tempered_halberd', 'wpn_recurve_horn_bow', 'wpn_nightshade_stiletto', 'thr_pitch_oil', 'thr_ash_chalk', 'ring_soot_sparks'] },
   stall_ax_wool_spice: { id: 'stall_ax_wool_spice', name: 'Ax Thermal Wool & Remedies Stall', keeper: 'Ax Thermal Draper', location: 'Ax-les-Thermes Bath Square',
     greeting: 'Combed mountain fleece, alpine gentian draughts, and hot hearth stews for travelers crossing from Foix to Andorra!',
     stock: ['mat_pyrenean_fleece', 'mat_golden_gentian', 'mat_mountain_rue', 'con_gentian_draught', 'con_mutton_chestnut_stew', 'arm_shepherd_wool_cloak'] },

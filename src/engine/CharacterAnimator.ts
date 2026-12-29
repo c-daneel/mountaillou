@@ -95,10 +95,11 @@ export class CharacterAnimator {
     const stepEntry = (entry: ActorEntry, checkDist: boolean) => {
       let stepDt = safeDt; const pos = entry.worldAnchor.position;
       if (checkDist) {
-        if (!entry.worldAnchor.visible || (!entry.inCombat && (Math.abs(pos.x - focusX) > maxBox || Math.abs(pos.z - focusZ) > maxBox))) return;
+        if (!entry.worldAnchor.visible) return;
         const d3 = Math.hypot(pos.x - focusX, pos.z - focusZ, camH);
-        const wantLow = (!entry.inCombat || camDist > 50) && (entry.lowLod ? d3 > 34 : d3 > 38);
+        const wantLow = (!entry.inCombat || camDist > 50) && (entry.lowLod ? d3 > 25 : d3 > 28);
         if (wantLow !== Boolean(entry.lowLod)) { entry.lowLod = wantLow; entry.actor.setLowLod?.(wantLow); }
+        if (!entry.inCombat && (Math.abs(pos.x - focusX) > maxBox || Math.abs(pos.z - focusZ) > maxBox)) return;
         if (!entry.inCombat) {
           if (d3 > 58) { const mask = entry.moving ? 1 : 3; if (((this.frameTick + idx++) & mask) !== 0) return; stepDt = Math.min(0.08, safeDt * (mask + 1)); }
           else if (!entry.moving && d3 > 20) { if (((this.frameTick + idx++) & 1) !== 0) return; stepDt = Math.min(0.05, safeDt * 2); }

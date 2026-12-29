@@ -10,12 +10,10 @@ import { build } from 'esbuild';
 import { buildAllDungeons } from './build_dungeons.mjs';
 
 const ROOT = 'D:/Montaillou';
-const argSeed = process.argv.find((a) => a.startsWith('--seed='));
-const seed = argSeed ? Number(argSeed.split('=')[1]) : 1308;
 
 const bundled = await build({
   stdin: {
-    contents: `export { generateProceduralOverworld } from './src/world/ProceduralWorldGenerator.ts';
+    contents: `export { buildHandcraftedOverworld } from './scripts/handcrafted_world_builder.ts';
 export { getZonePhysics } from './src/world/WorldPhysics.ts';
 export { packZoneTerrain } from './src/world/worldMath.ts';`,
     resolveDir: ROOT,
@@ -30,14 +28,14 @@ export { packZoneTerrain } from './src/world/worldMath.ts';`,
 
 const tmpModPath = path.join(ROOT, 'scripts/.tmp_proc_gen.mjs');
 fs.writeFileSync(tmpModPath, bundled.outputFiles[0].text);
-const { generateProceduralOverworld, getZonePhysics, packZoneTerrain } = await import(`file:///${tmpModPath.replace(/\\/g, '/')}`);
+const { buildHandcraftedOverworld, getZonePhysics, packZoneTerrain } = await import(`file:///${tmpModPath.replace(/\\/g, '/')}`);
 
 const worldPath = path.join(ROOT, 'world/world_data.json');
 const existing = JSON.parse(fs.readFileSync(worldPath, 'utf8'));
 
 const t0 = Date.now();
 const dungeons = buildAllDungeons(getZonePhysics);
-const freshWorld = generateProceduralOverworld(seed, {
+const freshWorld = buildHandcraftedOverworld({
   zones: dungeons.zones,
   dungeonRegions: dungeons.regions,
   assetManifest: existing.assetManifest,

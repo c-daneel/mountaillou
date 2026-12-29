@@ -27,7 +27,7 @@ function buildPackedBiomeMapTexture(zone: WorldZoneData): THREE.DataTexture {
   const W = zone.width, D = zone.depth, isOverworld = zone.id === 'overworld', slots = new Uint8Array(W * D), data = new Uint8Array(W * D * 4);
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     const idx = z * W + x, tt = zone.tileType[idx] ?? 0, h = zone.height[idx] ?? 0;
-    slots[idx] = isOverworld && h >= 17.5 && tt !== 8 ? 10 : mapTileTypeToAtlasSlot(tt, isOverworld);
+    slots[idx] = isOverworld && h >= 52.0 && tt !== 8 ? 10 : mapTileTypeToAtlasSlot(tt, isOverworld);
   }
   for (let z = 0; z < D; z++) {
     const r0 = z * W, r1 = Math.min(D - 1, z + 1) * W;
@@ -162,7 +162,7 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
             if (rnd() < 0.42) { const [r, g, b] = pickPal(rockP); list.push({ kind: 3, x: rx + (rnd() - 0.5) * 0.7, y: Math.max(-0.02, ry - 0.04), z: rz + (rnd() - 0.5) * 0.7, s: 0.72 + rnd() * 0.9, yaw: rnd() * Math.PI * 2, r, g, b }); }
           }
         }
-        if ((tt !== 0 && tt !== 1 && tt !== 2 && tt !== 9) || h < 0.35 || h > 14.5 || Math.abs((zone.height[idx + 1] ?? h) - h) + Math.abs((zone.height[idx + W] ?? h) - h) > 0.78) continue;
+        if ((tt !== 0 && tt !== 1 && tt !== 2 && tt !== 9) || h < 0.35 || h > 44.0 || Math.abs((zone.height[idx + 1] ?? h) - h) + Math.abs((zone.height[idx + W] ?? h) - h) > 0.82) continue;
         const rx = gx + (rnd() - 0.5) * 1.75, rz = gz + (rnd() - 0.5) * 1.75;
         if (bldgBlocked[Math.round(rz) * W + Math.round(rx)]) continue;
         const ry = getTerrainHeightExact(zone, rx, rz), roll = rnd(), nearRoad = adj(4) || adj(5);
@@ -234,28 +234,30 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   return { group, chunks, dispose: () => { for (const g of allGeos) g.dispose(); leafMat.dispose(); } };
 }
 
-export interface TerrainChunkLOD { mesh: THREE.Mesh; cx: number; cz: number; tier: -1 | 0 | 1 | 2; setTier: (t: -1 | 0 | 1 | 2) => void; dispose: () => void; }
+export interface TerrainChunkLOD { mesh: THREE.Mesh; cx: number; cz: number; tier: -1 | 0 | 1 | 2 | 3; setTier: (t: -1 | 0 | 1 | 2 | 3) => void; dispose: () => void; }
 const EMPTY_CHUNK_GEO = new THREE.BufferGeometry();
 
 function buildOuterSkirt(zone: WorldZoneData): THREE.Mesh {
-  const W = zone.width, D = zone.depth, STEP = Math.max(2, Math.round(W / 120)), rings = W >= 400 ? [0, 32, 95, 220] : [0, 18, 52, 130], perim: Array<{ x: number; z: number; h: number; ox: number; oz: number }> = [];
-  const addEdge = (x: number, z: number, ox: number, oz: number) => perim.push({ x, z, h: zone.height[Math.max(0, Math.min(D - 1, Math.round(z))) * W + Math.max(0, Math.min(W - 1, Math.round(x)))] ?? 2.0, ox, oz });
+  const W = zone.width, D = zone.depth, STEP = Math.max(2, Math.round(W / 120)), rings = W >= 400 ? [0, 48, 145, 310, 520] : [0, 18, 52, 130], perim: Array<{ x: number; z: number; h: number; ox: number; oz: number }> = [];
+  const addEdge = (x: number, z: number, ox: number, oz: number) => perim.push({ x, z, h: zone.height[Math.max(0, Math.min(D - 1, Math.round(z))) * W + Math.max(0, Math.min(W - 1, Math.round(x)))] ?? 8.0, ox, oz });
   for (let x = 0; x < W - 1; x += STEP) addEdge(x, 0, 0, -1); for (let z = 0; z < D - 1; z += STEP) addEdge(W - 1, z, 1, 0);
   for (let x = W - 1; x > 0; x -= STEP) addEdge(x, D - 1, 0, 1); for (let z = D - 1; z > 0; z -= STEP) addEdge(0, z, -1, 0);
   const P = perim.length, R = rings.length, positions = new Float32Array(P * R * 3), colors = new Float32Array(P * R * 3), indices: number[] = [];
-  const cLowGrass = new THREE.Color(0x3a5428), cForest = new THREE.Color(0x2d4425), cRock = new THREE.Color(0x636764), cSnow = new THREE.Color(0xcfd7e0), cMist = new THREE.Color(0x54687a), tmp = new THREE.Color();
+  const cLowGrass = new THREE.Color(0x475e2c), cForest = new THREE.Color(0x314a27), cRock = new THREE.Color(0x7c7f82), cSnow = new THREE.Color(0xe6edf5), cMist = new THREE.Color(0x6b829c), tmp = new THREE.Color();
   for (let r = 0; r < R; r++) {
     const dist = rings[r], t = r / (R - 1);
     for (let i = 0; i < P; i++) {
       const p = perim[i], rx = p.x - W * 0.5, rz = p.z - D * 0.5, rl = Math.hypot(rx, rz) || 1;
       const dx = p.ox * 0.55 + (rx / rl) * 0.45, dz = p.oz * 0.55 + (rz / rl) * 0.45, dl = Math.hypot(dx, dz) || 1;
       const wx = p.x + (dx / dl) * dist, wz = p.z + (dz / dl) * dist;
-      const wave = Math.sin(wx * 0.032 + wz * 0.025) * 4.2 + Math.cos(wx * 0.058 - wz * 0.041) * 2.4, northBoost = wz < 30 ? Math.min(18, (30 - wz) * 0.14) : 0;
-      const wy = (r === 0 ? p.h : Math.max(zone.waterLevel + 0.6, p.h)) + (r === 0 ? -0.02 : (3.5 * t + 11 * t * t + northBoost * t + wave * t));
+      const ridgeA = 1 - Math.abs(Math.sin(wx * 0.011 + wz * 0.009) * Math.cos(wx * 0.008 - wz * 0.013));
+      const ridgeB = Math.abs(Math.sin(wx * 0.024 - wz * 0.019)) * 18.0;
+      const northBoost = wz < 60 ? Math.min(38, (60 - wz) * 0.14) : 0;
+      const wy = r === 0 ? p.h - 0.04 : Math.max(zone.waterLevel + 4.0, p.h) + (14 * t + 68 * t * t * ridgeA + ridgeB * t + northBoost * t);
       const vIdx = (r * P + i) * 3;
       positions[vIdx] = wx; positions[vIdx + 1] = wy; positions[vIdx + 2] = wz;
-      if (wy >= 17.2) tmp.copy(cSnow); else if (wy >= 12.2) tmp.copy(cRock).lerp(cSnow, (wy - 12.2) / 5); else tmp.copy(cLowGrass).lerp(cForest, Math.min(1, t * 1.1));
-      tmp.lerp(cMist, t * t * 0.72); colors[vIdx] = tmp.r; colors[vIdx + 1] = tmp.g; colors[vIdx + 2] = tmp.b;
+      if (wy >= 66) tmp.copy(cSnow); else if (wy >= 42) tmp.copy(cRock).lerp(cSnow, (wy - 42) / 24); else if (wy >= 24) tmp.copy(cForest).lerp(cRock, (wy - 24) / 18); else tmp.copy(cLowGrass).lerp(cForest, Math.min(1, t * 1.1));
+      tmp.lerp(cMist, t * t * 0.42); colors[vIdx] = tmp.r; colors[vIdx + 1] = tmp.g; colors[vIdx + 2] = tmp.b;
     }
   }
   for (let r = 0; r < R - 1; r++) for (let i = 0; i < P; i++) { const ni = (i + 1) % P, a = r * P + i, b = r * P + ni, c = (r + 1) * P + i, d = (r + 1) * P + ni; indices.push(a, b, c, b, d, c); }
@@ -272,16 +274,18 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
     uGrid: { value: showTileGrid ? 1.0 : 0.0 }, uWaterLevel: { value: zone.waterLevel }, uIsOverworld: { value: isOverworld ? 1.0 : 0.0 },
   };
   const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  material.customProgramCacheKey = () => 'mont_terrain_lambert_v6_fast';
+  material.customProgramCacheKey = () => 'mont_terrain_lambert_v7_pyrenees';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nuniform float uWaterLevel, uIsOverworld;\nvarying vec3 vWPos; varying vec4 vTData; varying float vCliffAxis;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec4 wp = modelMatrix * vec4(transformed, 1.0); vec3 wn = normalize(mat3(modelMatrix) * objectNormal); vWPos = wp.xyz;
-        float macro1 = 0.91 + 0.09 * sin(wp.x * 0.14 + 0.5) * cos(wp.z * 0.16 - 0.3), macro2 = 0.96 + 0.04 * sin(wp.x * 0.55 - wp.z * 0.42);
-        float rockMix = smoothstep(0.16, 0.44, clamp(1.0 - wn.y, 0.0, 1.0)) * 0.94, snowMix = uIsOverworld > 0.5 ? smoothstep(14.8, 19.8, wp.y) * smoothstep(0.42, 0.80, wn.y) * 0.88 : 0.0;
-        float dryMask = smoothstep(uWaterLevel - 0.04, uWaterLevel + 0.16, wp.y), snowFade = uIsOverworld > 0.5 ? (1.0 - smoothstep(15.5, 20.5, wp.y)) : 1.0;
+        float macro1 = 0.90 + 0.10 * sin(wp.x * 0.08 + 0.5) * cos(wp.z * 0.09 - 0.3), macro2 = 0.95 + 0.05 * sin(wp.x * 0.38 - wp.z * 0.31);
+        float slope = clamp(1.0 - wn.y, 0.0, 1.0);
+        float rockMix = smoothstep(0.11, 0.32, slope) * 0.96;
+        float snowMix = uIsOverworld > 0.5 ? smoothstep(42.0, 58.0, wp.y) * smoothstep(0.38, 0.74, wn.y) * 0.92 : 0.0;
+        float dryMask = smoothstep(uWaterLevel - 0.04, uWaterLevel + 0.16, wp.y), snowFade = uIsOverworld > 0.5 ? (1.0 - smoothstep(46.0, 60.0, wp.y)) : 1.0;
         vTData = vec4(macro1 * macro2, rockMix, snowMix, smoothstep(0.72, 0.90, wn.y) * dryMask * snowFade * (1.0 - smoothstep(32.0, 66.0, length(cameraPosition - wp.xyz))));
         vCliffAxis = abs(wn.x) >= abs(wn.z) ? 1.0 : 0.0;`);
     shader.fragmentShader = shader.fragmentShader
@@ -305,7 +309,15 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
           vec3 c11 = (s11 == s00) ? c00 : ((s11 == s10) ? c10 : ((s11 == s01) ? c01 : sampleBiomeCol(s11, vWPos.xz)));
           groundCol = mix(mix(c00, c10, w.x), mix(c01, c11, w.x), w.y);
         }
-        if (vTData.y > 0.01) { vec3 cliffCol = sampleBiomeCol(7.0, (vCliffAxis > 0.5 ? vec2(vWPos.z, vWPos.y) : vec2(vWPos.x, vWPos.y)) * 0.55); if (uIsOverworld < 0.5) cliffCol *= 0.44; groundCol = mix(groundCol, cliffCol, vTData.y); }
+        if (vTData.y > 0.01) {
+          vec2 cUV = (vCliffAxis > 0.5 ? vec2(vWPos.z, vWPos.y) : vec2(vWPos.x, vWPos.y)) * 0.42;
+          vec3 cliffCol = sampleBiomeCol(7.0, cUV);
+          float strata = 0.86 + 0.14 * sin(vWPos.y * 2.25 + sin(vWPos.x * 0.18 + vWPos.z * 0.15) * 1.4);
+          float fracture = 0.91 + 0.09 * sin((vWPos.x + vWPos.z) * 1.15);
+          cliffCol = mix(cliffCol, vec3(0.56, 0.55, 0.52), uIsOverworld * 0.36) * strata * fracture;
+          if (uIsOverworld < 0.5) cliffCol *= 0.44;
+          groundCol = mix(groundCol, cliffCol, vTData.y);
+        }
         if (vTData.z > 0.01) groundCol = mix(groundCol, sampleBiomeCol(10.0, vWPos.xz), vTData.z);
         groundCol *= vTData.x;
         if (uGrid > 0.5 && vTData.w > 0.02) {
@@ -341,23 +353,24 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
     }
     geo.computeBoundingSphere(); return geo;
   };
-  const CHUNK = isOverworld && W >= 400 ? 64 : 48, STEPS: readonly [number, number, number] = [1, 2, 4];
+  const CHUNK = isOverworld && W >= 400 ? 64 : 48, STEPS: readonly [number, number, number, number] = [1, 2, 4, 8];
   for (let cz = 0; cz < D - 1; cz += CHUNK) for (let cx = 0; cx < W - 1; cx += CHUNK) {
     const segX = Math.min(CHUNK, W - 1 - cx), segZ = Math.min(CHUNK, D - 1 - cz), midX = cx + segX * 0.5, midZ = cz + segZ * 0.5;
     const initDist = Math.hypot(midX - initialFocusX, midZ - initialFocusZ);
-    const startTier: -1 | 0 | 1 | 2 = !isOverworld ? 0 : initDist <= 74 ? 0 : initDist <= 145 ? 1 : initDist <= 280 ? 2 : -1;
-    const geos: [THREE.BufferGeometry | null, THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [null, null, null];
-    if (startTier !== -1) geos[startTier] = buildChunkGeo(cx, cz, segX, segZ, STEPS[startTier], 0.4);
-    const mesh = new THREE.Mesh(startTier !== -1 ? geos[startTier]! : EMPTY_CHUNK_GEO, material);
-    mesh.visible = startTier !== -1;
+    const startTier: -1 | 0 | 1 | 2 | 3 = !isOverworld ? 0 : initDist <= 74 ? 0 : initDist <= 148 ? 1 : initDist <= 290 ? 2 : 3;
+    const geos: [THREE.BufferGeometry | null, THREE.BufferGeometry | null, THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [null, null, null, null];
+    geos[startTier] = buildChunkGeo(cx, cz, segX, segZ, STEPS[startTier], 0.4);
+    const mesh = new THREE.Mesh(geos[startTier]!, material);
+    mesh.visible = true;
+    mesh.castShadow = startTier <= 1;
     mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); group.add(mesh); terrainMeshes.push(mesh);
     const chunk: TerrainChunkLOD = {
       mesh, cx: midX, cz: midZ, tier: startTier,
       setTier: (t) => {
         chunk.tier = t;
-        if (t === -1) { mesh.visible = false; return; }
+        if (t === -1) { mesh.visible = false; mesh.castShadow = false; return; }
         geos[t] ??= buildChunkGeo(cx, cz, segX, segZ, STEPS[t], 0.4);
-        mesh.geometry = geos[t]!; mesh.visible = true;
+        mesh.geometry = geos[t]!; mesh.visible = true; mesh.castShadow = t <= 1;
       },
       dispose: () => { for (const g of geos) g?.dispose(); },
     };

@@ -10,7 +10,7 @@ import { gameStore } from '../core/gameState';
 import type { FurnitureStyle, SignpostTarget, StallTarget, WellTarget, WorldData, WorldInstance, WorldPickupData, WorldRegionData, WorldZoneData, ZoneId } from '../core/types';
 import { MARKET_STALL_ASSETS, resolveStallShopId } from '../data/items';
 import { OVERWORLD_REGION_DUNGEON } from '../data/regions';
-import { DEFAULT_WORLD_SEED } from '../world/ProceduralWorldGenerator';
+import { DEFAULT_WORLD_SEED } from '../world/worldMath';
 import { getAssetFootprint } from '../world/footprints';
 import { buildRiverSystem } from '../world/worldMath';
 import { computeSnappedY, getZonePhysics, type WalkSurfaceInstance } from '../world/WorldPhysics';
@@ -73,7 +73,7 @@ interface BatchedPool {
 type BatchedHandle = { pool: BatchedPool; instIds: number[] };
 interface InstancedPropBucket {
   key: string; asset: string; cx: number; cz: number; radius: number; placements: StaticPlacement[];
-  loaded: boolean; loading: boolean; visible: boolean; lodTier?: 0 | 1 | 2; appliedTier?: -1 | 0 | 1 | 2;
+  loaded: boolean; loading: boolean; visible: boolean; lodTier?: -1 | 0 | 1 | 2; appliedTier?: -1 | 0 | 1 | 2;
   batchedHandles: BatchedHandle[]; fallbackMeshes: THREE.InstancedMesh[]; lod1Handles?: BatchedHandle[]; lod2Handles?: BatchedHandle[];
 }
 interface ExtractedSubmesh {
@@ -121,6 +121,14 @@ const STATIC_ASSET_LIGHTS: Record<string, StaticLightSpec> = {
   terrain_crypt_altar: [0, 1.55, 0.25, 0xc064ff, 8.0, 13.0, true, 1.0],
   dng_prop_ossuary_niche_wall: [0, 1.04, 0.55, 0xff9e44, 4.0, 7.8, true, 1.0],
   prop_crypt_wall_alcove: [0, 1.04, 0.55, 0xff9e44, 4.0, 7.8, true, 1.0],
+  kit_stone_signal_brazier: [0, 2.05, 0, 0xff8424, 11.5, 16.0, true, 0.42],
+  kit_watchtower_beacon_plinth: [0, 1.65, 0, 0xff8c28, 12.0, 17.5, true, 0.42],
+  kit_smelting_furnace_kiln: [0, 0.95, 1.35, 0xff6e1f, 9.8, 14.0, true, 0.36],
+  kit_castrum_arched_gate: [0.98, 2.18, 0.95, 0xffb454, 5.2, 9.5, true, 0.06],
+  kit_occitan_ostal_a: [0, 1.55, 1.95, 0xffb258, 4.6, 8.8, true, 0.02],
+  kit_occitan_ostal_b: [0, 1.65, 1.95, 0xffb258, 4.8, 9.0, true, 0.02],
+  kit_thermal_arcaded_hospice: [0, 2.45, 2.25, 0xffb85c, 6.2, 11.5, true, 0.04],
+  kit_thermal_stepped_pool: [0, 0.85, 0, 0x38d8e0, 5.2, 10.5, false, 0.16],
 };
 const GRAND_LIGHT_BUILDINGS = new Set([
   'terrain_tavern_inn', 'bldg_montaillou_chateau', 'bldg_carnesses_chapel',
@@ -711,13 +719,17 @@ export class WorldStreamer {
   private enqueueCharPrewarm(asset: string, label?: string): void {
     const k = `${asset}|${label || ''}`; if (this.charPrewarmSeen.has(k) || isEntityGeometryCached(asset, label)) return;
     this.charPrewarmSeen.add(k); this.charPrewarmQueue.push([asset, label]);
-    if (!this.charPrewarmTimer) this.charPrewarmTimer = window.setTimeout(() => this.drainCharPrewarm(), 6);
+    if (!this.charPrewarmTimer) this.charPrewarmTimer = window.setTimeout(() => this.drainCharPrewarm(), 140);
   }
   private drainCharPrewarm(): void {
     this.charPrewarmTimer = 0; const bundle = getCharAssetsSync();
-    if (!bundle) { if (this.charPrewarmQueue.length) preloadCharacterAssets().then(() => { if (!this.charPrewarmTimer && this.charPrewarmQueue.length) this.charPrewarmTimer = window.setTimeout(() => this.drainCharPrewarm(), 6); }); return; }
+    if (!bundle) { if (this.charPrewarmQueue.length) preloadCharacterAssets().then(() => { if (!this.charPrewarmTimer && this.charPrewarmQueue.length) this.charPrewarmTimer = window.setTimeout(() => this.drainCharPrewarm(), 140); }); return; }
+    if (gameStore.state.party.some((h) => Math.abs(h.gridX - Math.round(h.gridX)) > 1e-3 || Math.abs(h.gridZ - Math.round(h.gridZ)) > 1e-3)) {
+      if (this.charPrewarmQueue.length > 0) this.charPrewarmTimer = window.setTimeout(() => this.drainCharPrewarm(), 180);
+      return;
+    }
     while (this.charPrewarmQueue.length > 0) { const [asset, label] = this.charPrewarmQueue.shift()!; if (!isEntityGeometryCached(asset, label)) { prewarmEntityGeometry(bundle, asset, label); break; } }
-    if (this.charPrewarmQueue.length > 0) this.charPrewarmTimer = window.setTimeout(() => this.drainCharPrewarm(), 6);
+    if (this.charPrewarmQueue.length > 0) this.charPrewarmTimer = window.setTimeout(() => this.drainCharPrewarm(), 140);
   }
   public prefetchZoneAssets(zoneId: ZoneId): void {
     if (this.prefetchedZones.has(zoneId) || !this.worldData) return;
@@ -825,8 +837,8 @@ export class WorldStreamer {
     const mats = getBatchedWorldMaterials();
     const caps: Record<typeof zoneKind, Array<[BatchPoolKey, THREE.Material, boolean, boolean, number, number, number]>> = {
       overworld: [
-        ['matteShadow', mats.matte, true, true, 7200, 320000, 640000], ['matteNoShadow', mats.matte, false, true, 6400, 180000, 360000],
-        ['flock', mats.flock, true, true, 4800, 180000, 460000], ['flockNoShadow', mats.flock, false, true, 3600, 64000, 192000],
+        ['matteShadow', mats.matte, true, true, 16384, 360000, 720000], ['matteNoShadow', mats.matte, false, true, 20480, 220000, 440000],
+        ['flock', mats.flock, true, true, 16384, 200000, 500000], ['flockNoShadow', mats.flock, false, true, 16384, 96000, 260000],
         ['metal', mats.metal, true, true, 512, 49152, 98304], ['emissive', mats.emissive, false, false, 640, 32768, 65536], ['water', mats.water, false, true, 96, 24576, 49152],
       ],
       interior: [
@@ -921,7 +933,7 @@ export class WorldStreamer {
     if (!isInt) this.scheduleOverworldMicroFlora(zone);
     this.buildChunkedWater(zone); this.buildZoneLights(zone); this.buildChimneySmoke(zone); this.buildAlpineSnow(zone); this.buildInteractivePickups(zone);
     this.initBatchedPools(zone.id === 'overworld' ? 'overworld' : isInt ? 'interior' : 'dungeon');
-    const bucketMap = new Map<string, InstancedPropBucket>(), QUAD = zone.id === 'overworld' && zone.width >= 400 ? 64 : 32, usedEntityTiles = new Set<string>();
+    const bucketMap = new Map<string, InstancedPropBucket>(), QUAD = 32, usedEntityTiles = new Set<string>();
     const ringColors: Record<string, number> = { enemy: 0xef4444, npc: 0xf59e0b, hearth: 0x38bdf8, portal: 0xa855f7, chest: 0xfacc15 };
     const pendingRings: Array<{ x: number; y: number; z: number; scale: number; color: number; isPickup: boolean; entity?: SpawnedProp; pickupId?: string }> = [];
     for (const [pid, pEntry] of this.pickupMeshes.entries()) {
@@ -1039,7 +1051,7 @@ export class WorldStreamer {
       for (const p of b.placements) { sx += p.x; sz += p.z; }
       b.cx = sx / b.placements.length; b.cz = sz / b.placements.length;
       for (const p of b.placements) maxR = Math.max(maxR, Math.hypot(p.x - b.cx, p.z - b.cz));
-      b.radius = maxR + 6; this.instancedBuckets.push(b);
+      b.radius = maxR + 3; this.instancedBuckets.push(b);
     }
     if (zone.id === 'overworld') {
       for (const b of this.instancedBuckets) if (SCENERY_LOD_ASSETS.has(b.asset)) b.lodTier = 1;
@@ -1152,10 +1164,11 @@ export class WorldStreamer {
     for (let bz = 0; bz < D - 1; bz += WCELL) for (let bx = 0; bx < W - 1; bx += WCELL) {
       const pos: number[] = [], flow: number[] = [], depth: number[] = [], idxArr: number[] = [];
       const pushV = (vx: number, vz: number) => {
-        pos.push(vx, waterY, vz);
+        const wy = rivers ? rivers.waterHeightAt(vx, vz) : waterY;
+        pos.push(vx, wy, vz);
         if (rivers) { const s = rivers.nearestSample(vx, vz).sample; flow.push(s.tx, s.tz); } else flow.push(0.25, 0.97);
         const h = zone.height[Math.min(D - 1, Math.max(0, vz)) * W + Math.min(W - 1, Math.max(0, vx))];
-        depth.push(Math.max(0, Math.min(1, (waterY - Math.max(-1.4, h)) / 1.45)));
+        depth.push(Math.max(0, Math.min(1, (wy - Math.max(wy - 1.6, h)) / 1.45)));
       };
       let vBase = 0;
       const maxZ = Math.min(D - 1, bz + WCELL), maxX = Math.min(W - 1, bx + WCELL);
@@ -1165,7 +1178,8 @@ export class WorldStreamer {
         for (let z = Math.max(0, cz - 1); z <= Math.min(D - 1, zEnd + 1) && !hasWater; z++) {
           for (let x = Math.max(0, cx - 1); x <= Math.min(W - 1, xEnd + 1); x++) {
             const idx = z * W + x, tt = zone.tileType[idx], h = zone.height[idx];
-            if (tt === 8 || tt === 13 || (!isSub && h < waterY + 0.04) || (isSub && h > -1.6 && h < waterY + 0.04)) { hasWater = true; break; }
+            const wy = rivers ? rivers.waterYGrid[idx] : waterY;
+            if (tt === 8 || tt === 13 || (!isSub && h < wy + 0.04 && rivers && rivers.waterDistGrid[idx] < 2.2) || (isSub && h > -1.6 && h < waterY + 0.04)) { hasWater = true; break; }
           }
         }
         if (!hasWater) continue;
@@ -1182,6 +1196,29 @@ export class WorldStreamer {
       }
     }
     if (isSub) return;
+    // Animated foaming waterfall sheets at every river cascade elevation drop
+    if (rivers && rivers.waterfallDrops.length > 0) {
+      const fallMat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime },
+        vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `uniform float uTime; varying vec2 vUv; void main() {
+          float s1 = 0.5 + 0.5 * sin(vUv.y * 22.0 + uTime * 9.5 + sin(vUv.x * 16.0) * 1.4);
+          float s2 = 0.5 + 0.5 * sin(vUv.y * 38.0 + uTime * 14.0 - vUv.x * 10.0);
+          float foam = clamp(s1 * 0.55 + s2 * 0.45 + smoothstep(0.22, 0.0, vUv.y) * 0.65 + smoothstep(0.84, 1.0, vUv.y) * 0.45, 0.0, 1.0);
+          float edge = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
+          vec3 col = mix(vec3(0.24, 0.72, 0.82), vec3(0.95, 0.99, 1.0), smoothstep(0.32, 0.85, foam));
+          gl_FragColor = vec4(col, edge * (0.68 + 0.28 * foam));
+        }`,
+      });
+      for (const drop of rivers.waterfallDrops) {
+        const hDrop = Math.max(1.6, drop.yTop - drop.yBot + 0.5);
+        const fg = new THREE.PlaneGeometry(Math.max(4.4, drop.w), hDrop);
+        const fm = new THREE.Mesh(fg, fallMat);
+        fm.position.set(drop.x, (drop.yTop + drop.yBot) * 0.5, drop.z);
+        fm.rotation.set(-0.32, drop.yaw, 0, 'YXZ');
+        this.waterGroup.add(fm);
+      }
+    }
     // Animated flowing fountain water jets, rippling basin pool & splash rings for every town fountain
     const fountains = zone.instances.filter((i) => i.asset === 'prop_town_fountain_plaza');
     if (fountains.length > 0) {
@@ -1411,7 +1448,7 @@ export class WorldStreamer {
       this.instancedPropsGroup.add(im); fallbacks.push(im);
     }
     bucket.batchedHandles = handles; bucket.fallbackMeshes = fallbacks; bucket.loaded = bucket.visible = true; bucket.loading = false;
-    if (TREE_ASSETS.has(bucket.asset)) { bucket.appliedTier = -1; this.applyBucketVisibility(bucket); }
+    if (SCENERY_LOD_ASSETS.has(bucket.asset)) { bucket.appliedTier = -1; this.applyBucketVisibility(bucket); }
     eventBus.emit('scene:shadowsDirty');
   }
   private mountSpawnedEntity(entry: SpawnedProp, bundle: CharAssetBundle): void {
@@ -1427,10 +1464,10 @@ export class WorldStreamer {
     this.lastStreamCheck = nowMs; this.lastFocusX = focusX; this.lastFocusZ = focusZ; this.lastCamDist = camDist;
     const streamStart = performance.now(), isOverworld = this.activeZone.id === 'overworld';
     const perfMode = gameStore.state.settings.graphicsQuality === 'performance';
-    const isPartySelect = gameStore.state.mode === 'party_select', zoomBoost = Math.max(0, (camDist - 24) * 2.35);
+    const isPartySelect = gameStore.state.mode === 'party_select', zoomBoost = Math.max(0, (camDist - 24) * 2.85);
     const isInt = isInteriorZone(this.activeZone.id);
-    const loadRadius = radiusOverride ?? (isOverworld ? (isPartySelect ? 54 : (perfMode ? 94 : 116) + zoomBoost) : isInt ? 48 : 86 + zoomBoost);
-    const hideRadius = isOverworld ? (perfMode ? 112 : 138) + zoomBoost : isInt ? 56 : 104 + zoomBoost;
+    const loadRadius = radiusOverride ?? (isOverworld ? (isPartySelect ? 54 : (perfMode ? 78 : 96) + zoomBoost * 1.18) : isInt ? 48 : 86 + zoomBoost);
+    const hideRadius = isOverworld ? (perfMode ? 94 : 114) + zoomBoost * 1.18 : isInt ? 56 : 104 + zoomBoost;
     let queued = 0, moreWork = false;
     this.updateActiveLightPool(focusX, focusZ, nowMs * 0.001, camDist, true); this.updateMicroFloraVisibility(focusX, focusZ, camDist);
     const camH = Math.max(0, (camDist - 12) * 1.04), setBVis = (b: InstancedPropBucket, vis: boolean) => {
@@ -1439,36 +1476,47 @@ export class WorldStreamer {
       for (const im of b.fallbackMeshes) im.visible = vis;
     };
     if (isOverworld) {
-      const tCamH = Math.max(0, (camDist - 16) * 0.95), t0 = perfMode ? 52 : 74, t1 = perfMode ? 118 : 155, tCull = 295 + Math.max(0, (camDist - 24) * 2.2);
-      const chunkSwap: Array<{ tc: TerrainChunkLOD; want: -1 | 0 | 1 | 2; d: number }> = [];
+      const tCamH = Math.max(0, (camDist - 16) * 0.95), t0 = perfMode ? 52 : 72, t1 = perfMode ? 112 : 144;
+      const t2 = 175 + Math.max(0, (camDist - 24) * 3.2), t3 = 260 + Math.max(0, (camDist - 24) * 5.2);
+      const chunkSwap: Array<{ tc: TerrainChunkLOD; want: -1 | 0 | 1 | 2 | 3; d: number }> = [];
       for (const tc of this.terrainChunks) {
         const d = Math.hypot(tc.cx - focusX, tc.cz - focusZ, tCamH);
-        const want: -1 | 0 | 1 | 2 = d <= t0 ? 0 : d <= t1 ? 1 : d <= tCull ? 2 : -1;
+        const want: -1 | 0 | 1 | 2 | 3 = d <= t0 ? 0 : d <= t1 ? 1 : d <= t2 ? 2 : d <= t3 ? 3 : -1;
         if (want !== tc.tier) chunkSwap.push({ tc, want, d });
       }
       if (chunkSwap.length > 1) chunkSwap.sort((a, b) => a.d - b.d);
+      let builtChunks = 0;
       for (const { tc, want } of chunkSwap) {
-        if (isSyncTransition && want === 0 && performance.now() - streamStart > 10) { moreWork = true; break; }
+        if (want >= 0 && builtChunks >= 14 && performance.now() - streamStart > (isSyncTransition ? 10 : 8)) { moreWork = true; break; }
         tc.setTier(want);
+        if (want >= 0) builtChunks++;
       }
     }
     // 1. Prioritize static architecture & prop buckets FIRST so buildings/rooms never wait behind town NPCs/wildlife
     const activeZoneRef = this.activeZone, pendingBuckets: Array<{ bucket: InstancedPropBucket; dist: number }> = [];
-    const treeL0 = perfMode ? 40 : 52, treeL1 = perfMode ? 105 : 138;
-    const rockL0 = perfMode ? 36 : 48, rockL1 = perfMode ? 96 : 128;
-    const folL0 = perfMode ? 30 : 42, folL1 = perfMode ? 82 : 112;
+    const treeL0 = perfMode ? 18 : 22, treeL1 = perfMode ? 46 : 58;
+    const rockL0 = perfMode ? 20 : 24, rockL1 = perfMode ? 46 : 56;
+    const folL0 = perfMode ? 16 : 20, folL1 = perfMode ? 38 : 48;
+    const sceneryMaxR = (perfMode ? 135 : 170) + Math.max(0, (camDist - 24) * 5.6);
     let treeShadowsDirty = false;
     for (const bucket of this.instancedBuckets) {
-      const distToEdge = Math.max(0, Math.hypot(bucket.cx - focusX, bucket.cz - focusZ) - bucket.radius), a = bucket.asset;
+      const centerDist = Math.hypot(bucket.cx - focusX, bucket.cz - focusZ);
+      const distToEdge = Math.max(0, centerDist - bucket.radius), a = bucket.asset;
       if (isOverworld && !isPartySelect && !radiusOverride && SCENERY_LOD_ASSETS.has(a)) {
+        if (distToEdge > sceneryMaxR) {
+          bucket.lodTier = -1;
+          if (this.applyBucketVisibility(bucket)) treeShadowsDirty = true;
+          continue;
+        }
+        const lodDist = centerDist;
         const l0 = TREE_ASSETS.has(a) ? treeL0 : ROCK_LOD_ASSETS.has(a) ? rockL0 : folL0;
         const l1 = TREE_ASSETS.has(a) ? treeL1 : ROCK_LOD_ASSETS.has(a) ? rockL1 : folL1;
-        const d3 = Math.hypot(distToEdge, camH), farTier: 1 | 2 = d3 <= l1 ? 1 : 2;
+        const d3 = Math.hypot(lodDist, camH), farTier: 1 | 2 = d3 <= l1 ? 1 : 2;
         if (d3 <= l0) {
           bucket.lodTier = 0;
           if (this.applyBucketVisibility(bucket)) treeShadowsDirty = true;
           if (!bucket.loaded && !bucket.loading) pendingBuckets.push({ bucket, dist: distToEdge });
-        } else if (d3 > l0 + 6 || bucket.lodTier !== 0) {
+        } else if (d3 > l0 + 5 || bucket.lodTier !== 0) {
           bucket.lodTier = farTier;
           if (this.applyBucketVisibility(bucket)) treeShadowsDirty = true;
         }
@@ -1497,11 +1545,11 @@ export class WorldStreamer {
       }).catch(() => { bucket.loading = false; });
     }
     // 2. Spawned NPCs, enemies, wildlife & interactive portals (priority-sorted + cache-aware sync budget!)
-    const entLoad = isOverworld && !radiusOverride ? (isPartySelect ? 38 : (perfMode ? 82 : 108) + zoomBoost * 0.92) : loadRadius;
+    const entLoad = isOverworld && !radiusOverride ? (isPartySelect ? 38 : (perfMode ? 58 : 74) + zoomBoost * 1.15) : loadRadius;
     const entHide = isOverworld && !radiusOverride ? entLoad + 14 : hideRadius;
-    const wildLoad = isOverworld && !radiusOverride ? (perfMode ? 76 : 100) + zoomBoost * 0.88 : entLoad;
-    const critLoad = isOverworld && !radiusOverride ? (perfMode ? 52 : 72) + zoomBoost * 0.72 : entLoad;
-    const poiLoad = isOverworld && !radiusOverride ? (perfMode ? 104 : 136) + zoomBoost : loadRadius;
+    const wildLoad = isOverworld && !radiusOverride ? (perfMode ? 54 : 68) + zoomBoost * 1.10 : entLoad;
+    const critLoad = isOverworld && !radiusOverride ? (perfMode ? 40 : 52) + zoomBoost * 0.90 : entLoad;
+    const poiLoad = isOverworld && !radiusOverride ? (perfMode ? 96 : 128) + zoomBoost * 1.15 : loadRadius;
     const pendingEntities: Array<{ entry: SpawnedProp; prio: number }> = [];
     for (const entry of this.spawnedProps) {
       if (!this.isSpawnedEntityActive(entry)) { entry.group.visible = false; continue; }
@@ -1653,7 +1701,7 @@ export class WorldStreamer {
     if (z) {
       const { origin: o, direction: d } = this.raycaster.ray, W = z.width, D = z.depth, isOw = z.id === 'overworld';
       const slab = (ov: number, dv: number, lo: number, hi: number): [number, number] => Math.abs(dv) < 1e-6 ? (ov >= lo && ov <= hi ? [-1e9, 1e9] : [1, 0]) : [Math.min((lo - ov) / dv, (hi - ov) / dv), Math.max((lo - ov) / dv, (hi - ov) / dv)];
-      const [tx0, tx1] = slab(o.x, d.x, -0.5, W - 0.5), [ty0, ty1] = slab(o.y, d.y, -3.5, 120), [tz0, tz1] = slab(o.z, d.z, -0.5, D - 0.5);
+      const [tx0, tx1] = slab(o.x, d.x, -0.5, W - 0.5), [ty0, ty1] = slab(o.y, d.y, -3.5, 160), [tz0, tz1] = slab(o.z, d.z, -0.5, D - 0.5);
       let t = Math.max(0.4, tx0, ty0, tz0), tMax = Math.min(walkHit ? walkHit.distance : 950, tx1, ty1, tz1), prevT = t;
       for (; t <= tMax; prevT = t, t += 0.42) {
         const px = o.x + d.x * t, py = o.y + d.y * t, pz = o.z + d.z * t;

@@ -267,8 +267,10 @@ function weldByPosition(srcGeo) {
   return g;
 }
 
-function simplifyPerShell(srcGeo, keepRatio, minShellVerts, posWeld = false) {
-  const w = posWeld ? weldByPosition(srcGeo) : BufferGeometryUtils.mergeVertices(srcGeo.clone());
+function simplifyPerShell(srcGeo, keepRatio, minShellVerts, maxShells = 999, minDiagRatio = 0) {
+  const w = weldByPosition(srcGeo);
+  w.computeBoundingBox();
+  const primDiag = w.boundingBox ? w.boundingBox.min.distanceTo(w.boundingBox.max) : 1;
   const pa = w.getAttribute('position'), na = w.getAttribute('normal'), ca = w.getAttribute('color'), ix = w.getIndex();
   const n = pa.count, par = Int32Array.from({ length: n }, (_, i) => i);
   const find = (x) => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
@@ -282,8 +284,22 @@ function simplifyPerShell(srcGeo, keepRatio, minShellVerts, posWeld = false) {
     let s = shells.get(r); if (!s) { s = []; shells.set(r, s); }
     s.push(ix.getX(i), ix.getX(i + 1), ix.getX(i + 2));
   }
-  const parts = [];
+  const shellRecs = [];
   for (const tris of shells.values()) {
+    let minX = 1e9, minY = 1e9, minZ = 1e9, maxX = -1e9, maxY = -1e9, maxZ = -1e9;
+    for (const vi of tris) {
+      const x = pa.getX(vi), y = pa.getY(vi), z = pa.getZ(vi);
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    }
+    shellRecs.push({ tris, diag: Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) });
+  }
+  shellRecs.sort((a, b) => b.diag - a.diag);
+  const minDiag = primDiag * minDiagRatio;
+  const keptShells = shellRecs.filter((s, idx) => idx < 4 || (idx < maxShells && s.diag >= minDiag));
+  const parts = [];
+  for (const { tris } of keptShells) {
     const map = new Map(), p = [], nm = [], cl = [], id = [];
     for (const vi of tris) {
       let ni = map.get(vi);
@@ -430,12 +446,12 @@ for (const asset of ALL_LOD_ASSETS) {
     const mn = pr.matName.toLowerCase();
     const isFlock = mn.includes('flock');
     const matIndex = mn.includes('emissive') ? 3 : mn.includes('metal') ? 2 : isFlock ? 1 : 0;
-    const r1 = isRock ? 0.46 : isFoliage ? 0.48 : isFlock ? 0.34 : 0.44;
-    const m1 = isRock ? 12 : isFoliage ? 6 : isFlock ? 12 : 8;
-    const r2 = isRock ? 0.24 : isFoliage ? 0.26 : isFlock ? 0.16 : 0.24;
-    const m2 = isRock ? 8 : isFoliage ? 5 : isFlock ? 8 : 6;
-    const g1 = simplifyPerShell(pr.geo, r1, m1, isRock || isFoliage);
-    const g2 = simplifyPerShell(pr.geo, r2, m2, isRock || isFoliage);
+    const r1 = isRock ? 0.36 : isFoliage ? 0.30 : isFlock ? 0.24 : 0.32;
+    const m1 = isRock ? 8 : isFoliage ? 5 : isFlock ? 6 : 6;
+    const r2 = isRock ? 0.18 : isFoliage ? 0.14 : isFlock ? 0.10 : 0.16;
+    const m2 = isRock ? 6 : isFoliage ? 4 : isFlock ? 5 : 5;
+    const g1 = simplifyPerShell(pr.geo, r1, m1, isFoliage ? 20 : 36, isRock ? 0.04 : 0.06);
+    const g2 = simplifyPerShell(pr.geo, r2, m2, isFoliage ? 10 : 18, isRock ? 0.08 : 0.12);
     t0 += pr.geo.getIndex().count / 3; t1 += g1.getIndex().count / 3; t2 += g2.getIndex().count / 3;
     lod1Prims.push({ matIndex, geo: g1 }); lod2Prims.push({ matIndex, geo: g2 });
   }

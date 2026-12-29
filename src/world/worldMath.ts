@@ -1,6 +1,6 @@
 import type { WorldZoneData } from '../core/types';
 
-export const WORLD_W = 960, WORLD_D = 960, WATER_LEVEL = 0.08;
+export const WORLD_W = 960, WORLD_D = 960, WATER_LEVEL = 0.08, CANONICAL_WORLD_SEED = 1310, DEFAULT_WORLD_SEED = 1310;
 
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -34,25 +34,38 @@ export function ridged2(x: number, z: number, seed: number, octaves = 3): number
   return sum / norm;
 }
 
-export interface RiverSample { x: number; z: number; w: number; tx: number; tz: number; nx: number; nz: number; riverId: 'main' | 'trib'; }
+export interface RiverSample { x: number; z: number; w: number; y: number; tx: number; tz: number; nx: number; nz: number; riverId: 'main' | 'trib'; }
+export interface WaterfallDrop { x: number; z: number; yaw: number; yTop: number; yBot: number; w: number; }
 export interface RiverSystem {
-  main: RiverSample[]; trib: RiverSample[]; all: RiverSample[]; confluence: [number, number]; waterDistGrid: Float32Array;
+  main: RiverSample[]; trib: RiverSample[]; all: RiverSample[]; confluence: [number, number];
+  waterDistGrid: Float32Array; waterYGrid: Float32Array; waterfallDrops: WaterfallDrop[];
   waterDist(x: number, z: number): number;
+  waterHeightAt(x: number, z: number): number;
   nearestSample(x: number, z: number, riverId?: 'main' | 'trib'): { sample: RiverSample; dist: number; signedDist: number };
 }
 
-function sampleCatmullRom(pts: Array<[number, number, number]>, stepsPerSeg: number, riverId: 'main' | 'trib'): RiverSample[] {
+function sampleCatmullRom(pts: Array<[number, number, number, number?]>, stepsPerSeg: number, riverId: 'main' | 'trib', seed: number): RiverSample[] {
   const out: RiverSample[] = [], n = pts.length;
   for (let i = 0; i < n - 1; i++) {
     const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(n - 1, i + 2)];
     for (let s = 0; s < stepsPerSeg; s++) {
       const t = s / stepsPerSeg, t2 = t * t, t3 = t2 * t;
       const cr = (v0: number, v1: number, v2: number, v3: number) => 0.5 * (2 * v1 + (-v0 + v2) * t + (2 * v0 - 5 * v1 + 4 * v2 - v3) * t2 + (-v0 + 3 * v1 - 3 * v2 + v3) * t3);
-      out.push({ x: cr(p0[0], p1[0], p2[0], p3[0]), z: cr(p0[1], p1[1], p2[1], p3[1]), w: cr(p0[2], p1[2], p2[2], p3[2]), tx: 1, tz: 0, nx: 0, nz: 1, riverId });
+      const bx = cr(p0[0], p1[0], p2[0], p3[0]), bz = cr(p0[1], p1[1], p2[1], p3[1]);
+      const y1 = p1[3] ?? WATER_LEVEL, y2 = p2[3] ?? WATER_LEVEL;
+      const wy = lerp(y1, y2, smoothstep(0.40, 0.60, t));
+      out.push({ x: bx, z: bz, w: Math.max(1.8, cr(p0[2], p1[2], p2[2], p3[2])), y: wy, tx: 1, tz: 0, nx: 0, nz: 1, riverId });
     }
   }
   const last = pts[n - 1];
-  out.push({ x: last[0], z: last[1], w: last[2], tx: 1, tz: 0, nx: 0, nz: 1, riverId });
+  out.push({ x: last[0], z: last[1], w: last[2], y: last[3] ?? WATER_LEVEL, tx: 1, tz: 0, nx: 0, nz: 1, riverId });
+  // Add gentle organic FBM river meander away from endpoints & confluence
+  for (let i = 6; i < out.length - 6; i++) {
+    const a = out[i - 3], b = out[i + 3], dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1;
+    const nx = -dz / len, nz = dx / len, env = smoothstep(4, 24, i) * smoothstep(4, 24, out.length - 1 - i);
+    const m = (fbm2(out[i].x * 0.018, out[i].z * 0.018, seed + (riverId === 'main' ? 701 : 907), 3) - 0.5) * (riverId === 'main' ? 14.0 : 10.5) * env;
+    out[i].x += nx * m; out[i].z += nz * m;
+  }
   for (let i = 0; i < out.length; i++) {
     const a = out[Math.max(0, i - 2)], b = out[Math.min(out.length - 1, i + 2)], dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1;
     out[i].tx = dx / len; out[i].tz = dz / len; out[i].nx = -out[i].tz; out[i].nz = out[i].tx;
@@ -63,35 +76,57 @@ function sampleCatmullRom(pts: Array<[number, number, number]>, stepsPerSeg: num
 export function buildRiverSystem(seed: number, W = WORLD_W, D = WORLD_D): RiverSystem {
   const rng = mulberry32(seed ^ 0x51a9c3), j = (amp: number) => (rng() * 2 - 1) * amp;
   const sx = W / 960, sz = D / 960, sw = Math.max(0.75, Math.min(1.45, Math.sqrt(sx * sz)));
-  const pt = (x: number, z: number, w: number): [number, number, number] => [x * sx, z * sz, w * sw];
-  // Main river (Ariège): flows north-northwest from Ax-les-Thermes valley through Pine Crossroads & Wheat Farms past Valfoix's western ramparts
+  const pt = (x: number, z: number, w: number, y = WATER_LEVEL): [number, number, number, number] => [x * sx, z * sz, w * sw, y];
+  // Main river (Ariège): flows north-northwest from Ax-les-Thermes valley through Pine Crossroads & Wheat Farms past Valfoix
   const main = sampleCatmullRom([
-    pt(492 + j(12), 968, 4.4), pt(412 + j(12), 840 + j(10), 4.5), pt(382 + j(14), 690 + j(12), 4.7),
-    pt(318 + j(14), 545 + j(12), 4.9), pt(222 + j(12), 430 + j(12), 5.1), pt(168 + j(12), 315 + j(10), 5.2),
-    pt(142 + j(10), 215 + j(10), 5.2), pt(118 + j(10), 95 + j(10), 5.0), pt(96 + j(10), -12, 4.8),
-  ], 24, 'main');
-  const conf = main[Math.min(main.length - 1, Math.max(12, Math.round(main.length * (0.41 + rng() * 0.06))))];
-  // Tributary (Hers-Vif / Lasset): drops south from NE alpine ridge through Gorges de la Frau past River Shrine to join the Ariège
+    pt(492 + j(10), 968, 4.6), pt(422 + j(10), 840 + j(8), 4.8), pt(382 + j(10), 690 + j(8), 4.9),
+    pt(318 + j(10), 545 + j(8), 5.0), pt(222 + j(10), 430 + j(8), 5.2), pt(168 + j(8), 315 + j(8), 5.3),
+    pt(142 + j(8), 215 + j(8), 5.3), pt(118 + j(8), 95 + j(8), 5.1), pt(96 + j(8), -12, 4.9),
+  ], 72, 'main', seed);
+  const conf = main[Math.min(main.length - 1, Math.max(12, Math.round(main.length * (0.41 + rng() * 0.05))))];
+  // Tributary (Hers-Vif / Lasset): drops from NE alpine ridge through deep Gorges de la Frau, plunges down 2-tier waterfalls at River Shrine, joins Ariège
   const trib = sampleCatmullRom([
-    pt(745 + j(12), 88 + j(10), 2.5), pt(662 + j(10), 192 + j(10), 2.8), pt(636 + j(10), 305 + j(10), 3.1),
-    pt(590 + j(10), 455 + j(10), 3.5), pt(475 + j(12), 495 + j(10), 3.8),
-    [conf.x + 26 * sx, conf.z - 16 * sz, 4.0 * sw], [conf.x, conf.z, 4.2 * sw],
-  ], 20, 'trib');
-  const all = [...main, ...trib], waterDistGrid = new Float32Array(W * D).fill(1e5);
-  // Fast narrow-band exact distance stamp (24m around every river sample) + 2-pass chamfer sweep for distant tiles
+    pt(745 + j(8), 64 + j(8), 3.0, 12.2),
+    pt(666 + j(8), 186 + j(8), 3.2, 8.6),
+    pt(644 + j(8), 296 + j(8), 3.4, 7.6),
+    pt(602 + j(8), 418 + j(6), 3.6, 4.2),
+    pt(586 + j(6), 456 + j(6), 4.2, WATER_LEVEL),
+    pt(478 + j(8), 498 + j(8), 3.9, WATER_LEVEL),
+    [conf.x + 26 * sx, conf.z - 16 * sz, 4.1 * sw, WATER_LEVEL],
+    [conf.x, conf.z, 4.3 * sw, WATER_LEVEL],
+  ], 72, 'trib', seed);
+  const all = [...main, ...trib], waterDistGrid = new Float32Array(W * D).fill(1e5), waterYGrid = new Float32Array(W * D).fill(WATER_LEVEL);
+  const waterfallDrops: WaterfallDrop[] = [];
+  // Stamp EXACT point-to-segment capsule distance (100% continuous channel, zero beaded puddles!)
   const BAND = Math.ceil(24 * sw);
-  for (let i = 0; i < all.length; i++) {
-    const s = all[i], r = BAND + Math.ceil(s.w);
-    const x0 = Math.max(0, Math.floor(s.x - r)), x1 = Math.min(W - 1, Math.ceil(s.x + r));
-    const z0 = Math.max(0, Math.floor(s.z - r)), z1 = Math.min(D - 1, Math.ceil(s.z + r));
-    for (let z = z0; z <= z1; z++) {
-      const row = z * W, dz = z - s.z;
-      for (let x = x0; x <= x1; x++) {
-        const d = Math.hypot(x - s.x, dz) - s.w;
-        if (d < waterDistGrid[row + x]) waterDistGrid[row + x] = d;
+  const stampChain = (chain: RiverSample[]) => {
+    for (let i = 0; i < chain.length - 1; i++) {
+      const a = chain[i], b = chain[i + 1], abx = b.x - a.x, abz = b.z - a.z, ab2 = abx * abx + abz * abz || 1e-6;
+      const maxW = Math.max(a.w, b.w), r = BAND + Math.ceil(maxW);
+      const x0 = Math.max(0, Math.floor(Math.min(a.x, b.x) - r)), x1 = Math.min(W - 1, Math.ceil(Math.max(a.x, b.x) + r));
+      const z0 = Math.max(0, Math.floor(Math.min(a.z, b.z) - r)), z1 = Math.min(D - 1, Math.ceil(Math.max(a.z, b.z) + r));
+      for (let z = z0; z <= z1; z++) {
+        const row = z * W;
+        for (let x = x0; x <= x1; x++) {
+          const t = clamp(((x - a.x) * abx + (z - a.z) * abz) / ab2, 0, 1);
+          const cx = a.x + abx * t, cz = a.z + abz * t;
+          const d = Math.hypot(x - cx, z - cz) - lerp(a.w, b.w, t);
+          if (d < waterDistGrid[row + x]) { waterDistGrid[row + x] = d; waterYGrid[row + x] = lerp(a.y, b.y, t); }
+        }
       }
     }
-  }
+    // Detect waterfall drops along chain where water elevation falls sharply over a cliff ledge
+    let i = 0;
+    while (i < chain.length - 16) {
+      const a = chain[i], b = chain[Math.min(chain.length - 1, i + 18)];
+      if (a.y - b.y >= 1.05) {
+        const mid = chain[Math.min(chain.length - 1, i + 9)];
+        waterfallDrops.push({ x: mid.x, z: mid.z, yaw: Math.atan2(mid.tx, mid.tz), yTop: a.y, yBot: b.y, w: mid.w * 2.15 });
+        i += 26;
+      } else i++;
+    }
+  };
+  stampChain(main); stampChain(trib);
   for (let z = 0; z < D; z++) {
     const row = z * W;
     for (let x = 0; x < W; x++) {
@@ -112,7 +147,6 @@ export function buildRiverSystem(seed: number, W = WORLD_W, D = WORLD_D): RiverS
       waterDistGrid[row + x] = d;
     }
   }
-  // Spatial 32m cell grid for O(1) nearestSample() queries across 960×960
   const GCELL = 32, gw = Math.ceil(W / GCELL) + 1, gd = Math.ceil(D / GCELL) + 1;
   const gridAll: RiverSample[][] = Array.from({ length: gw * gd }, () => []);
   for (const s of all) {
@@ -120,8 +154,9 @@ export function buildRiverSystem(seed: number, W = WORLD_W, D = WORLD_D): RiverS
     gridAll[gz * gw + gx].push(s);
   }
   return {
-    main, trib, all, confluence: [conf.x, conf.z], waterDistGrid,
+    main, trib, all, confluence: [conf.x, conf.z], waterDistGrid, waterYGrid, waterfallDrops,
     waterDist: (x, z) => sampleHeightBilinear(waterDistGrid, W, D, x, z),
+    waterHeightAt: (x, z) => sampleHeightBilinear(waterYGrid, W, D, x, z),
     nearestSample(x, z, riverId) {
       let best: RiverSample | null = null, bestD = 1e9;
       if (!riverId) {
@@ -314,7 +349,7 @@ export function routeRoadAStar(
   };
   const DIRS: ReadonlyArray<readonly [number, number, number]> = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [-1, 1, 1.414], [1, -1, 1.414], [-1, -1, 1.414]];
   let found = false, steps = 0;
-  const maxSteps = Math.max(90000, Math.min(480000, Math.round(W * D * 0.52))), hWeight = W > 400 ? 1.35 : 1.0;
+  const maxSteps = Math.max(90000, Math.min(540000, Math.round(W * D * 0.58))), hWeight = W > 400 ? 1.08 : 1.0;
   while (heapIdx.length > 0 && steps++ < maxSteps) {
     const cur = pop();
     if (cur === goalIdx) { found = true; break; }
@@ -328,11 +363,12 @@ export function routeRoadAStar(
       if (closed[nIdx]) continue;
       if (roadNoGo[nIdx] && nIdx !== goalIdx && Math.hypot(nx - startX, nz - startZ) > 3 && Math.hypot(nx - goalX, nz - goalZ) > 3) continue;
       const nh = height[nIdx], slope = Math.abs(nh - ch), wd = rivers.waterDistGrid[nIdx];
-      let cost = DIRS[d][2] + slope * slope * 14.0 + (slope > 0.85 ? 25.0 : 0) + (nh > 16.5 ? 25.0 : 0);
-      if (bridgeBonus[nIdx]) cost *= 0.45;
-      else if (existingRoad[nIdx]) cost *= 0.62;
-      else if (wd < 0.0) cost += (Math.hypot(nx - rivers.confluence[0], nz - rivers.confluence[1]) < 19 || existingBridges.some((b) => Math.hypot(nx - b.x, nz - b.z) < 22)) ? 260.0 : 19.0;
-      else if (wd < 4.5) cost += (4.5 - wd) * 4.8;
+      const meander = fbm2(nx / 24, nz / 24, 977, 3) * 1.45;
+      let cost = DIRS[d][2] + meander + slope * 12.0 + slope * slope * 38.0 + (slope > 0.72 ? 32.0 : 0) + (nh > 56.0 ? 36.0 : 0);
+      if (bridgeBonus[nIdx]) cost *= 0.42;
+      else if (existingRoad[nIdx]) cost *= 0.58;
+      else if (wd < 0.0) cost += (Math.hypot(nx - rivers.confluence[0], nz - rivers.confluence[1]) < 19 || existingBridges.some((b) => Math.hypot(nx - b.x, nz - b.z) < 22)) ? 280.0 : 22.0;
+      else if (wd < 4.5) cost += (4.5 - wd) * 5.2;
       const ng = curG + cost;
       if (ng < gScore[nIdx]) { gScore[nIdx] = ng; prev[nIdx] = cur; push(nIdx, ng + Math.hypot(goalX - nx, goalZ - nz) * hWeight); }
     }

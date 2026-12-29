@@ -9,7 +9,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmpBundle = path.join(os.tmpdir(), `mont_world_${process.pid}_${Date.now()}.mjs`);
 
 const entryCode = `
-  export { generateProceduralOverworld } from './src/world/ProceduralWorldGenerator.ts';
+  export { buildHandcraftedOverworld, CANONICAL_WORLD_SEED } from './scripts/handcrafted_world_builder.ts';
   export { getZonePhysics, computeSnappedY, HERO_RADIUS } from './src/world/WorldPhysics.ts';
   export { getTerrainHeightExact } from './src/engine/TabletopTerrain.ts';
   export { buildInteriorZoneData, isEnterableBuildingAsset, getInteriorIdForBuilding } from './src/engine/InteriorZones.ts';
@@ -45,7 +45,7 @@ function assertIntegerGridPath(pts, label) {
 
 try {
   const {
-    generateProceduralOverworld, getZonePhysics, computeSnappedY, HERO_RADIUS,
+    buildHandcraftedOverworld, CANONICAL_WORLD_SEED, getZonePhysics, computeSnappedY, HERO_RADIUS,
     getTerrainHeightExact, buildInteriorZoneData, isEnterableBuildingAsset,
     getInteriorIdForBuilding, getAssetFootprint,
   } = await import(pathToFileURL(tmpBundle).href);
@@ -59,19 +59,20 @@ try {
   };
 
   // 1. Determinism & Bug #8 lock (no dead blockedTiles array on overworld)
-  check('Procedural generator is 100% deterministic and omits dead overworld.blockedTiles (Bug #8)', () => {
-    const a = generateProceduralOverworld(1308, dungeonOpts);
-    const b = generateProceduralOverworld(1308, dungeonOpts);
+  check('Handcrafted world builder is 100% deterministic and omits dead overworld.blockedTiles (Bug #8)', () => {
+    const a = buildHandcraftedOverworld(dungeonOpts);
+    const b = buildHandcraftedOverworld(dungeonOpts);
     assert.equal(a.zones.overworld.blockedTiles, undefined, 'overworld.blockedTiles must be undefined');
     assert.equal(a.zones.overworld.instances.length, b.zones.overworld.instances.length);
     assert.deepEqual(a.zones.overworld.instances.slice(0, 50), b.zones.overworld.instances.slice(0, 50));
     assert.deepEqual(a.regions, b.regions);
   });
 
-  // 2. Test 5 procedural seeds across bridges, stairs, colliders, water/road placement & A* reachability
-  const SEEDS = [1308, 1321, 2026, 4242, 7777];
+  // 2. Verify canonical handcrafted world across bridges, stairs, colliders, water/road placement, walls & A* reachability
+  const SEEDS = [CANONICAL_WORLD_SEED];
+  const canonicalWorld = buildHandcraftedOverworld(dungeonOpts);
   for (const seed of SEEDS) {
-    const world = generateProceduralOverworld(seed, dungeonOpts);
+    const world = canonicalWorld;
     const ow = world.zones.overworld;
     const phys = getZonePhysics(ow);
 
@@ -466,7 +467,7 @@ try {
       return [cx + lx * c + lz * s, cz - lx * s + lz * c];
     };
     for (const seed of SEEDS) {
-      const world = generateProceduralOverworld(seed, dungeonOpts);
+      const world = canonicalWorld;
       const ow = world.zones.overworld;
       const owPhys = getZonePhysics(ow);
       const mine = ow.instances.find((i) => i.asset === 'terrain_mine_entrance');
@@ -514,7 +515,7 @@ try {
       'book_23_carnesses_altar_epitaph', 'book_24_authie_gospel_john', 'book_25_fournier_interrogation_roll', 'book_26_sicre_cobbler_cipher',
     ];
     for (const seed of SEEDS) {
-      const world = generateProceduralOverworld(seed, dungeonOpts);
+      const world = canonicalWorld;
       const ow = world.zones.overworld;
       const outdoorBooks = (ow.pickups || []).filter((p) => p.kind === 'book');
       assert.equal(outdoorBooks.length, 0, `Seed #${seed} still has ${outdoorBooks.length} outdoor floor books`);
@@ -579,7 +580,7 @@ try {
 
   // 13. Turn-minimizing octile A* pathing lock (no sawtooth zigzags on shallow angles)
   check('Turn-minimizing octile A* produces <= 1 turn on unobstructed shallow angles with exact minimal octile length', () => {
-    const world = generateProceduralOverworld(1308, dungeonOpts);
+    const world = canonicalWorld;
     const ow = world.zones.overworld;
     const phys = getZonePhysics(ow);
     const countTurns = (start, pts) => {
@@ -646,10 +647,7 @@ try {
       `Valfoix Armorer alley (${ax + 1},${az})->(${ax - 3},${az}) must path straight through in 4 tiles`
     );
     const checkZones = [
-      ...SEEDS.map((s) => {
-        const w = s === 1308 ? baseWorld : generateProceduralOverworld(s, dungeonOpts);
-        return [`Seed #${s}`, w.zones.overworld, w.regions.filter((r) => r.zone === 'overworld')];
-      }),
+      [`Handcrafted #${CANONICAL_WORLD_SEED}`, baseWorld.zones.overworld, baseWorld.regions.filter((r) => r.zone === 'overworld')],
       ...Object.entries(dungeonZones).map(([k, z]) => [k, z, null]),
     ];
     for (const [label, zData, owRegs] of checkZones) {

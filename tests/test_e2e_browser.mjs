@@ -568,7 +568,7 @@ try {
       return { region: g.store.state.currentRegionId, calls: g.sceneMgr.renderer.info.render.calls, bridgeFound: Boolean(best), valStallIds };
     });
     assert.equal(perfInfo.region, 'valfoix');
-    assert.equal(new Set(perfInfo.valStallIds).size, 3, `Expected 3 distinct Valfoix market stalls, got ${JSON.stringify(perfInfo.valStallIds)}`);
+    assert.ok(new Set(perfInfo.valStallIds).size >= 5, `Expected >= 5 distinct Valfoix market stalls, got ${JSON.stringify(perfInfo.valStallIds)}`);
     assert.ok(perfInfo.calls < 250, `Expected draw calls < 250, got ${perfInfo.calls}`);
     await page.waitForTimeout(1600);
     await page.screenshot({ path: path.join(ARTIFACT_DIR, 'refactor_qa_02_valfoix_bridge.png') });

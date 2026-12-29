@@ -3,8 +3,8 @@ import { BAG_GRID_SLOTS, BREW_RECIPES, HEARTH_BLESSING_CHOICES, ITEM_REGISTRY } 
 import { clonePresetSliders, getLightingPresetDef } from '../data/lightingPresets';
 import { CRAFT_RECIPES, getProfessionXpThreshold, isNightCurfew } from '../data/professions';
 import { getRegionConfig } from '../data/regions';
-import { DEFAULT_WORLD_SEED } from '../world/ProceduralWorldGenerator';
-import { getCachedGameData, regenerateWorldForSeed } from './dataLoader';
+import { CANONICAL_WORLD_SEED, DEFAULT_WORLD_SEED } from '../world/worldMath';
+import { getCachedGameData } from './dataLoader';
 import { eventBus } from './eventBus';
 import type {
   ActiveModal, CombatVictorySummary, CustomLightingSettings, GameMode, GameSettings, GameState,
@@ -147,22 +147,17 @@ class GameStateStore {
       return true;
     } catch { return false; }
   }
-  private ensureWorldSeed(seed: number): void {
-    const curWorld = getCachedGameData()?.world;
-    if (curWorld && (curWorld.seed ?? DEFAULT_WORLD_SEED) !== seed) { regenerateWorldForSeed(seed); eventBus.emit('world:regenerated', { seed }); }
-  }
   private applyLoadedState(parsed: Partial<GameState>, slot: number, saveAfterImport: boolean): boolean {
     const preservedSettings = cloneSettings(this.state.settings);
-    const savedSeed = typeof parsed.worldSeed === 'number' && Number.isFinite(parsed.worldSeed) ? parsed.worldSeed : DEFAULT_WORLD_SEED;
-    this.ensureWorldSeed(savedSeed);
-    const prevMode = this.state.mode, base = createInitialState(undefined, savedSeed);
-    const isLegacySmallMap = (parsed as { _mapDim?: number })._mapDim !== 960 && (parsed.party?.every((h) => (h.gridX ?? 0) < 245 && (h.gridZ ?? 0) < 245) ?? false);
+    const prevSeed = typeof parsed.worldSeed === 'number' && Number.isFinite(parsed.worldSeed) ? parsed.worldSeed : CANONICAL_WORLD_SEED;
+    const prevMode = this.state.mode, base = createInitialState(undefined, CANONICAL_WORLD_SEED);
+    const isLegacyMap = ((parsed as { _mapDim?: number })._mapDim !== 960 && (parsed.party?.every((h) => (h.gridX ?? 0) < 245 && (h.gridZ ?? 0) < 245) ?? false)) || prevSeed !== CANONICAL_WORLD_SEED;
     this.state = {
-      ...base, ...parsed, worldSeed: savedSeed, activeSaveSlot: slot, activeModal: 'none', activeDialogueId: null,
-      activeDialogueNodeId: null, activeWell: null, activeLootKey: null, lootContainers: isLegacySmallMap ? {} : (parsed.lootContainers ?? {}),
-      defeatedEnemyKeys: isLegacySmallMap ? [] : (parsed.defeatedEnemyKeys ?? []),
-      openedChestKeys: isLegacySmallMap ? [] : (parsed.openedChestKeys ?? []),
-      zone: isLegacySmallMap && (!parsed.zone || parsed.zone === 'overworld' || String(parsed.zone).startsWith('int_')) ? 'overworld' : (parsed.zone ?? 'overworld'),
+      ...base, ...parsed, worldSeed: CANONICAL_WORLD_SEED, activeSaveSlot: slot, activeModal: 'none', activeDialogueId: null,
+      activeDialogueNodeId: null, activeWell: null, activeLootKey: null, lootContainers: isLegacyMap ? {} : (parsed.lootContainers ?? {}),
+      defeatedEnemyKeys: isLegacyMap ? [] : (parsed.defeatedEnemyKeys ?? []),
+      openedChestKeys: isLegacyMap ? [] : (parsed.openedChestKeys ?? []),
+      zone: isLegacyMap && (!parsed.zone || parsed.zone === 'overworld' || String(parsed.zone).startsWith('int_')) ? 'overworld' : (parsed.zone ?? 'overworld'),
       bagSlots: Array.isArray(parsed.bagSlots) ? parsed.bagSlots : [],
       inquisitionSuspicion: typeof parsed.inquisitionSuspicion === 'number' ? parsed.inquisitionSuspicion : base.inquisitionSuspicion,
       ostalTrust: { ...base.ostalTrust, ...(parsed.ostalTrust ?? {}) },
@@ -173,7 +168,7 @@ class GameStateStore {
     this.regenCarry = [];
     this.syncBagSlots();
     persistSettings(preservedSettings);
-    const migReg = isLegacySmallMap ? getRegionConfig(this.state.currentRegionId || 'montaillou') : null;
+    const migReg = isLegacyMap ? getRegionConfig(this.state.currentRegionId || 'montaillou') : null;
     this.state.party.forEach((h, i) => {
       if (migReg && this.state.zone === 'overworld') {
         h.gridX = Math.round(migReg.spawnX) + (PARTY_OFFSETS[i]?.[0] ?? 0);
@@ -214,18 +209,9 @@ class GameStateStore {
       this.notifyToast('Chronicle imported successfully!', 'quest'); return true;
     } catch { this.notifyToast('Invalid Chronicle JSON format.', 'combat'); return false; }
   }
-  public rollNewWorldSeed(customSeed?: number): number {
-    const nextSeed = typeof customSeed === 'number' && Number.isFinite(customSeed) && customSeed > 0 ? Math.floor(customSeed) : Math.floor(1000 + Math.random() * 89999);
-    regenerateWorldForSeed(nextSeed); this.state.worldSeed = nextSeed;
-    const m = getRegionConfig('montaillou');
-    this.state.party.forEach((h, i) => { h.gridX = m.spawnX + (PARTY_OFFSETS[i]?.[0] ?? 0); h.gridZ = m.spawnZ + (PARTY_OFFSETS[i]?.[1] ?? 0); });
-    eventBus.emit('world:regenerated', { seed: nextSeed }); this.emitChange();
-    return nextSeed;
-  }
   public resetNewGame(classes: HeroClassId[]): void {
-    const preservedSettings = cloneSettings(this.state.settings), activeSeed = this.state.worldSeed || DEFAULT_WORLD_SEED;
-    this.ensureWorldSeed(activeSeed);
-    this.state = createInitialState(classes, activeSeed); this.state.settings = preservedSettings; persistSettings(preservedSettings);
+    const preservedSettings = cloneSettings(this.state.settings);
+    this.state = createInitialState(classes, CANONICAL_WORLD_SEED); this.state.settings = preservedSettings; persistSettings(preservedSettings);
     this.regenCarry = []; this.state.mode = 'exploration'; this.applyTheme(this.state.settings.theme); this.emitChange();
     const m = getRegionConfig('montaillou');
     eventBus.emit('mode:changed', { mode: 'exploration' });

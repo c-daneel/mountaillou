@@ -107,13 +107,6 @@ async function bootstrap(): Promise<void> {
     streamer.init(getCachedGameData()?.world ?? data.world);
   };
   eventBus.on('zone:changed', () => ensureWorldInit());
-  eventBus.on('world:regenerated', () => {
-    const latest = getCachedGameData()?.world;
-    if (!latest) return;
-    const mCfg = getRegionConfig('montaillou');
-    sceneMgr.focusPoint(mCfg.spawnX, getZoneHeight(latest.zones.overworld, mCfg.spawnX, mCfg.spawnZ) + 0.9, mCfg.spawnZ, true);
-    if (worldInited) streamer.reloadWorld(latest); else streamer.worldData = latest;
-  });
 
   sceneMgr.onTapWorld = (ndcX, ndcY) => {
     if (!worldInited || gameStore.state.activeModal !== 'none') return;
