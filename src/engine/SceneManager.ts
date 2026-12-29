@@ -215,8 +215,10 @@ export class SceneManager {
     this.shadowL.copy(this.sunOffset).normalize(); this.shadowU.set(0, 1, 0);
     if (Math.abs(this.shadowL.y) > 0.98) this.shadowU.set(0, 0, 1);
     this.shadowR.crossVectors(this.shadowU, this.shadowL).normalize(); this.shadowU.crossVectors(this.shadowL, this.shadowR).normalize();
-    const isOw = this.activeLightingZoneMode === 'overworld', minB = isOw ? -6 : -2, maxB = isOw ? 246 : 104;
-    const maxHoriz = isOw ? Math.min(144, cs.dist * 1.48 + 38) : 38, yHigh = cs.target.y + 5, yLow = isOw ? Math.min(cs.target.y - 2, 0.5) : -0.5;
+    const isOw = this.activeLightingZoneMode === 'overworld', isDng = this.activeLightingZoneMode === 'crypt';
+    const minB = isOw || isDng ? -6 : -2, maxB = isOw ? 246 : isDng ? 176 : 24;
+    const maxHoriz = isOw ? Math.min(144, cs.dist * 1.48 + 38) : isDng ? Math.min(118, cs.dist * 1.38 + 38) : 32;
+    const yHigh = cs.target.y + 5, yLow = isOw ? Math.min(cs.target.y - 2, 0.5) : -0.5;
     let minR = Infinity, maxR = -Infinity, minU = Infinity, maxU = -Infinity, sumL = 0, cnt = 0;
     const includePt = (wx: number, wy: number, wz: number) => {
       const cx = THREE.MathUtils.clamp(wx, minB, maxB), cz = THREE.MathUtils.clamp(wz, minB, maxB);

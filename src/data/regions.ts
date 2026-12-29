@@ -21,14 +21,14 @@ export const REGION_CONFIG: Record<string, RegionMusicConfig> = {
   silver_mines: r('07_roman_silver_vein', '06_whispering_pine_road', '10_shieldwall_valfoix', 'twilight', 'Lv 3–4', 138, 192),
   sunken_abbey: r('08_vespers_sainte_croix', '02_thirty_nine_hearths', '10_shieldwall_valfoix', 'twilight', 'Lv 4', 188, 144),
   watchtower_ridge: r('06_whispering_pine_road', '11_seventh_beacon_burns', '11_seventh_beacon_burns', 'twilight', 'Boss (Lv 4–5)', 198, 210),
-  dungeon_pass_cavern: r('05_high_shepherd_passes', '08_vespers_sainte_croix', '09_steel_on_crossroads', 'crypt', 'Dungeon Lv 1–2', 20, 77),
-  dungeon_crossroads_hideout: r('06_whispering_pine_road', '08_vespers_sainte_croix', '09_steel_on_crossroads', 'crypt', 'Dungeon Lv 1–3', 45, 79),
-  dungeon_mill_cellars: r('07_roman_silver_vein', '08_vespers_sainte_croix', '10_shieldwall_valfoix', 'crypt', 'Dungeon Lv 2–3', 72, 77),
-  dungeon_river_grotto: r('08_vespers_sainte_croix', '07_roman_silver_vein', '09_steel_on_crossroads', 'crypt', 'Dungeon Lv 3', 45, 79),
-  dungeon_mines: r('07_roman_silver_vein', '08_vespers_sainte_croix', '10_shieldwall_valfoix', 'crypt', 'Dungeon Lv 3–4', 45, 79),
-  dungeon_abbey_crypt: r('08_vespers_sainte_croix', '02_thirty_nine_hearths', '10_shieldwall_valfoix', 'crypt', 'Dungeon Lv 4', 45, 79),
-  dungeon_watchtower_vault: r('06_whispering_pine_road', '11_seventh_beacon_burns', '11_seventh_beacon_burns', 'crypt', 'Dungeon Boss (Lv 4–5)', 45, 79),
-  dungeon_crypt: r('08_vespers_sainte_croix', '12_hollow_shepherd_requiem', '12_hollow_shepherd_requiem', 'crypt', 'Final Boss (Lv 5)', 45, 79),
+  dungeon_pass_cavern: r('05_high_shepherd_passes', '08_vespers_sainte_croix', '09_steel_on_crossroads', 'crypt', 'Dungeon Lv 1–2', 84, 150),
+  dungeon_crossroads_hideout: r('06_whispering_pine_road', '08_vespers_sainte_croix', '09_steel_on_crossroads', 'crypt', 'Dungeon Lv 1–3', 84, 150),
+  dungeon_mill_cellars: r('07_roman_silver_vein', '08_vespers_sainte_croix', '10_shieldwall_valfoix', 'crypt', 'Dungeon Lv 2–3', 84, 150),
+  dungeon_river_grotto: r('08_vespers_sainte_croix', '07_roman_silver_vein', '09_steel_on_crossroads', 'crypt', 'Dungeon Lv 3', 84, 150),
+  dungeon_mines: r('07_roman_silver_vein', '08_vespers_sainte_croix', '10_shieldwall_valfoix', 'crypt', 'Dungeon Lv 3–4', 84, 152),
+  dungeon_abbey_crypt: r('08_vespers_sainte_croix', '02_thirty_nine_hearths', '10_shieldwall_valfoix', 'crypt', 'Dungeon Lv 4', 84, 150),
+  dungeon_watchtower_vault: r('06_whispering_pine_road', '11_seventh_beacon_burns', '11_seventh_beacon_burns', 'crypt', 'Dungeon Boss (Lv 4–5)', 84, 150),
+  dungeon_crypt: r('08_vespers_sainte_croix', '12_hollow_shepherd_requiem', '12_hollow_shepherd_requiem', 'crypt', 'Final Boss (Lv 5)', 84, 152),
 };
 
 export const OVERWORLD_REGION_DUNGEON: Record<string, string> = {

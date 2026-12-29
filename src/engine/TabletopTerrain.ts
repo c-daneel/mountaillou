@@ -91,8 +91,9 @@ const BLDG_FLORA_CLEAR = new Set(['terrain_cottage', 'terrain_watermill', 'terra
 
 export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   const group = new THREE.Group(), chunks: MicroFloraChunk[] = [], allGeos: THREE.BufferGeometry[] = [];
-  if (zone.id !== 'overworld') return { group, chunks, dispose: () => {} };
-  const W = zone.width, D = zone.depth, tuftTpl = makeBladeTemplate(4, 0.35, 0.06, 0, 0.24, 0.08, 2), reedTpl = makeBladeTemplate(5, 0.15, 0.038, 0.09, 0.52, 0.14, 3);
+  if (zone.id.startsWith('int_')) return { group, chunks, dispose: () => {} };
+  const isSub = zone.id !== 'overworld', W = zone.width, D = zone.depth;
+  const tuftTpl = makeBladeTemplate(4, 0.35, 0.06, 0, 0.24, 0.08, 2), reedTpl = makeBladeTemplate(5, 0.15, 0.038, 0.09, 0.52, 0.14, 3);
   const shrubRaw = new THREE.BufferGeometry(), fVerts: number[] = [], fNorms: number[] = [];
   for (let b = 0; b < 6; b++) {
     const a = (b / 6) * Math.PI * 2 + (b % 2) * 0.22, ca = Math.cos(a), sa = Math.sin(a), px = -sa * 0.075, pz = ca * 0.075, reach = 0.26 + (b % 3) * 0.05;
@@ -109,21 +110,35 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   leafMat.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;'); };
   const bldgBlocked = new Uint8Array(W * D);
   for (const inst of zone.instances) {
-    if (!inst.asset.startsWith('bldg_') && !inst.asset.startsWith('kit_abbey') && !inst.asset.startsWith('kit_watch') && !BLDG_FLORA_CLEAR.has(inst.asset)) continue;
-    const bx = Math.round(inst.x), bz = Math.round(inst.z);
-    for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) { const xx = bx + dx, zz = bz + dz; if (xx >= 0 && xx < W && zz >= 0 && zz < D && dx * dx + dz * dz <= 7) bldgBlocked[zz * W + xx] = 1; }
+    if (isSub) {
+      if (inst.asset.startsWith('enemy_') || inst.asset.startsWith('animal_') || inst.asset.startsWith('npc_')) continue;
+      const bx = Math.round(inst.x), bz = Math.round(inst.z), r2 = inst.asset.includes('rail') ? 2 : 1;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const xx = bx + dx, zz = bz + dz; if (xx >= 0 && xx < W && zz >= 0 && zz < D && dx * dx + dz * dz <= r2) bldgBlocked[zz * W + xx] = 1; }
+    } else if (inst.asset.startsWith('bldg_') || inst.asset.startsWith('kit_abbey') || inst.asset.startsWith('kit_watch') || BLDG_FLORA_CLEAR.has(inst.asset)) {
+      const bx = Math.round(inst.x), bz = Math.round(inst.z);
+      for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) { const xx = bx + dx, zz = bz + dz; if (xx >= 0 && xx < W && zz >= 0 && zz < D && dx * dx + dz * dz <= 7) bldgBlocked[zz * W + xx] = 1; }
+    }
   }
   const pal = (arr: number[]) => arr.map((hex): [number, number, number] => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; });
-  const grassP = pal([0x4c6830, 0x5c7738, 0x6d8240, 0x7a8546, 0x425b2a]), rockP = pal([0x8b8374, 0x767066, 0x9b9180, 0x67655b]);
-  const flowerP = pal([0xe8c84a, 0xf2ebe0, 0xd87c4a, 0x9f7ce0]), reedP = pal([0x446631, 0x54773a, 0x648040, 0x3b592b]), shrubP = pal([0x46642c, 0x547234, 0x627c3b, 0x3f5b28, 0x6b7b3e]);
-  const CELL = 48, allBuckets = new Map<string, { qx: number; qz: number; list: FloraRec[] }>();
-  const pushRec = (rec: FloraRec) => { const qx = Math.floor(rec.x / CELL), qz = Math.floor(rec.z / CELL), k = `${qx}_${qz}`; let b = allBuckets.get(k); if (!b) { b = { qx, qz, list: [] }; allBuckets.set(k, b); } b.list.push(rec); };
+  const grassP = pal(isSub ? [0x2a5a44, 0x35694e, 0x244c3b, 0x3f6e4c] : [0x4c6830, 0x5c7738, 0x6d8240, 0x7a8546, 0x425b2a]), rockP = pal(isSub ? [0x5c626e, 0x706a62, 0x4c525e, 0x7c7870] : [0x8b8374, 0x767066, 0x9b9180, 0x67655b]);
+  const flowerP = pal(isSub ? [0x38d8d0, 0x7c5ca8, 0xd8a84a] : [0xe8c84a, 0xf2ebe0, 0xd87c4a, 0x9f7ce0]), reedP = pal(isSub ? [0x285a48, 0x346b56, 0x204b3c] : [0x446631, 0x54773a, 0x648040, 0x3b592b]), shrubP = pal(isSub ? [0x285c44, 0x336b4e, 0x224c38, 0x3d6e4a] : [0x46642c, 0x547234, 0x627c3b, 0x3f5b28, 0x6b7b3e]);
+  const CELL = 48, allBuckets = new Map<string, { qx: number; qz: number; list: FloraRec[] }>(), pushRec = (rec: FloraRec) => { const qx = Math.floor(rec.x / CELL), qz = Math.floor(rec.z / CELL), k = `${qx}_${qz}`; let b = allBuckets.get(k); if (!b) { b = { qx, qz, list: [] }; allBuckets.set(k, b); } b.list.push(rec); };
   let seed = 4242, tuftC = 0, reedC = 0, shrubC = 0, rockC = 0, flowerC = 0;
-  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
-  const pickPal = (p: Array<[number, number, number]>) => p[(rnd() * p.length) | 0];
-  for (let gz = 14; gz < D - 12; gz += 2) for (let gx = 10; gx < W - 10; gx += 2) {
-    const idx = gz * W + gx, tt = zone.tileType[idx], h = zone.height[idx];
-    const adj = (t: number) => zone.tileType[idx - 1] === t || zone.tileType[idx + 1] === t || zone.tileType[idx - W] === t || zone.tileType[idx + W] === t;
+  const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }, pickPal = (p: Array<[number, number, number]>) => p[(rnd() * p.length) | 0];
+  for (let gz = isSub ? 6 : 14; gz < D - (isSub ? 6 : 12); gz += 2) for (let gx = isSub ? 6 : 10; gx < W - (isSub ? 6 : 10); gx += 2) {
+    const idx = gz * W + gx, tt = zone.tileType[idx], h = zone.height[idx], adj = (t: number) => zone.tileType[idx - 1] === t || zone.tileType[idx + 1] === t || zone.tileType[idx - W] === t || zone.tileType[idx + W] === t;
+    if (isSub) {
+      if (tt === 12 || tt === 15 || h < -0.8 || h > 2.4 || (zone.waterLevel > -1.5 && h < zone.waterLevel + 0.04)) continue;
+      const rx = gx + (rnd() - 0.5) * 1.45, rz = gz + (rnd() - 0.5) * 1.45;
+      if (bldgBlocked[Math.round(rz) * W + Math.round(rx)]) continue;
+      const ry = getTerrainHeightExact(zone, rx, rz), nearW = zone.waterLevel > -1.5 && adj(8), nearWall = adj(12), roll = rnd();
+      if (nearW && roll < 0.55 && reedC < 650) { reedC++; const [r, g, b] = pickPal(reedP); pushRec({ kind: 1, x: rx, y: Math.max(zone.waterLevel + 0.01, ry - 0.03), z: rz, s: 0.65 + rnd() * 0.55, yaw: rnd() * Math.PI * 2, r, g, b }); }
+      else if ((tt === 2 || tt === 1 || nearW) && roll < 0.34 && shrubC < 900) { shrubC++; const [r, g, b] = pickPal(shrubP); pushRec({ kind: 2, x: rx, y: ry - 0.02, z: rz, s: 0.55 + rnd() * 0.65, yaw: rnd() * Math.PI * 2, r, g, b }); }
+      else if ((tt === 2 || tt === 1 || nearWall || nearW) && roll < 0.56 && tuftC < 1600) { tuftC++; const [r, g, b] = pickPal(grassP); pushRec({ kind: 0, x: rx, y: ry - 0.01, z: rz, s: 0.65 + rnd() * 0.65, yaw: rnd() * Math.PI * 2, r, g, b }); }
+      else if (roll < (nearWall ? 0.88 : 0.44) && rockC < 2600) { rockC++; const [r, g, b] = pickPal(rockP); pushRec({ kind: 3, x: rx, y: ry - 0.01, z: rz, s: 0.45 + rnd() * 0.72, yaw: rnd() * Math.PI * 2, r, g, b }); }
+      else if (tt === 10 && roll < 0.65 && flowerC < 320) { flowerC++; const [r, g, b] = pickPal(flowerP); pushRec({ kind: 4, x: rx, y: ry + 0.05, z: rz, s: 0.6 + rnd() * 0.5, yaw: rnd() * Math.PI * 2, r, g, b }); }
+      continue;
+    }
     if ((tt === 9 || (tt !== 8 && adj(8))) && tt !== 4 && tt !== 5 && tt !== 6 && h < 2.2) {
       const rx = gx + (rnd() - 0.5) * 1.4, rz = gz + (rnd() - 0.5) * 1.4, ry = getTerrainHeightExact(zone, rx, rz);
       if (ry > -0.15 && ry < 1.3) {

@@ -368,8 +368,8 @@ try {
     });
   }
 
-  // 3. All 8 expansive 90×90 Hearth & Convergence dungeons, port-snapped rails (<= 0.05m), natural cave floors & building interiors
-  check('All 8 expansive 90×90 dungeons, connected mine rails (<= 0.05m), non-brick caves & interiors valid', () => {
+  // 3. All 8 expansive 168×168 Hearth & Convergence dungeons, rich scenery density, port-snapped rails (<= 0.05m), natural cave floors & building interiors
+  check('All 8 expansive 168×168 dungeons, rich scenery, connected mine rails (<= 0.05m), non-brick caves & interiors valid', () => {
     const EXPECTED_DUNGEONS = [
       ['dungeon_pass_cavern', 1, true], ['dungeon_crossroads_hideout', 2, true], ['dungeon_mill_cellars', 3, true],
       ['dungeon_river_grotto', 4, true], ['dungeon_mines', 5, true], ['dungeon_abbey_crypt', 6, false],
@@ -378,12 +378,13 @@ try {
     for (const [dId, hearthNum, isNaturalCave] of EXPECTED_DUNGEONS) {
       const dz = baseWorld.zones[dId], dReg = baseWorld.regions.find((r) => r.id === dId);
       assert.ok(dz && dReg, `Missing dungeon zone or region ${dId}`);
-      assert.ok(dz.width * dz.depth >= 7800, `${dId} grid area ${dz.width * dz.depth} < 7800 (must be >= 10x old 784)`);
+      assert.ok(dz.width * dz.depth >= 25000, `${dId} grid area ${dz.width * dz.depth} < 25000 (must be >= 168x168 scale)`);
       const dp = getZonePhysics(dz);
       let walkable = 0;
       for (let i = 0; i < dp.navMask.length; i++) if (dp.navMask[i] === 1) walkable++;
-      assert.ok(walkable >= 1800, `${dId} walkable tiles ${walkable} < 1800`);
-      assert.ok(dz.instances.length / walkable <= 0.075, `${dId} too cluttered: ${dz.instances.length} inst / ${walkable} tiles`);
+      assert.ok(walkable >= 5200, `${dId} walkable tiles ${walkable} < 5200`);
+      const dens = dz.instances.length / walkable;
+      assert.ok(dz.instances.length >= 220 && dens >= 0.032 && dens <= 0.080, `${dId} scenery density out of range: ${dz.instances.length} inst / ${walkable} tiles (${dens.toFixed(4)})`);
       if (isNaturalCave) {
         const bricks = dz.tileType.filter((t) => t === 4 || t === 6 || t === 11 || t === 14).length;
         assert.equal(bricks, 0, `${dId} must have 0 brick/flagstone tiles, got ${bricks}`);
@@ -393,31 +394,31 @@ try {
       assert.ok((hs[0].label || '').includes(`#${hearthNum}`), `${dId} Hearth-Stone label "${hs[0].label}" missing #${hearthNum}`);
       const sx = dReg.spawnX, sz = dReg.spawnZ;
       assert.ok(dp.isTileWalkable(sx, sz), `${dId} spawn (${sx},${sz}) not walkable`);
-      const hp = dp.findWorldPath(sx, sz, Math.round(hs[0].x), Math.round(hs[0].z), 40000);
+      const hp = dp.findWorldPath(sx, sz, Math.round(hs[0].x), Math.round(hs[0].z), 110000);
       assertIntegerGridPath(hp, `${dId} path to Hearth #${hearthNum}`);
       assert.ok(Math.hypot(hp.at(-1).x - hs[0].x, hp.at(-1).z - hs[0].z) <= 3.2, `${dId} Hearth #${hearthNum} unreachable`);
       const ex = dz.instances.find((i) => (i.label || '').toLowerCase().includes('exit'));
       assert.ok(ex, `${dId} missing exit portal`);
-      const ep = dp.findWorldPath(sx, sz, Math.round(ex.x), Math.round(ex.z), 40000);
+      const ep = dp.findWorldPath(sx, sz, Math.round(ex.x), Math.round(ex.z), 110000);
       assertIntegerGridPath(ep, `${dId} path to exit`);
       assert.ok(Math.hypot(ep.at(-1).x - ex.x, ep.at(-1).z - ex.z) <= 3.8, `${dId} exit portal unreachable`);
       for (const ch of dz.instances.filter((i) => i.asset === 'terrain_loot_chest')) {
-        const cp = dp.findWorldPath(sx, sz, Math.round(ch.x), Math.round(ch.z), 40000);
+        const cp = dp.findWorldPath(sx, sz, Math.round(ch.x), Math.round(ch.z), 110000);
         assert.ok(Math.hypot(cp.at(-1).x - ch.x, cp.at(-1).z - ch.z) <= 2.6, `${dId} chest ${ch.label} unreachable`);
       }
       for (const pk of dz.pickups || []) {
-        const pp = dp.findWorldPath(sx, sz, Math.round(pk.x), Math.round(pk.z), 40000);
+        const pp = dp.findWorldPath(sx, sz, Math.round(pk.x), Math.round(pk.z), 110000);
         assert.ok(Math.hypot(pp.at(-1).x - pk.x, pp.at(-1).z - pk.z) <= 2.35, `${dId} pickup ${pk.id} unreachable`);
       }
     }
-    // Verify dungeon_mines underground port-snapped railway continuity (<= 0.05m at every joint) & sparse ore veins (<= 4)
+    // Verify dungeon_mines underground port-snapped railway continuity (<= 0.05m at every joint) & deliberate ore veins (3..8)
     const dm = baseWorld.zones.dungeon_mines;
     const dmOreCount = dm.instances.filter((i) => i.asset === 'prop_mine_ore_vein').length;
-    assert.ok(dmOreCount >= 2 && dmOreCount <= 4, `dungeon_mines expected 2..4 deliberate ore veins, got ${dmOreCount}`);
+    assert.ok(dmOreCount >= 3 && dmOreCount <= 8, `dungeon_mines expected 3..8 deliberate ore veins, got ${dmOreCount}`);
     const dmRails = dm.instances.filter((i) => i.asset === 'prop_mine_rail_track' || i.asset === 'dng_mine_rail_curve_switch');
-    assert.ok(dmRails.length >= 16, `dungeon_mines expected >= 16 connected rail pieces, got ${dmRails.length}`);
+    assert.ok(dmRails.length >= 35, `dungeon_mines expected >= 35 connected rail pieces, got ${dmRails.length}`);
     const dmPorts = dm.poiAnchors?.mineRailPorts || [];
-    assert.ok(dmPorts.length >= 16, `dungeon_mines missing mineRailPorts metadata (${dmPorts.length})`);
+    assert.ok(dmPorts.length >= 35, `dungeon_mines missing mineRailPorts metadata (${dmPorts.length})`);
     for (let i = 1; i < dmPorts.length; i++) {
       const cur = dmPorts[i], prevMatches = dmPorts.slice(0, i).some((p) => Math.hypot(p.to[0] - cur.from[0], p.to[1] - cur.from[1]) <= 0.05 || Math.hypot(p.from[0] - cur.from[0], p.from[1] - cur.from[1]) <= 0.05);
       if (cur.piece.startsWith('East Drift Rail_1')) continue; // Independent East drift line origin

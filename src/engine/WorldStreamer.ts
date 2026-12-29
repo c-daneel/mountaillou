@@ -627,7 +627,7 @@ export class WorldStreamer {
   private snapshotCurrentZone(): ZoneSceneCacheEntry {
     return {
       zoneId: this.activeZone.id, zone: this.activeZone, visitorSig: this.activeVisitorSig, disposed: false,
-      needsMicroFlora: !this.microFlora && this.activeZone.id === 'overworld', zoneContainer: this.zoneContainer,
+      needsMicroFlora: !this.microFlora && !isInteriorZone(this.activeZone.id), zoneContainer: this.zoneContainer,
       terrainGroup: this.terrainGroup, terrainMeshes: this.terrainMeshes, terrainChunks: this.terrainChunks,
       microFlora: this.microFlora, terrainMaterial: this.terrainMaterial, setTerrainGridVisible: this.setTerrainGridVisible,
       entityRingsInstanced: this.entityRingsInstanced, entityRingEntries: this.entityRingEntries, waterGroup: this.waterGroup,
@@ -699,7 +699,7 @@ export class WorldStreamer {
     }
   }
   private scheduleOverworldMicroFlora(zoneRef: WorldZoneData): void {
-    if (this.microFlora || this.microFloraTimer || zoneRef.id !== 'overworld') return;
+    if (this.microFlora || this.microFloraTimer || isInteriorZone(zoneRef.id)) return;
     this.microFloraTimer = window.setTimeout(() => {
       this.microFloraTimer = 0; if (this.activeZone !== zoneRef || this.microFlora) return;
       const flora = buildBatchedMicroFlora(zoneRef); flora.group.matrixAutoUpdate = false; flora.group.updateMatrix();
@@ -722,9 +722,9 @@ export class WorldStreamer {
         ['emissive', mats.emissive, false, false, 16, 8192, 16384], ['water', mats.water, false, true, 8, 4096, 8192],
       ],
       dungeon: [
-        ['matteShadow', mats.matte, true, true, 640, 196608, 393216], ['matteNoShadow', mats.matte, false, true, 160, 48000, 96000],
-        ['flock', mats.flock, true, true, 64, 16384, 32768], ['metal', mats.metal, true, true, 160, 48000, 96000],
-        ['emissive', mats.emissive, false, false, 160, 32768, 65536], ['water', mats.water, false, true, 32, 8192, 16384],
+        ['matteShadow', mats.matte, true, true, 1200, 262144, 524288], ['matteNoShadow', mats.matte, false, true, 320, 65536, 131072],
+        ['flock', mats.flock, true, true, 160, 32768, 65536], ['metal', mats.metal, true, true, 320, 65536, 131072],
+        ['emissive', mats.emissive, false, false, 320, 49152, 98304], ['water', mats.water, false, true, 64, 16384, 32768],
       ],
     };
     for (const [key, material, castShadow, receiveShadow, capInstances, capVerts, capIndices] of caps[zoneKind]) {
@@ -805,7 +805,7 @@ export class WorldStreamer {
       this.setTerrainGridVisible = built.setGridVisible; this.zoneContainer.add(this.terrainGroup);
       this.buildWalkSurfaceProxies(zone);
     }
-    if (zone.id === 'overworld') this.scheduleOverworldMicroFlora(zone);
+    if (!isInt) this.scheduleOverworldMicroFlora(zone);
     this.buildChunkedWater(zone); this.buildZoneLights(zone); this.buildChimneySmoke(zone); this.buildAlpineSnow(zone); this.buildInteractivePickups(zone);
     this.initBatchedPools(zone.id === 'overworld' ? 'overworld' : isInt ? 'interior' : 'dungeon');
     const bucketMap = new Map<string, InstancedPropBucket>(), QUAD = 32, usedEntityTiles = new Set<string>();
