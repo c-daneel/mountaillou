@@ -188,6 +188,7 @@ export interface GameState {
   party: HeroState[]; selectedHeroIndex: number; gold: number; inventory: InventoryEntry[]; bagSlots: Array<string | null>;
   temperedLevels: Record<string, number>; discoveredRegions: string[]; cleansedHearths: number[];
   hearthBlessings: Record<number, HearthBlessingId>; pendingBlessingHearth: number | null;
+  pendingDungeonExitPrompt?: { hearthNumber: number; blessingId: HearthBlessingId } | null;
   defeatedEnemyKeys: string[]; openedChestKeys: string[]; collectedPickupKeys: string[];
   lootContainers: Record<string, LootContainerState>; activeLootKey: string | null;
   unlockedBooks: string[]; discoveredClues: string[]; moralFlags: Record<string, string>;

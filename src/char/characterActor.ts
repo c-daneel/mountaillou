@@ -633,12 +633,12 @@ export class BipedActor implements CharacterActorHandle {
     if (this.lowLod) for (const n of this.attachedNodes) n.visible = false;
     this.evaluatePose(0.016, performance.now() * 0.001, this.root);
   }
-  public setLowLod(low: boolean): void {
-    if (this.lowLod === low) return;
-    this.lowLod = low; this.mesh.geometry = low ? this.loGeo : this.hiGeo;
-    this.mesh.material = low ? (sharedBipedLodMat ??= new THREE.MeshLambertMaterial({ vertexColors: true })) : this.mat;
-    this.mesh.customDepthMaterial = low ? undefined : this.depthMat;
-    for (const n of this.attachedNodes) n.visible = !low;
+  public setLowLod(_low: boolean): void {
+    if (!this.lowLod) return;
+    this.lowLod = false; this.mesh.geometry = this.hiGeo;
+    this.mesh.material = this.mat;
+    this.mesh.customDepthMaterial = this.depthMat;
+    for (const n of this.attachedNodes) n.visible = true;
   }
   public setCombatMode(inCombat: boolean): void { this.inCombat = inCombat; this.moving = false; this.smoothSpeed = 0; this.moveBlend = 0; this.runBlend = 0; this.prevWorldX = NaN; this.prevWorldZ = NaN; }
   public setMoving(moving: boolean, speedScale = 1): void { this.moving = moving; if (moving) this.moveSpeedHint = clamp(3.8 * speedScale, 0.5, 6.5); }

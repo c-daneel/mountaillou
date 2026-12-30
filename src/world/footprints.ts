@@ -3,7 +3,8 @@ export interface LocalBox { x0: number; x1: number; z0: number; z1: number; }
 export type WalkSurfaceSpec =
   | { type: 'arch_bridge'; x0: number; x1: number; z0: number; z1: number; endY: number; crownY: number }
   | { type: 'stair_ramp'; axis: 'x' | 'z'; x0: number; x1: number; z0: number; z1: number; lowPos: number; highPos: number; yLow: number; yHigh: number }
-  | { type: 'flat_deck'; x0: number; x1: number; z0: number; z1: number; deckY: number };
+  | { type: 'flat_deck'; x0: number; x1: number; z0: number; z1: number; deckY: number }
+  | { type: 'pyramid_dais'; outerHalf: number; deckHalf: number; deckY: number };
 export type AssetPhysicsSpec =
   | { kind: 'none'; minY: number; maxY: number }
   | { kind: 'circle'; cx: number; cz: number; radius: number; minY: number; maxY: number }
@@ -188,7 +189,7 @@ const RAW_FOOTPRINTS: Record<string, Entry> = {
   kit_occitan_ostal_b: B(-1.92, 1.92, -1.56, 1.56, 0, 4.84, [2.14, 1.81, 4.84, 2.80]),
   kit_palisade_corner: B(-1.64, 1.576, -1.599, 1.618, -0.009, 2.203, [1.76, 1.71, 2.21, 2.45]),
   kit_palisade_stone_wall_seg: B(-2.18, 2.18, -0.44, 0.44, 0, 2.35, [2.20, 0.45, 2.35, 2.25]),
-  kit_palisade_wall_gate: K(0, 2.188, [[-2.06, -0.989, -0.429, 0.349], [0.989, 2.06, -0.429, 0.349]], undefined, [2.06, 0.45, 2.19, 2.11]),
+  kit_palisade_wall_gate: K(0, 2.38, [[-2.20, -0.96, -0.44, 1.07], [0.96, 2.20, -0.44, 1.07]], undefined, [2.20, 1.07, 2.38, 2.45]),
   kit_parish_stone_cross: B(-0.92, 0.92, -0.92, 0.92, 0, 2.94, [0.96, 0.96, 2.94, 1.36]),
   kit_prat_cremats_stele: B(-0.58, 0.58, -0.46, 0.46, 0, 2.24, [0.58, 0.46, 2.24, 0.74]),
   kit_quarry_winch_crane: B(-1.566, 1.56, -1.26, 1.26, 0, 3.874),
@@ -212,7 +213,7 @@ const RAW_FOOTPRINTS: Record<string, Entry> = {
   kit_valfoix_bastion_wall: B(-2.26, 2.26, -0.62, 0.54, 0, 3.37, [2.28, 0.62, 3.37, 2.36]),
   kit_valfoix_parish_church: B(-2.18, 2.18, -2.96, 2.74, 0, 8.76, [2.40, 3.12, 8.76, 3.94]),
   kit_watch_chapel_knoll: B(-2.961, 2.913, -2.626, 2.608, -0.072, 4.906),
-  kit_watchtower_beacon_plinth: N(0, 1.76, [3.30, 3.30, 1.76, 4.67]),
+  kit_watchtower_beacon_plinth: K(0, 1.76, [[-2.85, -2.05, -2.85, -2.05], [2.05, 2.85, -2.85, -2.05], [-2.85, -2.05, 2.05, 2.85], [2.05, 2.85, 2.05, 2.85]], { type: 'pyramid_dais', outerHalf: 3.38, deckHalf: 2.22, deckY: 0.97 }, [3.38, 3.38, 1.76, 4.78]),
   kit_weeping_willow_tree: C(0.15, -0.015, 1.17, -0.341, 4.331, [1.79, 1.61, 4.67, 2.41]),
   kit_wheat_field_patch: N(0, 0.833, [2.08, 2.09, 0.83, 2.95]),
   kit_wooden_cliff_ladder: N(-0.2, 3.8, [0.45, 0.35, 3.8, 0.55]),

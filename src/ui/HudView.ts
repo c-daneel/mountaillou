@@ -109,7 +109,7 @@ export class HudView {
     const shoveActive = this.combatCtrl.isShoveMode(), activeHeroShort = activeUnit ? shortHero(activeUnit.name) : '';
     const selAbility = (freeAbility && freeAbility.id === combat.selectedAbilityId ? freeAbility : undefined) ?? allAbilities.find((a) => a.id === combat.selectedAbilityId) ?? allAbilities[0];
     const summary = this.combatCtrl.getCombatTargetSummary(), aliveHeroes = combat.units.filter((u) => u.isHero && u.hp > 0);
-    const allHeroesActed = aliveHeroes.length > 0 && aliveHeroes.every((u) => this.combatCtrl.isHeroTurnExhausted(u));
+    const allHeroesActed = aliveHeroes.length > 0 && aliveHeroes.every((u) => this.combatCtrl.isHeroAttackExhausted(u));
     let promptBanner = combat.log[0] ?? 'Tap a highlighted tile to move or an enemy to strike.';
     let promptTone: 'action' | 'move' | 'done' | 'enemy' = 'move';
     if (combat.turn !== 'party') { promptBanner = summary.actingEnemyName ? `🔴 Enemy Turn — ${shortUnitName(summary.actingEnemyName, false)} is acting…` : '🔴 Enemy Turn — watch foes act…'; promptTone = 'enemy'; }
@@ -122,11 +122,13 @@ export class HudView {
           : summary.attackTargets > 0 ? `⚡ FREE: Tap a red-ringed foe to cast ${selAbility.name} — keeps your main Attack!` : `⚡ FREE: Move closer first or pick another skill (${selAbility.name} range ${selAbility.range}).`;
         promptTone = 'action';
       } else if (activeUnit.hasActed) {
-        if (!activeUnit.hasMoved && !statusSystem.has(activeUnit, 'rooted')) {
-          promptBanner = `👟 ${activeHeroShort} acted — tap a blue tile to reposition, or press Tab / click another hero!`; promptTone = 'move';
+        const ready = aliveHeroes.filter((u) => !this.combatCtrl.isHeroAttackExhausted(u) && u.uid !== activeUnit.uid);
+        if (ready.length) {
+          promptBanner = `✓ ${activeHeroShort} finished attacking — advancing to ${shortHero(ready[0].name)}… (click ${activeHeroShort} anytime to move)`; promptTone = 'done';
+        } else if (!activeUnit.hasMoved && !statusSystem.has(activeUnit, 'rooted')) {
+          promptBanner = `✓ All attacks spent — tap a blue tile / any hero to move, or press Space / End Turn →`; promptTone = 'move';
         } else {
-          const ready = aliveHeroes.filter((u) => !this.combatCtrl.isHeroTurnExhausted(u) && u.uid !== activeUnit.uid);
-          promptBanner = ready.length ? `✓ ${activeHeroShort} acted! Advancing to ${shortHero(ready[0].name)}…` : '✓ Whole party has acted — End Turn →'; promptTone = 'done';
+          promptBanner = '✓ Whole party has acted — End Turn →'; promptTone = 'done';
         }
       } else if (shoveActive) { promptBanner = summary.attackTargets > 0 ? '🤲 Tap an orange-ringed adjacent foe to Shove!' : '🤲 No adjacent foe to Shove — move closer or pick a skill.'; promptTone = summary.attackTargets > 0 ? 'action' : 'move'; }
       else if (combat.selectedThrowableId) { promptBanner = `🎯 Tap any amber tile within 5 spaces to hurl ${ITEM_REGISTRY[combat.selectedThrowableId]?.name ?? 'item'}!`; promptTone = 'action'; }

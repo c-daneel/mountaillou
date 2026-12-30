@@ -1226,10 +1226,33 @@ const ASSETS = {
   },
 
   kit_watchtower_beacon_plinth(b) {
-    // Stepped dark-stone pyramid dais with 4 blazing corner stone braziers for Watchtower Ridge
+    // Stepped dark-stone pyramid dais with 4 cardinal carved stone stair flights & 4 blazing corner braziers
     b.box(6.60, 0.42, 6.60, PAL.darkStone, 0, 0.08, 0);
     b.box(5.60, 0.36, 5.60, PAL.greyC, 0, 0.46, 0);
     b.box(4.60, 0.34, 4.60, PAL.greyB, 0, 0.80, 0);
+    // 4 cardinal 5-step carved ashlar stair flights (+Z, -Z, +X, -X) nestled between corner braziers
+    const stepW = 2.40;
+    for (let s = 0; s < 5; s++) {
+      const u = (s + 1) / 5;
+      const topY = 0.20 + (0.97 - 0.20) * (s / 4);
+      const botY = -0.14;
+      const h = topY - botY;
+      const cy = (topY + botY) * 0.5;
+      const d = 3.34 - s * 0.26;
+      const tread = 0.34;
+      const col = s % 2 === 0 ? PAL.greyB : PAL.greyC;
+      b.box(stepW, h, tread, col, 0, cy, d);
+      b.box(stepW, h, tread, col, 0, cy, -d);
+      b.box(tread, h, stepW, col, d, cy, 0);
+      b.box(tread, h, stepW, col, -d, cy, 0);
+    }
+    // Low stone stair cheek-curbs framing all 4 flights
+    for (const side of [-1, 1]) {
+      for (const sgn of [-1, 1]) {
+        b.box(0.18, 0.62, 1.30, PAL.quoin, side * (stepW * 0.5 + 0.09), 0.38, sgn * 2.86);
+        b.box(1.30, 0.62, 0.18, PAL.quoin, sgn * 2.86, 0.38, side * (stepW * 0.5 + 0.09));
+      }
+    }
     for (const sx of [-2.45, 2.45]) for (const sz of [-2.45, 2.45]) b.brazierFire(sx, 0.64, sz, 1.05);
   },
 
@@ -1770,6 +1793,58 @@ const ASSETS = {
       b.box(0.16, 1.15, 0.18, PAL.oakDark, px, 1.48, -0.26);
       b.box(0.06, 0.14, 0.42, PAL.iron, px, 1.78, 0, 0, 'metal');
     }
+  },
+
+  kit_palisade_wall_gate(b) {
+    // Matching stone-plinth & pointed-oak palisade gate with twin iron-strapped gate doors swung wide OPEN (+Z)
+    // Center passage X=[-0.95, 0.95] is 100% visually & physically open!
+    for (const sgn of [-1, 1]) {
+      const wx = sgn * 1.60;
+      // Coursed grey-stone flanking wing base matching kit_palisade_stone_wall_seg
+      b.box(1.20, 1.88, 0.86, PAL.greyC, wx, 0.09, 0);
+      b.box(1.16, 1.02, 0.88, PAL.greyB, wx, 0.52, 0);
+      b.box(1.20, 0.10, 0.90, PAL.quoin, wx, 1.02, 0);
+      // 4 pointed oak palisade logs on each flanking wing
+      for (let i = 0; i < 4; i++) {
+        const lx = sgn * (1.16 + i * 0.30);
+        const hVar = ((i * 29) % 4) * 0.026;
+        const shaftH = 1.00 + hVar;
+        const col = i % 2 === 0 ? PAL.oakMid : PAL.oakLight;
+        b.cyl(0.112, 0.125, shaftH, 7, col, lx, 0.94 + shaftH * 0.5, 0);
+        b.cone(0.115, 0.28, 7, PAL.oakLight, lx, 0.94 + shaftH + 0.14, 0);
+      }
+      // Flanking horizontal timber cross-rails
+      for (const ry of [1.30, 1.78]) {
+        b.box(1.18, 0.11, 0.10, PAL.oakDark, wx, ry, 0.16);
+        b.box(1.18, 0.11, 0.10, PAL.oakDark, wx, ry, -0.16);
+      }
+      // Heavy iron-banded square oak gatepost at X = ±1.00
+      const gx = sgn * 1.00;
+      b.box(0.26, 2.52, 0.30, PAL.oakDark, gx, 1.08, 0);
+      b.box(0.30, 0.10, 0.34, PAL.iron, gx, 0.65, 0, 0, 'metal');
+      b.box(0.30, 0.10, 0.34, PAL.iron, gx, 1.76, 0, 0, 'metal');
+      b.box(0.32, 0.08, 0.36, PAL.quoin, gx, 2.34, 0);
+      // Swung-open pointed-oak gate leaf pivoted ~84° outward along +Z (leaving X=[-0.94, +0.94] completely clear!)
+      const leafX = sgn * 1.06;
+      for (let k = 0; k < 5; k++) {
+        const lz = 0.20 + k * 0.195;
+        const lh = 1.66 + (k === 2 ? 0.06 : 0);
+        const col = k % 2 === 0 ? PAL.oakMid : PAL.oakDark;
+        b.cyl(0.082, 0.090, lh, 7, col, leafX, 0.14 + lh * 0.5, lz);
+        b.cone(0.086, 0.22, 7, PAL.oakLight, leafX, 0.14 + lh + 0.11, lz);
+      }
+      // Gate leaf horizontal bracing rails + diagonal brace + forged iron strap hinges
+      for (const ry of [0.58, 1.48]) {
+        b.box(0.22, 0.11, 0.92, PAL.oakDark, leafX, ry, 0.59);
+        b.box(0.25, 0.07, 0.52, PAL.iron, leafX, ry, 0.32, 0, 'metal');
+      }
+      b.box(0.18, 0.09, 0.98, PAL.oakDark, leafX, 1.03, 0.59, 0, 'matte', 0.68);
+    }
+    // Wrought-iron gatepost lantern on the right gatepost (+X, +Z)
+    b.box(0.06, 0.06, 0.28, PAL.iron, 1.02, 1.88, 0.16, 0, 'metal');
+    b.box(0.18, 0.05, 0.18, PAL.iron, 1.02, 1.80, 0.26, 0, 'metal');
+    b.box(0.18, 0.05, 0.18, PAL.iron, 1.02, 1.54, 0.26, 0, 'metal');
+    b.box(0.13, 0.22, 0.13, 0xffb347, 1.02, 1.67, 0.26, 0, 'emissive');
   },
 
   kit_mine_trestle_chute(b) {

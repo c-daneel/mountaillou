@@ -295,7 +295,6 @@ function createCanvas(id, name, seed, waterLevel = -2.0) {
       const [bx, bz] = localToWorld(cx, cz, yaw, 2.8, -1.8);
       if (carved[Math.round(bz) * W + Math.round(bx)] === 1) add('prop_crates_barrels_cluster', bx, bz, yaw - 0.4, 1.0, 'Expedition Supplies');
     }
-    if (light) addLight(0xffa23a, cx, h + 2.6, cz, 17, 19, true);
   }
 
   // Symmetrical colonnade pairs (pillars/braziers) along a corridor or grand hall
@@ -427,7 +426,6 @@ function createCanvas(id, name, seed, waterLevel = -2.0) {
     paintDisc(hx, hz, 3.4, 10, true);
     if (addDais) add('dng_crypt_ritual_floor_dais', hx, hz, 0, 1.05, 'Ritual Convergence Dais', h);
     add('terrain_hearth_stone', hx, hz, 0, 1.18, label, h);
-    addLight(hearthNum === 99 ? 0xc048ff : 0x38e8ff, hx, h + 3.6, hz, 25, 24, false);
   }
 
   // Port-snapped railway builder for dungeon_mines (exact same port math as ProceduralWorldGenerator.ts)
@@ -463,6 +461,23 @@ function createCanvas(id, name, seed, waterLevel = -2.0) {
     return { straight: [outAX, outAZ], diag: [outBX, outBZ], spurYaw };
   }
 
+  // Reversed mainline turnout on northbound (theta = PI) track: straight sits collinear on x = southPortX, diag branches SE
+  function addRailSwitchReversedMainline(southPortX, southPortZ, label) {
+    const swYaw = -Math.PI / 2;
+    const swX = southPortX + 1.180;
+    const swZ = southPortZ - 2.062;
+    markClearDisc(swX, swZ, 3.2);
+    add('dng_mine_rail_curve_switch', swX, swZ, swYaw, 1.0, label, floorH(swX, swZ));
+    const northOut = localToWorld(swX, swZ, swYaw, -2.062, 1.180);
+    const diagOut = localToWorld(swX, swZ, swYaw, 2.030, -1.414);
+    const spurYaw = Math.atan2(0.728, 0.686);
+    mineRailPorts.push(
+      { from: [+northOut[0].toFixed(3), +northOut[1].toFixed(3)], to: [+southPortX.toFixed(3), +southPortZ.toFixed(3)], piece: `${label}_straight` },
+      { from: [+northOut[0].toFixed(3), +northOut[1].toFixed(3)], to: [+diagOut[0].toFixed(3), +diagOut[1].toFixed(3)], piece: `${label}_diag` },
+    );
+    return { north: northOut, diag: diagOut, spurYaw };
+  }
+
   function buildZone() {
     const roundedH = new Array(W * D);
     for (let i = 0; i < W * D; i++) roundedH[i] = Math.round(height[i] * 100) / 100;
@@ -482,7 +497,7 @@ function createCanvas(id, name, seed, waterLevel = -2.0) {
     carveEllipse, carveRect, carveCorridor, carveRamp, paintDisc, carveWaterStrip, carveWaterEllipse,
     restoreWallRect, finalizeVoidShell, markClearDisc, markLane, add, addPickup, addLight,
     addBridge, addCatwalk, addCampVignette, addColonnadePairs, addTimberArchSeries,
-    addRimProps, addEdgeDecor, addHallIslands, addHearthSanctum, addRailChain, addRailSwitch, buildZone,
+    addRimProps, addEdgeDecor, addHallIslands, addHearthSanctum, addRailChain, addRailSwitch, addRailSwitchReversedMainline, buildZone,
     height, tileType, carved, instances, pickups, floorH,
   };
 }
@@ -636,7 +651,7 @@ function buildPassCavern() {
   c.addCampVignette(76, 122, 0.5, { tent: true, crates: true, label: 'Shepherd Refuge Watchfire' });
   c.add('prop_stone_milestone_cairn', 84, 120, 0.2, 1.12, 'Ancient Trail Cairn');
   c.add('prop_crates_barrels_cluster', 92, 117, -0.4, 1.05, 'Abandoned Wool Bales');
-  c.add('prop_woodpile_shed', 94, 124, -1.2, 1.0);
+  c.add('prop_crates_barrels_cluster', 94, 124, -1.2, 1.02, 'Packed Salt Crates');
 
   // Glacial Tarn Bridges & Dripstone Scenery
   c.addBridge(76, 84, Math.PI / 2, 1.38, 'West Glacial Tarn Arch');
@@ -674,15 +689,6 @@ function buildPassCavern() {
   // Hearth-Stone #1 Sanctum (North)
   c.addHearthSanctum(84, 14, 1, 'Hearth-Stone #1 (Frostwind Sanctum)');
   c.add('terrain_loot_chest', 95, 15, -1.2, 1.0, 'Karst Sanctum Strongbox');
-
-  // Atmospheric Lights (18 anchors)
-  for (const [hex, lx, lz, int, d, fl] of [
-    [0xffa43b, 84, 148, 18, 22, true], [0xffb454, 84, 120, 18, 22, true], [0x7dd3fc, 28, 108, 16, 20, false],
-    [0x22d3ee, 138, 104, 18, 20, false], [0x38bdf8, 84, 84, 22, 26, false], [0xffa43b, 76, 89, 15, 18, true],
-    [0xffa43b, 92, 79, 15, 18, true], [0x7dd3fc, 30, 56, 18, 22, false], [0xffb454, 138, 56, 20, 22, true],
-    [0xffa842, 84, 54, 18, 22, true], [0x38e8ff, 44, 26, 16, 18, false], [0xffa43b, 122, 26, 16, 18, true],
-    [0xff9c38, 84, 34, 18, 20, true], [0x38e8ff, 84, 18, 20, 22, false],
-  ]) c.addLight(hex, lx, c.floorH(lx, lz) + 3.1, lz, int, d, fl);
 
   // Pickups (preserved IDs + rich side-wing exploration rewards)
   c.addPickup({ id: 'pk_pass_lavender', kind: 'herb', x: 40, z: 25, label: 'Cave-Mouth Frost-Lavender', itemId: 'mat_frost_lavender', qty: 2 });
@@ -812,21 +818,13 @@ function buildCrossroadsHideout() {
   c.addHearthSanctum(84, 14, 2, 'Hearth-Stone #2 (Root-Warren Sanctum)');
   c.add('terrain_loot_chest', 73, 16, 0.9, 1.0, 'Coven Tribute Coffer');
 
-  // Atmospheric Lights
-  for (const [hex, lx, lz, int, d, fl] of [
-    [0xffa43b, 84, 148, 16, 20, true], [0xff9c38, 84, 118, 18, 22, true], [0xffa842, 84, 86, 20, 24, true],
-    [0xffb454, 28, 96, 16, 20, true], [0xff9c38, 28, 60, 18, 22, true], [0x22d3ee, 138, 94, 16, 20, false],
-    [0xa855f7, 138, 60, 18, 22, false], [0x38bdf8, 84, 66, 16, 20, false], [0xffa43b, 84, 54, 18, 22, true],
-    [0xa855f7, 46, 28, 16, 20, false], [0x34d399, 122, 28, 16, 20, false], [0xc048ff, 84, 20, 20, 22, false],
-  ]) c.addLight(hex, lx, c.floorH(lx, lz) + 3.0, lz, int, d, fl);
-
   // Pickups
   c.addPickup({ id: 'pk_warren_ledger', kind: 'loot', x: 33, z: 54, yaw: 0.4, fixture: 'workbench', label: 'Smuggler Tally Bench', gold: 34, itemId: 'con_spiced_wine', qty: 1, clueText: 'Mother Sybille paid Captain Reynaud in Valfoix coin to seal Hearth-Stone #2 below the crossroads.' });
   c.addPickup({ id: 'pk_warren_herb', kind: 'herb', x: 142, z: 58, label: 'Deep-Root Ironroot', itemId: 'mat_ironroot', qty: 2 });
   c.addPickup({ id: 'pk_warren_cask', kind: 'cask', x: 25, z: 91, label: 'Vintage Valfoix Cask', itemId: 'con_spiced_wine', qty: 1 });
   c.addPickup({ id: 'pk_warren_market_table', kind: 'inspect', x: 91, z: 89, yaw: -0.4, fixture: 'study_table', label: 'Caravan Manifest Desk', inspectText: 'Stolen toll seals from Valfoix and Whispering Pine Crossroads are stacked beside a black-wax coven letter.' });
   c.addPickup({ id: 'pk_warren_alchemy', kind: 'loot', x: 120, z: 24, yaw: 0.3, fixture: 'alchemy_table', label: 'Sybille Briar Alembic', gold: 28, itemId: 'con_hearth_salve', qty: 1 });
-  c.addPickup({ id: 'pk_warren_larder', kind: 'loot', x: 78, z: 113, yaw: 0.2, fixture: 'larder', label: 'Guardhouse Ration Rack', gold: 18, itemId: 'con_mountain_cheese', qty: 1 });
+  c.addPickup({ id: 'pk_warren_larder', kind: 'loot', x: 75, z: 115, yaw: 1.2, fixture: 'chest_coffer', label: 'Guardhouse Ration Coffer', gold: 18, itemId: 'con_mountain_cheese', qty: 1 });
   c.addPickup({ id: 'pk_warren_nw_herb', kind: 'herb', x: 43, z: 29, label: 'Briar Nightshade', itemId: 'mat_ironroot', qty: 1 });
   c.addPickup({ id: 'pk_warren_se_inspect', kind: 'inspect', x: 136, z: 98, label: 'Tangled Pine-Taproot', inspectText: 'Ancient pine roots drink directly from an underground spring tainted with violet ash.' });
 
@@ -849,7 +847,7 @@ function buildCrossroadsHideout() {
   c.add('animal_wood_spider', 126, 78, -0.4, 1.0, 'Root Tunnel Spider');
 
   c.addRimProps(['rock_mossy_forest_boulders', 'rock_split_cleft_boulder', 'rock_overhanging_ledge_shelter'], 6.2, 0.78, [0.95, 1.30], 22);
-  c.addEdgeDecor(['dng_prop_glow_fungi_cluster', 'dng_prop_stalagmite_spire', 'prop_crates_barrels_cluster', 'prop_fallen_log_stump', 'prop_woodpile_shed', 'kit_blight_briar_patch', 'foliage_woodland_fern_moss_cluster', 'dng_prop_brazier_pillar'], 5.2, 0.68, [0.88, 1.16], 27, 5);
+  c.addEdgeDecor(['dng_prop_glow_fungi_cluster', 'dng_prop_stalagmite_spire', 'prop_crates_barrels_cluster', 'prop_fallen_log_stump', 'kit_blight_briar_patch', 'foliage_woodland_fern_moss_cluster', 'dng_prop_brazier_pillar'], 5.2, 0.68, [0.88, 1.16], 27, 5);
   c.addHallIslands(['prop_crates_barrels_cluster', 'dng_prop_glow_fungi_cluster', 'dng_prop_brazier_pillar', 'prop_fallen_log_stump', 'dng_prop_stalagmite_spire', 'prop_dungeon_rubble_bones'], 7.2, 0.55, [0.90, 1.12], 29);
 
   return {
@@ -921,7 +919,7 @@ function buildMillCellars() {
   c.add('prop_crates_barrels_cluster', 74, 122, 0.4, 1.08, 'Damp Flour Casks');
   c.add('prop_crates_barrels_cluster', 94, 118, -0.5, 1.06, 'Miller Grain Barrels');
   c.add('terrain_hay_cart', 92, 125, -0.3, 0.96, 'Subterranean Sacks Cart');
-  c.add('prop_woodpile_shed', 72, 115, 0.6, 1.0);
+  c.add('prop_crates_barrels_cluster', 72, 115, 0.6, 1.02, 'Cistern Supply Crates');
 
   // Twin Millstream Bridges, Catwalk, Stepping-Stone Ford & Culvert Colonnade
   c.addBridge(64, 102, Math.PI / 2, 1.38, 'West Millrace Arch Bridge');
@@ -951,18 +949,10 @@ function buildMillCellars() {
   c.addHearthSanctum(84, 14, 3, 'Hearth-Stone #3 (Blight-Root Sanctum)');
   c.add('terrain_loot_chest', 73, 15, 0.8, 1.0, 'Harvest Hex Coffer');
 
-  // Lights
-  for (const [hex, lx, lz, int, d, fl] of [
-    [0xffb454, 84, 146, 16, 20, true], [0xffa43b, 84, 120, 18, 22, true], [0x22d3ee, 64, 102, 16, 20, false],
-    [0x22d3ee, 104, 102, 16, 20, false], [0xffb454, 84, 82, 18, 22, true], [0x38bdf8, 28, 70, 20, 22, false],
-    [0xa855f7, 138, 68, 20, 22, false], [0x22d3ee, 84, 52, 18, 20, false], [0xffa43b, 40, 34, 16, 20, true],
-    [0x22d3ee, 128, 34, 16, 20, false], [0xa855f7, 84, 36, 16, 20, false], [0x34d399, 84, 16, 22, 24, false],
-  ]) c.addLight(hex, lx, c.floorH(lx, lz) + 3.0, lz, int, d, fl);
-
   // Pickups
   c.addPickup({ id: 'pk_mill_ledger', kind: 'inspect', x: 43, z: 38, yaw: 0.3, fixture: 'study_table', label: 'Waterlogged Mill Ledger', inspectText: 'Entries halt the night black roots burst through the culvert stone beneath the fields.', clueText: 'The millrace cistern conducts blighted groundwater straight under the Golden Wheat Farms.' });
   c.addPickup({ id: 'pk_mill_herb', kind: 'herb', x: 142, z: 65, label: 'Cistern Frost-Lavender', itemId: 'mat_frost_lavender', qty: 2 });
-  c.addPickup({ id: 'pk_mill_larder', kind: 'loot', x: 78, z: 124, yaw: 0.4, fixture: 'larder', label: 'Flooded Flour Larder', gold: 26, itemId: 'con_mountain_cheese', qty: 1 });
+  c.addPickup({ id: 'pk_mill_larder', kind: 'loot', x: 75, z: 124, yaw: 0.6, fixture: 'chest_coffer', label: 'Sealed Flour Strongbox', gold: 26, itemId: 'con_mountain_cheese', qty: 1 });
   c.addPickup({ id: 'pk_mill_bench', kind: 'loot', x: 89, z: 78, yaw: -0.5, fixture: 'workbench', label: 'Sluicewright Repair Bench', gold: 30, itemId: 'mat_pyrenean_iron', qty: 1 });
   c.addPickup({ id: 'pk_mill_alchemy', kind: 'loot', x: 132, z: 64, yaw: -0.3, fixture: 'alchemy_table', label: 'Blight-Spore Extraction Table', gold: 34, itemId: 'con_hearth_salve', qty: 1 });
   c.addPickup({ id: 'pk_mill_dock_cask', kind: 'cask', x: 38, z: 74, label: 'Sealed Cider Cask', itemId: 'con_spiced_wine', qty: 1 });
@@ -1086,18 +1076,10 @@ function buildRiverGrotto() {
   c.addHearthSanctum(84, 14, 4, 'Hearth-Stone #4 (Weeping Spring Sanctum)');
   c.add('terrain_loot_chest', 98, 15, -1.1, 1.0, 'Tainted Ford Relic Coffer');
 
-  // Lights
-  for (const [hex, lx, lz, int, d, fl] of [
-    [0x38bdf8, 84, 148, 16, 20, false], [0xffb454, 84, 120, 18, 22, true], [0x22d3ee, 84, 84, 24, 28, false],
-    [0x7dd3fc, 28, 78, 18, 22, false], [0x2de2e6, 138, 62, 22, 24, false], [0x7dd3fc, 42, 46, 16, 20, false],
-    [0xffb454, 124, 42, 18, 20, true], [0x38bdf8, 84, 48, 18, 22, false], [0x22d3ee, 84, 34, 18, 20, false],
-    [0x38e8ff, 84, 16, 22, 24, false],
-  ]) c.addLight(hex, lx, c.floorH(lx, lz) + 3.1, lz, int, d, fl);
-
   // Pickups
   c.addPickup({ id: 'pk_grotto_herb', kind: 'herb', x: 39, z: 44, label: 'Mist-Bank Ironroot', itemId: 'mat_ironroot', qty: 2 });
   c.addPickup({ id: 'pk_grotto_shrine', kind: 'inspect', x: 122, z: 39, label: 'Mossy Pilgrim Inscription', inspectText: 'The Weeping River draws its warmth from the fourth hearth-stone buried beneath the cascade.', clueText: 'Wraiths gather where the Black Hearth Coven fouled the underground spring of Hearth-Stone #4.' });
-  c.addPickup({ id: 'pk_grotto_cabinet', kind: 'loot', x: 80, z: 117, yaw: 0.2, fixture: 'shrine_cabinet', label: 'Pilgrim Votive Cabinet', gold: 28, itemId: 'con_elixir_saint', qty: 1 });
+  c.addPickup({ id: 'pk_grotto_cabinet', kind: 'loot', x: 79, z: 120, yaw: 0.4, fixture: 'chest_coffer', label: 'Pilgrim Votive Coffer', gold: 28, itemId: 'con_elixir_saint', qty: 1 });
   c.addPickup({ id: 'pk_grotto_cove_coffer', kind: 'loot', x: 32, z: 77, yaw: 0.5, fixture: 'chest_coffer', label: 'Sunken Toll Coffer', gold: 32, itemId: 'con_spiced_wine', qty: 1 });
   c.addPickup({ id: 'pk_grotto_terrace_herb', kind: 'herb', x: 135, z: 58, label: 'Travertine Frost-Lavender', itemId: 'mat_frost_lavender', qty: 2 });
   c.addPickup({ id: 'pk_grotto_colonnade_note', kind: 'inspect', x: 78, z: 48, label: 'Submerged Roman Milestone', inspectText: 'Latin numerals mark the spring as Aqua Calida — warmed from beneath by the fourth hearth.' });
@@ -1189,36 +1171,46 @@ function buildSilverMinesDungeon() {
   c.carveCorridor([sw1.diag, sw1DiagEnd, [32, 94]], 5.6, 5, 0.10, 7);
   c.carveEllipse(sw1DiagEnd[0], sw1DiagEnd[1], 10, 9, 5, 0.12, 7);
   c.add('terrain_mine_cart_crystals', sw1DiagEnd[0] - Math.sin(sw1.spurYaw) * 1.46, sw1DiagEnd[1] - Math.cos(sw1.spurYaw) * 1.46, sw1.spurYaw - Math.PI / 2, 0.94, 'Assay Sample Mine Cart', FLOOR_H + 0.14);
-  // Mainline continues North -> 12 straight rails -> Switch #2 (NW Sump Siding) -> 9 rails straight to Sump Bridgehead!
-  const p2 = c.addRailChain(sw1.straight[0], sw1.straight[1], Math.PI, 12, 'Mid Haulage Rail');
-  const sw2 = c.addRailSwitch(p2[0], p2[1], Math.PI, 'Central Haulage Switch');
+  // Mainline continues North -> 16 straight rails -> Central East-Branch Switch (connects East Argentite Drift!) -> North Sump Siding Switch -> Sump Bridgehead!
+  const p2 = c.addRailChain(sw1.straight[0], sw1.straight[1], Math.PI, 16, 'Mid Haulage Rail');
+  const swEastMain = c.addRailSwitchReversedMainline(p2[0], p2[1], 'Central East-Branch Switch');
+  const p2b = c.addRailChain(swEastMain.north[0], swEastMain.north[1], Math.PI, 2, 'Upper Haulage Rail');
+  const sw2 = c.addRailSwitch(p2b[0], p2b[1], Math.PI, 'Central Haulage Switch');
   const sw2DiagEnd = c.addRailChain(sw2.diag[0], sw2.diag[1], sw2.spurYaw, 3, 'Central Siding Rail');
   c.carveCorridor([sw2.diag, sw2DiagEnd], 5.4, 5, 0.10, 7);
   c.carveEllipse(sw2DiagEnd[0], sw2DiagEnd[1], 9, 8, 5, 0.12, 7);
   c.add('terrain_mine_cart_crystals', sw2DiagEnd[0] - Math.sin(sw2.spurYaw) * 1.46, sw2DiagEnd[1] - Math.cos(sw2.spurYaw) * 1.46, sw2.spurYaw - Math.PI / 2, 0.94, 'Loaded Ore Wagon', FLOOR_H + 0.14);
-  const p3 = c.addRailChain(sw2.straight[0], sw2.straight[1], Math.PI, 9, 'Deep Haulage Rail');
+  const p3 = c.addRailChain(sw2.straight[0], sw2.straight[1], Math.PI, 4, 'Deep Haulage Rail');
   c.carveCorridor([p0, p3], 5.6, 5, 0.08, 7);
 
-  // === 100% PORT-SNAPPED EAST ARGENTITE DRIFT RAILWAY (Heading East, theta = Math.PI/2) ===
-  const eStart = [93.2, 90.0];
-  const eMid = c.addRailChain(eStart[0], eStart[1], Math.PI / 2, 9, 'East Drift Rail');
-  const sw3 = c.addRailSwitch(eMid[0], eMid[1], Math.PI / 2, 'Argentite Pocket Switch');
+  // === 100% PORT-SNAPPED EAST ARGENTITE DRIFT RAILWAY (Branched directly off Central East-Branch Switch!) ===
+  const eNeck = c.addRailChain(swEastMain.diag[0], swEastMain.diag[1], swEastMain.spurYaw, 1, 'East Wye Neck Rail');
+  const swEastTurn = c.addRailSwitch(eNeck[0], eNeck[1], swEastMain.spurYaw, 'East Drift Turnout');
+  const seSpurEnd = c.addRailChain(swEastTurn.straight[0], swEastTurn.straight[1], swEastMain.spurYaw, 3, 'SE Switchyard Spur');
+  c.carveCorridor([swEastMain.diag, seSpurEnd], 5.4, 5, 0.10, 7);
+  c.carveEllipse(seSpurEnd[0], seSpurEnd[1], 9, 8, 5, 0.12, 7);
+  c.add('terrain_mine_cart_crystals', seSpurEnd[0] - Math.sin(swEastMain.spurYaw) * 1.46, seSpurEnd[1] - Math.cos(swEastMain.spurYaw) * 1.46, swEastMain.spurYaw - Math.PI / 2, 0.94, 'Switchyard Ore Cart', FLOOR_H + 0.14);
+  const eMid = c.addRailChain(swEastTurn.diag[0], swEastTurn.diag[1], swEastTurn.spurYaw, 9, 'East Drift Rail');
+  const sw3 = c.addRailSwitch(eMid[0], eMid[1], swEastTurn.spurYaw, 'Argentite Pocket Switch');
   const sw3DiagEnd = c.addRailChain(sw3.diag[0], sw3.diag[1], sw3.spurYaw, 4, 'Silver Vein Spur');
-  c.carveCorridor([sw3.diag, sw3DiagEnd], 5.2, 7, 0.10, 5);
+  c.carveCorridor([sw3.diag, sw3DiagEnd], 5.4, 7, 0.10, 5);
+  c.carveEllipse(sw3DiagEnd[0], sw3DiagEnd[1], 8, 7, 7, 0.12, 5);
   c.add('terrain_mine_cart_crystals', sw3DiagEnd[0] - Math.sin(sw3.spurYaw) * 1.46, sw3DiagEnd[1] - Math.cos(sw3.spurYaw) * 1.46, sw3.spurYaw - Math.PI / 2, 0.94, 'Loaded Silver Cart', FLOOR_H + 0.14);
-  const eEnd = c.addRailChain(sw3.straight[0], sw3.straight[1], Math.PI / 2, 3, 'Chute Spur Rail');
-  c.carveCorridor([eStart, eEnd], 5.4, 5, 0.08, 7);
+  const eEnd = c.addRailChain(sw3.straight[0], sw3.straight[1], swEastTurn.spurYaw, 3, 'Chute Spur Rail');
+  c.carveCorridor([swEastTurn.diag, eEnd], 5.6, 5, 0.08, 7);
+  c.carveEllipse(eEnd[0], eEnd[1], 8, 7, 7, 0.12, 5);
   c.finalizeVoidShell();
 
   // Exit Portal & Protected Spawn (84, 152)
   c.markClearDisc(84, 152, 6.0);
   c.add('terrain_mine_entrance', 84, 157.2, Math.PI, 1.24, 'Roman Mine Adit (Dungeon Exit)');
 
-  // Dramatic Timber Shoring Arches framing the main haulage gallery & east drift!
+  // Dramatic Timber Shoring Arches framing the main haulage gallery & connected east drift!
   c.addTimberArchSeries(84, 150, 84, 139, 7.0, 1.05);
-  c.addTimberArchSeries(84, 114, 84, 68, 9.0, 1.05);
-  c.addTimberArchSeries(96, 90, 122, 90, 8.5, 1.04);
+  c.addTimberArchSeries(84, 126, 84, 96, 9.0, 1.05);
+  c.addTimberArchSeries(97, 91.5, 118, 90.2, 8.5, 1.04);
   c.addTimberArchSeries(34, 126, 68, 124, 9.5, 1.02);
+  c.add('dng_prop_brazier_pillar', 90.5, 85.0, 0, 0.96);
 
   // Miners' Underground Mess Camp, West Assay/Winch Stope & East Argentite Pocket
   c.addCampVignette(38, 126, 0.4, { tent: true, crates: true, label: "Miners' Mess Watchfire" });
@@ -1235,12 +1227,16 @@ function buildSilverMinesDungeon() {
   c.add('prop_mine_ore_vein', 132, 46, -1.3, 1.04, 'Sump-Side Argentite Pocket');
   c.add('prop_mine_ore_vein', 35, 56, 0.9, 1.02, 'West Drift Silver Seam');
   c.add('kit_mine_scaffolding_chute', 134, 96, Math.PI, 1.02, 'Underground Ore Chute');
-  c.add('prop_woodpile_shed', 132, 120, -0.5, 1.04, 'Shoring Timber Stockpile');
+  c.add('prop_crates_barrels_cluster', 132, 120, -0.5, 1.06, 'Shoring Timber Crates');
   c.add('terrain_loot_chest', 136, 114, -1.2, 1.0, 'Timber-Cutter Pay Coffer');
 
-  // Flooded Sump Bridges & Grand Roman Colonnade Hall
-  c.addBridge(84, 58, Math.PI / 2, 1.38, 'Roman Sump Stone Bridge');
+  // Flooded Sump Matching Twin Wooden Mine Bridges & Grand Roman Colonnade Hall
+  c.addCatwalk(84, 58, Math.PI / 2, 1.12, 'West Sump Timber Bridge');
   c.addCatwalk(100, 58, Math.PI / 2, 1.12, 'East Sump Timber Catwalk');
+  c.add('dng_prop_brazier_pillar', 80.5, 62.5, 0, 0.96);
+  c.add('dng_prop_brazier_pillar', 87.5, 53.5, 0, 0.96);
+  c.add('dng_prop_brazier_pillar', 96.5, 62.5, 0, 0.96);
+  c.add('dng_prop_brazier_pillar', 103.5, 53.5, 0, 0.96);
   c.add('dng_mine_roman_colonnade', 70, 38, Math.PI / 2, 1.0, 'West Roman Arcade');
   c.add('dng_mine_roman_colonnade', 98, 38, -Math.PI / 2, 1.0, 'East Roman Arcade');
   c.addColonnadePairs(84, 46, 84, 24, 4, 5.2, 'dng_prop_brazier_pillar', 0.96);
@@ -1251,19 +1247,11 @@ function buildSilverMinesDungeon() {
   c.addHearthSanctum(84, 13, 5, 'Hearth-Stone #5 (Deep Silver Sanctum)');
   c.add('terrain_loot_chest', 95, 14, -1.2, 1.0, 'Roman Paymaster Chest');
 
-  // Atmospheric Lights
-  for (const [hex, lx, lz, int, d, fl] of [
-    [0xffa43b, 84, 148, 18, 22, true], [0xff9c38, 84, 122, 18, 22, true], [0xffa43b, 84, 90, 18, 22, true],
-    [0xffb454, 30, 92, 18, 22, true], [0xffa842, 38, 126, 18, 20, true], [0x38bdf8, 136, 84, 20, 22, false],
-    [0xffa43b, 132, 118, 16, 20, true], [0x38bdf8, 38, 54, 16, 20, false], [0x38bdf8, 128, 48, 16, 20, false],
-    [0x22d3ee, 84, 58, 18, 22, false], [0xffa43b, 84, 38, 20, 24, true], [0x38e8ff, 84, 15, 22, 24, false],
-  ]) c.addLight(hex, lx, c.floorH(lx, lz) + 3.2, lz, int, d, fl);
-
   // Pickups (preserving pk_book_07 & pk_ore_cavern + new exploration fixtures!)
   c.addPickup({ id: 'pk_book_07', kind: 'book', x: 33, z: 86, yaw: 0.4, fixture: 'study_table', label: "Miner's Assay Table", bookId: 'book_07_miner_confession' });
   c.addPickup({ id: 'pk_ore_cavern', kind: 'ore', x: 138, z: 81, label: 'Pure Argentite Vein', itemId: 'mat_roman_silver_ore', qty: 2 });
   c.addPickup({ id: 'pk_mines_bench', kind: 'loot', x: 42, z: 129, yaw: 0.3, fixture: 'workbench', label: 'Timber-Crew Toolbench', gold: 28, itemId: 'mat_pyrenean_iron', qty: 2 });
-  c.addPickup({ id: 'pk_mines_larder', kind: 'loot', x: 91, z: 120, yaw: -0.4, fixture: 'larder', label: 'Switchyard Ration Crate', gold: 24, itemId: 'con_spiced_wine', qty: 1 });
+  c.addPickup({ id: 'pk_mines_larder', kind: 'loot', x: 96, z: 121, yaw: -1.57, fixture: 'chest_coffer', label: 'Switchyard Ration Coffer', gold: 24, itemId: 'con_spiced_wine', qty: 1 });
   c.addPickup({ id: 'pk_mines_nw_ore', kind: 'ore', x: 37, z: 54, label: 'West Drift Silver Chunk', itemId: 'mat_roman_silver_ore', qty: 1 });
   c.addPickup({ id: 'pk_mines_ne_coffer', kind: 'loot', x: 126, z: 45, yaw: -0.4, fixture: 'chest_coffer', label: 'Roman Engineer Strongbox', gold: 38, itemId: 'con_hearth_salve', qty: 1 });
   c.addPickup({ id: 'pk_mines_colonnade_note', kind: 'inspect', x: 78, z: 38, label: 'Roman Legionary Relief', inspectText: 'Carved in Latin: "Legio VII sealed the fifth warm stone beneath the silver gallery."' });
@@ -1287,7 +1275,7 @@ function buildSilverMinesDungeon() {
   c.add('animal_wood_spider', 56, 108, 0.6, 1.0, 'Timber Drift Spider');
 
   c.addRimProps(['rock_jagged_slate_ridge', 'rock_split_cleft_boulder', 'rock_scree_talus_pile'], 6.5, 0.76, [0.95, 1.30], 55);
-  c.addEdgeDecor(['dng_prop_stalagmite_spire', 'dng_prop_ruined_stone_pillar', 'prop_crates_barrels_cluster', 'prop_woodpile_shed', 'prop_dungeon_rubble_bones', 'dng_prop_brazier_pillar', 'dng_prop_glow_fungi_cluster'], 5.6, 0.62, [0.88, 1.15], 59, 5);
+  c.addEdgeDecor(['dng_prop_stalagmite_spire', 'dng_prop_ruined_stone_pillar', 'prop_crates_barrels_cluster', 'prop_dungeon_rubble_bones', 'dng_prop_brazier_pillar', 'dng_prop_glow_fungi_cluster'], 5.6, 0.62, [0.88, 1.15], 59, 5);
   c.addHallIslands(['dng_prop_ruined_stone_pillar', 'dng_prop_stalagmite_spire', 'prop_crates_barrels_cluster', 'dng_prop_brazier_pillar', 'prop_dungeon_rubble_bones'], 7.8, 0.48, [0.90, 1.14], 61);
 
   return {
@@ -1379,23 +1367,15 @@ function buildAbbeyCrypt() {
   c.addHearthSanctum(84, 17, 6, 'Hearth-Stone #6 (Reliquary Sanctum)', true);
   c.add('terrain_loot_chest', 97, 17, -1.2, 1.0, 'Abbot Reliquary Chest');
 
-  // Atmospheric Lights
-  for (const [hex, lx, lz, int, d, fl] of [
-    [0xffad42, 84, 148, 18, 22, true], [0xff9e36, 84, 118, 18, 22, true], [0xffad42, 84, 84, 22, 24, true],
-    [0xf59e0b, 30, 108, 16, 20, true], [0xf59e0b, 30, 64, 18, 22, true], [0xffb454, 38, 36, 18, 20, true],
-    [0x38bdf8, 138, 78, 18, 22, false], [0x22d3ee, 130, 116, 16, 20, false], [0x38bdf8, 128, 38, 16, 20, false],
-    [0xffad42, 84, 56, 18, 20, true], [0xc084fc, 84, 22, 22, 24, false],
-  ]) c.addLight(hex, lx, c.floorH(lx, lz) + 3.4, lz, int, d, fl);
-
   // Pickups
-  c.addPickup({ id: 'pk_abbey_reliquary', kind: 'loot', x: 42, z: 32, yaw: 0, fixture: 'shrine_cabinet', label: 'Sainte-Croix Reliquary Cabinet', gold: 46, itemId: 'con_elixir_saint', qty: 1, clueText: 'The monks walled Hearth-Stone #6 inside the rose-window apse when the Abbey began to sink.' });
+  c.addPickup({ id: 'pk_abbey_reliquary', kind: 'loot', x: 24.45, z: 36, yaw: +(Math.PI / 2).toFixed(3), fixture: 'shrine_cabinet', label: 'Sainte-Croix Reliquary Cabinet', gold: 46, itemId: 'con_elixir_saint', qty: 1, clueText: 'The monks walled Hearth-Stone #6 inside the rose-window apse when the Abbey began to sink.' });
   c.addPickup({ id: 'pk_abbey_breach_clue', kind: 'inspect', x: 134, z: 80, label: 'Collapsed Choir Wall', inspectText: 'Fresh claw marks and stone dust trail from the breach toward the central nave.', clueText: 'The Awakened Stone Gargoyle nests directly before Hearth-Stone #6 in the northern apse.' });
   c.addPickup({ id: 'pk_abbey_scriptorium', kind: 'loot', x: 26, z: 106, yaw: 0.3, fixture: 'lectern', label: 'Choir Vespers Lectern', gold: 32, itemId: 'con_hearth_salve', qty: 1 });
   c.addPickup({ id: 'pk_abbey_ossuary_note', kind: 'inspect', x: 30, z: 62, label: 'Martyr Epitaph Slab', inspectText: 'Inscribed with the names of six abbey masons who died propping up the sinking vaults.' });
   c.addPickup({ id: 'pk_abbey_se_herb', kind: 'herb', x: 126, z: 118, label: 'Breach Ironroot', itemId: 'mat_ironroot', qty: 2 });
   c.addPickup({ id: 'pk_abbey_ne_ore', kind: 'ore', x: 124, z: 38, label: 'Sinkhole Silver Seam', itemId: 'mat_roman_silver_ore', qty: 1 });
   c.addPickup({ id: 'pk_abbey_narthex_coffer', kind: 'loot', x: 74, z: 144, yaw: 0.4, fixture: 'chest_coffer', label: 'Almoner Offering Box', gold: 30, itemId: 'con_spiced_wine', qty: 1 });
-  c.addPickup({ id: 'pk_abbey_apse_table', kind: 'inspect', x: 70, z: 22, yaw: 0.4, fixture: 'study_table', label: 'Abbot Ledger Desk', inspectText: 'A hurried note warns that the stone gargoyle stirs whenever the sixth hearth-stone dims.' });
+  c.addPickup({ id: 'pk_abbey_apse_table', kind: 'inspect', x: 63.6, z: 26, yaw: +(Math.PI / 2).toFixed(3), fixture: 'study_table', label: 'Abbot Ledger Desk', inspectText: 'A hurried note warns that the stone gargoyle stirs whenever the sixth hearth-stone dims.' });
 
   // Enemies & critters (includes Awakened Abbey Gargoyle!)
   c.add('enemy_abbey_penitent', 84, 118, 0.0, 1.0, 'Undercroft Penitent');
@@ -1507,14 +1487,6 @@ function buildWatchtowerVault() {
   // Hearth-Stone #7 Sanctum (North Elevated Vault) + Master Corvin!
   c.addHearthSanctum(84, 16, 7, 'Hearth-Stone #7 (Black Hearth Beacon)', true);
   c.add('terrain_loot_chest', 98, 16, -1.2, 1.0, 'Bastion Sentinel Strongbox');
-
-  // Atmospheric Lights
-  for (const [hex, lx, lz, int, d, fl] of [
-    [0xff7a2e, 84, 148, 18, 22, true], [0xff6b2b, 84, 102, 20, 24, true], [0xffa43b, 32, 118, 16, 20, true],
-    [0xf59e0b, 32, 78, 18, 22, true], [0x38bdf8, 36, 48, 16, 20, false], [0xff7a2e, 136, 120, 18, 20, true],
-    [0xf59e0b, 136, 78, 18, 22, true], [0xc048ff, 130, 48, 20, 22, false], [0xff5e1a, 84, 72, 20, 22, true],
-    [0xc048ff, 84, 51, 20, 22, false], [0xff5e1a, 84, 20, 24, 26, true],
-  ]) c.addLight(hex, lx, c.floorH(lx, lz) + 3.4, lz, int, d, fl);
 
   // Pickups
   c.addPickup({ id: 'pk_vault_alchemy', kind: 'loot', x: 132, z: 78, yaw: -0.4, fixture: 'alchemy_table', label: 'Corvin Ember Alembic', gold: 52, itemId: 'mat_black_hearth_ember', qty: 1, clueText: 'Master Corvin distilled the seventh beacon flame below Watchtower Ridge to wake the Hollow Shepherd.' });
@@ -1659,20 +1631,12 @@ function buildMontaillouCrypt() {
   c.addHearthSanctum(84, 16, 99, 'Convergence Obelisk #99 (Seven-Hearth Seal)', true);
   c.add('terrain_loot_chest', 99, 16, -1.2, 1.0, 'Cathar Reliquary Chest');
 
-  // Atmospheric Lights
-  for (const [hex, lx, lz, int, d, fl] of [
-    [0xffad42, 84, 150, 18, 22, true], [0xff9e36, 84, 126, 18, 22, true], [0x22d3ee, 84, 90, 18, 22, false],
-    [0xff9e36, 30, 122, 16, 20, true], [0xff9e36, 30, 84, 18, 22, true], [0xc084fc, 38, 52, 16, 20, false],
-    [0xff9e36, 138, 122, 16, 20, true], [0xff9e36, 138, 84, 18, 22, true], [0xc084fc, 130, 52, 16, 20, false],
-    [0xff5e1a, 84, 71, 26, 26, true], [0xff9e36, 84, 50, 18, 22, true], [0xc048ff, 84, 20, 26, 28, false],
-  ]) c.addLight(hex, lx, c.floorH(lx, lz) + 3.5, lz, int, d, fl);
-
   // Classic dungeon_crypt pickups preserved + bonus climax fixtures!
   c.addPickup({ id: 'pk_book_14', kind: 'book', x: 84, z: 71, yaw: 0, fixture: 'lectern', label: "Father Bernard's Lectern", bookId: 'book_14_bernards_confession' });
   c.addPickup({ id: 'pk_crypt_brazier_w', kind: 'brazier', x: 78, z: 71, label: 'Ancient Crypt Hearth Brazier' });
   c.addPickup({ id: 'pk_crypt_brazier_e', kind: 'brazier', x: 90, z: 71, label: 'Ancient Crypt Hearth Brazier' });
-  c.addPickup({ id: 'pk_crypt_sw_shelf', kind: 'loot', x: 24, z: 118, yaw: 0.4, fixture: 'bookshelf', label: 'Cathar Chronicle Shelf', gold: 44, itemId: 'con_elixir_saint', qty: 1 });
-  c.addPickup({ id: 'pk_crypt_se_cabinet', kind: 'loot', x: 142, z: 118, yaw: -0.4, fixture: 'shrine_cabinet', label: 'Inquisitor Reliquary', gold: 48, itemId: 'con_hearth_salve', qty: 2 });
+  c.addPickup({ id: 'pk_crypt_sw_shelf', kind: 'loot', x: 41.55, z: 122, yaw: +(-Math.PI / 2).toFixed(3), fixture: 'bookshelf', label: 'Cathar Chronicle Shelf', gold: 44, itemId: 'con_elixir_saint', qty: 1 });
+  c.addPickup({ id: 'pk_crypt_se_cabinet', kind: 'loot', x: 126.45, z: 122, yaw: +(Math.PI / 2).toFixed(3), fixture: 'shrine_cabinet', label: 'Inquisitor Reliquary', gold: 48, itemId: 'con_hearth_salve', qty: 2 });
   c.addPickup({ id: 'pk_crypt_nw_inspect', kind: 'inspect', x: 36, z: 54, label: 'Chiselled Seven-Hearth Seal', inspectText: 'Seven carved flames encircle Montaillou — beneath them lies the hollow shepherd of ash.' });
   c.addPickup({ id: 'pk_crypt_ne_coffer', kind: 'loot', x: 132, z: 54, yaw: -0.3, fixture: 'chest_coffer', label: 'Ash-Choir Offering Coffer', gold: 50, itemId: 'con_elixir_saint', qty: 1 });
   c.addPickup({ id: 'pk_crypt_narthex_note', kind: 'inspect', x: 78, z: 132, label: 'Sunken Foundation Stone', inspectText: 'Laid in the year 1212 by builders fleeing the crusade; these vaults predate the Château above.' });

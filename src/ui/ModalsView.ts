@@ -811,6 +811,27 @@ export class ModalsView {
   }
   public renderHearthBlessing(container: HTMLElement): void {
     const num = gameStore.state.pendingBlessingHearth, cfg = num ? HEARTH_BLESSING_CHOICES[num] : undefined;
+    const exitPrompt = !num ? gameStore.state.pendingDungeonExitPrompt : null;
+    if (exitPrompt) {
+      const eCfg = HEARTH_BLESSING_CHOICES[exitPrompt.hearthNumber];
+      const chosen = eCfg?.options.find((o) => o.id === exitPrompt.blessingId);
+      container.innerHTML = modalShell(
+        `<div><span class="badge">Hearth-Stone #${exitPrompt.hearthNumber} Bound!</span><h2 class="font-display" style="font-size:20px;color:var(--accent);margin-top:4px">🚪 Return to the Dungeon Entrance?</h2><div style="font-size:12px;color:var(--text-secondary)">${eCfg?.regionName ?? 'Subterranean Sanctum'} • Blessing active</div></div>`,
+        `<div class="card highlight" style="padding:12px 14px;display:flex;flex-direction:column;gap:4px">
+          <div style="font-size:15px;font-weight:700;color:var(--accent)">${chosen?.icon ?? '🔥'} ${chosen?.name ?? exitPrompt.blessingId}</div>
+          <div class="font-story" style="font-size:14.5px;color:var(--text-secondary);line-height:1.45">${chosen?.effect ?? 'Permanent Hearth blessing bound to your company.'}</div>
+        </div>
+        <div class="font-story" style="font-size:15.5px;line-height:1.5;color:var(--text-primary)">The Hearth-Stone's warmth steadies the way back. Would you like to fast-travel straight outside the dungeon entrance, or remain inside to keep exploring?</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-top:4px">
+          <button class="btn" id="blessing-stay-dungeon-btn">🕯️ Stay in Dungeon</button>
+          <button class="btn btn-primary" id="blessing-return-entrance-btn">🚪 Return to Entrance</button>
+        </div>`,
+        { boxStyle: 'max-width:560px', backdropId: false, closeBtn: '' }
+      );
+      container.querySelector('#blessing-return-entrance-btn')?.addEventListener('click', () => { audioSystem.playSfx('magic'); gameStore.returnToDungeonEntrance(); });
+      container.querySelector('#blessing-stay-dungeon-btn')?.addEventListener('click', () => { gameStore.closeModal(); });
+      return;
+    }
     if (!num || !cfg) return;
     container.innerHTML = modalShell(
       `<div><span class="badge">Hearth-Stone #${num} Purified!</span><h2 class="font-display" style="font-size:20px;color:var(--accent);margin-top:4px">🔥 Choose a Permanent Party Blessing</h2><div style="font-size:12px;color:var(--text-secondary)">${cfg.regionName} • Ley-line turned celestial blue!</div></div>`,

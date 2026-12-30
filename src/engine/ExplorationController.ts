@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { getCachedGameData } from '../core/dataLoader';
 import { eventBus } from '../core/eventBus';
-import { gameStore } from '../core/gameState';
+import { gameStore, resolveDungeonEntranceExit } from '../core/gameState';
 import type { HeroState } from '../core/types';
 import { getActiveHeroAbilities } from '../data/classes';
 import { ITEM_REGISTRY, REGION_CHEST_LOOT } from '../data/items';
@@ -471,11 +471,8 @@ export class ExplorationController {
           gameStore.setZone('overworld', meta ? meta.exitX : fallback[0], meta ? meta.exitZ : fallback[1], reg);
           gameStore.notifyToast(`Stepped back outside into ${reg.replace(/_/g, ' ')}.`, 'info');
         } else {
-          const curZ = gameStore.state.zone, parentReg = DUNGEON_PARENT_REGION[curZ] ?? 'montaillou';
-          const portal = ow.instances.find((i) => i.region === parentReg && ((i.label || '').toLowerCase().includes('(dungeon)') || i.asset === 'terrain_mine_entrance' || (curZ === 'dungeon_crypt' && i.asset === 'kit_cliff_crypt_grate')));
-          const fb = curZ === 'dungeon_mines' ? anchors?.mineExit : curZ === 'dungeon_crypt' ? anchors?.cryptExit : undefined;
-          const pt = fb ? { x: Math.round(fb[0]), z: Math.round(fb[1]) } : portal ? findNearestWalkable(ow, Math.round(portal.x + Math.sin(portal.yaw) * 3.6), Math.round(portal.z + Math.cos(portal.yaw) * 3.6), 5) : findNearestWalkable(ow, ...(anchors?.montaillouSpawn ?? [168, 65]) as [number, number], 5);
-          gameStore.setZone('overworld', pt.x, pt.z, parentReg);
+          const { x, z, parentRegion } = resolveDungeonEntranceExit(ow, gameStore.state.zone);
+          gameStore.setZone('overworld', x, z, parentRegion);
           gameStore.notifyToast('Returned to the Pyrenean surface.', 'info');
         }
       }

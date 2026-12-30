@@ -82,12 +82,12 @@ export const LIGHTING_PRESETS: Record<LightingPreset, LightingPresetDef> = {
     sliders: mkSliders('aces', 0.98, 2.38, 0.68, 0.28, 0.0, 78, 50, 1.0, 1.48, 58),
   },
   crypt: {
-    id: 'crypt', icon: '🔥', label: 'Torchlit Crypt', shortDesc: 'Deep candlelit dungeon ambiance with warm amber torch key & glowing embers',
-    toneMapping: 'neutral', skyTop: 0x050508, skyMid: 0x07060b, skyBot: 0x0a080f, mountainLow: 0x100e17, mountainPeak: 0x09080e,
-    fogColor: 0x0b0a12, baseFogDensity: 0.0085, hemiSky: 0x998cc4, hemiGroundDark: 0x261d2e, hemiGroundLight: 0x453854,
-    fillColor: 0xfb923c, fillPos: [-65, 48, -50], rimColor: 0xffd296, rimPos: [-25, 40, -72],
+    id: 'crypt', icon: '🔥', label: 'Torchlit Crypt', shortDesc: 'Dim night-like subterranean ambiance where torches, braziers & glowing fungi provide the primary light',
+    toneMapping: 'neutral', skyTop: 0x04050a, skyMid: 0x06070d, skyBot: 0x090912, mountainLow: 0x0c0c15, mountainPeak: 0x07070c,
+    fogColor: 0x070810, baseFogDensity: 0.0095, hemiSky: 0x4a5b82, hemiGroundDark: 0x10111a, hemiGroundLight: 0x1e2232,
+    fillColor: 0x3b4d78, fillPos: [-65, 48, -50], rimColor: 0x8b7ad6, rimPos: [-25, 40, -72],
     sunAzimuthDeg: 52, bloomStrength: 0.34, gtaoIntensity: 0.78, hideHorizon: true,
-    sliders: mkSliders('neutral', 1.06, 1.52, 0.92, 0.62, 0.45, 96, 52, 1.15, 2.05, 82),
+    sliders: mkSliders('neutral', 1.02, 0.24, 0.34, 0.15, 0.22, 18, 52, 1.18, 2.25, 82),
   },
 };
 

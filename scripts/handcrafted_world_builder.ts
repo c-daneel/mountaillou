@@ -180,6 +180,7 @@ const BRIDGE_CORRIDOR_EXEMPT = new Set([
   'kit_cliff_wall_tall_a', 'kit_cliff_wall_tall_b', 'kit_cliff_crag_buttress', 'kit_cliff_overhang_alcove',
   'kit_wooden_cliff_ladder', 'kit_mine_trestle_chute',
   'kit_castellas_crag_west', 'kit_castellas_crag_south', 'kit_castellas_crag_north', 'kit_castellas_crag_east',
+  'terrain_watchtower',
 ]);
 const GRADED_STRUCTURES = new Set([
   'terrain_cottage', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_watchtower', 'terrain_chateau_ruin',
@@ -199,6 +200,7 @@ const EXPLICIT_Y_SYNC_SKIP = new Set([
   'kit_mine_trestle_chute', 'kit_wooden_cliff_ladder', 'kit_cliff_wall_tall_a', 'kit_cliff_wall_tall_b',
   'kit_cliff_crag_buttress', 'kit_cliff_overhang_alcove',
   'kit_castellas_crag_west', 'kit_castellas_crag_south', 'kit_castellas_crag_north', 'kit_castellas_crag_east',
+  'terrain_watchtower',
 ]);
 
 function makeWallHost(ctx: GeneratorContext): WallBuilderHost {
@@ -254,7 +256,7 @@ function placeInst(
     const padY = opts?.padY ?? opts?.yOverride ?? clamp(getH(ctx, fx, fz) * 0.65 + getH(ctx, x, z) * 0.35, WATER_LEVEL + 0.58, 168.0);
     gradeOrientedPad(ctx.height, ctx.padLock, ctx.W, ctx.D, x, z, yaw, x0 - 0.14, x1 + 0.14, z0 - 0.14, z1 + (opts?.registerDoorway ? 0.78 : 0.16), padY, 1.12, 8.6, ctx.rivers);
     markNoGoDisc(ctx, x, z, Math.max(fp.hx, fp.hz) + 1.1, 2);
-    y = padY;
+    y = opts?.yOverride ?? padY;
     if (opts?.registerDoorway && region !== 'montaillou' && region !== 'valfoix') {
       for (let gz = Math.max(1, Math.floor(fz - 1.4)); gz <= Math.min(ctx.D - 2, Math.ceil(fz + 1.4)); gz++)
         for (let gx = Math.max(1, Math.floor(fx - 1.4)); gx <= Math.min(ctx.W - 2, Math.ceil(fx + 1.4)); gx++) {
@@ -2123,9 +2125,9 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       ],
     });
     placeFramingGrove(ctx, 'watchtower_ridge', s.x, s.z, 22, 46, 38, 0.20);
-    // Central stepped dark-stone beacon plinth with 4 corner braziers + Black Hearth Signal Watchtower!
+    // Central stepped dark-stone beacon plinth with 4 corner braziers + Black Hearth Signal Watchtower seated on deck!
     placeInst(ctx, 'kit_watchtower_beacon_plinth', s.x, s.z - 0.8, 0, 1.06, 'watchtower_ridge', 'Black Hearth Beacon Dais', { padY: hW, skipOcc: true });
-    connectDoorToTarget(ctx, placeInst(ctx, 'terrain_watchtower', s.x, s.z - 0.8, 0, 1.24, 'watchtower_ridge', 'Black Hearth Signal Watchtower', { ...dr, padY: hW }), s.x, s.z + 6.4, 6);
+    connectDoorToTarget(ctx, placeInst(ctx, 'terrain_watchtower', s.x, s.z - 0.8, 0, 1.24, 'watchtower_ridge', 'Black Hearth Signal Watchtower', { ...dr, padY: hW, yOverride: +(hW + 0.97 * 1.06).toFixed(2) }), s.x, s.z + 6.4, 6);
     placeInst(ctx, 'kit_castellas_timber_stables', s.x - 6.8, s.z - 4.2, Math.PI * 0.35, 0.84, 'watchtower_ridge', 'Bastion Armory Awning', { padY: hW, occRadius: 1.8 });
     const h7X = s.x + 5.8, h7Z = s.z + 3.2, p7Yaw = yawToward(h7X, h7Z, s.x - 1.2, s.z + 5.6);
     const p7 = placeInst(ctx, 'kit_cliff_crypt_grate', h7X, h7Z, p7Yaw, 1.04, 'watchtower_ridge', 'Black Hearth Bastion Vaults (Dungeon)', { occRadius: 2.2, padY: hW });
@@ -2330,7 +2332,7 @@ function harmonizeTerrainAndSyncInstances(ctx: GeneratorContext): void {
   }
   for (const inst of ctx.instances) {
     const isPrimary = inst.asset.startsWith('bldg_') || inst.asset === 'terrain_cottage' || inst.asset === 'terrain_tavern_inn' || inst.asset === 'terrain_smithy_forge' || inst.asset === 'terrain_watchtower' || inst.asset === 'terrain_chateau_ruin' || inst.asset === 'kit_abbey_cloister_arcade' || inst.asset === 'kit_abbey_rose_window_wall' || inst.asset === 'kit_watch_chapel_knoll';
-    if (!isPrimary) continue;
+    if (!isPrimary || (inst.asset === 'terrain_watchtower' && inst.region === 'watchtower_ridge')) continue;
     const spec = getAssetFootprint(inst.asset);
     if (!spec || spec.kind !== 'obb') continue;
     const sc = inst.scale || 1, cosY = Math.cos(inst.yaw), sinY = Math.sin(inst.yaw);

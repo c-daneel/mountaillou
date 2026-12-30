@@ -538,7 +538,7 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
           normal = normalize(mix(normal, vStrataN, rockMask * 0.86));
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        reflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vWPos, sWN, uWorldLightRange.x, uWorldLightRange.y) * 0.38;`);
+        reflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vWPos, sWN, uWorldLightRange.x, uWorldLightRange.y) * mix(0.68, 0.38, uIsOverworld);`);
   };
   const group = new THREE.Group(), terrainMeshes: THREE.Mesh[] = [], terrainChunks: TerrainChunkLOD[] = [];
   const cliffExcludeMask = isOverworld ? buildCliffExcludeMask(zone) : null;

@@ -199,6 +199,21 @@ try {
     }
     assert.equal(totalOpts, 14);
     assert.equal(gameStore.isCryptUnlocked(), true);
+
+    // Inside a dungeon, choosing a Hearth-Stone blessing keeps modal open with Return-to-Entrance fast-travel prompt
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+    gameStore.setZone('dungeon_mines', 84, 15, 'dungeon_mines');
+    gameStore.cleanseHearth(5);
+    assert.equal(gameStore.state.activeModal, 'blessing');
+    gameStore.chooseHearthBlessing(5, HEARTH_BLESSING_CHOICES[5].options[0].id);
+    assert.equal(gameStore.state.activeModal, 'blessing', 'Blessing modal should stay open in dungeon to offer Return to Entrance');
+    assert.equal(gameStore.state.pendingBlessingHearth, null);
+    assert.equal(gameStore.state.pendingDungeonExitPrompt?.hearthNumber, 5);
+    assert.equal(gameStore.returnToDungeonEntrance(), true);
+    assert.equal(gameStore.state.zone, 'overworld');
+    assert.equal(gameStore.state.currentRegionId, 'silver_mines');
+    assert.equal(gameStore.state.activeModal, 'none');
+    assert.equal(gameStore.state.pendingDungeonExitPrompt, null);
   });
 
   // 5. Bug #4 Regression Lock: Save/Load & Export/Import across custom procedural seeds #4242 & #7777

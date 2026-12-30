@@ -45,7 +45,7 @@ const STEP_DIRS: ReadonlyArray<readonly [number, number, number]> = [
 export class CombatController {
   private readonly sceneMgr: SceneManager; private readonly streamer: WorldStreamer; private readonly vfx: CombatVfxManager;
   private highlights: HighlightedTile[] = []; private enemyTurnDueMs = 0; private enemyTurnQueue: EnemyTurnStep[] = [];
-  private actingEnemyUid: string | null = null; private autoAdvanceTimer = 0; private autoEndTimer = 0;
+  private actingEnemyUid: string | null = null; private autoAdvanceTimer = 0; private autoEndTimer = 0; private lastWallMs = 0;
   private comboMoving = false; private animList: MiniAnim[] = [];
   private hazardGroup = new THREE.Group(); private summonGroup = new THREE.Group(); private statusCueGroup = new THREE.Group();
   private beaconGroup = new THREE.Group(); private hoverPreviewGroup = new THREE.Group(); private lastHoverKey = '';
@@ -812,12 +812,12 @@ export class CombatController {
       else this.streamer.hideDefeatedEnemy(idx);
     }
   }
-  public isHeroTurnExhausted(unit: CombatUnit): boolean {
+  public isHeroAttackExhausted(unit: CombatUnit): boolean {
     const combat = gameStore.state.combat;
     if (!combat || !unit.isHero || unit.hp <= 0) return true;
     if (combat.comboPendingTarget && unit.heroIndex === combat.activeHeroIndex) return false;
+    if (unit.hasActed) return true;
     const cantMove = unit.hasMoved || statusSystem.has(unit, 'rooted');
-    if (unit.hasActed) return cantMove;
     if (!cantMove) return false;
     const hero = unit.heroIndex !== undefined ? gameStore.state.party[unit.heroIndex] : undefined;
     if (!hero) return true;
@@ -831,13 +831,21 @@ export class CombatController {
     }
     return true;
   }
+  public isHeroTurnExhausted(unit: CombatUnit): boolean {
+    const combat = gameStore.state.combat;
+    if (!combat || !unit.isHero || unit.hp <= 0) return true;
+    if (combat.comboPendingTarget && unit.heroIndex === combat.activeHeroIndex) return false;
+    const cantMove = unit.hasMoved || statusSystem.has(unit, 'rooted');
+    if (unit.hasActed) return cantMove;
+    return this.isHeroAttackExhausted(unit);
+  }
   private findNextReadyHero(afterHeroIndex: number): CombatUnit | undefined {
     const heroes = gameStore.state.combat?.units.filter((u) => u.isHero && u.hp > 0) ?? [];
     if (heroes.length === 0) return undefined;
     const start = Math.max(0, heroes.findIndex((u) => u.heroIndex === afterHeroIndex) + 1) % heroes.length;
     for (let i = 0; i < heroes.length; i++) {
       const cand = heroes[(start + i) % heroes.length];
-      if (cand.heroIndex !== afterHeroIndex && !this.isHeroTurnExhausted(cand)) return cand;
+      if (cand.heroIndex !== afterHeroIndex && !this.isHeroAttackExhausted(cand)) return cand;
     }
     return undefined;
   }
@@ -846,8 +854,8 @@ export class CombatController {
     if (!combat?.active || combat.turn !== 'party' || this.comboMoving || combat.comboPendingTarget) return;
     if (!combat.units.some((u) => !u.isHero && u.hp > 0 && !u.isSummon)) return;
     const cur = combat.units.find((u) => u.isHero && u.heroIndex === combat.activeHeroIndex);
-    if (!cur || !this.isHeroTurnExhausted(cur)) return;
-    if (this.findNextReadyHero(combat.activeHeroIndex)) { this.autoEndTimer = 0; combat.autoEndingTurn = false; this.autoAdvanceTimer = 0.52; return; }
+    if (!cur || !this.isHeroAttackExhausted(cur)) return;
+    if (this.findNextReadyHero(combat.activeHeroIndex)) { this.autoEndTimer = 0; combat.autoEndingTurn = false; this.autoAdvanceTimer = 0.48; return; }
     if (combat.units.filter((u) => u.isHero && u.hp > 0).every((u) => this.isHeroTurnExhausted(u))) {
       this.autoAdvanceTimer = 0; this.autoEndTimer = 0.72; combat.autoEndingTurn = true;
       this.emitCallout(`✓ Party turn complete — Enemy Turn…`, 'turn');
@@ -857,7 +865,7 @@ export class CombatController {
     const combat = gameStore.state.combat;
     if (!combat?.active || combat.turn !== 'party' || this.comboMoving || combat.comboPendingTarget) return;
     const cur = combat.units.find((u) => u.isHero && u.heroIndex === combat.activeHeroIndex);
-    if (!cur || !this.isHeroTurnExhausted(cur)) return;
+    if (!cur || !this.isHeroAttackExhausted(cur)) return;
     const nextReady = this.findNextReadyHero(combat.activeHeroIndex);
     if (nextReady?.heroIndex !== undefined) {
       combat.activeHeroIndex = nextReady.heroIndex; gameStore.selectHero(nextReady.heroIndex);
@@ -948,9 +956,12 @@ export class CombatController {
     this.targetReticleMeshes.forEach((rt, i) => { const sc = 1 + Math.sin(timeSec * 6.5 + i * 0.9) * 0.09; rt.scale.set(sc, sc, 1); });
     this.statusCueGroup.children.forEach((c, idx) => { c.position.y += Math.sin(timeSec * 4 + idx) * 0.002; });
     this.streamer.syncPartyPositions(timeSec);
+    const nowMs = performance.now();
+    const timerDt = this.lastWallMs > 0 ? Math.min(0.35, Math.max(dt, (nowMs - this.lastWallMs) * 0.001)) : dt;
+    this.lastWallMs = nowMs;
     if (combat.turn === 'party' && !this.comboMoving && !combat.comboPendingTarget) {
-      if (this.autoAdvanceTimer > 0 && (this.autoAdvanceTimer -= dt) <= 0) { this.autoAdvanceTimer = 0; this.autoAdvanceIfDone(); }
-      else if (this.autoEndTimer > 0 && (this.autoEndTimer -= dt) <= 0) { this.autoEndTimer = 0; combat.autoEndingTurn = false; this.endPartyTurn(); }
+      if (this.autoAdvanceTimer > 0 && (this.autoAdvanceTimer -= timerDt) <= 0) { this.autoAdvanceTimer = 0; this.autoAdvanceIfDone(); }
+      else if (this.autoEndTimer > 0 && (this.autoEndTimer -= timerDt) <= 0) { this.autoEndTimer = 0; combat.autoEndingTurn = false; this.endPartyTurn(); }
     }
     if (combat.turn === 'enemy' && this.enemyTurnQueue.length > 0 && performance.now() >= this.enemyTurnDueMs) this.stepEnemyTurnQueue();
   }

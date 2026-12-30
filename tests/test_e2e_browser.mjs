@@ -132,7 +132,7 @@ try {
     // Wait for initial world shaders & streaming to settle, then verify center-screen notifications stack upward and shift down on dismiss
     await page.waitForSelector('#controls-hint-pill', { timeout: 10000 });
     await page.waitForTimeout(1500);
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
     await page.evaluate(() => {
       const g = window.__MONT_GAME__;
       g.eventBus.emit('banter:show', { speaker: 'Alaric', text: 'Watch the square ahead.' });
@@ -989,8 +989,59 @@ try {
     });
     assert.equal(hasFreeSelected, true, 'Pressing [F] should select Free Power');
 
+    // Auto-advance lock: finishing an attack WITHOUT moving (hasActed=true, hasMoved=false) auto-advances to next hero while keeping the attacker clickable to move!
+    const atkFired = await page.evaluate(() => {
+      const g = window.__MONT_GAME__, c = g.store.state.combat;
+      g.combatCtrl.selectActiveHero(1); // Mireille (ranged mage)
+      const h1 = c.units.find((u) => u.isHero && u.heroIndex === 1 && u.hp > 0);
+      let hl = g.combatCtrl.highlights.find((t) => t.kind === 'attack_target' && t.targetUid);
+      let tgt = hl ? c.units.find((u) => u.uid === hl.targetUid && u.hp > 0) : c.units.find((u) => !u.isHero && u.hp > 0);
+      if (!h1 || !tgt) return null;
+      if (!hl) {
+        tgt.gridX = h1.gridX; tgt.gridZ = h1.gridZ - 2;
+        g.combatCtrl.rebuildOverlays();
+      }
+      g.combatCtrl.handleWorldPick({ kind: 'enemy', point: { x: tgt.gridX, y: 0, z: tgt.gridZ }, instanceIndex: tgt.worldInstanceIndex });
+      return { h1Acted: h1.hasActed, h1Moved: h1.hasMoved, activeNow: c.activeHeroIndex, turn: c.turn, timer: g.combatCtrl.autoAdvanceTimer };
+    });
+    assert.ok(atkFired && atkFired.h1Acted === true && atkFired.h1Moved === false && atkFired.timer > 0, `Mireille attack without moving failed: ${JSON.stringify(atkFired)}`);
+    await page.waitForFunction(() => {
+      const c = window.__MONT_GAME__.store.state.combat;
+      return !c || c.activeHeroIndex !== 1;
+    }, null, { timeout: 12000 });
+    const afterAdv = await page.evaluate(() => {
+      const c = window.__MONT_GAME__.store.state.combat;
+      const h1 = c?.units.find((u) => u.isHero && u.heroIndex === 1);
+      return { active: c?.activeHeroIndex, turn: c?.turn, h1Acted: h1?.hasActed, h1Moved: h1?.hasMoved };
+    });
+    assert.equal(afterAdv.active, 2, `Expected auto-advance from Mireille (1) to Benoit (2) after attacking without moving: ${JSON.stringify(afterAdv)}`);
+    assert.equal(afterAdv.turn, 'party');
+    assert.equal(afterAdv.h1Moved, false);
+    // Clicking back on Mireille reactivates her so remaining ground movement is still usable!
+    await page.click('.combat-hero-pill[data-combat-hero="1"]');
+    const backSel = await page.evaluate(() => {
+      const c = window.__MONT_GAME__.store.state.combat;
+      const h1 = c?.units.find((u) => u.isHero && u.heroIndex === 1);
+      return { active: c?.activeHeroIndex, h1Moved: h1?.hasMoved };
+    });
+    assert.equal(backSel.active, 1, 'Should be able to click back on Mireille to use remaining movement');
+    assert.equal(backSel.h1Moved, false);
+
+    // Guard on Hero 2 & verify always-LOD0 at dist=95
+    await page.click('.combat-hero-pill[data-combat-hero="2"]');
     await page.click('#combat-guard-btn');
     await page.waitForTimeout(400);
+    const lodZoomCheck = await page.evaluate(() => {
+      const g = window.__MONT_GAME__, ca = g.characterAnimator;
+      ca.update(0.016, g.sceneMgr.camState.target.x, g.sceneMgr.camState.target.z, performance.now() * 0.001, undefined, 95);
+      let lowCount = 0;
+      for (const e of ca.globalRigs.values()) if (e.lowLod || e.actor?.lowLod) lowCount++;
+      const zm = ca.zoneRigs.get(ca.activeZoneId);
+      if (zm) for (const e of zm.values()) if (e.lowLod || e.actor?.lowLod) lowCount++;
+      return lowCount;
+    });
+    assert.equal(lodZoomCheck, 0, `Expected 0 low-LOD actors when zoomed out to dist=95, got ${lodZoomCheck}`);
+
     await page.click('#combat-end-turn-btn');
     await page.waitForTimeout(2200);
 

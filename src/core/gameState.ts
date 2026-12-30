@@ -2,14 +2,35 @@ import { HERO_CLASSES } from '../data/classes';
 import { BAG_GRID_SLOTS, BREW_RECIPES, HEARTH_BLESSING_CHOICES, ITEM_REGISTRY } from '../data/items';
 import { clonePresetSliders, getLightingPresetDef } from '../data/lightingPresets';
 import { CRAFT_RECIPES, getProfessionXpThreshold, isNightCurfew } from '../data/professions';
-import { getRegionConfig } from '../data/regions';
+import { DUNGEON_PARENT_REGION, getRegionConfig, isDungeonZone } from '../data/regions';
+import { getZonePhysics } from '../world/WorldPhysics';
 import { CANONICAL_WORLD_SEED, DEFAULT_WORLD_SEED } from '../world/worldMath';
 import { getCachedGameData } from './dataLoader';
 import { eventBus } from './eventBus';
 import type {
   ActiveModal, CombatVictorySummary, CustomLightingSettings, GameMode, GameSettings, GameState,
-  HearthBlessingId, HeroClassId, HeroState, LightingPreset, LootContainerState, OstalId, ProfessionId, SaveSlotMeta, ShopId, UIThemeId, WellTarget, ZoneId,
+  HearthBlessingId, HeroClassId, HeroState, LightingPreset, LootContainerState, OstalId, ProfessionId, SaveSlotMeta, ShopId, UIThemeId, WellTarget, WorldZoneData, ZoneId,
 } from './types';
+
+export function resolveDungeonEntranceExit(ow: WorldZoneData | undefined, dungeonZone: ZoneId): { x: number; z: number; parentRegion: string } {
+  const parentRegion = DUNGEON_PARENT_REGION[dungeonZone] ?? 'montaillou';
+  if (!ow) {
+    const cfg = getRegionConfig(parentRegion);
+    return { x: Math.round(cfg.spawnX), z: Math.round(cfg.spawnZ), parentRegion };
+  }
+  const anchors = ow.poiAnchors;
+  const fb = dungeonZone === 'dungeon_mines' ? anchors?.mineExit : dungeonZone === 'dungeon_crypt' ? anchors?.cryptExit : undefined;
+  if (fb) return { x: Math.round(fb[0]), z: Math.round(fb[1]), parentRegion };
+  const portal = ow.instances.find((i) => i.region === parentRegion && ((i.label || '').toLowerCase().includes('(dungeon)') || i.asset === 'terrain_mine_entrance' || (dungeonZone === 'dungeon_crypt' && i.asset === 'kit_cliff_crypt_grate')));
+  const phys = getZonePhysics(ow);
+  if (portal) {
+    const pt = phys.findNearestWalkablePoint(Math.round(portal.x + Math.sin(portal.yaw) * 3.6), Math.round(portal.z + Math.cos(portal.yaw) * 3.6), 5);
+    return { x: pt.x, z: pt.z, parentRegion };
+  }
+  const m = anchors?.montaillouSpawn ?? [168, 65];
+  const pt = phys.findNearestWalkablePoint(m[0], m[1], 5);
+  return { x: pt.x, z: pt.z, parentRegion };
+}
 
 export const BASE_OOC_HP_REGEN = 0.20;
 export const XP_THRESHOLDS = [0, 180, 380, 640, 960] as const;
@@ -73,7 +94,7 @@ export function createInitialState(selectedClasses: HeroClassId[] = ['knight', '
     party: selectedClasses.slice(0, 3).map((cid, i) => createHeroFromClass(cid, Math.round(m.spawnX) + PARTY_OFFSETS[i][0], Math.round(m.spawnZ) + PARTY_OFFSETS[i][1])),
     selectedHeroIndex: 0, gold: 65, inventory: initInv, bagSlots,
     temperedLevels: {}, discoveredRegions: ['montaillou'], cleansedHearths: [], hearthBlessings: {},
-    pendingBlessingHearth: null, defeatedEnemyKeys: [], openedChestKeys: [], collectedPickupKeys: [],
+    pendingBlessingHearth: null, pendingDungeonExitPrompt: null, defeatedEnemyKeys: [], openedChestKeys: [], collectedPickupKeys: [],
     lootContainers: {}, activeLootKey: null,
     unlockedBooks: ['book_01_parish_register', 'book_13_hearth_craft'],
     discoveredClues: ['Thirty-nine hearths burn in Montaillou, yet the Parish Register lists forty.'],
@@ -154,7 +175,7 @@ class GameStateStore {
     const isLegacyMap = ((parsed as { _mapDim?: number })._mapDim !== 960 && (parsed.party?.every((h) => (h.gridX ?? 0) < 245 && (h.gridZ ?? 0) < 245) ?? false)) || prevSeed !== CANONICAL_WORLD_SEED;
     this.state = {
       ...base, ...parsed, worldSeed: CANONICAL_WORLD_SEED, activeSaveSlot: slot, activeModal: 'none', activeDialogueId: null,
-      activeDialogueNodeId: null, activeWell: null, activeLootKey: null, lootContainers: isLegacyMap ? {} : (parsed.lootContainers ?? {}),
+      activeDialogueNodeId: null, activeWell: null, activeLootKey: null, pendingDungeonExitPrompt: null, lootContainers: isLegacyMap ? {} : (parsed.lootContainers ?? {}),
       defeatedEnemyKeys: isLegacyMap ? [] : (parsed.defeatedEnemyKeys ?? []),
       openedChestKeys: isLegacyMap ? [] : (parsed.openedChestKeys ?? []),
       zone: isLegacyMap && (!parsed.zone || parsed.zone === 'overworld' || String(parsed.zone).startsWith('int_')) ? 'overworld' : (parsed.zone ?? 'overworld'),
@@ -231,7 +252,7 @@ class GameStateStore {
   }
   public closeModal(): void {
     if (this.state.activeModal === 'none') return;
-    this.state.activeModal = 'none'; this.state.activeShopId = null; this.state.activeWell = null; this.state.activeLootKey = null; this.state.combatVictorySummary = null;
+    this.state.activeModal = 'none'; this.state.activeShopId = null; this.state.activeWell = null; this.state.activeLootKey = null; this.state.combatVictorySummary = null; this.state.pendingDungeonExitPrompt = null;
     this.emitChange(); eventBus.emit('modal:changed', { modal: 'none' });
   }
   public openShop(shopId: ShopId): void { this.state.activeShopId = shopId; this.state.activeModal = 'shop'; this.emitChange(); eventBus.emit('modal:changed', { modal: 'shop' }); }
@@ -305,7 +326,25 @@ class GameStateStore {
     this.state.hearthBlessings[hearthNumber] = blessingId; this.state.pendingBlessingHearth = null;
     this.state.party.forEach((h) => { this.recomputeHeroStats(h); if (blessingId === 'harvest_vigor') h.hp = Math.min(h.maxHp, h.hp + 8); });
     this.notifyToast(`Permanent Hearth Blessing Unlocked: ${HEARTH_BLESSING_CHOICES[hearthNumber]?.options.find((o) => o.id === blessingId)?.name ?? blessingId}!`, 'quest');
-    this.closeModal(); this.autoSave();
+    if (isDungeonZone(this.state.zone)) {
+      this.state.pendingDungeonExitPrompt = { hearthNumber, blessingId };
+      this.state.activeModal = 'blessing';
+      this.autoSave(); this.emitChange(); eventBus.emit('modal:changed', { modal: 'blessing' });
+    } else {
+      this.state.pendingDungeonExitPrompt = null;
+      this.closeModal(); this.autoSave();
+    }
+  }
+  public returnToDungeonEntrance(): boolean {
+    if (!isDungeonZone(this.state.zone)) { this.closeModal(); return false; }
+    const ow = getCachedGameData()?.world.zones.overworld;
+    const { x, z, parentRegion } = resolveDungeonEntranceExit(ow, this.state.zone);
+    this.state.pendingDungeonExitPrompt = null;
+    this.state.activeModal = 'none';
+    eventBus.emit('modal:changed', { modal: 'none' });
+    this.setZone('overworld', x, z, parentRegion);
+    this.notifyToast('🚪 Returned outside the dungeon entrance.', 'info');
+    return true;
   }
   public recordMoralChoice(flagKey: string, value: string, rewardItemId?: string): void {
     if (this.state.moralFlags[flagKey]) return;
@@ -347,7 +386,7 @@ class GameStateStore {
     this.autoSave(); this.emitChange(); eventBus.emit('region:changed', { regionId, regionName }); eventBus.emit('audio:contextChanged');
   }
   public setZone(zone: ZoneId, spawnX: number, spawnZ: number, regionId?: string): void {
-    this.state.zone = zone;
+    this.state.zone = zone; this.state.pendingDungeonExitPrompt = null;
     if (regionId) { this.state.currentRegionId = regionId; if (!this.state.discoveredRegions.includes(regionId)) this.state.discoveredRegions.push(regionId); }
     this.state.party.forEach((h, i) => { h.gridX = spawnX + (PARTY_OFFSETS[i]?.[0] ?? 0); h.gridZ = spawnZ + (PARTY_OFFSETS[i]?.[1] ?? 0); });
     this.autoSave(); this.emitChange(); eventBus.emit('zone:changed', { zone, spawnX, spawnZ, regionId }); eventBus.emit('audio:contextChanged');

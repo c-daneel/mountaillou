@@ -127,22 +127,26 @@ const STATIC_ASSET_LIGHTS: Record<string, StaticLightSpec> = {
   kit_granary_cellar_portal: [0, 1.65, 1.15, 0xffa84c, 6.4, 11.5, true, 0.06],
   kit_inquisition_pavilion: [0, 1.85, 1.65, 0xff9e3e, 7.6, 14.0, true, 0.08],
   kit_smuggler_cliff_shelter: [0, 1.55, 1.25, 0xffa03e, 7.4, 13.5, true, 0.12],
-  dng_prop_brazier_pillar: [0, 1.88, 0, 0xff842c, 9.2, 14.0, true, 1.0],
-  prop_crypt_pillar_brazier: [-0.02, 2.16, 0.72, 0xff842c, 8.8, 13.5, true, 1.0],
-  prop_crypt_chandelier_brazier: [0, 1.58, 0, 0xff9a3c, 11.0, 16.5, true, 1.0],
-  prop_mine_timber_support: [0.76, 1.86, 0.36, 0xffa844, 6.8, 11.5, true, 1.0],
-  dng_prop_timber_shoring_arch: [-1.36, 2.20, 0.24, 0xffa844, 7.0, 11.5, true, 1.0],
-  dng_prop_glow_fungi_cluster: [0.01, 0.88, -0.05, 0x38e8d8, 5.8, 9.8, false, 1.0],
-  terrain_mine_cart_crystals: [-0.09, 1.10, -0.09, 0x60c8ff, 6.2, 10.5, false, 1.0],
-  prop_mine_ore_vein: [0.08, 1.48, 0.45, 0x7cc4f8, 3.6, 7.5, false, 0.08],
+  dng_prop_brazier_pillar: [0, 1.88, 0, 0xff882e, 13.5, 17.5, true, 1.0],
+  prop_crypt_pillar_brazier: [-0.02, 2.16, 0.72, 0xff882e, 12.8, 16.5, true, 1.0],
+  prop_crypt_chandelier_brazier: [0, 1.58, 0, 0xff9a3c, 15.0, 19.5, true, 1.0],
+  prop_mine_timber_support: [0.76, 1.86, 0.36, 0xffa844, 9.2, 14.0, true, 1.0],
+  dng_prop_timber_shoring_arch: [-1.36, 2.20, 0.24, 0xffa844, 9.6, 14.5, true, 1.0],
+  dng_prop_glow_fungi_cluster: [0.01, 0.88, -0.05, 0x38e8d8, 8.2, 12.5, false, 1.0],
+  dng_prop_dripstone_pool: [0, 0.55, 0, 0x2dd4bf, 5.8, 10.0, false, 1.0],
+  terrain_mine_cart_crystals: [-0.09, 1.10, -0.09, 0x60c8ff, 8.8, 13.0, false, 1.0],
+  dng_crypt_south_gate_wall: [0, 2.25, -0.85, 0xff9638, 11.5, 16.5, true, 1.0],
+  dng_crypt_rose_apse: [0, 3.10, 1.15, 0x9b7cff, 12.0, 18.0, false, 1.0],
+  prop_mine_ore_vein: [0.08, 1.48, 0.45, 0x7cc4f8, 4.4, 8.5, false, 0.08],
   rock_silver_vein_quarry_crag: [0.08, 1.48, 0.45, 0x7cc4f8, 3.6, 7.5, false, 0.08],
-  terrain_crypt_altar: [0, 1.55, 0.25, 0xc064ff, 8.0, 13.0, true, 1.0],
-  dng_prop_ossuary_niche_wall: [0, 1.04, 0.55, 0xff9e44, 4.0, 7.8, true, 1.0],
-  prop_crypt_wall_alcove: [0, 1.04, 0.55, 0xff9e44, 4.0, 7.8, true, 1.0],
+  terrain_crypt_altar: [0, 1.55, 0.25, 0xc064ff, 11.5, 16.0, true, 1.0],
+  dng_prop_ossuary_niche_wall: [0, 1.04, 0.55, 0xff9e44, 5.4, 9.5, true, 1.0],
+  prop_crypt_wall_alcove: [0, 1.04, 0.55, 0xff9e44, 5.4, 9.5, true, 1.0],
   kit_stone_signal_brazier: [0, 2.05, 0, 0xff8424, 12.5, 18.0, true, 0.42],
   kit_watchtower_beacon_plinth: [0, 1.65, 0, 0xff8c28, 13.0, 19.5, true, 0.42],
   kit_smelting_furnace_kiln: [0, 0.95, 1.35, 0xff6e1f, 10.8, 16.0, true, 0.36],
   kit_castrum_arched_gate: [0.98, 2.18, 0.95, 0xffb454, 7.4, 13.5, true, 0.06],
+  kit_palisade_wall_gate: [1.02, 1.66, 0.26, 0xffa444, 6.8, 12.5, true, 0.08],
   kit_occitan_ostal_a: [0, 1.65, 2.10, 0xffb258, 7.4, 13.8, true, 0.02],
   kit_occitan_ostal_b: [0, 1.75, 2.10, 0xffb258, 7.6, 14.0, true, 0.02],
   kit_comus_bell_chapel: [0, 1.75, 2.25, 0xffc872, 8.2, 15.0, true, 0.04],
@@ -156,7 +160,7 @@ const GRAND_LIGHT_BUILDINGS = new Set([
   'bldg_valfoix_tribunal_courthouse', 'bldg_valfoix_carters_guildhall', 'bldg_valfoix_counting_house',
 ]);
 const HERO_WEAPON_LIGHTS: Record<string, [number, number, number, boolean, number]> = {
-  wpn_lantern_staff: [0xffaa3c, 6.8, 10.8, true, 0.14],
+  wpn_lantern_staff: [0xffaa3c, 8.2, 12.5, true, 0.14],
   wpn_ley_crystal_rod: [0x5cc8ff, 6.4, 10.5, false, 0.16],
   wpn_sun_monstrance: [0xffcf60, 6.6, 10.5, true, 0.16],
   wpn_abbey_censer_flail: [0xff8e34, 5.6, 9.5, true, 0.14],
@@ -1198,14 +1202,15 @@ export class WorldStreamer {
         uTime, uNoiseTex: { value: getDetailTexture() }, uWaterSdfTex: { value: waterSdfTex },
         uZoneSize: { value: new THREE.Vector2(W, D) }, uUseSdf: { value: useSdf ? 1.0 : 0.0 },
         ...worldLightFieldUniforms,
-        uDeepCol: { value: new THREE.Color(isSub ? 0x0a3b50 : 0x125a6e) },
-        uShallowCol: { value: new THREE.Color(isSub ? 0x1aa8ad : 0x359ea8) },
-        uFoamCol: { value: new THREE.Color(isSub ? 0x9cf5ff : 0xf0fbff) },
-        uAlpha: { value: isSub ? 0.86 : 0.91 },
+        uDeepCol: { value: new THREE.Color(isSub ? 0x062030 : 0x125a6e) },
+        uShallowCol: { value: new THREE.Color(isSub ? 0x0e4258 : 0x359ea8) },
+        uFoamCol: { value: new THREE.Color(isSub ? 0x358296 : 0xf0fbff) },
+        uAlpha: { value: isSub ? 0.88 : 0.91 },
+        uGlowScale: { value: isSub ? 0.52 : 0.42 },
       },
       vertexShader: `attribute vec2 aFlow; attribute float aDepth; varying vec3 vWPos; varying vec2 vFlow; varying float vDepth;
         void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWPos = wp.xyz; vFlow = aFlow; vDepth = aDepth; gl_Position = projectionMatrix * viewMatrix * wp; }`,
-      fragmentShader: `uniform float uTime, uAlpha, uUseSdf; uniform sampler2D uNoiseTex, uWaterSdfTex; uniform vec2 uZoneSize; uniform vec3 uDeepCol, uShallowCol, uFoamCol; varying vec3 vWPos; varying vec2 vFlow; varying float vDepth;
+      fragmentShader: `uniform float uTime, uAlpha, uUseSdf, uGlowScale; uniform sampler2D uNoiseTex, uWaterSdfTex; uniform vec2 uZoneSize; uniform vec3 uDeepCol, uShallowCol, uFoamCol; varying vec3 vWPos; varying vec2 vFlow; varying float vDepth;
         ${WORLD_LIGHT_FIELD_PARS_GLSL}
         void main() {
           vec2 fl = length(vFlow) > 0.01 ? normalize(vFlow) : vec2(1.0, 0.0);
@@ -1249,9 +1254,9 @@ export class WorldStreamer {
             vec3 L = dVec / max(d, 0.001);
             vec3 H = normalize(L + viewDir);
             float spec = pow(max(dot(waterN, H), 0.0), 26.0) * 0.95;
-            wGlow += colInt.rgb * (0.28 + spec) * atten;
+            wGlow += (waterCol * 0.48 + vec3(spec * 0.46)) * colInt.rgb * atten;
           }
-          waterCol += wGlow * 0.42;
+          waterCol += wGlow * uGlowScale;
           gl_FragColor = vec4(waterCol, mix(0.0, uAlpha, smoothstep(0.0, 0.18, effDepth)));
         }`,
     });
@@ -1645,8 +1650,8 @@ export class WorldStreamer {
     // 2. Spawned NPCs, enemies, wildlife & interactive portals (priority-sorted + cache-aware sync budget!)
     const entLoad = isOverworld && !radiusOverride ? (isPartySelect ? 38 : (perfMode ? 58 : 74) + zoomBoost * 1.15) : loadRadius;
     const entHide = isOverworld && !radiusOverride ? entLoad + 14 : hideRadius;
-    const wildLoad = isOverworld && !radiusOverride ? (perfMode ? 54 : 68) + zoomBoost * 1.10 : entLoad;
-    const critLoad = isOverworld && !radiusOverride ? (perfMode ? 40 : 52) + zoomBoost * 0.90 : entLoad;
+    const wildLoad = entLoad;
+    const critLoad = entLoad;
     const poiLoad = isOverworld && !radiusOverride ? (perfMode ? 96 : 128) + zoomBoost * 1.15 : loadRadius;
     const pendingEntities: Array<{ entry: SpawnedProp; prio: number }> = [];
     for (const entry of this.spawnedProps) {
@@ -2013,7 +2018,14 @@ export class WorldStreamer {
     }
   }
   private createWalkSurfaceProxyGeometry(ws: WalkSurfaceInstance): THREE.BufferGeometry | null {
-    const spec = ws.spec, sc = ws.scale, x0 = spec.x0 * sc, x1 = spec.x1 * sc, z0 = spec.z0 * sc, z1 = spec.z1 * sc, pos: number[] = [], idx: number[] = [];
+    const spec = ws.spec, sc = ws.scale, pos: number[] = [], idx: number[] = [];
+    if (spec.type === 'pyramid_dais') {
+      const o = spec.outerHalf * sc, d = spec.deckHalf * sc, yTop = spec.deckY * sc + 0.04, yBot = 0.04;
+      pos.push(-d, yTop, -d, d, yTop, -d, d, yTop, d, -d, yTop, d, -o, yBot, -o, o, yBot, -o, o, yBot, o, -o, yBot, o);
+      idx.push(0, 3, 1, 1, 3, 2, 0, 1, 4, 1, 5, 4, 1, 2, 5, 2, 6, 5, 2, 3, 6, 3, 7, 6, 3, 0, 7, 0, 4, 7);
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeBoundingSphere(); return geo;
+    }
+    const x0 = spec.x0 * sc, x1 = spec.x1 * sc, z0 = spec.z0 * sc, z1 = spec.z1 * sc;
     if (spec.type === 'arch_bridge') {
       const segs = 8, halfLen = Math.max(0.1, (x1 - x0) * 0.5), midX = (x0 + x1) * 0.5;
       for (let i = 0; i <= segs; i++) {
@@ -2229,9 +2241,9 @@ export class WorldStreamer {
             addA(hex, inst.x + (-lx * cY - lz * 0.85 * sY) * sc, sy + ly * sc, inst.z + (lx * sY - lz * 0.85 * cY) * sc, baseInt * 0.82, dist * 0.92, flick, dayS, { priorityBoost: 2 });
           }
         } else if (inst.asset === 'terrain_hearth_stone') {
-          const sy = computeSnappedY(zone, inst), hNum = this.extractHearthNumber(inst);
+          const sy = computeSnappedY(zone, inst), hNum = this.extractHearthNumber(inst), isSubZ = zone.id !== 'overworld';
           const clean = Boolean(hNum !== undefined && gameStore.state.cleansedHearths.includes(hNum));
-          addA(clean ? 0xffb848 : 0xc850ff, inst.x, sy + 1.48 * sc, inst.z, clean ? 11.5 : 8.8, clean ? 15.5 : 13.5, true, clean ? 0.38 : 0.34, { hearthNumber: hNum, priorityBoost: 6 });
+          addA(clean ? 0xffb848 : 0xc850ff, inst.x, sy + 1.48 * sc, inst.z, isSubZ ? (clean ? 16.0 : 13.5) : (clean ? 11.5 : 8.8), isSubZ ? (clean ? 20.0 : 18.0) : (clean ? 15.5 : 13.5), true, clean ? 0.38 : 0.34, { hearthNumber: hNum, priorityBoost: 6 });
         } else if (zone.id === 'overworld' && isEnterableBuildingAsset(inst.asset) && inst.asset !== 'bldg_abandoned_shepherd_hut' && inst.asset !== 'bldg_grain_barn') {
           const sy = computeSnappedY(zone, inst), fp = getAssetFootprint(inst.asset), isGrand = GRAND_LIGHT_BUILDINGS.has(inst.asset);
           const frontZ = (fp && fp.kind === 'obb' ? fp.z1 : 1.55) + 0.72, wy = sy + (isGrand ? 2.15 : 1.62) * sc;

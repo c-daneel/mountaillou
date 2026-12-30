@@ -30,7 +30,7 @@ const EXPLICIT_Y_ASSETS = new Set([
   'kit_granary_cellar_portal', 'kit_city_watergate_arch', 'kit_river_quay_wall', 'kit_thermal_stepped_pool',
   'kit_canyon_natural_arch_bridge', 'kit_cliff_ledge_terrace', 'kit_cliff_stone_steps', 'kit_chasm_stone_bridge',
   'kit_mine_trestle_chute', 'kit_wooden_cliff_ladder', 'kit_cliff_wall_tall_a', 'kit_cliff_wall_tall_b',
-  'kit_cliff_crag_buttress', 'kit_cliff_overhang_alcove',
+  'kit_cliff_crag_buttress', 'kit_cliff_overhang_alcove', 'terrain_watchtower',
 ]);
 const TREE_SNAP_ASSETS = new Set(['terrain_pine_cluster', 'terrain_autumn_birch', 'terrain_oak_wheat', 'kit_weeping_willow_tree']);
 
@@ -63,6 +63,20 @@ export function computeSnappedY(zone: WorldZoneData, inst: WorldInstance): numbe
 
 function createWalkSurface(inst: WorldInstance, instanceIndex: number, baseY: number, spec: WalkSurfaceSpec): WalkSurfaceInstance {
   const sc = inst.scale || 1, yaw = inst.yaw || 0, cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+  if (spec.type === 'pyramid_dais') {
+    const outer = spec.outerHalf * sc, deck = spec.deckHalf * sc, rise = spec.deckY * sc;
+    const boundR = Math.hypot(outer, outer) + 1.2;
+    return {
+      spec, x: inst.x, y: baseY, z: inst.z, yaw, cosY, sinY, scale: sc, boundR, asset: inst.asset, instanceIndex,
+      evalLocal(lx: number, lz: number, apron = 0.35): number | null {
+        const m = Math.max(Math.abs(lx), Math.abs(lz));
+        if (m > outer + apron) return null;
+        if (m <= deck) return baseY + rise;
+        const u = clamp((outer - m) / Math.max(0.05, outer - deck), 0, 1);
+        return baseY + u * rise;
+      },
+    };
+  }
   const x0 = spec.x0 * sc, x1 = spec.x1 * sc, z0 = spec.z0 * sc, z1 = spec.z1 * sc;
   const boundR = Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)), Math.max(Math.abs(z0), Math.abs(z1))) + 1.2;
   return {

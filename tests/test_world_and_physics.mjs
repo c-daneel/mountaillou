@@ -343,6 +343,7 @@ try {
       const GRADED_EXTRA = new Set(['terrain_cottage', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_watchtower', 'terrain_chateau_ruin', 'kit_abbey_cloister_arcade', 'kit_abbey_rose_window_wall', 'kit_watch_chapel_knoll']);
       const DOORWAY_EXTRA = new Set(['terrain_cottage', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_watchtower']);
       const cliffWalls = ow.instances.filter((i) => i.asset === 'kit_retaining_wall_straight' || i.asset === 'kit_limestone_cliff_face' || i.asset === 'kit_stone_staircase_wide');
+      const bldgPhys = getZonePhysics(ow);
       let gradedChecked = 0;
       for (const b of ow.instances) {
         if (!b.asset.startsWith('bldg_') && !GRADED_EXTRA.has(b.asset)) continue;
@@ -355,8 +356,8 @@ try {
         if (b.asset.startsWith('bldg_') || DOORWAY_EXTRA.has(b.asset)) pts.push([x0 * 0.5, z1 + 0.45], [0, z1 + 0.45], [x1 * 0.5, z1 + 0.45]);
         for (const [lx, lz] of pts) {
           const wx = b.x + lx * cosY + lz * sinY, wz = b.z - lx * sinY + lz * cosY;
-          const th = getTerrainHeightExact(ow, wx, wz);
-          assert.ok(Math.abs(th - baseY) <= 0.05, `Seed #${seed} ${b.label || b.asset} at (${b.x},${b.z}) local (${lx.toFixed(2)},${lz.toFixed(2)}) terrY=${th.toFixed(3)} vs baseY=${baseY.toFixed(3)}`);
+          const th = bldgPhys.groundH(wx, wz);
+          assert.ok(Math.abs(th - baseY) <= 0.05, `Seed #${seed} ${b.label || b.asset} at (${b.x},${b.z}) local (${lx.toFixed(2)},${lz.toFixed(2)}) surfY=${th.toFixed(3)} vs baseY=${baseY.toFixed(3)}`);
         }
         const halfR = Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)), Math.max(Math.abs(z0), Math.abs(z1)));
         for (let a = 0; a < 8; a++) {
@@ -372,6 +373,16 @@ try {
         }
       }
       assert.ok(gradedChecked >= 40, `Seed #${seed} expected >= 40 graded buildings, got ${gradedChecked}`);
+
+      // Watchtower Ridge stepped beacon plinth must be climbable like stairs onto the elevated tower deck & block corner braziers
+      const plinth = ow.instances.find((i) => i.asset === 'kit_watchtower_beacon_plinth');
+      assert.ok(plinth, `Seed #${seed} missing kit_watchtower_beacon_plinth`);
+      const plinthGround = getTerrainHeightExact(ow, plinth.x, plinth.z);
+      const deckH = bldgPhys.groundH(plinth.x, plinth.z + 1.8);
+      assert.ok(deckH >= plinthGround + 0.95 && deckH <= plinthGround + 1.12, `Watchtower plinth deckH=${deckH.toFixed(2)} not ~1.03m above ground=${plinthGround.toFixed(2)}`);
+      const climbPath = bldgPhys.findWorldPath(Math.round(plinth.x), Math.round(plinth.z + 5), Math.round(plinth.x), Math.round(plinth.z + 2), 2000);
+      assert.ok(climbPath.length >= 2 && Math.hypot(climbPath.at(-1).x - plinth.x, climbPath.at(-1).z - (plinth.z + 2)) <= 0.75, `Watchtower plinth stairs not climbable to top deck`);
+      assert.ok(bldgPhys.hitsSolidCollider(plinth.x + 2.45 * (plinth.scale || 1), plinth.z + 2.45 * (plinth.scale || 1), 0.1), 'Watchtower plinth corner brazier must block collision');
 
       // Every enterable building must face a connected road/walkway (tt 4/5/6) with zero doorway-corridor obstructions
       const staticBlockers = ow.instances.filter((o) => !o.asset.startsWith('npc_') && !o.asset.startsWith('animal_') && !o.asset.startsWith('enemy_') && !o.asset.startsWith('foliage_') && o.asset !== 'kit_wheat_field_patch');
@@ -448,19 +459,47 @@ try {
         assert.ok(Math.hypot(pp.at(-1).x - pk.x, pp.at(-1).z - pk.z) <= 2.35, `${dId} pickup ${pk.id} unreachable`);
       }
     }
-    // Verify dungeon_mines underground port-snapped railway continuity (<= 0.05m at every joint) & deliberate ore veins (3..8)
+    // Verify dungeon shelving rules: 0 tall shelves in natural caves/mines, and every architectural crypt shelf flush against a straight wall
+    const TALL_SHELVES = new Set(['bookshelf', 'larder', 'shrine_cabinet']);
+    const NATURAL_CAVES = new Set(['dungeon_pass_cavern', 'dungeon_crossroads_hideout', 'dungeon_mill_cellars', 'dungeon_river_grotto', 'dungeon_mines']);
+    for (const [dId, dz] of Object.entries(baseWorld.zones)) {
+      if (!dId.startsWith('dungeon_')) continue;
+      for (const pk of dz.pickups || []) {
+        if (!TALL_SHELVES.has(pk.fixture)) continue;
+        assert.ok(!NATURAL_CAVES.has(dId), `${dId} should not have tall household shelving fixture (${pk.id}: ${pk.fixture})`);
+        const yw = pk.yaw ?? 0;
+        const backX = pk.x - Math.sin(yw) * 1.45, backZ = pk.z - Math.cos(yw) * 1.45;
+        const frontX = pk.x + Math.sin(yw) * 1.25, frontZ = pk.z + Math.cos(yw) * 1.25;
+        const backH = dz.height[Math.round(backZ) * dz.width + Math.round(backX)];
+        const dp = getZonePhysics(dz);
+        assert.ok(backH >= 2.5, `${dId} ${pk.id} (${pk.fixture}) not backed against a masonry wall (backH=${backH})`);
+        assert.ok(dp.isTileWalkable(Math.round(frontX), Math.round(frontZ)), `${dId} ${pk.id} front (${Math.round(frontX)},${Math.round(frontZ)}) not walkable`);
+      }
+    }
+    // Verify dungeon_mines underground port-snapped railway forms ONE single 100% connected network (<= 0.05m), twin wooden bridges & deliberate ore veins
     const dm = baseWorld.zones.dungeon_mines;
     const dmOreCount = dm.instances.filter((i) => i.asset === 'prop_mine_ore_vein').length;
     assert.ok(dmOreCount >= 3 && dmOreCount <= 8, `dungeon_mines expected 3..8 deliberate ore veins, got ${dmOreCount}`);
+    assert.equal(dm.instances.filter((i) => i.asset === 'terrain_stone_bridge').length, 0, 'dungeon_mines must use wooden mine bridges, not stone bridges');
+    assert.ok(dm.instances.filter((i) => i.asset === 'dng_prop_wooden_catwalk').length >= 2, 'dungeon_mines must have twin wooden bridges across the sump');
     const dmRails = dm.instances.filter((i) => i.asset === 'prop_mine_rail_track' || i.asset === 'dng_mine_rail_curve_switch');
     assert.ok(dmRails.length >= 35, `dungeon_mines expected >= 35 connected rail pieces, got ${dmRails.length}`);
     const dmPorts = dm.poiAnchors?.mineRailPorts || [];
     assert.ok(dmPorts.length >= 35, `dungeon_mines missing mineRailPorts metadata (${dmPorts.length})`);
-    for (let i = 1; i < dmPorts.length; i++) {
-      const cur = dmPorts[i], prevMatches = dmPorts.slice(0, i).some((p) => Math.hypot(p.to[0] - cur.from[0], p.to[1] - cur.from[1]) <= 0.05 || Math.hypot(p.from[0] - cur.from[0], p.from[1] - cur.from[1]) <= 0.05);
-      if (cur.piece.startsWith('East Drift Rail_1')) continue; // Independent East drift line origin
-      assert.ok(prevMatches, `dungeon_mines rail piece ${cur.piece} disconnected from upstream rail network`);
+    const touched = new Set([0]);
+    const bfsQ = [0];
+    const portNear = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= 0.05;
+    while (bfsQ.length > 0) {
+      const a = dmPorts[bfsQ.shift()];
+      for (let j = 0; j < dmPorts.length; j++) {
+        if (touched.has(j)) continue;
+        const b = dmPorts[j];
+        if (portNear(a.from, b.from) || portNear(a.from, b.to) || portNear(a.to, b.from) || portNear(a.to, b.to)) {
+          touched.add(j); bfsQ.push(j);
+        }
+      }
     }
+    assert.equal(touched.size, dmPorts.length, `dungeon_mines railway has disconnected segments (${touched.size}/${dmPorts.length} connected)`);
 
     const localToW = (cx, cz, yaw, lx, lz) => {
       const c = Math.cos(yaw), s = Math.sin(yaw);

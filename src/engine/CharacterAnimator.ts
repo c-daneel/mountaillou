@@ -90,24 +90,21 @@ export class CharacterAnimator {
   public update(dt: number, focusX: number, focusZ: number, timeSec?: number, groundFn?: (x: number, z: number) => number, camDist = 24): void {
     const safeDt = Math.min(0.05, Math.max(0.001, dt)), tSec = timeSec ?? performance.now() * 0.001;
     this.frameTick = (this.frameTick + 1) & 0xffff;
-    const maxBox = 54 + Math.max(0, (camDist - 24) * 0.45), camH = Math.max(0, (camDist - 20) * 0.85), heroCamH = Math.max(0, (camDist - 14) * 0.96);
+    const maxBox = 54 + Math.max(0, (camDist - 24) * 0.45), camH = Math.max(0, (camDist - 20) * 0.85);
     let idx = 0;
     const stepEntry = (entry: ActorEntry, checkDist: boolean) => {
       let stepDt = safeDt; const pos = entry.worldAnchor.position;
       if (checkDist) {
         if (!entry.worldAnchor.visible) return;
         const d3 = Math.hypot(pos.x - focusX, pos.z - focusZ, camH);
-        const wantLow = (!entry.inCombat || camDist > 50) && (entry.lowLod ? d3 > 25 : d3 > 28);
-        if (wantLow !== Boolean(entry.lowLod)) { entry.lowLod = wantLow; entry.actor.setLowLod?.(wantLow); }
+        if (entry.lowLod) { entry.lowLod = false; entry.actor.setLowLod?.(false); }
         if (!entry.inCombat && (Math.abs(pos.x - focusX) > maxBox || Math.abs(pos.z - focusZ) > maxBox)) return;
         if (!entry.inCombat) {
           if (d3 > 58) { const mask = entry.moving ? 1 : 3; if (((this.frameTick + idx++) & mask) !== 0) return; stepDt = Math.min(0.08, safeDt * (mask + 1)); }
           else if (!entry.moving && d3 > 20) { if (((this.frameTick + idx++) & 1) !== 0) return; stepDt = Math.min(0.05, safeDt * 2); }
         }
       } else {
-        const hd3 = Math.hypot(pos.x - focusX, pos.z - focusZ, heroCamH);
-        const wantLow = !entry.inCombat && (entry.lowLod ? hd3 > 43 : hd3 > 47);
-        if (wantLow !== Boolean(entry.lowLod)) { entry.lowLod = wantLow; entry.actor.setLowLod?.(wantLow); }
+        if (entry.lowLod) { entry.lowLod = false; entry.actor.setLowLod?.(false); }
       }
       entry.actor.update(stepDt, tSec, entry.worldAnchor, groundFn);
     };
