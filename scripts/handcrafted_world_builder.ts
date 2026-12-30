@@ -1,6 +1,7 @@
 import type {
   WorldData, WorldInstance, WorldLeyLine, WorldPickupData, WorldPoiAnchors, WorldRegionData, WorldZoneData,
 } from '../src/core/types';
+import { bakeChunkProceduralRockMask, cloneCliffPresetParams } from '../src/engine/ProceduralCliffBuilder';
 import { getAssetFootprint, getModelFootprint } from '../src/world/footprints';
 import { makeRingPoints, placeClosedWallLoop, type WallBuilderHost } from './wallLoopBuilder';
 import {
@@ -52,6 +53,7 @@ interface GeneratorContext {
   roadMask: Uint8Array; roadNoGo: Uint8Array; roadDist: Float32Array;
   roadPolylines: Array<{ pts: Array<[number, number]>; locked: Set<number>; bridgeH?: Map<number, number>; cobble: boolean }>;
   pendingGroves: Array<() => void>;
+  cliffSubMask?: Uint8Array;
   bridges: PlannedBridge[]; instances: WorldInstance[]; pickups: WorldPickupData[];
   hearthCoords: Map<number, [number, number, number]>;
   chimneys: Array<[number, number, number]>;
@@ -65,6 +67,56 @@ interface GeneratorContext {
 
 const yawToward = (fx: number, fz: number, tx: number, tz: number): number => Math.atan2(tx - fx, tz - fz);
 const getH = (ctx: GeneratorContext, x: number, z: number): number => sampleHeightBilinear(ctx.height, ctx.W, ctx.D, x, z);
+const getSlopeGrad = (ctx: GeneratorContext, x: number, z: number): number => Math.max(
+  Math.hypot(
+    getH(ctx, clamp(x + 0.5, 1, ctx.W - 2), z) - getH(ctx, clamp(x - 0.5, 1, ctx.W - 2), z),
+    getH(ctx, x, clamp(z + 0.5, 1, ctx.D - 2)) - getH(ctx, x, clamp(z - 0.5, 1, ctx.D - 2)),
+  ),
+  Math.hypot(
+    (getH(ctx, clamp(x + 1, 1, ctx.W - 2), z) - getH(ctx, clamp(x - 1, 1, ctx.W - 2), z)) * 0.5,
+    (getH(ctx, x, clamp(z + 1, 1, ctx.D - 2)) - getH(ctx, x, clamp(z - 1, 1, ctx.D - 2))) * 0.5,
+  ),
+);
+function hitsCliffRock(ctx: GeneratorContext, x: number, z: number, rad: number): boolean {
+  const mask = ctx.cliffSubMask;
+  if (!mask) return false;
+  const subW = ctx.W * 2, subD = ctx.D * 2, r2 = rad * rad;
+  const sx0 = clamp(Math.floor((x - rad) * 2), 0, subW - 1), sx1 = clamp(Math.floor((x + rad) * 2), 0, subW - 1);
+  const sz0 = clamp(Math.floor((z - rad) * 2), 0, subD - 1), sz1 = clamp(Math.floor((z + rad) * 2), 0, subD - 1);
+  for (let sz = sz0; sz <= sz1; sz++) for (let sx = sx0, row = sz * subW; sx <= sx1; sx++) {
+    if (!mask[row + sx]) continue;
+    const ex = Math.max(0, Math.abs(x - (sx * 0.5 + 0.25)) - 0.25), ez = Math.max(0, Math.abs(z - (sz * 0.5 + 0.25)) - 0.25);
+    if (ex * ex + ez * ez < r2) return true;
+  }
+  return false;
+}
+function isTreeCliffFree(ctx: GeneratorContext, x: number, z: number, trunkR: number): boolean {
+  const idx = Math.round(z) * ctx.W + Math.round(x), tt = ctx.tileType[idx];
+  if (tt === 7 || tt === 15 || getSlopeGrad(ctx, x, z) > 0.42 || hitsCliffRock(ctx, x, z, trunkR + 0.70)) return false;
+  const rr = Math.max(1.8, trunkR + 0.85), rd = rr * 0.7071;
+  for (const [dx, dz] of [[rr, 0], [-rr, 0], [0, rr], [0, -rr], [rd, rd], [-rd, rd], [rd, -rd], [-rd, -rd]] as Array<[number, number]>) {
+    const px = clamp(x + dx, 1, ctx.W - 2), pz = clamp(z + dz, 1, ctx.D - 2), ptt = ctx.tileType[Math.round(pz) * ctx.W + Math.round(px)];
+    if (ptt === 7 || ptt === 15 || getSlopeGrad(ctx, px, pz) > 0.49) return false;
+  }
+  return true;
+}
+function bakeOverworldCliffMask(ctx: GeneratorContext): void {
+  const subW = ctx.W * 2, subD = ctx.D * 2, mask = new Uint8Array(subW * subD);
+  const tmpZone: WorldZoneData = {
+    id: 'overworld', name: '', width: ctx.W, depth: ctx.D, chunkSize: 64, waterLevel: WATER_LEVEL,
+    height: ctx.height as unknown as number[], tileType: ctx.tileType as unknown as number[], instances: ctx.instances,
+  };
+  const gH = (x: number, z: number) => sampleHeightBilinear(ctx.height, ctx.W, ctx.D, x, z);
+  const params = cloneCliffPresetParams('auto_regional');
+  const cw = Math.ceil(ctx.W / 64), cd = Math.ceil(ctx.D / 64);
+  for (const cfg of [
+    { preset: 'auto_regional' as const, params, rockStyle: 'classic' as const, mountainMode: 'full_voronoi' as const },
+    { preset: 'auto_regional' as const, params, rockStyle: 'chiseled_slabs' as const, mountainMode: 'broad_planar' as const },
+  ]) {
+    for (let cz = 0; cz < cd; cz++) for (let cx = 0; cx < cw; cx++) bakeChunkProceduralRockMask(tmpZone, cx, cz, 64, mask, subW, gH, cfg);
+  }
+  ctx.cliffSubMask = mask;
+}
 
 function markNoGoDisc(ctx: GeneratorContext, cx: number, cz: number, rad: number, val = 1): void {
   const r2 = rad * rad;
@@ -304,8 +356,8 @@ function placeBlightedSnagNear(ctx: GeneratorContext, cx: number, cz: number, pr
       const ang = baseAng + (k * Math.PI) / 6, x = cx + Math.cos(ang) * r, z = cz + Math.sin(ang) * r;
       if (x < 6 || x > ctx.W - 6 || z < 6 || z > ctx.D - 6) continue;
       const idx = Math.round(z) * ctx.W + Math.round(x), tt = ctx.tileType[idx];
-      if (tt === 4 || tt === 5 || tt === 6 || tt === 8) continue;
-      if (ctx.rivers.waterDist(x, z) < 3.0 || ctx.roadDist[idx] < 2.8 || ctx.occ.overlaps(x, z, 1.6)) continue;
+      if (tt === 4 || tt === 5 || tt === 6 || tt === 7 || tt === 8 || tt === 15) continue;
+      if (getSlopeGrad(ctx, x, z) > 0.40 || ctx.rivers.waterDist(x, z) < 3.0 || ctx.roadDist[idx] < 2.8 || ctx.occ.overlaps(x, z, 1.6)) continue;
       placeInst(ctx, 'tree_blighted_deadwood', x, z, ctx.rng() * Math.PI * 2, 0.98, region, label, { occRadius: 1.4 });
       return;
     }
@@ -382,20 +434,19 @@ function placeFramingGrove(ctx: GeneratorContext, region: string, cx: number, cz
 function executeFramingGrove(ctx: GeneratorContext, region: string, cx: number, cz: number, rMin: number, rMax: number, count: number, autumnShare = 0.24, angStart = 0, angEnd = Math.PI * 2): void {
   const conifers = ['tree_alpine_cypress', 'terrain_pine_cluster', 'tree_windswept_crag_pine'];
   const autumns = ['terrain_autumn_birch', 'tree_tall_larch_gold', 'tree_crimson_maple', 'tree_beech_canopy'];
-  for (let attempt = 0, n = 0; attempt < count * 14 && n < count; attempt++) {
+  for (let attempt = 0, n = 0; attempt < count * 28 && n < count; attempt++) {
     const ang = angStart + ctx.rng() * (angEnd - angStart);
     const rad = rMin + Math.sqrt(ctx.rng()) * (rMax - rMin);
     const x = cx + Math.cos(ang) * rad, z = cz + Math.sin(ang) * rad;
     if (x < 8 || x > ctx.W - 8 || z < 8 || z > ctx.D - 8) continue;
     const idx = Math.round(z) * ctx.W + Math.round(x), tt = ctx.tileType[idx];
-    if (tt === 8 || tt === 4 || tt === 5 || tt === 6 || tt === 3 || tt === 10) continue;
+    if (tt === 8 || tt === 4 || tt === 5 || tt === 6 || tt === 7 || tt === 3 || tt === 10 || tt === 15) continue;
     const h = getH(ctx, x, z), wy = ctx.rivers.waterYGrid[idx];
-    const sl = Math.max(Math.abs(getH(ctx, x + 1.5, z) - h), Math.abs(getH(ctx, x - 1.5, z) - h), Math.abs(getH(ctx, x, z + 1.5) - h), Math.abs(getH(ctx, x, z - 1.5) - h));
-    if (h < wy + 0.55 || h > 96.0 || sl > 1.05 || (tt === 7 && sl > 0.72) || ctx.rivers.waterDist(x, z) < 2.2 || ctx.roadDist[idx] < 2.2) continue;
+    if (h < wy + 0.55 || h > 96.0 || ctx.rivers.waterDist(x, z) < 2.2 || ctx.roadDist[idx] < 2.2) continue;
     const asset = h >= 64.0 ? (ctx.rng() < 0.65 ? 'tree_snow_dusted_spruce' : 'tree_windswept_crag_pine')
       : ctx.rng() < autumnShare ? autumns[Math.floor(ctx.rng() * autumns.length)] : conifers[Math.floor(ctx.rng() * conifers.length)];
     const scale = 0.88 + ctx.rng() * 0.36, fp = getModelFootprint(asset, scale), r = Math.max(fp.hx, fp.hz) * 0.65;
-    if (ctx.occ.overlaps(x, z, r, 0.32)) continue;
+    if (!isTreeCliffFree(ctx, x, z, r) || ctx.occ.overlaps(x, z, r, 0.32)) continue;
     placeInst(ctx, asset, x, z, ctx.rng() * Math.PI * 2, scale, region, undefined, { occRadius: r });
     n++;
   }
@@ -2297,8 +2348,8 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
     }
     return maxH - minH <= maxSlopeDelta && !ctx.occ.overlaps(x, z, r, 0.25);
   };
-  // 1. Dense lush Pyrenean conifer & broadleaf forests (~16,800 trees climbing up to 116m treeline — zero sparse mountain flanks!)
-  for (let attempt = 0, n = 0; attempt < 115000 && n < 16800; attempt++) {
+  // 1. Dense lush Pyrenean conifer & broadleaf forests (~16,800 trees on valleys, passes & plateaus — ZERO trees on rock cliffs!)
+  for (let attempt = 0, n = 0; attempt < 165000 && n < 16800; attempt++) {
     const x = 10 + ctx.rng() * (W - 20), z = 10 + ctx.rng() * (D - 20);
     const grove = fbm2(x / 48, z / 48, ctx.seed + 911, 3);
     if (grove < 0.22 && ctx.rng() > 0.30) continue;
@@ -2314,7 +2365,7 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
     else if (ctx.rng() < 0.58) asset = darkEvergreens[Math.floor(ctx.rng() * 3)];
     else asset = deepBroadleaf[Math.floor(ctx.rng() * 3)];
     const scale = 0.86 + ctx.rng() * 0.38, fp = getModelFootprint(asset, scale), r = Math.max(fp.hx, fp.hz) * 0.68;
-    if (!canPlaceWild(x, z, r, 1.5, 1.45, 1.75)) continue;
+    if (!isTreeCliffFree(ctx, x, z, r) || !canPlaceWild(x, z, r, 1.5, 1.45, 1.75)) continue;
     placeInst(ctx, asset, x, z, ctx.rng() * Math.PI * 2, scale, h >= 36 ? 'wild_mountains' : 'wild_forest', undefined, { occRadius: r });
     n++;
   }
@@ -2322,16 +2373,16 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
     const s = ctx.rivers.all[i], side = ctx.rng() < 0.5 ? 1 : -1;
     const wx = s.x + s.nx * side * (s.w + 3.6), wz = s.z + s.nz * side * (s.w + 3.6);
     const r = Math.max(getModelFootprint('kit_weeping_willow_tree', 1).hx, getModelFootprint('kit_weeping_willow_tree', 1).hz);
-    if (!canPlaceWild(wx, wz, r, 1.6, 2.2, 1.6)) continue;
+    if (!isTreeCliffFree(ctx, wx, wz, r) || !canPlaceWild(wx, wz, r, 1.6, 2.2, 1.6)) continue;
     placeInst(ctx, 'kit_weeping_willow_tree', wx, wz, ctx.rng() * Math.PI * 2, 0.95 + ctx.rng() * 0.16, 'wild_flora', undefined, { occRadius: r });
     n++;
   }
-  // 2. Dense woodland undergrowth, ferns, heather bushes & fallen logs (~1,800)
-  for (let attempt = 0, n = 0; attempt < 15000 && n < 1800; attempt++) {
+  // 2. Dense woodland undergrowth, ferns, heather bushes & fallen logs (~1,800 — ZERO bushes on rock cliffs!)
+  for (let attempt = 0, n = 0; attempt < 24000 && n < 1800; attempt++) {
     const x = 10 + ctx.rng() * (W - 20), z = 10 + ctx.rng() * (D - 20);
     const asset = ctx.rng() < 0.12 ? 'prop_fallen_log_stump' : bushes[Math.floor(ctx.rng() * bushes.length)];
     const scale = 0.85 + ctx.rng() * 0.28, fp = getModelFootprint(asset, scale), r = Math.max(0.70, Math.max(fp.hx, fp.hz) * 0.85);
-    if (!canPlaceWild(x, z, r, 1.4, 1.35, 1.45)) continue;
+    if (!isTreeCliffFree(ctx, x, z, r * 0.65) || !canPlaceWild(x, z, r, 1.4, 1.35, 1.45)) continue;
     placeInst(ctx, asset, x, z, ctx.rng() * Math.PI * 2, scale, 'wild_flora', undefined, { occRadius: r });
     n++;
   }
@@ -2367,10 +2418,10 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
   }
   // 4. Abundant Forest & Mountain Wildlife (~340 wandering deer, squirrels, goats, spiders, sheep, cows, boars, wolves & bears!)
   const scatterWild = (asset: string, count: number, minH: number, maxH: number, prefForest = false, minRoad = 2.2) => {
-    for (let attempt = 0, n = 0; attempt < count * 28 && n < count; attempt++) {
+    for (let attempt = 0, n = 0; attempt < count * 45 && n < count; attempt++) {
       const x = Math.round(16 + ctx.rng() * (W - 32)), z = Math.round(16 + ctx.rng() * (D - 32)), idx = z * W + x, tt = ctx.tileType[idx], h = getH(ctx, x, z);
-      if (h < minH || h > maxH || tt === 8 || tt === 4 || tt === 10 || (prefForest && tt !== 2 && ctx.rng() > 0.30)) continue;
-      if (ctx.rivers.waterDist(x, z) < 2.6 || ctx.roadDist[idx] < minRoad || ctx.occ.overlaps(x, z, 1.35)) continue;
+      if (h < minH || h > maxH || tt === 8 || tt === 4 || tt === 10 || tt === 15 || (prefForest && tt !== 2 && ctx.rng() > 0.30)) continue;
+      if (getSlopeGrad(ctx, x, z) > 0.45 || hitsCliffRock(ctx, x, z, 0.70) || ctx.rivers.waterDist(x, z) < 2.6 || ctx.roadDist[idx] < minRoad || ctx.occ.overlaps(x, z, 1.35)) continue;
       placeInst(ctx, asset, x, z, ctx.rng() * Math.PI * 2, 1.0, 'wild_flora', undefined, { skipOcc: true }); n++;
     }
   };
@@ -2392,9 +2443,9 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
   ];
   for (let wi = 0; wi < 16; wi++) {
     const [kind, itemId, label, minH, maxH] = wildNodes[wi % wildNodes.length];
-    for (let attempt = 0; attempt < 140; attempt++) {
+    for (let attempt = 0; attempt < 220; attempt++) {
       const x = Math.round(24 + ctx.rng() * (W - 48)), z = Math.round(24 + ctx.rng() * (D - 48)), idx = z * W + x, h = getH(ctx, x, z);
-      if (h < minH || h > maxH || ctx.tileType[idx] === 8 || ctx.rivers.waterDist(x, z) < 3.5 || ctx.roadDist[idx] > 18 || ctx.roadDist[idx] < 2.6 || ctx.occ.overlaps(x, z, 1.3)) continue;
+      if (h < minH || h > maxH || ctx.tileType[idx] === 8 || ctx.tileType[idx] === 7 || ctx.tileType[idx] === 15 || getSlopeGrad(ctx, x, z) > 0.45 || hitsCliffRock(ctx, x, z, 0.70) || ctx.rivers.waterDist(x, z) < 3.5 || ctx.roadDist[idx] > 18 || ctx.roadDist[idx] < 2.6 || ctx.occ.overlaps(x, z, 1.3)) continue;
       addPickup(ctx, { id: `pk_wild_prof_${wi + 1}`, zone: 'overworld', region: 'wild_flora', kind, x, z, label, itemId, qty: 2 });
       break;
     }
@@ -2556,6 +2607,14 @@ export function buildHandcraftedOverworld(existingDungeons?: { zones?: Record<st
   }
   ctx.roadDist = computeDistanceField(ctx.roadMask, ctx.W, ctx.D);
   harmonizeTerrainAndSyncInstances(ctx);
+  bakeOverworldCliffMask(ctx);
+  // Remove any pre-harmonize blighted snag/tree that ended up overlapping a rock cliff face
+  ctx.instances = ctx.instances.filter((inst) => {
+    const isTree = inst.asset.startsWith('tree_') || inst.asset === 'terrain_pine_cluster' || inst.asset === 'terrain_autumn_birch' || inst.asset === 'terrain_oak_wheat' || inst.asset === 'kit_weeping_willow_tree';
+    if (!isTree) return true;
+    const tt = ctx.tileType[Math.round(inst.z) * ctx.W + Math.round(inst.x)];
+    return tt !== 7 && tt !== 15 && !hitsCliffRock(ctx, inst.x, inst.z, 0.65);
+  });
   for (const runGrove of ctx.pendingGroves) runGrove();
   scatterWildernessBiomes(ctx);
   const leyNames = ['Stone #1 — High Shepherd Passes', 'Stone #2 — Whispering Pine Crossroads', 'Stone #3 — Golden Wheat Farms & Mill', 'Stone #4 — Weeping River Shrine', 'Stone #5 — Old Roman Silver Mines', 'Stone #6 — Sunken Abbey of Sainte-Croix', 'Stone #7 — Watchtower Ridge'];

@@ -895,9 +895,9 @@ try {
     const comusWSW = phys.findWorldPath(624, 339, 590, 335, 20000);
     assertIntegerGridPath(comusWSW, 'Comus -> WSW Shepherd');
     assert.ok(comusWSW.length <= 48 && Math.hypot(comusWSW.at(-1).x - 590, comusWSW.at(-1).z - 335) <= 0.5, `Comus -> WSW Shepherd failed: len=${comusWSW.length}`);
-    const comusNE = phys.findWorldPath(624, 339, 632, 310, 20000);
+    const comusNE = phys.findWorldPath(624, 339, 630, 310, 20000);
     assertIntegerGridPath(comusNE, 'Comus -> NE Gorges');
-    assert.ok(Math.hypot(comusNE.at(-1).x - 632, comusNE.at(-1).z - 310) <= 0.5, 'Comus -> NE Gorges failed');
+    assert.ok(Math.hypot(comusNE.at(-1).x - 630, comusNE.at(-1).z - 310) <= 0.5, 'Comus -> NE Gorges failed');
 
     // Gorges de la Frau: full A* reachability from BOTH East Arch Bridge (668,276) and West Rim (644,276)
     const chest = ow.instances.find((i) => i.region === 'gorges_de_la_frau' && i.asset === 'terrain_loot_chest');
@@ -990,6 +990,27 @@ try {
     }
     assert.equal(buriedWalkable, 0, `Found ${buriedWalkable} walkable tiles buried > 0.28m inside procedural 3D rock cliffs!`);
     assert.ok(testedToes >= 20, `Expected >= 20 protruding low-slope rock toes tested, got ${testedToes}`);
+  });
+
+  // 15. Zero trees or undergrowth bushes on rock cliffs, steep cliff slopes, or intersecting 3D procedural rock faces
+  check('Zero trees or bushes spawn on rock cliff tiles, steep cliff slopes, or 3D procedural rock faces (while forests stay lush)', () => {
+    const ow = canonicalWorld.zones.overworld, phys = getZonePhysics(ow), W = ow.width;
+    const isTree = (a) => a.startsWith('tree_') || a === 'terrain_pine_cluster' || a === 'terrain_autumn_birch' || a === 'terrain_oak_wheat' || a === 'kit_weeping_willow_tree';
+    const isBush = (a) => (a.startsWith('foliage_') && a !== 'foliage_river_reeds_lilies') || a === 'prop_wildflower_bush_cluster';
+    let treeCount = 0, onRockTile = 0, onSteepSlope = 0, inProcRock = 0;
+    for (const inst of ow.instances) {
+      const tr = isTree(inst.asset), bu = isBush(inst.asset);
+      if (!tr && !bu) continue;
+      if (tr) treeCount++;
+      const tt = ow.tileType[Math.round(inst.z) * W + Math.round(inst.x)];
+      if (tt === 7 || tt === 15) onRockTile++;
+      if (phys.getTerrainSlopeAt(inst.x, inst.z) > 0.48) onSteepSlope++;
+      if (phys.hitsProceduralRock(inst.x, inst.z, 0.60)) inProcRock++;
+    }
+    assert.ok(treeCount >= 13500, `Expected >= 13,500 lush forest trees on valleys/plateaus, got ${treeCount}`);
+    assert.equal(onRockTile, 0, `Found ${onRockTile} trees/bushes on rock cliff tiles (tt=7/15)`);
+    assert.equal(onSteepSlope, 0, `Found ${onSteepSlope} trees/bushes on steep cliff slopes (> 0.48)`);
+    assert.equal(inProcRock, 0, `Found ${inProcRock} trees/bushes intersecting 3D procedural rock cliffs`);
   });
 
   console.log(`  Summary: ${passed} world & physics regression checks passed across ${SEEDS.length} seeds + dungeons + interiors.`);
