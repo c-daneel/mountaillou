@@ -843,9 +843,22 @@ try {
     await page.waitForTimeout(1400);
 
     // Crossbow orientation, two-handed fore-stock grip & anatomical wrist regression lock
+    await page.waitForFunction(() => {
+      const g = window.__MONT_GAME__;
+      const list = Array.from(g.streamer.spawnedProps.values());
+      const sp = list.find((p) => p.inst?.asset === 'enemy_brigand_archer' && p.inst?.region === 'pine_crossroads')
+        ?? list.find((p) => p.inst?.asset === 'enemy_brigand_archer');
+      if (!sp) return false;
+      if (!sp.loaded) g.streamer.forceStreamNow(sp.group.position.x, sp.group.position.z);
+      let rHand = null;
+      sp.group.traverse((o) => { if (o.isBone && o.name === 'rHand') rHand = o; });
+      return Boolean(sp.loaded && rHand?.children?.[0]);
+    }, null, { timeout: 12000 });
     const xbowDiag = await page.evaluate(() => {
       const g = window.__MONT_GAME__;
-      const sp = Array.from(g.streamer.spawnedProps.values()).find((p) => p.inst?.asset === 'enemy_brigand_archer');
+      const list = Array.from(g.streamer.spawnedProps.values());
+      const sp = list.find((p) => p.inst?.asset === 'enemy_brigand_archer' && p.inst?.region === 'pine_crossroads')
+        ?? list.find((p) => p.inst?.asset === 'enemy_brigand_archer');
       if (!sp) return null;
       g.streamer.forceStreamNow(sp.group.position.x, sp.group.position.z);
       sp.group.updateMatrixWorld(true);
@@ -879,12 +892,14 @@ try {
         const m = hd.matrixWorld.elements, hl = Math.hypot(m[4], m[5], m[6]) || 1;
         return Math.acos(Math.max(-1, Math.min(1, ((d.x / dl) * (-m[4] / hl) + (d.y / dl) * (-m[5] / hl) + (d.z / dl) * (-m[6] / hl))))) * 180 / Math.PI;
       };
-      return {
+      const out = {
         minFwdRoot, maxFwdRoot, maxFwdRH,
         distLPalm: len(sub(ikTgt, lPalm)),
         rWristDeg: wristDeg(bones.rFA, bones.rHand),
         lWristDeg: wristDeg(bones.lFA, bones.lHand),
       };
+      g.streamer.forceStreamNow(g.sceneMgr.camState.target.x, g.sceneMgr.camState.target.z);
+      return out;
     });
     assert.ok(xbowDiag && !xbowDiag.waiting, `Brigand Crossbowman rig/weapon did not load in pine_crossroads: ${JSON.stringify(xbowDiag)}`);
     assert.ok(xbowDiag.minFwdRoot > 0.08 && xbowDiag.maxFwdRoot > 0.65 && xbowDiag.maxFwdRH > 0.40, `Crossbow not pointing forward clear of hip: ${JSON.stringify(xbowDiag)}`);
@@ -1402,6 +1417,58 @@ try {
     await page.click('#btn-cliff-reset');
     await page.waitForTimeout(150);
     assert.equal(await page.evaluate(() => window.__MONT_GAME__.store.state.settings.cliffPreset), 'auto_regional');
+
+    // Switch to Water Style Switcher Tab on overworld -> verify live-preview mode, 5 presets, waterfall toggle & reset
+    await page.evaluate(() => {
+      const g = window.__MONT_GAME__;
+      if (g.store.state.zone !== 'overworld') {
+        const reg = g.streamer.worldData.regions.find((r) => r.id === 'valfoix');
+        g.store.setZone('overworld', reg?.spawnX ?? 237, reg?.spawnZ ?? 215, 'valfoix');
+      }
+      if (g.store.state.activeModal !== 'settings') g.store.setModal('settings');
+    });
+    await page.waitForSelector('[data-settings-tab="water"]', { timeout: 6000 });
+    await page.click('[data-settings-tab="water"]');
+    const waterLive = await page.evaluate(() => document.querySelector('#modal-backdrop')?.classList.contains('lighting-live-mode'));
+    assert.equal(waterLive, true, 'Water tab must enable live-preview backdrop (.lighting-live-mode)');
+    const waterInit = await page.evaluate(() => {
+      const g = window.__MONT_GAME__, wf = g.streamer.getWaterfallGroups();
+      return { preset: g.getWaterPreset(), classicVis: wf.classic?.visible, curvedVis: wf.curved?.visible };
+    });
+    assert.equal(waterInit.preset, 'classic', `Expected default water preset classic, got ${waterInit.preset}`);
+    assert.equal(waterInit.classicVis, true, 'Classic waterfalls must be visible by default');
+    assert.equal(waterInit.curvedVis, false, 'Curved waterfalls must be hidden under Classic default');
+
+    await page.click('[data-settings-pane="water"] [data-set-water-preset="crystal_jade"]');
+    await page.waitForTimeout(120);
+    const jadeState = await page.evaluate(() => {
+      const g = window.__MONT_GAME__, wf = g.streamer.getWaterfallGroups();
+      return { preset: g.getWaterPreset(), classicVis: wf.classic?.visible, curvedVis: wf.curved?.visible };
+    });
+    assert.equal(jadeState.preset, 'crystal_jade');
+    assert.equal(jadeState.classicVis, false, 'Classic waterfalls must hide under Crystal Jade');
+    assert.equal(jadeState.curvedVis, true, '3D curved waterfalls must show under Crystal Jade');
+
+    await page.click('[data-settings-pane="water"] [data-set-water-preset="painterly_storybook"]');
+    await page.waitForTimeout(100);
+    await page.click('[data-water-toggle="obstacleWakes"]');
+    await page.waitForTimeout(100);
+    const customWater = await page.evaluate(() => ({
+      preset: window.__MONT_GAME__.store.state.settings.waterPreset,
+      wakes: window.__MONT_GAME__.store.state.settings.waterParams.obstacleWakes,
+      badge: document.querySelector('#water-active-badge')?.textContent || '',
+    }));
+    assert.equal(customWater.preset, 'painterly_storybook');
+    assert.equal(customWater.wakes, false);
+    assert.ok(customWater.badge.includes('Custom'), `Expected Custom water badge, got "${customWater.badge}"`);
+
+    await page.click('#btn-water-reset');
+    await page.waitForTimeout(120);
+    const waterReset = await page.evaluate(() => {
+      const g = window.__MONT_GAME__, wf = g.streamer.getWaterfallGroups();
+      return { preset: g.getWaterPreset(), customized: g.store.state.settings.waterCustomized, classicVis: wf.classic?.visible, curvedVis: wf.curved?.visible };
+    });
+    assert.deepEqual(waterReset, { preset: 'classic', customized: false, classicVis: true, curvedVis: false });
     await page.evaluate(() => { window.__MONT_GAME__.store.closeModal(); });
   });
 

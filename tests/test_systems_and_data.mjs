@@ -40,6 +40,9 @@ const entryCode = `
   export {
     CLIFF_PRESET_DEFS, cloneCliffPresetParams, selectCliffFaces, generateCliffGeometryFromSelection,
   } from './src/engine/ProceduralCliffBuilder.ts';
+  export {
+    WATER_PRESET_DEFS, sharedWaterUniforms, syncWaterStyle, syncWaterAtmosphere, buildCurvedWaterfallGeometry,
+  } from './src/engine/WaterStyles.ts';
   export * as THREE from 'three';
 `;
 
@@ -81,7 +84,8 @@ try {
     buildProceduralAnimal, buildProceduralSpider,
     QuadrupedActor, QUADRUPED_WALK_CYCLES, QUADRUPED_WALK_CYCLE_ORDER, getActiveQuadrupedWalkCycle, setActiveQuadrupedWalkCycle,
     GROUND_PRESET_DEFS, GROUND_SURFACE_GROUPS, resolveEffectiveSlotVariants, resolveGroundAtlas,
-    CLIFF_PRESET_DEFS, cloneCliffPresetParams, selectCliffFaces, generateCliffGeometryFromSelection, THREE,
+    CLIFF_PRESET_DEFS, cloneCliffPresetParams, selectCliffFaces, generateCliffGeometryFromSelection,
+    WATER_PRESET_DEFS, sharedWaterUniforms, syncWaterStyle, syncWaterAtmosphere, buildCurvedWaterfallGeometry, THREE,
   } = mod;
 
   await loadAllGameData();
@@ -813,6 +817,58 @@ try {
     gameStore.resetCliffSettings();
     assert.equal(gameStore.state.settings.cliffPreset, 'auto_regional');
     outBase.geometry.dispose(); denseOut.geometry.dispose(); offOut.geometry.dispose();
+    unsub();
+  });
+
+  // 22. Water Style Switcher (5 presets, classic default, uniform sync, clamping & 3D curved waterfall mesh)
+  check('Water Style Switcher defaults to classic, syncs all 5 presets, clamps params & builds curved waterfalls', () => {
+    assert.equal(WATER_PRESET_DEFS.length, 5);
+    gameStore.resetWaterSettings();
+    assert.equal(gameStore.state.settings.waterPreset, 'classic');
+    assert.equal(gameStore.state.settings.waterCustomized, false);
+    assert.equal(gameStore.state.settings.waterParams.curvedWaterfalls, false);
+    syncWaterStyle(gameStore.state.settings);
+    assert.equal(sharedWaterUniforms.uWaterParamsE.value.w, 1, 'Classic default must set classicModeFlag = 1');
+    assert.equal(sharedWaterUniforms.uWaterParamsE.value.y, 0, 'Classic default must keep wetShoreline disabled (0)');
+    assert.equal(sharedWaterUniforms.uWaterParamsE.value.z, 0, 'Classic default must keep riverbedCobbles disabled (0)');
+
+    let waterEvents = 0;
+    const unsub = eventBus.on('world:settingsChanged', () => { waterEvents++; });
+    for (const id of ['crystal_jade', 'glacial_turquoise', 'painterly_storybook', 'dark_age_slate']) {
+      gameStore.selectWaterPreset(id);
+      assert.equal(gameStore.state.settings.waterPreset, id);
+      assert.equal(gameStore.state.settings.waterParams.curvedWaterfalls, true);
+      syncWaterStyle(gameStore.state.settings);
+      assert.equal(sharedWaterUniforms.uWaterParamsE.value.w, 0, `${id} must set classicModeFlag = 0`);
+      assert.equal(sharedWaterUniforms.uWaterParamsE.value.z, 1, `${id} must enable riverbedCobbles`);
+      assert.ok(sharedWaterUniforms.uWaterParamsE.value.y > 0.2, `${id} must enable wetShoreline darken`);
+    }
+    gameStore.selectWaterPreset('painterly_storybook');
+    syncWaterStyle(gameStore.state.settings);
+    assert.equal(sharedWaterUniforms.uWaterParamsD.value.w, 1, 'Painterly Storybook must set stylizedMode = 1');
+
+    gameStore.updateWaterParams({ flowSpeed: 9.9, foamIntensity: -2, obstacleWakes: false });
+    assert.equal(gameStore.state.settings.waterCustomized, true);
+    assert.equal(gameStore.state.settings.waterParams.flowSpeed, 2.0);
+    assert.equal(gameStore.state.settings.waterParams.foamIntensity, 0.0);
+    assert.equal(gameStore.state.settings.waterParams.obstacleWakes, false);
+    syncWaterStyle(gameStore.state.settings);
+    assert.equal(sharedWaterUniforms.uWaterParamsD.value.x, 0, 'Disabling obstacleWakes must zero obstacleFoamStrength');
+
+    syncWaterAtmosphere(18.1, false);
+    assert.ok(Number.isFinite(sharedWaterUniforms.uSunDir.value.y) && sharedWaterUniforms.uSunDir.value.length() > 0.99);
+    const wfGeo = buildCurvedWaterfallGeometry(6.0, 3.2);
+    const wfPos = wfGeo.getAttribute('position').array;
+    assert.ok(wfPos.length > 300 && wfGeo.getIndex().count > 600, 'Curved waterfall geometry unexpectedly small');
+    for (let i = 0; i < wfPos.length; i++) assert.ok(Number.isFinite(wfPos[i]), 'Non-finite waterfall vertex');
+    wfGeo.dispose();
+
+    gameStore.resetWaterSettings();
+    syncWaterStyle(gameStore.state.settings);
+    assert.equal(gameStore.state.settings.waterPreset, 'classic');
+    assert.equal(gameStore.state.settings.waterCustomized, false);
+    assert.equal(sharedWaterUniforms.uWaterParamsE.value.w, 1);
+    assert.ok(waterEvents >= 7, 'Water preset/param updates must emit world:settingsChanged');
     unsub();
   });
 

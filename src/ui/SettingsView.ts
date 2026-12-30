@@ -1,7 +1,7 @@
 import { gameStore } from '../core/gameState';
 import type {
   CliffGeneratorParams, CliffRockPreset, CustomLightingSettings, GraphicsQuality,
-  GroundTexturePreset, LightingPreset, ToneMappingMode, UIThemeId,
+  GroundTexturePreset, LightingPreset, ToneMappingMode, UIThemeId, WaterStyleParams, WaterStylePreset,
 } from '../core/types';
 import { getLightingPresetDef, LIGHTING_PRESET_ORDER, LIGHTING_PRESETS } from '../data/lightingPresets';
 import {
@@ -9,8 +9,9 @@ import {
   type GroundSurfaceGroup,
 } from '../engine/GroundTextureStyles';
 import { CLIFF_PRESET_DEFS, CLIFF_PRESET_MAP } from '../engine/ProceduralCliffBuilder';
+import { WATER_PRESET_DEFS, WATER_PRESET_MAP } from '../engine/WaterStyles';
 import { audioSystem } from '../systems/AudioSystem';
-type SettingsTab = 'lighting' | 'ground' | 'cliffs' | 'display' | 'audio' | 'saves';
+type SettingsTab = 'lighting' | 'ground' | 'cliffs' | 'water' | 'display' | 'audio' | 'saves';
 
 interface LightingSliderDef {
   key: Exclude<keyof CustomLightingSettings, 'toneMapping'>; label: string; hint: string;
@@ -49,6 +50,16 @@ const CLIFF_SLIDERS: CliffSliderDef[] = [
   { key: 'talusAmount', label: 'Cliff-Toe Talus Scree', hint: 'Fallen boulders nestled along the foot of cliffs', min: 0.0, max: 1.0, step: 0.02, format: pctFmt },
   { key: 'mossCap', label: 'Top-Shelf Moss & Snow', hint: 'Turf/moss/snow caps on upward rock ledges', min: 0.0, max: 1.0, step: 0.02, format: pctFmt },
   { key: 'slopeThreshold', label: 'Min Cliff Slope', hint: 'Slope cutoff for selecting terrain faces as rock cliffs', min: 0.52, max: 1.25, step: 0.02, format: decFmt },
+];
+const WATER_TOGGLES: Array<{ key: 'riverbedCobbles' | 'wetShoreline' | 'obstacleWakes' | 'curvedWaterfalls'; label: string }> = [
+  { key: 'riverbedCobbles', label: 'Riverbed Cobbles' }, { key: 'wetShoreline', label: 'Wet Shoreline Collar' },
+  { key: 'obstacleWakes', label: 'Bridge & Rock Wakes' }, { key: 'curvedWaterfalls', label: '3D Curved Waterfalls' },
+];
+const WATER_SLIDERS: Array<{ key: 'flowSpeed' | 'foamIntensity' | 'reflectionStrength' | 'shallowsClarity'; label: string; hint: string; min: number; max: number; step: number; format: (v: number) => string }> = [
+  { key: 'flowSpeed', label: 'Current Flow Speed', hint: 'Speed of animated river ripples & stream currents', min: 0.4, max: 2.0, step: 0.05, format: pctFmt },
+  { key: 'foamIntensity', label: 'Shore & Rapids Foam', hint: 'Strength of bank foam, rapids & waterfall froth', min: 0.0, max: 2.0, step: 0.05, format: pctFmt },
+  { key: 'reflectionStrength', label: 'Sky & Sun Reflections', hint: 'Fresnel sky reflections & water specular glints', min: 0.0, max: 2.0, step: 0.05, format: pctFmt },
+  { key: 'shallowsClarity', label: 'Shallows Clarity', hint: 'Transparency over riverbed cobbles near shallow banks', min: 0.05, max: 0.92, step: 0.02, format: pctFmt },
 ];
 const THEMES: Array<{ id: UIThemeId; badge: string; title: string; desc: string; swatch: string }> = [
   { id: 'obsidian', badge: 'Variant B • Default', title: 'Obsidian & Hearth Ember', desc: 'Dark Pyrenean basalt glass panels with warm amber & ember gold highlights.', swatch: 'linear-gradient(135deg,#14131c 50%,#f59e0b 50%)' },
@@ -92,6 +103,7 @@ export class SettingsView {
         <button class="btn btn-sm" data-settings-tab="lighting">☀️ Lighting</button>
         <button class="btn btn-sm" data-settings-tab="ground">🌿 Ground</button>
         <button class="btn btn-sm" data-settings-tab="cliffs">🪨 Cliffs</button>
+        <button class="btn btn-sm" data-settings-tab="water">🌊 Water</button>
         <button class="btn btn-sm" data-settings-tab="display">🎨 Display</button>
         <button class="btn btn-sm" data-settings-tab="audio">🎻 Audio</button>
         <button class="btn btn-sm" data-settings-tab="saves">💾 Saves</button>
@@ -106,69 +118,36 @@ export class SettingsView {
             <div class="lighting-sliders-grid">${LIGHTING_SLIDERS.map((sl) => `<label class="lighting-slider-row"><div class="lighting-slider-head"><span class="lighting-slider-name">${sl.label}</span><strong class="lighting-slider-val" data-light-val="${sl.key}"></strong></div><input type="range" min="${sl.min}" max="${sl.max}" step="${sl.step}" data-light-slider="${sl.key}" class="lighting-range-input" /><span class="lighting-slider-hint">${sl.hint}</span></label>`).join('')}</div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border-muted)"><button class="btn btn-sm" id="lighting-grid-toggle-btn"></button><span style="font-size:10.5px;color:var(--text-muted)">Tactical grid always shows during combat</span></div></section></div>
         <div data-settings-pane="ground" style="display:flex;flex-direction:column;gap:12px">
-          <section>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                <h3 class="font-display" style="font-size:14px;color:var(--accent)">🌿 Ground Textures (Debug)</h3>
-                <span class="badge" id="ground-active-badge"></span>
-              </div>
-              <button class="btn btn-sm" id="btn-ground-reset" title="Restore original default ground textures">↺ Reset Default</button>
-            </div>
-            <div class="lighting-preset-grid">
-              ${GROUND_PRESET_DEFS.map((p) => `<button class="btn btn-sm lighting-preset-btn" data-set-ground-preset="${p.id}"><span>${p.icon} ${p.label}</span></button>`).join('')}
-            </div>
-            <div id="ground-preset-desc" style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.35;min-height:2.7em"></div>
-          </section>
+          <section><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><h3 class="font-display" style="font-size:14px;color:var(--accent)">🌿 Ground Textures (Debug)</h3><span class="badge" id="ground-active-badge"></span></div>
+              <button class="btn btn-sm" id="btn-ground-reset" title="Restore original default ground textures">↺ Reset Default</button></div>
+            <div class="lighting-preset-grid">${GROUND_PRESET_DEFS.map((p) => `<button class="btn btn-sm lighting-preset-btn" data-set-ground-preset="${p.id}"><span>${p.icon} ${p.label}</span></button>`).join('')}</div>
+            <div id="ground-preset-desc" style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.35;min-height:2.7em"></div></section>
           <section class="card" style="display:flex;flex-direction:column;gap:10px">
-            ${GROUND_SURFACE_GROUPS.map((g) => `<div style="display:flex;flex-direction:column;gap:5px">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
-                <span style="font-size:12px;font-weight:700;color:var(--text-primary)">${g.title}</span>
-                <span style="font-size:10.5px;color:var(--text-muted)">${g.hint}</span>
-              </div>
-              <div style="display:flex;gap:5px;flex-wrap:wrap">
-                ${g.options.map((o) => `<button class="btn btn-sm" data-ground-surface="${g.key}" data-ground-style="${o.id}">${o.label}</button>`).join('')}
-              </div>
-            </div>`).join('')}
-            <label class="lighting-slider-row" style="padding-top:6px;border-top:1px solid var(--border-muted)">
-              <div class="lighting-slider-head">
-                <span class="lighting-slider-name">Surface Micro-Detail & Anti-Tiling</span>
-                <strong class="lighting-slider-val" id="val-ground-detail"></strong>
-              </div>
-              <input type="range" min="0" max="1.6" step="0.05" id="slider-ground-detail" class="lighting-range-input" />
-              <span class="lighting-slider-hint">Applies to custom ground styles (Classic Default stays 100% unchanged)</span>
-            </label>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border-muted)">
-              <button class="btn btn-sm" id="ground-grid-toggle-btn"></button>
-              <span style="font-size:10.5px;color:var(--text-muted)">Changes hot-swap instantly on live terrain</span>
-            </div>
-          </section>
-        </div>
+            ${GROUND_SURFACE_GROUPS.map((g) => `<div style="display:flex;flex-direction:column;gap:5px"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><span style="font-size:12px;font-weight:700;color:var(--text-primary)">${g.title}</span><span style="font-size:10.5px;color:var(--text-muted)">${g.hint}</span></div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap">${g.options.map((o) => `<button class="btn btn-sm" data-ground-surface="${g.key}" data-ground-style="${o.id}">${o.label}</button>`).join('')}</div></div>`).join('')}
+            <label class="lighting-slider-row" style="padding-top:6px;border-top:1px solid var(--border-muted)"><div class="lighting-slider-head"><span class="lighting-slider-name">Surface Micro-Detail & Anti-Tiling</span><strong class="lighting-slider-val" id="val-ground-detail"></strong></div>
+              <input type="range" min="0" max="1.6" step="0.05" id="slider-ground-detail" class="lighting-range-input" /><span class="lighting-slider-hint">Applies to custom ground styles (Classic Default stays 100% unchanged)</span></label>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border-muted)"><button class="btn btn-sm" id="ground-grid-toggle-btn"></button><span style="font-size:10.5px;color:var(--text-muted)">Changes hot-swap instantly on live terrain</span></div></section></div>
         <div data-settings-pane="cliffs" style="display:flex;flex-direction:column;gap:12px">
-          <section>
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                <h3 class="font-display" style="font-size:14px;color:var(--accent)">🪨 Procedural Rock Cliffs</h3>
-                <span class="badge" id="cliff-active-badge"></span>
-              </div>
-              <button class="btn btn-sm" id="btn-cliff-reset" title="Reset procedural cliffs to Regional Geology default">↺ Reset Default</button>
-            </div>
-            <div class="lighting-preset-grid">
-              ${CLIFF_PRESET_DEFS.map((p) => `<button class="btn btn-sm lighting-preset-btn" data-set-cliff-preset="${p.id}"><span>${p.icon} ${p.label}</span></button>`).join('')}
-            </div>
-            <div id="cliff-preset-desc" style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.35;min-height:2.7em"></div>
-          </section>
+          <section><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><h3 class="font-display" style="font-size:14px;color:var(--accent)">🪨 Procedural Rock Cliffs</h3><span class="badge" id="cliff-active-badge"></span></div>
+              <button class="btn btn-sm" id="btn-cliff-reset" title="Reset procedural cliffs to Regional Geology default">↺ Reset Default</button></div>
+            <div class="lighting-preset-grid">${CLIFF_PRESET_DEFS.map((p) => `<button class="btn btn-sm lighting-preset-btn" data-set-cliff-preset="${p.id}"><span>${p.icon} ${p.label}</span></button>`).join('')}</div>
+            <div id="cliff-preset-desc" style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.35;min-height:2.7em"></div></section>
           <section class="card" style="display:flex;flex-direction:column;gap:10px">
-            <div class="lighting-sliders-grid">
-              ${CLIFF_SLIDERS.map((sl) => `<label class="lighting-slider-row">
-                <div class="lighting-slider-head">
-                  <span class="lighting-slider-name">${sl.label}</span>
-                  <strong class="lighting-slider-val" data-cliff-val="${sl.key}"></strong>
-                </div>
-                <input type="range" min="${sl.min}" max="${sl.max}" step="${sl.step}" data-cliff-slider="${sl.key}" class="lighting-range-input" />
-                <span class="lighting-slider-hint">${sl.hint}</span>
-              </label>`).join('')}
-            </div>
-          </section>
+            <div class="lighting-sliders-grid">${CLIFF_SLIDERS.map((sl) => `<label class="lighting-slider-row"><div class="lighting-slider-head"><span class="lighting-slider-name">${sl.label}</span><strong class="lighting-slider-val" data-cliff-val="${sl.key}"></strong></div>
+              <input type="range" min="${sl.min}" max="${sl.max}" step="${sl.step}" data-cliff-slider="${sl.key}" class="lighting-range-input" /><span class="lighting-slider-hint">${sl.hint}</span></label>`).join('')}</div></section></div>
+        <div data-settings-pane="water" style="display:flex;flex-direction:column;gap:12px">
+          <section><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><h3 class="font-display" style="font-size:14px;color:var(--accent)">🌊 Water & Rivers</h3><span class="badge" id="water-active-badge"></span></div>
+              <button class="btn btn-sm" id="btn-water-reset" title="Restore Classic (Current) water">↺ Reset Default</button></div>
+            <div class="lighting-preset-grid">${WATER_PRESET_DEFS.map((p) => `<button class="btn btn-sm lighting-preset-btn" data-set-water-preset="${p.id}"><span>${p.icon} ${p.label}</span></button>`).join('')}</div>
+            <div id="water-preset-desc" style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.35;min-height:2.7em"></div></section>
+          <section class="card" style="display:flex;flex-direction:column;gap:10px">
+            <div style="display:flex;gap:6px;flex-wrap:wrap">${WATER_TOGGLES.map((t) => `<button class="btn btn-sm" data-water-toggle="${t.key}"></button>`).join('')}</div>
+            <div class="lighting-sliders-grid">${WATER_SLIDERS.map((sl) => `<label class="lighting-slider-row"><div class="lighting-slider-head"><span class="lighting-slider-name">${sl.label}</span><strong class="lighting-slider-val" data-water-val="${sl.key}"></strong></div><input type="range" min="${sl.min}" max="${sl.max}" step="${sl.step}" data-water-slider="${sl.key}" class="lighting-range-input" /><span class="lighting-slider-hint">${sl.hint}</span></label>`).join('')}</div>
+            <div style="font-size:10.5px;color:var(--text-muted);padding-top:4px;border-top:1px solid var(--border-muted)">Changes hot-swap live in 0 ms across rivers, canals & waterfalls</div></section>
         </div>
         <div data-settings-pane="display" style="display:flex;flex-direction:column;gap:14px">
           <section><h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🎨 Interface Theme</h3>
@@ -183,6 +162,11 @@ export class SettingsView {
                 <span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Ground:</span>
                 ${GROUND_PRESET_DEFS.map((p) => `<button class="btn btn-sm" data-set-ground-preset="${p.id}">${p.icon} ${p.label}</button>`).join('')}
                 <button class="btn btn-sm" id="btn-open-ground-tab">🌿 Mix Surfaces →</button>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                <span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Water:</span>
+                ${WATER_PRESET_DEFS.map((p) => `<button class="btn btn-sm" data-set-water-preset="${p.id}">${p.icon} ${p.label}</button>`).join('')}
+                <button class="btn btn-sm" id="btn-open-water-tab">🌊 Tune Water →</button>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">${TOGGLE_DEFS.map((t) => `<button class="btn btn-sm" id="${t.id}" data-toggle-key="${t.key}"></button>`).join('')}</div></div></section></div>
         <div data-settings-pane="audio" style="display:flex;flex-direction:column;gap:14px">
@@ -215,6 +199,23 @@ export class SettingsView {
     onAll('[data-settings-tab]', (b) => { switchTab(b.dataset.settingsTab as SettingsTab); });
     container.querySelector('#btn-open-lighting-tab')?.addEventListener('click', () => { switchTab('lighting'); });
     container.querySelector('#btn-open-ground-tab')?.addEventListener('click', () => { switchTab('ground'); });
+    container.querySelector('#btn-open-water-tab')?.addEventListener('click', () => { switchTab('water'); });
+    onAll('[data-set-water-preset]', (el) => { gameStore.selectWaterPreset(el.dataset.setWaterPreset as WaterStylePreset); });
+    container.querySelector('#btn-water-reset')?.addEventListener('click', () => { gameStore.resetWaterSettings(); });
+    onAll('[data-water-toggle]', (el) => {
+      const k = el.dataset.waterToggle as keyof Pick<WaterStyleParams, 'riverbedCobbles' | 'wetShoreline' | 'obstacleWakes' | 'curvedWaterfalls'>;
+      gameStore.updateWaterParams({ [k]: !gameStore.state.settings.waterParams[k] });
+    });
+    for (const def of WATER_SLIDERS) {
+      const inp = container.querySelector<HTMLInputElement>(`[data-water-slider="${def.key}"]`), valEl = container.querySelector<HTMLElement>(`[data-water-val="${def.key}"]`);
+      if (!inp) continue;
+      inp.addEventListener('pointerdown', () => { this.isDraggingSlider = true; });
+      inp.addEventListener('input', () => {
+        const v = Number(inp.value); if (valEl) valEl.textContent = def.format(v);
+        gameStore.updateWaterParams({ [def.key]: v }, { silentUi: true }); this.syncWaterSection(container);
+      });
+      inp.addEventListener('change', () => { this.isDraggingSlider = false; gameStore.emitChange(); });
+    }
     onAll('[data-set-ground-preset]', (el) => {
       gameStore.selectGroundTexturePreset(el.dataset.setGroundPreset as GroundTexturePreset);
     });
@@ -375,9 +376,27 @@ export class SettingsView {
       }
     }
   }
+  private syncWaterSection(container: HTMLElement): void {
+    const s = gameStore.state.settings, def = WATER_PRESET_MAP[s.waterPreset] ?? WATER_PRESET_MAP.classic;
+    const badge = container.querySelector<HTMLElement>('#water-active-badge'), desc = container.querySelector<HTMLElement>('#water-preset-desc');
+    if (badge) badge.textContent = s.waterCustomized ? `✨ Custom (${def.label})` : `${def.icon} ${def.label}`;
+    if (desc) desc.textContent = s.waterCustomized ? `Custom water parameters based on ${def.label}. Click ↺ Reset Default to restore Classic.` : def.shortDesc;
+    const isDefault = s.waterPreset === 'classic' && !s.waterCustomized, resetBtn = container.querySelector<HTMLButtonElement>('#btn-water-reset');
+    if (resetBtn) { resetBtn.disabled = isDefault; resetBtn.style.opacity = isDefault ? '0.45' : '1'; }
+    container.querySelectorAll<HTMLElement>('[data-set-water-preset]').forEach((el) => el.classList.toggle('btn-primary', el.dataset.setWaterPreset === s.waterPreset));
+    for (const t of WATER_TOGGLES) {
+      const el = container.querySelector<HTMLElement>(`[data-water-toggle="${t.key}"]`);
+      if (el) { const on = Boolean(s.waterParams[t.key]); el.classList.toggle('btn-primary', on); el.textContent = `${on ? '✓' : '○'} ${t.label}`; }
+    }
+    for (const sl of WATER_SLIDERS) {
+      const val = s.waterParams[sl.key], valEl = container.querySelector<HTMLElement>(`[data-water-val="${sl.key}"]`);
+      if (valEl) valEl.textContent = sl.format(val);
+      if (!this.isDraggingSlider) { const inp = container.querySelector<HTMLInputElement>(`[data-water-slider="${sl.key}"]`); if (inp) inp.value = String(val); }
+    }
+  }
   private sync(container: HTMLElement): void {
     const s = gameStore.state.settings, custom = s.lightingCustom;
-    const isLive = this.activeTab === 'lighting' || this.activeTab === 'ground' || this.activeTab === 'cliffs';
+    const isLive = this.activeTab === 'lighting' || this.activeTab === 'ground' || this.activeTab === 'cliffs' || this.activeTab === 'water';
     container.querySelector<HTMLElement>('#modal-backdrop')?.classList.toggle('lighting-live-mode', isLive);
     const sub = container.querySelector<HTMLElement>('#settings-header-sub');
     if (sub) sub.textContent = isLive ? 'Live preview — middle-drag to rotate, Shift+drag to pan, scroll to zoom' : 'Changes apply immediately and save automatically';
@@ -386,6 +405,7 @@ export class SettingsView {
     this.syncLightingHeader(container);
     this.syncGroundSection(container);
     this.syncCliffSection(container);
+    this.syncWaterSection(container);
     container.querySelectorAll<HTMLElement>('[data-set-lighting]').forEach((el) => el.classList.toggle('btn-primary', el.dataset.setLighting === s.lighting));
     container.querySelectorAll<HTMLElement>('[data-set-tonemap]').forEach((el) => el.classList.toggle('btn-primary', el.dataset.setTonemap === custom.toneMapping));
     for (const def of LIGHTING_SLIDERS) {

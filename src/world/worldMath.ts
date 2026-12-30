@@ -75,7 +75,11 @@ function sampleCatmullRom(pts: Array<[number, number, number, number?]>, stepsPe
   return out;
 }
 
+let cachedRiverKey = '';
+let cachedRiverSys: RiverSystem | null = null;
 export function buildRiverSystem(seed: number, W = WORLD_W, D = WORLD_D): RiverSystem {
+  const cacheKey = `${seed}:${W}:${D}`;
+  if (cachedRiverKey === cacheKey && cachedRiverSys) return cachedRiverSys;
   const rng = mulberry32(seed ^ 0x51a9c3), j = (amp: number) => (rng() * 2 - 1) * amp;
   const sx = W / 960, sz = D / 960, sw = Math.max(0.75, Math.min(1.45, Math.sqrt(sx * sz)));
   const pt = (x: number, z: number, w: number, y = WATER_LEVEL): [number, number, number, number] => [x * sx, z * sz, w * sw, y];
@@ -170,7 +174,8 @@ export function buildRiverSystem(seed: number, W = WORLD_W, D = WORLD_D): RiverS
     const gx = clamp(Math.floor(s.x / GCELL), 0, gw - 1), gz = clamp(Math.floor(s.z / GCELL), 0, gd - 1);
     gridAll[gz * gw + gx].push(s);
   }
-  return {
+  cachedRiverKey = cacheKey;
+  return (cachedRiverSys = {
     main, trib, canal, all, confluence: [conf.x, conf.z], waterDistGrid, waterYGrid, waterfallDrops,
     waterDist: (x, z) => sampleHeightBilinear(waterDistGrid, W, D, x, z),
     waterHeightAt: (x, z) => sampleHeightBilinear(waterYGrid, W, D, x, z),
@@ -193,7 +198,7 @@ export function buildRiverSystem(seed: number, W = WORLD_W, D = WORLD_D): RiverS
       }
       return { sample: best, dist: bestD, signedDist: bestD - best.w };
     },
-  };
+  });
 }
 
 export interface OccEntry { x: number; z: number; r: number; tag: string; }

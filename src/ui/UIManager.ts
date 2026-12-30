@@ -182,11 +182,14 @@ export class UIManager {
     for (const child of Array.from(this.notifStackLayer.children) as HTMLElement[]) if (child !== el) beforeTop.set(child, child.getBoundingClientRect().top);
     el.remove();
     for (const [child, oldTop] of beforeTop) {
+      const prevFlip = Number(child.dataset.flipTid || 0);
+      if (prevFlip) { window.clearTimeout(prevFlip); delete child.dataset.flipTid; }
       child.style.transition = 'none'; child.style.transform = '';
       const dy = oldTop - child.getBoundingClientRect().top;
       if (Math.abs(dy) > 0.5) {
         child.style.transform = `translateY(${dy}px)`; void child.offsetHeight;
         child.style.transition = 'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1)'; child.style.transform = 'translateY(0px)';
+        child.dataset.flipTid = String(window.setTimeout(() => { child.style.transition = ''; child.style.transform = ''; delete child.dataset.flipTid; }, 220));
       }
     }
   }

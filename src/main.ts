@@ -6,6 +6,7 @@ import { getActiveQuadrupedWalkCycle, QUADRUPED_WALK_CYCLES, setActiveQuadrupedW
 import { getCachedGameData, loadAllGameData } from './core/dataLoader';
 import { eventBus } from './core/eventBus';
 import { gameStore } from './core/gameState';
+import type { WaterStylePreset } from './core/types';
 import { getRegionConfig } from './data/regions';
 import { CharacterAnimator, characterAnimator } from './engine/CharacterAnimator';
 import { CombatController } from './engine/CombatController';
@@ -14,6 +15,7 @@ import { heroEquipmentVisuals } from './engine/HeroEquipmentVisuals';
 import { livingWorld } from './engine/LivingWorldSystem';
 import { getZoneHeight } from './engine/Pathfinding';
 import { SceneManager } from './engine/SceneManager';
+import { WATER_PRESET_MAP } from './engine/WaterStyles';
 import { WorldStreamer, type PickedWorldEntity } from './engine/WorldStreamer';
 import { audioSystem } from './systems/AudioSystem';
 import { dialogueSystem } from './systems/DialogueSystem';
@@ -156,6 +158,7 @@ async function bootstrap(): Promise<void> {
     store: gameStore, eventBus, audioSystem, dialogueSystem, questSystem,
     streamer, sceneMgr, explorationCtrl, combatCtrl, uiMgr, livingWorld, characterAnimator,
     animalWalkCycles: QUADRUPED_WALK_CYCLES, getAnimalWalkCycle: getActiveQuadrupedWalkCycle, setAnimalWalkCycle: setActiveQuadrupedWalkCycle,
+    waterPresets: WATER_PRESET_MAP, getWaterPreset: () => gameStore.state.settings.waterPreset, setWaterPreset: (id: WaterStylePreset) => gameStore.selectWaterPreset(id),
   };
 
   let lastNow = performance.now();

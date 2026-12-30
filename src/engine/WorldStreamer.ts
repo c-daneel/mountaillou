@@ -25,6 +25,7 @@ import {
 } from './MaterialEnhancer';
 import { findNearestWalkable, getZoneHeight, isTileWalkable } from './Pathfinding';
 import { buildBatchedMicroFlora, buildTabletopTerrainChunks, getTerrainHeightExact, type MicroFloraBundle, syncTerrainCliffStyle, syncTerrainGroundStyle, type TerrainChunkLOD } from './TabletopTerrain';
+import { buildCurvedWaterfallGeometry, sharedWaterUniforms, syncWaterAtmosphere, syncWaterStyle } from './WaterStyles';
 
 export type WorldPickupDef = WorldPickupData;
 export interface BenchSeatTarget {
@@ -141,6 +142,7 @@ interface ZoneSceneCacheEntry {
   microFlora: MicroFloraBundle | null; terrainMaterial: THREE.MeshLambertMaterial | null; setTerrainGridVisible: ((v: boolean) => void) | null;
   entityRingsInstanced: THREE.InstancedMesh | null; entityRingEntries: Array<{ idx: number; x: number; y: number; z: number; scale: number; color: number; isPickup: boolean; entity?: SpawnedProp; pickupId?: string }>;
   waterGroup: THREE.Group; waterUniforms: { uTime: { value: number } } | null; waterMaterial: THREE.ShaderMaterial | null;
+  classicFallsGroup: THREE.Group | null; curvedFallsGroup: THREE.Group | null;
   lightAnchors: LightAnchor[]; smokeGroup: THREE.Group; smokeInstanced: THREE.InstancedMesh | null; smokePuffs: Array<{ baseX: number; baseY: number; baseZ: number; phase: number; speed: number }>;
   pickupsGroup: THREE.Group; pickupMeshes: Map<string, { def: WorldPickupDef; group: THREE.Group; visualRoot: THREE.Group; removableMesh?: THREE.Mesh; hitProxy: THREE.Mesh; baseY: number }>;
   snowGroup: THREE.Group; snowInstanced: THREE.InstancedMesh | null; snowMotes: Array<{ baseX: number; baseY: number; baseZ: number; phase: number; speed: number }>;
@@ -414,6 +416,14 @@ export class WorldStreamer {
   private entityRingsInstanced: THREE.InstancedMesh | null = null; private entityRingEntries: ZoneSceneCacheEntry['entityRingEntries'] = [];
   private setTerrainGridVisible: ((v: boolean) => void) | null = null;
   private waterGroup = new THREE.Group(); private waterUniforms: { uTime: { value: number } } | null = null; private waterMaterial: THREE.ShaderMaterial | null = null;
+  private classicFallsGroup: THREE.Group | null = null; private curvedFallsGroup: THREE.Group | null = null;
+  public getWaterfallGroups(): { classic: THREE.Group | null; curved: THREE.Group | null } { return { classic: this.classicFallsGroup, curved: this.curvedFallsGroup }; }
+  private syncWaterfallMode(): void {
+    const curved = gameStore.state.settings.waterParams.curvedWaterfalls;
+    if (this.classicFallsGroup) this.classicFallsGroup.visible = !curved;
+    if (this.curvedFallsGroup) this.curvedFallsGroup.visible = curved;
+    this.waterGroup.matrixWorldNeedsUpdate = true;
+  }
   private readonly sharedPointLights: THREE.PointLight[] = Array.from({ length: LIGHT_POOL_SIZE }, () => new THREE.PointLight(0xffb454, 0, 16, 1.65));
   private readonly activeLightAnchors: Array<LightAnchor | null> = Array.from({ length: LIGHT_POOL_SIZE }, () => null);
   private activeFieldLights: LightAnchor[] = []; private readonly lightTmpCol = new THREE.Color();
@@ -520,9 +530,12 @@ export class WorldStreamer {
     characterAnimator.attachScene(this.scene);
     syncTerrainGroundStyle(gameStore.state.settings);
     syncTerrainCliffStyle(gameStore.state.settings);
+    syncWaterStyle(gameStore.state.settings);
     eventBus.on('world:settingsChanged', () => {
       syncTerrainGroundStyle(gameStore.state.settings);
       if (syncTerrainCliffStyle(gameStore.state.settings)) eventBus.emit('scene:shadowsDirty');
+      syncWaterStyle(gameStore.state.settings);
+      this.syncWaterfallMode();
       this.setTerrainGridVisible?.(gameStore.state.mode === 'combat' || gameStore.state.settings.showGrid);
       this.snowGroup.visible = gameStore.state.settings.snowFlurries;
     });
@@ -814,7 +827,7 @@ export class WorldStreamer {
       terrainGroup: this.terrainGroup, terrainMeshes: this.terrainMeshes, terrainChunks: this.terrainChunks,
       microFlora: this.microFlora, terrainMaterial: this.terrainMaterial, setTerrainGridVisible: this.setTerrainGridVisible,
       entityRingsInstanced: this.entityRingsInstanced, entityRingEntries: this.entityRingEntries, waterGroup: this.waterGroup,
-      waterUniforms: this.waterUniforms, waterMaterial: this.waterMaterial, lightAnchors: this.lightAnchors,
+      waterUniforms: this.waterUniforms, waterMaterial: this.waterMaterial, classicFallsGroup: this.classicFallsGroup, curvedFallsGroup: this.curvedFallsGroup, lightAnchors: this.lightAnchors,
       smokeGroup: this.smokeGroup, smokeInstanced: this.smokeInstanced, smokePuffs: this.smokePuffs, pickupsGroup: this.pickupsGroup, pickupMeshes: this.pickupMeshes, snowGroup: this.snowGroup,
       snowInstanced: this.snowInstanced, snowMotes: this.snowMotes, instancedPropsGroup: this.instancedPropsGroup,
       waterwheelGroup: this.waterwheelGroup, waterwheels: this.waterwheels, batchedPools: this.batchedPools, propsGroup: this.propsGroup,
@@ -827,18 +840,20 @@ export class WorldStreamer {
     this.terrainGroup = e.terrainGroup; this.terrainMeshes = e.terrainMeshes; this.terrainChunks = e.terrainChunks;
     this.microFlora = e.microFlora; this.terrainMaterial = e.terrainMaterial; this.setTerrainGridVisible = e.setTerrainGridVisible;
     this.entityRingsInstanced = e.entityRingsInstanced; this.entityRingEntries = e.entityRingEntries; this.waterGroup = e.waterGroup;
-    this.waterUniforms = e.waterUniforms; this.waterMaterial = e.waterMaterial; this.lightAnchors = e.lightAnchors;
+    this.waterUniforms = e.waterUniforms; this.waterMaterial = e.waterMaterial; this.classicFallsGroup = e.classicFallsGroup; this.curvedFallsGroup = e.curvedFallsGroup; this.lightAnchors = e.lightAnchors;
     this.smokeGroup = e.smokeGroup; this.smokeInstanced = e.smokeInstanced; this.smokePuffs = e.smokePuffs; this.pickupsGroup = e.pickupsGroup; this.pickupMeshes = e.pickupMeshes; this.snowGroup = e.snowGroup;
     this.snowInstanced = e.snowInstanced; this.snowMotes = e.snowMotes; this.instancedPropsGroup = e.instancedPropsGroup;
     this.waterwheelGroup = e.waterwheelGroup; this.waterwheels = e.waterwheels; this.batchedPools = e.batchedPools; this.propsGroup = e.propsGroup;
     this.spawnedProps = e.spawnedProps; this.instancedBuckets = e.instancedBuckets; this.walkSurfaceProxies = e.walkSurfaceProxies;
     this.buildingHitProxies = e.buildingHitProxies; this.benchHitProxies = e.benchHitProxies; this.wellHitProxies = e.wellHitProxies; this.stallHitProxies = e.stallHitProxies; this.signpostHitProxies = e.signpostHitProxies; this.interiorFloorPickMesh = e.interiorFloorPickMesh;
     this.worldRoot.add(this.zoneContainer);
+    this.syncWaterfallMode();
   }
   private allocateFreshZoneContainer(): void {
     this.zoneContainer = new THREE.Group();
     this.terrainGroup = null; this.terrainMeshes = []; this.terrainChunks = []; this.microFlora = null; this.terrainMaterial = null; this.setTerrainGridVisible = null;
     this.entityRingsInstanced = null; this.entityRingEntries = []; this.waterGroup = new THREE.Group(); this.waterUniforms = null; this.waterMaterial = null;
+    this.classicFallsGroup = null; this.curvedFallsGroup = null;
     this.lightAnchors = []; this.smokeGroup = new THREE.Group(); this.smokeInstanced = null; this.smokePuffs = [];
     this.pickupsGroup = new THREE.Group(); this.pickupMeshes = new Map(); this.snowGroup = new THREE.Group(); this.snowInstanced = null; this.snowMotes = [];
     this.instancedPropsGroup = new THREE.Group(); this.waterwheelGroup = new THREE.Group(); this.waterwheels = [];
@@ -861,7 +876,16 @@ export class WorldStreamer {
     if (e.entityRingsInstanced) { e.entityRingsInstanced.geometry.dispose(); (e.entityRingsInstanced.material as THREE.Material).dispose(); }
     for (const tc of e.terrainChunks) tc.dispose();
     e.terrainMaterial?.dispose();
-    while (e.waterGroup.children.length > 0) { const m = e.waterGroup.children[0] as THREE.Mesh; m.geometry?.dispose(); e.waterGroup.remove(m); }
+    const seenWaterMats = new Set<THREE.Material>();
+    e.waterGroup.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (m.isMesh) {
+        m.geometry?.dispose();
+        const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+        for (const mt of mats) if (mt !== e.waterMaterial && !seenWaterMats.has(mt)) { seenWaterMats.add(mt); mt.dispose(); }
+      }
+    });
+    e.waterGroup.clear();
     (e.waterMaterial?.userData?.waterSdfTex as THREE.Texture | undefined)?.dispose();
     e.waterMaterial?.dispose();
     for (const pool of e.batchedPools.values()) pool.mesh.dispose();
@@ -1142,11 +1166,34 @@ export class WorldStreamer {
     const useSdf = !isSub && !!rivers;
     let waterSdfTex: THREE.DataTexture;
     if (useSdf && rivers) {
-      const N = W * D, eff = new Float32Array(N);
+      const N = W * D, eff = new Float32Array(N), obsWake = new Float32Array(N);
       for (let i = 0; i < N; i++) {
         let d = rivers.waterDistGrid[i];
         if (zone.tileType[i] === 8 && d > -0.65) d = -0.65;
         eff[i] = d;
+      }
+      const stampWake = (wx: number, wz: number, rad: number, strength = 1.0) => {
+        const ri = Math.ceil(rad + 1);
+        for (let zz = Math.max(0, Math.floor(wz - ri)); zz <= Math.min(D - 1, Math.ceil(wz + ri)); zz++) {
+          for (let xx = Math.max(0, Math.floor(wx - ri)), row = zz * W, dz = zz - wz; xx <= Math.min(W - 1, Math.ceil(wx + ri)); xx++) {
+            const dist = Math.hypot(xx - wx, dz);
+            if (dist < rad) { const v = (1 - dist / rad) * strength; if (v > obsWake[row + xx]) obsWake[row + xx] = v; }
+          }
+        }
+      };
+      for (const inst of zone.instances) {
+        const a = inst.asset, sc = inst.scale || 1;
+        if (a === 'terrain_stone_bridge') {
+          const c = Math.cos(inst.yaw || 0), s = Math.sin(inst.yaw || 0);
+          stampWake(inst.x, inst.z, 2.35 * sc, 0.95);
+          stampWake(inst.x + c * 2.1 * sc, inst.z - s * 2.1 * sc, 1.9 * sc, 0.85);
+          stampWake(inst.x - c * 2.1 * sc, inst.z + s * 2.1 * sc, 1.9 * sc, 0.85);
+        } else if (a === 'kit_city_watergate_arch' || a === 'terrain_watermill') stampWake(inst.x, inst.z, 3.2 * sc, 1.0);
+        else if (a === 'kit_stepping_stone_ford' || a === 'prop_wooden_dock_pier' || a === 'terrain_river_rowboat') stampWake(inst.x, inst.z, 2.2 * sc, 0.92);
+        else if (a.includes('rock_river') || a.includes('rock_waterworn') || a.includes('boulder')) {
+          const idx = Math.max(0, Math.min(D - 1, Math.round(inst.z))) * W + Math.max(0, Math.min(W - 1, Math.round(inst.x)));
+          if (rivers.waterDistGrid[idx] < 2.2) stampWake(inst.x, inst.z, 2.1 * sc, 0.95);
+        }
       }
       // Smooth local non-spline water pits (e.g. watermill wheel flume) without disturbing spline SDF
       const sdfBytes = new Uint8Array(N * 4);
@@ -1161,8 +1208,9 @@ export class WorldStreamer {
             }
           }
           const b = Math.max(0, Math.min(255, Math.round(((d + 4.0) / 8.0) * 255)));
+          const g = Math.max(0, Math.min(255, Math.round(Math.min(1, obsWake[i]) * 255)));
           const o = i * 4;
-          sdfBytes[o] = sdfBytes[o + 1] = sdfBytes[o + 2] = b; sdfBytes[o + 3] = 255;
+          sdfBytes[o] = b; sdfBytes[o + 1] = g; sdfBytes[o + 2] = b; sdfBytes[o + 3] = 255;
         }
       }
       waterSdfTex = new THREE.DataTexture(sdfBytes, W, D, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -1176,20 +1224,21 @@ export class WorldStreamer {
     const wMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
       uniforms: {
-        uTime, uNoiseTex: { value: getDetailTexture() }, uWaterSdfTex: { value: waterSdfTex },
-        uZoneSize: { value: new THREE.Vector2(W, D) }, uUseSdf: { value: useSdf ? 1.0 : 0.0 },
-        ...worldLightFieldUniforms,
-        uDeepCol: { value: new THREE.Color(isSub ? 0x062030 : 0x125a6e) },
-        uShallowCol: { value: new THREE.Color(isSub ? 0x0e4258 : 0x359ea8) },
-        uFoamCol: { value: new THREE.Color(isSub ? 0x358296 : 0xf0fbff) },
-        uAlpha: { value: isSub ? 0.88 : 0.91 },
-        uGlowScale: { value: isSub ? 0.52 : 0.42 },
+        uZoneSize: { value: new THREE.Vector2(W, D) }, uUseSdf: { value: useSdf ? 1.0 : 0.0 }, uIsSub: { value: isSub ? 1.0 : 0.0 },
+        uClassicDeepCol: { value: new THREE.Color(isSub ? 0x062030 : 0x125a6e) },
+        uClassicShallowCol: { value: new THREE.Color(isSub ? 0x0e4258 : 0x359ea8) },
+        uClassicFoamCol: { value: new THREE.Color(isSub ? 0x358296 : 0xf0fbff) },
+        uClassicAlpha: { value: isSub ? 0.88 : 0.91 }, uClassicGlowScale: { value: isSub ? 0.52 : 0.42 }, uGlowScale: { value: isSub ? 0.65 : 0.58 },
       },
       vertexShader: `attribute vec2 aFlow; attribute float aDepth; varying vec3 vWPos; varying vec2 vFlow; varying float vDepth;
         void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWPos = wp.xyz; vFlow = aFlow; vDepth = aDepth; gl_Position = projectionMatrix * viewMatrix * wp; }`,
-      fragmentShader: `uniform float uTime, uAlpha, uUseSdf, uGlowScale; uniform sampler2D uNoiseTex, uWaterSdfTex; uniform vec2 uZoneSize; uniform vec3 uDeepCol, uShallowCol, uFoamCol; varying vec3 vWPos; varying vec2 vFlow; varying float vDepth;
+      fragmentShader: `uniform float uTime, uUseSdf, uIsSub, uClassicAlpha, uClassicGlowScale, uGlowScale;
+        uniform sampler2D uNoiseTex, uWaterSdfTex; uniform vec2 uZoneSize;
+        uniform vec3 uClassicDeepCol, uClassicShallowCol, uClassicFoamCol, uShallowCol, uMidCol, uDeepCol, uFoamCol, uCausticCol, uSkyHorizonCol, uSkyZenithCol, uSunSpecCol, uSunDir;
+        uniform vec4 uWaterParamsA, uWaterParamsB, uWaterParamsC, uWaterParamsD, uWaterParamsE, uClassicScales;
+        varying vec3 vWPos; varying vec2 vFlow; varying float vDepth;
         ${WORLD_LIGHT_FIELD_PARS_GLSL}
-        vec3 evalWaterLightField(vec3 wPos, vec3 waterCol, vec3 waterN, vec3 viewDir) {
+        vec3 evalWaterLightField(vec3 wPos, vec3 waterCol, vec3 waterN, vec3 viewDir, float specPow, float specMul, float radScale) {
           if (uWorldLightRange.y <= 0.5) return vec3(0.0);
           ivec4 cell = sampleLightCell(wPos); int count = cell.a + cell.b; if (count <= 0) return vec3(0.0);
           int base = cell.r + (cell.g << 8); vec3 acc = vec3(0.0);
@@ -1197,40 +1246,113 @@ export class WorldStreamer {
             if (k >= count) break;
             int li = fetchClusterLightIdx(base + k);
             vec4 posRad = texelFetch(uWorldLightTex, ivec2(li, 0), 0); vec3 dVec = posRad.xyz - wPos;
-            float rad = posRad.w * 1.35, d2 = dot(dVec, dVec); if (d2 >= rad * rad) continue;
+            float rad = posRad.w * radScale, d2 = dot(dVec, dVec); if (d2 >= rad * rad) continue;
             float d = sqrt(d2), t = 1.0 - d / max(rad, 0.1); vec3 H = normalize(dVec / max(d, 0.001) + viewDir);
-            acc += (waterCol * 0.48 + vec3(pow(max(dot(waterN, H), 0.0), 26.0) * 0.437)) * texelFetch(uWorldLightTex, ivec2(li, 1), 0).rgb * ((t * t) / (1.0 + 0.24 * d + 0.09 * d2));
+            acc += (waterCol * 0.46 + vec3(pow(max(dot(waterN, H), 0.0), specPow) * specMul)) * texelFetch(uWorldLightTex, ivec2(li, 1), 0).rgb * ((t * t) / (1.0 + 0.23 * d + 0.085 * d2));
           }
           return acc;
         }
         void main() {
           vec2 fl = length(vFlow) > 0.01 ? normalize(vFlow) : vec2(1.0, 0.0);
-          float cyc = uTime * 0.40, ph0 = fract(cyc), ph1 = fract(cyc + 0.5), wBlend = abs(2.0 * ph0 - 1.0);
-          vec2 p = vWPos.xz * 0.145;
-          vec4 n1 = mix(texture2D(uNoiseTex, p - fl * (ph0 * 0.62)), texture2D(uNoiseTex, p - fl * (ph1 * 0.62) + vec2(0.37, 0.61)), wBlend);
-          vec2 p2 = p * 2.0 + (n1.rg - 0.5) * 0.11;
-          vec4 n2 = mix(texture2D(uNoiseTex, p2 - fl * (ph0 * 0.92)), texture2D(uNoiseTex, p2 - fl * (ph1 * 0.92) + vec2(0.53, 0.29)), wBlend);
-          float effDepth = vDepth;
-          if (uUseSdf > 0.5) {
-            vec2 sUv = (clamp(vWPos.xz, vec2(0.5), uZoneSize - vec2(1.5)) + 0.5) / uZoneSize;
-            float sdf = (texture2D(uWaterSdfTex, sUv).r - 0.5) * 8.0;
-            float inCanal = step(abs(vWPos.x - 237.0), 4.2) * step(196.0, vWPos.z) * step(vWPos.z, 236.0);
-            float bankWob = ((n1.r - 0.5) * 0.26 + (n2.g - 0.5) * 0.11) * (1.0 - inCanal);
-            effDepth = clamp(-(sdf + bankWob * 0.65) / 1.75, 0.0, 1.0);
-            if (effDepth <= 0.002) discard;
+          vec3 viewDir = normalize(cameraPosition - vWPos);
+          vec4 classicOut = vec4(0.0);
+          if (uWaterParamsE.w > 0.5) {
+            float cyc = uTime * 0.40 * uClassicScales.x, ph0 = fract(cyc), ph1 = fract(cyc + 0.5), wBlend = abs(2.0 * ph0 - 1.0);
+            vec2 p = vWPos.xz * 0.145;
+            vec4 n1 = mix(textureLod(uNoiseTex, p - fl * (ph0 * 0.62), 0.0), textureLod(uNoiseTex, p - fl * (ph1 * 0.62) + vec2(0.37, 0.61), 0.0), wBlend);
+            vec2 p2 = p * 2.0 + (n1.rg - 0.5) * 0.11;
+            vec4 n2 = mix(textureLod(uNoiseTex, p2 - fl * (ph0 * 0.92), 0.0), textureLod(uNoiseTex, p2 - fl * (ph1 * 0.92) + vec2(0.53, 0.29), 0.0), wBlend);
+            float effDepth = vDepth, obsWake = 0.0;
+            if (uUseSdf > 0.5) {
+              vec2 sUv = (clamp(vWPos.xz, vec2(0.5), uZoneSize - vec2(1.5)) + 0.5) / uZoneSize;
+              vec4 sdfS = textureLod(uWaterSdfTex, sUv, 0.0);
+              float sdf = (sdfS.r - 0.5) * 8.0; obsWake = sdfS.g;
+              float inCanal = step(abs(vWPos.x - 237.0), 4.2) * step(196.0, vWPos.z) * step(vWPos.z, 236.0);
+              float bankWob = ((n1.r - 0.5) * 0.26 + (n2.g - 0.5) * 0.11) * (1.0 - inCanal);
+              effDepth = clamp(-(sdf + bankWob * 0.65) / 1.75, 0.0, 1.0);
+              if (effDepth <= 0.002) discard;
+            }
+            float ripple = clamp(n1.b * 0.50 + n2.r * 0.50, 0.0, 1.0);
+            vec3 col = mix(uClassicShallowCol, uClassicDeepCol, smoothstep(0.08, 0.84, effDepth));
+            col = mix(col * 0.94, col * 1.18, smoothstep(0.22, 0.78, ripple));
+            float fSc = uClassicScales.y;
+            float highlandRapids = smoothstep(0.3, 4.5, vWPos.y) * smoothstep(0.46, 0.78, n2.g * 0.55 + n1.b * 0.45) * 0.58 * fSc;
+            float bankFoam = smoothstep(0.30, 0.02, effDepth) * smoothstep(0.34, 0.70, n2.g * 0.6 + n1.r * 0.4) * 0.70 * fSc;
+            float crestSparkle = smoothstep(0.64, 0.86, n2.g * 0.55 + n1.b * 0.45) * 0.36 * fSc;
+            float obsFoam = uWaterParamsD.x > 0.01 ? smoothstep(0.24, 0.78, obsWake) * smoothstep(0.28, 0.80, n2.g * 0.6 + n1.r * 0.4 + obsWake * 0.24) * uWaterParamsD.x : 0.0;
+            vec3 waterCol = mix(col, uClassicFoamCol, clamp(bankFoam + crestSparkle + highlandRapids + obsFoam, 0.0, 0.88));
+            vec3 waterN = normalize(vec3((n2.r - 0.5) * 0.26, 1.0, (n2.g - 0.5) * 0.26));
+            waterCol += evalWaterLightField(vWPos, waterCol, waterN, viewDir, 26.0, 0.437 * uClassicScales.z, 1.35) * uClassicGlowScale;
+            classicOut = vec4(waterCol, mix(0.0, clamp(uClassicAlpha * uClassicScales.w, 0.25, 0.96), smoothstep(0.0, 0.18, effDepth)));
+            gl_FragColor = classicOut;
+          } else {
+            float minAlpha = uWaterParamsA.x, deepAlpha = uWaterParamsA.y, depthCurve = uWaterParamsA.z, flowSpd = uWaterParamsA.w;
+            float ripScale = uWaterParamsB.x, normStr = uWaterParamsB.y, fresPow = uWaterParamsB.z, fresStr = uWaterParamsB.w;
+            float specPow = uWaterParamsC.x, specStr = uWaterParamsC.y, shoreW = uWaterParamsC.z, shoreStr = uWaterParamsC.w;
+            float obsStr = uWaterParamsD.x, rapidsStr = uWaterParamsD.y, causticStr = uWaterParamsD.z, styleMode = uWaterParamsD.w;
+            vec2 perp = vec2(-fl.y, fl.x);
+            float cyc = uTime * flowSpd, ph0 = fract(cyc), ph1 = fract(cyc + 0.5), wBlend = abs(2.0 * ph0 - 1.0);
+            vec2 pFlow = vec2(dot(vWPos.xz, fl) * 0.78, dot(vWPos.xz, perp) * 1.18) * ripScale;
+            vec4 n1 = mix(textureLod(uNoiseTex, pFlow - vec2(ph0 * 0.85, 0.0), 0.0), textureLod(uNoiseTex, pFlow - vec2(ph1 * 0.85, 0.0) + vec2(0.37, 0.61), 0.0), wBlend);
+            vec2 p2 = pFlow * 2.15 + (n1.rg - 0.5) * 0.14;
+            vec4 n2 = mix(textureLod(uNoiseTex, p2 - vec2(ph0 * 1.25, 0.0), 0.0), textureLod(uNoiseTex, p2 - vec2(ph1 * 1.25, 0.0) + vec2(0.53, 0.29), 0.0), wBlend);
+            vec4 n3 = textureLod(uNoiseTex, vWPos.xz * (ripScale * 3.4) - fl * (uTime * flowSpd * 0.55), 0.0);
+            float effDepth = vDepth, obsWake = 0.0;
+            if (uUseSdf > 0.5) {
+              vec2 sUv = (clamp(vWPos.xz, vec2(0.5), uZoneSize - vec2(1.5)) + 0.5) / uZoneSize;
+              vec4 sdfS = textureLod(uWaterSdfTex, sUv, 0.0);
+              float sdfRaw = (sdfS.r - 0.5) * 8.0; obsWake = sdfS.g;
+              float inCanal = step(abs(vWPos.x - 237.0), 4.2) * step(196.0, vWPos.z) * step(vWPos.z, 236.0);
+              float bankWob = ((n1.r - 0.5) * 0.24 + (n2.g - 0.5) * 0.10) * (1.0 - inCanal);
+              float sdfDepth = clamp(-(sdfRaw + bankWob * 0.55) / 2.2, 0.0, 1.0);
+              effDepth = mix(sdfDepth, min(1.0, max(sdfDepth, vDepth * 0.82)), 0.35);
+              if (sdfDepth <= 0.002) discard;
+            }
+            float dPow = pow(clamp(effDepth, 0.0, 1.0), depthCurve);
+            vec3 col = mix(mix(uShallowCol, uMidCol, smoothstep(0.0, 0.48, dPow)), uDeepCol, smoothstep(0.42, 0.96, dPow));
+            if (uIsSub > 0.5) col *= 0.62;
+            float nx = (n1.r - 0.5) * 0.55 + (n2.r - 0.5) * 0.35 + (n3.r - 0.5) * 0.22;
+            float nz = (n1.g - 0.5) * 0.55 + (n2.g - 0.5) * 0.35 + (n3.g - 0.5) * 0.22;
+            vec3 waterN = normalize(vec3(nx * normStr, 1.0, nz * normStr));
+            float ndv = clamp(dot(waterN, viewDir), 0.0, 1.0);
+            float caustNet = pow(clamp(1.0 - abs(n1.b - n2.r) * 2.4, 0.0, 1.0), 3.0);
+            col += uCausticCol * caustNet * (1.0 - smoothstep(0.08, 0.68, effDepth)) * (1.0 - uIsSub * 0.6) * causticStr * 0.48;
+            col = mix(col * 0.92, col * 1.14, smoothstep(0.32, 0.82, n1.b * 0.55 + n2.g * 0.45) * (styleMode > 0.5 ? 0.55 : 0.85));
+            vec3 reflDir = reflect(-viewDir, waterN);
+            vec3 skyCol = mix(uSkyHorizonCol, uSkyZenithCol, pow(clamp(reflDir.y * 0.85 + 0.15, 0.0, 1.0), 0.72));
+            if (styleMode > 0.5) skyCol = mix(skyCol, mix(uSkyHorizonCol, vec3(1.0), 0.25), smoothstep(0.35, 0.78, sin(pFlow.x * 5.0 + n1.r * 4.0) * 0.5 + 0.5) * 0.22);
+            float fresnel = pow(1.0 - ndv, fresPow);
+            vec3 waterCol = mix(col, skyCol, clamp(fresnel * fresStr * (0.35 + 0.65 * effDepth), 0.0, 0.82));
+            float sunSpec = pow(max(dot(waterN, normalize(normalize(uSunDir) + viewDir)), 0.0), specPow) * specStr;
+            if (styleMode > 0.5) sunSpec = smoothstep(0.28, 0.55, sunSpec) * 0.75;
+            waterCol += uSunSpecCol * sunSpec * (1.0 - uIsSub * 0.85);
+            float foamNoise = n2.g * 0.55 + n1.r * 0.30 + n3.b * 0.15, shoreFoam = 0.0;
+            if (styleMode > 0.5) {
+              float wRip = 0.5 + 0.5 * sin(effDepth * 26.0 - uTime * 3.8 + n1.r * 4.2);
+              shoreFoam = clamp(smoothstep(shoreW * 0.42, 0.01, effDepth) * 0.92 + smoothstep(shoreW, shoreW * 0.32, effDepth) * smoothstep(0.56, 0.76, wRip) * 0.68, 0.0, 1.0) * shoreStr;
+            } else {
+              float sg = smoothstep(shoreW, 0.01, effDepth);
+              shoreFoam = sg * smoothstep(0.24, 0.68, foamNoise + sg * 0.34) * shoreStr;
+            }
+            float wakeWave = 0.5 + 0.5 * sin(obsWake * 12.0 - uTime * 4.6 + foamNoise * 5.2 + pFlow.x * 3.5);
+            float obsFoam = smoothstep(0.22, 0.78, obsWake) * (styleMode > 0.5 ? smoothstep(0.46, 0.72, wakeWave * 0.65 + obsWake * 0.42) : smoothstep(0.28, 0.80, foamNoise * 0.72 + wakeWave * 0.28 + obsWake * 0.22)) * obsStr;
+            float highlandRapids = smoothstep(0.35, 5.2, vWPos.y) * smoothstep(0.44, 0.80, n2.g * 0.58 + n1.b * 0.42) * rapidsStr;
+            float crestSparkle = smoothstep(0.68, 0.90, n2.g * 0.52 + n3.r * 0.48) * (0.24 + 0.20 * rapidsStr);
+            float totalFoam = clamp(shoreFoam + obsFoam + highlandRapids + crestSparkle, 0.0, 0.94);
+            waterCol = mix(waterCol, uFoamCol, totalFoam);
+            waterCol += evalWaterLightField(vWPos, waterCol, waterN, viewDir, 34.0, 0.837, 1.45) * uGlowScale;
+            float baseAlpha = mix(minAlpha, deepAlpha, smoothstep(0.04, 0.78, dPow));
+            gl_FragColor = vec4(waterCol, clamp(max(baseAlpha, totalFoam * 0.92 + fresnel * 0.28), 0.0, 0.97) * smoothstep(0.0, 0.08, effDepth));
           }
-          float ripple = clamp(n1.b * 0.50 + n2.r * 0.50, 0.0, 1.0);
-          vec3 col = mix(uShallowCol, uDeepCol, smoothstep(0.08, 0.84, effDepth));
-          col = mix(col * 0.94, col * 1.18, smoothstep(0.22, 0.78, ripple));
-          float highlandRapids = smoothstep(0.3, 4.5, vWPos.y) * smoothstep(0.46, 0.78, n2.g * 0.55 + n1.b * 0.45) * 0.58;
-          float bankFoam = smoothstep(0.30, 0.02, effDepth) * smoothstep(0.34, 0.70, n2.g * 0.6 + n1.r * 0.4) * 0.70;
-          float crestSparkle = smoothstep(0.64, 0.86, n2.g * 0.55 + n1.b * 0.45) * 0.36;
-          vec3 waterCol = mix(col, uFoamCol, clamp(bankFoam + crestSparkle + highlandRapids, 0.0, 0.86));
-          vec3 waterN = normalize(vec3((n2.r - 0.5) * 0.26, 1.0, (n2.g - 0.5) * 0.26));
-          waterCol += evalWaterLightField(vWPos, waterCol, waterN, normalize(cameraPosition - vWPos)) * uGlowScale;
-          gl_FragColor = vec4(waterCol, mix(0.0, uAlpha, smoothstep(0.0, 0.18, effDepth)));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          if (uWaterParamsE.w > 0.5) gl_FragColor = classicOut;
         }`,
     });
+    wMat.uniforms.uTime = uTime;
+    wMat.uniforms.uNoiseTex = { value: getDetailTexture() };
+    wMat.uniforms.uWaterSdfTex = { value: waterSdfTex };
+    Object.assign(wMat.uniforms, worldLightFieldUniforms, sharedWaterUniforms);
     wMat.userData.waterSdfTex = waterSdfTex;
     this.waterMaterial = wMat;
     const step = useSdf ? 1 : 2;
@@ -1278,10 +1400,13 @@ export class WorldStreamer {
     }
     this.waterGroup.matrixWorldNeedsUpdate = true;
     if (isSub) return;
-    // Animated multi-layer foaming waterfall curtains & plunge-pool foam rings at every river elevation drop
+    // Toggleable classic double-plane waterfalls & 3D curved parabolic waterfall cascades
     if (rivers && rivers.waterfallDrops.length > 0) {
-      const fallMat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime },
+      const classicGroup = new THREE.Group(), curvedGroup = new THREE.Group();
+      classicGroup.matrixAutoUpdate = false; classicGroup.updateMatrix();
+      curvedGroup.matrixAutoUpdate = false; curvedGroup.updateMatrix();
+      const classicFallMat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: {},
         vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `uniform float uTime; varying vec2 vUv; void main() {
           float s1 = 0.5 + 0.5 * sin(vUv.y * 24.0 + uTime * 9.5 + sin(vUv.x * 16.0) * 1.4);
@@ -1292,8 +1417,9 @@ export class WorldStreamer {
           gl_FragColor = vec4(col, edge * (0.72 + 0.26 * foam));
         }`,
       });
-      const mistMat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, uniforms: { uTime },
+      classicFallMat.uniforms.uTime = uTime;
+      const classicMistMat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, uniforms: {},
         vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `uniform float uTime; varying vec2 vUv; void main() {
           vec2 p = vUv * 2.0 - 1.0; float r = length(p);
@@ -1302,26 +1428,83 @@ export class WorldStreamer {
           gl_FragColor = vec4(mix(vec3(0.68, 0.93, 0.98), vec3(0.96, 0.99, 1.0), w), a * 0.78);
         }`,
       });
+      classicMistMat.uniforms.uTime = uTime;
+      const curvedFallMat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: {},
+        vertexShader: `varying vec2 vUv; varying vec3 vWNorm;
+          void main() { vUv = uv; vWNorm = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `uniform float uTime; uniform sampler2D uNoiseTex;
+          uniform vec3 uWaterfallCoreCol, uFoamCol, uSkyHorizonCol; uniform vec4 uWaterParamsD, uWaterParamsE;
+          varying vec2 vUv; varying vec3 vWNorm;
+          void main() {
+            float styleMode = uWaterParamsD.w, foamBoost = uWaterParamsE.x;
+            float lipWarp = (texture2D(uNoiseTex, vec2(vUv.x * 2.4, 0.25)).r - 0.5) * 0.18;
+            float vW = clamp(vUv.y + lipWarp * (1.0 - vUv.y), 0.0, 1.0);
+            float n1 = texture2D(uNoiseTex, vec2(vUv.x * 5.2, vW * 0.9 - uTime * 1.45)).r;
+            float n2 = texture2D(uNoiseTex, vec2(vUv.x * 11.5 + 0.37, vW * 1.7 - uTime * 2.35)).g;
+            float ribbons = smoothstep(0.24, 0.76, n1 * 0.55 + n2 * 0.45);
+            float chutes = smoothstep(0.18, 0.85, 0.55 + 0.45 * sin(vUv.x * 26.0 + n1 * 3.8));
+            float rawFoam = clamp((ribbons * (0.55 + 0.45 * chutes) * 0.84 + smoothstep(0.16, 0.0, vW) * (0.45 + 0.45 * n2) + smoothstep(0.66, 1.0, vW) * (0.65 + 0.35 * n1)) * foamBoost, 0.0, 1.0);
+            float foam = styleMode > 0.5 ? smoothstep(0.30, 0.62, rawFoam) : smoothstep(0.22, 0.84, rawFoam);
+            float alpha = smoothstep(0.0, 0.18, vUv.x) * smoothstep(1.0, 0.82, vUv.x) * smoothstep(0.0, 0.08, vW) * clamp(0.45 + 0.52 * foam, 0.0, 0.96);
+            if (alpha < 0.02) discard;
+            gl_FragColor = vec4(mix(mix(uWaterfallCoreCol, uSkyHorizonCol, 0.14 + 0.24 * max(0.0, vWNorm.y)), uFoamCol, foam), alpha);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      });
+      curvedFallMat.uniforms.uTime = uTime; curvedFallMat.uniforms.uNoiseTex = { value: getDetailTexture() };
+      Object.assign(curvedFallMat.uniforms, sharedWaterUniforms);
+      const curvedMistMat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: {},
+        vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `uniform float uTime; uniform sampler2D uNoiseTex;
+          uniform vec3 uShallowCol, uFoamCol; uniform vec4 uWaterParamsD, uWaterParamsE; varying vec2 vUv;
+          void main() {
+            vec2 p = vUv * 2.0 - 1.0; float r = length(p); if (r > 1.0) discard;
+            float n = texture2D(uNoiseTex, vUv * 3.0 + vec2(0.0, -uTime * 0.65)).r;
+            float ripple = 0.5 + 0.5 * sin(r * 14.0 - uTime * 5.2 + n * 4.5);
+            float foam = clamp((smoothstep(0.72, 0.06, r) * (0.65 + 0.35 * n) * 0.85 + ripple * 0.38 * (1.0 - r)) * uWaterParamsE.x, 0.0, 1.0);
+            if (uWaterParamsD.w > 0.5) foam = smoothstep(0.32, 0.62, foam);
+            gl_FragColor = vec4(mix(uShallowCol * 1.1, uFoamCol, smoothstep(0.20, 0.72, foam)), smoothstep(1.0, 0.14, r) * clamp(0.22 + 0.72 * foam, 0.0, 0.92));
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      });
+      curvedMistMat.uniforms.uTime = uTime; curvedMistMat.uniforms.uNoiseTex = { value: getDetailTexture() };
+      Object.assign(curvedMistMat.uniforms, sharedWaterUniforms);
       for (const drop of rivers.waterfallDrops) {
         const hDrop = Math.max(1.8, drop.yTop - drop.yBot + 0.7), wDrop = Math.max(5.0, drop.w * 1.15);
         for (const [zOff, tilt] of [[0, -0.34], [0.42, -0.46]] as const) {
-          const fm = new THREE.Mesh(new THREE.PlaneGeometry(wDrop, hDrop), fallMat);
+          const fm = new THREE.Mesh(new THREE.PlaneGeometry(wDrop, hDrop), classicFallMat);
           fm.position.set(drop.x + Math.sin(drop.yaw) * zOff, (drop.yTop + drop.yBot) * 0.5, drop.z + Math.cos(drop.yaw) * zOff);
           fm.rotation.set(tilt, drop.yaw, 0, 'YXZ'); fm.matrixAutoUpdate = false; fm.updateMatrix();
-          this.waterGroup.add(fm);
+          classicGroup.add(fm);
         }
-        const plunge = new THREE.Mesh(new THREE.PlaneGeometry(wDrop * 1.35, wDrop * 0.95).rotateX(-Math.PI / 2), mistMat);
-        plunge.position.set(drop.x + Math.sin(drop.yaw) * (hDrop * 0.25), drop.yBot + 0.06, drop.z + Math.cos(drop.yaw) * (hDrop * 0.25));
-        plunge.rotation.y = drop.yaw; plunge.matrixAutoUpdate = false; plunge.updateMatrix();
-        this.waterGroup.add(plunge);
+        const cPlunge = new THREE.Mesh(new THREE.PlaneGeometry(wDrop * 1.35, wDrop * 0.95).rotateX(-Math.PI / 2), classicMistMat);
+        cPlunge.position.set(drop.x + Math.sin(drop.yaw) * (hDrop * 0.25), drop.yBot + 0.06, drop.z + Math.cos(drop.yaw) * (hDrop * 0.25));
+        cPlunge.rotation.y = drop.yaw; cPlunge.matrixAutoUpdate = false; cPlunge.updateMatrix();
+        classicGroup.add(cPlunge);
+        const hCurv = Math.max(1.6, drop.yTop - drop.yBot + 0.35), wCurv = Math.max(4.6, drop.w * 0.94), runFwd = Math.max(2.0, hCurv * 0.85);
+        const cm = new THREE.Mesh(buildCurvedWaterfallGeometry(wCurv, hCurv, runFwd), curvedFallMat);
+        cm.position.set(drop.x - Math.sin(drop.yaw) * (runFwd * 0.42), (drop.yTop + drop.yBot) * 0.5, drop.z - Math.cos(drop.yaw) * (runFwd * 0.42));
+        cm.rotation.y = drop.yaw; cm.matrixAutoUpdate = false; cm.updateMatrix();
+        curvedGroup.add(cm);
+        const uPlunge = new THREE.Mesh(new THREE.PlaneGeometry(wCurv * 1.42, wCurv * 1.08).rotateX(-Math.PI / 2), curvedMistMat);
+        uPlunge.position.set(drop.x + Math.sin(drop.yaw) * (runFwd * 0.58), drop.yBot + 0.07, drop.z + Math.cos(drop.yaw) * (runFwd * 0.58));
+        uPlunge.rotation.y = drop.yaw; uPlunge.matrixAutoUpdate = false; uPlunge.updateMatrix();
+        curvedGroup.add(uPlunge);
       }
+      this.classicFallsGroup = classicGroup; this.curvedFallsGroup = curvedGroup;
+      this.waterGroup.add(classicGroup, curvedGroup);
+      this.syncWaterfallMode();
     }
     // Animated flowing fountain water jets, rippling basin pool & splash rings for every town fountain
     const fountains = zone.instances.filter((i) => i.asset === 'prop_town_fountain_plaza');
     if (fountains.length > 0) {
       const poolMat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-        uniforms: { uTime },
+        uniforms: {},
         vertexShader: `varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `uniform float uTime; varying vec2 vP; void main() {
           float r = length(vP);
@@ -1338,9 +1521,10 @@ export class WorldStreamer {
           gl_FragColor = vec4(col, 0.86);
         }`,
       });
+      poolMat.uniforms.uTime = uTime;
       const jetMat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide,
-        uniforms: { uTime },
+        uniforms: {},
         vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `uniform float uTime; varying vec2 vUv; void main() {
           float flow = 0.5 + 0.5 * sin(vUv.x * 26.0 - uTime * 11.5);
@@ -1349,6 +1533,7 @@ export class WorldStreamer {
           gl_FragColor = vec4(col, 0.88);
         }`,
       });
+      jetMat.uniforms.uTime = uTime;
       const poolGeo = new THREE.CircleGeometry(0.82, 8).rotateX(-Math.PI / 2).rotateY(Math.PI / 8);
       const jetCurves = [0, 1, 2, 3].map((k) => {
         const a = (k * Math.PI) / 2, ca = Math.cos(a), sa = Math.sin(a);
@@ -1366,7 +1551,7 @@ export class WorldStreamer {
       const sc = mi.scale || 1, my = computeSnappedY(zone, mi), s = rivers!.nearestSample(mi.x, mi.z).sample;
       const dir = s.tx * Math.sin(mi.yaw) + s.tz * Math.cos(mi.yaw) >= 0 ? 1 : -1, speed = -dir * 1.25;
       const splashMat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { uTime, uDir: { value: dir } },
+        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { uDir: { value: dir } },
         vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `uniform float uTime, uDir; varying vec2 vUv; void main() {
           vec2 p = vUv * 2.0 - 1.0; float env = smoothstep(1.0, 0.2, abs(p.x)) * smoothstep(1.0, 0.15, abs(p.y));
@@ -1376,6 +1561,7 @@ export class WorldStreamer {
           gl_FragColor = vec4(mix(vec3(0.45, 0.82, 0.92), vec3(0.95, 0.99, 1.0), clamp(churn + 0.35, 0.0, 1.0)), a * 0.85);
         }`,
       });
+      splashMat.uniforms.uTime = uTime;
       const sg = new THREE.Group(); sg.position.set(mi.x, waterY + 0.024, mi.z); sg.rotation.y = mi.yaw; sg.matrixAutoUpdate = false; sg.updateMatrix();
       const sm = new THREE.Mesh(new THREE.PlaneGeometry(0.88 * sc, 2.35 * sc).rotateX(-Math.PI / 2), splashMat);
       sm.position.set(1.08 * sc, 0, -0.02 * sc); sm.matrixAutoUpdate = false; sm.updateMatrix(); sg.add(sm); this.waterGroup.add(sg);
@@ -1459,6 +1645,7 @@ export class WorldStreamer {
   public syncPartyPositions(timeSec: number): void {
     if (!this.activeZone) return;
     if (this.waterUniforms) this.waterUniforms.uTime.value = timeSec;
+    syncWaterAtmosphere(gameStore.state.timeOfDayHours ?? 10.5, this.activeZone.id !== 'overworld');
     setBatchedWaterTime(timeSec);
     for (const ww of this.waterwheels) ww.mesh.rotation.x = timeSec * ww.speed;
     this.updateActiveLightPool(this.lastFocusX, this.lastFocusZ, timeSec, this.lastCamDist);
@@ -1654,8 +1841,10 @@ export class WorldStreamer {
         if (syncBundle) {
           const cachedGeo = isEntityGeometryCached(entry.inst.asset, entry.inst.label);
           if (isSyncTransition) {
-            if (!cachedGeo) { this.enqueueCharPrewarm(entry.inst.asset, entry.inst.label); moreWork = true; continue; }
-            if (performance.now() >= charDeadline) { moreWork = true; break; }
+            const nearFocus = Math.hypot(entry.group.position.x - focusX, entry.group.position.z - focusZ) <= 18;
+            if (!cachedGeo && (!nearFocus || coldSpawned >= 2)) { this.enqueueCharPrewarm(entry.inst.asset, entry.inst.label); moreWork = true; continue; }
+            if (performance.now() >= charDeadline && (cachedGeo || coldSpawned >= 1)) { moreWork = true; break; }
+            if (!cachedGeo) coldSpawned++;
           } else {
             if (!cachedGeo && coldSpawned >= 1) { moreWork = true; continue; }
             if (performance.now() >= charDeadline && (cachedGeo || coldSpawned >= 1)) { moreWork = true; break; }
@@ -1838,7 +2027,7 @@ export class WorldStreamer {
   public findNearbyEnemies(centerX: number, centerZ: number, radius: number, wildlifeAsset?: string): number[] {
     const res: number[] = [], kind = wildlifeAsset ? 'wildlife' : 'enemy';
     for (const e of this.spawnedProps) {
-      if (e.kind === kind && (!wildlifeAsset || e.inst.asset === wildlifeAsset) && e.group.visible && !livingWorld.isEntityInsideBuilding(e.index) && !gameStore.state.defeatedEnemyKeys.includes(`${this.activeZone.id}:${e.index}`) && Math.hypot(e.group.position.x - centerX, e.group.position.z - centerZ) <= radius) res.push(e.index);
+      if (e.kind === kind && (!wildlifeAsset || e.inst.asset === wildlifeAsset) && this.isSpawnedEntityActive(e) && Math.hypot(e.group.position.x - centerX, e.group.position.z - centerZ) <= radius) res.push(e.index);
     }
     return res;
   }

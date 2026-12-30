@@ -24,6 +24,11 @@ export interface CliffGeneratorParams {
   strataStepping: number; strataTilt: number; fissureDepth: number;
   talusAmount: number; mossCap: number; slopeThreshold: number;
 }
+export type WaterStylePreset = 'classic' | 'crystal_jade' | 'glacial_turquoise' | 'painterly_storybook' | 'dark_age_slate';
+export interface WaterStyleParams {
+  riverbedCobbles: boolean; wetShoreline: boolean; obstacleWakes: boolean; curvedWaterfalls: boolean;
+  flowSpeed: number; foamIntensity: number; reflectionStrength: number; shallowsClarity: number;
+}
 export type GraphicsQuality = 'performance' | 'balanced' | 'ultra';
 export type GameMode = 'party_select' | 'exploration' | 'combat' | 'dialogue';
 export type ActiveModal = 'none' | 'bag' | 'loot' | 'journal' | 'map' | 'settings' | 'camp' | 'shop' | 'well' | 'blessing' | 'combat_victory' | 'victory';
@@ -118,6 +123,9 @@ export interface GameSettings {
   cliffPreset: CliffRockPreset;
   cliffParams: CliffGeneratorParams;
   cliffCustomized: boolean;
+  waterPreset: WaterStylePreset;
+  waterParams: WaterStyleParams;
+  waterCustomized: boolean;
   showGrid: boolean; showMovementPath: boolean; streetView: boolean; highQualityShadows: boolean; cameraFollowOnMove: boolean;
   graphicsQuality: GraphicsQuality; hideCooldownAbilities: boolean; snowFlurries: boolean;
 }

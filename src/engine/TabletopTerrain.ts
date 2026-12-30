@@ -2,13 +2,14 @@ import * as THREE from 'three';
 import { assetUrl } from '../core/dataLoader';
 import type { CliffGeneratorParams, CliffRockPreset, GameSettings, WorldZoneData } from '../core/types';
 import { getAssetFootprint } from '../world/footprints';
-import { ensureZoneTerrainUnpacked } from '../world/worldMath';
+import { buildRiverSystem, CANONICAL_WORLD_SEED, ensureZoneTerrainUnpacked } from '../world/worldMath';
 import { resolveGroundAtlas, setDefaultBiomeAtlasImage } from './GroundTextureStyles';
 import { WORLD_LIGHT_FIELD_PARS_GLSL, worldLightFieldUniforms } from './MaterialEnhancer';
 import {
   cloneCliffPresetParams, generateCliffGeometryFromSelection,
   getCliffSettingsSignature, selectCliffFaces,
 } from './ProceduralCliffBuilder';
+import { sharedWaterUniforms } from './WaterStyles';
 
 const SLOT_TABLE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 2, 9, 11, 7, 8, 6, 10];
 let cachedAtlasTex: THREE.Texture | null = null;
@@ -473,20 +474,35 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
   dummyTex.needsUpdate = true;
   const splats = useSplat ? buildSmoothOverworldSplatTextures(zone) : { splatA: dummyTex, splatB: dummyTex };
   const biomeMapTex = useSplat ? dummyTex : buildPackedBiomeMapTexture(zone);
+  let riverMaskTex = dummyTex;
+  if (useSplat) {
+    const riv = buildRiverSystem(CANONICAL_WORLD_SEED, W, D), rmBytes = new Uint8Array(W * D * 4);
+    for (let i = 0; i < W * D; i++) {
+      const d = riv.waterDistGrid[i], o = i * 4;
+      const bed = d < 0.65 ? Math.max(0, Math.min(1, (0.65 - d) / 1.55)) : 0;
+      const wet = d > -0.7 && d < 1.55 ? Math.max(0, Math.min(1, 1.0 - Math.max(0, d) / 1.55)) : 0;
+      rmBytes[o] = Math.round(bed * 255); rmBytes[o + 1] = Math.round(wet * 255); rmBytes[o + 2] = 0; rmBytes[o + 3] = 255;
+    }
+    riverMaskTex = new THREE.DataTexture(rmBytes, W, D, THREE.RGBAFormat, THREE.UnsignedByteType);
+    riverMaskTex.minFilter = riverMaskTex.magFilter = THREE.LinearFilter;
+    riverMaskTex.wrapS = riverMaskTex.wrapT = THREE.ClampToEdgeWrapping;
+    riverMaskTex.flipY = false; riverMaskTex.needsUpdate = true;
+  }
   const uniforms = {
     uBiomeAtlas: { value: currentGroundAtlasState.texture ?? getBiomeAtlasTexture() },
     uCustomSlotBits: { value: currentGroundAtlasState.customSlotBits },
     uMicroDetail: { value: currentGroundAtlasState.microDetail },
     uBiomeMap: { value: biomeMapTex },
-    uSplatA: { value: splats.splatA }, uSplatB: { value: splats.splatB }, uUseSplat: { value: useSplat ? 1.0 : 0.0 },
+    uSplatA: { value: splats.splatA }, uSplatB: { value: splats.splatB }, uRiverMaskTex: { value: riverMaskTex }, uUseSplat: { value: useSplat ? 1.0 : 0.0 },
     uZoneSize: { value: new THREE.Vector2(W, D) },
     uGrid: { value: showTileGrid ? 1.0 : 0.0 }, uWaterLevel: { value: zone.waterLevel }, uIsOverworld: { value: isOverworld ? 1.0 : 0.0 },
     ...worldLightFieldUniforms,
+    uWaterParamsE: sharedWaterUniforms.uWaterParamsE, uBedTintCol: sharedWaterUniforms.uBedTintCol,
   };
   const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
   liveTerrainUniforms.add(uniforms);
-  material.addEventListener('dispose', () => { liveTerrainUniforms.delete(uniforms); });
-  material.customProgramCacheKey = () => 'mont_terrain_lambert_v15_ground_styles';
+  material.addEventListener('dispose', () => { liveTerrainUniforms.delete(uniforms); if (riverMaskTex !== dummyTex) riverMaskTex.dispose(); });
+  material.customProgramCacheKey = () => 'mont_terrain_lambert_v16_water_styles';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -502,8 +518,9 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
       .replace('#include <project_vertex>', `#include <project_vertex>\n        vViewPos = -mvPosition.xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D uBiomeAtlas, uBiomeMap, uSplatA, uSplatB; uniform vec2 uZoneSize;
+        uniform sampler2D uBiomeAtlas, uBiomeMap, uSplatA, uSplatB, uRiverMaskTex; uniform vec2 uZoneSize;
         uniform float uGrid, uIsOverworld, uUseSplat, uCustomSlotBits, uMicroDetail;
+        uniform vec4 uWaterParamsE; uniform vec3 uBedTintCol;
         varying vec3 vWPos, vWNorm, vViewPos; varying vec4 vTData;
         ${WORLD_LIGHT_FIELD_PARS_GLSL}
         float isCustomSlot(float s) {
@@ -600,6 +617,24 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
           groundCol = mix(groundCol, cliffCol, rockMask);
         }
         if (snowMask > 0.01) { vec3 snC = sampleBiomeCol(10.0, vWPos.xz); groundCol = snowMask >= 0.995 ? snC : mix(groundCol, snC, snowMask); }
+        if (uUseSplat > 0.5 && (uWaterParamsE.y > 0.01 || uWaterParamsE.z > 0.5)) {
+          vec2 rmUv = (clamp(vWPos.xz, vec2(0.5), uZoneSize - vec2(1.5)) + 0.5) / uZoneSize;
+          vec2 rMask = textureLod(uRiverMaskTex, rmUv, 0.0).rg;
+          if (uWaterParamsE.z > 0.5 && rMask.r > 0.02) {
+            vec2 p1 = vWPos.xz * 2.15, p2 = vWPos.xz * 4.8 + vec2(3.7, 1.9);
+            vec2 c1 = floor(p1), f1 = fract(p1) - 0.5, c2 = floor(p2), f2 = fract(p2) - 0.5;
+            float h1 = fract(sin(dot(c1, vec2(127.1, 311.7))) * 43758.5453), h2 = fract(sin(dot(c2, vec2(269.5, 183.3))) * 43758.5453);
+            float cob1 = smoothstep(0.46, 0.16, length(f1 + (vec2(h1, fract(h1 * 17.3)) - 0.5) * 0.28));
+            float cob2 = smoothstep(0.44, 0.15, length(f2 + (vec2(h2, fract(h2 * 13.7)) - 0.5) * 0.24));
+            vec3 gravelBase = uBedTintCol * (0.72 + 0.24 * sin(vWPos.x * 0.45 + vWPos.z * 0.38));
+            vec3 stoneLight = mix(uBedTintCol * 1.18, vec3(0.76, 0.72, 0.62), h1 * 0.55), stoneDark = uBedTintCol * 0.56;
+            vec3 bedCol = mix(mix(gravelBase, mix(stoneDark, stoneLight, h1), cob1 * 0.68), mix(stoneDark * 0.85, stoneLight * 0.96, h2), cob2 * 0.45);
+            groundCol = mix(groundCol, bedCol, smoothstep(0.05, 0.72, rMask.r));
+          }
+          if (uWaterParamsE.y > 0.01 && rMask.g > 0.02) {
+            groundCol = mix(groundCol, groundCol * vec3(0.56, 0.58, 0.54), smoothstep(0.04, 0.85, rMask.g) * uWaterParamsE.y * 0.78);
+          }
+        }
         groundCol *= vTData.x;
         if (uGrid > 0.5 && vTData.w > 0.02) {
           vec2 tf = fract(vWPos.xz + 0.5), dEdge = min(tf, 1.0 - tf); float minD = min(dEdge.x, dEdge.y), seam = 1.0 - smoothstep(0.012, 0.026, minD);
