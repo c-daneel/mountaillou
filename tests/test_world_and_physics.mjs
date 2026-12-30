@@ -1120,6 +1120,43 @@ try {
     }
   });
 
+  // 18. Le Castellas NE Ditch Gate, Ditch Bridge & Eastern Ridge Trail align dead-center and path seamlessly to Montaillou East Gate
+  check('Le Castellas NE Ditch Gate, Ditch Bridge & Eastern Ridge Trail align dead-center and path seamlessly to Montaillou East Gate', () => {
+    const ow = canonicalWorld.zones.overworld, phys = getZonePhysics(ow);
+    const neGate = ow.instances.find((i) => i.region === 'montaillou' && i.label === 'Le Castellas NE Ditch Gate');
+    const ditchBridge = ow.instances.find((i) => i.region === 'montaillou' && i.label === 'Le Castellas Ditch Bridge');
+    assert.ok(neGate && ditchBridge, 'Missing Le Castellas NE Ditch Gate or Ditch Bridge');
+    assert.ok(Math.abs(neGate.z - ditchBridge.z) <= 0.08, `NE Ditch Gate z=${neGate.z} misaligned from Ditch Bridge z=${ditchBridge.z}`);
+    assert.ok(Math.abs(Math.abs(neGate.yaw) - Math.PI / 2) <= 0.05, `NE Ditch Gate yaw=${neGate.yaw.toFixed(3)} not perpendicular to East curtain wall`);
+    assert.ok(Math.abs(ditchBridge.yaw) <= 0.05, `Ditch Bridge yaw=${ditchBridge.yaw.toFixed(3)} not due East/West`);
+    const deckY = ditchBridge.y + 0.24 * (ditchBridge.scale || 1);
+    assert.ok(Math.abs(deckY - neGate.y) <= 0.05, `Ditch Bridge deckY=${deckY.toFixed(3)} not flush with NE Ditch Gate y=${neGate.y.toFixed(3)}`);
+    const blockingTurret = ow.instances.find((i) => i.asset === 'kit_castrum_round_turret' && Math.hypot(i.x - (neGate.x + 1.0), i.z - neGate.z) < 2.5);
+    assert.equal(blockingTurret, undefined, `Corner turret blocks NE Ditch Gate / Bridge centerline at (${blockingTurret?.x},${blockingTurret?.z})`);
+    for (let gx = 699; gx <= 716; gx++) {
+      assert.equal(phys.isPointWalkable(gx, 511, HERO_RADIUS), true, `NE gate/bridge tile (${gx},511) not walkable`);
+      const gh = phys.groundH(gx, 511);
+      assert.ok(Math.abs(gh - 41.05) <= 0.08, `NE gate/bridge tile (${gx},511) groundH=${gh.toFixed(3)} off 41.05m`);
+    }
+    const checkDirectWalk = (sx, sz, gx, gz, maxSteps, label) => {
+      const pts = phys.findWorldPath(sx, sz, gx, gz, 25000);
+      assertIntegerGridPath(pts, label);
+      assert.ok(pts.length <= maxSteps, `${label}: path took ${pts.length} steps (> ${maxSteps}, likely detoured)`);
+      assert.ok(Math.hypot(pts.at(-1).x - gx, pts.at(-1).z - gz) <= 0.5, `${label}: stopped short at (${pts.at(-1).x},${pts.at(-1).z})`);
+      for (const p of pts) assert.equal(phys.hitsProceduralRock(p.x, p.z, HERO_RADIUS), false, `${label}: procedural cliff rock hits waypoint (${p.x},${p.z})`);
+      let cx = pts[0].x, cz = pts[0].z;
+      for (let i = 1; i < pts.length; i++) {
+        const res = phys.moveCircle(cx, cz, pts[i].x, pts[i].z, HERO_RADIUS);
+        assert.ok(Math.hypot(res.x - pts[i].x, res.z - pts[i].z) <= 0.25, `${label}: moveCircle stuck at (${cx.toFixed(2)},${cz.toFixed(2)}) -> (${pts[i].x},${pts[i].z}), landed (${res.x.toFixed(2)},${res.z.toFixed(2)})`);
+        cx = res.x; cz = res.z;
+      }
+    };
+    checkDirectWalk(700, 511, 716, 511, 18, 'Bailey -> NE Ditch Gate -> Ditch Bridge');
+    checkDirectWalk(716, 511, 719, 542, 44, 'Ditch Bridge Headland -> Eastern Ridge Trail -> East Gate');
+    checkDirectWalk(719, 542, 711, 542, 10, 'East Gate Forecourt -> Montaillou Market');
+    checkDirectWalk(711, 542, 700, 511, 72, 'Montaillou Market -> East Gate -> Ridge Trail -> NE Ditch Bridge -> Bailey');
+  });
+
   console.log(`  Summary: ${passed} world & physics regression checks passed across ${SEEDS.length} seeds + dungeons + interiors.`);
 } finally {
   if (fs.existsSync(tmpBundle)) fs.unlinkSync(tmpBundle);
