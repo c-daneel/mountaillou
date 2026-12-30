@@ -299,8 +299,9 @@ function placeFramingGrove(ctx: GeneratorContext, region: string, cx: number, cz
     const idx = Math.round(z) * ctx.W + Math.round(x), tt = ctx.tileType[idx];
     if (tt === 8 || tt === 4 || tt === 5 || tt === 6 || tt === 3 || tt === 10) continue;
     const h = getH(ctx, x, z), wy = ctx.rivers.waterYGrid[idx];
-    if (h < wy + 0.55 || h > 116.0 || ctx.rivers.waterDist(x, z) < 2.2 || ctx.roadDist[idx] < 2.2) continue;
-    const asset = h >= 82.0 ? (ctx.rng() < 0.65 ? 'tree_snow_dusted_spruce' : 'tree_windswept_crag_pine')
+    const sl = Math.max(Math.abs(getH(ctx, x + 1.5, z) - h), Math.abs(getH(ctx, x - 1.5, z) - h), Math.abs(getH(ctx, x, z + 1.5) - h), Math.abs(getH(ctx, x, z - 1.5) - h));
+    if (h < wy + 0.55 || h > 96.0 || sl > 1.05 || (tt === 7 && sl > 0.72) || ctx.rivers.waterDist(x, z) < 2.2 || ctx.roadDist[idx] < 2.2) continue;
+    const asset = h >= 64.0 ? (ctx.rng() < 0.65 ? 'tree_snow_dusted_spruce' : 'tree_windswept_crag_pine')
       : ctx.rng() < autumnShare ? autumns[Math.floor(ctx.rng() * autumns.length)] : conifers[Math.floor(ctx.rng() * conifers.length)];
     const scale = 0.88 + ctx.rng() * 0.36, fp = getModelFootprint(asset, scale), r = Math.max(fp.hx, fp.hz) * 0.65;
     if (ctx.occ.overlaps(x, z, r, 0.32)) continue;
@@ -316,48 +317,48 @@ function buildBaseTerrain(seed: number, W: number, D: number, rivers: RiverSyste
     const nz = z / D, row = z * W;
     for (let x = 0; x < W; x++) {
       const nx = x / W;
-      // Dramatic sweeping Pyrenean mountain massifs: fertile Ariège valley -> rolling forested foothill ridges -> steep Pays d'Aillou highland -> snow-capped alpine peaks (up to 175m!)
-      const northAlpine = smoothstep(0.42, 0.03, nz) * 42.0;
-      const farNorthPeaks = smoothstep(0.18, 0.0, nz) * (34.0 + 62.0 * ridged2(nx * 6.0, nz * 6.0, seed + 19, 4));
-      const westBorderPeaks = smoothstep(0.18, 0.0, nx) * (28.0 + 56.0 * ridged2(nx * 6.5, nz * 6.5, seed + 43, 4));
-      const southBorderPeaks = smoothstep(0.82, 1.0, nz) * (28.0 + 52.0 * ridged2(nx * 6.0, nz * 6.0, seed + 89, 4));
-      const aillouPlateau = smoothstep(0.30, 0.66, nx) * (1 - smoothstep(0.84, 0.98, nz)) * 22.0;
-      const eastRidge = smoothstep(0.76, 0.98, nx) * (26.0 + 56.0 * ridged2(nx * 6.8, nz * 6.8, seed + 157, 4));
-      // Sculpted rolling Pyrenean foothill spurs & mountain ridges between every region (ZERO flat billiard-table plains!)
-      const centralSpurs = (1 - smoothstep(0.0, 0.16, Math.hypot(nx - 0.30, nz - 0.30))) * 32.0
-        + (1 - smoothstep(0.0, 0.15, Math.hypot(nx - 0.44, nz - 0.63))) * 26.0
-        + (1 - smoothstep(0.0, 0.15, Math.hypot(nx - 0.34, nz - 0.74))) * 30.0
-        + (1 - smoothstep(0.0, 0.15, Math.hypot(nx - 0.62, nz - 0.70))) * 32.0
-        + (1 - smoothstep(0.0, 0.15, Math.hypot(nx - 0.79, nz - 0.37))) * 44.0
-        + (1 - smoothstep(0.0, 0.14, Math.hypot(nx - 0.17, nz - 0.58))) * 36.0
-        + (1 - smoothstep(0.0, 0.14, Math.hypot(nx - 0.58, nz - 0.90))) * 40.0;
-      // Iconic regional mountain massifs: Montaillou central promontory, Pog de Montségur pinnacle, Watchtower Ridge crag
-      const montSpur = Math.max(0, 1 - Math.hypot(nx - 0.724, nz - 0.556) / 0.14) * 14.0;
-      const pogBoost = Math.pow(Math.max(0, 1 - Math.hypot(nx - 0.506, nz - 0.152) / 0.095), 1.6) * 28.0;
-      const watchBoost = Math.pow(Math.max(0, 1 - Math.hypot(nx - 0.888, nz - 0.704) / 0.085), 1.5) * 26.0;
-      const ridgeDetail = ridged2(nx * 5.2, nz * 5.2, seed + 71, 4) * 24.0;
-      const macroRoll = (fbm2(nx * 4.2, nz * 4.2, seed + 113, 4) - 0.42) * 20.0;
-      const midUnd = (fbm2(nx * 13.0, nz * 13.0, seed + 137, 3) - 0.5) * 5.2;
-      const fineMicro = (fbm2(nx * 36.0, nz * 36.0, seed + 251, 2) - 0.5) * 0.48;
-      const borderLift = smoothstep(52, 0, Math.min(x, W - 1 - x, z, D - 1 - z)) * (28.0 + 44.0 * ridged2(nx * 9, nz * 9, seed + 409, 3));
-      let h = clamp(2.6 + northAlpine + farNorthPeaks + westBorderPeaks + southBorderPeaks + aillouPlateau + eastRidge + centralSpurs + montSpur + pogBoost + watchBoost + ridgeDetail + macroRoll + midUnd + fineMicro + borderLift, 1.4, 175.0);
+      // Broad fertile Western Ariège valley (3..12m) rising smoothly eastward onto the stepped Pays d'Aillou limestone plateau (18..28m) and NE/SE crag highlands (22..34m)
+      const aillouPlateau = smoothstep(0.28, 0.56, nx) * (1 - smoothstep(0.76, 0.92, nz)) * 18.5;
+      const northHighland = smoothstep(0.46, 0.12, nz) * smoothstep(0.32, 0.54, nx) * 9.5;
+      const eastHighland = smoothstep(0.68, 0.90, nx) * 8.5;
+      // Broad rolling forested foothill mesas & ridges between valleys (gentle 10..18m relief, ZERO 80m cylinders!)
+      const centralSpurs = (1 - smoothstep(0.0, 0.18, Math.hypot(nx - 0.32, nz - 0.32))) * 14.0
+        + (1 - smoothstep(0.0, 0.17, Math.hypot(nx - 0.44, nz - 0.62))) * 13.0
+        + (1 - smoothstep(0.0, 0.16, Math.hypot(nx - 0.34, nz - 0.75))) * 14.0
+        + (1 - smoothstep(0.0, 0.17, Math.hypot(nx - 0.63, nz - 0.70))) * 15.0
+        + (1 - smoothstep(0.0, 0.16, Math.hypot(nx - 0.78, nz - 0.40))) * 16.0
+        + (1 - smoothstep(0.0, 0.16, Math.hypot(nx - 0.16, nz - 0.58))) * 15.0;
+      // Iconic mountain promontories: Montaillou spur (~30m base), Pog de Montségur (~30m base), Watchtower crag (~32m base)
+      const montSpur = Math.max(0, 1 - Math.hypot(nx - 0.724, nz - 0.556) / 0.145) * 11.0;
+      const pogBoost = Math.pow(Math.max(0, 1 - Math.hypot(nx - 0.506, nz - 0.152) / 0.095), 1.5) * 16.0;
+      const watchBoost = Math.pow(Math.max(0, 1 - Math.hypot(nx - 0.888, nz - 0.704) / 0.090), 1.4) * 16.0;
+      const ridgeDetail = ridged2(nx * 4.6, nz * 4.6, seed + 71, 4) * 9.5;
+      const macroRoll = (fbm2(nx * 3.8, nz * 3.8, seed + 113, 4) - 0.45) * 9.0;
+      const midUnd = (fbm2(nx * 12.0, nz * 12.0, seed + 137, 3) - 0.5) * 2.8;
+      const fineMicro = (fbm2(nx * 36.0, nz * 36.0, seed + 251, 2) - 0.5) * 0.36;
+      // Towering snow-capped Pyrenean perimeter peaks confined strictly to outer 76m border (with open river-valley notches at NW Valfoix & S Ax-les-Thermes!)
+      const edgeDist = Math.min(x, W - 1 - x, z, D - 1 - z);
+      const riverPassFade = (1 - 0.75 * (1 - smoothstep(0.0, 0.16, Math.hypot(nx - 0.16, nz - 0.06))))
+        * (1 - 0.75 * (1 - smoothstep(0.0, 0.14, Math.hypot(nx - 0.48, nz - 0.94))));
+      const borderLift = smoothstep(76, 0, edgeDist) * (34.0 + 48.0 * ridged2(nx * 7.5, nz * 7.5, seed + 409, 4)) * riverPassFade;
+      let h = clamp(3.2 + aillouPlateau + northHighland + eastHighland + centralSpurs + montSpur + pogBoost + watchBoost + ridgeDetail + macroRoll + midUnd + fineMicro + borderLift, 1.4, 128.0);
       const wd = rivers.waterDistGrid[row + x], wy = rivers.waterYGrid[row + x];
-      if (wd < 24.0) {
-        // Deep sheer vertical canyon walls through Gorges de la Frau (x~656, z=205..375), dramatic V-valley through River Shrine & Ariège
-        const inFrauGorge = wy > 6.5 && x > 615 && x < 705 && z > 205 && z < 375;
-        const gorgeWidth = inFrauGorge ? 6.2 : wy > 1.0 ? 12.5 : 22.0;
+      if (wd < 38.0) {
+        // Deep sheer vertical canyon walls through Gorges de la Frau (x~656, z=205..375), broad sunlit V-valleys along Ariège & upper tributaries
+        const inFrauGorge = wy > 6.5 && x > 624 && x < 692 && z > 205 && z < 375;
+        const gorgeWidth = inFrauGorge ? 6.2 : wy > 1.0 ? 22.0 : 34.0;
         const valleyPull = 1 - smoothstep(0.0, gorgeWidth, Math.max(0, wd));
-        const bankTarget = inFrauGorge ? wy + 0.8 : wy > 1.0 ? wy + 2.0 : Math.min(h, 3.8);
-        const bankH = lerp(h, Math.min(h, bankTarget), valleyPull * (inFrauGorge ? 0.96 : wy > 1.0 ? 0.82 : 0.88));
+        const bankTarget = inFrauGorge ? wy + 0.8 : wy > 1.0 ? wy + 2.2 : Math.min(h, 4.2);
+        const bankH = lerp(h, Math.min(h, bankTarget), valleyPull * (inFrauGorge ? 0.96 : wy > 1.0 ? 0.84 : 0.90));
         h = wd <= 0
           ? wy - lerp(0.14, 0.96, smoothstep(0.0, -2.6, wd))
-          : lerp(wy + 0.22, Math.max(wy + 1.1, bankH), smoothstep(0.0, inFrauGorge ? 3.5 : wy > 1.0 ? 5.2 : 8.5, wd));
+          : lerp(wy + 0.22, Math.max(wy + 1.0, bankH), smoothstep(0.0, inFrauGorge ? 3.5 : wy > 1.0 ? 6.5 : 10.5, wd));
       }
       height[row + x] = h;
       let tt = 0;
       if (wd <= 0.0 || h < wy - 0.04) tt = 8;
-      else if (h >= 118.0) tt = 15;
-      else if (h >= 78.0) tt = 7;
+      else if (h >= 92.0) tt = 15;
+      else if (h >= 58.0) tt = 7;
       else {
         const fn = fbm2(nx * 11.5, nz * 11.5, seed + 601, 3);
         tt = fn > 0.54 ? 2 : fn < 0.34 ? 1 : 0;
@@ -424,14 +425,15 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   const { x: cx, z: cz } = site, wh = makeWallHost(ctx);
   // Raise dramatic pine-forested rocky Pyrenean massif behind Le Castellas (NW/N) while opening a sunlit valley vista to the NE toward distant snow peaks (media_1798584396571_80e2574f.jpg!)
   for (const [ox, oz, rad, add] of [
-    [-58, -96, 52, 48.0], [-16, -112, 56, 54.0], [56, -88, 42, 18.0], [82, -34, 38, 22.0],
-    [-72, -30, 40, 34.0], [-32, -154, 62, 78.0], [26, -164, 64, 84.0],
+    [-54, -82, 52, 26.0], [-14, -88, 48, 22.0], [-74, -26, 44, 18.0],
+    [52, -235, 68, 76.0], [115, -220, 66, 72.0],
   ] as Array<[number, number, number, number]>) {
     sculptPeak(ctx.height, ctx.W, ctx.D, cx + ox, cz + oz, rad, add, ctx.rivers);
   }
-  // Carve dramatic flanking valley drops East & West of Montaillou's rocky promontory spur so village steps up a true steep mountain nose!
-  flattenDisc(ctx.height, ctx.W, ctx.D, cx - 44, cz + 14, 21.0, 10.0, 18.0, ctx.rivers, ctx.padLock, 0.72);
-  flattenDisc(ctx.height, ctx.W, ctx.D, cx + 46, cz + 14, 21.0, 10.0, 18.0, ctx.rivers, ctx.padLock, 0.72);
+  flattenDisc(ctx.height, ctx.W, ctx.D, cx + 58, cz - 72, 21.0, 22.0, 36.0, ctx.rivers, ctx.padLock, 0.75);
+  // Carve lush sloping flanking valleys East & West of Montaillou's rocky promontory spur (natural green/rock slopes, ZERO vertical foreground walls!)
+  flattenDisc(ctx.height, ctx.W, ctx.D, cx - 48, cz + 16, 23.0, 14.0, 32.0, ctx.rivers, ctx.padLock, 0.72);
+  flattenDisc(ctx.height, ctx.W, ctx.D, cx + 50, cz + 16, 23.0, 14.0, 32.0, ctx.rivers, ctx.padLock, 0.72);
   // Steep 4-tier terraced la solane mountain spur: Carnesses (25.5m) -> Lower (32.0m) -> Market (34.2m) -> Upper Parish (35.92m) -> Le Castellas Crag (47.8m)!
   const hLow = 34.2, hMid = hLow + 1.72, hSouth = 32.0, hCrag = 47.8;
   flattenDisc(ctx.height, ctx.W, ctx.D, cx, cz - 2.0, hLow - 2.2, 22.0, 34.0, ctx.rivers, ctx.padLock, 0.75);
@@ -703,14 +705,14 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
 // Stage 4B: 11 Valfoix — Polygonal Walled Market City, River Watergates & Walled Bishop's Ward
 function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
   const { x: cx, z: cz } = site, wh = makeWallHost(ctx);
-  // Sculpt scenic forested Ariège valley foothill ridges framing Valfoix far outside the walls (broad natural Pyrenean ridges, open southern sightline!)
+  // Sculpt scenic forested Ariège valley foothill ridges framing Valfoix far outside the walls (open North river corridor to distant snow peaks!)
   for (const [ox, oz, rad, add] of [
-    [-78, -56, 56, 38.0], [18, -78, 58, 38.0], [90, -44, 54, 36.0], [94, 74, 54, 36.0], [-88, 78, 54, 36.0],
+    [-84, -46, 56, 18.0], [88, -44, 56, 18.0], [96, 74, 54, 16.0], [-88, 78, 54, 16.0],
   ] as Array<[number, number, number, number]>) {
     sculptPeak(ctx.height, ctx.W, ctx.D, cx + ox, cz + oz, rad, add, ctx.rivers);
   }
   const hCity = 3.6, hw = 20.0, hd = 18.0;
-  flattenRect(ctx.height, ctx.W, ctx.D, cx + 6, cz, hw + 22.0, hd + 14.5, hCity, 18.0, ctx.rivers, ctx.padLock);
+  flattenRect(ctx.height, ctx.W, ctx.D, cx + 6, cz, hw + 22.0, hd + 14.5, hCity, 36.0, ctx.rivers, ctx.padLock);
   for (let dz = -hd - 2; dz <= hd + 2; dz++) for (let dx = -hw - 2; dx <= hw + 22; dx++) {
     const idx = Math.round(cz + dz) * ctx.W + Math.round(cx + dx);
     if (ctx.rivers.waterDistGrid[idx] >= 1.2) ctx.padLock[idx] = 2;
@@ -898,25 +900,25 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
 // Sculpt all regional mountain backdrops BEFORE routing & grading the road network so roads wind cleanly through mountain passes with zero post-road buckling!
 function sculptRegionalMountainBackdrops(ctx: GeneratorContext, sites: Record<string, RegionSite>): void {
   const sp = (x: number, z: number, rad: number, add: number) => sculptPeak(ctx.height, ctx.W, ctx.D, x, z, rad, add, ctx.rivers);
-  const wf = sites.wheat_farms; sp(wf.x + 32, wf.z - 42, 36, 36.0); sp(wf.x + 44, wf.z + 18, 32, 28.0);
+  const wf = sites.wheat_farms; sp(wf.x + 36, wf.z - 48, 46, 16.0); sp(wf.x + 48, wf.z + 20, 42, 14.0);
   const sm = sites.silver_mines, theta = -0.35, fwdX = Math.sin(theta), fwdZ = Math.cos(theta), rightX = Math.cos(theta), rightZ = -Math.sin(theta);
   const mineX = sm.x - fwdX * 6.5, mineZ = sm.z - fwdZ * 6.5, hillCX = mineX - fwdX * 14.5, hillCZ = mineZ - fwdZ * 14.5;
-  sp(hillCX, hillCZ, 38, 48.0); sp(hillCX - rightX * 22, hillCZ - rightZ * 22, 28, 34.0); sp(hillCX + rightX * 22, hillCZ + rightZ * 22, 28, 34.0);
-  const sw = sites.hamlet_switchback; sp(sw.x - 12, sw.z - 34, 44, 34.0); sp(sw.x + 22, sw.z - 28, 44, 34.0);
-  const pr = sites.prades_village; sp(pr.x - 18, pr.z - 42, 50, 38.0); sp(pr.x + 18, pr.z - 44, 50, 38.0);
-  const co = sites.comus_pastures; sp(co.x + 58, co.z - 6, 48, 44.0); sp(co.x - 28, co.z - 36, 48, 36.0);
+  sp(hillCX, hillCZ, 40, 16.0); sp(hillCX - rightX * 24, hillCZ - rightZ * 24, 34, 12.0);
+  const sw = sites.hamlet_switchback; sp(sw.x - 14, sw.z - 42, 48, 18.0); sp(sw.x + 24, sw.z - 34, 44, 18.0);
+  const pr = sites.prades_village; sp(pr.x - 22, pr.z - 50, 52, 20.0); sp(pr.x + 22, pr.z - 52, 52, 18.0);
+  const co = sites.comus_pastures; sp(co.x - 42, co.z - 54, 52, 16.0);
   const ca = sites.camurac_frontier;
-  sp(ca.x - 2, ca.z - 36, 32, 62.0); sp(ca.x - 2, ca.z + 36, 32, 60.0); sp(ca.x + 28, ca.z - 28, 30, 52.0); sp(ca.x + 28, ca.z + 28, 30, 48.0);
-  sp(656 - 42, 278 - 36, 36, 52.0); sp(656 + 46, 278 - 32, 38, 58.0); sp(656 + 54, 278 + 6, 32, 42.0);
-  const mg = sites.montsegur_crag; sp(mg.x, mg.z - 4.8, 34, 24.0); sp(mg.x - 42, mg.z - 46, 36, 48.0); sp(mg.x + 42, mg.z - 44, 36, 52.0);
-  const ax = sites.ax_les_thermes; sp(ax.x - 16, ax.z - 44, 34, 52.0); sp(ax.x + 26, ax.z - 40, 34, 56.0); sp(ax.x + 42, ax.z + 8, 32, 46.0);
+  sp(ca.x - 2, ca.z - 38, 36, 24.0); sp(ca.x - 2, ca.z + 38, 36, 24.0); sp(ca.x + 30, ca.z - 32, 34, 20.0); sp(ca.x + 30, ca.z + 32, 34, 18.0);
+  sp(656 - 48, 278 - 36, 42, 12.0); sp(656 + 52, 278 - 32, 42, 14.0); sp(652, 92, 64, 72.0);
+  const mg = sites.montsegur_crag; sp(mg.x, mg.z - 4.8, 34, 16.0); sp(mg.x - 52, mg.z - 56, 48, 24.0); sp(mg.x + 52, mg.z - 54, 48, 26.0);
+  const ax = sites.ax_les_thermes; sp(ax.x - 46, ax.z - 22, 44, 18.0); sp(ax.x + 48, ax.z - 26, 44, 18.0);
   const sh = sites.shepherd_passes;
-  for (const [ox, oz, add] of [[-36, -6, 44], [-26, -28, 54], [0, -36, 60], [26, -28, 54], [36, -6, 44]] as Array<[number, number, number]>) sp(sh.x + ox, sh.z + oz, 38, add);
-  const pc = sites.pine_crossroads; sp(pc.x + 23.2, pc.z - 6.6, 20, 22.0);
-  const rs = sites.river_shrine; sp(rs.x - 36, rs.z - 28, 28, 44.0); sp(rs.x + 30, rs.z - 30, 30, 48.0);
+  for (const [ox, oz, add] of [[-30, -8, 16], [-22, -26, 20], [0, -30, 22], [22, -26, 20], [30, -8, 16]] as Array<[number, number, number]>) sp(sh.x + ox, sh.z + oz, 32, add);
+  const pc = sites.pine_crossroads; sp(pc.x + 24, pc.z - 8, 26, 12.0);
+  const rs = sites.river_shrine; sp(rs.x - 24, rs.z - 32, 30, 13.0); sp(rs.x + 22, rs.z - 32, 32, 14.0);
   const sa = sites.sunken_abbey;
-  for (const [ox, oz, add] of [[-34, -16, 36], [-24, -36, 44], [0, -40, 48], [24, -36, 44], [34, -16, 36]] as Array<[number, number, number]>) sp(sa.x + ox, sa.z + oz, 42, add);
-  const wt = sites.watchtower_ridge; sp(wt.x, wt.z, 30, 20.0); sp(wt.x + 36, wt.z - 34, 34, 58.0);
+  for (const [ox, oz, add] of [[-32, -12, 11], [-24, -30, 14], [0, -34, 15], [24, -30, 14], [32, -12, 11]] as Array<[number, number, number]>) sp(sa.x + ox, sa.z + oz, 28, add);
+  const wt = sites.watchtower_ridge; sp(wt.x, wt.z, 34, 16.0);
   // Refresh site elevations after sculpting surrounding mountain massifs
   for (const s of Object.values(sites)) s.h = getH(ctx, s.x, s.z);
 }
@@ -1097,8 +1099,8 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
     for (let gz = Math.max(2, Math.floor(bestMill.z - 8.5)); gz <= Math.min(ctx.D - 3, Math.ceil(bestMill.z + 8.5)); gz++) {
       for (let gx = Math.max(2, Math.floor(bestMill.x - 8.5)); gx <= Math.min(ctx.W - 3, Math.ceil(bestMill.x + 8.5)); gx++) {
         const dx = gx - bestMill.x, dz = gz - bestMill.z, lx = dx * cosY - dz * sinY, lz = dx * sinY + dz * cosY, idx = gz * ctx.W + gx;
-        if (lx >= 0.72 && lx <= 2.35 && lz >= -2.45 && lz <= 1.65) { ctx.height[idx] = Math.min(ctx.height[idx], WATER_LEVEL - 0.58); ctx.tileType[idx] = 8; ctx.padLock[idx] = 2; }
-        else if (lx >= -6.8 && (lx <= 0.65 || (lx <= 1.25 && lz > 1.65)) && Math.abs(lz) <= 6.8) {
+        if (lx >= 0.52 && lx <= 2.45 && lz >= -2.45 && lz <= 1.65) { ctx.height[idx] = Math.min(ctx.height[idx], WATER_LEVEL - 0.78); ctx.tileType[idx] = 8; ctx.padLock[idx] = 2; }
+        else if (lx >= -6.8 && (lx <= 0.48 || (lx <= 1.25 && lz > 1.65)) && Math.abs(lz) <= 6.8) {
           const blend = smoothstep(2.0, 6.6, Math.hypot(Math.max(0, Math.abs(lx + 0.5) - 1.1), Math.max(0, Math.abs(lz - 0.5) - 1.6)));
           if (blend < 1) {
             ctx.height[idx] = Math.max(bankH, lerp(bankH, ctx.height[idx], blend));
@@ -1109,7 +1111,7 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
       }
     }
     const wIdx = Math.round(bestMill.wheelZ) * ctx.W + Math.round(bestMill.wheelX);
-    ctx.height[wIdx] = Math.min(ctx.height[wIdx], WATER_LEVEL - 0.58); ctx.tileType[wIdx] = 8; ctx.padLock[wIdx] = 2;
+    ctx.height[wIdx] = Math.min(ctx.height[wIdx], WATER_LEVEL - 0.78); ctx.tileType[wIdx] = 8; ctx.padLock[wIdx] = 2;
     placeInst(ctx, 'terrain_watermill', bestMill.x, bestMill.z, bestMill.yaw, 1.12, 'wheat_farms', "L'Hers Countryside Watermill", { yOverride: millY, occRadius: 2.35, registerDoorway: true });
     placeInst(ctx, 'kit_stone_millrace_flume', bestMill.wheelX + Math.sin(bestMill.yaw) * 0.2, bestMill.wheelZ + Math.cos(bestMill.yaw) * 0.2, bestMill.yaw, 1.0, 'wheat_farms', 'Stone Millrace Channel', { yOverride: WATER_LEVEL - 0.04, skipOcc: true });
     const [doorX, doorZ] = localToWorld(bestMill.x, bestMill.z, bestMill.yaw, 0, 2.8);
@@ -1210,7 +1212,7 @@ function buildSilverMinesQuarry(ctx: GeneratorContext, site: RegionSite): void {
       if ((along < -11.5 || Math.abs(across) > 13.5) && ctx.roadDist[idx] <= 2.2) continue;
       const w = smoothstep(-0.60, -4.0, along) * (1 - smoothstep(-14.5, -24.5, along)) * (1 - smoothstep(11.5, 21.5, Math.abs(across)));
       if (w <= 0) continue;
-      ctx.height[idx] = Math.max(ctx.height[idx], hMine + 22.0 * w);
+      ctx.height[idx] = Math.max(ctx.height[idx], hMine + 14.5 * w);
       if (w > 0.14) ctx.tileType[idx] = 7;
       if (w > 0.05) ctx.padLock[idx] = 2;
     }
@@ -1218,10 +1220,10 @@ function buildSilverMinesQuarry(ctx: GeneratorContext, site: RegionSite): void {
   for (let gz = Math.max(2, Math.floor(cz - 10)); gz <= Math.min(ctx.D - 3, Math.ceil(cz + 10)); gz++) for (let gx = Math.max(2, Math.floor(cx - 10)); gx <= Math.min(ctx.W - 3, Math.ceil(cx + 10)); gx++) if ((gx - cx) ** 2 + (gz - cz) ** 2 <= 100) ctx.padLock[gz * ctx.W + gx] = 2;
   placeInst(ctx, 'terrain_mine_entrance', mineX, mineZ, theta, 1.28, 'silver_mines', 'Roman Silver Mine Portal (Dungeon)', { yOverride: hMine, occRadius: 2.3 });
   ctx.minePortal = [mineX, mineZ]; ctx.mineExit = [mineX + fwdX * 3.8 + rightX * 1.8, mineZ + fwdZ * 3.8 + rightZ * 1.8];
-  // 3 adit-collar stones sealing portal back flush into the continuous sculpted quarry headwall (ZERO repeating placeCliffBand rows!)
-  placeInst(ctx, 'kit_limestone_cliff_face', mineX - rightX * 4.35 - fwdX * 1.25, mineZ - rightZ * 4.35 - fwdZ * 1.25, theta + 0.16, 1.18, 'silver_mines', undefined, { occRadius: 2.3 });
-  placeInst(ctx, 'kit_limestone_cliff_face', mineX + rightX * 4.38 - fwdX * 1.25, mineZ + rightZ * 4.38 - fwdZ * 1.25, theta - 0.18, 1.14, 'silver_mines', undefined, { occRadius: 2.3 });
-  placeInst(ctx, 'kit_limestone_cliff_face', mineX - fwdX * 2.78, mineZ - fwdZ * 2.78, theta + 0.04, 1.28, 'silver_mines', undefined, { occRadius: 2.3 });
+  // 3 adit-collar stones sealing portal back flush at hMine into the continuous sculpted quarry headwall (ZERO floating blocks!)
+  placeInst(ctx, 'kit_limestone_cliff_face', mineX - rightX * 4.35 - fwdX * 1.25, mineZ - rightZ * 4.35 - fwdZ * 1.25, theta + 0.16, 1.18, 'silver_mines', undefined, { yOverride: hMine, occRadius: 2.3 });
+  placeInst(ctx, 'kit_limestone_cliff_face', mineX + rightX * 4.38 - fwdX * 1.25, mineZ + rightZ * 4.38 - fwdZ * 1.25, theta - 0.18, 1.14, 'silver_mines', undefined, { yOverride: hMine, occRadius: 2.3 });
+  placeInst(ctx, 'kit_limestone_cliff_face', mineX - fwdX * 2.78, mineZ - fwdZ * 2.78, theta + 0.04, 1.28, 'silver_mines', undefined, { yOverride: hMine, occRadius: 2.3 });
   placeFramingGrove(ctx, 'silver_mines', cx, cz, 24, 48, 42, 0.24);
   // Upper-tier timber ore-chute trestles & ladders connecting quarry benches (matching 14_silver_mines_angled.jpg!)
   placeInst(ctx, 'kit_mine_trestle_chute', mineX - rightX * 8.6 + fwdX * 2.6, mineZ - rightZ * 8.6 + fwdZ * 2.6, theta + 0.55, 0.96, 'silver_mines', 'West Quarry Ore Chute', { yOverride: hMine + 1.1, occRadius: 1.4 });
@@ -1396,7 +1398,8 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
   // 03. Comus Gorge-Rim Plateau Hamlet — 6 Ostals, Twin-Bell Chapel, Closed Sheepfolds & Precipice Cairn
   {
     const s = sites.comus_pastures, hC = clamp(Math.round(s.h * 2) / 2, 22.0, 58.0);
-    flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z, hC, 16.5, 18.0, ctx.rivers, ctx.padLock);
+    flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z, hC, 18.5, 26.0, ctx.rivers, ctx.padLock);
+    flattenRect(ctx.height, ctx.W, ctx.D, s.x + 11.0, s.z, 8.0, 18.0, hC, 4.5, ctx.rivers, ctx.padLock);
     paintTileDisc(ctx, s.x, s.z, 8.2, 1, true);
     for (let z = s.z - 14; z <= s.z + 14; z += 1.4) paintRoadDisc(ctx, s.x + Math.sin((z - s.z) * 0.22) * 1.4, z, 1.5, 4, true);
     connectDoorToTarget(ctx, placeInst(ctx, 'bldg_cheesemaker_bothy', s.x - 5.8, s.z - 4.4, yawToward(s.x - 5.8, s.z - 4.4, s.x, s.z), 1.0, 'comus_pastures', 'Comus High-Meadow Borde', { registerDoorway: true, registerChimney: true, padY: hC }), s.x, s.z, 5);
@@ -1630,7 +1633,7 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
   // 07. Ax-les-Thermes — Gorge-Cradled Thermal Town, Continuous Stone River Quays, Steaming Bassin des Ladres, 4-Arch Hospice & Terraced Townhouses
   {
     const s = sites.ax_les_thermes, hA = clamp(Math.round(s.h * 2) / 2, 4.0, 22.0);
-    flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z, hA, 18.5, 24.0, ctx.rivers, ctx.padLock);
+    flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z, hA, 18.5, 36.0, ctx.rivers, ctx.padLock);
     paintTileDisc(ctx, s.x, s.z, 11.5, 4, true);
     placeFramingGrove(ctx, 'ax_les_thermes', s.x, s.z, 19, 46, 44, 0.26);
     // Dressed-stone riverside quay parapet wall framing the western & southern thermal plaza
@@ -1676,7 +1679,13 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
   // 09. High Shepherd Passes — Towering Three-Sided Snow-Streaked Glacial Cirque, Closed Circular Sheepfold & Rear Karst Cavern
   {
     const s = sites.shepherd_passes, hP = clamp(Math.round(s.h * 2) / 2, 24.0, 74.0);
-    flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z, hP, 14.5, 20.0, ctx.rivers, ctx.padLock);
+    flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z, hP, 14.5, 28.0, ctx.rivers, ctx.padLock);
+    for (let gz = Math.round(s.z - 28); gz <= Math.round(s.z + 2); gz++) {
+      for (let gx = Math.round(s.x - 28); gx <= Math.round(s.x + 28); gx++) {
+        const d = Math.hypot(gx - s.x, gz - s.z);
+        if (d >= 16.0 && d <= 27.0 && ctx.tileType[gz * ctx.W + gx] !== 8) ctx.tileType[gz * ctx.W + gx] = 7;
+      }
+    }
     paintTileDisc(ctx, s.x, s.z, 8.8, 1, true);
     placeFramingGrove(ctx, 'shepherd_passes', s.x, s.z, 22, 46, 34, 0.14);
     const p1Yaw = yawToward(s.x - 1.2, s.z - 11.2, s.x, s.z);
@@ -1767,7 +1776,9 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     const s = sites.river_shrine, hR = clamp(Math.round(s.h * 2) / 2, 4.5, 22.0);
     const sx = s.x + 7.5, sz = s.z - 1.5;
     const h4X = s.x + 3.6, h4Z = s.z + 5.8, p4Yaw = yawToward(h4X, h4Z, sx, s.z + 2.5);
-    flattenDisc(ctx.height, ctx.W, ctx.D, sx, sz, hR, 12.6, 18.0, ctx.rivers, ctx.padLock);
+    flattenDisc(ctx.height, ctx.W, ctx.D, sx, sz, hR, 14.5, 30.0, ctx.rivers, ctx.padLock);
+    flattenDisc(ctx.height, ctx.W, ctx.D, sx - 2.0, sz + 20.0, hR + 1.2, 14.0, 26.0, ctx.rivers, ctx.padLock, 0.80);
+    paintTileRect(ctx, s.x + 1.0, s.z - 16.5, 17.0, 5.5, 7);
     paintTileDisc(ctx, sx, sz, 7.2, 6, true);
     const sanc = placeInst(ctx, 'bldg_weeping_river_sanctum', sx, s.z - 4.8, yawToward(sx, s.z - 4.8, sx, s.z + 1.5), 1.12, 'river_shrine', 'Weeping River Sanctum', { ...dr, padY: hR });
     connectDoorToTarget(ctx, sanc, sx, s.z + 1.5, 6);
@@ -1805,7 +1816,14 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
   // 15. Sunken Abbey of Sainte-Croix — Waterfall-Rimmed Sculpted Mountain Hollow, Closed Stone-Iron Wall, Gothic Rose-Window Nave, Cloister & Flush Cliff Crypt
   {
     const s = sites.sunken_abbey, hAb = clamp(Math.round(s.h * 2) / 2, 22.0, 64.0);
-    flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z, hAb, 16.5, 20.0, ctx.rivers, ctx.padLock);
+    flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z, hAb, 17.5, 28.0, ctx.rivers, ctx.padLock);
+    flattenDisc(ctx.height, ctx.W, ctx.D, s.x + 1.0, s.z + 22.0, hAb - 0.4, 12.0, 24.0, ctx.rivers, ctx.padLock, 0.82);
+    for (let gz = Math.round(s.z - 26); gz <= Math.round(s.z + 4); gz++) {
+      for (let gx = Math.round(s.x - 26); gx <= Math.round(s.x + 26); gx++) {
+        const d = Math.hypot(gx - s.x, gz - s.z);
+        if (d >= 17.0 && d <= 26.0 && ctx.tileType[gz * ctx.W + gx] !== 8) ctx.tileType[gz * ctx.W + gx] = 7;
+      }
+    }
     paintTileDisc(ctx, s.x, s.z, 12.2, 6, true);
     placeClosedWallLoop(wh, {
       points: [[s.x - 14.5, s.z - 12.2], [s.x + 14.5, s.z - 12.2], [s.x + 15.2, s.z + 11.4], [s.x - 15.2, s.z + 11.4]],
@@ -1911,7 +1929,7 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
     const idx = Math.round(z) * W + Math.round(x), tt = ctx.tileType[idx];
     if (tt === 8 || tt === 4 || tt === 5 || tt === 6 || tt === 3 || tt === 10) return false;
     const h = getH(ctx, x, z), wy = ctx.rivers.waterYGrid[idx];
-    if (h < wy + 0.45 || h > 116.0 || ctx.rivers.waterDist(x, z) < r + minWaterPad + 0.4 || ctx.roadDist[idx] < r + minRoadPad + 0.55) return false;
+    if (h < wy + 0.45 || h > 96.0 || ctx.rivers.waterDist(x, z) < r + minWaterPad + 0.4 || ctx.roadDist[idx] < r + minRoadPad + 0.55) return false;
     let minH = h, maxH = h;
     const dDiag = r * 0.75;
     for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r], [dDiag, dDiag], [-dDiag, dDiag], [dDiag, -dDiag], [-dDiag, -dDiag]] as Array<[number, number]>) {
@@ -1932,14 +1950,14 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
     const darkEvergreens = ['tree_alpine_cypress', 'terrain_pine_cluster', 'tree_windswept_crag_pine'];
     const deepBroadleaf = ['tree_beech_canopy', 'tree_ancient_gnarled_oak', 'tree_young_birch_sapling_grove'];
     const autumnAccents = ['terrain_autumn_birch', 'tree_tall_larch_gold', 'tree_crimson_maple'];
-    if (h >= 82.0) asset = ctx.rng() < 0.72 ? 'tree_snow_dusted_spruce' : 'tree_windswept_crag_pine';
-    else if (h >= 34.0) asset = ctx.rng() < 0.80 ? darkEvergreens[Math.floor(ctx.rng() * 3)] : autumnAccents[Math.floor(ctx.rng() * 2)];
+    if (h >= 64.0) asset = ctx.rng() < 0.72 ? 'tree_snow_dusted_spruce' : 'tree_windswept_crag_pine';
+    else if (h >= 28.0) asset = ctx.rng() < 0.80 ? darkEvergreens[Math.floor(ctx.rng() * 3)] : autumnAccents[Math.floor(ctx.rng() * 2)];
     else if (z > 320 && x < 380 && ctx.rng() < 0.08) asset = 'tree_blossoming_apple_orchard';
     else if (fbm2(x / 58, z / 58, ctx.seed + 1103, 2) > 0.62 && ctx.rng() < 0.55) asset = autumnAccents[Math.floor(ctx.rng() * 3)];
     else if (ctx.rng() < 0.58) asset = darkEvergreens[Math.floor(ctx.rng() * 3)];
     else asset = deepBroadleaf[Math.floor(ctx.rng() * 3)];
     const scale = 0.86 + ctx.rng() * 0.38, fp = getModelFootprint(asset, scale), r = Math.max(fp.hx, fp.hz) * 0.68;
-    if (!canPlaceWild(x, z, r, 1.5, 1.45, 3.25)) continue;
+    if (!canPlaceWild(x, z, r, 1.5, 1.45, 1.75)) continue;
     placeInst(ctx, asset, x, z, ctx.rng() * Math.PI * 2, scale, h >= 36 ? 'wild_mountains' : 'wild_forest', undefined, { occRadius: r });
     n++;
   }
@@ -1967,8 +1985,8 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
   for (let attempt = 0, n = 0; attempt < 16000 && n < 680; attempt++) {
     const x = 10 + ctx.rng() * (W - 20), z = 10 + ctx.rng() * (D - 20), h = getH(ctx, x, z);
     const tt = ctx.tileType[Math.round(z) * W + Math.round(x)];
-    const pool = h >= 96.0 ? alpineRocks : ctx.rivers.waterDist(x, z) < 14 ? riverRocks
-      : h >= 44.0 ? highlandRocks : (tt === 2 || fbm2(x / 46, z / 46, ctx.seed + 911, 3) >= 0.44) ? forestRocks : meadowRocks;
+    const pool = h >= 44.0 ? alpineRocks : ctx.rivers.waterDist(x, z) < 14 ? riverRocks
+      : h >= 24.0 ? highlandRocks : (tt === 2 || fbm2(x / 46, z / 46, ctx.seed + 911, 3) >= 0.44) ? forestRocks : meadowRocks;
     let asset = pool[Math.floor(ctx.rng() * pool.length)];
     for (let t = 0; t < 10; t++) {
       const cand = pool[Math.floor(ctx.rng() * pool.length)];

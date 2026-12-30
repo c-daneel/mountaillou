@@ -29,7 +29,7 @@ function buildPackedBiomeMapTexture(zone: WorldZoneData): THREE.DataTexture {
   const W = zone.width, D = zone.depth, isOverworld = zone.id === 'overworld', slots = new Uint8Array(W * D), data = new Uint8Array(W * D * 4);
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     const idx = z * W + x, tt = zone.tileType[idx] ?? 0, h = zone.height[idx] ?? 0;
-    slots[idx] = isOverworld && h >= 118.0 && tt !== 8 ? 10 : mapTileTypeToAtlasSlot(tt, isOverworld);
+    slots[idx] = isOverworld && h >= 92.0 && tt !== 8 ? 10 : mapTileTypeToAtlasSlot(tt, isOverworld);
   }
   for (let z = 0; z < D; z++) {
     const r0 = z * W, r1 = Math.min(D - 1, z + 1) * W;
@@ -282,14 +282,14 @@ function buildCliffExcludeMask(zone: WorldZoneData): Uint8Array {
       const idx = row + x, tt = zone.tileType[idx];
       if (tt === 8 || tt === 13 || tt === 4 || tt === 5 || tt === 6 || tt === 3) {
         mask[idx] = 1;
-        const r = tt === 8 || tt === 13 ? 1 : 1;
+        const r = tt === 8 || tt === 13 ? 2 : 1;
         const h0 = zone.height[idx];
         for (let dz = -r; dz <= r; dz++) {
           const nz = z + dz; if (nz < 0 || nz >= D) continue;
           for (let dx = -r; dx <= r; dx++) {
             const nx = x + dx; if (nx < 0 || nx >= W) continue;
             const nIdx = nz * W + nx;
-            if (tt === 8 || tt === 13) { if (zone.height[nIdx] < h0 + 2.6) mask[nIdx] = 1; }
+            if (tt === 8 || tt === 13) { if (zone.height[nIdx] < h0 + 2.4) mask[nIdx] = 1; }
             else mask[nIdx] = 1;
           }
         }
@@ -344,7 +344,7 @@ function buildOuterSkirt(zone: WorldZoneData): THREE.Mesh {
       const wy = r === 0 ? baseEdgeH : baseEdgeH + (18 * t + 110 * t * t * ridgeA + ridgeB * t + northBoost * t);
       const vIdx = (r * P + i) * 3;
       positions[vIdx] = wx; positions[vIdx + 1] = wy; positions[vIdx + 2] = wz;
-      if (wy >= 132) tmp.copy(cSnow); else if (wy >= 92) tmp.copy(cRock).lerp(cSnow, (wy - 92) / 40); else if (wy >= 56) tmp.copy(cForest).lerp(cRock, (wy - 56) / 36); else tmp.copy(cLowGrass).lerp(cForest, Math.min(1, t * 1.1));
+      if (wy >= 104) tmp.copy(cSnow); else if (wy >= 68) tmp.copy(cRock).lerp(cSnow, (wy - 68) / 36); else if (wy >= 44) tmp.copy(cForest).lerp(cRock, (wy - 44) / 24); else tmp.copy(cLowGrass).lerp(cForest, Math.min(1, t * 1.1));
       tmp.lerp(cMist, t * t * 0.40); colors[vIdx] = tmp.r; colors[vIdx + 1] = tmp.g; colors[vIdx + 2] = tmp.b;
     }
   }
@@ -363,7 +363,7 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
     ...worldLightFieldUniforms,
   };
   const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  material.customProgramCacheKey = () => 'mont_terrain_lambert_v12_triplanar_strata_wl1';
+  material.customProgramCacheKey = () => 'mont_terrain_lambert_v13_karst_wl1';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -372,9 +372,9 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
         vec4 wp = modelMatrix * vec4(transformed, 1.0); vec3 wn = normalize(mat3(modelMatrix) * objectNormal); vWPos = wp.xyz; vWNorm = wn;
         float macro1 = 0.91 + 0.09 * sin(wp.x * 0.042 + 0.5) * cos(wp.z * 0.048 - 0.3), macro2 = 0.96 + 0.04 * sin(wp.x * 0.19 - wp.z * 0.16);
         float slope = clamp(1.0 - wn.y, 0.0, 1.0);
-        float rockMix = smoothstep(0.36, 0.66, slope) * 0.96;
-        float snowMix = uIsOverworld > 0.5 ? smoothstep(82.0, 114.0, wp.y) * smoothstep(0.26, 0.68, wn.y) * 0.95 : 0.0;
-        float dryMask = smoothstep(uWaterLevel - 0.04, uWaterLevel + 0.16, wp.y), snowFade = uIsOverworld > 0.5 ? (1.0 - smoothstep(84.0, 112.0, wp.y)) : 1.0;
+        float rockMix = smoothstep(0.20, 0.46, slope) * 0.97;
+        float snowMix = uIsOverworld > 0.5 ? smoothstep(68.0, 96.0, wp.y) * smoothstep(0.24, 0.66, wn.y) * 0.95 : 0.0;
+        float dryMask = smoothstep(uWaterLevel - 0.04, uWaterLevel + 0.16, wp.y), snowFade = uIsOverworld > 0.5 ? (1.0 - smoothstep(70.0, 94.0, wp.y)) : 1.0;
         vTData = vec4(macro1 * macro2, rockMix, snowMix, smoothstep(0.72, 0.90, wn.y) * dryMask * snowFade * (1.0 - smoothstep(14.0, 26.0, length(cameraPosition - wp.xyz))));`)
       .replace('#include <project_vertex>', `#include <project_vertex>\n        vViewPos = -mvPosition.xyz;`);
     shader.fragmentShader = shader.fragmentShader
@@ -428,12 +428,12 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
           vec3 texY = sampleBiomeCol(7.0, uvY) * 0.65 + sampleBiomeCol(7.0, uvY * 2.1 + vec2(0.19, 0.43)) * 0.35;
           vec3 texZ = sampleBiomeCol(7.0, uvZ) * 0.65 + sampleBiomeCol(7.0, uvZ * 2.1 + vec2(0.31, 0.17)) * 0.35;
           vec3 cliffTex = texX * tw.x + texY * tw.y + texZ * tw.z;
-          float bed = 0.5 + 0.5 * sin(vWPos.y * 1.65 + sin(vWPos.x * 0.068 + vWPos.z * 0.058) * 2.8);
+          float bed = smoothstep(-0.35, 0.35, sin(vWPos.y * 1.75 + sin(vWPos.x * 0.068 + vWPos.z * 0.058) * 2.6));
           float crack = smoothstep(0.28, 0.72, 0.5 + 0.5 * sin(vWPos.x * 0.58 + vWPos.y * 0.38) * cos(vWPos.z * 0.52 - vWPos.y * 0.32));
           float facetLight = 0.78 + 0.30 * clamp(wFaceN.y * 0.55 + (wFaceN.x * 0.55 + wFaceN.z * 0.35) * 0.45 + 0.25, 0.0, 1.0);
-          vec3 karstTone = mix(vec3(0.45, 0.43, 0.39), vec3(0.71, 0.68, 0.63), smoothstep(0.20, 0.82, bed * 0.56 + crack * 0.44));
+          vec3 karstTone = mix(vec3(0.45, 0.43, 0.40), vec3(0.75, 0.72, 0.67), smoothstep(0.16, 0.84, bed * 0.58 + crack * 0.42));
           vec3 cliffCol = mix(cliffTex, karstTone, uIsOverworld * 0.62) * facetLight;
-          float shelfMoss = smoothstep(0.62, 0.86, wFaceN.y) * (1.0 - smoothstep(76.0, 96.0, vWPos.y)) * uIsOverworld;
+          float shelfMoss = smoothstep(0.62, 0.86, wFaceN.y) * (1.0 - smoothstep(58.0, 74.0, vWPos.y)) * uIsOverworld;
           cliffCol = mix(cliffCol, vec3(0.42, 0.47, 0.24), shelfMoss * 0.48);
           if (uIsOverworld < 0.5) cliffCol *= 0.44;
           groundCol = mix(groundCol, cliffCol, rockMask);
@@ -474,14 +474,14 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
         if (isOverworld && cliffExcludeMask && step <= 2 && r > 0 && r < rows && c > 0 && c < cols && !cliffExcludeMask[idx] && gx > 1 && gx < W - 2 && gz > 1 && gz < D - 2) {
           const gxH = (zone.height[idx + 1] - zone.height[idx - 1]) * 0.5, gzH = (zone.height[idx + W] - zone.height[idx - W]) * 0.5;
           const sl = Math.hypot(gxH, gzH), tt = zone.tileType[idx];
-          if (sl >= 0.44 || ((tt === 7 || tt === 15) && sl >= 0.28)) {
+          if (sl >= 0.38 || ((tt === 7 || tt === 15) && sl >= 0.24)) {
             const invS = 1 / Math.max(sl, 1e-4), nx = -gxH * invS, nz = -gzH * invS;
-            const rw = Math.min(1, Math.max((sl - 0.40) / 0.50, tt === 7 || tt === 15 ? 0.45 : 0));
-            const strata = Math.sin(h * 1.35 + karstNoise2(gx * 0.08, gz * 0.08) * 3.8) * 0.48;
-            const cleave = (karstHash3(gx, Math.round(h * 0.65), gz) - 0.5) * 0.70;
-            const push = (strata + cleave) * rw;
+            const rw = Math.min(1, Math.max((sl - 0.34) / 0.48, tt === 7 || tt === 15 ? 0.45 : 0));
+            const strata = Math.sin(h * 1.45 + karstNoise2(gx * 0.08, gz * 0.08) * 3.2) * 0.14;
+            const block = (karstNoise2(gx * 0.32 + 17.3, gz * 0.32 + 9.1) - 0.5) * 0.24;
+            const push = Math.max(-0.22, Math.min(0.22, (strata + block) * rw));
             vx = gx + nx * push; vz = gz + nz * push;
-            vy = h + (karstHash3(gx + 7, 13, gz + 5) - 0.5) * 0.42 * rw;
+            vy = h + Math.sin(h * 1.65 + karstNoise2(gx * 0.11, gz * 0.11) * 2.4) * 0.18 * rw;
           }
         }
         pos.setXYZ(r * (cols + 1) + c, vx, vy, vz);
