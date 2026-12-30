@@ -16,6 +16,14 @@ export type GroundPavedStyle =
   | 'preset' | 'default' | 'river_cobble_lause' | 'storybook_fieldstone' | 'mossy_roman' | 'honey_sandstone' | 'dark_basalt';
 export type GroundRockStyle =
   | 'preset' | 'default' | 'stratified_karst' | 'painterly_crag' | 'sprouting_terrace' | 'harvest_stubble' | 'weathered_slate';
+export type CliffRockPreset =
+  | 'auto_regional' | 'pyrenean_karst' | 'craggy_slate' | 'mossy_gorge'
+  | 'layered_ochre' | 'granite_boulders' | 'alpine_frost' | 'terrain_only';
+export interface CliffGeneratorParams {
+  blockScale: number; density: number; protrusion: number; cleavageSharpness: number;
+  strataStepping: number; strataTilt: number; fissureDepth: number;
+  talusAmount: number; mossCap: number; slopeThreshold: number;
+}
 export type GraphicsQuality = 'performance' | 'balanced' | 'ultra';
 export type GameMode = 'party_select' | 'exploration' | 'combat' | 'dialogue';
 export type ActiveModal = 'none' | 'bag' | 'loot' | 'journal' | 'map' | 'settings' | 'camp' | 'shop' | 'well' | 'blessing' | 'combat_victory' | 'victory';
@@ -107,6 +115,9 @@ export interface GameSettings {
   groundPavedStyle: GroundPavedStyle;
   groundRockStyle: GroundRockStyle;
   groundMicroDetail: number;
+  cliffPreset: CliffRockPreset;
+  cliffParams: CliffGeneratorParams;
+  cliffCustomized: boolean;
   showGrid: boolean; showMovementPath: boolean; streetView: boolean; highQualityShadows: boolean; cameraFollowOnMove: boolean;
   graphicsQuality: GraphicsQuality; hideCooldownAbilities: boolean; snowFlurries: boolean;
 }

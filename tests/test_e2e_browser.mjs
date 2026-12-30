@@ -260,15 +260,26 @@ try {
     // Project a fractional sub-tile point near an open cobblestone tile to prove clicks snap strictly to the 1x1 grid
     const walkTarget = await page.evaluate(() => {
       const g = window.__MONT_GAME__;
-      const h = g.store.state.party[0];
+      g.sceneMgr.updateCamera(0.016);
+      const h = g.store.state.party[0], z = g.streamer.activeZone;
+      const cands = [[0.37, 3.62], [-1.37, 3.62], [1.37, 3.62], [0.37, 4.62], [-1.63, 2.62], [1.63, 2.62]];
+      for (const [ox, oz] of cands) {
+        const gx = Math.round(h.gridX) + ox, gz = Math.round(h.gridZ) + oz;
+        const gy = z ? z.height[Math.round(gz) * z.width + Math.round(gx)] : 0;
+        const p = g.sceneMgr.camera.position.clone().set(gx, gy, gz).project(g.sceneMgr.camera);
+        const pick = g.streamer.pickAtNDC(p.x, p.y, g.sceneMgr.camera);
+        if (pick?.kind === 'ground') {
+          return {
+            x: h.gridX, z: h.gridZ,
+            sx: Math.round((p.x * 0.5 + 0.5) * window.innerWidth),
+            sy: Math.round((-p.y * 0.5 + 0.5) * window.innerHeight),
+          };
+        }
+      }
       const gx = Math.round(h.gridX) + 0.37, gz = Math.round(h.gridZ) + 3.62;
-      const gy = g.streamer.activeZone ? g.streamer.activeZone.height[Math.round(gz) * g.streamer.activeZone.width + Math.round(gx)] : 0;
+      const gy = z ? z.height[Math.round(gz) * z.width + Math.round(gx)] : 0;
       const p = g.sceneMgr.camera.position.clone().set(gx, gy, gz).project(g.sceneMgr.camera);
-      return {
-        x: h.gridX, z: h.gridZ,
-        sx: Math.round((p.x * 0.5 + 0.5) * window.innerWidth),
-        sy: Math.round((-p.y * 0.5 + 0.5) * window.innerHeight),
-      };
+      return { x: h.gridX, z: h.gridZ, sx: Math.round((p.x * 0.5 + 0.5) * window.innerWidth), sy: Math.round((-p.y * 0.5 + 0.5) * window.innerHeight) };
     });
     await page.mouse.click(walkTarget.sx, walkTarget.sy);
     await page.waitForFunction(() => {
@@ -1373,6 +1384,24 @@ try {
       return { preset: s.groundTexturePreset, grass: s.groundGrassStyle, road: s.groundRoadStyle, paved: s.groundPavedStyle, rock: s.groundRockStyle };
     });
     assert.deepEqual(resetState, { preset: 'default', grass: 'preset', road: 'preset', paved: 'preset', rock: 'preset' });
+
+    // Switch to Cliffs Debug Tab -> verify live-preview mode, presets, slider update & reset
+    await page.click('[data-settings-tab="cliffs"]');
+    const cliffLive = await page.evaluate(() => document.querySelector('#modal-backdrop')?.classList.contains('lighting-live-mode'));
+    assert.equal(cliffLive, true, 'Cliffs tab must enable live-preview backdrop (.lighting-live-mode)');
+    await page.click('[data-set-cliff-preset="craggy_slate"]');
+    await page.waitForTimeout(180);
+    await page.click('[data-set-cliff-preset="mossy_gorge"]');
+    await page.waitForTimeout(180);
+    const cliffState = await page.evaluate(() => ({
+      preset: window.__MONT_GAME__.store.state.settings.cliffPreset,
+      cliffMeshes: window.__MONT_GAME__.streamer.terrainGroup?.children?.length ?? 0,
+    }));
+    assert.equal(cliffState.preset, 'mossy_gorge');
+    assert.ok(cliffState.cliffMeshes > 0, 'Expected procedural cliff meshes inside terrainGroup');
+    await page.click('#btn-cliff-reset');
+    await page.waitForTimeout(150);
+    assert.equal(await page.evaluate(() => window.__MONT_GAME__.store.state.settings.cliffPreset), 'auto_regional');
     await page.evaluate(() => { window.__MONT_GAME__.store.closeModal(); });
   });
 

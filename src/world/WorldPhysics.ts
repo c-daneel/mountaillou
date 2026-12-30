@@ -4,6 +4,7 @@ import { getAssetFootprint, type WalkSurfaceSpec } from './footprints';
 import { ensureZoneTerrainUnpacked } from './worldMath';
 
 export const HERO_RADIUS = 0.42, HERO_NAV_RADIUS = 0.44, TILE_NAV_RADIUS = 0.36;
+export const MAX_WALKABLE_TERRAIN_SLOPE = 0.56, MAX_WALKABLE_ROCK_SLOPE = 0.46;
 const HASH_CELL = 4.0;
 export interface CircleCollider { kind: 'circle'; x: number; z: number; r: number; asset: string; instanceIndex: number; }
 export interface ObbCollider { kind: 'obb'; cx: number; cz: number; hx: number; hz: number; cosY: number; sinY: number; boundR: number; asset: string; instanceIndex: number; }
@@ -200,11 +201,25 @@ export class ZonePhysics {
     }
     return null;
   }
+  public getTerrainSlopeAt(x: number, z: number): number {
+    if (this.zone.id !== 'overworld') return 0;
+    const dx = getTerrainHeightExact(this.zone, x + 0.5, z) - getTerrainHeightExact(this.zone, x - 0.5, z);
+    const dz = getTerrainHeightExact(this.zone, x, z + 0.5) - getTerrainHeightExact(this.zone, x, z - 0.5);
+    return Math.hypot(dx, dz);
+  }
+  public isTerrainSlopeWalkable(x: number, z: number): boolean {
+    if (this.zone.id !== 'overworld') return true;
+    const gx = clamp(Math.round(x), 0, this.width - 1), gz = clamp(Math.round(z), 0, this.depth - 1);
+    const tt = this.zone.tileType[gz * this.width + gx];
+    const maxSl = tt === 7 ? MAX_WALKABLE_ROCK_SLOPE : (tt === 4 || tt === 5 || tt === 6 ? 0.58 : MAX_WALKABLE_TERRAIN_SLOPE);
+    return this.getTerrainSlopeAt(x, z) <= maxSl;
+  }
   private isTerrainDryAndLevel(x: number, z: number, waterMargin = 0.08, maxH = 190.0): boolean {
     const gx = clamp(Math.round(x), 0, this.width - 1), gz = clamp(Math.round(z), 0, this.depth - 1), tt = this.zone.tileType[gz * this.width + gx];
     if (tt === 8) return false;
     const h = getTerrainHeightExact(this.zone, x, z);
-    return this.zone.id === 'overworld' ? h >= this.zone.waterLevel + waterMargin && h <= maxH : tt !== 12 && tt !== 13 && tt !== 15 && h <= (maxH > 5 ? 2.2 : maxH);
+    if (this.zone.id === 'overworld') return h >= this.zone.waterLevel + waterMargin && h <= maxH && this.isTerrainSlopeWalkable(x, z);
+    return tt !== 12 && tt !== 13 && tt !== 15 && h <= (maxH > 5 ? 2.2 : maxH);
   }
   public isPointWalkable(x: number, z: number, radius = HERO_NAV_RADIUS, surfApron = 0.28): boolean {
     if (x < 1.0 || z < 1.0 || x >= this.width - 1.0 || z >= this.depth - 1.0) return false;
@@ -231,7 +246,13 @@ export class ZonePhysics {
         if (!hasSurfCell && !hasColCell) {
           const tt = this.zone.tileType[idx], h = this.zone.height[idx] ?? 0;
           this.navHeight[idx] = h;
-          this.navMask[idx] = tt !== 8 && (isOw ? h >= wFloor && h <= 190.0 : tt !== 12 && tt !== 13 && tt !== 15 && h <= 2.2) ? 1 : 0;
+          let ok = tt !== 8 && (isOw ? h >= wFloor && h <= 190.0 : tt !== 12 && tt !== 13 && tt !== 15 && h <= 2.2);
+          if (ok && isOw) {
+            const sl = Math.hypot((this.zone.height[idx + 1] - this.zone.height[idx - 1]) * 0.5, (this.zone.height[idx + W] - this.zone.height[idx - W]) * 0.5);
+            const maxSl = tt === 7 ? MAX_WALKABLE_ROCK_SLOPE : (tt === 4 || tt === 5 || tt === 6 ? 0.58 : MAX_WALKABLE_TERRAIN_SLOPE);
+            if (sl > maxSl) ok = false;
+          }
+          this.navMask[idx] = ok ? 1 : 0;
           continue;
         }
         const surf = hasSurfCell ? this.sampleWalkSurface(gx, gz, 0.28) : null;
@@ -264,7 +285,9 @@ export class ZonePhysics {
       this.ensureNavChunkAt(x1, z0); this.ensureNavChunkAt(x0, z1);
       if (!this.navMask[z0 * W + x1] || !this.navMask[z1 * W + x0]) return false;
     }
-    const maxStep = onSurf ? 0.65 : 0.46, edgeR = isDiag && onSurf ? TILE_NAV_RADIUS : 0.06, apr = onSurf ? 0.38 : 0.28;
+    const stepLen = isDiag ? SQRT2 : 1.0;
+    if (!onSurf && Math.abs(this.navHeight[i1] - this.navHeight[i0]) > 0.56 * stepLen) return false;
+    const maxStep = onSurf ? 0.65 : 0.17 * stepLen, edgeR = isDiag && onSurf ? TILE_NAV_RADIUS : 0.06, apr = onSurf ? 0.38 : 0.28;
     let py = this.navHeight[i0];
     for (let s = 1; s <= 4; s++) {
       const px = x0 + dx * s * 0.25, pz = z0 + dz * s * 0.25;
@@ -306,7 +329,13 @@ export class ZonePhysics {
           }
         }
       }
-      const okAt = (tx: number, tz: number) => !this.hitsSolidCollider(tx, tz, radius * 0.96) && (Boolean(this.sampleWalkSurface(tx, tz, 0.28)) || this.isTerrainDryAndLevel(tx, tz, 0.05, 190.2)) && Math.abs(this.groundH(tx, tz) - prevY) <= 0.56;
+      const okAt = (tx: number, tz: number) => {
+        if (this.hitsSolidCollider(tx, tz, radius * 0.96)) return false;
+        const onS = Boolean(this.sampleWalkSurface(tx, tz, 0.28));
+        if (!onS && !this.isTerrainDryAndLevel(tx, tz, 0.05, 190.2)) return false;
+        const maxDh = onS || Boolean(this.sampleWalkSurface(prevStepX, prevStepZ, 0.28)) ? 0.56 : 0.15;
+        return Math.abs(this.groundH(tx, tz) - prevY) <= maxDh;
+      };
       if (!okAt(nx, nz)) { if (okAt(nx, prevStepZ)) nz = prevStepZ; else if (okAt(prevStepX, nz)) nx = prevStepX; else { nx = prevStepX; nz = prevStepZ; } }
       x = nx; z = nz;
     }
@@ -320,7 +349,9 @@ export class ZonePhysics {
       const mx = clamp(Math.round(targetX + ux * d), 1, this.width - 2), mz = clamp(Math.round(targetZ + uz * d), 1, this.depth - 2);
       if (this.isTileWalkable(mx, mz)) return { x: mx, z: mz };
     }
-    return this.findNearestWalkablePoint(targetX, targetZ, 16);
+    const near = this.findNearestWalkablePoint(targetX, targetZ, 24);
+    if (this.isTileWalkable(near.x, near.z)) return near;
+    return this.findNearestWalkablePoint(fromX, fromZ, 24);
   }
   public findNearestWalkablePoint(x: number, z: number, maxRadius = 12): WorldPoint2D {
     const W = this.width, D = this.depth, rx = clamp(Math.round(x), 1, W - 2), rz = clamp(Math.round(z), 1, D - 2);

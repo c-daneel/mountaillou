@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { assetUrl } from '../core/dataLoader';
-import type { GameSettings, WorldZoneData } from '../core/types';
+import type { CliffGeneratorParams, CliffRockPreset, GameSettings, WorldZoneData } from '../core/types';
 import { getAssetFootprint } from '../world/footprints';
 import { ensureZoneTerrainUnpacked } from '../world/worldMath';
 import { resolveGroundAtlas, setDefaultBiomeAtlasImage } from './GroundTextureStyles';
 import { WORLD_LIGHT_FIELD_PARS_GLSL, worldLightFieldUniforms } from './MaterialEnhancer';
+import {
+  cloneCliffPresetParams, generateCliffGeometryFromSelection,
+  getCliffSettingsSignature, selectCliffFaces,
+} from './ProceduralCliffBuilder';
 
 const SLOT_TABLE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 2, 9, 11, 7, 8, 6, 10];
 let cachedAtlasTex: THREE.Texture | null = null;
@@ -18,6 +22,53 @@ let lastSyncedGroundSettings: GameSettings | null = null;
 let currentGroundAtlasState: { texture: THREE.Texture | null; customSlotBits: number; microDetail: number } = {
   texture: null, customSlotBits: 0, microDetail: 1.0,
 };
+let currentCliffPreset: CliffRockPreset = 'auto_regional';
+let currentCliffParams: CliffGeneratorParams = cloneCliffPresetParams('auto_regional');
+let currentCliffSig = getCliffSettingsSignature(currentCliffPreset, currentCliffParams);
+const liveCliffRebuilders = new Set<() => void>();
+let cachedCliffMaterial: THREE.MeshLambertMaterial | null = null;
+let cachedSwGl: boolean | null = null;
+function isSoftwareGlEnv(): boolean {
+  if (cachedSwGl !== null) return cachedSwGl;
+  if (typeof window === 'undefined' || typeof document === 'undefined') return (cachedSwGl = false);
+  if (window.location?.search?.includes('hq=1')) return (cachedSwGl = false);
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 1;
+    const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null;
+    if (!gl) return (cachedSwGl = false);
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const r = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return (cachedSwGl = /SwiftShader|llvmpipe|Software/i.test(r));
+  } catch { return (cachedSwGl = false); }
+}
+
+function getCliffRockMaterial(): THREE.MeshLambertMaterial {
+  if (cachedCliffMaterial) return cachedCliffMaterial;
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true });
+  mat.customProgramCacheKey = () => 'mont_proc_cliff_lambert_v3_flat';
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, worldLightFieldUniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCliffWPos, vCliffWNorm;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCliffWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvCliffWNorm = normalize(mat3(modelMatrix) * objectNormal);');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vCliffWPos, vCliffWNorm;\n${WORLD_LIGHT_FIELD_PARS_GLSL}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vCliffWPos, normalize(vCliffWNorm), uWorldLightRange.x, uWorldLightRange.y) * 0.40;`);
+  };
+  return (cachedCliffMaterial = mat);
+}
+
+export function syncTerrainCliffStyle(settings: GameSettings): boolean {
+  const sig = getCliffSettingsSignature(settings.cliffPreset, settings.cliffParams);
+  if (sig === currentCliffSig) return false;
+  currentCliffPreset = settings.cliffPreset;
+  currentCliffParams = { ...settings.cliffParams };
+  currentCliffSig = sig;
+  for (const rebuild of liveCliffRebuilders) rebuild();
+  return true;
+}
 export function mapTileTypeToAtlasSlot(tt: number, isOverworld: boolean): number { return tt === 6 ? (isOverworld ? 6 : 11) : tt === 15 ? (isOverworld ? 10 : 7) : SLOT_TABLE[tt] ?? 0; }
 
 export function getBiomeAtlasTexture(): THREE.Texture {
@@ -614,11 +665,10 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
           if (sl >= 0.38 || ((tt === 7 || tt === 15) && sl >= 0.24)) {
             const invS = 1 / Math.max(sl, 1e-4), nx = -gxH * invS, nz = -gzH * invS;
             const rw = Math.min(1, Math.max((sl - 0.34) / 0.48, tt === 7 || tt === 15 ? 0.45 : 0));
-            const strata = Math.sin(h * 1.45 + karstNoise2(gx * 0.08, gz * 0.08) * 3.2) * 0.14;
-            const block = (karstNoise2(gx * 0.32 + 17.3, gz * 0.32 + 9.1) - 0.5) * 0.24;
-            const push = Math.max(-0.22, Math.min(0.22, (strata + block) * rw));
+            const strata = Math.sin(h * 1.45 + karstNoise2(gx * 0.08, gz * 0.08) * 3.2) * 0.10;
+            const recess = sl >= 0.70 ? -0.14 * rw : 0;
+            const push = Math.max(-0.24, Math.min(0.12, strata * rw + recess));
             vx = gx + nx * push; vz = gz + nz * push;
-            vy = h + Math.sin(h * 1.65 + karstNoise2(gx * 0.11, gz * 0.11) * 2.4) * 0.18 * rw;
           }
         }
         pos.setXYZ(r * (cols + 1) + c, vx, vy, vz);
@@ -644,6 +694,24 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
     geo.computeBoundingSphere(); return geo;
   };
   const CHUNK = isOverworld && W >= 400 ? 64 : 48, STEPS: readonly [number, number, number, number] = [1, 2, 4, 8];
+  const cliffMat = isOverworld ? getCliffRockMaterial() : null;
+  const swGl = isSoftwareGlEnv();
+  const maxCliffTier = swGl ? 0 : 2;
+  const zoneCliffRebuilders: Array<() => void> = [];
+  const pendingCliffJobs: Array<() => void> = [];
+  let cliffPumpTimer = 0;
+  const scheduleCliffPump = (delayMs = 18) => {
+    if (cliffPumpTimer || pendingCliffJobs.length === 0 || typeof setTimeout !== 'function') return;
+    cliffPumpTimer = setTimeout(() => {
+      cliffPumpTimer = 0;
+      let done = 0;
+      while (pendingCliffJobs.length > 0 && done < 3) {
+        pendingCliffJobs.shift()!();
+        done++;
+      }
+      if (pendingCliffJobs.length > 0) scheduleCliffPump(18);
+    }, delayMs) as unknown as number;
+  };
   for (let cz = 0; cz < D - 1; cz += CHUNK) for (let cx = 0; cx < W - 1; cx += CHUNK) {
     const segX = Math.min(CHUNK, W - 1 - cx), segZ = Math.min(CHUNK, D - 1 - cz), midX = cx + segX * 0.5, midZ = cz + segZ * 0.5;
     const initDist = Math.hypot(midX - initialFocusX, midZ - initialFocusZ);
@@ -655,17 +723,75 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
     mesh.visible = startTier !== -1;
     mesh.castShadow = startTier === 0 || startTier === 1;
     mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); group.add(mesh); terrainMeshes.push(mesh);
+    const cliffGeos: [THREE.BufferGeometry | null, THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [null, null, null];
+    let cliffMesh: THREE.Mesh | null = null;
+    let cliffQueued = false;
+    if (isOverworld && cliffMat) {
+      cliffMesh = new THREE.Mesh(EMPTY_CHUNK_GEO, cliffMat);
+      cliffMesh.castShadow = false; cliffMesh.receiveShadow = true;
+      cliffMesh.matrixAutoUpdate = false; cliffMesh.updateMatrix();
+      group.add(cliffMesh);
+    }
+    const buildCliffNow = (t: -1 | 0 | 1 | 2 | 3) => {
+      if (!cliffMesh) return;
+      if (t === -1 || t > maxCliffTier || currentCliffPreset === 'terrain_only') { cliffMesh.visible = false; return; }
+      const lod: 0 | 1 | 2 = swGl ? 1 : (t === 0 ? 0 : t === 1 ? 1 : 2);
+      if (!cliffGeos[lod]) {
+        const faces = selectCliffFaces(zone, {
+          bounds: { x0: cx, z0: cz, x1: cx + segX, z1: cz + segZ },
+          minSlope: currentCliffParams.slopeThreshold,
+        });
+        cliffGeos[lod] = generateCliffGeometryFromSelection(faces, currentCliffParams, {
+          preset: currentCliffPreset, lodTier: lod, waterLevel: zone.waterLevel,
+        }).geometry;
+      }
+      const cg = cliffGeos[lod]!;
+      const hasVerts = Boolean(cg.attributes.position && cg.attributes.position.count > 0);
+      cliffMesh.geometry = hasVerts ? cg : EMPTY_CHUNK_GEO;
+      cliffMesh.visible = hasVerts;
+    };
     const chunk: TerrainChunkLOD = {
       mesh, cx: midX, cz: midZ, tier: startTier,
       setTier: (t) => {
         chunk.tier = t;
-        if (t === -1) { mesh.visible = false; mesh.castShadow = false; return; }
+        if (t === -1) { mesh.visible = false; mesh.castShadow = false; syncCliffForTier(-1); return; }
         geos[t] ??= buildChunkGeo(cx, cz, segX, segZ, STEPS[t], 0.4);
         mesh.geometry = geos[t]!; mesh.visible = true; mesh.castShadow = t <= 1;
+        syncCliffForTier(t);
       },
-      dispose: () => { for (const g of geos) g?.dispose(); },
+      dispose: () => {
+        for (const g of geos) g?.dispose();
+        for (let k = 0; k < 3; k++) { cliffGeos[k]?.dispose(); cliffGeos[k] = null; }
+      },
     };
+    function syncCliffForTier(t: -1 | 0 | 1 | 2 | 3, initDelay = 18): void {
+      if (!cliffMesh) return;
+      if (t === -1 || t > maxCliffTier || currentCliffPreset === 'terrain_only') { cliffMesh.visible = false; return; }
+      const lod: 0 | 1 | 2 = swGl ? 1 : (t === 0 ? 0 : t === 1 ? 1 : 2);
+      if (t === 0 || cliffGeos[lod] || typeof setTimeout !== 'function') { buildCliffNow(t); return; }
+      if (!cliffQueued) {
+        cliffQueued = true;
+        pendingCliffJobs.push(() => { cliffQueued = false; buildCliffNow(chunk.tier); });
+        scheduleCliffPump(initDelay);
+      }
+    }
+    if (cliffMesh) {
+      syncCliffForTier(startTier, 450);
+      zoneCliffRebuilders.push(() => {
+        for (let k = 0; k < 3; k++) { cliffGeos[k]?.dispose(); cliffGeos[k] = null; }
+        syncCliffForTier(chunk.tier, 16);
+      });
+    }
     terrainChunks.push(chunk);
+  }
+  if (zoneCliffRebuilders.length > 0) {
+    const rebuildAll = () => { pendingCliffJobs.length = 0; for (const fn of zoneCliffRebuilders) fn(); };
+    liveCliffRebuilders.add(rebuildAll);
+    material.addEventListener('dispose', () => {
+      liveCliffRebuilders.delete(rebuildAll);
+      pendingCliffJobs.length = 0;
+      if (cliffPumpTimer) clearTimeout(cliffPumpTimer);
+    });
   }
   if (isOverworld) {
     const skirtMesh = buildOuterSkirt(zone); group.add(skirtMesh);

@@ -37,6 +37,9 @@ const entryCode = `
   export { buildProceduralAnimal, buildProceduralSpider } from './src/char/animalBuilder.ts';
   export { QuadrupedActor, QUADRUPED_WALK_CYCLES, QUADRUPED_WALK_CYCLE_ORDER, getActiveQuadrupedWalkCycle, setActiveQuadrupedWalkCycle } from './src/char/characterActor.ts';
   export { GROUND_PRESET_DEFS, GROUND_SURFACE_GROUPS, resolveEffectiveSlotVariants, resolveGroundAtlas } from './src/engine/GroundTextureStyles.ts';
+  export {
+    CLIFF_PRESET_DEFS, cloneCliffPresetParams, selectCliffFaces, generateCliffGeometryFromSelection,
+  } from './src/engine/ProceduralCliffBuilder.ts';
   export * as THREE from 'three';
 `;
 
@@ -77,7 +80,8 @@ try {
     getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta,
     buildProceduralAnimal, buildProceduralSpider,
     QuadrupedActor, QUADRUPED_WALK_CYCLES, QUADRUPED_WALK_CYCLE_ORDER, getActiveQuadrupedWalkCycle, setActiveQuadrupedWalkCycle,
-    GROUND_PRESET_DEFS, GROUND_SURFACE_GROUPS, resolveEffectiveSlotVariants, resolveGroundAtlas, THREE,
+    GROUND_PRESET_DEFS, GROUND_SURFACE_GROUPS, resolveEffectiveSlotVariants, resolveGroundAtlas,
+    CLIFF_PRESET_DEFS, cloneCliffPresetParams, selectCliffFaces, generateCliffGeometryFromSelection, THREE,
   } = mod;
 
   await loadAllGameData();
@@ -766,6 +770,49 @@ try {
     const defRes = resolveGroundAtlas(gameStore.state.settings, dummyDefault);
     assert.equal(defRes.customSlotBits, 0);
     assert.equal(defRes.texture, dummyDefault, 'Default preset must return original default texture untouched');
+    unsub();
+  });
+
+  // 21. Houdini-Style Procedural Rock Cliff Generator (selection -> 3D geometry, parameters & Settings persistence)
+  check('ProceduralCliffBuilder converts selected cliff faces into watertight faceted rock geometry & responds to parameters', () => {
+    assert.equal(CLIFF_PRESET_DEFS.length, 8);
+    gameStore.resetCliffSettings();
+    assert.equal(gameStore.state.settings.cliffPreset, 'auto_regional');
+    assert.equal(gameStore.state.settings.cliffCustomized, false);
+
+    // Explicit synthetic cliff face selection (Houdini face-group workflow)
+    const explicitFaces = [];
+    for (let z = 0; z < 6; z++) for (let x = 0; x < 6; x++) {
+      explicitFaces.push({
+        gx: 100 + x, gz: 100 + z, wx: 100.5 + x, wy: 20 + z * 1.4, wz: 100.5 + z,
+        nx: 0, ny: 0.55, nz: -0.835, slope: 1.5, yLow: 19 + z * 1.4, yHigh: 21 + z * 1.4,
+        isToe: z === 0, isCrest: z === 5, clearance: 4.0, regionId: 'montaillou', tileType: 7,
+      });
+    }
+    const baseP = cloneCliffPresetParams('pyrenean_karst');
+    const outBase = generateCliffGeometryFromSelection(explicitFaces, baseP, { preset: 'pyrenean_karst', lodTier: 0 });
+    assert.ok(outBase.rockCount >= 4 && outBase.triCount >= 200, `Expected rock cliff mesh, got rocks=${outBase.rockCount} tris=${outBase.triCount}`);
+    const pos = outBase.geometry.getAttribute('position').array;
+    const nrm = outBase.geometry.getAttribute('normal').array;
+    const col = outBase.geometry.getAttribute('color').array;
+    for (let i = 0; i < pos.length; i++) assert.ok(Number.isFinite(pos[i]) && Number.isFinite(nrm[i]) && Number.isFinite(col[i]));
+
+    const denseOut = generateCliffGeometryFromSelection(explicitFaces, { ...baseP, density: 1.65, talusAmount: 0.95 }, { preset: 'craggy_slate', lodTier: 0 });
+    assert.ok(denseOut.rockCount > outBase.rockCount, `Higher density must spawn more rock blocks (${denseOut.rockCount} vs ${outBase.rockCount})`);
+    const offOut = generateCliffGeometryFromSelection(explicitFaces, baseP, { preset: 'terrain_only', lodTier: 0 });
+    assert.equal(offOut.triCount, 0, 'terrain_only preset must output 0 cliff triangles');
+
+    let cliffEvents = 0;
+    const unsub = eventBus.on('world:settingsChanged', () => { cliffEvents++; });
+    gameStore.selectCliffPreset('craggy_slate');
+    assert.equal(gameStore.state.settings.cliffPreset, 'craggy_slate');
+    gameStore.updateCliffParams({ strataStepping: 0.92, talusAmount: 0.85 });
+    assert.equal(gameStore.state.settings.cliffCustomized, true);
+    assert.ok(Math.abs(gameStore.state.settings.cliffParams.strataStepping - 0.92) < 1e-6);
+    assert.ok(cliffEvents >= 2, 'Cliff preset/param changes must emit world:settingsChanged');
+    gameStore.resetCliffSettings();
+    assert.equal(gameStore.state.settings.cliffPreset, 'auto_regional');
+    outBase.geometry.dispose(); denseOut.geometry.dispose(); offOut.geometry.dispose();
     unsub();
   });
 

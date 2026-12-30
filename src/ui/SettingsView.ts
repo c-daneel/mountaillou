@@ -1,15 +1,16 @@
 import { gameStore } from '../core/gameState';
 import type {
-  CustomLightingSettings, GraphicsQuality, GroundTexturePreset,
-  LightingPreset, ToneMappingMode, UIThemeId,
+  CliffGeneratorParams, CliffRockPreset, CustomLightingSettings, GraphicsQuality,
+  GroundTexturePreset, LightingPreset, ToneMappingMode, UIThemeId,
 } from '../core/types';
 import { getLightingPresetDef, LIGHTING_PRESET_ORDER, LIGHTING_PRESETS } from '../data/lightingPresets';
 import {
   GROUND_PRESET_DEFS, GROUND_PRESET_MAP, GROUND_SURFACE_GROUPS,
   type GroundSurfaceGroup,
 } from '../engine/GroundTextureStyles';
+import { CLIFF_PRESET_DEFS, CLIFF_PRESET_MAP } from '../engine/ProceduralCliffBuilder';
 import { audioSystem } from '../systems/AudioSystem';
-type SettingsTab = 'lighting' | 'ground' | 'display' | 'audio' | 'saves';
+type SettingsTab = 'lighting' | 'ground' | 'cliffs' | 'display' | 'audio' | 'saves';
 
 interface LightingSliderDef {
   key: Exclude<keyof CustomLightingSettings, 'toneMapping'>; label: string; hint: string;
@@ -31,6 +32,23 @@ const LIGHTING_SLIDERS: LightingSliderDef[] = [
 ];
 const TONE_MODES: Array<{ id: ToneMappingMode; label: string }> = [
   { id: 'neutral', label: 'Neutral (Vivid)' }, { id: 'agx', label: 'AgX (Soft)' }, { id: 'aces', label: 'ACES (Contrast)' },
+];
+interface CliffSliderDef {
+  key: keyof CliffGeneratorParams; label: string; hint: string;
+  min: number; max: number; step: number; format: (v: number) => string;
+}
+const degFmt = (v: number) => `${Math.round((v * 180) / Math.PI)}°`;
+const CLIFF_SLIDERS: CliffSliderDef[] = [
+  { key: 'blockScale', label: 'Rock Mass Scale', hint: 'Overall size of primary cliff rock blocks', min: 0.5, max: 2.0, step: 0.05, format: pctFmt },
+  { key: 'density', label: 'Packing Density', hint: 'Overlap & count of rock blocks across faces', min: 0.4, max: 1.75, step: 0.05, format: pctFmt },
+  { key: 'protrusion', label: '3D Relief / Overhang', hint: 'How boldly rock crags jut out from cliff slopes', min: 0.3, max: 1.8, step: 0.05, format: pctFmt },
+  { key: 'cleavageSharpness', label: 'Fracture Angularity', hint: 'Low = granite boulders → High = chiseled karst/slate', min: 0.2, max: 1.0, step: 0.02, format: pctFmt },
+  { key: 'strataStepping', label: 'Strata Bedding Ledges', hint: 'Strength of continuous geological rock layers', min: 0.0, max: 1.0, step: 0.02, format: pctFmt },
+  { key: 'strataTilt', label: 'Strata Dip Angle', hint: 'Tilts geological bedding planes across cliff walls', min: -0.6, max: 0.6, step: 0.02, format: degFmt },
+  { key: 'fissureDepth', label: 'Vertical Fissures', hint: 'Depth of vertical joint cracks & cliff clefts', min: 0.0, max: 1.0, step: 0.02, format: pctFmt },
+  { key: 'talusAmount', label: 'Cliff-Toe Talus Scree', hint: 'Fallen boulders nestled along the foot of cliffs', min: 0.0, max: 1.0, step: 0.02, format: pctFmt },
+  { key: 'mossCap', label: 'Top-Shelf Moss & Snow', hint: 'Turf/moss/snow caps on upward rock ledges', min: 0.0, max: 1.0, step: 0.02, format: pctFmt },
+  { key: 'slopeThreshold', label: 'Min Cliff Slope', hint: 'Slope cutoff for selecting terrain faces as rock cliffs', min: 0.52, max: 1.25, step: 0.02, format: decFmt },
 ];
 const THEMES: Array<{ id: UIThemeId; badge: string; title: string; desc: string; swatch: string }> = [
   { id: 'obsidian', badge: 'Variant B • Default', title: 'Obsidian & Hearth Ember', desc: 'Dark Pyrenean basalt glass panels with warm amber & ember gold highlights.', swatch: 'linear-gradient(135deg,#14131c 50%,#f59e0b 50%)' },
@@ -73,6 +91,7 @@ export class SettingsView {
       <div class="settings-tab-bar">
         <button class="btn btn-sm" data-settings-tab="lighting">☀️ Lighting</button>
         <button class="btn btn-sm" data-settings-tab="ground">🌿 Ground</button>
+        <button class="btn btn-sm" data-settings-tab="cliffs">🪨 Cliffs</button>
         <button class="btn btn-sm" data-settings-tab="display">🎨 Display</button>
         <button class="btn btn-sm" data-settings-tab="audio">🎻 Audio</button>
         <button class="btn btn-sm" data-settings-tab="saves">💾 Saves</button>
@@ -121,6 +140,33 @@ export class SettingsView {
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border-muted)">
               <button class="btn btn-sm" id="ground-grid-toggle-btn"></button>
               <span style="font-size:10.5px;color:var(--text-muted)">Changes hot-swap instantly on live terrain</span>
+            </div>
+          </section>
+        </div>
+        <div data-settings-pane="cliffs" style="display:flex;flex-direction:column;gap:12px">
+          <section>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <h3 class="font-display" style="font-size:14px;color:var(--accent)">🪨 Procedural Rock Cliffs</h3>
+                <span class="badge" id="cliff-active-badge"></span>
+              </div>
+              <button class="btn btn-sm" id="btn-cliff-reset" title="Reset procedural cliffs to Regional Geology default">↺ Reset Default</button>
+            </div>
+            <div class="lighting-preset-grid">
+              ${CLIFF_PRESET_DEFS.map((p) => `<button class="btn btn-sm lighting-preset-btn" data-set-cliff-preset="${p.id}"><span>${p.icon} ${p.label}</span></button>`).join('')}
+            </div>
+            <div id="cliff-preset-desc" style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.35;min-height:2.7em"></div>
+          </section>
+          <section class="card" style="display:flex;flex-direction:column;gap:10px">
+            <div class="lighting-sliders-grid">
+              ${CLIFF_SLIDERS.map((sl) => `<label class="lighting-slider-row">
+                <div class="lighting-slider-head">
+                  <span class="lighting-slider-name">${sl.label}</span>
+                  <strong class="lighting-slider-val" data-cliff-val="${sl.key}"></strong>
+                </div>
+                <input type="range" min="${sl.min}" max="${sl.max}" step="${sl.step}" data-cliff-slider="${sl.key}" class="lighting-range-input" />
+                <span class="lighting-slider-hint">${sl.hint}</span>
+              </label>`).join('')}
             </div>
           </section>
         </div>
@@ -194,6 +240,30 @@ export class SettingsView {
         this.syncGroundSection(container);
       });
       detailInp.addEventListener('change', () => { this.isDraggingSlider = false; gameStore.emitChange(); });
+    }
+    onAll('[data-set-cliff-preset]', (el) => {
+      gameStore.selectCliffPreset(el.dataset.setCliffPreset as CliffRockPreset);
+    });
+    container.querySelector('#btn-cliff-reset')?.addEventListener('click', () => {
+      gameStore.resetCliffSettings();
+    });
+    let cliffRaf = 0;
+    for (const def of CLIFF_SLIDERS) {
+      const inp = container.querySelector<HTMLInputElement>(`[data-cliff-slider="${def.key}"]`);
+      const valEl = container.querySelector<HTMLElement>(`[data-cliff-val="${def.key}"]`);
+      if (!inp) continue;
+      inp.addEventListener('pointerdown', () => { this.isDraggingSlider = true; });
+      inp.addEventListener('input', () => {
+        const v = Number(inp.value);
+        if (valEl) valEl.textContent = def.format(v);
+        if (cliffRaf) window.cancelAnimationFrame(cliffRaf);
+        cliffRaf = window.requestAnimationFrame(() => {
+          cliffRaf = 0;
+          gameStore.updateCliffParams({ [def.key]: v }, { silentUi: true });
+          this.syncCliffSection(container);
+        });
+      });
+      inp.addEventListener('change', () => { this.isDraggingSlider = false; gameStore.emitChange(); });
     }
     onAll('[data-set-theme]', (el) => { gameStore.updateSettings({ theme: el.dataset.setTheme as UIThemeId }); });
     onAll('[data-set-quality]', (el) => { const q = el.dataset.setQuality as GraphicsQuality; gameStore.updateSettings({ graphicsQuality: q, highQualityShadows: q !== 'performance' }); });
@@ -281,9 +351,33 @@ export class SettingsView {
       gGridBtn.textContent = `${s.showGrid ? '✓' : '○'} Exploration Tile Grid`;
     }
   }
+  private syncCliffSection(container: HTMLElement): void {
+    const s = gameStore.state.settings, def = CLIFF_PRESET_MAP[s.cliffPreset] ?? CLIFF_PRESET_MAP.auto_regional;
+    const badge = container.querySelector<HTMLElement>('#cliff-active-badge');
+    const desc = container.querySelector<HTMLElement>('#cliff-preset-desc');
+    if (badge) badge.textContent = s.cliffCustomized ? `✨ Custom (${def.label})` : `${def.icon} ${def.label}`;
+    if (desc) desc.textContent = s.cliffCustomized
+      ? `Custom Houdini-style cliff parameters based on ${def.label}. Click ↺ Reset Default to restore.`
+      : def.shortDesc;
+    const isDefault = s.cliffPreset === 'auto_regional' && !s.cliffCustomized;
+    const resetBtn = container.querySelector<HTMLButtonElement>('#btn-cliff-reset');
+    if (resetBtn) { resetBtn.disabled = isDefault; resetBtn.style.opacity = isDefault ? '0.45' : '1'; }
+    container.querySelectorAll<HTMLElement>('[data-set-cliff-preset]').forEach((el) => {
+      el.classList.toggle('btn-primary', el.dataset.setCliffPreset === s.cliffPreset);
+    });
+    for (const sl of CLIFF_SLIDERS) {
+      const val = s.cliffParams[sl.key];
+      const valEl = container.querySelector<HTMLElement>(`[data-cliff-val="${sl.key}"]`);
+      if (valEl) valEl.textContent = sl.format(val);
+      if (!this.isDraggingSlider) {
+        const inp = container.querySelector<HTMLInputElement>(`[data-cliff-slider="${sl.key}"]`);
+        if (inp) inp.value = String(val);
+      }
+    }
+  }
   private sync(container: HTMLElement): void {
     const s = gameStore.state.settings, custom = s.lightingCustom;
-    const isLive = this.activeTab === 'lighting' || this.activeTab === 'ground';
+    const isLive = this.activeTab === 'lighting' || this.activeTab === 'ground' || this.activeTab === 'cliffs';
     container.querySelector<HTMLElement>('#modal-backdrop')?.classList.toggle('lighting-live-mode', isLive);
     const sub = container.querySelector<HTMLElement>('#settings-header-sub');
     if (sub) sub.textContent = isLive ? 'Live preview — middle-drag to rotate, Shift+drag to pan, scroll to zoom' : 'Changes apply immediately and save automatically';
@@ -291,6 +385,7 @@ export class SettingsView {
     container.querySelectorAll<HTMLElement>('[data-settings-pane]').forEach((p) => { p.style.display = p.dataset.settingsPane === this.activeTab ? 'flex' : 'none'; });
     this.syncLightingHeader(container);
     this.syncGroundSection(container);
+    this.syncCliffSection(container);
     container.querySelectorAll<HTMLElement>('[data-set-lighting]').forEach((el) => el.classList.toggle('btn-primary', el.dataset.setLighting === s.lighting));
     container.querySelectorAll<HTMLElement>('[data-set-tonemap]').forEach((el) => el.classList.toggle('btn-primary', el.dataset.setTonemap === custom.toneMapping));
     for (const def of LIGHTING_SLIDERS) {

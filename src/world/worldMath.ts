@@ -382,7 +382,7 @@ export function routeRoadAStar(
       if (roadNoGo[nIdx] === 1 && nIdx !== goalIdx && Math.hypot(nx - startX, nz - startZ) > 2.5 && Math.hypot(nx - goalX, nz - goalZ) > 2.5) continue;
       const nh = height[nIdx], slope = Math.abs(nh - ch), wd = rivers.waterDistGrid[nIdx];
       const meander = fbm2(nx / 24, nz / 24, 977, 3) * 1.45;
-      let cost = DIRS[d][2] + meander + slope * 12.0 + slope * slope * 38.0 + (slope > 0.72 ? 32.0 : 0) + (nh > 56.0 ? 36.0 : 0);
+      let cost = DIRS[d][2] + meander + slope * 12.0 + slope * slope * 38.0 + (slope > 0.65 ? 95.0 + slope * slope * 85.0 : 0) + (nh > 56.0 ? 36.0 : 0);
       if (bridgeBonus[nIdx]) cost *= 0.42;
       else if (existingRoad[nIdx]) cost *= 0.58;
       else if (wd < 0.0) cost += (Math.hypot(nx - rivers.confluence[0], nz - rivers.confluence[1]) < 19 || existingBridges.some((b) => Math.hypot(nx - b.x, nz - b.z) < 22)) ? 280.0 : 22.0;

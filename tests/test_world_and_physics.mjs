@@ -176,8 +176,10 @@ try {
             if (lx < col.hx - 0.05 && lz < col.hz - 0.05) penetrations++;
           }
         }
-        const clamped = phys.clampDestinationOutsideObstacles(cx, cz, cx + outerR, cz);
-        if (!phys.isPointWalkable(clamped.x, clamped.z, HERO_RADIUS * 0.85)) clampFailures++;
+        if (phys.isPointWalkable(cx + outerR, cz, HERO_RADIUS)) {
+          const clamped = phys.clampDestinationOutsideObstacles(cx, cz, cx + outerR, cz);
+          if (!phys.isPointWalkable(clamped.x, clamped.z, HERO_RADIUS * 0.85)) clampFailures++;
+        }
       }
       assert.equal(penetrations, 0, `Seed #${seed} had ${penetrations} collider penetrations`);
       assert.equal(clampFailures, 0, `Seed #${seed} had ${clampFailures} unwalkable clamped destinations`);
@@ -342,7 +344,7 @@ try {
       // Building foundation flatness (<= 0.05m at all 9 footprint points + 3 front-step points) & natural apron continuity
       const GRADED_EXTRA = new Set(['terrain_cottage', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_watchtower', 'terrain_chateau_ruin', 'kit_abbey_cloister_arcade', 'kit_abbey_rose_window_wall', 'kit_watch_chapel_knoll']);
       const DOORWAY_EXTRA = new Set(['terrain_cottage', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_watchtower']);
-      const cliffWalls = ow.instances.filter((i) => i.asset === 'kit_retaining_wall_straight' || i.asset === 'kit_limestone_cliff_face' || i.asset === 'kit_stone_staircase_wide');
+      const cliffWalls = ow.instances.filter((i) => i.asset === 'kit_retaining_wall_straight' || i.asset === 'kit_limestone_cliff_face' || i.asset === 'kit_stone_staircase_wide' || i.asset === 'kit_cliff_stone_steps');
       const bldgPhys = getZonePhysics(ow);
       let gradedChecked = 0;
       for (const b of ow.instances) {
@@ -702,9 +704,9 @@ try {
           const nx = x + dx, nz = z + dz;
           if (!zp.isTileWalkable(nx, nz) || zp.canStepTile(x, z, dx, dz)) continue;
           const i0 = z * zp.width + x, i1 = nz * zp.width + nx;
-          const onSurf = zp.surfaceMask[i0] === 1 || zp.surfaceMask[i1] === 1, maxStep = onSurf ? 0.65 : 0.46, apr = onSurf ? 0.38 : 0.28;
-          let py = zp.navHeight[i0], realBarrier = false;
-          for (let s = 1; s <= 4; s++) {
+          const onSurf = zp.surfaceMask[i0] === 1 || zp.surfaceMask[i1] === 1, maxStep = onSurf ? 0.65 : 0.17, apr = onSurf ? 0.38 : 0.28;
+          let py = zp.navHeight[i0], realBarrier = !onSurf && Math.abs(zp.navHeight[i1] - zp.navHeight[i0]) > 0.56;
+          for (let s = 1; s <= 4 && !realBarrier; s++) {
             const px = x + dx * s * 0.25, pz = z + dz * s * 0.25;
             if (s < 4 && zp.hitsSolidCollider(px, pz, 0.06)) { colliderBlocked++; realBarrier = true; break; }
             if (s < 4 && !zp.isPointWalkable(px, pz, 0.06, apr)) { realBarrier = true; break; }
@@ -827,6 +829,47 @@ try {
       }
     }
     assert.equal(dupPairs, 0, `Found ${dupPairs} duplicate identical rock pairs within 25m of each other`);
+  });
+
+  // 12. Rock cliff faces strictly unwalkable + Castellas/Montsegur/Gorges/all-16-regions A* pathable around cliffs
+  check('Overworld rock cliff faces are unwalkable and A* paths around cliffs to Le Castellas, Montségur & all key landmarks', () => {
+    const ow = canonicalWorld.zones.overworld, phys = getZonePhysics(ow);
+    const W = ow.width, D = ow.depth, H = ow.height;
+    let steepTested = 0, steepWalkable = 0;
+    for (let z = 6; z < D - 6; z += 4) {
+      for (let x = 6; x < W - 6; x += 4) {
+        const i = z * W + x;
+        if (phys.sampleWalkSurface(x, z, 0.4)) continue;
+        const sl = Math.hypot((H[i + 1] - H[i - 1]) * 0.5, (H[i + W] - H[i - W]) * 0.5);
+        if (sl >= 0.64) {
+          steepTested++;
+          if (phys.isTileWalkable(x, z)) steepWalkable++;
+        }
+      }
+    }
+    assert.ok(steepTested >= 1000, `Expected >= 1000 steep cliff tiles sampled, got ${steepTested}`);
+    assert.equal(steepWalkable, 0, `Found ${steepWalkable} steep rock cliff tiles still marked walkable!`);
+
+    const mont = canonicalWorld.regions.find((r) => r.id === 'montaillou');
+    const sx = mont.spawnX, sz = mont.spawnZ;
+    const mustReach = [
+      ['bldg_montaillou_chateau', 'montaillou', 'Le Castellas Keep'],
+      ['kit_castellas_garrison_hall', 'montaillou', 'Castellas Garrison Hall'],
+      ['bldg_carnesses_chapel', 'montaillou', 'Chapelle Notre-Dame-de-Carnesses'],
+      ['terrain_chateau_ruin', 'montsegur_crag', 'Montségur Summit Ruin'],
+      ['kit_smuggler_cliff_shelter', 'gorges_de_la_frau', 'Gorges Smuggler Shelter'],
+      ['terrain_watchtower', 'watchtower_ridge', 'Watchtower Ridge Signal Tower'],
+    ];
+    for (const [asset, reg, lbl] of mustReach) {
+      const inst = ow.instances.find((x) => x.asset === asset && x.region === reg);
+      assert.ok(inst, `Missing landmark ${lbl}`);
+      const tx = inst.x + Math.sin(inst.yaw) * 3.2, tz = inst.z + Math.cos(inst.yaw) * 3.2;
+      const goal = phys.findNearestWalkablePoint(tx, tz, 6);
+      const pathPts = phys.findWorldPath(sx, sz, goal.x, goal.z, 260000);
+      assertIntegerGridPath(pathPts, `Montaillou -> ${lbl}`);
+      const end = pathPts[pathPts.length - 1];
+      assert.ok(Math.hypot(end.x - goal.x, end.z - goal.z) <= 6, `Path to ${lbl} stopped ${Math.hypot(end.x - goal.x, end.z - goal.z).toFixed(1)}m short`);
+    }
   });
 
   console.log(`  Summary: ${passed} world & physics regression checks passed across ${SEEDS.length} seeds + dungeons + interiors.`);

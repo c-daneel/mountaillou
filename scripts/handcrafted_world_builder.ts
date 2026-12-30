@@ -121,14 +121,14 @@ function clearNoGoCorridor(ctx: GeneratorContext, gx: number, gz: number, nx: nu
   }
 }
 
-function gradeBridgeAbutment(ctx: GeneratorContext, cx: number, cz: number, targetH: number, flatR: number, blendR: number, lockCore = false): void {
+function gradeBridgeAbutment(ctx: GeneratorContext, cx: number, cz: number, targetH: number, flatR: number, blendR: number, lockCore = false, allowSoftLock = false): void {
   const outer = flatR + blendR;
   for (let z = Math.max(2, Math.floor(cz - outer)); z <= Math.min(ctx.D - 3, Math.ceil(cz + outer)); z++) {
     const row = z * ctx.W;
     for (let x = Math.max(2, Math.floor(cx - outer)); x <= Math.min(ctx.W - 3, Math.ceil(cx + outer)); x++) {
       const idx = row + x;
       if (ctx.tileType[idx] === 8 || ctx.rivers.waterDistGrid[idx] < 0.20) continue;
-      if (ctx.padLock[idx]) continue;
+      if (ctx.padLock[idx] === 2 || ((!allowSoftLock || (ctx.roadNoGo[idx] > 0 && !ctx.roadMask[idx])) && ctx.padLock[idx])) continue;
       const d = Math.hypot(x - cx, z - cz);
       if (d >= outer) continue;
       const wScale = smoothstep(0.20, 0.95, ctx.rivers.waterDistGrid[idx]);
@@ -511,14 +511,14 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   // Carve lush sloping flanking valleys East & West of Montaillou's rocky promontory spur (natural green/rock slopes, ZERO vertical foreground walls!)
   flattenDisc(ctx.height, ctx.W, ctx.D, cx - 48, cz + 16, 23.0, 14.0, 32.0, ctx.rivers, ctx.padLock, 0.72);
   flattenDisc(ctx.height, ctx.W, ctx.D, cx + 50, cz + 16, 23.0, 14.0, 32.0, ctx.rivers, ctx.padLock, 0.72);
-  // Steep 4-tier terraced la solane mountain spur: Carnesses (25.5m) -> Lower (32.0m) -> Market (34.2m) -> Upper Parish (35.92m) -> Le Castellas Crag (47.8m)!
-  const hLow = 34.2, hMid = hLow + 1.72, hSouth = 32.0, hCrag = 47.8;
+  // Steep 4-tier terraced la solane mountain spur: Carnesses (24.5m) -> Lower (32.0m) -> Market (34.2m) -> Upper Parish (35.92m) -> Le Castellas Crag (41.05m)!
+  const hLow = 34.2, hMid = hLow + 1.72, hSouth = 32.0, hCrag = 41.05;
   flattenDisc(ctx.height, ctx.W, ctx.D, cx, cz - 2.0, hLow - 2.2, 22.0, 34.0, ctx.rivers, ctx.padLock, 0.75);
   const cryptX = cx - 9.2, cryptZ = cz - 26.5;
-  // 1. Sculpt sheer narrow rocky summit spine for intact 1310 Le Castellas + real 5.5m rock-cut NE dry ditch + winding 2-leg switchback ramp!
+  // 1. Sculpt sheer narrow rocky summit spine for intact 1310 Le Castellas + real 5.5m rock-cut NE dry ditch + grand 2-flight medieval stone staircase!
   flattenRect(ctx.height, ctx.W, ctx.D, cx + 0.4, cz - 24.0, 10.6, 6.2, hCrag, 4.6, ctx.rivers, ctx.padLock);
   flattenDisc(ctx.height, ctx.W, ctx.D, cryptX, cryptZ, hCrag, 3.6, 4.0, ctx.rivers, ctx.padLock);
-  // Lock the Le Castellas bailey courtyard flat at hCrag BEFORE carving the south switchback so the SE bailey wall & stables NEVER droop!
+  // Lock the Le Castellas bailey courtyard flat at hCrag BEFORE carving the south stairs so the bailey wall & stables NEVER droop!
   for (let gz = Math.round(cz - 30.2); gz <= Math.round(cz - 17.6); gz++) {
     for (let gx = Math.round(cx - 10.4); gx <= Math.round(cx + 11.2); gx++) {
       const idx = gz * ctx.W + gx;
@@ -526,11 +526,11 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
       ctx.padLock[idx] = 2;
     }
   }
-  // Carve authentic 5.5m-deep rock-cut dry ditch beneath Le Castellas's NE gate & piered trestle bridge (media_1798584406976_3ef21a40.jpg!)
+  // Carve authentic 5.5m-deep rock-cut dry ditch beneath Le Castellas's NE gate & piered trestle bridge
   flattenRect(ctx.height, ctx.W, ctx.D, cx + 15.8, cz - 23.8, 2.4, 5.2, hCrag - 5.5, 3.0, ctx.rivers, ctx.padLock);
   flattenDisc(ctx.height, ctx.W, ctx.D, cx + 21.8, cz - 23.8, hCrag - 0.2, 3.2, 6.0, ctx.rivers, ctx.padLock);
   paintRoadDisc(ctx, cx + 21.5, cz - 23.8, 1.8, 5, true);
-  // Mark steep crag slopes around Le Castellas as exposed rocky karst (tileType = 7) so continuous 3D karst strata sculpt seamlessly around the keep!
+  // Mark steep crag slopes around Le Castellas as exposed rocky karst (tileType = 7) so procedural rock cliffs sculpt seamlessly around the keep!
   for (let gz = Math.round(cz - 36); gz <= Math.round(cz - 13); gz++) {
     for (let gx = Math.round(cx - 19); gx <= Math.round(cx + 19); gx++) {
       const dx = Math.abs(gx - (cx + 0.5)), dz = Math.abs(gz - (cz - 23.8));
@@ -542,47 +542,45 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     flattenDisc(ctx.height, ctx.W, ctx.D, px, pz, hCrag, 1.6, 2.8, ctx.rivers, ctx.padLock);
     paintRoadDisc(ctx, px, pz, 1.4, 5, true);
   }
-  // Clean, well-separated 2-leg mountain gravel switchback climbing from Upper Parish Terrace (hMid=35.92) up to Le Castellas South Gatehouse (hCrag=47.8)!
-  const trailPts: Array<[number, number, number]> = [
-    [cx + 3.2, cz - 4.8, hMid],
-    [cx - 3.4, cz - 7.6, lerp(hMid, hCrag, 0.24)],
-    [cx - 9.2, cz - 10.2, lerp(hMid, hCrag, 0.48)],
-    [cx - 9.6, cz - 13.2, lerp(hMid, hCrag, 0.64)],
-    [cx - 3.8, cz - 15.2, lerp(hMid, hCrag, 0.84)],
-    [cx + 0.4, cz - 16.6, hCrag],
-    [cx + 0.4, cz - 19.2, hCrag],
-  ];
-  for (let i = 0; i < trailPts.length - 1; i++) {
-    const [ax, az, ah] = trailPts[i], [bx, bz, bh] = trailPts[i + 1];
-    for (let s = 0; s <= 22; s++) {
-      const t = s / 22, tx = lerp(ax, bx, t), tz = lerp(az, bz, t);
-      flattenDisc(ctx.height, ctx.W, ctx.D, tx, tz, lerp(ah, bh, t), 1.35, 2.2, ctx.rivers, ctx.padLock);
-      paintRoadDisc(ctx, tx, tz, 1.20, 5, true);
+  // Grand 2-flight carved medieval stone stairway climbing straight from Upper Parish Terrace (35.92m) up into Le Castellas South Gatehouse (41.05m)!
+  const stScale = 1.38, stRise = 1.85 * stScale, st1BaseY = hMid, stMidY = +(hMid + stRise).toFixed(2);
+  // Grade terrain cleanly below both stair flights (padLock=2) so zero terrain ever clips stair treads & Upper Parish stays 100% flat!
+  for (let gz = Math.round(cz - 17); gz <= Math.round(cz - 9); gz++) {
+    const u = clamp((cz - 8.1 - gz) / 9.8, 0, 1);
+    const stairY = lerp(st1BaseY, hCrag, u) - 0.32;
+    for (let gx = Math.round(cx - 0.8); gx <= Math.round(cx + 1.6); gx++) {
+      const idx = gz * ctx.W + gx;
+      ctx.height[idx] = stairY;
+      ctx.padLock[idx] = 2;
+      ctx.tileType[idx] = 6;
     }
   }
-  paintRoadDisc(ctx, cx + 0.4, cz - 17.8, 1.4, 5, true);
-  // Winding eastern ridge trail descending from the NE timber ditch bridge outer landing (cx+21.5, cz-23.8) down to the East Gate road!
+  placeInst(ctx, 'kit_cliff_stone_steps', cx + 0.4, cz - 10.6, 0, stScale, 'montaillou', 'Le Castellas Lower Castle Stairs', { yOverride: st1BaseY, skipOcc: true });
+  placeInst(ctx, 'kit_cliff_stone_steps', cx + 0.4, cz - 15.5, 0, stScale, 'montaillou', 'Le Castellas Upper Gatehouse Stairs', { yOverride: stMidY, skipOcc: true });
+  ctx.occ.addClearBox(cx + 0.4, cz - 13.0, 0, 2.0, 5.4, 'stairs');
+  paintRoadDisc(ctx, cx + 0.4, cz - 17.8, 1.5, 6, true);
+  // Winding eastern ridge trail descending smoothly (<= 0.28m/tile) from NE timber ditch bridge outer landing (42.0m) down to East Gate road (34.2m)!
   const neBridgeTrail: Array<[number, number, number]> = [
-    [cx + 21.5, cz - 23.8, hCrag - 0.2], [cx + 25.5, cz - 20.5, lerp(hCrag, hLow, 0.25)],
-    [cx + 27.5, cz - 13.5, lerp(hCrag, hLow, 0.52)], [cx + 27.0, cz - 4.5, lerp(hCrag, hLow, 0.78)],
-    [cx + 24.5, cz + 5.5, hLow],
+    [cx + 21.5, cz - 23.8, hCrag - 0.2], [cx + 26.8, cz - 20.0, lerp(hCrag, hLow, 0.22)],
+    [cx + 29.8, cz - 12.0, lerp(hCrag, hLow, 0.48)], [cx + 28.6, cz - 2.5, lerp(hCrag, hLow, 0.74)],
+    [cx + 25.0, cz + 5.8, hLow],
   ];
   for (let i = 0; i < neBridgeTrail.length - 1; i++) {
     const [ax, az, ah] = neBridgeTrail[i], [bx, bz, bh] = neBridgeTrail[i + 1];
-    for (let s = 0; s <= 18; s++) {
-      const t = s / 18, tx = lerp(ax, bx, t), tz = lerp(az, bz, t);
-      flattenDisc(ctx.height, ctx.W, ctx.D, tx, tz, lerp(ah, bh, t), 1.75, 4.2, ctx.rivers, ctx.padLock);
-      paintRoadDisc(ctx, tx, tz, 1.45, 5, true);
+    for (let s = 0; s <= 24; s++) {
+      const t = s / 24, tx = lerp(ax, bx, t), tz = lerp(az, bz, t);
+      gradeBridgeAbutment(ctx, tx, tz, lerp(ah, bh, t), 1.85, 4.4, true, true);
+      paintRoadDisc(ctx, tx, tz, 1.50, 5, true);
     }
   }
   // 2. Sculpt Montaillou's lower south terrace, middle market terrace & upper parish terrace
   flattenRect(ctx.height, ctx.W, ctx.D, cx, cz + 18.1, 18.5, 4.8, hSouth, 7.5, ctx.rivers, ctx.padLock);
   flattenRect(ctx.height, ctx.W, ctx.D, cx, cz + 7.2, 20.0, 7.2, hLow, 9.5, ctx.rivers, ctx.padLock);
   flattenRect(ctx.height, ctx.W, ctx.D, cx, cz - 6.0, 18.0, 4.8, hMid, 7.2, ctx.rivers, ctx.padLock);
-  // Smooth cobbled ramp linking South Gate (hSouth) up to Market Plaza (hLow)
+  // Smooth central cobbled street ramp connecting South Gate (hSouth) up to Market Terrace (hLow) without locking nearby Ostal foundations
   for (let s = 0; s <= 18; s++) {
-    const t = s / 18, rx = lerp(cx + 1.0, cx + 1.2, t), rz = lerp(cz + 22.1, cz + 11.5, t);
-    flattenDisc(ctx.height, ctx.W, ctx.D, rx, rz, lerp(hSouth, hLow, t), 2.4, 4.2, ctx.rivers, ctx.padLock);
+    const t = s / 18, rx = lerp(cx + 1.0, cx + 1.2, t), rz = lerp(cz + 21.8, cz + 11.2, t);
+    gradeBridgeAbutment(ctx, rx, rz, lerp(hSouth, hLow, t), 2.2, 3.4, true, false);
   }
   for (let dx = -16; dx <= 16; dx++) {
     const x = Math.round(cx + dx);
@@ -613,10 +611,10 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   placeInst(ctx, 'kit_stone_staircase_wide', cx, cz - 0.1, 0, 1.0, 'montaillou', 'Parish Terrace Stairs', { yOverride: hLow, skipOcc: true });
   ctx.occ.addClearBox(cx, cz - 0.1, 0, 2.0, 3.2, 'stairs');
   for (const wx of [-3.6, -7.6, -11.6, 3.6, 7.6, 11.6]) placeInst(ctx, 'kit_retaining_wall_straight', cx + wx, cz - 0.85, 0, 1.0, 'montaillou', undefined, { yOverride: hLow, occRadius: 1.6 });
-  for (const wx of [-12.0, -8.0, -4.0, 0.0, 4.0, 8.0, 12.0]) placeInst(ctx, 'kit_retaining_wall_straight', cx + wx, cz - 12.2, 0, 1.0, 'montaillou', undefined, { yOverride: hMid, occRadius: 1.35 });
+  for (const wx of [-12.0, -8.0, -4.4, 4.4, 8.0, 12.0]) placeInst(ctx, 'kit_retaining_wall_straight', cx + wx, cz - 12.2, 0, 1.0, 'montaillou', undefined, { yOverride: hMid, occRadius: 1.35 });
   for (const wx of [-14.2, -10.2, -6.2, -2.4, 5.2, 9.2, 13.2]) placeInst(ctx, 'kit_retaining_wall_straight', cx + wx, cz + 13.55, 0, 1.0, 'montaillou', undefined, { yOverride: hSouth, occRadius: 1.1 });
 
-  // 3. ZERO-GAP CLOSED LOOP #1: Le Castellas Upper Bailey Curtain Wall + 4 Bespoke Non-Repeating Sculpted 3D Limestone Crags!
+  // 3. ZERO-GAP CLOSED LOOP #1: Le Castellas Upper Bailey Curtain Wall (continuous procedural 3D karst rock cliffs wrap the entire escarpment & dry ditch!)
   const baileyPts: Array<[number, number]> = [
     [cx - 9.8, cz - 30.2], [cx + 10.6, cz - 30.2], [cx + 11.8, cz - 23.8],
     [cx + 10.2, cz - 17.8], [cx - 9.4, cz - 17.8], [cx - 11.0, cz - 24.0],
@@ -629,12 +627,6 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
       { edge: 1, t: 0.48, asset: 'kit_castellas_gatehouse', clearHalfW: 2.15, scale: 0.94, label: 'Le Castellas NE Ditch Gate', roadTile: 6 },
     ],
   });
-  // Bespoke non-repeating sculpted 3D limestone cliff crag massifs protruding boldly around Le Castellas escarpment (cleanly leaving South Gate switchback & NE ditch open!)
-  placeInst(ctx, 'kit_castellas_crag_west', cx - 11.4, cz - 24.0, 0, 1.12, 'montaillou', undefined, { yOverride: hCrag - 0.25, skipOcc: true });
-  placeInst(ctx, 'kit_castellas_crag_north', cx + 0.4, cz - 30.8, 0, 1.12, 'montaillou', undefined, { yOverride: hCrag - 0.25, skipOcc: true });
-  placeInst(ctx, 'kit_castellas_crag_east', cx + 11.4, cz - 28.0, 0, 1.00, 'montaillou', undefined, { yOverride: hCrag - 0.25, skipOcc: true });
-  placeInst(ctx, 'kit_castellas_crag_south', cx - 8.2, cz - 17.4, 0.10, 1.00, 'montaillou', undefined, { yOverride: hCrag - 0.35, skipOcc: true });
-  placeInst(ctx, 'kit_castellas_crag_south', cx + 8.4, cz - 17.4, -0.12, 1.02, 'montaillou', undefined, { yOverride: hCrag - 0.25, skipOcc: true });
   // NE dry-ditch piered timber trestle bridge spanning the real 5.5m rock-cut ditch outside eastern gate + intact 1310 Donjon Keep, Enterable Garrison Hall, Cistern, Stables & Foix Banners
   placeInst(ctx, 'kit_timber_trestle_bridge', cx + 15.8, cz - 23.8, 0, 1.04, 'montaillou', 'Le Castellas Ditch Bridge', { yOverride: hCrag - 0.16, skipOcc: true });
   const keep = placeInst(ctx, 'bldg_montaillou_chateau', cx - 4.4, cz - 25.4, 0.08, 1.22, 'montaillou', 'Château de Montaillou (Castellan Keep)', { registerDoorway: true, registerChimney: true, occRadius: 2.8, padY: hCrag });
@@ -707,8 +699,8 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
 
   // 6. ZERO-GAP CLOSED LOOP #3: Downslope Chapelle Notre-Dame-de-Carnesses Slightly Further Out, Turned Facing the Southern Road Out of Town!
   const chapX = cx + 11.5, chapZ = cz + 50.0, hChap = 24.5;
-  flattenRect(ctx.height, ctx.W, ctx.D, chapX, chapZ, 12.8, 10.8, hChap, 11.5, ctx.rivers, ctx.padLock);
-  // Real curving southern country road exiting Montaillou's South Gate right past Carnesses churchyard lich-gate!
+  flattenRect(ctx.height, ctx.W, ctx.D, chapX - 1.2, chapZ, 15.8, 10.8, hChap, 11.5, ctx.rivers, ctx.padLock);
+  // Real curving southern country road exiting Montaillou's South Gate right past Carnesses churchyard lich-gate (<= 0.30m/tile)!
   const southRoadPts: Array<[number, number, number]> = [
     [cx + 0.6, cz + 22.4, hSouth], [cx - 0.5, cz + 32.0, lerp(hSouth, hChap, 0.36)],
     [cx - 2.2, cz + 43.0, lerp(hSouth, hChap, 0.74)], [cx - 2.8, cz + 50.0, hChap],
@@ -716,9 +708,9 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   ];
   for (let i = 0; i < southRoadPts.length - 1; i++) {
     const [ax, az, ah] = southRoadPts[i], [bx, bz, bh] = southRoadPts[i + 1];
-    for (let s = 0; s <= 18; s++) {
-      const t = s / 18, px = lerp(ax, bx, t), pz = lerp(az, bz, t);
-      flattenDisc(ctx.height, ctx.W, ctx.D, px, pz, lerp(ah, bh, t), 2.3, 6.2, ctx.rivers, ctx.padLock);
+    for (let s = 0; s <= 22; s++) {
+      const t = s / 22, px = lerp(ax, bx, t), pz = lerp(az, bz, t);
+      gradeBridgeAbutment(ctx, px, pz, lerp(ah, bh, t), 2.3, 6.0, true, false);
       paintRoadDisc(ctx, px, pz, 1.75, 5, true);
     }
   }
@@ -1368,7 +1360,17 @@ function buildSilverMinesQuarry(ctx: GeneratorContext, site: RegionSite): void {
   const mineX = cx - fwdX * 6.5, mineZ = cz - fwdZ * 6.5;
   flattenDisc(ctx.height, ctx.W, ctx.D, cx + fwdX * 2.2, cz + fwdZ * 2.2, hMine, 15.5, 20.0, ctx.rivers, ctx.padLock);
   flattenDisc(ctx.height, ctx.W, ctx.D, cx, cz, hMine, 11.0, 4.0, ctx.rivers, ctx.padLock);
-  paintTileDisc(ctx, cx + fwdX * 1.5, cz + fwdZ * 1.5, 11.8, 5, true); paintTileDisc(ctx, cx + fwdX * 0.8, cz + fwdZ * 0.8, 7.6, 6, true);
+  // Keep Silver Mines quarry road tiles strictly in front of the quarry headwall (along >= -0.4) so roads never climb the sheer 14.5m quarry cliff!
+  for (let gz = Math.max(2, Math.floor(cz - 14)); gz <= Math.min(ctx.D - 3, Math.ceil(cz + 16)); gz++) {
+    for (let gx = Math.max(2, Math.floor(cx - 14)); gx <= Math.min(ctx.W - 3, Math.ceil(cx + 16)); gx++) {
+      const dx = gx - mineX, dz = gz - mineZ, along = dx * fwdX + dz * fwdZ;
+      if (along < -0.4) continue;
+      const d = Math.hypot(gx - (cx + fwdX * 1.5), gz - (cz + fwdZ * 1.5));
+      if (d <= 11.8 && ctx.tileType[gz * ctx.W + gx] !== 8 && ctx.rivers.waterDistGrid[gz * ctx.W + gx] >= 0.35) {
+        ctx.tileType[gz * ctx.W + gx] = d <= 7.6 ? 6 : 5;
+      }
+    }
+  }
   // Towering horseshoe limestone mountain quarry amphitheater behind mine portal (along < -0.60)
   const hillCX = mineX - fwdX * 14.5, hillCZ = mineZ - fwdZ * 14.5;
   for (let gz = Math.max(2, Math.floor(hillCZ - 26)); gz <= Math.min(ctx.D - 3, Math.ceil(hillCZ + 26)); gz++) {
@@ -1702,21 +1704,32 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     // Grade walkable East-side cliff ledge & cave alcove bench (z = 264..304, x = 665..672)
     flattenRect(ctx.height, ctx.W, ctx.D, gcX + 14.0, gcZ + 8.0, 2.8, 3.6, hAlcove, 4.2, ctx.rivers, ctx.padLock);
     flattenRect(ctx.height, ctx.W, ctx.D, gcX + 11.5, gcZ + 17.5, 2.6, 5.5, hLedge, 7.0, ctx.rivers, ctx.padLock);
-    // Smooth graded cliff ramp connecting East Arch Rim down to Cave Alcove terrace -> South Trail & SE gates[1]
+    // Smooth graded cliff ramp routed cleanly EAST of the locked alcove/ledge recess (gcX+18.4..20.5) so zero cliff walls cut through the trail!
     const seOuterH = getH(ctx, gcX + 18.5, gcZ + 24.0);
     const eastRamp: Array<[number, number, number]> = [
-      [gcX + 11.0, gcZ - 2.0, hRim], [gcX + 15.8, gcZ - 1.5, hRim - 0.8],
-      [gcX + 17.0, gcZ + 3.0, lerp(hRim, hAlcove, 0.55)], [gcX + 14.4, gcZ + 7.5, hAlcove],
-      [gcX + 13.4, gcZ + 14.0, lerp(hAlcove, hLedge, 0.5)], [gcX + 12.8, gcZ + 21.0, hLedge],
-      [gcX + 14.4, gcZ + 16.0, hLedge], [gcX + 16.8, gcZ + 22.0, lerp(hLedge, seOuterH, 0.5)],
-      [gcX + 18.5, gcZ + 24.0, seOuterH],
+      [gcX + 13.0, gcZ - 2.0, hRim], [gcX + 18.8, gcZ - 1.5, hRim - 0.8],
+      [gcX + 20.2, gcZ + 5.0, lerp(hRim, hLedge, 0.34)], [gcX + 19.6, gcZ + 14.0, lerp(hRim, hLedge, 0.68)],
+      [gcX + 17.6, gcZ + 22.0, lerp(hLedge, seOuterH, 0.45)], [gcX + 18.5, gcZ + 24.5, seOuterH],
     ];
     for (let i = 0; i < eastRamp.length - 1; i++) {
       const [ax, az, ah] = eastRamp[i], [bx, bz, bh] = eastRamp[i + 1];
+      for (let k = 0; k <= 18; k++) {
+        const t = k / 18, px = lerp(ax, bx, t), pz = lerp(az, bz, t);
+        gradeBridgeAbutment(ctx, px, pz, lerp(ah, bh, t), 1.9, 3.4, true, true);
+        paintRoadDisc(ctx, px, pz, 1.4, 5, true);
+      }
+    }
+    const ledgeJoin: Array<[number, number, number]> = [
+      [gcX + 19.6, gcZ + 14.0, lerp(hRim, hLedge, 0.68)], [gcX + 16.0, gcZ + 14.5, lerp(hRim, hLedge, 0.85)], [gcX + 12.4, gcZ + 14.5, hLedge],
+      [gcX + 17.6, gcZ + 22.0, lerp(hLedge, seOuterH, 0.45)], [gcX + 14.2, gcZ + 25.5, lerp(hLedge, seOuterH, 0.2)], [gcX + 11.2, gcZ + 27.0, hLedge],
+    ];
+    for (let i = 0; i < ledgeJoin.length - 1; i++) {
+      if (i === 2) continue;
+      const [ax, az, ah] = ledgeJoin[i], [bx, bz, bh] = ledgeJoin[i + 1];
       for (let k = 0; k <= 14; k++) {
         const t = k / 14, px = lerp(ax, bx, t), pz = lerp(az, bz, t);
-        flattenDisc(ctx.height, ctx.W, ctx.D, px, pz, lerp(ah, bh, t), 1.9, 3.2, ctx.rivers, ctx.padLock);
-        paintRoadDisc(ctx, px, pz, 1.4, 5, true);
+        gradeBridgeAbutment(ctx, px, pz, lerp(ah, bh, t), 1.85, 3.0, true, true);
+        paintRoadDisc(ctx, px, pz, 1.45, 5, true);
       }
     }
     // Explicitly carve & lock (padLock=2) the mid-cliff East smuggler bench, trestle chasm notches & cave alcove recess so ZERO terrain buries the ledges or trestles!
@@ -1807,44 +1820,70 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     s.spawnX = Math.round(gcX + 12); s.spawnZ = Math.round(gcZ + 10);
   }
 
-  // 06. Pog de Montségur — Soaring Conical Sculpted Karst Pinnacle, Closed Pentagonal Ruined Citadel, Zigzag Switchback & Memorial Stele
+  // 06. Pog de Montségur — Soaring Conical Sculpted Karst Pinnacle, Closed Pentagonal Ruined Citadel, 3-Flight Stone Pilgrim Stairway & Memorial Stele
   {
-    const s = sites.montsegur_crag, hM = clamp(Math.round(s.h * 2) / 2, 32.0, 68.0), hSum = hM + 14.5;
-    flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z - 4.8, hSum, 12.8, 13.5, ctx.rivers, ctx.padLock);
-    flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z + 16.0, hM, 10.0, 18.0, ctx.rivers, ctx.padLock);
-    // Zigzag switchback ramp connecting foot plaza up rocky pog face to summit citadel
-    for (let k = 0; k <= 34; k++) {
-      const t = k / 34, rx = s.x + Math.sin(t * Math.PI * 1.85) * 7.2, rz = lerp(s.z + 14.6, s.z + 1.8, t);
-      flattenDisc(ctx.height, ctx.W, ctx.D, rx, rz, lerp(hM, hSum, t), 2.1, 4.0, ctx.rivers, ctx.padLock);
-      paintRoadDisc(ctx, rx, rz, 1.45, 5, true);
+    const s = sites.montsegur_crag;
+    const southGroundH = getH(ctx, s.x + 2.5, s.z + 24.0);
+    const hM = clamp(Math.round(southGroundH * 2) / 2, 32.0, 68.0);
+    const stScale = 1.48, stRise = 1.85 * stScale, hSum = +(hM + 3 * stRise).toFixed(2);
+    flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z - 4.8, hSum, 9.6, 12.2, ctx.rivers, ctx.padLock);
+    flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z + 19.5, hM, 11.5, 16.0, ctx.rivers, ctx.padLock);
+    paintTileDisc(ctx, s.x, s.z - 4.8, 17.5, 7, true);
+    paintTileDisc(ctx, s.x, s.z - 4.8, 8.6, 6, true);
+    const msRing = makeRingPoints(s.x, s.z - 4.8, 10.4, 8.8, 5, Math.PI * 0.3);
+    const gateX = (msRing[0][0] + msRing[1][0]) * 0.5, gateZ = (msRing[0][1] + msRing[1][1]) * 0.5;
+    // Lock summit gate threshold at hSum and lower stair landing at hM, with recessed (-0.36m) stone bed under the 3 stair flights so zero terrain clips treads!
+    for (let gz = Math.floor(gateZ - 2.0); gz <= Math.floor(gateZ + 1.0); gz++) {
+      for (let gx = Math.round(gateX - 1.5); gx <= Math.round(gateX + 1.5); gx++) {
+        const idx = gz * ctx.W + gx;
+        ctx.height[idx] = hSum; ctx.padLock[idx] = 2; ctx.tileType[idx] = 6;
+      }
     }
-    paintTileDisc(ctx, s.x, s.z - 4.8, 17.5, 7, true); paintTileDisc(ctx, s.x, s.z - 4.8, 5.8, 6, true);
+    for (let gz = Math.floor(gateZ + 1.0) + 1; gz <= Math.floor(gateZ + 16.5); gz++) {
+      const u = clamp((gateZ + 16.58 - gz) / 15.60, 0, 1);
+      const stairBedY = lerp(hM, hSum, u) - 0.36;
+      for (let gx = Math.round(gateX - 1.2); gx <= Math.round(gateX + 1.2); gx++) {
+        const idx = gz * ctx.W + gx;
+        ctx.height[idx] = stairBedY; ctx.padLock[idx] = 2; ctx.tileType[idx] = 6;
+      }
+    }
+    for (let k = 0; k <= 16; k++) {
+      const t = k / 16, rx = lerp(gateX, s.x + 2.5, t), rz = lerp(gateZ + 17.2, s.z + 25.5, t);
+      gradeBridgeAbutment(ctx, rx, rz, lerp(hM, southGroundH, t), 2.4, 5.0, true, false);
+      paintRoadDisc(ctx, rx, rz, 1.75, 5, true);
+    }
+    placeInst(ctx, 'kit_cliff_stone_steps', gateX, +(gateZ + 13.92).toFixed(2), 0, stScale, 'montsegur_crag', 'Montségur Lower Pilgrim Stairs', { yOverride: hM, skipOcc: true });
+    placeInst(ctx, 'kit_cliff_stone_steps', gateX, +(gateZ + 8.78).toFixed(2), 0, stScale, 'montsegur_crag', 'Montségur Middle Crag Stairs', { yOverride: +(hM + stRise).toFixed(2), skipOcc: true });
+    placeInst(ctx, 'kit_cliff_stone_steps', gateX, +(gateZ + 3.64).toFixed(2), 0, stScale, 'montsegur_crag', 'Montségur Citadel Gate Stairs', { yOverride: +(hM + 2 * stRise).toFixed(2), skipOcc: true });
+    ctx.occ.addClearBox(gateX, gateZ + 8.8, 0, 2.4, 8.8, 'stairs');
+    paintRoadDisc(ctx, gateX, gateZ + 0.4, 1.6, 6, true);
+    paintRoadDisc(ctx, gateX, gateZ + 17.4, 2.2, 5, true);
     placeClosedWallLoop(wh, {
-      points: makeRingPoints(s.x, s.z - 4.8, 10.4, 8.8, 5, Math.PI * 0.3), closed: true,
+      points: msRing, closed: true,
       wallAsset: 'kit_montsegur_ruin_wall', wallHalfSpan: 2.30, cornerAsset: 'kit_castrum_round_turret', cornerScale: 0.76,
       region: 'montsegur_crag', padY: hSum,
       gates: [{ edge: 0, t: 0.5, asset: 'kit_castrum_arched_gate', clearHalfW: 2.0, scale: 0.94, label: 'Montségur Ruined Gate Arch', roadTile: 6 }],
     });
-    placeFramingGrove(ctx, 'montsegur_crag', s.x, s.z, 22, 48, 46, 0.30);
+    placeFramingGrove(ctx, 'montsegur_crag', s.x, s.z, 24, 50, 46, 0.30);
     placeInst(ctx, 'terrain_chateau_ruin', s.x - 2.4, s.z - 7.4, 0.35, 1.28, 'montsegur_crag', 'Château de Montségur (1244 Albigensian Ruin)', { occRadius: 3.1, padY: hSum });
-    const herm = placeInst(ctx, 'bldg_weeping_river_sanctum', s.x - 6.6, s.z + 14.3, yawToward(s.x - 6.6, s.z + 14.3, s.x, s.z + 16.0), 1.0, 'montsegur_crag', 'Pog de Montségur Pilgrim Hermitage', { registerDoorway: true, occRadius: 2.5, padY: hM });
-    connectDoorToTarget(ctx, herm, s.x, s.z + 16.0, 5);
+    const herm = placeInst(ctx, 'bldg_weeping_river_sanctum', s.x - 8.2, s.z + 18.0, yawToward(s.x - 8.2, s.z + 18.0, s.x, s.z + 19.5), 1.0, 'montsegur_crag', 'Pog de Montségur Pilgrim Hermitage', { registerDoorway: true, occRadius: 2.5, padY: hM });
+    connectDoorToTarget(ctx, herm, s.x, s.z + 19.5, 5);
     placeClosedWallLoop(wh, {
-      points: [[s.x - 10.8, s.z + 10.5], [s.x - 1.0, s.z + 10.5], [s.x - 1.0, s.z + 18.1], [s.x - 10.8, s.z + 18.1]],
+      points: [[s.x - 12.2, s.z + 14.2], [s.x - 3.2, s.z + 14.2], [s.x - 3.2, s.z + 21.8], [s.x - 12.2, s.z + 21.8]],
       closed: true, wallAsset: 'kit_drystone_wall_seg', wallHalfSpan: 2.12, cornerAsset: 'kit_drystone_corner_pier', region: 'montsegur_crag', padY: hM,
       gates: [{ edge: 1, t: 0.5, asset: 'kit_drystone_paddock_gate', clearHalfW: 1.8, scale: 0.94, roadTile: 5 }],
     });
     placeBatch(ctx, s.x, s.z, 'montsegur_crag', [
-      ['kit_prat_cremats_stele', 5.2, 16.8, 0.2, 1.18, 'Prat dels Cremats Memorial Stele (1244)', { occRadius: 1.0 }],
+      ['kit_prat_cremats_stele', 5.2, 18.8, 0.2, 1.18, 'Prat dels Cremats Memorial Stele (1244)', { occRadius: 1.0 }],
       ['terrain_loot_chest', 3.4, -5.8, 0.8, 1.0, 'Montségur Relic Coffer', { occRadius: 0.9 }],
-      ['terrain_road_signpost', 3.4, 20.0, -0.3, 1.0, 'Pog de Montségur Signpost', { occRadius: 0.8 }],
+      ['terrain_road_signpost', 3.6, 22.0, -0.3, 1.0, 'Pog de Montségur Signpost', { occRadius: 0.8 }],
       ['enemy_abbey_penitent', -1.8, -1.2, 0.4, 1.02, 'Oathbound Crag Warden', { occRadius: 0.8 }],
       ['enemy_coven_acolyte', 2.2, -3.4, -0.5, 1.0, 'Black Hearth Relic Seeker', { occRadius: 0.8 }],
       ['animal_mountain_goat', -7.8, 2.8, 0.7, 1.0, 'Montségur Summit Izard', { skipOcc: true }],
     ]);
-    addPickup(ctx, { id: 'pk_gentian_montsegur', zone: 'overworld', region: 'montsegur_crag', kind: 'herb', x: s.x + 6.8, z: s.z + 8.4, label: 'Summit Golden Gentian', itemId: 'mat_golden_gentian', qty: 2 });
-    s.spawnX = Math.round(s.x); s.spawnZ = Math.round(s.z + 16.0);
-    s.gates = [[s.x + 2.5, s.z + 21.0]];
+    addPickup(ctx, { id: 'pk_gentian_montsegur', zone: 'overworld', region: 'montsegur_crag', kind: 'herb', x: s.x + 5.2, z: s.z - 2.6, label: 'Summit Golden Gentian', itemId: 'mat_golden_gentian', qty: 2 });
+    s.spawnX = Math.round(s.x); s.spawnZ = Math.round(s.z + 19.0);
+    s.gates = [[s.x + 2.5, s.z + 23.0]];
   }
 
   // 07. Ax-les-Thermes — Gorge-Cradled Thermal Town, Continuous Stone River Quays, Steaming Bassin des Ladres, 4-Arch Hospice & Terraced Townhouses
@@ -2098,25 +2137,40 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     s.gates = [[s.x + 0.5, s.z + 15.5]];
   }
 
-  // 16. Watchtower Ridge — Proud Sheer Crag Promontory, Chasm Stone Viaduct Bridge, Closed Octagonal Dark Bastion & Blazing Beacon Tower
+  // 16. Watchtower Ridge — Proud Sheer Crag Promontory, Chasm Stone Viaduct Bridge Aligned Dead-Center to SW Bastion Gatehouse
   {
     const s = sites.watchtower_ridge, hW = clamp(Math.round(s.h * 2) / 2 + 8.0, 40.0, 82.0);
     flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z, hW, 13.8, 20.0, ctx.rivers, ctx.padLock);
-    // Carve dramatic 10.5m-deep rocky chasm trench directly outside the SW gatehouse & span it with walkable kit_chasm_stone_bridge!
-    const brX = s.x - 15.8, brZ = s.z + 6.6, brYaw = Math.atan2(-6.6, 15.8);
-    flattenDisc(ctx.height, ctx.W, ctx.D, brX, brZ, hW - 10.5, 4.4, 4.2, ctx.rivers, ctx.padLock);
-    const brCos = Math.cos(brYaw), brSin = Math.sin(brYaw);
-    flattenDisc(ctx.height, ctx.W, ctx.D, brX - brCos * 6.5, brZ + brSin * 6.5, hW, 3.2, 5.5, ctx.rivers, ctx.padLock);
-    flattenDisc(ctx.height, ctx.W, ctx.D, brX + brCos * 6.5, brZ - brSin * 6.5, hW, 3.2, 5.5, ctx.rivers, ctx.padLock);
-    paintRoadDisc(ctx, brX - brCos * 7.2, brZ + brSin * 7.2, 1.8, 5, true);
-    paintRoadDisc(ctx, brX + brCos * 7.2, brZ - brSin * 7.2, 1.8, 6, true);
-    placeInst(ctx, 'kit_chasm_stone_bridge', brX, brZ, brYaw, 1.05, 'watchtower_ridge', 'Watchtower Chasm Viaduct Bridge', { yOverride: hW - 0.14, skipOcc: true });
-    ctx.occ.addClearBox(brX, brZ, brYaw, 6.8, 2.4, 'bridge');
+    const wtRing = makeRingPoints(s.x, s.z, 11.4, 10.8, 8, Math.PI * 0.625);
+    const gMidX = (wtRing[0][0] + wtRing[1][0]) * 0.5, gMidZ = (wtRing[0][1] + wtRing[1][1]) * 0.5;
+    const outDx = gMidX - s.x, outDz = gMidZ - s.z, outL = Math.hypot(outDx, outDz) || 1;
+    const outUx = outDx / outL, outUz = outDz / outL;
+    // Align chasm trench & viaduct bridge dead-center along edge-0 gatehouse outward normal!
+    const brX = gMidX + outUx * 6.8, brZ = gMidZ + outUz * 6.8, brYaw = Math.atan2(outUz, -outUx);
+    gradeBridgeAbutment(ctx, gMidX + outUx * 0.8, gMidZ + outUz * 0.8, hW, 3.0, 3.4, true, false);
+    gradeBridgeAbutment(ctx, brX + outUx * 7.2, brZ + outUz * 7.2, hW, 4.8, 8.2, true, false);
     paintTileDisc(ctx, s.x, s.z, 17.5, 7, true);
     paintTileDisc(ctx, s.x, s.z, 10.4, 6, true);
+    // Carve rocky chasm trench strictly between the two bridge piers (|along| <= 4.4m) so both stone piers stay solidly grounded!
+    for (let gz = Math.round(brZ - 9); gz <= Math.round(brZ + 9); gz++) {
+      for (let gx = Math.round(brX - 9); gx <= Math.round(brX + 9); gx++) {
+        const dx = gx - brX, dz = gz - brZ;
+        const along = Math.abs(dx * outUx + dz * outUz), lat = Math.abs(-dx * outUz + dz * outUx);
+        if (along > 4.4 || lat > 7.6) continue;
+        const uA = along <= 2.1 ? 1 : 0.5 * (1 + Math.cos(((along - 2.1) / 2.3) * Math.PI));
+        const uL = lat <= 4.6 ? 1 : 0.5 * (1 + Math.cos(((lat - 4.6) / 3.0) * Math.PI));
+        const idx = gz * ctx.W + gx;
+        ctx.height[idx] = lerp(ctx.height[idx], hW - 6.2, uA * uL);
+        if (uA * uL > 0.25) { ctx.tileType[idx] = 7; ctx.padLock[idx] = 2; }
+      }
+    }
+    paintRoadDisc(ctx, gMidX + outUx * 0.8, gMidZ + outUz * 0.8, 2.0, 6, true);
+    paintRoadDisc(ctx, brX + outUx * 6.8, brZ + outUz * 6.8, 2.2, 5, true);
+    placeInst(ctx, 'kit_chasm_stone_bridge', brX, brZ, brYaw, 1.05, 'watchtower_ridge', 'Watchtower Chasm Viaduct Bridge', { yOverride: hW - 0.14, skipOcc: true });
+    ctx.occ.addClearBox(brX, brZ, brYaw, 6.8, 2.4, 'bridge');
     // 100% closed octagonal dark-stone crenellated bastion wall + square bastion gatehouse!
     placeClosedWallLoop(wh, {
-      points: makeRingPoints(s.x, s.z, 11.4, 10.8, 8, Math.PI * 0.625), closed: true,
+      points: wtRing, closed: true,
       wallAsset: 'kit_bastion_dark_wall', wallHalfSpan: 2.22, cornerAsset: 'kit_castrum_round_turret', cornerScale: 0.78,
       region: 'watchtower_ridge', padY: hW,
       gates: [
@@ -2139,7 +2193,7 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     placeInst(ctx, 'enemy_brigand_archer', s.x + 3.6, s.z - 4.6, -0.9, 1.0, 'watchtower_ridge', 'Ridge Crossbowman Sentry', { occRadius: 0.8 });
     placeInst(ctx, 'animal_mountain_goat', s.x - 13.0, s.z + 5.0, 0.7, 1.0, 'watchtower_ridge', 'Precipice Izard', { skipOcc: true });
     s.spawnX = Math.round(s.x - 1.5); s.spawnZ = Math.round(s.z + 6.2);
-    s.gates = [[brX - brCos * 9.5, brZ + brSin * 9.5]];
+    s.gates = [[brX + outUx * 9.5, brZ + outUz * 9.5]];
   }
 }
 
@@ -2274,38 +2328,44 @@ function scatterWildernessBiomes(ctx: GeneratorContext): void {
   }
 }
 
-// Post-POI road corridor relaxation: guarantees every road entering any flattened village/hamlet/gorge pad or river bridge grades smoothly (<= 0.24m/m)!
-function relaxRoadCorridors(ctx: GeneratorContext): void {
+// Post-POI road corridor Lipschitz slope solver: guarantees EVERY road across the 960×960 world grades smoothly (<= 0.28m/m) with zero cliff steps!
+function relaxRoadCorridors(ctx: GeneratorContext, protectMask?: Uint8Array): void {
   for (const { pts, locked, bridgeH } of ctx.roadPolylines) {
     if (pts.length < 2) continue;
+    const n = pts.length;
     const roadH = pts.map(([rx, rz], k) => bridgeH?.get(k) ?? getH(ctx, rx, rz));
-    const effLocked = new Set<number>(locked);
-    for (let k = 0; k < pts.length; k++) {
-      if (bridgeH?.has(k)) { effLocked.add(k); continue; }
+    const hardLock = new Set<number>();
+    for (let k = 0; k < n; k++) {
+      if (k === 0 || k === n - 1 || locked.has(k) || bridgeH?.has(k)) { hardLock.add(k); continue; }
       const idx = Math.round(pts[k][1]) * ctx.W + Math.round(pts[k][0]);
-      if (ctx.padLock[idx] > 0 || ctx.roadNoGo[idx] > 0) effLocked.add(k);
+      if (ctx.padLock[idx] === 2 || ctx.roadNoGo[idx] === 2 || protectMask?.[idx]) hardLock.add(k);
     }
-    for (let pass = 0; pass < 72; pass++) {
-      for (let k = 1; k < roadH.length - 1; k++) {
-        if (effLocked.has(k)) continue;
+    // Exact forward + backward Lipschitz slope clamping + gentle smoothing between hard-locked anchors!
+    const maxGrade = 0.28;
+    for (let pass = 0; pass < 24; pass++) {
+      for (let k = 1; k < n; k++) {
+        if (hardLock.has(k)) continue;
+        const d = Math.max(0.5, Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+        const lim = maxGrade * d;
+        roadH[k] = clamp(roadH[k], roadH[k - 1] - lim, roadH[k - 1] + lim);
+      }
+      for (let k = n - 2; k >= 0; k--) {
+        if (hardLock.has(k)) continue;
+        const d = Math.max(0.5, Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]));
+        const lim = maxGrade * d;
+        roadH[k] = clamp(roadH[k], roadH[k + 1] - lim, roadH[k + 1] + lim);
+      }
+      for (let k = 1; k < n - 1; k++) {
+        if (hardLock.has(k)) continue;
         roadH[k] = roadH[k] * 0.5 + (roadH[k - 1] + roadH[k + 1]) * 0.25;
       }
-      for (let k = 0; k < roadH.length - 1; k++) {
-        const d = Math.max(0.5, Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]));
-        const maxD = 0.24 * d, diff = roadH[k + 1] - roadH[k];
-        if (Math.abs(diff) > maxD) {
-          const mid = (roadH[k] + roadH[k + 1]) * 0.5, half = Math.sign(diff) * maxD * 0.5;
-          if (!effLocked.has(k)) roadH[k] = mid - half;
-          if (!effLocked.has(k + 1)) roadH[k + 1] = mid + half;
-        }
-      }
     }
-    for (let k = 0; k < pts.length - 1; k++) {
+    for (let k = 0; k < n - 1; k++) {
       const [ax, az] = pts[k], [bx, bz] = pts[k + 1], steps = Math.max(2, Math.ceil(Math.hypot(bx - ax, bz - az) * 2));
       for (let s = 0; s <= steps; s++) {
         const t = s / steps, px = lerp(ax, bx, t), pz = lerp(az, bz, t), pidx = Math.round(pz) * ctx.W + Math.round(px);
-        if (!ctx.roadNoGo[pidx] && ctx.rivers.waterDist(px, pz) >= 0.65) {
-          gradeBridgeAbutment(ctx, px, pz, lerp(roadH[k], roadH[k + 1], t), 2.35, 8.2, false);
+        if (ctx.roadNoGo[pidx] !== 2 && !protectMask?.[pidx] && ctx.rivers.waterDist(px, pz) >= 0.65) {
+          gradeBridgeAbutment(ctx, px, pz, lerp(roadH[k], roadH[k + 1], t), 2.35, 8.6, false, !protectMask);
         }
       }
     }
