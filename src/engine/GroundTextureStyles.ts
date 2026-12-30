@@ -16,7 +16,7 @@ export interface GroundSurfaceGroup {
 }
 
 export const GROUND_PRESET_DEFS: GroundPresetDef[] = [
-  { id: 'default', icon: '🗺️', label: 'Classic (Default)', shortDesc: 'Original soft-blended Montaillou ground textures (default).', grass: 'default', road: 'default', paved: 'default', rock: 'default' },
+  { id: 'default', icon: '🗺️', label: 'Classic Original', shortDesc: 'Original soft-blended Montaillou ground textures.', grass: 'default', road: 'default', paved: 'default', rock: 'default' },
   { id: 'pyrenean_detailed', icon: '🏔️', label: 'Pyrenean Realism', shortDesc: 'Crisp fescue & clover turf, wagon-rutted gravel roads, irregular river-cobbles & stratified karst.', grass: 'alpine_clover', road: 'rutted_gravel', paved: 'river_cobble_lause', rock: 'stratified_karst' },
   { id: 'handpainted_storybook', icon: '🎨', label: 'Painterly Storybook', shortDesc: 'Gouache brushstroke grass tufts, warm ochre stepping-stone paths & beveled fieldstone cobbles.', grass: 'painterly_tufts', road: 'ochre_stepping', paved: 'storybook_fieldstone', rock: 'painterly_crag' },
   { id: 'lush_wildflower', icon: '🌼', label: 'Wildflower Meadow', shortDesc: 'Emerald spring pasture with daisies, buttercups & thyme, mossy loam trails & moss-jointed Roman stone.', grass: 'wildflower_meadow', road: 'mossy_loam', paved: 'mossy_roman', rock: 'sprouting_terrace' },

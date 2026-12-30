@@ -50,8 +50,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   theme: 'obsidian', musicVolume: 0.65, sfxVolume: 0.7, musicMuted: false,
   autoRegionMusic: true, ambientAudio: true, preferredTrackOverride: null,
   lighting: 'tabletop', lightingCustom: clonePresetSliders('tabletop'), lightingCustomized: false,
-  groundTexturePreset: 'default', groundGrassStyle: 'preset', groundRoadStyle: 'preset',
-  groundPavedStyle: 'preset', groundRockStyle: 'preset', groundMicroDetail: 1.0,
+  groundTexturePreset: 'autumn_ochre', groundGrassStyle: 'preset', groundRoadStyle: 'preset',
+  groundPavedStyle: 'default', groundRockStyle: 'preset', groundMicroDetail: 1.0, groundDefaultsV: 2,
   cliffPreset: 'auto_regional', cliffParams: cloneCliffPresetParams('auto_regional'), cliffCustomized: false,
   waterPreset: 'classic', waterParams: cloneWaterPresetParams('classic'), waterCustomized: false,
   showGrid: true, showMovementPath: true, streetView: false, highQualityShadows: true, cameraFollowOnMove: true,
@@ -63,16 +63,17 @@ function normalizeSettings(parsed?: Partial<GameSettings>): GameSettings {
   const legacyUntouched = parsed.lightingCustom === undefined && parsed.lighting === 'golden';
   const lighting: LightingPreset = legacyUntouched ? 'tabletop' : getLightingPresetDef(parsed.lighting ?? 'tabletop').id;
   const presetSliders = clonePresetSliders(lighting);
-  const gPreset: GroundTexturePreset = VALID_GROUND_PRESETS.has(parsed.groundTexturePreset ?? '')
-    ? (parsed.groundTexturePreset as GroundTexturePreset) : 'default';
-  const gGrass: GroundGrassStyle = VALID_SURFACE_STYLES.groundGrassStyle.has(parsed.groundGrassStyle ?? '')
-    ? (parsed.groundGrassStyle as GroundGrassStyle) : 'preset';
-  const gRoad: GroundRoadStyle = VALID_SURFACE_STYLES.groundRoadStyle.has(parsed.groundRoadStyle ?? '')
-    ? (parsed.groundRoadStyle as GroundRoadStyle) : 'preset';
-  const gPaved: GroundPavedStyle = VALID_SURFACE_STYLES.groundPavedStyle.has(parsed.groundPavedStyle ?? '')
-    ? (parsed.groundPavedStyle as GroundPavedStyle) : 'preset';
-  const gRock: GroundRockStyle = VALID_SURFACE_STYLES.groundRockStyle.has(parsed.groundRockStyle ?? '')
-    ? (parsed.groundRockStyle as GroundRockStyle) : 'preset';
+  const legacyGroundUntouched = !parsed.groundDefaultsV
+    && (!parsed.groundTexturePreset || parsed.groundTexturePreset === 'default')
+    && (!parsed.groundGrassStyle || parsed.groundGrassStyle === 'preset') && (!parsed.groundRoadStyle || parsed.groundRoadStyle === 'preset')
+    && (!parsed.groundPavedStyle || parsed.groundPavedStyle === 'preset') && (!parsed.groundRockStyle || parsed.groundRockStyle === 'preset');
+  const gPreset: GroundTexturePreset = legacyGroundUntouched ? 'autumn_ochre'
+    : VALID_GROUND_PRESETS.has(parsed.groundTexturePreset ?? '') ? (parsed.groundTexturePreset as GroundTexturePreset) : DEFAULT_SETTINGS.groundTexturePreset;
+  const gGrass: GroundGrassStyle = VALID_SURFACE_STYLES.groundGrassStyle.has(parsed.groundGrassStyle ?? '') ? (parsed.groundGrassStyle as GroundGrassStyle) : 'preset';
+  const gRoad: GroundRoadStyle = VALID_SURFACE_STYLES.groundRoadStyle.has(parsed.groundRoadStyle ?? '') ? (parsed.groundRoadStyle as GroundRoadStyle) : 'preset';
+  const gPaved: GroundPavedStyle = legacyGroundUntouched ? 'default'
+    : VALID_SURFACE_STYLES.groundPavedStyle.has(parsed.groundPavedStyle ?? '') ? (parsed.groundPavedStyle as GroundPavedStyle) : (parsed.groundTexturePreset ? 'preset' : DEFAULT_SETTINGS.groundPavedStyle);
+  const gRock: GroundRockStyle = VALID_SURFACE_STYLES.groundRockStyle.has(parsed.groundRockStyle ?? '') ? (parsed.groundRockStyle as GroundRockStyle) : 'preset';
   const rawMicro = parsed.groundMicroDetail;
   const groundMicroDetail = typeof rawMicro === 'number' && Number.isFinite(rawMicro)
     ? Math.max(0, Math.min(1.6, rawMicro)) : 1.0;
@@ -86,7 +87,7 @@ function normalizeSettings(parsed?: Partial<GameSettings>): GameSettings {
   return {
     ...DEFAULT_SETTINGS, ...parsed, lighting,
     groundTexturePreset: gPreset, groundGrassStyle: gGrass, groundRoadStyle: gRoad,
-    groundPavedStyle: gPaved, groundRockStyle: gRock, groundMicroDetail,
+    groundPavedStyle: gPaved, groundRockStyle: gRock, groundMicroDetail, groundDefaultsV: 2,
     cliffPreset, cliffParams, cliffCustomized: Boolean(parsed.cliffCustomized && parsed.cliffParams),
     waterPreset, waterParams, waterCustomized: Boolean(parsed.waterCustomized && parsed.waterParams),
     lightingCustom: parsed.lightingCustom ? { ...presetSliders, ...parsed.lightingCustom } : presetSliders,
@@ -411,10 +412,8 @@ class GameStateStore {
   }
   public resetGroundTexturesToDefault(): void {
     this.updateSettings({
-      groundTexturePreset: 'default',
-      groundGrassStyle: 'preset', groundRoadStyle: 'preset',
-      groundPavedStyle: 'preset', groundRockStyle: 'preset',
-      groundMicroDetail: 1.0,
+      groundTexturePreset: 'autumn_ochre', groundGrassStyle: 'preset', groundRoadStyle: 'preset',
+      groundPavedStyle: 'default', groundRockStyle: 'preset', groundMicroDetail: 1.0, groundDefaultsV: 2,
     });
   }
   public selectCliffPreset(preset: CliffRockPreset, opts?: { silentUi?: boolean }): void {

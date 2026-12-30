@@ -119,7 +119,7 @@ export interface GameSettings {
   groundRoadStyle: GroundRoadStyle;
   groundPavedStyle: GroundPavedStyle;
   groundRockStyle: GroundRockStyle;
-  groundMicroDetail: number;
+  groundMicroDetail: number; groundDefaultsV?: number;
   cliffPreset: CliffRockPreset;
   cliffParams: CliffGeneratorParams;
   cliffCustomized: boolean;

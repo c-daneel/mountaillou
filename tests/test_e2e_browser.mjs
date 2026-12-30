@@ -1373,8 +1373,11 @@ try {
     const liveActive = await page.evaluate(() => document.querySelector('#modal-backdrop')?.classList.contains('lighting-live-mode'));
     assert.equal(liveActive, true, 'Ground tab must enable live-preview backdrop (.lighting-live-mode)');
 
-    const initialPreset = await page.evaluate(() => window.__MONT_GAME__.store.state.settings.groundTexturePreset);
-    assert.equal(initialPreset, 'default', `Expected initial groundTexturePreset to be default, got ${initialPreset}`);
+    const initialGround = await page.evaluate(() => {
+      const s = window.__MONT_GAME__.store.state.settings;
+      return { preset: s.groundTexturePreset, grass: s.groundGrassStyle, road: s.groundRoadStyle, paved: s.groundPavedStyle, rock: s.groundRockStyle };
+    });
+    assert.deepEqual(initialGround, { preset: 'autumn_ochre', grass: 'preset', road: 'preset', paved: 'default', rock: 'preset' }, `Unexpected initial ground styling: ${JSON.stringify(initialGround)}`);
 
     await page.click('[data-settings-pane="ground"] [data-set-ground-preset="pyrenean_detailed"]');
     await page.waitForTimeout(180);
@@ -1398,7 +1401,7 @@ try {
       const s = window.__MONT_GAME__.store.state.settings;
       return { preset: s.groundTexturePreset, grass: s.groundGrassStyle, road: s.groundRoadStyle, paved: s.groundPavedStyle, rock: s.groundRockStyle };
     });
-    assert.deepEqual(resetState, { preset: 'default', grass: 'preset', road: 'preset', paved: 'preset', rock: 'preset' });
+    assert.deepEqual(resetState, { preset: 'autumn_ochre', grass: 'preset', road: 'preset', paved: 'default', rock: 'preset' });
 
     // Switch to Cliffs Debug Tab -> verify live-preview mode, presets, slider update & reset
     await page.click('[data-settings-tab="cliffs"]');

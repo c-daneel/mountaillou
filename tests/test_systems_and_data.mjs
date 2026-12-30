@@ -742,14 +742,25 @@ try {
     setActiveQuadrupedWalkCycle('natural_4beat');
   });
 
-  // 20. Ground Texture Debug Switcher presets, per-surface mix bitmasks & default preservation
-  check('Ground Texture Debug Switcher defaults to classic, resolves custom slot bitmasks & emits settings events', () => {
+  // 20. Ground Texture Debug Switcher presets, per-surface mix bitmasks & default Golden Autumn + Classic Cobbles
+  check('Ground Texture Debug Switcher defaults to Golden Autumn + Classic Cobbles, resolves custom slot bitmasks & emits settings events', () => {
     assert.equal(GROUND_PRESET_DEFS.length, 6);
     assert.equal(GROUND_SURFACE_GROUPS.length, 4);
     gameStore.resetGroundTexturesToDefault();
-    assert.equal(gameStore.state.settings.groundTexturePreset, 'default');
+    assert.equal(gameStore.state.settings.groundTexturePreset, 'autumn_ochre');
+    assert.equal(gameStore.state.settings.groundGrassStyle, 'preset');
     assert.equal(gameStore.state.settings.groundRoadStyle, 'preset');
-    assert.equal(resolveEffectiveSlotVariants(gameStore.state.settings).customSlotBits, 0);
+    assert.equal(gameStore.state.settings.groundPavedStyle, 'default');
+    assert.equal(gameStore.state.settings.groundRockStyle, 'preset');
+    assert.equal(gameStore.state.settings.groundMicroDetail, 1.0);
+    const defSlots = resolveEffectiveSlotVariants(gameStore.state.settings);
+    const expectedDefaultBits = 4095 - ((1 << 4) | (1 << 6) | (1 << 11));
+    assert.equal(defSlots.customSlotBits, expectedDefaultBits);
+    assert.equal(defSlots.slots[0], 'autumn_heath');
+    assert.equal(defSlots.slots[5], 'autumn_leaf_track');
+    assert.equal(defSlots.slots[4], 'default');
+    assert.equal(defSlots.slots[6], 'default');
+    assert.equal(defSlots.slots[7], 'harvest_stubble');
 
     let settingsEvents = 0;
     const unsub = eventBus.on('world:settingsChanged', () => { settingsEvents++; });
@@ -758,22 +769,25 @@ try {
     assert.equal(resolveEffectiveSlotVariants(gameStore.state.settings).customSlotBits, 4095);
     assert.ok(settingsEvents >= 1, 'Selecting ground texture preset must emit world:settingsChanged');
 
-    // Mix default preset with ONLY Dirt Road override -> only slot 5 bit set
+    // Classic Original preset returns original default texture untouched
+    const dummyDefault = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
     gameStore.selectGroundTexturePreset('default');
+    const classicRes = resolveGroundAtlas(gameStore.state.settings, dummyDefault);
+    assert.equal(classicRes.customSlotBits, 0);
+    assert.equal(classicRes.texture, dummyDefault, 'Classic Original preset must return original default texture untouched');
+
+    // Mix Classic Original preset with ONLY Dirt Road override -> only slot 5 bit set
     gameStore.updateSettings({ groundRoadStyle: 'rutted_gravel' });
     const mixed = resolveEffectiveSlotVariants(gameStore.state.settings);
     assert.equal(mixed.customSlotBits, 1 << 5, `Expected only slot 5 custom bit (32), got ${mixed.customSlotBits}`);
     assert.equal(mixed.slots[0], 'default');
     assert.equal(mixed.slots[5], 'rutted_gravel');
-    const dummyDefault = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
     const atlasRes = resolveGroundAtlas(gameStore.state.settings, dummyDefault);
     assert.equal(atlasRes.customSlotBits, 1 << 5);
     assert.notEqual(atlasRes.texture, dummyDefault, 'Custom mix should return composite/stub texture instead of default');
 
     gameStore.resetGroundTexturesToDefault();
-    const defRes = resolveGroundAtlas(gameStore.state.settings, dummyDefault);
-    assert.equal(defRes.customSlotBits, 0);
-    assert.equal(defRes.texture, dummyDefault, 'Default preset must return original default texture untouched');
+    assert.equal(resolveGroundAtlas(gameStore.state.settings, dummyDefault).customSlotBits, expectedDefaultBits);
     unsub();
   });
 

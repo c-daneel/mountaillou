@@ -120,14 +120,14 @@ export class SettingsView {
         <div data-settings-pane="ground" style="display:flex;flex-direction:column;gap:12px">
           <section><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><h3 class="font-display" style="font-size:14px;color:var(--accent)">🌿 Ground Textures (Debug)</h3><span class="badge" id="ground-active-badge"></span></div>
-              <button class="btn btn-sm" id="btn-ground-reset" title="Restore original default ground textures">↺ Reset Default</button></div>
+              <button class="btn btn-sm" id="btn-ground-reset" title="Restore default Golden Autumn Heath + Classic Cobbles ground styling">↺ Reset Default</button></div>
             <div class="lighting-preset-grid">${GROUND_PRESET_DEFS.map((p) => `<button class="btn btn-sm lighting-preset-btn" data-set-ground-preset="${p.id}"><span>${p.icon} ${p.label}</span></button>`).join('')}</div>
             <div id="ground-preset-desc" style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.35;min-height:2.7em"></div></section>
           <section class="card" style="display:flex;flex-direction:column;gap:10px">
             ${GROUND_SURFACE_GROUPS.map((g) => `<div style="display:flex;flex-direction:column;gap:5px"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><span style="font-size:12px;font-weight:700;color:var(--text-primary)">${g.title}</span><span style="font-size:10.5px;color:var(--text-muted)">${g.hint}</span></div>
               <div style="display:flex;gap:5px;flex-wrap:wrap">${g.options.map((o) => `<button class="btn btn-sm" data-ground-surface="${g.key}" data-ground-style="${o.id}">${o.label}</button>`).join('')}</div></div>`).join('')}
             <label class="lighting-slider-row" style="padding-top:6px;border-top:1px solid var(--border-muted)"><div class="lighting-slider-head"><span class="lighting-slider-name">Surface Micro-Detail & Anti-Tiling</span><strong class="lighting-slider-val" id="val-ground-detail"></strong></div>
-              <input type="range" min="0" max="1.6" step="0.05" id="slider-ground-detail" class="lighting-range-input" /><span class="lighting-slider-hint">Applies to custom ground styles (Classic Default stays 100% unchanged)</span></label>
+              <input type="range" min="0" max="1.6" step="0.05" id="slider-ground-detail" class="lighting-range-input" /><span class="lighting-slider-hint">Applies to procedural ground surfaces (Classic tiles stay unchanged)</span></label>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border-muted)"><button class="btn btn-sm" id="ground-grid-toggle-btn"></button><span style="font-size:10.5px;color:var(--text-muted)">Changes hot-swap instantly on live terrain</span></div></section></div>
         <div data-settings-pane="cliffs" style="display:flex;flex-direction:column;gap:12px">
           <section><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
@@ -322,15 +322,13 @@ export class SettingsView {
   private syncGroundSection(container: HTMLElement): void {
     const s = gameStore.state.settings;
     const def = GROUND_PRESET_MAP[s.groundTexturePreset] ?? GROUND_PRESET_MAP.default;
-    const isMixed = s.groundGrassStyle !== 'preset' || s.groundRoadStyle !== 'preset'
-      || s.groundPavedStyle !== 'preset' || s.groundRockStyle !== 'preset';
-    const isPureDefault = s.groundTexturePreset === 'default' && !isMixed && Math.abs(s.groundMicroDetail - 1.0) < 0.01;
-    const badge = container.querySelector<HTMLElement>('#ground-active-badge');
-    const desc = container.querySelector<HTMLElement>('#ground-preset-desc');
-    if (badge) badge.textContent = isMixed ? `✨ Custom Mix (${def.label})` : `${def.icon} ${def.label}`;
-    if (desc) desc.textContent = isMixed
-      ? `Custom per-surface mix over ${def.label}. Pick any pack above or click ↺ Reset Default.`
-      : def.shortDesc;
+    const isMixed = s.groundGrassStyle !== 'preset' || s.groundRoadStyle !== 'preset' || s.groundPavedStyle !== 'preset' || s.groundRockStyle !== 'preset';
+    const isPureDefault = s.groundTexturePreset === 'autumn_ochre' && s.groundGrassStyle === 'preset' && s.groundRoadStyle === 'preset' && s.groundPavedStyle === 'default' && s.groundRockStyle === 'preset' && Math.abs(s.groundMicroDetail - 1.0) < 0.01;
+    const badge = container.querySelector<HTMLElement>('#ground-active-badge'), desc = container.querySelector<HTMLElement>('#ground-preset-desc');
+    if (badge) badge.textContent = isPureDefault ? '🍂 Default (Autumn + Classic Cobbles)' : isMixed ? `✨ Custom Mix (${def.label})` : `${def.icon} ${def.label}`;
+    if (desc) desc.textContent = isPureDefault
+      ? 'Default Montaillou ground styling: Golden Autumn Heath turf, leaf-verge trails & harvest fields with Classic town cobbles & castle flagstones.'
+      : isMixed ? `Custom per-surface mix over ${def.label}. Pick any pack above or click ↺ Reset Default.` : def.shortDesc;
     const resetBtn = container.querySelector<HTMLButtonElement>('#btn-ground-reset');
     if (resetBtn) { resetBtn.disabled = isPureDefault; resetBtn.style.opacity = isPureDefault ? '0.45' : '1'; }
     container.querySelectorAll<HTMLElement>('[data-set-ground-preset]').forEach((el) => {
