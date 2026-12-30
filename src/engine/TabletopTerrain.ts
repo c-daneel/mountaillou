@@ -666,8 +666,8 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
             const invS = 1 / Math.max(sl, 1e-4), nx = -gxH * invS, nz = -gzH * invS;
             const rw = Math.min(1, Math.max((sl - 0.34) / 0.48, tt === 7 || tt === 15 ? 0.45 : 0));
             const strata = Math.sin(h * 1.45 + karstNoise2(gx * 0.08, gz * 0.08) * 3.2) * 0.10;
-            const recess = sl >= 0.70 ? -0.14 * rw : 0;
-            const push = Math.max(-0.24, Math.min(0.12, strata * rw + recess));
+            const recess = sl >= 0.72 && currentCliffPreset !== 'terrain_only' ? -0.42 * rw : 0;
+            const push = Math.max(-0.50, Math.min(0.10, strata * rw + recess));
             vx = gx + nx * push; vz = gz + nz * push;
           }
         }
@@ -696,20 +696,20 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
   const CHUNK = isOverworld && W >= 400 ? 64 : 48, STEPS: readonly [number, number, number, number] = [1, 2, 4, 8];
   const cliffMat = isOverworld ? getCliffRockMaterial() : null;
   const swGl = isSoftwareGlEnv();
-  const maxCliffTier = swGl ? 0 : 2;
+  const maxCliffTier = swGl ? 0 : 3;
   const zoneCliffRebuilders: Array<() => void> = [];
   const pendingCliffJobs: Array<() => void> = [];
   let cliffPumpTimer = 0;
-  const scheduleCliffPump = (delayMs = 18) => {
+  const scheduleCliffPump = (delayMs = 14) => {
     if (cliffPumpTimer || pendingCliffJobs.length === 0 || typeof setTimeout !== 'function') return;
     cliffPumpTimer = setTimeout(() => {
       cliffPumpTimer = 0;
       let done = 0;
-      while (pendingCliffJobs.length > 0 && done < 3) {
+      while (pendingCliffJobs.length > 0 && done < 4) {
         pendingCliffJobs.shift()!();
         done++;
       }
-      if (pendingCliffJobs.length > 0) scheduleCliffPump(18);
+      if (pendingCliffJobs.length > 0) scheduleCliffPump(14);
     }, delayMs) as unknown as number;
   };
   for (let cz = 0; cz < D - 1; cz += CHUNK) for (let cx = 0; cx < W - 1; cx += CHUNK) {
@@ -723,7 +723,7 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
     mesh.visible = startTier !== -1;
     mesh.castShadow = startTier === 0 || startTier === 1;
     mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); group.add(mesh); terrainMeshes.push(mesh);
-    const cliffGeos: [THREE.BufferGeometry | null, THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [null, null, null];
+    const cliffGeos: [THREE.BufferGeometry | null, THREE.BufferGeometry | null, THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [null, null, null, null];
     let cliffMesh: THREE.Mesh | null = null;
     let cliffQueued = false;
     if (isOverworld && cliffMat) {
@@ -735,14 +735,14 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
     const buildCliffNow = (t: -1 | 0 | 1 | 2 | 3) => {
       if (!cliffMesh) return;
       if (t === -1 || t > maxCliffTier || currentCliffPreset === 'terrain_only') { cliffMesh.visible = false; return; }
-      const lod: 0 | 1 | 2 = swGl ? 1 : (t === 0 ? 0 : t === 1 ? 1 : 2);
+      const lod: 0 | 1 | 2 | 3 = swGl ? 2 : (t as 0 | 1 | 2 | 3);
       if (!cliffGeos[lod]) {
         const faces = selectCliffFaces(zone, {
-          bounds: { x0: cx, z0: cz, x1: cx + segX, z1: cz + segZ },
+          bounds: { x0: cx, z0: cz, x1: cx + segX - 1, z1: cz + segZ - 1 },
           minSlope: currentCliffParams.slopeThreshold,
         });
         cliffGeos[lod] = generateCliffGeometryFromSelection(faces, currentCliffParams, {
-          preset: currentCliffPreset, lodTier: lod, waterLevel: zone.waterLevel,
+          preset: currentCliffPreset, lodTier: lod, waterLevel: zone.waterLevel, zone,
         }).geometry;
       }
       const cg = cliffGeos[lod]!;
@@ -761,13 +761,13 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
       },
       dispose: () => {
         for (const g of geos) g?.dispose();
-        for (let k = 0; k < 3; k++) { cliffGeos[k]?.dispose(); cliffGeos[k] = null; }
+        for (let k = 0; k < 4; k++) { cliffGeos[k]?.dispose(); cliffGeos[k] = null; }
       },
     };
-    function syncCliffForTier(t: -1 | 0 | 1 | 2 | 3, initDelay = 18): void {
+    function syncCliffForTier(t: -1 | 0 | 1 | 2 | 3, initDelay = 14): void {
       if (!cliffMesh) return;
       if (t === -1 || t > maxCliffTier || currentCliffPreset === 'terrain_only') { cliffMesh.visible = false; return; }
-      const lod: 0 | 1 | 2 = swGl ? 1 : (t === 0 ? 0 : t === 1 ? 1 : 2);
+      const lod: 0 | 1 | 2 | 3 = swGl ? 2 : (t as 0 | 1 | 2 | 3);
       if (t === 0 || cliffGeos[lod] || typeof setTimeout !== 'function') { buildCliffNow(t); return; }
       if (!cliffQueued) {
         cliffQueued = true;
@@ -776,10 +776,10 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
       }
     }
     if (cliffMesh) {
-      syncCliffForTier(startTier, 450);
+      syncCliffForTier(startTier, 320);
       zoneCliffRebuilders.push(() => {
-        for (let k = 0; k < 3; k++) { cliffGeos[k]?.dispose(); cliffGeos[k] = null; }
-        syncCliffForTier(chunk.tier, 16);
+        for (let k = 0; k < 4; k++) { cliffGeos[k]?.dispose(); cliffGeos[k] = null; }
+        syncCliffForTier(chunk.tier, 14);
       });
     }
     terrainChunks.push(chunk);

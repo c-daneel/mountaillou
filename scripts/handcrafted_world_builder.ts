@@ -347,15 +347,28 @@ function addPickup(ctx: GeneratorContext, p: WorldPickupData): void {
 
 function sculptPeak(height: Float32Array, W: number, D: number, cx: number, cz: number, radius: number, peakAdd: number, rivers: RiverSystem): void {
   const r2 = radius * radius;
+  const phase = (((Math.round(cx) * 73856093) ^ (Math.round(cz) * 19349663)) >>> 0) % 6283 * 0.001;
+  const ridgeBlend = smoothstep(10, 34, peakAdd), pyrBlend = smoothstep(12, 42, peakAdd);
   for (let z = Math.max(1, Math.floor(cz - radius)); z <= Math.min(D - 2, Math.ceil(cz + radius)); z++) {
-    const row = z * W;
+    const row = z * W, dz = z - cz;
     for (let x = Math.max(1, Math.floor(cx - radius)); x <= Math.min(W - 2, Math.ceil(cx + radius)); x++) {
-      const d2 = (x - cx) ** 2 + (z - cz) ** 2;
+      const dx = x - cx, d2 = dx * dx + dz * dz;
       if (d2 >= r2) continue;
       const wd = rivers.waterDistGrid[row + x];
       if (wd < 3.0) continue;
-      const t = 1 - Math.sqrt(d2) / radius;
-      height[row + x] += peakAdd * t * t * (3 - 2 * t) * smoothstep(3.0, 9.0, wd);
+      const r = Math.sqrt(d2) / radius, t = 1 - r;
+      const dome = t * t * (3 - 2 * t);
+      if (peakAdd < 11) {
+        height[row + x] += peakAdd * dome * smoothstep(3.0, 9.0, wd);
+        continue;
+      }
+      const ang = Math.atan2(dz, dx);
+      const spur3 = 1 - Math.abs(Math.sin(ang * 1.5 + phase + r * 0.55));
+      const spur5 = 1 - Math.abs(Math.sin(ang * 2.5 - phase * 1.3 - r * 0.45));
+      const ridgeField = ridged2(x * 0.022 + 11.3, z * 0.022 - 7.1);
+      const angularMod = lerp(1.0, 0.56 + 0.34 * spur3 + 0.24 * spur5 + 0.22 * ridgeField, ridgeBlend * smoothstep(0.04, 0.35, t) * smoothstep(0.98, 0.18, t));
+      const env = lerp(dome, Math.pow(t, 1.38), pyrBlend);
+      height[row + x] += peakAdd * env * angularMod * smoothstep(3.0, 9.0, wd);
     }
   }
 }
@@ -2137,7 +2150,7 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     s.gates = [[s.x + 0.5, s.z + 15.5]];
   }
 
-  // 16. Watchtower Ridge — Proud Sheer Crag Promontory, Chasm Stone Viaduct Bridge Aligned Dead-Center to SW Bastion Gatehouse
+  // 16. Watchtower Ridge — Proud Sheer Crag Promontory, Chasm Stone Viaduct Bridge Aligned Dead-Center to SW Bastion Gatehouse & Straight Causeway
   {
     const s = sites.watchtower_ridge, hW = clamp(Math.round(s.h * 2) / 2 + 8.0, 40.0, 82.0);
     flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z, hW, 13.8, 20.0, ctx.rivers, ctx.padLock);
@@ -2145,37 +2158,52 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     const gMidX = (wtRing[0][0] + wtRing[1][0]) * 0.5, gMidZ = (wtRing[0][1] + wtRing[1][1]) * 0.5;
     const outDx = gMidX - s.x, outDz = gMidZ - s.z, outL = Math.hypot(outDx, outDz) || 1;
     const outUx = outDx / outL, outUz = outDz / outL;
-    // Align chasm trench & viaduct bridge dead-center along edge-0 gatehouse outward normal!
-    const brX = gMidX + outUx * 6.8, brZ = gMidZ + outUz * 6.8, brYaw = Math.atan2(outUz, -outUx);
-    gradeBridgeAbutment(ctx, gMidX + outUx * 0.8, gMidZ + outUz * 0.8, hW, 3.0, 3.4, true, false);
-    gradeBridgeAbutment(ctx, brX + outUx * 7.2, brZ + outUz * 7.2, hW, 4.8, 8.2, true, false);
+    // Align chasm trench, widened viaduct bridge (scale 1.24 for clean 2-tile diagonal walkability) & SW spur abutment dead-center along edge-0 normal!
+    const brX = gMidX + outUx * 7.8, brZ = gMidZ + outUz * 7.8, brYaw = Math.atan2(outUz, -outUx);
+    gradeBridgeAbutment(ctx, gMidX + outUx * 0.6, gMidZ + outUz * 0.6, hW, 3.6, 3.4, true, false);
+    gradeBridgeAbutment(ctx, brX + outUx * 6.8, brZ + outUz * 6.8, hW, 3.8, 12.0, false, false);
     paintTileDisc(ctx, s.x, s.z, 17.5, 7, true);
     paintTileDisc(ctx, s.x, s.z, 10.4, 6, true);
-    // Carve rocky chasm trench strictly between the two bridge piers (|along| <= 4.4m) so both stone piers stay solidly grounded!
-    for (let gz = Math.round(brZ - 9); gz <= Math.round(brZ + 9); gz++) {
-      for (let gx = Math.round(brX - 9); gx <= Math.round(brX + 9); gx++) {
+    // Lock NE gatehouse & SW spur bridge abutment lips flat at hW (only under bridge piers so the approach road ramps smoothly down from hW!)
+    for (let gz = Math.round(brZ - 12); gz <= Math.round(brZ + 12); gz++) {
+      for (let gx = Math.round(brX - 12); gx <= Math.round(brX + 12); gx++) {
+        const dx = gx - brX, dz = gz - brZ;
+        const along = dx * outUx + dz * outUz, lat = Math.abs(-dx * outUz + dz * outUx);
+        if (lat > 3.2) continue;
+        const idx = gz * ctx.W + gx;
+        if (along >= -8.4 && along <= -4.9) {
+          ctx.height[idx] = hW; ctx.padLock[idx] = 2; ctx.tileType[idx] = 6; ctx.roadMask[idx] = 1;
+        } else if (along >= 4.9 && along <= 6.6) {
+          ctx.height[idx] = hW; ctx.padLock[idx] = 2; ctx.tileType[idx] = 5; ctx.roadMask[idx] = 1;
+        }
+      }
+    }
+    // Carve rocky chasm trench strictly between the two bridge piers (|along| <= 4.65m) so both stone piers stay solidly grounded!
+    for (let gz = Math.round(brZ - 11); gz <= Math.round(brZ + 11); gz++) {
+      for (let gx = Math.round(brX - 11); gx <= Math.round(brX + 11); gx++) {
         const dx = gx - brX, dz = gz - brZ;
         const along = Math.abs(dx * outUx + dz * outUz), lat = Math.abs(-dx * outUz + dz * outUx);
-        if (along > 4.4 || lat > 7.6) continue;
-        const uA = along <= 2.1 ? 1 : 0.5 * (1 + Math.cos(((along - 2.1) / 2.3) * Math.PI));
-        const uL = lat <= 4.6 ? 1 : 0.5 * (1 + Math.cos(((lat - 4.6) / 3.0) * Math.PI));
+        if (along > 4.65 || lat > 8.6) continue;
+        const uA = along <= 2.3 ? 1 : 0.5 * (1 + Math.cos(((along - 2.3) / 2.35) * Math.PI));
+        const uL = lat <= 5.0 ? 1 : 0.5 * (1 + Math.cos(((lat - 5.0) / 3.6) * Math.PI));
         const idx = gz * ctx.W + gx;
-        ctx.height[idx] = lerp(ctx.height[idx], hW - 6.2, uA * uL);
+        ctx.height[idx] = lerp(ctx.height[idx], hW - 6.8, uA * uL);
         if (uA * uL > 0.25) { ctx.tileType[idx] = 7; ctx.padLock[idx] = 2; }
       }
     }
-    paintRoadDisc(ctx, gMidX + outUx * 0.8, gMidZ + outUz * 0.8, 2.0, 6, true);
-    paintRoadDisc(ctx, brX + outUx * 6.8, brZ + outUz * 6.8, 2.2, 5, true);
-    placeInst(ctx, 'kit_chasm_stone_bridge', brX, brZ, brYaw, 1.05, 'watchtower_ridge', 'Watchtower Chasm Viaduct Bridge', { yOverride: hW - 0.14, skipOcc: true });
-    ctx.occ.addClearBox(brX, brZ, brYaw, 6.8, 2.4, 'bridge');
-    // 100% closed octagonal dark-stone crenellated bastion wall + square bastion gatehouse!
+    // Paint continuous cobbles through the gatehouse & continuous mountain road right onto the SW bridge lip (zero grass gap!)
+    for (let d = -9.5; d <= -5.0; d += 1.1) paintRoadDisc(ctx, brX + outUx * d, brZ + outUz * d, 2.35, 6, true);
+    for (let d = 5.0; d <= 9.6; d += 1.1) paintRoadDisc(ctx, brX + outUx * d, brZ + outUz * d, 2.25, 5, true);
+    placeInst(ctx, 'kit_chasm_stone_bridge', brX, brZ, brYaw, 1.24, 'watchtower_ridge', 'Watchtower Chasm Viaduct Bridge', { yOverride: +(hW - 0.15).toFixed(2), skipOcc: true });
+    ctx.occ.addClearBox(brX, brZ, brYaw, 8.0, 2.8, 'bridge');
+    // 100% closed octagonal dark-stone crenellated bastion wall + widened square bastion gatehouse for wide 2-tile diagonal A*!
     placeClosedWallLoop(wh, {
       points: wtRing, closed: true,
       wallAsset: 'kit_bastion_dark_wall', wallHalfSpan: 2.22, cornerAsset: 'kit_castrum_round_turret', cornerScale: 0.78,
       region: 'watchtower_ridge', padY: hW,
       gates: [
-        { edge: 0, t: 0.5, asset: 'kit_bastion_gatehouse', clearHalfW: 2.35, scale: 1.0, label: 'Watchtower Bastion Gatehouse', roadTile: 6 },
-        { edge: 4, t: 0.5, asset: 'kit_castrum_arched_gate', clearHalfW: 2.0, scale: 0.94, label: 'North Ridge Sally-Port', roadTile: 6 },
+        { edge: 0, t: 0.5, asset: 'kit_bastion_gatehouse', clearHalfW: 2.88, scale: 1.20, label: 'Watchtower Bastion Gatehouse', roadTile: 6 },
+        { edge: 4, t: 0.5, asset: 'kit_castrum_arched_gate', clearHalfW: 2.25, scale: 1.12, label: 'North Ridge Sally-Port', roadTile: 6 },
       ],
     });
     placeFramingGrove(ctx, 'watchtower_ridge', s.x, s.z, 22, 46, 38, 0.20);
@@ -2193,7 +2221,7 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     placeInst(ctx, 'enemy_brigand_archer', s.x + 3.6, s.z - 4.6, -0.9, 1.0, 'watchtower_ridge', 'Ridge Crossbowman Sentry', { occRadius: 0.8 });
     placeInst(ctx, 'animal_mountain_goat', s.x - 13.0, s.z + 5.0, 0.7, 1.0, 'watchtower_ridge', 'Precipice Izard', { skipOcc: true });
     s.spawnX = Math.round(s.x - 1.5); s.spawnZ = Math.round(s.z + 6.2);
-    s.gates = [[brX + outUx * 9.5, brZ + outUz * 9.5]];
+    s.gates = [[brX + outUx * 6.0, brZ + outUz * 6.0]];
   }
 }
 
@@ -2421,6 +2449,13 @@ function harmonizeTerrainAndSyncInstances(ctx: GeneratorContext): void {
       let sum = 0, cnt = 0;
       for (const n of [i - 1, i + 1, i - W, i + W]) if (tileType[n] !== 8) { sum += tmp[n]; cnt++; }
       if (cnt > 0) height[i] = tmp[i] * 0.35 + (sum / cnt) * 0.65;
+    }
+  }
+  for (let z = 2; z < D - 2; z++) for (let x = 2; x < W - 2; x++) {
+    const i = z * W + x;
+    if (tileType[i] <= 2 && height[i] >= 44 && ctx.roadDist[i] > 2.4 && rivers.waterDistGrid[i] > 2.5) {
+      const sl = Math.hypot((height[i + 1] - height[i - 1]) * 0.5, (height[i + W] - height[i - W]) * 0.5);
+      if (sl >= 0.62) tileType[i] = 7;
     }
   }
   for (const inst of ctx.instances) if (!EXPLICIT_Y_SYNC_SKIP.has(inst.asset) && !(inst.asset === 'npc_city_guard' && (inst.label || '').includes('Rampart'))) inst.y = +getH(ctx, inst.x, inst.z).toFixed(2);

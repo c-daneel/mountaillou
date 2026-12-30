@@ -98,12 +98,12 @@ try {
   for (const k of Object.keys(baseParams)) if (args[k] !== undefined) overridePatch[k] = Number(args[k]);
   const params = mod.clampCliffParams(overridePatch, baseParams);
 
-  let faces;
+  let faces, ow = null;
   if (args.selection) {
     faces = JSON.parse(fs.readFileSync(args.selection, 'utf8'));
   } else {
     const world = JSON.parse(fs.readFileSync(path.join(ROOT, 'world/world_data.json'), 'utf8'));
-    const ow = world.zones.overworld;
+    ow = world.zones.overworld;
     mod.ensureZoneTerrainUnpacked(ow);
     const filter = { minSlope: params.slopeThreshold };
     if (args.region) filter.regionIds = new Set(args.region.split(','));
@@ -114,7 +114,8 @@ try {
     faces = mod.selectCliffFaces(ow, filter);
   }
   const t0 = performance.now();
-  const out = mod.generateCliffGeometryFromSelection(faces, params, { preset, lodTier: args.lod === '1' ? 1 : 0 });
+  const lodTier = args.lod === '3' ? 3 : args.lod === '2' ? 2 : args.lod === '1' ? 1 : 0;
+  const out = mod.generateCliffGeometryFromSelection(faces, params, { preset, lodTier, zone: ow ?? undefined });
   const ms = (performance.now() - t0).toFixed(1);
   console.log(`CLIFF_GEN_OK: preset=${preset} faces=${faces.length} rocks=${out.rockCount} tris=${out.triCount} time=${ms}ms`);
   if (args.out && out.triCount > 0) {

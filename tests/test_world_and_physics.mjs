@@ -870,6 +870,13 @@ try {
       const end = pathPts[pathPts.length - 1];
       assert.ok(Math.hypot(end.x - goal.x, end.z - goal.z) <= 6, `Path to ${lbl} stopped ${Math.hypot(end.x - goal.x, end.z - goal.z).toFixed(1)}m short`);
     }
+    // Strict Watchtower Ridge bridge & Bastion Gatehouse interior courtyard reachability from Silver Mines and SW spur
+    const smReg = canonicalWorld.regions.find((r) => r.id === 'silver_mines');
+    const wtReg = canonicalWorld.regions.find((r) => r.id === 'watchtower_ridge');
+    const wtPath = phys.findWorldPath(smReg.spawnX, smReg.spawnZ, wtReg.spawnX, wtReg.spawnZ, 260000);
+    assertIntegerGridPath(wtPath, 'Silver Mines -> Watchtower Ridge Courtyard');
+    const wtEnd = wtPath[wtPath.length - 1];
+    assert.ok(Math.hypot(wtEnd.x - wtReg.spawnX, wtEnd.z - wtReg.spawnZ) <= 0.5, `Silver Mines -> Watchtower Ridge Courtyard stopped ${Math.hypot(wtEnd.x - wtReg.spawnX, wtEnd.z - wtReg.spawnZ).toFixed(2)}m short`);
   });
 
   console.log(`  Summary: ${passed} world & physics regression checks passed across ${SEEDS.length} seeds + dungeons + interiors.`);

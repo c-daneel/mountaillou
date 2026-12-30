@@ -780,13 +780,13 @@ try {
     assert.equal(gameStore.state.settings.cliffPreset, 'auto_regional');
     assert.equal(gameStore.state.settings.cliffCustomized, false);
 
-    // Explicit synthetic cliff face selection (Houdini face-group workflow)
+    // Explicit synthetic cliff face selection (Houdini face-group workflow: 10x10 continuous cliff patch)
     const explicitFaces = [];
-    for (let z = 0; z < 6; z++) for (let x = 0; x < 6; x++) {
+    for (let z = 0; z < 10; z++) for (let x = 0; x < 10; x++) {
       explicitFaces.push({
         gx: 100 + x, gz: 100 + z, wx: 100.5 + x, wy: 20 + z * 1.4, wz: 100.5 + z,
         nx: 0, ny: 0.55, nz: -0.835, slope: 1.5, yLow: 19 + z * 1.4, yHigh: 21 + z * 1.4,
-        isToe: z === 0, isCrest: z === 5, clearance: 4.0, regionId: 'montaillou', tileType: 7,
+        isToe: z === 0, isCrest: z === 9, clearance: 4.0, regionId: 'montaillou', tileType: 7,
       });
     }
     const baseP = cloneCliffPresetParams('pyrenean_karst');
