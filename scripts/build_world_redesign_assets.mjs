@@ -1234,72 +1234,97 @@ const ASSETS = {
       }
     }
 
-    // CONTINUOUS ORGANICALLY SCULPTED NATURAL LIMESTONE ARCH VAULT SPAN (curves smoothly across the gorge!)
+    // CONTINUOUS ORGANICALLY SCULPTED NATURAL LIMESTONE ARCH VAULT SPAN (curves ruggedly across the gorge!)
     k.archVault({
       seed: 4421,
       x0: -7.25,
       x1: 7.25,
-      depth: 4.28,
-      segX: 14,
+      depth: 4.34,
+      segX: 16,
       segY: 2,
       segZ: 2,
       evalDeckY,
-      crownThick: 1.64,
-      midThick: 0.88,
-      springerThick: 3.30,
-      depthFlare: 0.25,
-      noiseAmp: 0.10,
+      crownThick: 1.85,
+      midThick: 1.04,
+      springerThick: 3.65,
+      depthFlare: 0.28,
+      noiseAmp: 0.38,
       bounds: underDeckBounds,
     });
-    // Subtle layered limestone strata keystone shoulders on arch flanks for authentic fractured rock relief
-    for (const ax of [-3.6, -1.2, 1.3, 3.7]) {
-      const dy = evalDeckY(ax);
-      const u = Math.abs(ax) / 8.0;
-      const slopeAng = Math.atan2(-2 * 1.25 * ax / (7.68 * 7.68), 1);
+    // 8 asymmetric craggy grey limestone arch ribs & haunch boulders across both +Z/-Z faces (chisel 0.24, fissure 0.14)
+    const archCrags = [
+      { ax: -5.45, sz: 1, w: 2.35, h: 2.85, d: 1.95, yOff: 1.55, rotZ: -0.22, rotY: 0.14 },
+      { ax: -5.15, sz: -1, w: 2.45, h: 3.05, d: 1.85, yOff: 1.65, rotZ: -0.26, rotY: -0.11 },
+      { ax: -2.85, sz: 1, w: 2.25, h: 1.62, d: 1.80, yOff: 0.96, rotZ: -0.14, rotY: -0.09 },
+      { ax: -2.55, sz: -1, w: 2.15, h: 1.55, d: 1.86, yOff: 0.92, rotZ: -0.12, rotY: 0.12 },
+      { ax: 0.18, sz: 1, w: 2.45, h: 1.48, d: 1.72, yOff: 0.88, rotZ: 0.04, rotY: 0.08 },
+      { ax: -0.35, sz: -1, w: 2.30, h: 1.42, d: 1.78, yOff: 0.84, rotZ: -0.05, rotY: -0.10 },
+      { ax: 2.95, sz: 1, w: 2.28, h: 1.74, d: 1.88, yOff: 1.02, rotZ: 0.16, rotY: -0.13 },
+      { ax: 5.20, sz: -1, w: 2.55, h: 3.15, d: 1.98, yOff: 1.68, rotZ: 0.25, rotY: 0.10 },
+    ];
+    for (const c of archCrags) {
+      const dy = evalDeckY(c.ax);
       k.slab({
-        x: ax,
-        y: dy - (0.72 + u * 0.45),
-        z: (ax > 0 ? 0.10 : -0.10),
-        w: 2.05,
-        h: 1.05 + u * 0.55,
-        d: 4.46 + u * 0.35,
-        segX: 2, segY: 1, segZ: 2,
-        rotZ: slopeAng * 0.72,
-        taperTopX: 0.94, taperTopZ: 0.92, shearZ: 0, topSlopeZ: 0,
-        strataStep: 0.07, fissure: 0.06, chisel: 0.15,
+        x: c.ax,
+        y: dy - c.yOff,
+        z: c.sz * 1.95,
+        w: c.w,
+        h: c.h,
+        d: c.d,
+        segX: 2, segY: 2, segZ: 2,
+        rotY: c.rotY,
+        rotZ: c.rotZ,
+        taperTopX: 0.86, taperTopZ: 0.84, shearZ: -c.sz * 0.12, topSlopeZ: -c.sz * 0.10,
+        strataStep: 0.14, fissure: 0.14, chisel: 0.24,
         turfBlend: 0.0,
         bounds: underDeckBounds,
       });
     }
 
     // CONTINUOUS, LOW, UNBROKEN ORGANIC RUGGED LIMESTONE RIM CURBS ALONG BOTH EDGES (ZERO castle battlements!)
-    // Strictly outside walkable z in [-1.35, 1.35], height 0.22..0.36m above road deck, maxY <= 1.82m!
+    // Strictly outside walkable z in [-1.35, 1.35], height 0.20..0.40m above road deck, maxY <= 1.84m!
     for (const sz of [-1, 1]) {
       k.archCurb({
         seed: sz > 0 ? 4461 : 4483,
         x0: -8.35,
         x1: 8.35,
-        zCenter: sz * 1.72,
+        zCenter: sz * 1.74,
         zSign: sz,
-        width: 0.68,
+        width: 0.78,
         segX: 16,
         evalDeckY,
-        minAbove: 0.22,
-        maxAbove: 0.36,
-        depthBelow: 0.40,
-        turfBlend: 0.16,
+        minAbove: 0.20,
+        maxAbove: 0.40,
+        depthBelow: 0.44,
+        turfBlend: 0.24,
         turfMinY: 0.25,
         bounds: {
           minX: -8.40, maxX: 8.40,
-          minY: -1.0, maxY: 1.82,
-          minZ: sz > 0 ? 1.38 : -2.18,
-          maxZ: sz > 0 ? 2.18 : -1.38,
+          minY: -1.0, maxY: 1.84,
+          minZ: sz > 0 ? 1.38 : -2.28,
+          maxZ: sz > 0 ? 2.28 : -1.38,
         },
       });
     }
     k.emitTo(b, 'matte');
 
-    // Continuous smooth warm dusty-tan dirt footpath across the arch crown (matches exact arch_bridge profile!)
+    // 6 olive-moss & autumn scrub cushions perched along the outer craggy limestone curbs (|z| >= 1.55)
+    const scrubTufts = [
+      [-6.8, 1.86, 0.56, 0.36, 0.52, 0x566935],
+      [-4.1, -1.82, 0.48, 0.32, 0.46, 0x9c5a28],
+      [-1.4, 1.78, 0.44, 0.28, 0.42, 0x6b7c3e],
+      [2.2, -1.84, 0.52, 0.34, 0.48, 0x566935],
+      [5.4, 1.88, 0.58, 0.38, 0.54, 0xb26d2a],
+      [7.1, -1.94, 0.54, 0.36, 0.52, 0x607338],
+    ];
+    for (let i = 0; i < scrubTufts.length; i++) {
+      const [sx, sz, rx, ry, rz, hex] = scrubTufts[i];
+      const sy = evalDeckY(sx) + 0.26;
+      b.addGeo(new THREE.DodecahedronGeometry(0.46, 0), hex, 'matte', sx, sy, sz, 0.2 * i, 0.6 * i, 0.1 * i, rx * 1.9, ry * 1.8, rz * 1.8);
+      b.addGeo(new THREE.DodecahedronGeometry(0.32, 0), i % 2 === 0 ? 0x6c7d3c : 0x8d4c24, 'matte', sx + 0.28, sy - 0.04, sz + (sz > 0 ? 0.12 : -0.12), 0.4, 0.9 * i, 0, rx * 1.4, ry * 1.4, rz * 1.4);
+    }
+
+    // Rugged narrow alpine goat-path across the arch crown (2.35m dirt core + irregular limestone shoulder slabs, ZERO Roman bridge lines!)
     const deckSegs = 16;
     const segW = 16.4 / deckSegs;
     for (let i = 0; i < deckSegs; i++) {
@@ -1311,11 +1336,18 @@ const ASSETS = {
       const ym = (y0 + y1) * 0.5;
       const ang = Math.atan2(y1 - y0, x1 - x0);
       const len = Math.hypot(x1 - x0, y1 - y0) + 0.08;
-      // Smooth continuous warm dusty-tan dirt track (#a89472 / #9a8665) reaching right up to the inner rock rim curbs
-      b.box(len, 0.28, 2.86, i % 2 === 0 ? PAL.dirtA : PAL.dirtB, xm, ym - 0.15, 0, 0, 'matte', 0, ang);
-      // Subtle weathered warm-grey limestone trail pebbles/edge wear embedded flush into the dirt path
-      const fz = ((i % 3) - 1) * 0.58;
-      b.box(len * 0.48, 0.025, 0.58, i % 2 === 0 ? PAL.karstMid : PAL.dirtDark, xm, ym - 0.015, fz, 0, 'matte', 0, ang);
+      const zShift = Math.sin(i * 1.35) * 0.11;
+      // Narrow 2.35m winding alpine dirt goat-track
+      b.box(len, 0.26, 2.35, i % 2 === 0 ? PAL.dirtA : PAL.dirtB, xm, ym - 0.14, zShift, 0, 'matte', 0, ang);
+      // Irregular grey weathered limestone rock shoulder slabs flanking the narrow dirt track
+      for (const sz of [-1, 1]) {
+        const slabW = len * (0.72 + ((i * 7 + (sz > 0 ? 3 : 1)) % 4) * 0.10);
+        const slabD = 0.52 + ((i * 5 + (sz > 0 ? 2 : 0)) % 3) * 0.10;
+        b.box(slabW, 0.22, slabD, (i + (sz > 0 ? 1 : 0)) % 2 === 0 ? PAL.karstMid : PAL.karstLo, xm, ym - 0.125, sz * 1.24 + zShift * 0.35, 0, 'matte', 0, ang);
+      }
+      // Occasional exposed limestone bedrock cobbles peeking through the dirt track
+      const fz = ((i % 3) - 1) * 0.46;
+      b.box(len * 0.42, 0.03, 0.46, i % 2 === 0 ? PAL.karstHi : PAL.dirtDark, xm, ym - 0.014, fz, 0, 'matte', 0, ang);
     }
   },
 

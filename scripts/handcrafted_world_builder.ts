@@ -424,8 +424,8 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   const { x: cx, z: cz } = site, wh = makeWallHost(ctx);
   // Raise dramatic pine-forested rocky Pyrenean massif behind Le Castellas (NW/N) while opening a sunlit valley vista to the NE toward distant snow peaks (media_1798584396571_80e2574f.jpg!)
   for (const [ox, oz, rad, add] of [
-    [-46, -86, 36, 54.0], [-10, -96, 40, 62.0], [48, -82, 34, 24.0], [76, -32, 34, 26.0],
-    [-68, -28, 34, 38.0], [-26, -138, 46, 84.0], [20, -148, 48, 92.0],
+    [-58, -96, 52, 48.0], [-16, -112, 56, 54.0], [56, -88, 42, 18.0], [82, -34, 38, 22.0],
+    [-72, -30, 40, 34.0], [-32, -154, 62, 78.0], [26, -164, 64, 84.0],
   ] as Array<[number, number, number, number]>) {
     sculptPeak(ctx.height, ctx.W, ctx.D, cx + ox, cz + oz, rad, add, ctx.rivers);
   }
@@ -621,6 +621,7 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     ['npc_villager_woman', 2.4, -6.2, 2.8, 1.0, 'Sybille Peyre (Vigil Pilgrim)', { skipOcc: true }],
   ]);
   markNoGoDisc(ctx, chapX, chapZ, 12.2);
+  ctx.occ.addClearBox(chapX, chapZ, 0, 10.6, 9.0, 'churchyard');
   ctx.lightAnchors.push({ hex: 0xffc864, x: chapX, y: hChap + 2.8, z: chapZ - 5.2, intensity: 14, dist: 18, flicker: true });
 
   // 7. Montaillou Market Plaza, Stalls, Well, Gardens, Livestock & Historical Villagers
@@ -649,6 +650,14 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     ['npc_sheep_flock', -6.0, 44.0, -0.7, 0.96, 'Meadow Wool Ewe', { skipOcc: true }],
     ['rock_sunwarmed_table_slab', -15.5, 42.5, 0.4, 1.15, undefined, { occRadius: 1.4 }],
     ['rock_ariege_karst_pavement', -11.5, 34.5, -0.5, 1.1, undefined, { occRadius: 1.4 }],
+    ['rock_tilted_schist_hogback', -13.5, -21.2, 0.4, 1.35, undefined, { skipOcc: true }],
+    ['rock_fractured_dolomite_block', -8.2, -14.2, -0.5, 1.28, undefined, { skipOcc: true }],
+    ['rock_quartz_veined_outcrop', 8.2, -15.4, 0.8, 1.28, undefined, { skipOcc: true }],
+    ['rock_jagged_slate_ridge', 12.8, -18.4, -0.3, 1.34, undefined, { skipOcc: true }],
+    ['rock_layered_sandstone_bluff', -22.2, 16.8, 0.6, 1.42, undefined, { skipOcc: true }],
+    ['rock_split_cleft_boulder', -16.2, 24.8, -0.4, 1.36, undefined, { skipOcc: true }],
+    ['rock_overhanging_ledge_shelter', 17.2, 24.2, 0.5, 1.38, undefined, { skipOcc: true }],
+    ['rock_limestone_spire_crag', 22.4, 15.8, -0.7, 1.32, undefined, { skipOcc: true }],
     ['animal_shepherd_dog', -14.8, -0.8, 0.9, 1.0, 'West Pasture Patou', { skipOcc: true }],
     ['animal_shepherd_dog', 15.0, -1.2, -0.9, 1.0, 'East Meadow Patou', { skipOcc: true }],
     ['animal_pasture_cow', -16.0, 14.0, 0.6, 1.0, 'Montaillou Meadow Cow', { skipOcc: true }],
@@ -684,8 +693,8 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   markNoGoDisc(ctx, cx, cz - 2, 22); markNoGoDisc(ctx, cx, cz + 7.5, 22); markNoGoDisc(ctx, cx, cz - 24, 16);
   for (const [gx, gz] of site.gates) for (let dz = -8; dz <= 8; dz++) for (let dx = -8; dx <= 8; dx++) ctx.roadNoGo[clamp(Math.round(gz + dz), 2, ctx.D - 3) * ctx.W + clamp(Math.round(gx + dx), 2, ctx.W - 3)] = 0;
   // Dense sunlit Pyrenean pine & golden autumn tree groves blanketing Montaillou's steep mountain flanks & lower slopes (media_1798584396571_80e2574f.jpg!)
-  placeFramingGrove(ctx, 'montaillou', cx - 38, cz - 18, 4, 34, 42, 0.22);
-  placeFramingGrove(ctx, 'montaillou', cx + 40, cz - 16, 4, 34, 42, 0.22);
+  placeFramingGrove(ctx, 'montaillou', cx - 38, cz - 18, 4, 34, 56, 0.22);
+  placeFramingGrove(ctx, 'montaillou', cx + 40, cz - 16, 4, 34, 56, 0.22);
   placeFramingGrove(ctx, 'montaillou', cx, cz - 46, 16, 56, 48, 0.14, -Math.PI, 0);
   placeFramingGrove(ctx, 'montaillou', cx - 30, cz + 30, 5, 24, 22, 0.35);
   placeFramingGrove(ctx, 'montaillou', cx + 30, cz + 36, 5, 24, 22, 0.32);
@@ -694,9 +703,9 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
 // Stage 4B: 11 Valfoix — Polygonal Walled Market City, River Watergates & Walled Bishop's Ward
 function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
   const { x: cx, z: cz } = site, wh = makeWallHost(ctx);
-  // Sculpt scenic forested Ariège valley foothill ridges framing Valfoix far outside the walls (open southern sightline!)
+  // Sculpt scenic forested Ariège valley foothill ridges framing Valfoix far outside the walls (broad natural Pyrenean ridges, open southern sightline!)
   for (const [ox, oz, rad, add] of [
-    [-76, -54, 42, 46.0], [18, -74, 44, 52.0], [88, -42, 40, 48.0], [92, 72, 38, 38.0], [-86, 76, 38, 36.0],
+    [-78, -56, 56, 38.0], [18, -78, 58, 38.0], [90, -44, 54, 36.0], [94, 74, 54, 36.0], [-88, 78, 54, 36.0],
   ] as Array<[number, number, number, number]>) {
     sculptPeak(ctx.height, ctx.W, ctx.D, cx + ox, cz + oz, rad, add, ctx.rivers);
   }
@@ -893,20 +902,20 @@ function sculptRegionalMountainBackdrops(ctx: GeneratorContext, sites: Record<st
   const sm = sites.silver_mines, theta = -0.35, fwdX = Math.sin(theta), fwdZ = Math.cos(theta), rightX = Math.cos(theta), rightZ = -Math.sin(theta);
   const mineX = sm.x - fwdX * 6.5, mineZ = sm.z - fwdZ * 6.5, hillCX = mineX - fwdX * 14.5, hillCZ = mineZ - fwdZ * 14.5;
   sp(hillCX, hillCZ, 38, 48.0); sp(hillCX - rightX * 22, hillCZ - rightZ * 22, 28, 34.0); sp(hillCX + rightX * 22, hillCZ + rightZ * 22, 28, 34.0);
-  const sw = sites.hamlet_switchback; sp(sw.x - 12, sw.z - 34, 30, 38.0); sp(sw.x + 22, sw.z - 28, 28, 36.0);
-  const pr = sites.prades_village; sp(pr.x - 18, pr.z - 42, 36, 48.0); sp(pr.x + 18, pr.z - 44, 34, 44.0);
-  const co = sites.comus_pastures; sp(co.x + 58, co.z - 6, 36, 54.0); sp(co.x - 28, co.z - 36, 32, 38.0);
+  const sw = sites.hamlet_switchback; sp(sw.x - 12, sw.z - 34, 44, 34.0); sp(sw.x + 22, sw.z - 28, 44, 34.0);
+  const pr = sites.prades_village; sp(pr.x - 18, pr.z - 42, 50, 38.0); sp(pr.x + 18, pr.z - 44, 50, 38.0);
+  const co = sites.comus_pastures; sp(co.x + 58, co.z - 6, 48, 44.0); sp(co.x - 28, co.z - 36, 48, 36.0);
   const ca = sites.camurac_frontier;
   sp(ca.x - 2, ca.z - 36, 32, 62.0); sp(ca.x - 2, ca.z + 36, 32, 60.0); sp(ca.x + 28, ca.z - 28, 30, 52.0); sp(ca.x + 28, ca.z + 28, 30, 48.0);
   sp(656 - 42, 278 - 36, 36, 52.0); sp(656 + 46, 278 - 32, 38, 58.0); sp(656 + 54, 278 + 6, 32, 42.0);
   const mg = sites.montsegur_crag; sp(mg.x, mg.z - 4.8, 34, 24.0); sp(mg.x - 42, mg.z - 46, 36, 48.0); sp(mg.x + 42, mg.z - 44, 36, 52.0);
   const ax = sites.ax_les_thermes; sp(ax.x - 16, ax.z - 44, 34, 52.0); sp(ax.x + 26, ax.z - 40, 34, 56.0); sp(ax.x + 42, ax.z + 8, 32, 46.0);
   const sh = sites.shepherd_passes;
-  for (const [ox, oz, add] of [[-34, -6, 54], [-24, -26, 68], [0, -34, 78], [24, -26, 68], [34, -6, 54]] as Array<[number, number, number]>) sp(sh.x + ox, sh.z + oz, 26, add);
+  for (const [ox, oz, add] of [[-36, -6, 44], [-26, -28, 54], [0, -36, 60], [26, -28, 54], [36, -6, 44]] as Array<[number, number, number]>) sp(sh.x + ox, sh.z + oz, 38, add);
   const pc = sites.pine_crossroads; sp(pc.x + 23.2, pc.z - 6.6, 20, 22.0);
   const rs = sites.river_shrine; sp(rs.x - 36, rs.z - 28, 28, 44.0); sp(rs.x + 30, rs.z - 30, 30, 48.0);
   const sa = sites.sunken_abbey;
-  for (const [ox, oz, add] of [[-32, -16, 46], [-24, -34, 56], [0, -38, 62], [24, -34, 56], [32, -16, 46]] as Array<[number, number, number]>) sp(sa.x + ox, sa.z + oz, 28, add);
+  for (const [ox, oz, add] of [[-34, -16, 36], [-24, -36, 44], [0, -40, 48], [24, -36, 44], [34, -16, 36]] as Array<[number, number, number]>) sp(sa.x + ox, sa.z + oz, 42, add);
   const wt = sites.watchtower_ridge; sp(wt.x, wt.z, 30, 20.0); sp(wt.x + 36, wt.z - 34, 34, 58.0);
   // Refresh site elevations after sculpting surrounding mountain massifs
   for (const s of Object.values(sites)) s.h = getH(ctx, s.x, s.z);
@@ -1465,35 +1474,58 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
   // 05. Gorges de la Frau — Continuous Sculpted 3D Limestone Canyon, Overhead Natural Rock Arch Bridge & Multi-Tiered Cliffside Smuggler Pathways!
   {
     const s = sites.gorges_de_la_frau;
-    const gcX = 656.0, gcZ = 278.0, hRim = 24.5, hLedge = 17.8, hAlcove = 19.65;
-    // 1. Sculpt sheer West & East canyon rims rising above the foaming river floor!
-    flattenRect(ctx.height, ctx.W, ctx.D, gcX - 18.0, gcZ, 9.0, 32.0, hRim, 8.0, ctx.rivers, ctx.padLock);
-    flattenRect(ctx.height, ctx.W, ctx.D, gcX + 19.0, gcZ - 8.0, 8.5, 20.0, hRim, 8.0, ctx.rivers, ctx.padLock);
-    // Mark sheer canyon wall faces (both banks from z=215..345) as rock (tileType=7) so continuous 3D sculpted karst strata carve the entire gorge!
-    for (let gz = Math.round(gcZ - 64); gz <= Math.round(gcZ + 44); gz++) {
-      for (let gx = Math.round(gcX - 18); gx <= Math.round(gcX + 26); gx++) {
-        const idx = gz * ctx.W + gx;
-        if (ctx.tileType[idx] !== 8 && ctx.rivers.waterDistGrid[idx] >= 0.8 && Math.abs(gx - gcX) <= 13.5) ctx.tileType[idx] = 7;
-      }
-    }
+    const gcX = 656.0, gcZ = 278.0, hRim = 25.0, hLedge = 17.8, hAlcove = 19.65;
+    // 1. Sculpt sheer West & East canyon rims rising above the foaming river floor (East rim set back at gcX+25.0 so mid-cliff ledges & trestles stay 100% unburied!)
+    flattenRect(ctx.height, ctx.W, ctx.D, gcX - 18.0, gcZ, 9.0, 32.0, hRim, 7.5, ctx.rivers, ctx.padLock);
+    flattenRect(ctx.height, ctx.W, ctx.D, gcX + 25.0, gcZ - 8.0, 7.5, 24.0, hRim, 4.8, ctx.rivers, ctx.padLock);
+    // Compact East Arch Bridge landing pad so the East end of the natural limestone arch anchors seamlessly onto solid canyon rim rock
+    flattenRect(ctx.height, ctx.W, ctx.D, gcX + 12.6, gcZ - 2.0, 2.8, 2.0, hRim, 2.8, ctx.rivers, ctx.padLock);
     // Grade walkable East-side cliff ledge & cave alcove bench (z = 264..304, x = 665..672)
-    flattenRect(ctx.height, ctx.W, ctx.D, gcX + 13.5, gcZ + 8.0, 3.8, 4.2, hAlcove, 6.5, ctx.rivers, ctx.padLock);
-    flattenRect(ctx.height, ctx.W, ctx.D, gcX + 11.5, gcZ + 17.5, 3.5, 6.5, hLedge, 12.0, ctx.rivers, ctx.padLock);
+    flattenRect(ctx.height, ctx.W, ctx.D, gcX + 14.0, gcZ + 8.0, 2.8, 3.6, hAlcove, 4.2, ctx.rivers, ctx.padLock);
+    flattenRect(ctx.height, ctx.W, ctx.D, gcX + 11.5, gcZ + 17.5, 2.6, 5.5, hLedge, 7.0, ctx.rivers, ctx.padLock);
     // Smooth graded cliff ramp connecting East Arch Rim down to Cave Alcove terrace -> South Trail & SE gates[1]
     const seOuterH = getH(ctx, gcX + 18.5, gcZ + 24.0);
     const eastRamp: Array<[number, number, number]> = [
-      [gcX + 10.5, gcZ - 2.0, hRim], [gcX + 14.5, gcZ - 1.5, hRim - 1.0],
-      [gcX + 16.2, gcZ + 3.0, lerp(hRim, hAlcove, 0.55)], [gcX + 14.0, gcZ + 7.5, hAlcove],
-      [gcX + 13.0, gcZ + 14.0, lerp(hAlcove, hLedge, 0.5)], [gcX + 12.5, gcZ + 21.0, hLedge],
-      [gcX + 14.0, gcZ + 16.0, hLedge], [gcX + 16.5, gcZ + 22.0, lerp(hLedge, seOuterH, 0.5)],
+      [gcX + 11.0, gcZ - 2.0, hRim], [gcX + 15.8, gcZ - 1.5, hRim - 0.8],
+      [gcX + 17.0, gcZ + 3.0, lerp(hRim, hAlcove, 0.55)], [gcX + 14.4, gcZ + 7.5, hAlcove],
+      [gcX + 13.4, gcZ + 14.0, lerp(hAlcove, hLedge, 0.5)], [gcX + 12.8, gcZ + 21.0, hLedge],
+      [gcX + 14.4, gcZ + 16.0, hLedge], [gcX + 16.8, gcZ + 22.0, lerp(hLedge, seOuterH, 0.5)],
       [gcX + 18.5, gcZ + 24.0, seOuterH],
     ];
     for (let i = 0; i < eastRamp.length - 1; i++) {
       const [ax, az, ah] = eastRamp[i], [bx, bz, bh] = eastRamp[i + 1];
       for (let k = 0; k <= 14; k++) {
         const t = k / 14, px = lerp(ax, bx, t), pz = lerp(az, bz, t);
-        flattenDisc(ctx.height, ctx.W, ctx.D, px, pz, lerp(ah, bh, t), 2.1, 3.5, ctx.rivers, ctx.padLock);
-        paintRoadDisc(ctx, px, pz, 1.45, 5, true);
+        flattenDisc(ctx.height, ctx.W, ctx.D, px, pz, lerp(ah, bh, t), 1.9, 3.2, ctx.rivers, ctx.padLock);
+        paintRoadDisc(ctx, px, pz, 1.4, 5, true);
+      }
+    }
+    // Explicitly carve & lock (padLock=2) the mid-cliff East smuggler bench, trestle chasm notches & cave alcove recess so ZERO terrain buries the ledges or trestles!
+    for (let gz = Math.round(gcZ - 21); gz <= Math.round(gcZ + 29); gz++) {
+      const inArchLanding = gz >= Math.round(gcZ - 4.4) && gz <= Math.round(gcZ + 0.4);
+      const inTrestleGap = (gz >= Math.round(gcZ + 15.6) && gz <= Math.round(gcZ + 19.2)) || (gz >= Math.round(gcZ - 21.0) && gz <= Math.round(gcZ - 17.4));
+      for (let gx = Math.round(gcX + 8.5); gx <= Math.round(gcX + 11.5); gx++) {
+        if (inArchLanding) continue;
+        const idx = gz * ctx.W + gx;
+        if (ctx.tileType[idx] === 8 || ctx.rivers.waterDistGrid[idx] < 1.4) continue;
+        ctx.height[idx] = inTrestleGap ? hLedge - 3.6 : hLedge - 0.15;
+        ctx.padLock[idx] = 2;
+      }
+    }
+    for (let gz = Math.round(gcZ + 5.0); gz <= Math.round(gcZ + 11.0); gz++) {
+      for (let gx = Math.round(gcX + 12.0); gx <= Math.round(gcX + 16.2); gx++) {
+        const idx = gz * ctx.W + gx;
+        if (ctx.tileType[idx] === 8 || ctx.rivers.waterDistGrid[idx] < 1.4) continue;
+        ctx.height[idx] = hAlcove;
+        ctx.padLock[idx] = 2;
+      }
+    }
+    // Mark sheer canyon wall faces (both banks & steep rock rising behind x >= gcX+16.0) as rock (tileType=7) so continuous 3D karst strata sculpt the entire gorge!
+    for (let gz = Math.round(gcZ - 64); gz <= Math.round(gcZ + 44); gz++) {
+      for (let gx = Math.round(gcX - 18); gx <= Math.round(gcX + 26); gx++) {
+        const idx = gz * ctx.W + gx;
+        if (ctx.tileType[idx] === 8 || ctx.rivers.waterDistGrid[idx] < 0.8) continue;
+        if (Math.abs(gx - gcX) <= 13.5 || gx >= Math.round(gcX + 16.0)) ctx.tileType[idx] = 7;
       }
     }
     // Grade West Arch Rim approach & trail along West Rim
