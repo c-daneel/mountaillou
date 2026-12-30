@@ -20,7 +20,7 @@ interface WanderAgent {
   wanderRadius: number; moveSpeed: number; canVisitBuildings: boolean; isTownNpc: boolean;
   state: 'idle' | 'walking' | 'interacting' | 'working' | 'entering_door' | 'inside_building' | 'exiting_door';
   timer: number; path: GridPoint[]; pathIdx: number; faceX: number; faceZ: number; hasFace: boolean; gestureTimer: number;
-  assignedDoors: BuildingDoorway[]; pendingDoor: BuildingDoorway | null; activeDoor: BuildingDoorway | null;
+  assignedDoors: BuildingDoorway[]; nearPois: TownPoi[]; pendingDoor: BuildingDoorway | null; activeDoor: BuildingDoorway | null;
   doorT: number; visitCooldown: number; interactTarget: 'poi' | 'npc' | null; partnerIdx: number | null;
   workStation: { tileX: number; tileZ: number; faceX: number; faceZ: number } | null;
 }
@@ -33,6 +33,7 @@ const POI_ASSETS = new Set([
 const ANCHOR_NPC_KEYWORDS = ['pierre maury', 'sergeant arnaud', 'caravan silk trader', 'traveling mountain peddler', 'stranded alpine shepherd', 'north gate', 'south gate'];
 const TOWN_REGIONS = new Set(['montaillou', 'valfoix', 'hamlet_switchback', 'wheat_farms']);
 
+const tileKey = (x: number, z: number): number => ((x + 4096) << 14) | ((z + 4096) & 0x3fff);
 function dampYaw(cur: number, target: number, lambda: number, dt: number): number {
   let d = target - cur; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
   return cur + d * (1 - Math.exp(-lambda * dt));
@@ -75,6 +76,7 @@ export class LivingWorldSystem {
   private activeVisitors = new Map<number, ActiveVisitor>();
   private dialogueNpcIdx: number | null = null; private approachingNpcIdx: number | null = null; private approachingUntil = 0;
   private totalDoorVisits = 0; private totalInteractions = 0; private wasInCombat = false; private clockSec = 0;
+  private readonly occupiedTiles = new Set<number>();
 
   constructor() {
     eventBus.on('dialogue:close', () => { this.dialogueNpcIdx = null; });
@@ -145,6 +147,7 @@ export class LivingWorldSystem {
       const hx = Math.round(sp.group.position.x), hz = Math.round(sp.group.position.z);
       const assignedDoors = spec.canVisit
         ? this.doorways.map((d) => ({ d, dist: Math.hypot(d.doorX - hx, d.doorZ - hz) })).filter((x) => x.dist <= spec.radius + 7.5).sort((a, b) => a.dist - b.dist).slice(0, 3).map((x) => x.d) : [];
+      const nearPois = !isInt && spec.isTown && spec.radius >= 4 ? this.pois.filter((p) => Math.hypot(p.x - hx, p.z - hz) <= spec.radius + 3) : [];
       const h0 = hashId(sp.index + 17);
       const existingVis = zone.id === 'overworld' ? this.activeVisitors.get(sp.index) : undefined;
       const startInside = Boolean(existingVis && existingVis.untilTimeSec > nowSec);
@@ -156,7 +159,7 @@ export class LivingWorldSystem {
         wanderRadius: spec.radius, moveSpeed: spec.speed, canVisitBuildings: spec.canVisit, isTownNpc: spec.isTown,
         state: startInside && activeDoor ? 'inside_building' : startWorking ? 'working' : 'idle',
         timer: startInside && existingVis ? Math.max(2, existingVis.untilTimeSec - nowSec) : startWorking ? 7.5 + h0 * 5.0 : 0.6 + h0 * 4.2,
-        path: [], pathIdx: 0, faceX: 0, faceZ: 0, hasFace: false, gestureTimer: 1.5, assignedDoors, pendingDoor: null, activeDoor,
+        path: [], pathIdx: 0, faceX: 0, faceZ: 0, hasFace: false, gestureTimer: 1.5, assignedDoors, nearPois, pendingDoor: null, activeDoor,
         doorT: 0, visitCooldown: 6 + h0 * 14, interactTarget: null, partnerIdx: null, workStation,
       };
       if (ag.state === 'inside_building') sp.group.visible = false;
@@ -219,23 +222,26 @@ export class LivingWorldSystem {
     const isInt = isInteriorZone(zone.id);
     const leader = gameStore.state.party[gameStore.state.selectedHeroIndex] ?? gameStore.state.party[0];
     if (this.approachingNpcIdx !== null && this.clockSec > this.approachingUntil) this.approachingNpcIdx = null;
-    let goalPicksLeft = 3;
-    const occupied = new Set<string>();
-    for (const h of gameStore.state.party) occupied.add(`${Math.round(h.gridX)},${Math.round(h.gridZ)}`);
+    let goalPicksLeft = 1;
+    const occupied = this.occupiedTiles;
+    occupied.clear();
+    const defeated = gameStore.state.defeatedEnemyKeys;
+    const defeatedLen = defeated.length;
+    for (const h of gameStore.state.party) occupied.add(tileKey(Math.round(h.gridX), Math.round(h.gridZ)));
     for (const ag of this.agents) {
-      if (ag.state === 'inside_building' || ((ag.prop.kind === 'enemy' || ag.prop.kind === 'wildlife') && gameStore.state.defeatedEnemyKeys.includes(`${zone.id}:${ag.prop.index}`))) continue;
-      occupied.add(`${ag.curX},${ag.curZ}`);
+      if (ag.state === 'inside_building' || (defeatedLen > 0 && (ag.prop.kind === 'enemy' || ag.prop.kind === 'wildlife') && defeated.includes(`${zone.id}:${ag.prop.index}`))) continue;
+      occupied.add(tileKey(ag.curX, ag.curZ));
     }
     for (const ag of this.agents) {
       if (ag.wanderRadius <= 0) continue;
-      if ((ag.prop.kind === 'enemy' || ag.prop.kind === 'wildlife') && gameStore.state.defeatedEnemyKeys.includes(`${zone.id}:${ag.prop.index}`)) continue;
+      if (defeatedLen > 0 && (ag.prop.kind === 'enemy' || ag.prop.kind === 'wildlife') && defeated.includes(`${zone.id}:${ag.prop.index}`)) continue;
       if (ag.visitCooldown > 0) ag.visitCooldown -= safeDt;
       const pos = ag.prop.group.position;
       // Handle NPCs currently inside a house/shop or crossing a doorway (always full 1.0 scale, never frozen by distance cull)
       if (ag.state === 'inside_building') {
         ag.timer -= safeDt;
         if (ag.timer <= 0 && ag.activeDoor) {
-          const d = ag.activeDoor, dk = `${d.doorX},${d.doorZ}`;
+          const d = ag.activeDoor, dk = tileKey(d.doorX, d.doorZ);
           if (!occupied.has(dk)) {
             this.activeVisitors.delete(ag.prop.index);
             ag.curX = d.doorX; ag.curZ = d.doorZ; occupied.add(dk);
@@ -255,7 +261,7 @@ export class LivingWorldSystem {
         pos.set(lx, getZoneHeight(zone, lx, lz), lz); ag.prop.group.scale.setScalar(1);
         characterAnimator.setMoving(`ent_${ag.prop.index}`, true, ag.moveSpeed / 3.8);
         if (u >= 1) {
-          occupied.delete(`${ag.curX},${ag.curZ}`); ag.prop.group.visible = false;
+          occupied.delete(tileKey(ag.curX, ag.curZ)); ag.prop.group.visible = false;
           characterAnimator.setMoving(`ent_${ag.prop.index}`, false);
           const dwell = 13 + Math.random() * 10; ag.state = 'inside_building'; ag.timer = dwell; this.totalDoorVisits++;
           this.activeVisitors.set(ag.prop.index, { instanceIndex: ag.prop.index, asset: ag.prop.inst.asset, label: ag.prop.inst.label || 'Villager', region: ag.prop.inst.region || 'montaillou', buildingIndex: d.buildingIndex, untilTimeSec: this.clockSec + dwell });
@@ -288,7 +294,7 @@ export class LivingWorldSystem {
         while (rem > 1e-4 && ag.state === 'walking') {
           const target = ag.path[ag.pathIdx];
           if (!target) { this.finishWalk(ag, zone, isInt); break; }
-          const curKey = `${ag.curX},${ag.curZ}`, nextKey = `${target.x},${target.z}`;
+          const curKey = tileKey(ag.curX, ag.curZ), nextKey = tileKey(target.x, target.z);
           if (curKey !== nextKey) {
             if (occupied.has(nextKey)) { ag.path = []; ag.pathIdx = 0; ag.pendingDoor = null; ag.state = 'idle'; ag.timer = 1.2 + Math.random() * 2.0; characterAnimator.setMoving(`ent_${ag.prop.index}`, false); break; }
             occupied.delete(curKey); occupied.add(nextKey); ag.curX = target.x; ag.curZ = target.z;
@@ -363,13 +369,13 @@ export class LivingWorldSystem {
     ag.state = 'idle'; ag.timer = ag.prop.kind === 'wildlife' ? 2.0 + Math.random() * 4.5 : 2.6 + Math.random() * 5.0;
   }
 
-  private pickNextGoal(ag: WanderAgent, zone: WorldZoneData, occupied: Set<string>, isInt: boolean): void {
+  private pickNextGoal(ag: WanderAgent, zone: WorldZoneData, occupied: Set<number>, isInt: boolean): void {
     ag.pendingDoor = null; ag.interactTarget = null; ag.partnerIdx = null; ag.hasFace = false;
     const roll = Math.random();
     if (ag.workStation) {
       const ws = ag.workStation, atWs = ag.curX === ws.tileX && ag.curZ === ws.tileZ;
       if (atWs && roll < 0.55) { ag.state = 'working'; ag.timer = 8.0 + Math.random() * 6.0; return; }
-      if (!atWs && roll < 0.72 && !occupied.has(`${ws.tileX},${ws.tileZ}`)) {
+      if (!atWs && roll < 0.72 && !occupied.has(tileKey(ws.tileX, ws.tileZ))) {
         const path = findPathAStar(zone, ag.curX, ag.curZ, ws.tileX, ws.tileZ, 80);
         if (path.length > 0 && path[path.length - 1].x === ws.tileX && path[path.length - 1].z === ws.tileZ) { ag.path = path; ag.pathIdx = 0; ag.state = 'walking'; return; }
       }
@@ -377,33 +383,33 @@ export class LivingWorldSystem {
     // 1. Town NPC visiting a house or shop doorway
     if (!isInt && ag.canVisitBuildings && ag.assignedDoors.length > 0 && ag.visitCooldown <= 0 && roll < 0.24) {
       const door = ag.assignedDoors[Math.floor(Math.random() * ag.assignedDoors.length)];
-      if (!occupied.has(`${door.doorX},${door.doorZ}`) || (ag.curX === door.doorX && ag.curZ === door.doorZ)) {
-        const path = findPathAStar(zone, ag.curX, ag.curZ, door.doorX, door.doorZ, 180);
+      if (!occupied.has(tileKey(door.doorX, door.doorZ)) || (ag.curX === door.doorX && ag.curZ === door.doorZ)) {
+        const path = findPathAStar(zone, ag.curX, ag.curZ, door.doorX, door.doorZ, 160);
         if (path.length > 0 && path[path.length - 1].x === door.doorX && path[path.length - 1].z === door.doorZ) {
           ag.pendingDoor = door; ag.path = path; ag.pathIdx = 0; ag.state = 'walking'; return;
         }
       }
     }
     // 2. Town NPC browsing a nearby stall, well, fountain, bench, or garden
-    if (!isInt && ag.isTownNpc && ag.wanderRadius >= 4 && this.pois.length > 0 && roll < 0.60) {
-      const nearPois = this.pois.filter((p) => Math.hypot(p.x - ag.homeX, p.z - ag.homeZ) <= ag.wanderRadius + 3);
-      if (nearPois.length > 0) {
-        const poi = nearPois[Math.floor(Math.random() * nearPois.length)];
-        const spot = this.findAdjacentFreeTile(zone, Math.round(poi.x), Math.round(poi.z), occupied, 2);
-        if (spot && (spot.x !== ag.curX || spot.z !== ag.curZ)) {
-          const path = findPathAStar(zone, ag.curX, ag.curZ, spot.x, spot.z, 150);
-          if (path.length > 0) { ag.path = path; ag.pathIdx = 0; ag.state = 'walking'; ag.interactTarget = 'poi'; ag.faceX = poi.x; ag.faceZ = poi.z; ag.hasFace = true; return; }
-        }
+    if (!isInt && ag.isTownNpc && ag.nearPois.length > 0 && roll < 0.60) {
+      const poi = ag.nearPois[Math.floor(Math.random() * ag.nearPois.length)];
+      const spot = this.findAdjacentFreeTile(zone, Math.round(poi.x), Math.round(poi.z), occupied, 2);
+      if (spot && (spot.x !== ag.curX || spot.z !== ag.curZ)) {
+        const path = findPathAStar(zone, ag.curX, ag.curZ, spot.x, spot.z, 120);
+        if (path.length > 0) { ag.path = path; ag.pathIdx = 0; ag.state = 'walking'; ag.interactTarget = 'poi'; ag.faceX = poi.x; ag.faceZ = poi.z; ag.hasFace = true; return; }
       }
     }
     // 3. Town NPC walking over to converse with a nearby idle villager
     if (ag.isTownNpc && ag.wanderRadius >= 2 && roll < 0.80) {
-      const peers = this.agents.filter((o) => o !== ag && o.isTownNpc && o.state === 'idle' && Math.hypot(o.curX - ag.homeX, o.curZ - ag.homeZ) <= ag.wanderRadius && Math.hypot(o.curX - ag.curX, o.curZ - ag.curZ) >= 1.5);
+      const peers: WanderAgent[] = [];
+      for (const o of this.agents) {
+        if (o !== ag && o.isTownNpc && o.state === 'idle' && Math.hypot(o.curX - ag.homeX, o.curZ - ag.homeZ) <= ag.wanderRadius && Math.hypot(o.curX - ag.curX, o.curZ - ag.curZ) >= 1.5) peers.push(o);
+      }
       if (peers.length > 0) {
         const peer = peers[Math.floor(Math.random() * peers.length)];
         const spot = this.findAdjacentFreeTile(zone, peer.curX, peer.curZ, occupied, 1);
         if (spot) {
-          const path = findPathAStar(zone, ag.curX, ag.curZ, spot.x, spot.z, 130);
+          const path = findPathAStar(zone, ag.curX, ag.curZ, spot.x, spot.z, 110);
           if (path.length > 0 && Math.hypot(path[path.length - 1].x - peer.curX, path[path.length - 1].z - peer.curZ) <= 1.6) {
             ag.path = path; ag.pathIdx = 0; ag.state = 'walking'; ag.interactTarget = 'npc'; ag.partnerIdx = peer.prop.index;
             ag.faceX = peer.curX; ag.faceZ = peer.curZ; ag.hasFace = true; return;
@@ -412,24 +418,24 @@ export class LivingWorldSystem {
       }
     }
     // 4. Classic RuneScape predefined-range tile stroll
-    for (let tries = 0; tries < 8; tries++) {
+    for (let tries = 0; tries < 4; tries++) {
       const ang = Math.random() * Math.PI * 2, rad = 1 + Math.random() * ag.wanderRadius;
       const tx = Math.round(ag.homeX + Math.cos(ang) * rad), tz = Math.round(ag.homeZ + Math.sin(ang) * rad);
-      if ((tx === ag.curX && tz === ag.curZ) || occupied.has(`${tx},${tz}`) || !isTileWalkable(zone, tx, tz)) continue;
+      if ((tx === ag.curX && tz === ag.curZ) || occupied.has(tileKey(tx, tz)) || !isTileWalkable(zone, tx, tz)) continue;
       if (ag.prop.kind === 'enemy' && this.safeSpawns.some(([sx, sz]) => Math.hypot(tx - sx, tz - sz) < 5.5)) continue;
-      const path = findPathAStar(zone, ag.curX, ag.curZ, tx, tz, 140);
+      const path = findPathAStar(zone, ag.curX, ag.curZ, tx, tz, 96);
       if (path.length > 0 && path.length <= ag.wanderRadius * 2 + 4) { ag.path = path; ag.pathIdx = 0; ag.state = 'walking'; return; }
     }
     ag.timer = 2.0 + Math.random() * 3.0;
   }
 
-  private findAdjacentFreeTile(zone: WorldZoneData, cx: number, cz: number, occupied: Set<string>, maxR: number): GridPoint | null {
+  private findAdjacentFreeTile(zone: WorldZoneData, cx: number, cz: number, occupied: Set<number>, maxR: number): GridPoint | null {
     const cands: GridPoint[] = [];
     for (let dz = -maxR; dz <= maxR; dz++) for (let dx = -maxR; dx <= maxR; dx++) {
       const d = Math.hypot(dx, dz);
       if (d < 0.9 || d > maxR + 0.45) continue;
       const tx = cx + dx, tz = cz + dz;
-      if (!occupied.has(`${tx},${tz}`) && isTileWalkable(zone, tx, tz)) cands.push({ x: tx, z: tz });
+      if (!occupied.has(tileKey(tx, tz)) && isTileWalkable(zone, tx, tz)) cands.push({ x: tx, z: tz });
     }
     return cands.length > 0 ? cands[Math.floor(Math.random() * cands.length)] : null;
   }

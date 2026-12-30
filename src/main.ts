@@ -88,7 +88,8 @@ async function bootstrap(): Promise<void> {
   dialogueSystem.init(data.story);
   questSystem.init(data.story);
 
-  let lastHoverMs = 0, lastMouseX = 0, lastMouseY = 0, hasPointer = false, lastNdcX = 0, lastNdcY = 0;
+  let lastHoverMs = 0, lastMouseX = 0, lastMouseY = 0, hasPointer = false, lastNdcX = 0, lastNdcY = 0, hoverDirty = false;
+  let lastCamX = NaN, lastCamY = NaN, lastCamZ = NaN, lastCamQx = NaN, lastCamQy = NaN;
   canvas.addEventListener('pointermove', (e) => { lastMouseX = e.clientX; lastMouseY = e.clientY; });
 
   const sceneMgr = new SceneManager(canvas);
@@ -145,9 +146,9 @@ async function bootstrap(): Promise<void> {
   };
   eventBus.on('zone:changed', () => clearHover()); eventBus.on('combat:start', () => clearHover());
   sceneMgr.onHoverWorld = (ndcX, ndcY) => {
-    hasPointer = true; lastNdcX = ndcX; lastNdcY = ndcY;
+    hasPointer = true; lastNdcX = ndcX; lastNdcY = ndcY; hoverDirty = true;
     const now = performance.now(); if (now - lastHoverMs < 40) return;
-    lastHoverMs = now; runHoverPick(ndcX, ndcY);
+    hoverDirty = false; lastHoverMs = now; runHoverPick(ndcX, ndcY);
   };
   canvas.addEventListener('pointerleave', () => clearHover(true));
 
@@ -159,7 +160,7 @@ async function bootstrap(): Promise<void> {
 
   let lastNow = performance.now();
   const loop = (now: number) => {
-    const dt = Math.min(0.05, (now - lastNow) / 1000);
+    const dt = Math.min(sceneMgr.isSoftwareGl ? 0.15 : 0.05, (now - lastNow) / 1000);
     lastNow = now;
     const timeSec = now * 0.001;
     if (gameStore.state.mode === 'party_select') sceneMgr.camState.desiredYaw += dt * 0.06;
@@ -171,8 +172,14 @@ async function bootstrap(): Promise<void> {
     heroEquipmentVisuals.update(timeSec);
     streamer.updateStreaming(sceneMgr.camState.target.x, sceneMgr.camState.target.z, now, 28, undefined, sceneMgr.camState.dist);
     sceneMgr.updateCamera(dt);
-    if (hasPointer && worldInited && !sceneMgr.isDraggingCamera() && gameStore.state.activeModal === 'none' && gameStore.state.mode !== 'party_select' && now - lastHoverMs >= 45) {
-      lastHoverMs = now; runHoverPick(lastNdcX, lastNdcY);
+    streamer.cullSceneToCamera(sceneMgr.camera, sceneMgr.getSunDirection(), timeSec);
+    const cp = sceneMgr.camera.position, cq = sceneMgr.camera.quaternion;
+    if (Math.abs(cp.x - lastCamX) > 1e-4 || Math.abs(cp.y - lastCamY) > 1e-4 || Math.abs(cp.z - lastCamZ) > 1e-4 || Math.abs(cq.x - lastCamQx) > 1e-4 || Math.abs(cq.y - lastCamQy) > 1e-4) {
+      lastCamX = cp.x; lastCamY = cp.y; lastCamZ = cp.z; lastCamQx = cq.x; lastCamQy = cq.y; hoverDirty = true;
+    }
+    if (hasPointer && worldInited && !sceneMgr.isDraggingCamera() && gameStore.state.activeModal === 'none' && gameStore.state.mode !== 'party_select') {
+      const waitMs = hoverDirty ? 40 : 240;
+      if (now - lastHoverMs >= waitMs) { hoverDirty = false; lastHoverMs = now; runHoverPick(lastNdcX, lastNdcY); }
     }
     streamer.syncHoverOutline(timeSec);
     sceneMgr.render();

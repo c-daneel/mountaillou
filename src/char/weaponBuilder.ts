@@ -53,7 +53,7 @@ function cachedBakedGroup(key: string, build: () => THREE.Group): THREE.Group {
     disposeUnshared(src); bakedCache.set(key, tpl);
   }
   const out = new THREE.Group(); out.position.copy(tpl.position); out.rotation.copy(tpl.rotation); out.scale.copy(tpl.scale);
-  for (const cm of tpl.children as THREE.Mesh[]) { const m = new THREE.Mesh(cm.geometry, cm.material); m.castShadow = true; m.receiveShadow = true; out.add(m); }
+  for (const cm of tpl.children as THREE.Mesh[]) { const m = new THREE.Mesh(cm.geometry, cm.material); m.castShadow = true; m.receiveShadow = true; m.matrixAutoUpdate = false; out.add(m); }
   return out;
 }
 

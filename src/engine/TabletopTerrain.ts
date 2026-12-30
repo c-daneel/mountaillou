@@ -238,18 +238,6 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   shrubRaw.setAttribute('position', new THREE.Float32BufferAttribute(fVerts, 3)); shrubRaw.setAttribute('normal', new THREE.Float32BufferAttribute(fNorms, 3));
   const rockRaw = new THREE.OctahedronGeometry(0.16, 1); rockRaw.scale(1.32, 0.56, 1.12);
   const allTpls = [tuftTpl, reedTpl, toTemplate(shrubRaw), toTemplate(rockRaw), toTemplate(new THREE.OctahedronGeometry(0.068, 0))];
-  const tuftFarTpl = makeBladeTemplate(2, 0.35, 0.068, 0, 0.25, 0.08, 2), reedFarTpl = makeBladeTemplate(2, 0.15, 0.044, 0.08, 0.54, 0.14, 2);
-  const shrubFarRaw = new THREE.BufferGeometry(), sfVerts: number[] = [], sfNorms: number[] = [];
-  for (let b = 0; b < 3; b++) {
-    const a = (b / 3) * Math.PI * 2 + 0.18, ca = Math.cos(a), sa = Math.sin(a), px = -sa * 0.095, pz = ca * 0.095, reach = 0.28 + (b % 2) * 0.04;
-    const hMid = 0.18 + (b % 2) * 0.04, hTip = 0.12 + (b % 2) * 0.03;
-    sfVerts.push(ca * 0.02 + px, 0, sa * 0.02 + pz, ca * reach * 0.58 + px * 0.75, hMid, sa * reach * 0.58 + pz * 0.75, ca * 0.02 - px, 0, sa * 0.02 - pz,
-      ca * 0.02 - px, 0, sa * 0.02 - pz, ca * reach * 0.58 + px * 0.75, hMid, sa * reach * 0.58 + pz * 0.75, ca * reach, hTip, sa * reach);
-    for (let k = 0; k < 6; k++) sfNorms.push(ca * 0.25, 0.96, sa * 0.25);
-  }
-  shrubFarRaw.setAttribute('position', new THREE.Float32BufferAttribute(sfVerts, 3)); shrubFarRaw.setAttribute('normal', new THREE.Float32BufferAttribute(sfNorms, 3));
-  const rockFarRaw = new THREE.OctahedronGeometry(0.16, 0); rockFarRaw.scale(1.32, 0.56, 1.12);
-  const farTpls = [tuftFarTpl, reedFarTpl, toTemplate(shrubFarRaw), toTemplate(rockFarRaw), toTemplate(new THREE.TetrahedronGeometry(0.075, 0))];
   const leafMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide });
   leafMat.customProgramCacheKey = () => 'mont_flora_upnormal_v2_wl1';
   leafMat.onBeforeCompile = (shader) => {
@@ -312,19 +300,18 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
         else if (roll < 0.74 && tt !== 2) { const [r, g, b] = pickPal(flowerP); list.push({ kind: 4, x: rx, y: ry + 0.14, z: rz, s: 0.65 + rnd() * 0.65, yaw: rnd() * Math.PI * 2, r, g, b }); }
       }
       if (!list.length) return;
-      const geo0 = bakeMergedFloraGeo(allTpls, list), geo1 = bakeMergedFloraGeo(farTpls, list);
-      allGeos.push(geo0, geo1);
+      const geo0 = bakeMergedFloraGeo(allTpls, list); allGeos.push(geo0);
       const m0 = new THREE.Mesh(geo0, leafMat); m0.receiveShadow = true; m0.castShadow = false; m0.matrixAutoUpdate = false; m0.updateMatrix();
-      const m1 = new THREE.Mesh(geo1, leafMat); m1.receiveShadow = true; m1.castShadow = false; m1.visible = false; m1.matrixAutoUpdate = false; m1.updateMatrix();
-      group.add(m0, m1); chunks.push({ cx: qx * CELL + CELL * 0.5, cz: qz * CELL + CELL * 0.5, visible: true, meshes: [m0, m1] });
+      group.add(m0); group.matrixWorldNeedsUpdate = true; chunks.push({ cx: qx * CELL + CELL * 0.5, cz: qz * CELL + CELL * 0.5, visible: true, meshes: [m0] });
     };
     const ensureFloraNear = (fx: number, fz: number, radius = 84) => {
-      const qx0 = Math.max(0, Math.floor((fx - radius) / CELL)), qx1 = Math.min(cols - 1, Math.floor((fx + radius) / CELL));
-      const qz0 = Math.max(0, Math.floor((fz - radius) / CELL)), qz1 = Math.min(rows - 1, Math.floor((fz + radius) / CELL));
+      const effR = isSoftwareGlEnv() ? Math.min(radius, 52) : radius;
+      const qx0 = Math.max(0, Math.floor((fx - effR) / CELL)), qx1 = Math.min(cols - 1, Math.floor((fx + effR) / CELL));
+      const qz0 = Math.max(0, Math.floor((fz - effR) / CELL)), qz1 = Math.min(rows - 1, Math.floor((fz + effR) / CELL));
       let builtNow = 0;
       for (let qz = qz0; qz <= qz1 && builtNow < 12; qz++) for (let qx = qx0; qx <= qx1 && builtNow < 12; qx++) {
         const k = `${qx}_${qz}`;
-        if (!builtCells.has(k) && Math.hypot(qx * CELL + CELL * 0.5 - fx, qz * CELL + CELL * 0.5 - fz) <= radius + CELL * 0.65) { buildCell(qx, qz); builtNow++; }
+        if (!builtCells.has(k) && Math.hypot(qx * CELL + CELL * 0.5 - fx, qz * CELL + CELL * 0.5 - fz) <= effR + CELL * 0.65) { buildCell(qx, qz); builtNow++; }
       }
     };
     return { group, chunks, ensureFloraNear, dispose: () => { for (const g of allGeos) g.dispose(); leafMat.dispose(); } };
@@ -364,11 +351,9 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
     else if (roll < 0.84 && tt !== 2 && flowerC < 800) { flowerC++; const [r, g, b] = pickPal(flowerP); pushRec({ kind: 4, x: rx, y: ry + 0.14, z: rz, s: 0.65 + rnd() * 0.65, yaw: rnd() * Math.PI * 2, r, g, b }); }
   }
   for (const { qx, qz, list } of allBuckets.values()) {
-    const geo0 = bakeMergedFloraGeo(allTpls, list), geo1 = bakeMergedFloraGeo(farTpls, list);
-    allGeos.push(geo0, geo1);
+    const geo0 = bakeMergedFloraGeo(allTpls, list); allGeos.push(geo0);
     const m0 = new THREE.Mesh(geo0, leafMat); m0.receiveShadow = true; m0.castShadow = false; m0.matrixAutoUpdate = false; m0.updateMatrix();
-    const m1 = new THREE.Mesh(geo1, leafMat); m1.receiveShadow = true; m1.castShadow = false; m1.visible = false; m1.matrixAutoUpdate = false; m1.updateMatrix();
-    group.add(m0, m1); chunks.push({ cx: qx * CELL + CELL * 0.5, cz: qz * CELL + CELL * 0.5, visible: true, meshes: [m0, m1] });
+    group.add(m0); chunks.push({ cx: qx * CELL + CELL * 0.5, cz: qz * CELL + CELL * 0.5, visible: true, meshes: [m0] });
   }
   return { group, chunks, dispose: () => { for (const g of allGeos) g.dispose(); leafMat.dispose(); } };
 }
@@ -524,23 +509,18 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
         float isCustomSlot(float s) {
           return mod(floor(uCustomSlotBits / exp2(floor(s + 0.5))), 2.0) > 0.5 ? 1.0 : 0.0;
         }
-        vec3 sampleSlotUV(float col, float row, vec2 uv01) {
-          vec2 localUV = clamp(uv01, vec2(0.012), vec2(0.988));
-          return texture2D(uBiomeAtlas, vec2((col + localUV.x) / 4.0, 1.0 - (row + 1.0 - localUV.y) / 3.0)).rgb;
+        vec3 sampleSlotLod(float col, float row, vec2 worldUV) {
+          vec2 localUV = clamp(fract(worldUV), vec2(0.011), vec2(0.989));
+          return textureLod(uBiomeAtlas, vec2((col + localUV.x) * 0.25, 1.0 - (row + 1.0 - localUV.y) * 0.3333333), 0.0).rgb;
         }
         vec3 sampleBiomeCol(float slot, vec2 worldXZ) {
-          float s = floor(slot + 0.5), col = mod(s, 4.0), row = floor(s / 4.0);
+          float s = floor(slot + 0.5), col = mod(s, 4.0), row = floor(s * 0.25);
           float scale = (s == 4.0 || s == 6.0 || s == 11.0) ? 0.54 : (s == 3.0 ? 0.42 : 0.28);
-          if (isCustomSlot(s) < 0.5) {
-            vec2 localUV = clamp(fract(worldXZ * scale), vec2(0.010), vec2(0.990));
-            return texture2D(uBiomeAtlas, vec2((col + localUV.x) / 4.0, 1.0 - (row + 1.0 - localUV.y) / 3.0)).rgb;
-          }
-          float detailScale = scale * (0.92 + 0.22 * uMicroDetail);
-          vec3 baseCol = sampleSlotUV(col, row, fract(worldXZ * detailScale));
+          if (isCustomSlot(s) < 0.5) return sampleSlotLod(col, row, worldXZ * scale);
+          vec3 baseCol = sampleSlotLod(col, row, worldXZ * (scale * (0.92 + 0.22 * uMicroDetail)));
           if (s != 3.0 && s != 4.0 && s != 6.0 && s != 11.0 && uMicroDetail > 0.02) {
             vec2 rotXZ = vec2(worldXZ.x * 0.799 - worldXZ.y * 0.602, worldXZ.x * 0.602 + worldXZ.y * 0.799);
-            vec3 macroCol = sampleSlotUV(col, row, fract(rotXZ * scale * 0.29 + vec2(0.37, 0.61)));
-            baseCol = mix(baseCol, macroCol, clamp(uMicroDetail, 0.0, 1.6) * 0.22);
+            baseCol = mix(baseCol, sampleSlotLod(col, row, rotXZ * (scale * 0.29) + vec2(0.37, 0.61)), clamp(uMicroDetail, 0.0, 1.6) * 0.22);
           }
           float luma = dot(baseCol, vec3(0.3333));
           return mix(vec3(luma), baseCol, 0.96 + 0.08 * clamp(uMicroDetail, 0.0, 1.6));
@@ -553,45 +533,41 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
         float snowMask = vTData.z;
         if (uUseSplat > 0.5) {
           vec2 sUv = (clamp(vWPos.xz, vec2(0.5), uZoneSize - vec2(1.5)) + 0.5) / uZoneSize;
-          vec4 spA = texture2D(uSplatA, sUv), spB = texture2D(uSplatB, sUv);
+          vec4 spA = textureLod(uSplatA, sUv, 0.0), spB = textureLod(uSplatB, sUv, 0.0);
           float vN = (sin(vWPos.x * 1.9 + cos(vWPos.z * 1.7) * 1.3) * 0.45 + cos(vWPos.z * 3.8 - vWPos.x * 3.2) * 0.33 + sin(vWPos.x * 7.6 + vWPos.z * 6.9) * 0.22) * 0.10;
-          float mDry = 0.5 + 0.5 * sin(vWPos.x * 0.028 + sin(vWPos.z * 0.024) * 1.8) * cos(vWPos.z * 0.032 - vWPos.x * 0.016);
-          float mPatch = 0.5 + 0.5 * sin(vWPos.x * 0.11 + vWPos.z * 0.09) * cos(vWPos.x * 0.08 - vWPos.z * 0.13);
-          vec3 sunMeadow = mix(vec3(0.42, 0.50, 0.22), vec3(0.66, 0.56, 0.26), smoothstep(0.24, 0.78, mDry * 0.65 + mPatch * 0.35));
-          sunMeadow = mix(sunMeadow, vec3(0.46, 0.44, 0.26), smoothstep(46.0, 92.0, vWPos.y) * 0.34);
-          vec3 baseTurf = sampleBiomeCol(0.0, vWPos.xz);
-          groundCol = mix(baseTurf, baseTurf * 0.64 + sunMeadow * 0.40, mix(0.56, 0.16, isCustomSlot(0.0)));
-          float dryW = smoothstep(0.28, 0.72, spB.g + vN);
-          if (dryW > 0.01) {
-            vec3 dryC = sampleBiomeCol(1.0, vWPos.xz);
-            groundCol = mix(groundCol, mix(dryC * 0.70 + sunMeadow * 0.34, dryC * 0.90 + sunMeadow * 0.10, isCustomSlot(1.0)), dryW);
-          }
-          float forW = smoothstep(0.28, 0.72, spB.r + vN);
-          if (forW > 0.01) {
-            vec3 forC = sampleBiomeCol(2.0, vWPos.xz);
-            groundCol = mix(groundCol, mix(forC * 0.74 + sunMeadow * 0.24, forC * 0.92 + sunMeadow * 0.08, isCustomSlot(2.0)), forW);
-          }
-          float cropW = smoothstep(0.28, 0.66, spA.a + vN * 0.85);
-          if (cropW > 0.01) groundCol = mix(groundCol, sampleBiomeCol(3.0, vWPos.xz), cropW);
-          float dirtW = smoothstep(0.28, 0.58, spA.r + vN);
-          if (dirtW > 0.01) {
-            float rutN = 0.5 + 0.5 * sin(vWPos.x * 1.7 + vWPos.z * 1.5 + mPatch * 3.0);
-            vec3 dCol = sampleBiomeCol(5.0, vWPos.xz) * (0.91 + 0.14 * rutN);
-            float verge = smoothstep(0.18, 0.36, spA.r) * (1.0 - smoothstep(0.48, 0.68, spA.r));
-            dCol = mix(dCol, dCol * 0.91 + vec3(0.03, 0.025, 0.01), verge * 0.45);
-            groundCol = mix(groundCol, dCol, dirtW);
-          }
-          float flagW = smoothstep(0.30, 0.58, spA.b + vN * 0.52);
-          if (flagW > 0.01) groundCol = mix(groundCol, sampleBiomeCol(6.0, vWPos.xz), flagW);
-          float cobW = smoothstep(0.30, 0.58, spA.g + vN * 0.48);
-          if (cobW > 0.01) groundCol = mix(groundCol, sampleBiomeCol(4.0, vWPos.xz), cobW);
+          float dryW = smoothstep(0.28, 0.72, spB.g + vN), forW = smoothstep(0.28, 0.72, spB.r + vN);
+          float cropW = smoothstep(0.28, 0.66, spA.a + vN * 0.85), dirtW = smoothstep(0.28, 0.58, spA.r + vN);
+          float flagW = smoothstep(0.30, 0.58, spA.b + vN * 0.52), cobW = smoothstep(0.30, 0.58, spA.g + vN * 0.48);
           float pavedRoadMask = clamp(max(cobW, max(flagW, dirtW * 0.88)), 0.0, 1.0);
-          float rockTileW = smoothstep(0.28, 0.68, spB.b + vN * 0.85);
-          rockMask = clamp(max(vTData.y, rockTileW * 0.82) * (1.0 - pavedRoadMask * 0.88), 0.0, 1.0);
+          rockMask = clamp(max(vTData.y, smoothstep(0.28, 0.68, spB.b + vN * 0.85) * 0.82) * (1.0 - pavedRoadMask * 0.88), 0.0, 1.0);
           snowMask = clamp(max(vTData.z, smoothstep(0.34, 0.72, spB.a + vN * 0.6)), 0.0, 1.0);
+          if (snowMask < 0.995 && rockMask < 0.995) {
+            float mPatch = 0.5 + 0.5 * sin(vWPos.x * 0.11 + vWPos.z * 0.09) * cos(vWPos.x * 0.08 - vWPos.z * 0.13);
+            if (max(cobW, max(flagW, dirtW)) < 0.995) {
+              float mDry = 0.5 + 0.5 * sin(vWPos.x * 0.028 + sin(vWPos.z * 0.024) * 1.8) * cos(vWPos.z * 0.032 - vWPos.x * 0.016);
+              vec3 sunMeadow = mix(vec3(0.42, 0.50, 0.22), vec3(0.66, 0.56, 0.26), smoothstep(0.24, 0.78, mDry * 0.65 + mPatch * 0.35));
+              sunMeadow = mix(sunMeadow, vec3(0.46, 0.44, 0.26), smoothstep(46.0, 92.0, vWPos.y) * 0.34);
+              if (max(dryW, max(forW, cropW)) < 0.995) {
+                vec3 baseTurf = sampleBiomeCol(0.0, vWPos.xz);
+                groundCol = mix(baseTurf, baseTurf * 0.64 + sunMeadow * 0.40, mix(0.56, 0.16, isCustomSlot(0.0)));
+              }
+              if (dryW > 0.01) { vec3 dryC = sampleBiomeCol(1.0, vWPos.xz); groundCol = mix(groundCol, mix(dryC * 0.70 + sunMeadow * 0.34, dryC * 0.90 + sunMeadow * 0.10, isCustomSlot(1.0)), dryW); }
+              if (forW > 0.01) { vec3 forC = sampleBiomeCol(2.0, vWPos.xz); groundCol = mix(groundCol, mix(forC * 0.74 + sunMeadow * 0.24, forC * 0.92 + sunMeadow * 0.08, isCustomSlot(2.0)), forW); }
+              if (cropW > 0.01) groundCol = mix(groundCol, sampleBiomeCol(3.0, vWPos.xz), cropW);
+            }
+            if (dirtW > 0.01 && max(flagW, cobW) < 0.995) {
+              float rutN = 0.5 + 0.5 * sin(vWPos.x * 1.7 + vWPos.z * 1.5 + mPatch * 3.0);
+              vec3 dCol = sampleBiomeCol(5.0, vWPos.xz) * (0.91 + 0.14 * rutN);
+              float verge = smoothstep(0.18, 0.36, spA.r) * (1.0 - smoothstep(0.48, 0.68, spA.r));
+              dCol = mix(dCol, dCol * 0.91 + vec3(0.03, 0.025, 0.01), verge * 0.45);
+              groundCol = mix(groundCol, dCol, dirtW);
+            }
+            if (flagW > 0.01 && cobW < 0.995) groundCol = mix(groundCol, sampleBiomeCol(6.0, vWPos.xz), flagW);
+            if (cobW > 0.01) groundCol = mix(groundCol, sampleBiomeCol(4.0, vWPos.xz), cobW);
+          }
         } else {
           vec2 c0 = floor(vWPos.xz), f = fract(vWPos.xz), w = f * f * (3.0 - 2.0 * f);
-          vec4 slots = floor(texture2D(uBiomeMap, (clamp(c0, vec2(0.0), uZoneSize - vec2(1.0)) + 0.5) / uZoneSize) * 255.0 + 0.5);
+          vec4 slots = floor(textureLod(uBiomeMap, (clamp(c0, vec2(0.0), uZoneSize - vec2(1.0)) + 0.5) / uZoneSize, 0.0) * 255.0 + 0.5);
           float s00 = slots.r, s10 = slots.g, s01 = slots.b, s11 = slots.a;
           if (s00 == s10 && s00 == s01 && s00 == s11) groundCol = sampleBiomeCol(s00, vWPos.xz);
           else {
@@ -603,16 +579,16 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
           float isRockTile = step(6.5, s00) * step(s00, 7.5);
           rockMask = clamp(max(vTData.y, isRockTile * 0.82), 0.0, 1.0);
         }
-        if (rockMask > 0.01) {
+        if (rockMask > 0.01 && snowMask < 0.995) {
           vec2 rA = vec2(vWPos.x * 0.891 - vWPos.z * 0.454, vWPos.x * 0.454 + vWPos.z * 0.891);
           vec2 rB = vec2(vWPos.x * 0.485 - vWPos.z * 0.875, vWPos.x * 0.875 + vWPos.z * 0.485);
           vec3 tw = pow(abs(sWN), vec3(4.0));
           tw /= max(tw.x + tw.y + tw.z, 1e-4);
-          vec2 uvX = vWPos.zy * 0.30, uvY = rA * 0.30, uvZ = vWPos.xy * 0.30;
-          vec3 texX = sampleBiomeCol(7.0, uvX) * 0.65 + sampleBiomeCol(7.0, uvX * 2.1 + vec2(0.31, 0.17)) * 0.35;
-          vec3 texY = sampleBiomeCol(7.0, uvY) * 0.65 + sampleBiomeCol(7.0, uvY * 2.1 + vec2(0.19, 0.43)) * 0.35;
-          vec3 texZ = sampleBiomeCol(7.0, uvZ) * 0.65 + sampleBiomeCol(7.0, uvZ * 2.1 + vec2(0.31, 0.17)) * 0.35;
-          vec3 cliffTex = texX * tw.x + texY * tw.y + texZ * tw.z;
+          vec3 cliffTex = vec3(0.0); float twSum = 0.0;
+          if (tw.x > 0.01) { vec2 uvX = vWPos.zy * 0.30; cliffTex += (sampleBiomeCol(7.0, uvX) * 0.65 + sampleBiomeCol(7.0, uvX * 2.1 + vec2(0.31, 0.17)) * 0.35) * tw.x; twSum += tw.x; }
+          if (tw.y > 0.01) { vec2 uvY = rA * 0.30; cliffTex += (sampleBiomeCol(7.0, uvY) * 0.65 + sampleBiomeCol(7.0, uvY * 2.1 + vec2(0.19, 0.43)) * 0.35) * tw.y; twSum += tw.y; }
+          if (tw.z > 0.01) { vec2 uvZ = vWPos.xy * 0.30; cliffTex += (sampleBiomeCol(7.0, uvZ) * 0.65 + sampleBiomeCol(7.0, uvZ * 2.1 + vec2(0.31, 0.17)) * 0.35) * tw.z; twSum += tw.z; }
+          cliffTex /= max(twSum, 1e-4);
           float bed = smoothstep(-0.35, 0.35, sin(vWPos.y * 1.75 + sin(rA.x * 0.072 + rB.y * 0.064) * 2.4));
           float cleave = smoothstep(0.24, 0.76, 0.5 + 0.5 * sin(rA.x * 0.52 + vWPos.y * 0.36) * cos(rB.x * 0.48 - vWPos.y * 0.28));
           float facetLight = 0.82 + 0.24 * clamp(sWN.y * 0.55 + (sWN.x * 0.52 + sWN.z * 0.38) * 0.45 + 0.22, 0.0, 1.0);
@@ -623,7 +599,7 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
           if (uIsOverworld < 0.5) cliffCol *= 0.44;
           groundCol = mix(groundCol, cliffCol, rockMask);
         }
-        if (snowMask > 0.01) groundCol = mix(groundCol, sampleBiomeCol(10.0, vWPos.xz), snowMask);
+        if (snowMask > 0.01) { vec3 snC = sampleBiomeCol(10.0, vWPos.xz); groundCol = snowMask >= 0.995 ? snC : mix(groundCol, snC, snowMask); }
         groundCol *= vTData.x;
         if (uGrid > 0.5 && vTData.w > 0.02) {
           vec2 tf = fract(vWPos.xz + 0.5), dEdge = min(tf, 1.0 - tf); float minD = min(dEdge.x, dEdge.y), seam = 1.0 - smoothstep(0.012, 0.026, minD);

@@ -87,6 +87,10 @@ export class CharacterAnimator {
     this.itemVfxList.push({ group: grp, anchor: anchorObj, age: 0, duration: 0.92, kind: itemKind });
   }
 
+  public syncActorNow(key: string, timeSec: number): void {
+    const e = this.mapFor(key).get(key);
+    if (e && e.worldAnchor.visible) e.actor.update(0.016, timeSec, e.worldAnchor);
+  }
   public update(dt: number, focusX: number, focusZ: number, timeSec?: number, groundFn?: (x: number, z: number) => number, camDist = 24): void {
     const safeDt = Math.min(0.05, Math.max(0.001, dt)), tSec = timeSec ?? performance.now() * 0.001;
     this.frameTick = (this.frameTick + 1) & 0xffff;
@@ -96,6 +100,7 @@ export class CharacterAnimator {
       let stepDt = safeDt; const pos = entry.worldAnchor.position;
       if (checkDist) {
         if (!entry.worldAnchor.visible) return;
+        if (!entry.inCombat && entry.worldAnchor.userData._inRender === false) return;
         const d3 = Math.hypot(pos.x - focusX, pos.z - focusZ, camH);
         if (entry.lowLod) { entry.lowLod = false; entry.actor.setLowLod?.(false); }
         if (!entry.inCombat && (Math.abs(pos.x - focusX) > maxBox || Math.abs(pos.z - focusZ) > maxBox)) return;

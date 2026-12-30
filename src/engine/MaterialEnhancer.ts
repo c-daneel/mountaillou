@@ -2,46 +2,83 @@ import * as THREE from 'three';
 import { assetUrl } from '../core/dataLoader';
 
 export const MAX_WORLD_FIELD_LIGHTS = 128;
+const LG_DIM = 64, LG_CELL = 8.0, LI_W = 256, LI_H = 64, LI_CAP = LI_W * LI_H;
 export const worldLightFieldData = new Float32Array(MAX_WORLD_FIELD_LIGHTS * 2 * 4);
-export const worldLightFieldTex = new THREE.DataTexture(
-  worldLightFieldData, MAX_WORLD_FIELD_LIGHTS, 2, THREE.RGBAFormat, THREE.FloatType
-);
-worldLightFieldTex.minFilter = THREE.NearestFilter;
-worldLightFieldTex.magFilter = THREE.NearestFilter;
-worldLightFieldTex.wrapS = THREE.ClampToEdgeWrapping;
-worldLightFieldTex.wrapT = THREE.ClampToEdgeWrapping;
-worldLightFieldTex.generateMipmaps = false;
-worldLightFieldTex.needsUpdate = true;
+export const worldLightFieldTex = new THREE.DataTexture(worldLightFieldData, MAX_WORLD_FIELD_LIGHTS, 2, THREE.RGBAFormat, THREE.FloatType);
+const worldLightGridData = new Uint8Array(LG_DIM * LG_DIM * 4), worldLightIndexData = new Uint8Array(LI_CAP * 4);
+const worldLightGridTex = new THREE.DataTexture(worldLightGridData, LG_DIM, LG_DIM, THREE.RGBAFormat, THREE.UnsignedByteType);
+const worldLightIndexTex = new THREE.DataTexture(worldLightIndexData, LI_W, LI_H, THREE.RGBAFormat, THREE.UnsignedByteType);
+for (const t of [worldLightFieldTex, worldLightGridTex, worldLightIndexTex]) {
+  t.minFilter = t.magFilter = THREE.NearestFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.generateMipmaps = false; t.flipY = false; t.needsUpdate = true;
+}
+const lgFdCnt = new Uint8Array(LG_DIM * LG_DIM), lgExCnt = new Uint8Array(LG_DIM * LG_DIM);
+const lgBase = new Uint16Array(LG_DIM * LG_DIM), lgFdWr = new Uint16Array(LG_DIM * LG_DIM), lgExWr = new Uint16Array(LG_DIM * LG_DIM);
 
 export const worldLightFieldUniforms = {
-  uWorldLightTex: { value: worldLightFieldTex },
-  uWorldLightRange: { value: new THREE.Vector2(0, 0) },
+  uWorldLightTex: { value: worldLightFieldTex }, uWorldLightRange: { value: new THREE.Vector2(0, 0) },
+  uWorldLightGridTex: { value: worldLightGridTex }, uWorldLightIndexTex: { value: worldLightIndexTex },
+  uWorldLightGridOrigin: { value: new THREE.Vector3(0, 0, 1 / LG_CELL) },
 };
 
+export function rebuildWorldLightClusterGrid(focusX: number, focusZ: number, splitIdx: number, totalCount: number): void {
+  const ox = Math.floor(focusX / LG_CELL) * LG_CELL - LG_DIM * LG_CELL * 0.5, oz = Math.floor(focusZ / LG_CELL) * LG_CELL - LG_DIM * LG_CELL * 0.5;
+  worldLightFieldUniforms.uWorldLightGridOrigin.value.set(ox, oz, 1 / LG_CELL);
+  lgFdCnt.fill(0); lgExCnt.fill(0);
+  if (totalCount <= 0) { worldLightGridData.fill(0); worldLightGridTex.needsUpdate = true; return; }
+  const invC = 1 / LG_CELL, maxC = LG_DIM - 1;
+  const scanCells = (fn: (i: number, c: number, isExactField: boolean) => void) => {
+    for (let i = 0; i < totalCount; i++) {
+      const o = i * 4, lx = worldLightFieldData[o], lz = worldLightFieldData[o + 2], rBase = worldLightFieldData[o + 3], rBase2 = rBase * rBase, rW = rBase * 1.35, rW2 = rW * rW, isFld = i >= splitIdx;
+      const gx0 = Math.max(0, Math.floor((lx - rW - ox) * invC)), gx1 = Math.min(maxC, Math.floor((lx + rW - ox) * invC));
+      const gz0 = Math.max(0, Math.floor((lz - rW - oz) * invC)), gz1 = Math.min(maxC, Math.floor((lz + rW - oz) * invC));
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const cz0 = oz + gz * LG_CELL, dz = lz < cz0 ? cz0 - lz : lz > cz0 + LG_CELL ? lz - (cz0 + LG_CELL) : 0, dz2 = dz * dz, row = gz * LG_DIM;
+        for (let gx = gx0; gx <= gx1; gx++) {
+          const cx0 = ox + gx * LG_CELL, dx = lx < cx0 ? cx0 - lx : lx > cx0 + LG_CELL ? lx - (cx0 + LG_CELL) : 0, d2 = dx * dx + dz2;
+          if (d2 <= rW2) fn(i, row + gx, isFld && d2 <= rBase2);
+        }
+      }
+    }
+  };
+  scanCells((_, c, isExactField) => { if (isExactField) { if (lgFdCnt[c] < 24) lgFdCnt[c]++; } else if (lgExCnt[c] < 20) lgExCnt[c]++; });
+  let cursor = 0;
+  for (let c = 0; c < LG_DIM * LG_DIM; c++) {
+    const avail = LI_CAP - cursor, fUse = Math.min(lgFdCnt[c], avail), eUse = Math.min(lgExCnt[c], avail - fUse), o = c * 4;
+    lgBase[c] = cursor; lgFdWr[c] = cursor; lgExWr[c] = cursor + fUse;
+    worldLightGridData[o] = cursor & 255; worldLightGridData[o + 1] = cursor >> 8; worldLightGridData[o + 2] = eUse; worldLightGridData[o + 3] = fUse;
+    cursor += fUse + eUse;
+  }
+  scanCells((i, c, isExactField) => {
+    const co = c * 4;
+    if (isExactField) { const w = lgFdWr[c]; if (w < lgBase[c] + worldLightGridData[co + 3]) { worldLightIndexData[w * 4] = i; lgFdWr[c] = w + 1; } }
+    else { const w = lgExWr[c]; if (w < lgBase[c] + worldLightGridData[co + 3] + worldLightGridData[co + 2]) { worldLightIndexData[w * 4] = i; lgExWr[c] = w + 1; } }
+  });
+  worldLightGridTex.needsUpdate = true; worldLightIndexTex.needsUpdate = true;
+}
+
 export const WORLD_LIGHT_FIELD_PARS_GLSL = `
-uniform sampler2D uWorldLightTex;
-uniform vec2 uWorldLightRange;
+uniform sampler2D uWorldLightTex, uWorldLightGridTex, uWorldLightIndexTex;
+uniform vec2 uWorldLightRange; uniform vec3 uWorldLightGridOrigin;
+int fetchClusterLightIdx(int idx) {
+  return int(texelFetch(uWorldLightIndexTex, ivec2(idx & 255, idx >> 8), 0).r * 255.0 + 0.5);
+}
+ivec4 sampleLightCell(vec3 wPos) {
+  vec2 g = (wPos.xz - uWorldLightGridOrigin.xy) * uWorldLightGridOrigin.z;
+  if (g.x < 0.0 || g.x >= 64.0 || g.y < 0.0 || g.y >= 64.0) return ivec4(0);
+  return ivec4(texelFetch(uWorldLightGridTex, ivec2(int(g.x), int(g.y)), 0) * 255.0 + 0.5);
+}
 vec3 evalWorldLightField(vec3 wPos, vec3 wNorm, float startIdx, float endIdx) {
-  vec3 acc = vec3(0.0);
-  int iStart = int(startIdx + 0.5);
-  int iEnd = int(endIdx + 0.5);
-  if (iEnd <= iStart) return acc;
-  vec3 nrm = length(wNorm) > 1e-4 ? normalize(wNorm) : vec3(0.0, 1.0, 0.0);
-  for (int i = 0; i < 128; i++) {
-    if (i < iStart) continue;
-    if (i >= iEnd) break;
-    float u = (float(i) + 0.5) / 128.0;
-    vec4 posRad = texture2D(uWorldLightTex, vec2(u, 0.25));
-    vec3 dVec = posRad.xyz - wPos;
-    float rad = posRad.w;
-    float d2 = dot(dVec, dVec);
-    if (d2 >= rad * rad) continue;
-    vec4 colInt = texture2D(uWorldLightTex, vec2(u, 0.75));
-    float d = sqrt(d2);
-    float t = clamp(1.0 - d / max(rad, 0.1), 0.0, 1.0);
-    float atten = (t * t) / (1.0 + 0.28 * d + 0.11 * d2);
-    float ndl = clamp(dot(nrm, dVec / max(d, 0.001)), 0.0, 1.0);
-    acc += colInt.rgb * (ndl * 0.68 + 0.32) * atten;
+  if (endIdx <= startIdx + 0.5) return vec3(0.0);
+  ivec4 cell = sampleLightCell(wPos); if (cell.a <= 0) return vec3(0.0);
+  int base = cell.r + (cell.g << 8);
+  vec3 acc = vec3(0.0), nrm = length(wNorm) > 1e-4 ? normalize(wNorm) : vec3(0.0, 1.0, 0.0);
+  for (int k = 0; k < 24; k++) {
+    if (k >= cell.a) break;
+    int li = fetchClusterLightIdx(base + k);
+    vec4 posRad = texelFetch(uWorldLightTex, ivec2(li, 0), 0); vec3 dVec = posRad.xyz - wPos;
+    float rad = posRad.w, d2 = dot(dVec, dVec); if (d2 >= rad * rad) continue;
+    float d = sqrt(d2), t = 1.0 - d / max(rad, 0.1);
+    acc += texelFetch(uWorldLightTex, ivec2(li, 1), 0).rgb * (clamp(dot(nrm, dVec / max(d, 0.001)), 0.0, 1.0) * 0.68 + 0.32) * ((t * t) / (1.0 + 0.28 * d + 0.11 * d2));
   }
   return acc;
 }

@@ -20,9 +20,9 @@ export class SceneManager {
   private composer: { render: () => void; setPixelRatio: (r: number) => void; setSize: (w: number, h: number) => void } | null = null;
   private gtaoPass: { setSize: (w: number, h: number) => void; blendIntensity: number } | null = null;
   private bloomPass: { setSize: (w: number, h: number) => void; strength: number } | null = null;
-  private ultraLoading = false; private currentQuality: GraphicsQuality = 'balanced'; private lastStreetView = false; private lastShadowsOn: boolean | null = null; private readonly isSoftwareGl: boolean;
-  private lastShadowFrustumD = 34; private shadowTick = 0; private readonly prevCamPos = new THREE.Vector3(); private readonly shadowC = new THREE.Vector3(); private readonly shadowL = new THREE.Vector3();
-  private readonly shadowR = new THREE.Vector3(); private readonly shadowU = new THREE.Vector3(); private readonly rayTmp = new THREE.Vector3();
+  private ultraLoading = false; private currentQuality: GraphicsQuality = 'balanced'; private lastStreetView = false; private lastShadowsOn: boolean | null = null; public readonly isSoftwareGl: boolean;
+  private lastShadowFrustumD = 34; private shadowTick = 0; private shadowExplicitDirty = true; private lastShadowMidR = NaN; private lastShadowMidU = NaN; private readonly lastShadowSunDir = new THREE.Vector3(); private readonly shadowC = new THREE.Vector3(); private readonly shadowL = new THREE.Vector3();
+  private readonly shadowR = new THREE.Vector3(); private readonly shadowU = new THREE.Vector3();
   private shakeTime = 0; private shakeDuration = 0.18; private shakeIntensity = 0;
   private isPointerDown = false; private dragMode: 'orbit' | 'pan' | 'click' | 'none' = 'none'; private activeButton = 0;
   private lastX = 0; private lastY = 0; private movedDist = 0; private activePointers = new Map<number, { x: number; y: number }>();
@@ -64,11 +64,11 @@ export class SceneManager {
     this.lastStreetView = gameStore.state.settings.streetView;
     if (this.lastStreetView) { this.camState.dist = this.camState.desiredDist = 9.5; this.camState.pitch = this.camState.desiredPitch = 0.24; }
     this.applyGraphicsQuality(gameStore.state.settings.graphicsQuality); this.applyLighting(gameStore.state.settings.lighting); this.bindEvents();
-    eventBus.on('scene:shadowsDirty', () => { if (!this.isSoftwareGl) this.renderer.shadowMap.needsUpdate = true; });
+    eventBus.on('scene:shadowsDirty', () => { if (!this.isSoftwareGl) { this.shadowExplicitDirty = true; this.renderer.shadowMap.needsUpdate = true; } });
     eventBus.on('zone:changed', ({ zone }) => {
       this.activeLightingZoneMode = zone === 'overworld' ? 'overworld' : isInteriorZone(zone) ? 'interior' : 'crypt';
       this.applyLighting(this.activeLightingZoneMode === 'overworld' ? gameStore.state.settings.lighting : this.activeLightingZoneMode);
-      this.renderer.shadowMap.needsUpdate = true;
+      this.shadowExplicitDirty = true; this.renderer.shadowMap.needsUpdate = true;
     });
     eventBus.on('lighting:changed', ({ lighting }) => { this.applyLighting(this.activeLightingZoneMode === 'overworld' ? lighting : this.activeLightingZoneMode); });
     eventBus.on('state:changed', () => { const h = gameStore.state.timeOfDayHours ?? 10.5; if (this.activeLightingZoneMode === 'overworld' && Math.abs(h - this.lastSyncedHours) > 1e-4) this.syncTimeOfDay(h); });
@@ -107,7 +107,7 @@ export class SceneManager {
     const maxTex = this.renderer.capabilities.maxTextureSize || 2048;
     const desiredShadowSize = this.isSoftwareGl ? 1024 : quality === 'ultra' ? Math.min(4096, maxTex) : quality === 'performance' || w < 768 ? 1024 : 2048;
     if (this.sunLight.shadow.mapSize.x !== desiredShadowSize) { this.sunLight.shadow.mapSize.set(desiredShadowSize, desiredShadowSize); this.sunLight.shadow.map?.dispose(); this.sunLight.shadow.map = null; }
-    this.renderer.shadowMap.needsUpdate = true;
+    this.shadowExplicitDirty = true; this.renderer.shadowMap.needsUpdate = true;
     if (quality === 'ultra' && !this.composer && !this.ultraLoading) this.initUltraPostProcessing(w, h, dpr);
     else if (this.composer) { this.composer.setPixelRatio(dpr); this.composer.setSize(w, h); }
   }
@@ -181,7 +181,7 @@ export class SceneManager {
       if (this.bloomPass) this.bloomPass.strength = 0.28; if (this.gtaoPass) this.gtaoPass.blendIntensity = 0.72;
       fog.color.setHex(0x100c09); fog.density = 0.0042 * (custom.fogAmount / 50); this.scene.background = new THREE.Color(0x0d0a08);
       setEmissiveGlowBoost(Math.max(1.45, custom.emissiveGlow)); setHeroBrightnessBoost(custom.heroBrightness);
-      this.renderer.shadowMap.needsUpdate = true; return;
+      this.shadowExplicitDirty = true; this.renderer.shadowMap.needsUpdate = true; return;
     }
     const def = getLightingPresetDef(preset), isCryptOverride = this.activeLightingZoneMode === 'crypt' && preset === 'crypt', sliders = isCryptOverride ? def.sliders : custom;
     u.uTop.value.setHex(def.skyTop); u.uMid.value.setHex(def.skyMid); u.uBot.value.setHex(def.skyBot);
@@ -194,7 +194,7 @@ export class SceneManager {
     this.rimLight.color.setHex(def.rimColor); this.rimLight.intensity = sliders.rimIntensity; this.rimLight.position.set(...def.rimPos);
     const elevRad = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(sliders.sunElevation, 28, 82)), azRad = THREE.MathUtils.degToRad(def.sunAzimuthDeg), horiz = 92 * Math.cos(elevRad);
     this.sunOffset.set(horiz * Math.sin(azRad), 92 * Math.sin(elevRad), horiz * Math.cos(azRad));
-    this.renderer.shadowMap.needsUpdate = true;
+    this.shadowExplicitDirty = true; this.renderer.shadowMap.needsUpdate = true;
     if (this.bloomPass) this.bloomPass.strength = def.bloomStrength; if (this.gtaoPass) this.gtaoPass.blendIntensity = def.gtaoIntensity;
     fog.color.setHex(def.fogColor); fog.density = def.baseFogDensity * THREE.MathUtils.clamp(sliders.fogAmount / 50, 0, 2.2) * 0.34; this.scene.background = new THREE.Color(def.fogColor);
     setEmissiveGlowBoost(isCryptOverride ? Math.max(def.sliders.emissiveGlow, custom.emissiveGlow) : custom.emissiveGlow); setHeroBrightnessBoost(custom.heroBrightness);
@@ -250,6 +250,7 @@ export class SceneManager {
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity); this.shakeDuration = Math.max(0.08, duration); this.shakeTime = this.shakeDuration;
   }
   public isDraggingCamera(): boolean { return this.isPointerDown && (this.dragMode === 'orbit' || this.dragMode === 'pan'); }
+  public getSunDirection(): THREE.Vector3 { return this.shadowL; }
   public update(dt: number): void { this.updateCamera(dt); this.render(); }
   public render(): void { if (this.currentQuality === 'ultra' && this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera); }
   public updateCamera(dt: number): void {
@@ -273,45 +274,32 @@ export class SceneManager {
     this.shadowR.crossVectors(this.shadowU, this.shadowL).normalize(); this.shadowU.crossVectors(this.shadowL, this.shadowR).normalize();
     const isOw = this.activeLightingZoneMode === 'overworld', isDng = this.activeLightingZoneMode === 'crypt';
     const minB = isOw || isDng ? -6 : -2, maxB = isOw ? 966 : isDng ? 176 : 24;
-    const maxHoriz = isOw ? Math.min(144, cs.dist * 1.48 + 38) : isDng ? Math.min(118, cs.dist * 1.38 + 38) : 32;
-    const yHigh = cs.target.y + (isOw ? Math.min(48, 11 + cs.dist * 0.36) : 6);
-    const yLow = isOw ? Math.max(-0.5, cs.target.y - Math.min(48, cs.dist * 0.52 + 6)) : -0.5;
-    let minR = Infinity, maxR = -Infinity, minU = Infinity, maxU = -Infinity, sumL = 0, cnt = 0;
-    const includePt = (wx: number, wy: number, wz: number) => {
-      const cx = THREE.MathUtils.clamp(wx, minB, maxB), cz = THREE.MathUtils.clamp(wz, minB, maxB);
-      const r = cx * this.shadowR.x + wy * this.shadowR.y + cz * this.shadowR.z;
-      const u = cx * this.shadowU.x + wy * this.shadowU.y + cz * this.shadowU.z;
-      const l = cx * this.shadowL.x + wy * this.shadowL.y + cz * this.shadowL.z;
-      if (r < minR) minR = r; if (r > maxR) maxR = r; if (u < minU) minU = u; if (u > maxU) maxU = u;
-      sumL += l; cnt++;
-    };
-    const camP = this.camera.position;
-    includePt(cs.target.x, cs.target.y, cs.target.z); includePt(camP.x, cs.target.y, camP.z);
-    for (const [nx, ny] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-      this.rayTmp.set(nx, ny, 0.5).unproject(this.camera).sub(camP).normalize();
-      const tCap = maxHoriz / (Math.hypot(this.rayTmp.x, this.rayTmp.z) || 1e-4);
-      for (const py of [yHigh, yLow]) {
-        const t = this.rayTmp.y < -0.035 ? THREE.MathUtils.clamp((py - camP.y) / this.rayTmp.y, 2, tCap) : tCap;
-        includePt(camP.x + this.rayTmp.x * t, py, camP.z + this.rayTmp.z * t);
-      }
-    }
-    const desiredD = Math.ceil(THREE.MathUtils.clamp(Math.max((maxR - minR) * 0.5, (maxU - minU) * 0.5) + 14, 26, 118) / 4) * 4;
-    const sunDist = Math.max(105, desiredD + 56), farDist = sunDist + desiredD + 76;
-    if (desiredD !== this.lastShadowFrustumD) {
-      this.lastShadowFrustumD = desiredD; const sc = this.sunLight.shadow.camera;
-      sc.left = -desiredD; sc.right = desiredD; sc.top = desiredD; sc.bottom = -desiredD; sc.near = 5; sc.far = farDist; sc.updateProjectionMatrix();
-    }
+    const cx = THREE.MathUtils.clamp(cs.target.x, minB, maxB), cy = cs.target.y, cz = THREE.MathUtils.clamp(cs.target.z, minB, maxB);
+    const rawD = isOw ? Math.min(118, cs.dist * 1.15 + 32) : isDng ? Math.min(104, cs.dist * 1.10 + 28) : 28;
+    const desiredD = Math.ceil(THREE.MathUtils.clamp(rawD, 26, 118) / 4) * 4;
     const tx = (2 * desiredD) / (this.sunLight.shadow.mapSize.x || 2048);
-    const midR = Math.round(((minR + maxR) * 0.5) / tx) * tx, midU = Math.round(((minU + maxU) * 0.5) / tx) * tx, midL = sumL / Math.max(1, cnt);
-    this.shadowC.set(0, 0, 0).addScaledVector(this.shadowR, midR).addScaledVector(this.shadowU, midU).addScaledVector(this.shadowL, midL);
-    this.sunLight.shadow.normalBias = THREE.MathUtils.clamp(tx * 0.88, 0.044, 0.115);
-    this.sunLight.position.copy(this.shadowC).addScaledVector(this.shadowL, sunDist); this.sunLight.target.position.copy(this.shadowC);
-    this.sunLight.target.updateMatrixWorld(); this.sunLight.updateMatrixWorld();
+    const rawR = cx * this.shadowR.x + cy * this.shadowR.y + cz * this.shadowR.z;
+    const rawU = cx * this.shadowU.x + cy * this.shadowU.y + cz * this.shadowU.z;
+    const midL = cx * this.shadowL.x + cy * this.shadowL.y + cz * this.shadowL.z;
+    const midR = Math.round(rawR / tx) * tx, midU = Math.round(rawU / tx) * tx;
     if (this.renderer.shadowMap.enabled) {
-      const cadence = this.isSoftwareGl ? 36 : 3;
-      const moveSq = this.isSoftwareGl ? 16.0 : 1e-3;
-      if (this.camera.position.distanceToSquared(this.prevCamPos) > moveSq) { this.prevCamPos.copy(this.camera.position); this.renderer.shadowMap.needsUpdate = true; }
-      else if (((this.shadowTick = (this.shadowTick + 1) & 0xffff) % cadence) === 0) this.renderer.shadowMap.needsUpdate = true;
+      const moveThr = this.isSoftwareGl ? 4.0 : 1e-4;
+      const frustumMoved = desiredD !== this.lastShadowFrustumD || Math.hypot(midR - this.lastShadowMidR, midU - this.lastShadowMidU) > moveThr || this.shadowL.distanceToSquared(this.lastShadowSunDir) > 1e-6;
+      const cadence = this.isSoftwareGl ? 48 : (gameStore.state.mode === 'combat' ? 4 : 14);
+      const needShadow = this.shadowExplicitDirty || frustumMoved || (((this.shadowTick = (this.shadowTick + 1) & 0xffff) % cadence) === 0);
+      if (needShadow) {
+        const sunDist = Math.max(105, desiredD + 56), farDist = sunDist + desiredD + 76;
+        if (desiredD !== this.lastShadowFrustumD) {
+          this.lastShadowFrustumD = desiredD; const sc = this.sunLight.shadow.camera;
+          sc.left = -desiredD; sc.right = desiredD; sc.top = desiredD; sc.bottom = -desiredD; sc.near = 5; sc.far = farDist; sc.updateProjectionMatrix();
+        }
+        this.shadowC.set(0, 0, 0).addScaledVector(this.shadowR, midR).addScaledVector(this.shadowU, midU).addScaledVector(this.shadowL, midL);
+        this.sunLight.shadow.normalBias = THREE.MathUtils.clamp(tx * 0.88, 0.044, 0.115);
+        this.sunLight.position.copy(this.shadowC).addScaledVector(this.shadowL, sunDist); this.sunLight.target.position.copy(this.shadowC);
+        this.sunLight.target.updateMatrixWorld(); this.sunLight.updateMatrixWorld();
+        this.shadowExplicitDirty = false; this.lastShadowMidR = midR; this.lastShadowMidU = midU; this.lastShadowSunDir.copy(this.shadowL);
+        this.renderer.shadowMap.needsUpdate = true;
+      }
     }
   }
   private eventToNdc(e: PointerEvent): [number, number] {
