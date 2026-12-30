@@ -1,6 +1,21 @@
 export type UIThemeId = 'obsidian' | 'parchment' | 'minimal';
 export type ToneMappingMode = 'neutral' | 'agx' | 'aces';
 export type LightingPreset = 'tabletop' | 'alpine' | 'golden' | 'soft' | 'twilight' | 'clean_tabletop' | 'classic' | 'crypt';
+export type GroundTexturePreset =
+  | 'default'
+  | 'pyrenean_detailed'
+  | 'handpainted_storybook'
+  | 'lush_wildflower'
+  | 'autumn_ochre'
+  | 'gritty_dark_age';
+export type GroundGrassStyle =
+  | 'preset' | 'default' | 'alpine_clover' | 'painterly_tufts' | 'wildflower_meadow' | 'autumn_heath' | 'moorland_sedge';
+export type GroundRoadStyle =
+  | 'preset' | 'default' | 'rutted_gravel' | 'ochre_stepping' | 'mossy_loam' | 'autumn_leaf_track' | 'muddy_slate';
+export type GroundPavedStyle =
+  | 'preset' | 'default' | 'river_cobble_lause' | 'storybook_fieldstone' | 'mossy_roman' | 'honey_sandstone' | 'dark_basalt';
+export type GroundRockStyle =
+  | 'preset' | 'default' | 'stratified_karst' | 'painterly_crag' | 'sprouting_terrace' | 'harvest_stubble' | 'weathered_slate';
 export type GraphicsQuality = 'performance' | 'balanced' | 'ultra';
 export type GameMode = 'party_select' | 'exploration' | 'combat' | 'dialogue';
 export type ActiveModal = 'none' | 'bag' | 'loot' | 'journal' | 'map' | 'settings' | 'camp' | 'shop' | 'well' | 'blessing' | 'combat_victory' | 'victory';
@@ -86,6 +101,12 @@ export interface GameSettings {
   theme: UIThemeId; musicVolume: number; sfxVolume: number; musicMuted: boolean;
   autoRegionMusic: boolean; ambientAudio: boolean; preferredTrackOverride: string | null;
   lighting: LightingPreset; lightingCustom: CustomLightingSettings; lightingCustomized: boolean;
+  groundTexturePreset: GroundTexturePreset;
+  groundGrassStyle: GroundGrassStyle;
+  groundRoadStyle: GroundRoadStyle;
+  groundPavedStyle: GroundPavedStyle;
+  groundRockStyle: GroundRockStyle;
+  groundMicroDetail: number;
   showGrid: boolean; showMovementPath: boolean; streetView: boolean; highQualityShadows: boolean; cameraFollowOnMove: boolean;
   graphicsQuality: GraphicsQuality; hideCooldownAbilities: boolean; snowFlurries: boolean;
 }

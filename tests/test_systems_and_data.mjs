@@ -36,6 +36,7 @@ const entryCode = `
   export { getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta } from './src/ui/ModalsView.ts';
   export { buildProceduralAnimal, buildProceduralSpider } from './src/char/animalBuilder.ts';
   export { QuadrupedActor, QUADRUPED_WALK_CYCLES, QUADRUPED_WALK_CYCLE_ORDER, getActiveQuadrupedWalkCycle, setActiveQuadrupedWalkCycle } from './src/char/characterActor.ts';
+  export { GROUND_PRESET_DEFS, GROUND_SURFACE_GROUPS, resolveEffectiveSlotVariants, resolveGroundAtlas } from './src/engine/GroundTextureStyles.ts';
   export * as THREE from 'three';
 `;
 
@@ -75,7 +76,8 @@ try {
     statusSystem, STATUS_META, dialogueSystem, questSystem, BOUNTY_BOARD_QUEST_IDS,
     getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta,
     buildProceduralAnimal, buildProceduralSpider,
-    QuadrupedActor, QUADRUPED_WALK_CYCLES, QUADRUPED_WALK_CYCLE_ORDER, getActiveQuadrupedWalkCycle, setActiveQuadrupedWalkCycle, THREE,
+    QuadrupedActor, QUADRUPED_WALK_CYCLES, QUADRUPED_WALK_CYCLE_ORDER, getActiveQuadrupedWalkCycle, setActiveQuadrupedWalkCycle,
+    GROUND_PRESET_DEFS, GROUND_SURFACE_GROUPS, resolveEffectiveSlotVariants, resolveGroundAtlas, THREE,
   } = mod;
 
   await loadAllGameData();
@@ -730,6 +732,41 @@ try {
       }
     }
     setActiveQuadrupedWalkCycle('natural_4beat');
+  });
+
+  // 20. Ground Texture Debug Switcher presets, per-surface mix bitmasks & default preservation
+  check('Ground Texture Debug Switcher defaults to classic, resolves custom slot bitmasks & emits settings events', () => {
+    assert.equal(GROUND_PRESET_DEFS.length, 6);
+    assert.equal(GROUND_SURFACE_GROUPS.length, 4);
+    gameStore.resetGroundTexturesToDefault();
+    assert.equal(gameStore.state.settings.groundTexturePreset, 'default');
+    assert.equal(gameStore.state.settings.groundRoadStyle, 'preset');
+    assert.equal(resolveEffectiveSlotVariants(gameStore.state.settings).customSlotBits, 0);
+
+    let settingsEvents = 0;
+    const unsub = eventBus.on('world:settingsChanged', () => { settingsEvents++; });
+    gameStore.selectGroundTexturePreset('pyrenean_detailed');
+    assert.equal(gameStore.state.settings.groundTexturePreset, 'pyrenean_detailed');
+    assert.equal(resolveEffectiveSlotVariants(gameStore.state.settings).customSlotBits, 4095);
+    assert.ok(settingsEvents >= 1, 'Selecting ground texture preset must emit world:settingsChanged');
+
+    // Mix default preset with ONLY Dirt Road override -> only slot 5 bit set
+    gameStore.selectGroundTexturePreset('default');
+    gameStore.updateSettings({ groundRoadStyle: 'rutted_gravel' });
+    const mixed = resolveEffectiveSlotVariants(gameStore.state.settings);
+    assert.equal(mixed.customSlotBits, 1 << 5, `Expected only slot 5 custom bit (32), got ${mixed.customSlotBits}`);
+    assert.equal(mixed.slots[0], 'default');
+    assert.equal(mixed.slots[5], 'rutted_gravel');
+    const dummyDefault = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+    const atlasRes = resolveGroundAtlas(gameStore.state.settings, dummyDefault);
+    assert.equal(atlasRes.customSlotBits, 1 << 5);
+    assert.notEqual(atlasRes.texture, dummyDefault, 'Custom mix should return composite/stub texture instead of default');
+
+    gameStore.resetGroundTexturesToDefault();
+    const defRes = resolveGroundAtlas(gameStore.state.settings, dummyDefault);
+    assert.equal(defRes.customSlotBits, 0);
+    assert.equal(defRes.texture, dummyDefault, 'Default preset must return original default texture untouched');
+    unsub();
   });
 
   console.log(`  Summary: ${passed} systems & data regression tests passed.`);

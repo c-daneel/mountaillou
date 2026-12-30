@@ -1339,7 +1339,44 @@ try {
     assert.ok(ghoulMeshDiag && ghoulMeshDiag.verts >= 3000 && ghoulMeshDiag.tris >= 5500 && ghoulMeshDiag.bad === 0 && ghoulMeshDiag.owHearths === 0 && ghoulMeshDiag.dngCount === 8, `Bad dungeon/Ghoul check: ${JSON.stringify(ghoulMeshDiag)}`);
   });
 
-  // 6. Zero errors & Bug #7 Lock (no wasted foe_dwarf/foe_imp/foe_ogre HTTP requests)
+  // 6. Ground Texture Debug Switcher (live preview mode, presets, per-surface overrides, reset to default)
+  await check('Settings Ground Debug Switcher toggles presets, per-surface mixes & resets to default with 0 errors', async () => {
+    await page.evaluate(() => { window.__MONT_GAME__.store.setModal('settings'); });
+    await page.waitForSelector('[data-settings-tab="ground"]', { timeout: 6000 });
+    await page.click('[data-settings-tab="ground"]');
+    const liveActive = await page.evaluate(() => document.querySelector('#modal-backdrop')?.classList.contains('lighting-live-mode'));
+    assert.equal(liveActive, true, 'Ground tab must enable live-preview backdrop (.lighting-live-mode)');
+
+    const initialPreset = await page.evaluate(() => window.__MONT_GAME__.store.state.settings.groundTexturePreset);
+    assert.equal(initialPreset, 'default', `Expected initial groundTexturePreset to be default, got ${initialPreset}`);
+
+    await page.click('[data-settings-pane="ground"] [data-set-ground-preset="pyrenean_detailed"]');
+    await page.waitForTimeout(180);
+    await page.click('[data-settings-pane="ground"] [data-set-ground-preset="lush_wildflower"]');
+    await page.waitForTimeout(180);
+    await page.click('[data-ground-surface="groundRoadStyle"][data-ground-style="ochre_stepping"]');
+    await page.waitForTimeout(180);
+
+    const mixState = await page.evaluate(() => {
+      const s = window.__MONT_GAME__.store.state.settings;
+      const badge = document.querySelector('#ground-active-badge')?.textContent || '';
+      return { preset: s.groundTexturePreset, road: s.groundRoadStyle, badge };
+    });
+    assert.equal(mixState.preset, 'lush_wildflower');
+    assert.equal(mixState.road, 'ochre_stepping');
+    assert.ok(mixState.badge.includes('Custom Mix'), `Expected Custom Mix badge, got "${mixState.badge}"`);
+
+    await page.click('#btn-ground-reset');
+    await page.waitForTimeout(150);
+    const resetState = await page.evaluate(() => {
+      const s = window.__MONT_GAME__.store.state.settings;
+      return { preset: s.groundTexturePreset, grass: s.groundGrassStyle, road: s.groundRoadStyle, paved: s.groundPavedStyle, rock: s.groundRockStyle };
+    });
+    assert.deepEqual(resetState, { preset: 'default', grass: 'preset', road: 'preset', paved: 'preset', rock: 'preset' });
+    await page.evaluate(() => { window.__MONT_GAME__.store.closeModal(); });
+  });
+
+  // 7. Zero errors & Bug #7 Lock (no wasted foe_dwarf/foe_imp/foe_ogre HTTP requests)
   await check('0 console errors, 0 page errors, 0 HTTP >= 400 & 0 unused foe texture requests (Bug #7)', async () => {
     assert.deepEqual(consoleErrors, [], `Console errors: ${consoleErrors.join(' | ')}`);
     assert.deepEqual(pageErrors, [], `Page errors: ${pageErrors.join(' | ')}`);
@@ -1348,7 +1385,7 @@ try {
     assert.deepEqual(wastedFoes, [], `Unused foe textures were fetched: ${wastedFoes.join(', ')}`);
   });
 
-  console.log(`\n=== E2E BROWSER SUITE PASSED (${passed}/6 checks) ===`);
+  console.log(`\n=== E2E BROWSER SUITE PASSED (${passed}/7 checks) ===`);
 } finally {
   if (browser) await browser.close();
   server.close();

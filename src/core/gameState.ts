@@ -3,12 +3,16 @@ import { BAG_GRID_SLOTS, BREW_RECIPES, HEARTH_BLESSING_CHOICES, ITEM_REGISTRY } 
 import { clonePresetSliders, getLightingPresetDef } from '../data/lightingPresets';
 import { CRAFT_RECIPES, getProfessionXpThreshold, isNightCurfew } from '../data/professions';
 import { DUNGEON_PARENT_REGION, getRegionConfig, isDungeonZone } from '../data/regions';
+import {
+  VALID_GROUND_PRESETS, VALID_SURFACE_STYLES,
+} from '../engine/GroundTextureStyles';
 import { getZonePhysics } from '../world/WorldPhysics';
 import { CANONICAL_WORLD_SEED, DEFAULT_WORLD_SEED } from '../world/worldMath';
 import { getCachedGameData } from './dataLoader';
 import { eventBus } from './eventBus';
 import type {
   ActiveModal, CombatVictorySummary, CustomLightingSettings, GameMode, GameSettings, GameState,
+  GroundGrassStyle, GroundPavedStyle, GroundRoadStyle, GroundRockStyle, GroundTexturePreset,
   HearthBlessingId, HeroClassId, HeroState, LightingPreset, LootContainerState, OstalId, ProfessionId, SaveSlotMeta, ShopId, UIThemeId, WellTarget, WorldZoneData, ZoneId,
 } from './types';
 
@@ -42,6 +46,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   theme: 'obsidian', musicVolume: 0.65, sfxVolume: 0.7, musicMuted: false,
   autoRegionMusic: true, ambientAudio: true, preferredTrackOverride: null,
   lighting: 'tabletop', lightingCustom: clonePresetSliders('tabletop'), lightingCustomized: false,
+  groundTexturePreset: 'default', groundGrassStyle: 'preset', groundRoadStyle: 'preset',
+  groundPavedStyle: 'preset', groundRockStyle: 'preset', groundMicroDetail: 1.0,
   showGrid: true, showMovementPath: true, streetView: false, highQualityShadows: true, cameraFollowOnMove: true,
   graphicsQuality: 'balanced', hideCooldownAbilities: false, snowFlurries: true,
 };
@@ -51,8 +57,23 @@ function normalizeSettings(parsed?: Partial<GameSettings>): GameSettings {
   const legacyUntouched = parsed.lightingCustom === undefined && parsed.lighting === 'golden';
   const lighting: LightingPreset = legacyUntouched ? 'tabletop' : getLightingPresetDef(parsed.lighting ?? 'tabletop').id;
   const presetSliders = clonePresetSliders(lighting);
+  const gPreset: GroundTexturePreset = VALID_GROUND_PRESETS.has(parsed.groundTexturePreset ?? '')
+    ? (parsed.groundTexturePreset as GroundTexturePreset) : 'default';
+  const gGrass: GroundGrassStyle = VALID_SURFACE_STYLES.groundGrassStyle.has(parsed.groundGrassStyle ?? '')
+    ? (parsed.groundGrassStyle as GroundGrassStyle) : 'preset';
+  const gRoad: GroundRoadStyle = VALID_SURFACE_STYLES.groundRoadStyle.has(parsed.groundRoadStyle ?? '')
+    ? (parsed.groundRoadStyle as GroundRoadStyle) : 'preset';
+  const gPaved: GroundPavedStyle = VALID_SURFACE_STYLES.groundPavedStyle.has(parsed.groundPavedStyle ?? '')
+    ? (parsed.groundPavedStyle as GroundPavedStyle) : 'preset';
+  const gRock: GroundRockStyle = VALID_SURFACE_STYLES.groundRockStyle.has(parsed.groundRockStyle ?? '')
+    ? (parsed.groundRockStyle as GroundRockStyle) : 'preset';
+  const rawMicro = parsed.groundMicroDetail;
+  const groundMicroDetail = typeof rawMicro === 'number' && Number.isFinite(rawMicro)
+    ? Math.max(0, Math.min(1.6, rawMicro)) : 1.0;
   return {
     ...DEFAULT_SETTINGS, ...parsed, lighting,
+    groundTexturePreset: gPreset, groundGrassStyle: gGrass, groundRoadStyle: gRoad,
+    groundPavedStyle: gPaved, groundRockStyle: gRock, groundMicroDetail,
     lightingCustom: parsed.lightingCustom ? { ...presetSliders, ...parsed.lightingCustom } : presetSliders,
     lightingCustomized: Boolean(parsed.lightingCustomized && parsed.lightingCustom),
   };
@@ -363,6 +384,22 @@ class GameStateStore {
     eventBus.emit('lighting:changed', { lighting: this.state.settings.lighting });
   }
   public resetLightingToPreset(): void { this.selectLightingPreset(this.state.settings.lighting); }
+  public selectGroundTexturePreset(preset: GroundTexturePreset, opts?: { silentUi?: boolean }): void {
+    const valid: GroundTexturePreset = VALID_GROUND_PRESETS.has(preset) ? preset : 'default';
+    this.updateSettings({
+      groundTexturePreset: valid,
+      groundGrassStyle: 'preset', groundRoadStyle: 'preset',
+      groundPavedStyle: 'preset', groundRockStyle: 'preset',
+    }, opts);
+  }
+  public resetGroundTexturesToDefault(): void {
+    this.updateSettings({
+      groundTexturePreset: 'default',
+      groundGrassStyle: 'preset', groundRoadStyle: 'preset',
+      groundPavedStyle: 'preset', groundRockStyle: 'preset',
+      groundMicroDetail: 1.0,
+    });
+  }
   public toggleMusicMute(): void {
     const cur = this.state.settings;
     this.updateSettings(cur.musicMuted ? { musicMuted: false, musicVolume: cur.musicVolume <= 0.01 ? 0.5 : cur.musicVolume } : { musicMuted: true });
@@ -374,7 +411,11 @@ class GameStateStore {
     if (patch.theme !== undefined && patch.theme !== prev.theme) { this.applyTheme(patch.theme); eventBus.emit('theme:changed', { theme: patch.theme }); }
     if ((patch.lighting !== undefined && patch.lighting !== prev.lighting) || patch.lightingCustom !== undefined) eventBus.emit('lighting:changed', { lighting: next.lighting });
     const changed = (keys: Array<keyof GameSettings>) => keys.some((k) => patch[k] !== undefined && patch[k] !== prev[k]);
-    if (changed(['graphicsQuality', 'showGrid', 'showMovementPath', 'snowFlurries', 'streetView', 'highQualityShadows', 'cameraFollowOnMove'])) eventBus.emit('world:settingsChanged');
+    if (changed([
+      'graphicsQuality', 'showGrid', 'showMovementPath', 'snowFlurries', 'streetView',
+      'highQualityShadows', 'cameraFollowOnMove', 'groundTexturePreset',
+      'groundGrassStyle', 'groundRoadStyle', 'groundPavedStyle', 'groundRockStyle', 'groundMicroDetail',
+    ])) eventBus.emit('world:settingsChanged');
     if (changed(['musicVolume', 'sfxVolume', 'musicMuted', 'ambientAudio', 'autoRegionMusic', 'preferredTrackOverride', 'lighting'])) eventBus.emit('audio:contextChanged');
     if (!opts?.silentUi) this.emitChange();
   }

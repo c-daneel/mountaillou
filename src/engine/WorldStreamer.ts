@@ -24,7 +24,7 @@ import {
   worldLightFieldData, worldLightFieldTex, worldLightFieldUniforms,
 } from './MaterialEnhancer';
 import { findNearestWalkable, getZoneHeight, isTileWalkable } from './Pathfinding';
-import { buildBatchedMicroFlora, buildTabletopTerrainChunks, getTerrainHeightExact, type MicroFloraBundle, type TerrainChunkLOD } from './TabletopTerrain';
+import { buildBatchedMicroFlora, buildTabletopTerrainChunks, getTerrainHeightExact, type MicroFloraBundle, syncTerrainGroundStyle, type TerrainChunkLOD } from './TabletopTerrain';
 
 export type WorldPickupDef = WorldPickupData;
 export interface BenchSeatTarget {
@@ -491,7 +491,9 @@ export class WorldStreamer {
     this.worldRoot.add(this.hoverStencilMesh, this.hoverOutlineMesh, this.hoverLiveGroup, this.hoverDoorFrameMesh);
     this.scene.add(this.worldRoot);
     characterAnimator.attachScene(this.scene);
+    syncTerrainGroundStyle(gameStore.state.settings);
     eventBus.on('world:settingsChanged', () => {
+      syncTerrainGroundStyle(gameStore.state.settings);
       this.setTerrainGridVisible?.(gameStore.state.mode === 'combat' || gameStore.state.settings.showGrid);
       this.snowGroup.visible = gameStore.state.settings.snowFlurries;
     });

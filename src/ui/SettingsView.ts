@@ -1,8 +1,15 @@
 import { gameStore } from '../core/gameState';
-import type { CustomLightingSettings, GraphicsQuality, LightingPreset, ToneMappingMode, UIThemeId } from '../core/types';
+import type {
+  CustomLightingSettings, GraphicsQuality, GroundTexturePreset,
+  LightingPreset, ToneMappingMode, UIThemeId,
+} from '../core/types';
 import { getLightingPresetDef, LIGHTING_PRESET_ORDER, LIGHTING_PRESETS } from '../data/lightingPresets';
+import {
+  GROUND_PRESET_DEFS, GROUND_PRESET_MAP, GROUND_SURFACE_GROUPS,
+  type GroundSurfaceGroup,
+} from '../engine/GroundTextureStyles';
 import { audioSystem } from '../systems/AudioSystem';
-type SettingsTab = 'lighting' | 'display' | 'audio' | 'saves';
+type SettingsTab = 'lighting' | 'ground' | 'display' | 'audio' | 'saves';
 
 interface LightingSliderDef {
   key: Exclude<keyof CustomLightingSettings, 'toneMapping'>; label: string; hint: string;
@@ -63,7 +70,13 @@ export class SettingsView {
     container.innerHTML = `<div class="modal-backdrop" id="modal-backdrop"><div class="panel modal-box" id="settings-modal-root">
       <div class="modal-header"><div><h2 class="font-display" style="font-size:17px;color:var(--accent)">⚙️ Settings & Chronicles</h2>
         <div id="settings-header-sub" style="font-size:11px;color:var(--text-muted)">Live preview — middle-drag to rotate, Shift+drag to pan, scroll to zoom</div></div><button class="btn btn-sm" id="modal-close-btn">✕ Close</button></div>
-      <div class="settings-tab-bar"><button class="btn btn-sm" data-settings-tab="lighting">☀️ Lighting</button><button class="btn btn-sm" data-settings-tab="display">🎨 Display</button><button class="btn btn-sm" data-settings-tab="audio">🎻 Audio</button><button class="btn btn-sm" data-settings-tab="saves">💾 Saves</button></div>
+      <div class="settings-tab-bar">
+        <button class="btn btn-sm" data-settings-tab="lighting">☀️ Lighting</button>
+        <button class="btn btn-sm" data-settings-tab="ground">🌿 Ground</button>
+        <button class="btn btn-sm" data-settings-tab="display">🎨 Display</button>
+        <button class="btn btn-sm" data-settings-tab="audio">🎻 Audio</button>
+        <button class="btn btn-sm" data-settings-tab="saves">💾 Saves</button>
+      </div>
       <div class="modal-body" id="settings-scroll-body">
         <div data-settings-pane="lighting" style="display:flex;flex-direction:column;gap:12px">
           <section><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><h3 class="font-display" style="font-size:14px;color:var(--accent)">☀️ Lighting Style</h3><span class="badge" id="lighting-active-badge"></span></div><button class="btn btn-sm" id="btn-lighting-reset" title="Reset sliders to selected preset">↺ Reset</button></div>
@@ -73,6 +86,44 @@ export class SettingsView {
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><span style="font-size:12px;font-weight:700;color:var(--text-primary)">Tone Mapping</span><div style="display:flex;gap:5px;flex-wrap:wrap">${TONE_MODES.map((tm) => `<button class="btn btn-sm" data-set-tonemap="${tm.id}">${tm.label}</button>`).join('')}</div></div>
             <div class="lighting-sliders-grid">${LIGHTING_SLIDERS.map((sl) => `<label class="lighting-slider-row"><div class="lighting-slider-head"><span class="lighting-slider-name">${sl.label}</span><strong class="lighting-slider-val" data-light-val="${sl.key}"></strong></div><input type="range" min="${sl.min}" max="${sl.max}" step="${sl.step}" data-light-slider="${sl.key}" class="lighting-range-input" /><span class="lighting-slider-hint">${sl.hint}</span></label>`).join('')}</div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border-muted)"><button class="btn btn-sm" id="lighting-grid-toggle-btn"></button><span style="font-size:10.5px;color:var(--text-muted)">Tactical grid always shows during combat</span></div></section></div>
+        <div data-settings-pane="ground" style="display:flex;flex-direction:column;gap:12px">
+          <section>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <h3 class="font-display" style="font-size:14px;color:var(--accent)">🌿 Ground Textures (Debug)</h3>
+                <span class="badge" id="ground-active-badge"></span>
+              </div>
+              <button class="btn btn-sm" id="btn-ground-reset" title="Restore original default ground textures">↺ Reset Default</button>
+            </div>
+            <div class="lighting-preset-grid">
+              ${GROUND_PRESET_DEFS.map((p) => `<button class="btn btn-sm lighting-preset-btn" data-set-ground-preset="${p.id}"><span>${p.icon} ${p.label}</span></button>`).join('')}
+            </div>
+            <div id="ground-preset-desc" style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.35;min-height:2.7em"></div>
+          </section>
+          <section class="card" style="display:flex;flex-direction:column;gap:10px">
+            ${GROUND_SURFACE_GROUPS.map((g) => `<div style="display:flex;flex-direction:column;gap:5px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+                <span style="font-size:12px;font-weight:700;color:var(--text-primary)">${g.title}</span>
+                <span style="font-size:10.5px;color:var(--text-muted)">${g.hint}</span>
+              </div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap">
+                ${g.options.map((o) => `<button class="btn btn-sm" data-ground-surface="${g.key}" data-ground-style="${o.id}">${o.label}</button>`).join('')}
+              </div>
+            </div>`).join('')}
+            <label class="lighting-slider-row" style="padding-top:6px;border-top:1px solid var(--border-muted)">
+              <div class="lighting-slider-head">
+                <span class="lighting-slider-name">Surface Micro-Detail & Anti-Tiling</span>
+                <strong class="lighting-slider-val" id="val-ground-detail"></strong>
+              </div>
+              <input type="range" min="0" max="1.6" step="0.05" id="slider-ground-detail" class="lighting-range-input" />
+              <span class="lighting-slider-hint">Applies to custom ground styles (Classic Default stays 100% unchanged)</span>
+            </label>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border-muted)">
+              <button class="btn btn-sm" id="ground-grid-toggle-btn"></button>
+              <span style="font-size:10.5px;color:var(--text-muted)">Changes hot-swap instantly on live terrain</span>
+            </div>
+          </section>
+        </div>
         <div data-settings-pane="display" style="display:flex;flex-direction:column;gap:14px">
           <section><h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🎨 Interface Theme</h3>
             <div class="grid-3">${THEMES.map((t) => `<button class="card" data-set-theme="${t.id}" style="text-align:left;cursor:pointer;color:var(--text-primary)">
@@ -82,6 +133,11 @@ export class SettingsView {
             <div class="card" style="display:flex;flex-direction:column;gap:10px">
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Graphics:</span>${(['performance', 'balanced', 'ultra'] as GraphicsQuality[]).map((q) => `<button class="btn btn-sm" data-set-quality="${q}">${q === 'performance' ? '⚡ Performance' : q === 'balanced' ? '⚖️ Balanced' : '✨ Ultra (GTAO + Bloom)'}</button>`).join('')}</div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Lighting:</span>${LIGHTING_PRESET_ORDER.slice(0, 6).map((id) => { const p = LIGHTING_PRESETS[id]; return `<button class="btn btn-sm" data-set-lighting="${p.id}">${p.icon} ${p.label}</button>`; }).join('')}<button class="btn btn-sm" id="btn-open-lighting-tab">🎛️ Custom Sliders →</button></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                <span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Ground:</span>
+                ${GROUND_PRESET_DEFS.map((p) => `<button class="btn btn-sm" data-set-ground-preset="${p.id}">${p.icon} ${p.label}</button>`).join('')}
+                <button class="btn btn-sm" id="btn-open-ground-tab">🌿 Mix Surfaces →</button>
+              </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">${TOGGLE_DEFS.map((t) => `<button class="btn btn-sm" id="${t.id}" data-toggle-key="${t.key}"></button>`).join('')}</div></div></section></div>
         <div data-settings-pane="audio" style="display:flex;flex-direction:column;gap:14px">
           <section><div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px"><h3 class="font-display" style="font-size:14px;color:var(--accent)">🎻 Medieval Soundtrack (${tracks.length} Tracks)</h3>
@@ -112,6 +168,33 @@ export class SettingsView {
     container.querySelector('#modal-backdrop')?.addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'modal-backdrop') gameStore.closeModal(); });
     onAll('[data-settings-tab]', (b) => { switchTab(b.dataset.settingsTab as SettingsTab); });
     container.querySelector('#btn-open-lighting-tab')?.addEventListener('click', () => { switchTab('lighting'); });
+    container.querySelector('#btn-open-ground-tab')?.addEventListener('click', () => { switchTab('ground'); });
+    onAll('[data-set-ground-preset]', (el) => {
+      gameStore.selectGroundTexturePreset(el.dataset.setGroundPreset as GroundTexturePreset);
+    });
+    onAll('[data-ground-surface]', (el) => {
+      const key = el.dataset.groundSurface as GroundSurfaceGroup['key'];
+      const val = el.dataset.groundStyle;
+      if (key && val) gameStore.updateSettings({ [key]: val });
+    });
+    container.querySelector('#btn-ground-reset')?.addEventListener('click', () => {
+      gameStore.resetGroundTexturesToDefault();
+    });
+    container.querySelector('#ground-grid-toggle-btn')?.addEventListener('click', () => {
+      gameStore.updateSettings({ showGrid: !gameStore.state.settings.showGrid });
+    });
+    const detailInp = container.querySelector<HTMLInputElement>('#slider-ground-detail');
+    const detailVal = container.querySelector<HTMLElement>('#val-ground-detail');
+    if (detailInp) {
+      detailInp.addEventListener('pointerdown', () => { this.isDraggingSlider = true; });
+      detailInp.addEventListener('input', () => {
+        const v = Number(detailInp.value);
+        if (detailVal) detailVal.textContent = pctFmt(v);
+        gameStore.updateSettings({ groundMicroDetail: v }, { silentUi: true });
+        this.syncGroundSection(container);
+      });
+      detailInp.addEventListener('change', () => { this.isDraggingSlider = false; gameStore.emitChange(); });
+    }
     onAll('[data-set-theme]', (el) => { gameStore.updateSettings({ theme: el.dataset.setTheme as UIThemeId }); });
     onAll('[data-set-quality]', (el) => { const q = el.dataset.setQuality as GraphicsQuality; gameStore.updateSettings({ graphicsQuality: q, highQualityShadows: q !== 'performance' }); });
     onAll('[data-set-lighting]', (el) => { gameStore.selectLightingPreset(el.dataset.setLighting as LightingPreset); });
@@ -165,14 +248,49 @@ export class SettingsView {
     if (autoBtn) { autoBtn.classList.toggle('btn-primary', s.autoRegionMusic); autoBtn.textContent = s.autoRegionMusic ? '✓ Auto-Region Music' : 'Manual Track Lock'; }
     if (muteBtn) { muteBtn.classList.toggle('btn-danger', s.musicMuted); muteBtn.textContent = s.musicMuted ? '🔇 Unmute Music' : '🔊 Mute Music'; }
   }
+  private syncGroundSection(container: HTMLElement): void {
+    const s = gameStore.state.settings;
+    const def = GROUND_PRESET_MAP[s.groundTexturePreset] ?? GROUND_PRESET_MAP.default;
+    const isMixed = s.groundGrassStyle !== 'preset' || s.groundRoadStyle !== 'preset'
+      || s.groundPavedStyle !== 'preset' || s.groundRockStyle !== 'preset';
+    const isPureDefault = s.groundTexturePreset === 'default' && !isMixed && Math.abs(s.groundMicroDetail - 1.0) < 0.01;
+    const badge = container.querySelector<HTMLElement>('#ground-active-badge');
+    const desc = container.querySelector<HTMLElement>('#ground-preset-desc');
+    if (badge) badge.textContent = isMixed ? `✨ Custom Mix (${def.label})` : `${def.icon} ${def.label}`;
+    if (desc) desc.textContent = isMixed
+      ? `Custom per-surface mix over ${def.label}. Pick any pack above or click ↺ Reset Default.`
+      : def.shortDesc;
+    const resetBtn = container.querySelector<HTMLButtonElement>('#btn-ground-reset');
+    if (resetBtn) { resetBtn.disabled = isPureDefault; resetBtn.style.opacity = isPureDefault ? '0.45' : '1'; }
+    container.querySelectorAll<HTMLElement>('[data-set-ground-preset]').forEach((el) => {
+      el.classList.toggle('btn-primary', el.dataset.setGroundPreset === s.groundTexturePreset);
+    });
+    container.querySelectorAll<HTMLElement>('[data-ground-surface]').forEach((el) => {
+      const key = el.dataset.groundSurface as GroundSurfaceGroup['key'];
+      el.classList.toggle('btn-primary', s[key] === el.dataset.groundStyle);
+    });
+    const detailVal = container.querySelector<HTMLElement>('#val-ground-detail');
+    if (detailVal) detailVal.textContent = pctFmt(s.groundMicroDetail);
+    if (!this.isDraggingSlider) {
+      const detailInp = container.querySelector<HTMLInputElement>('#slider-ground-detail');
+      if (detailInp) detailInp.value = String(s.groundMicroDetail);
+    }
+    const gGridBtn = container.querySelector<HTMLElement>('#ground-grid-toggle-btn');
+    if (gGridBtn) {
+      gGridBtn.classList.toggle('btn-primary', s.showGrid);
+      gGridBtn.textContent = `${s.showGrid ? '✓' : '○'} Exploration Tile Grid`;
+    }
+  }
   private sync(container: HTMLElement): void {
-    const s = gameStore.state.settings, custom = s.lightingCustom, isLive = this.activeTab === 'lighting';
+    const s = gameStore.state.settings, custom = s.lightingCustom;
+    const isLive = this.activeTab === 'lighting' || this.activeTab === 'ground';
     container.querySelector<HTMLElement>('#modal-backdrop')?.classList.toggle('lighting-live-mode', isLive);
     const sub = container.querySelector<HTMLElement>('#settings-header-sub');
     if (sub) sub.textContent = isLive ? 'Live preview — middle-drag to rotate, Shift+drag to pan, scroll to zoom' : 'Changes apply immediately and save automatically';
     container.querySelectorAll<HTMLElement>('[data-settings-tab]').forEach((b) => b.classList.toggle('btn-primary', b.dataset.settingsTab === this.activeTab));
     container.querySelectorAll<HTMLElement>('[data-settings-pane]').forEach((p) => { p.style.display = p.dataset.settingsPane === this.activeTab ? 'flex' : 'none'; });
     this.syncLightingHeader(container);
+    this.syncGroundSection(container);
     container.querySelectorAll<HTMLElement>('[data-set-lighting]').forEach((el) => el.classList.toggle('btn-primary', el.dataset.setLighting === s.lighting));
     container.querySelectorAll<HTMLElement>('[data-set-tonemap]').forEach((el) => el.classList.toggle('btn-primary', el.dataset.setTonemap === custom.toneMapping));
     for (const def of LIGHTING_SLIDERS) {

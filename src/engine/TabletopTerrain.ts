@@ -1,20 +1,46 @@
 import * as THREE from 'three';
 import { assetUrl } from '../core/dataLoader';
-import type { WorldZoneData } from '../core/types';
+import type { GameSettings, WorldZoneData } from '../core/types';
 import { getAssetFootprint } from '../world/footprints';
 import { ensureZoneTerrainUnpacked } from '../world/worldMath';
+import { resolveGroundAtlas, setDefaultBiomeAtlasImage } from './GroundTextureStyles';
 import { WORLD_LIGHT_FIELD_PARS_GLSL, worldLightFieldUniforms } from './MaterialEnhancer';
 
 const SLOT_TABLE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 2, 9, 11, 7, 8, 6, 10];
 let cachedAtlasTex: THREE.Texture | null = null;
+interface TerrainGroundUniforms {
+  uBiomeAtlas: { value: THREE.Texture };
+  uCustomSlotBits: { value: number };
+  uMicroDetail: { value: number };
+}
+const liveTerrainUniforms = new Set<TerrainGroundUniforms>();
+let lastSyncedGroundSettings: GameSettings | null = null;
+let currentGroundAtlasState: { texture: THREE.Texture | null; customSlotBits: number; microDetail: number } = {
+  texture: null, customSlotBits: 0, microDetail: 1.0,
+};
 export function mapTileTypeToAtlasSlot(tt: number, isOverworld: boolean): number { return tt === 6 ? (isOverworld ? 6 : 11) : tt === 15 ? (isOverworld ? 10 : 7) : SLOT_TABLE[tt] ?? 0; }
 
 export function getBiomeAtlasTexture(): THREE.Texture {
   if (cachedAtlasTex) return cachedAtlasTex;
-  const tex = new THREE.TextureLoader().load(assetUrl('./textures/biome_atlas_rgba.png'), (l) => { l.needsUpdate = true; });
+  const tex = new THREE.TextureLoader().load(assetUrl('./textures/biome_atlas_rgba.png'), (l) => {
+    l.needsUpdate = true;
+    setDefaultBiomeAtlasImage(l.image as CanvasImageSource);
+    if (lastSyncedGroundSettings) syncTerrainGroundStyle(lastSyncedGroundSettings);
+  });
   tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.generateMipmaps = false; tex.flipY = true;
   return (cachedAtlasTex = tex);
+}
+
+export function syncTerrainGroundStyle(settings: GameSettings): void {
+  lastSyncedGroundSettings = settings;
+  const resolved = resolveGroundAtlas(settings, getBiomeAtlasTexture());
+  currentGroundAtlasState = resolved;
+  for (const u of liveTerrainUniforms) {
+    u.uBiomeAtlas.value = resolved.texture;
+    u.uCustomSlotBits.value = resolved.customSlotBits;
+    u.uMicroDetail.value = resolved.microDetail;
+  }
 }
 
 export function getTerrainHeightExact(zone: WorldZoneData, x: number, z: number): number {
@@ -412,14 +438,19 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
   const splats = useSplat ? buildSmoothOverworldSplatTextures(zone) : { splatA: dummyTex, splatB: dummyTex };
   const biomeMapTex = useSplat ? dummyTex : buildPackedBiomeMapTexture(zone);
   const uniforms = {
-    uBiomeAtlas: { value: getBiomeAtlasTexture() }, uBiomeMap: { value: biomeMapTex },
+    uBiomeAtlas: { value: currentGroundAtlasState.texture ?? getBiomeAtlasTexture() },
+    uCustomSlotBits: { value: currentGroundAtlasState.customSlotBits },
+    uMicroDetail: { value: currentGroundAtlasState.microDetail },
+    uBiomeMap: { value: biomeMapTex },
     uSplatA: { value: splats.splatA }, uSplatB: { value: splats.splatB }, uUseSplat: { value: useSplat ? 1.0 : 0.0 },
     uZoneSize: { value: new THREE.Vector2(W, D) },
     uGrid: { value: showTileGrid ? 1.0 : 0.0 }, uWaterLevel: { value: zone.waterLevel }, uIsOverworld: { value: isOverworld ? 1.0 : 0.0 },
     ...worldLightFieldUniforms,
   };
   const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  material.customProgramCacheKey = () => 'mont_terrain_lambert_v14_smooth_wl1';
+  liveTerrainUniforms.add(uniforms);
+  material.addEventListener('dispose', () => { liveTerrainUniforms.delete(uniforms); });
+  material.customProgramCacheKey = () => 'mont_terrain_lambert_v15_ground_styles';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -435,13 +466,33 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
       .replace('#include <project_vertex>', `#include <project_vertex>\n        vViewPos = -mvPosition.xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D uBiomeAtlas, uBiomeMap, uSplatA, uSplatB; uniform vec2 uZoneSize; uniform float uGrid, uIsOverworld, uUseSplat;
+        uniform sampler2D uBiomeAtlas, uBiomeMap, uSplatA, uSplatB; uniform vec2 uZoneSize;
+        uniform float uGrid, uIsOverworld, uUseSplat, uCustomSlotBits, uMicroDetail;
         varying vec3 vWPos, vWNorm, vViewPos; varying vec4 vTData;
         ${WORLD_LIGHT_FIELD_PARS_GLSL}
-        vec3 sampleBiomeCol(float slot, vec2 worldXZ) {
-          float s = floor(slot + 0.5), col = mod(s, 4.0), row = floor(s / 4.0), scale = (s == 4.0 || s == 6.0 || s == 11.0) ? 0.54 : (s == 3.0 ? 0.42 : 0.28);
-          vec2 localUV = clamp(fract(worldXZ * scale), vec2(0.010), vec2(0.990));
+        float isCustomSlot(float s) {
+          return mod(floor(uCustomSlotBits / exp2(floor(s + 0.5))), 2.0) > 0.5 ? 1.0 : 0.0;
+        }
+        vec3 sampleSlotUV(float col, float row, vec2 uv01) {
+          vec2 localUV = clamp(uv01, vec2(0.012), vec2(0.988));
           return texture2D(uBiomeAtlas, vec2((col + localUV.x) / 4.0, 1.0 - (row + 1.0 - localUV.y) / 3.0)).rgb;
+        }
+        vec3 sampleBiomeCol(float slot, vec2 worldXZ) {
+          float s = floor(slot + 0.5), col = mod(s, 4.0), row = floor(s / 4.0);
+          float scale = (s == 4.0 || s == 6.0 || s == 11.0) ? 0.54 : (s == 3.0 ? 0.42 : 0.28);
+          if (isCustomSlot(s) < 0.5) {
+            vec2 localUV = clamp(fract(worldXZ * scale), vec2(0.010), vec2(0.990));
+            return texture2D(uBiomeAtlas, vec2((col + localUV.x) / 4.0, 1.0 - (row + 1.0 - localUV.y) / 3.0)).rgb;
+          }
+          float detailScale = scale * (0.92 + 0.22 * uMicroDetail);
+          vec3 baseCol = sampleSlotUV(col, row, fract(worldXZ * detailScale));
+          if (s != 3.0 && s != 4.0 && s != 6.0 && s != 11.0 && uMicroDetail > 0.02) {
+            vec2 rotXZ = vec2(worldXZ.x * 0.799 - worldXZ.y * 0.602, worldXZ.x * 0.602 + worldXZ.y * 0.799);
+            vec3 macroCol = sampleSlotUV(col, row, fract(rotXZ * scale * 0.29 + vec2(0.37, 0.61)));
+            baseCol = mix(baseCol, macroCol, clamp(uMicroDetail, 0.0, 1.6) * 0.22);
+          }
+          float luma = dot(baseCol, vec3(0.3333));
+          return mix(vec3(luma), baseCol, 0.96 + 0.08 * clamp(uMicroDetail, 0.0, 1.6));
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         if (uIsOverworld < 0.5 && vWPos.y < -1.8) discard;
@@ -458,11 +509,17 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
           vec3 sunMeadow = mix(vec3(0.42, 0.50, 0.22), vec3(0.66, 0.56, 0.26), smoothstep(0.24, 0.78, mDry * 0.65 + mPatch * 0.35));
           sunMeadow = mix(sunMeadow, vec3(0.46, 0.44, 0.26), smoothstep(46.0, 92.0, vWPos.y) * 0.34);
           vec3 baseTurf = sampleBiomeCol(0.0, vWPos.xz);
-          groundCol = mix(baseTurf, baseTurf * 0.64 + sunMeadow * 0.40, 0.56);
+          groundCol = mix(baseTurf, baseTurf * 0.64 + sunMeadow * 0.40, mix(0.56, 0.16, isCustomSlot(0.0)));
           float dryW = smoothstep(0.28, 0.72, spB.g + vN);
-          if (dryW > 0.01) groundCol = mix(groundCol, sampleBiomeCol(1.0, vWPos.xz) * 0.70 + sunMeadow * 0.34, dryW);
+          if (dryW > 0.01) {
+            vec3 dryC = sampleBiomeCol(1.0, vWPos.xz);
+            groundCol = mix(groundCol, mix(dryC * 0.70 + sunMeadow * 0.34, dryC * 0.90 + sunMeadow * 0.10, isCustomSlot(1.0)), dryW);
+          }
           float forW = smoothstep(0.28, 0.72, spB.r + vN);
-          if (forW > 0.01) groundCol = mix(groundCol, sampleBiomeCol(2.0, vWPos.xz) * 0.74 + sunMeadow * 0.24, forW);
+          if (forW > 0.01) {
+            vec3 forC = sampleBiomeCol(2.0, vWPos.xz);
+            groundCol = mix(groundCol, mix(forC * 0.74 + sunMeadow * 0.24, forC * 0.92 + sunMeadow * 0.08, isCustomSlot(2.0)), forW);
+          }
           float cropW = smoothstep(0.28, 0.66, spA.a + vN * 0.85);
           if (cropW > 0.01) groundCol = mix(groundCol, sampleBiomeCol(3.0, vWPos.xz), cropW);
           float dirtW = smoothstep(0.28, 0.58, spA.r + vN);
@@ -509,7 +566,7 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
           float cleave = smoothstep(0.24, 0.76, 0.5 + 0.5 * sin(rA.x * 0.52 + vWPos.y * 0.36) * cos(rB.x * 0.48 - vWPos.y * 0.28));
           float facetLight = 0.82 + 0.24 * clamp(sWN.y * 0.55 + (sWN.x * 0.52 + sWN.z * 0.38) * 0.45 + 0.22, 0.0, 1.0);
           vec3 karstTone = mix(vec3(0.46, 0.44, 0.40), vec3(0.76, 0.73, 0.67), smoothstep(0.16, 0.84, bed * 0.56 + cleave * 0.44));
-          vec3 cliffCol = mix(cliffTex, karstTone, uIsOverworld * 0.60) * facetLight;
+          vec3 cliffCol = mix(cliffTex, karstTone, uIsOverworld * mix(0.60, 0.28, isCustomSlot(7.0))) * facetLight;
           float shelfMoss = smoothstep(0.64, 0.88, sWN.y) * (1.0 - smoothstep(58.0, 74.0, vWPos.y)) * uIsOverworld;
           cliffCol = mix(cliffCol, vec3(0.42, 0.47, 0.24), shelfMoss * 0.48);
           if (uIsOverworld < 0.5) cliffCol *= 0.44;
