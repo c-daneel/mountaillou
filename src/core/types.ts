@@ -1,29 +1,15 @@
 export type UIThemeId = 'obsidian' | 'parchment' | 'minimal';
 export type ToneMappingMode = 'neutral' | 'agx' | 'aces';
 export type LightingPreset = 'tabletop' | 'alpine' | 'golden' | 'soft' | 'twilight' | 'clean_tabletop' | 'classic' | 'crypt';
-export type GroundTexturePreset =
-  | 'default'
-  | 'pyrenean_detailed'
-  | 'handpainted_storybook'
-  | 'lush_wildflower'
-  | 'autumn_ochre'
-  | 'gritty_dark_age';
-export type GroundGrassStyle =
-  | 'preset' | 'default' | 'alpine_clover' | 'painterly_tufts' | 'wildflower_meadow' | 'autumn_heath' | 'moorland_sedge';
-export type GroundRoadStyle =
-  | 'preset' | 'default' | 'rutted_gravel' | 'ochre_stepping' | 'mossy_loam' | 'autumn_leaf_track' | 'muddy_slate';
-export type GroundPavedStyle =
-  | 'preset' | 'default' | 'river_cobble_lause' | 'storybook_fieldstone' | 'mossy_roman' | 'honey_sandstone' | 'dark_basalt';
-export type GroundRockStyle =
-  | 'preset' | 'default' | 'stratified_karst' | 'painterly_crag' | 'sprouting_terrace' | 'harvest_stubble' | 'weathered_slate';
-export type CliffRockPreset =
-  | 'auto_regional' | 'pyrenean_karst' | 'craggy_slate' | 'mossy_gorge'
-  | 'layered_ochre' | 'granite_boulders' | 'alpine_frost' | 'terrain_only';
-export interface CliffGeneratorParams {
-  blockScale: number; density: number; protrusion: number; cleavageSharpness: number;
-  strataStepping: number; strataTilt: number; fissureDepth: number;
-  talusAmount: number; mossCap: number; slopeThreshold: number;
-}
+export type GroundTexturePreset = 'default' | 'pyrenean_detailed' | 'handpainted_storybook' | 'lush_wildflower' | 'autumn_ochre' | 'gritty_dark_age';
+export type GroundGrassStyle = 'preset' | 'default' | 'alpine_clover' | 'painterly_tufts' | 'wildflower_meadow' | 'autumn_heath' | 'moorland_sedge';
+export type GroundRoadStyle = 'preset' | 'default' | 'rutted_gravel' | 'ochre_stepping' | 'mossy_loam' | 'autumn_leaf_track' | 'muddy_slate';
+export type GroundPavedStyle = 'preset' | 'default' | 'river_cobble_lause' | 'storybook_fieldstone' | 'mossy_roman' | 'honey_sandstone' | 'dark_basalt';
+export type GroundRockStyle = 'preset' | 'default' | 'stratified_karst' | 'painterly_crag' | 'sprouting_terrace' | 'harvest_stubble' | 'weathered_slate';
+export type RockVisualStyle = 'classic' | 'textured_limestone' | 'stratified_karst' | 'chiseled_slabs' | 'painterly_gouache';
+export type MountainRockMode = 'style' | 'broad_planar' | 'pure_terrain' | 'full_voronoi';
+export type CliffRockPreset = 'auto_regional' | 'pyrenean_karst' | 'craggy_slate' | 'mossy_gorge' | 'layered_ochre' | 'granite_boulders' | 'alpine_frost' | 'terrain_only';
+export interface CliffGeneratorParams { blockScale: number; density: number; protrusion: number; cleavageSharpness: number; strataStepping: number; strataTilt: number; fissureDepth: number; talusAmount: number; mossCap: number; slopeThreshold: number; }
 export type WaterStylePreset = 'classic' | 'crystal_jade' | 'glacial_turquoise' | 'painterly_storybook' | 'dark_age_slate';
 export interface WaterStyleParams {
   riverbedCobbles: boolean; wetShoreline: boolean; obstacleWakes: boolean; curvedWaterfalls: boolean;
@@ -114,18 +100,11 @@ export interface GameSettings {
   theme: UIThemeId; musicVolume: number; sfxVolume: number; musicMuted: boolean;
   autoRegionMusic: boolean; ambientAudio: boolean; preferredTrackOverride: string | null;
   lighting: LightingPreset; lightingCustom: CustomLightingSettings; lightingCustomized: boolean;
-  groundTexturePreset: GroundTexturePreset;
-  groundGrassStyle: GroundGrassStyle;
-  groundRoadStyle: GroundRoadStyle;
-  groundPavedStyle: GroundPavedStyle;
-  groundRockStyle: GroundRockStyle;
-  groundMicroDetail: number; groundDefaultsV?: number;
-  cliffPreset: CliffRockPreset;
-  cliffParams: CliffGeneratorParams;
-  cliffCustomized: boolean;
-  waterPreset: WaterStylePreset;
-  waterParams: WaterStyleParams;
-  waterCustomized: boolean;
+  groundTexturePreset: GroundTexturePreset; groundGrassStyle: GroundGrassStyle; groundRoadStyle: GroundRoadStyle;
+  groundPavedStyle: GroundPavedStyle; groundRockStyle: GroundRockStyle; groundMicroDetail: number; groundDefaultsV?: number;
+  rockStyle: RockVisualStyle; mountainRockMode: MountainRockMode;
+  cliffPreset: CliffRockPreset; cliffParams: CliffGeneratorParams; cliffCustomized: boolean;
+  waterPreset: WaterStylePreset; waterParams: WaterStyleParams; waterCustomized: boolean;
   showGrid: boolean; showMovementPath: boolean; streetView: boolean; highQualityShadows: boolean; cameraFollowOnMove: boolean;
   graphicsQuality: GraphicsQuality; hideCooldownAbilities: boolean; snowFlurries: boolean;
 }

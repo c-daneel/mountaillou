@@ -6,7 +6,7 @@ import { getActiveQuadrupedWalkCycle, QUADRUPED_WALK_CYCLES, setActiveQuadrupedW
 import { getCachedGameData, loadAllGameData } from './core/dataLoader';
 import { eventBus } from './core/eventBus';
 import { gameStore } from './core/gameState';
-import type { WaterStylePreset } from './core/types';
+import type { RockVisualStyle, WaterStylePreset } from './core/types';
 import { getRegionConfig } from './data/regions';
 import { CharacterAnimator, characterAnimator } from './engine/CharacterAnimator';
 import { CombatController } from './engine/CombatController';
@@ -14,6 +14,7 @@ import { ExplorationController } from './engine/ExplorationController';
 import { heroEquipmentVisuals } from './engine/HeroEquipmentVisuals';
 import { livingWorld } from './engine/LivingWorldSystem';
 import { getZoneHeight } from './engine/Pathfinding';
+import { ROCK_STYLE_MAP } from './engine/ProceduralCliffBuilder';
 import { SceneManager } from './engine/SceneManager';
 import { WATER_PRESET_MAP } from './engine/WaterStyles';
 import { WorldStreamer, type PickedWorldEntity } from './engine/WorldStreamer';
@@ -95,63 +96,32 @@ async function bootstrap(): Promise<void> {
   canvas.addEventListener('pointermove', (e) => { lastMouseX = e.clientX; lastMouseY = e.clientY; });
 
   const sceneMgr = new SceneManager(canvas);
-  const startY = getZoneHeight(data.world.zones.overworld, montCfg.spawnX, montCfg.spawnZ);
-  sceneMgr.focusPoint(montCfg.spawnX, startY + 0.9, montCfg.spawnZ, true);
-
-  const streamer = new WorldStreamer(sceneMgr.scene);
-  streamer.worldData = data.world;
-  const explorationCtrl = new ExplorationController(sceneMgr, streamer);
-  const combatCtrl = new CombatController(sceneMgr, streamer);
-
+  sceneMgr.focusPoint(montCfg.spawnX, getZoneHeight(data.world.zones.overworld, montCfg.spawnX, montCfg.spawnZ) + 0.9, montCfg.spawnZ, true);
+  const streamer = new WorldStreamer(sceneMgr.scene); streamer.worldData = data.world;
+  const explorationCtrl = new ExplorationController(sceneMgr, streamer), combatCtrl = new CombatController(sceneMgr, streamer);
   let worldInited = false;
-  const ensureWorldInit = () => {
-    if (worldInited) return;
-    worldInited = true;
-    streamer.init(getCachedGameData()?.world ?? data.world);
-  };
+  const ensureWorldInit = () => { if (worldInited) return; worldInited = true; streamer.init(getCachedGameData()?.world ?? data.world); };
   eventBus.on('zone:changed', () => ensureWorldInit());
-
   sceneMgr.onTapWorld = (ndcX, ndcY) => {
     if (!worldInited || gameStore.state.activeModal !== 'none') return;
-    const pick = streamer.pickAtNDC(ndcX, ndcY, sceneMgr.camera);
-    if (!pick) return;
+    const pick = streamer.pickAtNDC(ndcX, ndcY, sceneMgr.camera); if (!pick) return;
     if (gameStore.state.mode === 'dialogue') {
-      const prevNpcIdx = livingWorld.getDialogueNpc();
-      dialogueSystem.closeDialogue();
-      const postMode: string = gameStore.state.mode;
-      if (postMode === 'exploration' && !(pick.kind === 'npc' && pick.instanceIndex !== undefined && pick.instanceIndex === prevNpcIdx)) {
-        explorationCtrl.handleWorldPick(pick);
-      }
+      const prevNpcIdx = livingWorld.getDialogueNpc(); dialogueSystem.closeDialogue();
+      if ((gameStore.state.mode as string) === 'exploration' && !(pick.kind === 'npc' && pick.instanceIndex !== undefined && pick.instanceIndex === prevNpcIdx)) explorationCtrl.handleWorldPick(pick);
       return;
     }
-    if (gameStore.state.mode === 'exploration') explorationCtrl.handleWorldPick(pick);
-    else if (gameStore.state.mode === 'combat') combatCtrl.handleWorldPick(pick);
+    if (gameStore.state.mode === 'exploration') explorationCtrl.handleWorldPick(pick); else if (gameStore.state.mode === 'combat') combatCtrl.handleWorldPick(pick);
   };
-
-  uiRoot.innerHTML = '';
-  const uiMgr = new UIManager(uiRoot, combatCtrl, explorationCtrl, streamer, sceneMgr);
-
-  const clearHover = (resetPointer = false) => {
-    if (resetPointer) hasPointer = false;
-    streamer.clearHoverHighlight(); combatCtrl.clearHoverPreview();
-    canvas.style.cursor = 'default'; uiMgr.setHoverTooltip(null, 0, 0);
-  };
+  uiRoot.innerHTML = ''; const uiMgr = new UIManager(uiRoot, combatCtrl, explorationCtrl, streamer, sceneMgr);
+  const clearHover = (resetPointer = false) => { if (resetPointer) hasPointer = false; streamer.clearHoverHighlight(); combatCtrl.clearHoverPreview(); canvas.style.cursor = 'default'; uiMgr.setHoverTooltip(null, 0, 0); };
   const runHoverPick = (ndcX: number, ndcY: number) => {
     if (!worldInited || gameStore.state.activeModal !== 'none' || gameStore.state.mode === 'party_select') { clearHover(); return; }
     const pick = streamer.pickAtNDC(ndcX, ndcY, sceneMgr.camera);
     if (gameStore.state.mode === 'combat') combatCtrl.handleWorldHover(pick); else combatCtrl.clearHoverPreview();
-    if (pick) {
-      streamer.setHoverPick(pick);
-      canvas.style.cursor = pick.kind === 'ground' ? 'default' : 'pointer';
-      uiMgr.setHoverTooltip(formatHoverTooltip(pick, streamer), lastMouseX, lastMouseY);
-    } else clearHover();
+    if (pick) { streamer.setHoverPick(pick); canvas.style.cursor = pick.kind === 'ground' ? 'default' : 'pointer'; uiMgr.setHoverTooltip(formatHoverTooltip(pick, streamer), lastMouseX, lastMouseY); } else clearHover();
   };
   eventBus.on('zone:changed', () => clearHover()); eventBus.on('combat:start', () => clearHover());
-  sceneMgr.onHoverWorld = (ndcX, ndcY) => {
-    hasPointer = true; lastNdcX = ndcX; lastNdcY = ndcY; hoverDirty = true;
-    const now = performance.now(); if (now - lastHoverMs < 40) return;
-    hoverDirty = false; lastHoverMs = now; runHoverPick(ndcX, ndcY);
-  };
+  sceneMgr.onHoverWorld = (ndcX, ndcY) => { hasPointer = true; lastNdcX = ndcX; lastNdcY = ndcY; hoverDirty = true; const now = performance.now(); if (now - lastHoverMs < 40) return; hoverDirty = false; lastHoverMs = now; runHoverPick(ndcX, ndcY); };
   canvas.addEventListener('pointerleave', () => clearHover(true));
 
   (window as unknown as Record<string, unknown>).__MONT_GAME__ = {
@@ -159,42 +129,23 @@ async function bootstrap(): Promise<void> {
     streamer, sceneMgr, explorationCtrl, combatCtrl, uiMgr, livingWorld, characterAnimator,
     animalWalkCycles: QUADRUPED_WALK_CYCLES, getAnimalWalkCycle: getActiveQuadrupedWalkCycle, setAnimalWalkCycle: setActiveQuadrupedWalkCycle,
     waterPresets: WATER_PRESET_MAP, getWaterPreset: () => gameStore.state.settings.waterPreset, setWaterPreset: (id: WaterStylePreset) => gameStore.selectWaterPreset(id),
+    rockStyles: ROCK_STYLE_MAP, getRockStyle: () => gameStore.state.settings.rockStyle, setRockStyle: (id: RockVisualStyle) => gameStore.selectRockStyle(id),
   };
 
   let lastNow = performance.now();
   const loop = (now: number) => {
-    const dt = Math.min(sceneMgr.isSoftwareGl ? 0.15 : 0.05, (now - lastNow) / 1000);
-    lastNow = now;
-    const timeSec = now * 0.001;
+    const dt = Math.min(sceneMgr.isSoftwareGl ? 0.15 : 0.05, (now - lastNow) / 1000), timeSec = now * 0.001; lastNow = now;
     if (gameStore.state.mode === 'party_select') sceneMgr.camState.desiredYaw += dt * 0.06;
-    explorationCtrl.update(dt, timeSec);
-    combatCtrl.update(dt, timeSec);
-    livingWorld.update(dt, timeSec, sceneMgr.camState.target.x, sceneMgr.camState.target.z);
-    streamer.syncPartyPositions(timeSec);
+    explorationCtrl.update(dt, timeSec); combatCtrl.update(dt, timeSec);
+    livingWorld.update(dt, timeSec, sceneMgr.camState.target.x, sceneMgr.camState.target.z); streamer.syncPartyPositions(timeSec);
     characterAnimator.update(dt, sceneMgr.camState.target.x, sceneMgr.camState.target.z, timeSec, (x, z) => (streamer.activeZone ? getZoneHeight(streamer.activeZone, x, z) : 0), sceneMgr.camState.dist);
-    heroEquipmentVisuals.update(timeSec);
-    streamer.updateStreaming(sceneMgr.camState.target.x, sceneMgr.camState.target.z, now, 28, undefined, sceneMgr.camState.dist);
-    sceneMgr.updateCamera(dt);
-    streamer.cullSceneToCamera(sceneMgr.camera, sceneMgr.getSunDirection(), timeSec);
+    heroEquipmentVisuals.update(timeSec); streamer.updateStreaming(sceneMgr.camState.target.x, sceneMgr.camState.target.z, now, 28, undefined, sceneMgr.camState.dist);
+    sceneMgr.updateCamera(dt); streamer.cullSceneToCamera(sceneMgr.camera, sceneMgr.getSunDirection(), timeSec);
     const cp = sceneMgr.camera.position, cq = sceneMgr.camera.quaternion;
-    if (Math.abs(cp.x - lastCamX) > 1e-4 || Math.abs(cp.y - lastCamY) > 1e-4 || Math.abs(cp.z - lastCamZ) > 1e-4 || Math.abs(cq.x - lastCamQx) > 1e-4 || Math.abs(cq.y - lastCamQy) > 1e-4) {
-      lastCamX = cp.x; lastCamY = cp.y; lastCamZ = cp.z; lastCamQx = cq.x; lastCamQy = cq.y; hoverDirty = true;
-    }
-    if (hasPointer && worldInited && !sceneMgr.isDraggingCamera() && gameStore.state.activeModal === 'none' && gameStore.state.mode !== 'party_select') {
-      const waitMs = hoverDirty ? 40 : 240;
-      if (now - lastHoverMs >= waitMs) { hoverDirty = false; lastHoverMs = now; runHoverPick(lastNdcX, lastNdcY); }
-    }
-    streamer.syncHoverOutline(timeSec);
-    sceneMgr.render();
-    uiMgr.updateCombatNameplates(now);
-    requestAnimationFrame(loop);
+    if (Math.abs(cp.x - lastCamX) > 1e-4 || Math.abs(cp.y - lastCamY) > 1e-4 || Math.abs(cp.z - lastCamZ) > 1e-4 || Math.abs(cq.x - lastCamQx) > 1e-4 || Math.abs(cq.y - lastCamQy) > 1e-4) { lastCamX = cp.x; lastCamY = cp.y; lastCamZ = cp.z; lastCamQx = cq.x; lastCamQy = cq.y; hoverDirty = true; }
+    if (hasPointer && worldInited && !sceneMgr.isDraggingCamera() && gameStore.state.activeModal === 'none' && gameStore.state.mode !== 'party_select' && now - lastHoverMs >= (hoverDirty ? 40 : 240)) { hoverDirty = false; lastHoverMs = now; runHoverPick(lastNdcX, lastNdcY); }
+    streamer.syncHoverOutline(timeSec); sceneMgr.render(); uiMgr.updateCombatNameplates(now); requestAnimationFrame(loop);
   };
-
   window.setTimeout(() => { ensureWorldInit(); lastNow = performance.now(); requestAnimationFrame(loop); }, 16);
 }
-
-bootstrap().catch((err) => {
-  console.error('Montaillou bootstrap error:', err);
-  const uiRoot = document.getElementById('ui-root');
-  if (uiRoot) uiRoot.innerHTML = `<div style="padding:24px;color:#fecaca;background:#1f1215;font-family:monospace">Failed to boot Montaillou: ${String(err)}</div>`;
-});
+bootstrap().catch((err) => { console.error('Montaillou bootstrap error:', err); const uiRoot = document.getElementById('ui-root'); if (uiRoot) uiRoot.innerHTML = `<div style="padding:24px;color:#fecaca;background:#1f1215;font-family:monospace">Failed to boot Montaillou: ${String(err)}</div>`; });

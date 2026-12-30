@@ -1,14 +1,14 @@
 import { gameStore } from '../core/gameState';
 import type {
   CliffGeneratorParams, CliffRockPreset, CustomLightingSettings, GraphicsQuality,
-  GroundTexturePreset, LightingPreset, ToneMappingMode, UIThemeId, WaterStyleParams, WaterStylePreset,
+  GroundTexturePreset, LightingPreset, MountainRockMode, RockVisualStyle, ToneMappingMode, UIThemeId, WaterStyleParams, WaterStylePreset,
 } from '../core/types';
 import { getLightingPresetDef, LIGHTING_PRESET_ORDER, LIGHTING_PRESETS } from '../data/lightingPresets';
 import {
   GROUND_PRESET_DEFS, GROUND_PRESET_MAP, GROUND_SURFACE_GROUPS,
   type GroundSurfaceGroup,
 } from '../engine/GroundTextureStyles';
-import { CLIFF_PRESET_DEFS, CLIFF_PRESET_MAP } from '../engine/ProceduralCliffBuilder';
+import { CLIFF_PRESET_DEFS, CLIFF_PRESET_MAP, MOUNTAIN_MODE_DEFS, ROCK_STYLE_DEFS, ROCK_STYLE_MAP } from '../engine/ProceduralCliffBuilder';
 import { WATER_PRESET_DEFS, WATER_PRESET_MAP } from '../engine/WaterStyles';
 import { audioSystem } from '../systems/AudioSystem';
 type SettingsTab = 'lighting' | 'ground' | 'cliffs' | 'water' | 'display' | 'audio' | 'saves';
@@ -102,7 +102,7 @@ export class SettingsView {
       <div class="settings-tab-bar">
         <button class="btn btn-sm" data-settings-tab="lighting">☀️ Lighting</button>
         <button class="btn btn-sm" data-settings-tab="ground">🌿 Ground</button>
-        <button class="btn btn-sm" data-settings-tab="cliffs">🪨 Cliffs</button>
+        <button class="btn btn-sm" data-settings-tab="cliffs">🪨 Rocks & Cliffs</button>
         <button class="btn btn-sm" data-settings-tab="water">🌊 Water</button>
         <button class="btn btn-sm" data-settings-tab="display">🎨 Display</button>
         <button class="btn btn-sm" data-settings-tab="audio">🎻 Audio</button>
@@ -131,12 +131,17 @@ export class SettingsView {
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border-muted)"><button class="btn btn-sm" id="ground-grid-toggle-btn"></button><span style="font-size:10.5px;color:var(--text-muted)">Changes hot-swap instantly on live terrain</span></div></section></div>
         <div data-settings-pane="cliffs" style="display:flex;flex-direction:column;gap:12px">
           <section><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><h3 class="font-display" style="font-size:14px;color:var(--accent)">🪨 Procedural Rock Cliffs</h3><span class="badge" id="cliff-active-badge"></span></div>
-              <button class="btn btn-sm" id="btn-cliff-reset" title="Reset procedural cliffs to Regional Geology default">↺ Reset Default</button></div>
-            <div class="lighting-preset-grid">${CLIFF_PRESET_DEFS.map((p) => `<button class="btn btn-sm lighting-preset-btn" data-set-cliff-preset="${p.id}"><span>${p.icon} ${p.label}</span></button>`).join('')}</div>
-            <div id="cliff-preset-desc" style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.35;min-height:2.7em"></div></section>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><h3 class="font-display" style="font-size:14px;color:var(--accent)">🪨 Rock Shading & Blending Style</h3><span class="badge" id="cliff-active-badge"></span></div>
+              <button class="btn btn-sm" id="btn-cliff-reset" title="Restore Classic Faceted rock cliffs & Regional Geology default">↺ Reset Default</button></div>
+            <div class="lighting-preset-grid">${ROCK_STYLE_DEFS.map((r) => `<button class="btn btn-sm lighting-preset-btn" data-set-rock-style="${r.id}"><span>${r.icon} ${r.label}</span></button>`).join('')}</div>
+            <div id="rock-style-desc" style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.35;min-height:2.7em"></div></section>
           <section class="card" style="display:flex;flex-direction:column;gap:10px">
-            <div class="lighting-sliders-grid">${CLIFF_SLIDERS.map((sl) => `<label class="lighting-slider-row"><div class="lighting-slider-head"><span class="lighting-slider-name">${sl.label}</span><strong class="lighting-slider-val" data-cliff-val="${sl.key}"></strong></div>
+            <div style="display:flex;flex-direction:column;gap:5px"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><span style="font-size:12px;font-weight:700;color:var(--text-primary)">🏔️ High Mountains & Foothills</span><span style="font-size:10.5px;color:var(--text-muted)">Altitude y ≥ 44m & pine slopes</span></div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap">${MOUNTAIN_MODE_DEFS.map((m) => `<button class="btn btn-sm" data-set-mountain-mode="${m.id}">${m.label}</button>`).join('')}</div></div>
+            <div style="display:flex;flex-direction:column;gap:5px;padding-top:6px;border-top:1px solid var(--border-muted)"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><span style="font-size:12px;font-weight:700;color:var(--text-primary)">🗺️ Regional Geology & Stone Palette</span><span style="font-size:10.5px;color:var(--text-muted)">Stone color & fracture preset</span></div>
+              <div class="lighting-preset-grid">${CLIFF_PRESET_DEFS.map((p) => `<button class="btn btn-sm lighting-preset-btn" data-set-cliff-preset="${p.id}"><span>${p.icon} ${p.label}</span></button>`).join('')}</div>
+              <div id="cliff-preset-desc" style="font-size:11px;color:var(--text-secondary);line-height:1.35"></div></div>
+            <div class="lighting-sliders-grid" style="padding-top:6px;border-top:1px solid var(--border-muted)">${CLIFF_SLIDERS.map((sl) => `<label class="lighting-slider-row"><div class="lighting-slider-head"><span class="lighting-slider-name">${sl.label}</span><strong class="lighting-slider-val" data-cliff-val="${sl.key}"></strong></div>
               <input type="range" min="${sl.min}" max="${sl.max}" step="${sl.step}" data-cliff-slider="${sl.key}" class="lighting-range-input" /><span class="lighting-slider-hint">${sl.hint}</span></label>`).join('')}</div></section></div>
         <div data-settings-pane="water" style="display:flex;flex-direction:column;gap:12px">
           <section><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
@@ -167,6 +172,11 @@ export class SettingsView {
                 <span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Water:</span>
                 ${WATER_PRESET_DEFS.map((p) => `<button class="btn btn-sm" data-set-water-preset="${p.id}">${p.icon} ${p.label}</button>`).join('')}
                 <button class="btn btn-sm" id="btn-open-water-tab">🌊 Tune Water →</button>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                <span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Rocks:</span>
+                ${ROCK_STYLE_DEFS.map((r) => `<button class="btn btn-sm" data-set-rock-style="${r.id}">${r.icon} ${r.label}</button>`).join('')}
+                <button class="btn btn-sm" id="btn-open-cliffs-tab">🪨 Tune Rocks →</button>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">${TOGGLE_DEFS.map((t) => `<button class="btn btn-sm" id="${t.id}" data-toggle-key="${t.key}"></button>`).join('')}</div></div></section></div>
         <div data-settings-pane="audio" style="display:flex;flex-direction:column;gap:14px">
@@ -200,6 +210,7 @@ export class SettingsView {
     container.querySelector('#btn-open-lighting-tab')?.addEventListener('click', () => { switchTab('lighting'); });
     container.querySelector('#btn-open-ground-tab')?.addEventListener('click', () => { switchTab('ground'); });
     container.querySelector('#btn-open-water-tab')?.addEventListener('click', () => { switchTab('water'); });
+    container.querySelector('#btn-open-cliffs-tab')?.addEventListener('click', () => { switchTab('cliffs'); });
     onAll('[data-set-water-preset]', (el) => { gameStore.selectWaterPreset(el.dataset.setWaterPreset as WaterStylePreset); });
     container.querySelector('#btn-water-reset')?.addEventListener('click', () => { gameStore.resetWaterSettings(); });
     onAll('[data-water-toggle]', (el) => {
@@ -242,12 +253,10 @@ export class SettingsView {
       });
       detailInp.addEventListener('change', () => { this.isDraggingSlider = false; gameStore.emitChange(); });
     }
-    onAll('[data-set-cliff-preset]', (el) => {
-      gameStore.selectCliffPreset(el.dataset.setCliffPreset as CliffRockPreset);
-    });
-    container.querySelector('#btn-cliff-reset')?.addEventListener('click', () => {
-      gameStore.resetCliffSettings();
-    });
+    onAll('[data-set-rock-style]', (el) => { gameStore.selectRockStyle(el.dataset.setRockStyle as RockVisualStyle); });
+    onAll('[data-set-mountain-mode]', (el) => { gameStore.selectMountainRockMode(el.dataset.setMountainMode as MountainRockMode); });
+    onAll('[data-set-cliff-preset]', (el) => { gameStore.selectCliffPreset(el.dataset.setCliffPreset as CliffRockPreset); });
+    container.querySelector('#btn-cliff-reset')?.addEventListener('click', () => { gameStore.resetCliffSettings(); });
     let cliffRaf = 0;
     for (const def of CLIFF_SLIDERS) {
       const inp = container.querySelector<HTMLInputElement>(`[data-cliff-slider="${def.key}"]`);
@@ -351,27 +360,21 @@ export class SettingsView {
     }
   }
   private syncCliffSection(container: HTMLElement): void {
-    const s = gameStore.state.settings, def = CLIFF_PRESET_MAP[s.cliffPreset] ?? CLIFF_PRESET_MAP.auto_regional;
-    const badge = container.querySelector<HTMLElement>('#cliff-active-badge');
-    const desc = container.querySelector<HTMLElement>('#cliff-preset-desc');
-    if (badge) badge.textContent = s.cliffCustomized ? `✨ Custom (${def.label})` : `${def.icon} ${def.label}`;
-    if (desc) desc.textContent = s.cliffCustomized
-      ? `Custom Houdini-style cliff parameters based on ${def.label}. Click ↺ Reset Default to restore.`
-      : def.shortDesc;
-    const isDefault = s.cliffPreset === 'auto_regional' && !s.cliffCustomized;
+    const s = gameStore.state.settings, rDef = ROCK_STYLE_MAP[s.rockStyle] ?? ROCK_STYLE_MAP.classic, def = CLIFF_PRESET_MAP[s.cliffPreset] ?? CLIFF_PRESET_MAP.auto_regional;
+    const badge = container.querySelector<HTMLElement>('#cliff-active-badge'), rDesc = container.querySelector<HTMLElement>('#rock-style-desc'), desc = container.querySelector<HTMLElement>('#cliff-preset-desc');
+    const isDefault = s.rockStyle === 'classic' && s.mountainRockMode === 'style' && s.cliffPreset === 'auto_regional' && !s.cliffCustomized;
+    if (badge) badge.textContent = isDefault ? '🪨 Classic (Default)' : `${rDef.icon} ${rDef.label}${s.cliffPreset !== 'auto_regional' ? ` • ${def.label}` : ''}${s.cliffCustomized ? ' (Custom)' : ''}`;
+    if (rDesc) rDesc.textContent = rDef.shortDesc;
+    if (desc) desc.textContent = s.cliffCustomized ? `Custom Houdini-style cliff parameters based on ${def.label}. Click ↺ Reset Default to restore.` : def.shortDesc;
     const resetBtn = container.querySelector<HTMLButtonElement>('#btn-cliff-reset');
     if (resetBtn) { resetBtn.disabled = isDefault; resetBtn.style.opacity = isDefault ? '0.45' : '1'; }
-    container.querySelectorAll<HTMLElement>('[data-set-cliff-preset]').forEach((el) => {
-      el.classList.toggle('btn-primary', el.dataset.setCliffPreset === s.cliffPreset);
-    });
+    container.querySelectorAll<HTMLElement>('[data-set-rock-style]').forEach((el) => { el.classList.toggle('btn-primary', el.dataset.setRockStyle === s.rockStyle); });
+    container.querySelectorAll<HTMLElement>('[data-set-mountain-mode]').forEach((el) => { el.classList.toggle('btn-primary', el.dataset.setMountainMode === s.mountainRockMode); });
+    container.querySelectorAll<HTMLElement>('[data-set-cliff-preset]').forEach((el) => { el.classList.toggle('btn-primary', el.dataset.setCliffPreset === s.cliffPreset); });
     for (const sl of CLIFF_SLIDERS) {
-      const val = s.cliffParams[sl.key];
-      const valEl = container.querySelector<HTMLElement>(`[data-cliff-val="${sl.key}"]`);
+      const val = s.cliffParams[sl.key], valEl = container.querySelector<HTMLElement>(`[data-cliff-val="${sl.key}"]`);
       if (valEl) valEl.textContent = sl.format(val);
-      if (!this.isDraggingSlider) {
-        const inp = container.querySelector<HTMLInputElement>(`[data-cliff-slider="${sl.key}"]`);
-        if (inp) inp.value = String(val);
-      }
+      if (!this.isDraggingSlider) { const inp = container.querySelector<HTMLInputElement>(`[data-cliff-slider="${sl.key}"]`); if (inp) inp.value = String(val); }
     }
   }
   private syncWaterSection(container: HTMLElement): void {

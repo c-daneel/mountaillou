@@ -1403,23 +1403,40 @@ try {
     });
     assert.deepEqual(resetState, { preset: 'autumn_ochre', grass: 'preset', road: 'preset', paved: 'default', rock: 'preset' });
 
-    // Switch to Cliffs Debug Tab -> verify live-preview mode, presets, slider update & reset
+    // Switch to Rocks & Cliffs Tab -> verify live-preview mode, 5 rock styles, mountain mode, geology presets & reset
     await page.click('[data-settings-tab="cliffs"]');
     const cliffLive = await page.evaluate(() => document.querySelector('#modal-backdrop')?.classList.contains('lighting-live-mode'));
     assert.equal(cliffLive, true, 'Cliffs tab must enable live-preview backdrop (.lighting-live-mode)');
+    const cliffInit = await page.evaluate(() => {
+      const s = window.__MONT_GAME__.store.state.settings;
+      return { rockStyle: s.rockStyle, mtn: s.mountainRockMode, preset: s.cliffPreset };
+    });
+    assert.deepEqual(cliffInit, { rockStyle: 'classic', mtn: 'style', preset: 'auto_regional' });
+    for (const stId of ['textured_limestone', 'stratified_karst', 'chiseled_slabs', 'painterly_gouache']) {
+      await page.click(`[data-settings-pane="cliffs"] [data-set-rock-style="${stId}"]`);
+      await page.waitForTimeout(160);
+    }
+    await page.click('[data-settings-pane="cliffs"] [data-set-mountain-mode="pure_terrain"]');
+    await page.waitForTimeout(160);
     await page.click('[data-set-cliff-preset="craggy_slate"]');
-    await page.waitForTimeout(180);
+    await page.waitForTimeout(160);
     await page.click('[data-set-cliff-preset="mossy_gorge"]');
     await page.waitForTimeout(180);
     const cliffState = await page.evaluate(() => ({
+      rockStyle: window.__MONT_GAME__.store.state.settings.rockStyle,
+      mtn: window.__MONT_GAME__.store.state.settings.mountainRockMode,
       preset: window.__MONT_GAME__.store.state.settings.cliffPreset,
       cliffMeshes: window.__MONT_GAME__.streamer.terrainGroup?.children?.length ?? 0,
     }));
-    assert.equal(cliffState.preset, 'mossy_gorge');
+    assert.deepEqual({ rockStyle: cliffState.rockStyle, mtn: cliffState.mtn, preset: cliffState.preset }, { rockStyle: 'painterly_gouache', mtn: 'pure_terrain', preset: 'mossy_gorge' });
     assert.ok(cliffState.cliffMeshes > 0, 'Expected procedural cliff meshes inside terrainGroup');
     await page.click('#btn-cliff-reset');
-    await page.waitForTimeout(150);
-    assert.equal(await page.evaluate(() => window.__MONT_GAME__.store.state.settings.cliffPreset), 'auto_regional');
+    await page.waitForTimeout(160);
+    const cliffReset = await page.evaluate(() => {
+      const s = window.__MONT_GAME__.store.state.settings;
+      return { rockStyle: s.rockStyle, mtn: s.mountainRockMode, preset: s.cliffPreset, customized: s.cliffCustomized };
+    });
+    assert.deepEqual(cliffReset, { rockStyle: 'classic', mtn: 'style', preset: 'auto_regional', customized: false });
 
     // Switch to Water Style Switcher Tab on overworld -> verify live-preview mode, 5 presets, waterfall toggle & reset
     await page.evaluate(() => {

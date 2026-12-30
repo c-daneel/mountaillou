@@ -38,7 +38,7 @@ const entryCode = `
   export { QuadrupedActor, QUADRUPED_WALK_CYCLES, QUADRUPED_WALK_CYCLE_ORDER, getActiveQuadrupedWalkCycle, setActiveQuadrupedWalkCycle } from './src/char/characterActor.ts';
   export { GROUND_PRESET_DEFS, GROUND_SURFACE_GROUPS, resolveEffectiveSlotVariants, resolveGroundAtlas } from './src/engine/GroundTextureStyles.ts';
   export {
-    CLIFF_PRESET_DEFS, cloneCliffPresetParams, selectCliffFaces, generateCliffGeometryFromSelection,
+    CLIFF_PRESET_DEFS, ROCK_STYLE_DEFS, MOUNTAIN_MODE_DEFS, cloneCliffPresetParams, selectCliffFaces, generateCliffGeometryFromSelection,
   } from './src/engine/ProceduralCliffBuilder.ts';
   export {
     WATER_PRESET_DEFS, sharedWaterUniforms, syncWaterStyle, syncWaterAtmosphere, buildCurvedWaterfallGeometry,
@@ -84,7 +84,7 @@ try {
     buildProceduralAnimal, buildProceduralSpider,
     QuadrupedActor, QUADRUPED_WALK_CYCLES, QUADRUPED_WALK_CYCLE_ORDER, getActiveQuadrupedWalkCycle, setActiveQuadrupedWalkCycle,
     GROUND_PRESET_DEFS, GROUND_SURFACE_GROUPS, resolveEffectiveSlotVariants, resolveGroundAtlas,
-    CLIFF_PRESET_DEFS, cloneCliffPresetParams, selectCliffFaces, generateCliffGeometryFromSelection,
+    CLIFF_PRESET_DEFS, ROCK_STYLE_DEFS, MOUNTAIN_MODE_DEFS, cloneCliffPresetParams, selectCliffFaces, generateCliffGeometryFromSelection,
     WATER_PRESET_DEFS, sharedWaterUniforms, syncWaterStyle, syncWaterAtmosphere, buildCurvedWaterfallGeometry, THREE,
   } = mod;
 
@@ -791,10 +791,14 @@ try {
     unsub();
   });
 
-  // 21. Houdini-Style Procedural Rock Cliff Generator (selection -> 3D geometry, parameters & Settings persistence)
-  check('ProceduralCliffBuilder converts selected cliff faces into watertight faceted rock geometry & responds to parameters', () => {
+  // 21. Houdini-Style Procedural Rock Cliff Generator & Live Rock Style Switcher
+  check('ProceduralCliffBuilder converts selected cliff faces across all 5 rock styles & 4 mountain modes with aCliffMeta', () => {
     assert.equal(CLIFF_PRESET_DEFS.length, 8);
+    assert.equal(ROCK_STYLE_DEFS.length, 5);
+    assert.equal(MOUNTAIN_MODE_DEFS.length, 4);
     gameStore.resetCliffSettings();
+    assert.equal(gameStore.state.settings.rockStyle, 'classic');
+    assert.equal(gameStore.state.settings.mountainRockMode, 'style');
     assert.equal(gameStore.state.settings.cliffPreset, 'auto_regional');
     assert.equal(gameStore.state.settings.cliffCustomized, false);
 
@@ -808,12 +812,23 @@ try {
       });
     }
     const baseP = cloneCliffPresetParams('pyrenean_karst');
-    const outBase = generateCliffGeometryFromSelection(explicitFaces, baseP, { preset: 'pyrenean_karst', lodTier: 0 });
+    const outBase = generateCliffGeometryFromSelection(explicitFaces, baseP, { preset: 'pyrenean_karst', lodTier: 0, rockStyle: 'classic' });
     assert.ok(outBase.rockCount >= 4 && outBase.triCount >= 200, `Expected rock cliff mesh, got rocks=${outBase.rockCount} tris=${outBase.triCount}`);
-    const pos = outBase.geometry.getAttribute('position').array;
-    const nrm = outBase.geometry.getAttribute('normal').array;
-    const col = outBase.geometry.getAttribute('color').array;
-    for (let i = 0; i < pos.length; i++) assert.ok(Number.isFinite(pos[i]) && Number.isFinite(nrm[i]) && Number.isFinite(col[i]));
+    for (const styleDef of ROCK_STYLE_DEFS) {
+      const outS = generateCliffGeometryFromSelection(explicitFaces, baseP, { preset: 'pyrenean_karst', lodTier: 0, rockStyle: styleDef.id });
+      const pos = outS.geometry.getAttribute('position').array, nrm = outS.geometry.getAttribute('normal').array;
+      const col = outS.geometry.getAttribute('color').array, meta = outS.geometry.getAttribute('aCliffMeta').array;
+      assert.ok(outS.geometry.getIndex().array instanceof Uint32Array, `${styleDef.id} must use Uint32Array indices for BatchedMesh`);
+      assert.equal(meta.length, (pos.length / 3) * 4, `${styleDef.id} must attach vec4 aCliffMeta`);
+      for (let i = 0; i < pos.length; i++) assert.ok(Number.isFinite(pos[i]) && Number.isFinite(nrm[i]) && Number.isFinite(col[i]));
+      for (let i = 0; i < meta.length; i++) assert.ok(Number.isFinite(meta[i]));
+      if (styleDef.id === 'chiseled_slabs') assert.ok(outS.triCount < outBase.triCount, `chiseled_slabs must reduce near cliff tris (${outS.triCount} vs ${outBase.triCount})`);
+      outS.geometry.dispose();
+    }
+    const highFaces = explicitFaces.map((f) => ({ ...f, wy: 60 + (f.gz - 100) * 1.4, yLow: 59, yHigh: 61 }));
+    const pureMtn = generateCliffGeometryFromSelection(highFaces, baseP, { preset: 'pyrenean_karst', lodTier: 0, rockStyle: 'textured_limestone', mountainMode: 'pure_terrain' });
+    assert.equal(pureMtn.triCount, 0, 'pure_terrain mountainMode must emit 0 high-mountain cliff tris for wy >= 56');
+    pureMtn.geometry.dispose();
 
     const denseOut = generateCliffGeometryFromSelection(explicitFaces, { ...baseP, density: 1.65, talusAmount: 0.95 }, { preset: 'craggy_slate', lodTier: 0 });
     assert.ok(denseOut.rockCount > outBase.rockCount, `Higher density must spawn more rock blocks (${denseOut.rockCount} vs ${outBase.rockCount})`);
@@ -822,13 +837,19 @@ try {
 
     let cliffEvents = 0;
     const unsub = eventBus.on('world:settingsChanged', () => { cliffEvents++; });
+    gameStore.selectRockStyle('chiseled_slabs');
+    assert.equal(gameStore.state.settings.rockStyle, 'chiseled_slabs');
+    gameStore.selectMountainRockMode('pure_terrain');
+    assert.equal(gameStore.state.settings.mountainRockMode, 'pure_terrain');
     gameStore.selectCliffPreset('craggy_slate');
     assert.equal(gameStore.state.settings.cliffPreset, 'craggy_slate');
     gameStore.updateCliffParams({ strataStepping: 0.92, talusAmount: 0.85 });
     assert.equal(gameStore.state.settings.cliffCustomized, true);
     assert.ok(Math.abs(gameStore.state.settings.cliffParams.strataStepping - 0.92) < 1e-6);
-    assert.ok(cliffEvents >= 2, 'Cliff preset/param changes must emit world:settingsChanged');
+    assert.ok(cliffEvents >= 4, 'Rock style, mountain mode, cliff preset & param changes must emit world:settingsChanged');
     gameStore.resetCliffSettings();
+    assert.equal(gameStore.state.settings.rockStyle, 'classic');
+    assert.equal(gameStore.state.settings.mountainRockMode, 'style');
     assert.equal(gameStore.state.settings.cliffPreset, 'auto_regional');
     outBase.geometry.dispose(); denseOut.geometry.dispose(); offOut.geometry.dispose();
     unsub();

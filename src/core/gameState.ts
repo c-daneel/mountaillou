@@ -3,12 +3,8 @@ import { BAG_GRID_SLOTS, BREW_RECIPES, HEARTH_BLESSING_CHOICES, ITEM_REGISTRY } 
 import { clonePresetSliders, getLightingPresetDef } from '../data/lightingPresets';
 import { CRAFT_RECIPES, getProfessionXpThreshold, isNightCurfew } from '../data/professions';
 import { DUNGEON_PARENT_REGION, getRegionConfig, isDungeonZone } from '../data/regions';
-import {
-  VALID_GROUND_PRESETS, VALID_SURFACE_STYLES,
-} from '../engine/GroundTextureStyles';
-import {
-  clampCliffParams, cloneCliffPresetParams, VALID_CLIFF_PRESETS,
-} from '../engine/ProceduralCliffBuilder';
+import { VALID_GROUND_PRESETS, VALID_SURFACE_STYLES } from '../engine/GroundTextureStyles';
+import { clampCliffParams, cloneCliffPresetParams, VALID_CLIFF_PRESETS, VALID_MOUNTAIN_MODES, VALID_ROCK_STYLES } from '../engine/ProceduralCliffBuilder';
 import { clampWaterParams, cloneWaterPresetParams, VALID_WATER_PRESETS } from '../engine/WaterStyles';
 import { getZonePhysics } from '../world/WorldPhysics';
 import { CANONICAL_WORLD_SEED, DEFAULT_WORLD_SEED } from '../world/worldMath';
@@ -17,7 +13,7 @@ import { eventBus } from './eventBus';
 import type {
   ActiveModal, CliffGeneratorParams, CliffRockPreset, CombatVictorySummary, CustomLightingSettings, GameMode, GameSettings, GameState,
   GroundGrassStyle, GroundPavedStyle, GroundRoadStyle, GroundRockStyle, GroundTexturePreset,
-  HearthBlessingId, HeroClassId, HeroState, LightingPreset, LootContainerState, OstalId, ProfessionId, SaveSlotMeta, ShopId, UIThemeId, WaterStyleParams, WaterStylePreset, WellTarget, WorldZoneData, ZoneId,
+  HearthBlessingId, HeroClassId, HeroState, LightingPreset, LootContainerState, MountainRockMode, OstalId, ProfessionId, RockVisualStyle, SaveSlotMeta, ShopId, UIThemeId, WaterStyleParams, WaterStylePreset, WellTarget, WorldZoneData, ZoneId,
 } from './types';
 
 export function resolveDungeonEntranceExit(ow: WorldZoneData | undefined, dungeonZone: ZoneId): { x: number; z: number; parentRegion: string } {
@@ -52,6 +48,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   lighting: 'tabletop', lightingCustom: clonePresetSliders('tabletop'), lightingCustomized: false,
   groundTexturePreset: 'autumn_ochre', groundGrassStyle: 'preset', groundRoadStyle: 'preset',
   groundPavedStyle: 'default', groundRockStyle: 'preset', groundMicroDetail: 1.0, groundDefaultsV: 2,
+  rockStyle: 'classic', mountainRockMode: 'style',
   cliffPreset: 'auto_regional', cliffParams: cloneCliffPresetParams('auto_regional'), cliffCustomized: false,
   waterPreset: 'classic', waterParams: cloneWaterPresetParams('classic'), waterCustomized: false,
   showGrid: true, showMovementPath: true, streetView: false, highQualityShadows: true, cameraFollowOnMove: true,
@@ -75,20 +72,18 @@ function normalizeSettings(parsed?: Partial<GameSettings>): GameSettings {
     : VALID_SURFACE_STYLES.groundPavedStyle.has(parsed.groundPavedStyle ?? '') ? (parsed.groundPavedStyle as GroundPavedStyle) : (parsed.groundTexturePreset ? 'preset' : DEFAULT_SETTINGS.groundPavedStyle);
   const gRock: GroundRockStyle = VALID_SURFACE_STYLES.groundRockStyle.has(parsed.groundRockStyle ?? '') ? (parsed.groundRockStyle as GroundRockStyle) : 'preset';
   const rawMicro = parsed.groundMicroDetail;
-  const groundMicroDetail = typeof rawMicro === 'number' && Number.isFinite(rawMicro)
-    ? Math.max(0, Math.min(1.6, rawMicro)) : 1.0;
-  const cliffPreset: CliffRockPreset = VALID_CLIFF_PRESETS.has(parsed.cliffPreset ?? '')
-    ? (parsed.cliffPreset as CliffRockPreset) : 'auto_regional';
-  const cliffBase = cloneCliffPresetParams(cliffPreset);
-  const cliffParams = clampCliffParams(parsed.cliffParams, cliffBase);
-  const waterPreset: WaterStylePreset = VALID_WATER_PRESETS.has(parsed.waterPreset ?? '')
-    ? (parsed.waterPreset as WaterStylePreset) : 'classic';
+  const groundMicroDetail = typeof rawMicro === 'number' && Number.isFinite(rawMicro) ? Math.max(0, Math.min(1.6, rawMicro)) : 1.0;
+  const rockStyle: RockVisualStyle = VALID_ROCK_STYLES.has(parsed.rockStyle ?? '') ? (parsed.rockStyle as RockVisualStyle) : 'classic';
+  const mountainRockMode: MountainRockMode = VALID_MOUNTAIN_MODES.has(parsed.mountainRockMode ?? '') ? (parsed.mountainRockMode as MountainRockMode) : 'style';
+  const cliffPreset: CliffRockPreset = VALID_CLIFF_PRESETS.has(parsed.cliffPreset ?? '') ? (parsed.cliffPreset as CliffRockPreset) : 'auto_regional';
+  const cliffParams = clampCliffParams(parsed.cliffParams, cloneCliffPresetParams(cliffPreset));
+  const waterPreset: WaterStylePreset = VALID_WATER_PRESETS.has(parsed.waterPreset ?? '') ? (parsed.waterPreset as WaterStylePreset) : 'classic';
   const waterParams = clampWaterParams(parsed.waterParams, cloneWaterPresetParams(waterPreset));
   return {
     ...DEFAULT_SETTINGS, ...parsed, lighting,
     groundTexturePreset: gPreset, groundGrassStyle: gGrass, groundRoadStyle: gRoad,
     groundPavedStyle: gPaved, groundRockStyle: gRock, groundMicroDetail, groundDefaultsV: 2,
-    cliffPreset, cliffParams, cliffCustomized: Boolean(parsed.cliffCustomized && parsed.cliffParams),
+    rockStyle, mountainRockMode, cliffPreset, cliffParams, cliffCustomized: Boolean(parsed.cliffCustomized && parsed.cliffParams),
     waterPreset, waterParams, waterCustomized: Boolean(parsed.waterCustomized && parsed.waterParams),
     lightingCustom: parsed.lightingCustom ? { ...presetSliders, ...parsed.lightingCustom } : presetSliders,
     lightingCustomized: Boolean(parsed.lightingCustomized && parsed.lightingCustom),
@@ -416,6 +411,8 @@ class GameStateStore {
       groundPavedStyle: 'default', groundRockStyle: 'preset', groundMicroDetail: 1.0, groundDefaultsV: 2,
     });
   }
+  public selectRockStyle(style: RockVisualStyle, opts?: { silentUi?: boolean }): void { this.updateSettings({ rockStyle: VALID_ROCK_STYLES.has(style) ? style : 'classic' }, opts); }
+  public selectMountainRockMode(mode: MountainRockMode, opts?: { silentUi?: boolean }): void { this.updateSettings({ mountainRockMode: VALID_MOUNTAIN_MODES.has(mode) ? mode : 'style' }, opts); }
   public selectCliffPreset(preset: CliffRockPreset, opts?: { silentUi?: boolean }): void {
     const valid: CliffRockPreset = VALID_CLIFF_PRESETS.has(preset) ? preset : 'auto_regional';
     this.updateSettings({ cliffPreset: valid, cliffParams: cloneCliffPresetParams(valid), cliffCustomized: false }, opts);
@@ -424,7 +421,9 @@ class GameStateStore {
     const next = clampCliffParams({ ...this.state.settings.cliffParams, ...patch }, this.state.settings.cliffParams);
     this.updateSettings({ cliffParams: next, cliffCustomized: true }, opts);
   }
-  public resetCliffSettings(): void { this.selectCliffPreset('auto_regional'); }
+  public resetCliffSettings(): void {
+    this.updateSettings({ rockStyle: 'classic', mountainRockMode: 'style', cliffPreset: 'auto_regional', cliffParams: cloneCliffPresetParams('auto_regional'), cliffCustomized: false });
+  }
   public selectWaterPreset(preset: WaterStylePreset, opts?: { silentUi?: boolean }): void {
     const valid: WaterStylePreset = VALID_WATER_PRESETS.has(preset) ? preset : 'classic';
     this.updateSettings({ waterPreset: valid, waterParams: cloneWaterPresetParams(valid), waterCustomized: false }, opts);
@@ -454,7 +453,7 @@ class GameStateStore {
       'graphicsQuality', 'showGrid', 'showMovementPath', 'snowFlurries', 'streetView',
       'highQualityShadows', 'cameraFollowOnMove', 'groundTexturePreset',
       'groundGrassStyle', 'groundRoadStyle', 'groundPavedStyle', 'groundRockStyle', 'groundMicroDetail',
-      'cliffPreset', 'cliffCustomized', 'waterPreset', 'waterCustomized',
+      'rockStyle', 'mountainRockMode', 'cliffPreset', 'cliffCustomized', 'waterPreset', 'waterCustomized',
     ]) || patch.cliffParams !== undefined || patch.waterParams !== undefined) eventBus.emit('world:settingsChanged');
     if (changed(['musicVolume', 'sfxVolume', 'musicMuted', 'ambientAudio', 'autoRegionMusic', 'preferredTrackOverride', 'lighting'])) eventBus.emit('audio:contextChanged');
     if (!opts?.silentUi) this.emitChange();
@@ -544,14 +543,9 @@ class GameStateStore {
     this.addItem(prevId, 1, targetBagSlot);
     if (!hadStack && targetBagSlot !== undefined && targetBagSlot >= 0 && targetBagSlot < this.state.bagSlots.length) {
       const curIdx = this.state.bagSlots.indexOf(prevId);
-      if (curIdx >= 0 && curIdx !== targetBagSlot) {
-        const displaced = this.state.bagSlots[targetBagSlot];
-        this.state.bagSlots[targetBagSlot] = prevId;
-        this.state.bagSlots[curIdx] = displaced;
-      }
+      if (curIdx >= 0 && curIdx !== targetBagSlot) { const d = this.state.bagSlots[targetBagSlot]; this.state.bagSlots[targetBagSlot] = prevId; this.state.bagSlots[curIdx] = d; }
     }
-    this.recomputeHeroStats(hero);
-    this.notifyToast(`${hero.name} unequipped ${ITEM_REGISTRY[prevId]?.name ?? 'item'}.`, 'info');
+    this.recomputeHeroStats(hero); this.notifyToast(`${hero.name} unequipped ${ITEM_REGISTRY[prevId]?.name ?? 'item'}.`, 'info');
     eventBus.emit('equipment:changed', { heroIndex }); this.emitChange(); return true;
   }
   public openLootContainer(init: Omit<LootContainerState, 'xpGranted'> & { discoveryXp?: number }): LootContainerState {
@@ -623,20 +617,15 @@ class GameStateStore {
   public tickOutOfCombatRegen(dt: number): boolean {
     const st = this.state;
     if (st.mode !== 'exploration' || st.activeModal === 'combat_victory' || st.activeModal === 'victory' || dt <= 0) return false;
-    const stepDt = Math.min(dt, 0.25);
-    let changed = false;
+    const stepDt = Math.min(dt, 0.25); let changed = false;
     for (let i = 0; i < st.party.length; i++) {
       const h = st.party[i];
       if (!h || h.hp <= 0 || h.hp >= h.maxHp) { this.regenCarry[i] = 0; continue; }
-      const rate = h.hpRegen > 0 ? h.hpRegen : BASE_OOC_HP_REGEN;
-      const acc = (this.regenCarry[i] ?? 0) + rate * stepDt;
-      if (acc >= 1) {
-        const gain = Math.min(h.maxHp - h.hp, Math.floor(acc));
-        h.hp += gain; this.regenCarry[i] = acc - gain; changed = true;
-      } else this.regenCarry[i] = acc;
+      const acc = (this.regenCarry[i] ?? 0) + (h.hpRegen > 0 ? h.hpRegen : BASE_OOC_HP_REGEN) * stepDt;
+      if (acc >= 1) { const gain = Math.min(h.maxHp - h.hp, Math.floor(acc)); h.hp += gain; this.regenCarry[i] = acc - gain; changed = true; }
+      else this.regenCarry[i] = acc;
     }
-    if (changed) this.emitChange();
-    return changed;
+    if (changed) this.emitChange(); return changed;
   }
   public grantXpAndGold(xp: number, gold: number): Array<{ heroName: string; newLevel: number }> {
     this.state.gold += Math.round(gold * (this.hasBlessing('prospectors_eye') ? 1.35 : 1.0));
@@ -664,18 +653,14 @@ class GameStateStore {
     this.emitChange(); return this.state.inquisitionSuspicion;
   }
   public adjustOstalTrust(ostalId: OstalId, delta: number): number {
-    const cur = this.state.ostalTrust[ostalId] ?? 0;
-    this.state.ostalTrust[ostalId] = Math.max(0, Math.min(100, Math.round(cur + delta)));
+    this.state.ostalTrust[ostalId] = Math.max(0, Math.min(100, Math.round((this.state.ostalTrust[ostalId] ?? 0) + delta)));
     if (delta !== 0) this.notifyToast(`🏠 Ostal ${ostalId[0].toUpperCase() + ostalId.slice(1)} Trust ${delta > 0 ? `+${delta}` : delta}`, delta > 0 ? 'quest' : 'info');
     this.emitChange(); return this.state.ostalTrust[ostalId];
   }
   public grantProfessionXp(profId: ProfessionId, xp: number): void {
     const p = this.state.professions[profId]; if (!p || xp <= 0) return;
     p.xp += xp;
-    while (p.level < 5 && p.xp >= getProfessionXpThreshold(p.level)) {
-      p.xp -= getProfessionXpThreshold(p.level); p.level += 1;
-      this.notifyToast(`✨ ${profId[0].toUpperCase() + profId.slice(1)} reached Level ${p.level}!`, 'quest');
-    }
+    while (p.level < 5 && p.xp >= getProfessionXpThreshold(p.level)) { p.xp -= getProfessionXpThreshold(p.level); p.level += 1; this.notifyToast(`✨ ${profId[0].toUpperCase() + profId.slice(1)} reached Level ${p.level}!`, 'quest'); }
     this.emitChange();
   }
   private grantGatherXpForItem(itemId: string): void {
@@ -689,15 +674,13 @@ class GameStateStore {
     if (!p || p.level < rec.minLevel) { this.notifyToast(`Requires ${rec.profession} Lv ${rec.minLevel}.`, 'info'); return false; }
     if (this.state.gold < rec.goldCost) { this.notifyToast(`Need ${rec.goldCost}g to craft ${rec.name}.`, 'info'); return false; }
     for (const m of rec.materials) if (this.getItemQty(m.itemId) < m.qty) { this.notifyToast(`Missing ${m.qty}× ${ITEM_REGISTRY[m.itemId]?.name ?? m.itemId}.`, 'info'); return false; }
-    this.state.gold -= rec.goldCost;
-    for (const m of rec.materials) this.consumeItem(m.itemId, m.qty);
+    this.state.gold -= rec.goldCost; for (const m of rec.materials) this.consumeItem(m.itemId, m.qty);
     this.addItem(rec.resultItemId, rec.qty); p.crafted += 1; this.grantProfessionXp(rec.profession, rec.xpReward);
     this.notifyToast(`🔨 Crafted ${rec.qty}× ${ITEM_REGISTRY[rec.resultItemId]?.name ?? rec.name}! (+${rec.xpReward} ${rec.profession} XP)`, 'quest');
     this.autoSave(); return true;
   }
   public advanceTimeTo(targetHour: number, withRest = false): void {
-    this.state.timeOfDayHours = ((targetHour % 24) + 24) % 24;
-    if (withRest) this.restAtCamp();
+    this.state.timeOfDayHours = ((targetHour % 24) + 24) % 24; if (withRest) this.restAtCamp();
     eventBus.emit('time:changed', { hours: this.state.timeOfDayHours });
     this.notifyToast(isNightCurfew(this.state.timeOfDayHours) ? '🌙 Night Curfew falls over Pays d’Aillou — stalls shutter and secret foganhas stir.' : '🌅 Morning light breaks over Montaillou and the high passes.', 'info');
     this.emitChange();
@@ -706,35 +689,23 @@ class GameStateStore {
   public tickTimeOfDay(dt: number): void {
     if (this.state.mode !== 'exploration' || this.state.activeModal !== 'none' || this.state.zone !== 'overworld' || dt <= 0) return;
     this.state.timeOfDayHours = (this.state.timeOfDayHours + Math.min(dt, 0.2) * 0.05) % 24;
-    if (Math.abs(this.state.timeOfDayHours - this.lastTimeEmitHour) >= 0.08) {
-      this.lastTimeEmitHour = this.state.timeOfDayHours;
-      eventBus.emit('time:changed', { hours: this.state.timeOfDayHours });
-    }
+    if (Math.abs(this.state.timeOfDayHours - this.lastTimeEmitHour) >= 0.08) { this.lastTimeEmitHour = this.state.timeOfDayHours; eventBus.emit('time:changed', { hours: this.state.timeOfDayHours }); }
   }
   public unlockBook(bookId: string, title?: string): void {
     if (this.state.unlockedBooks.includes(bookId)) return;
-    this.state.unlockedBooks.push(bookId);
-    if (title) this.notifyToast(`📖 Codex Unlocked: ${title}`, 'clue');
-    eventBus.emit('book:unlocked', { bookId });
-    this.emitChange();
+    this.state.unlockedBooks.push(bookId); if (title) this.notifyToast(`📖 Codex Unlocked: ${title}`, 'clue');
+    eventBus.emit('book:unlocked', { bookId }); this.emitChange();
   }
-  public addClue(clueText: string): void {
-    if (!clueText || this.state.discoveredClues.includes(clueText)) return;
-    this.state.discoveredClues.push(clueText); this.notifyToast(`🔍 New Clue: ${clueText.slice(0, 68)}`, 'clue'); this.emitChange();
-  }
+  public addClue(clueText: string): void { if (!clueText || this.state.discoveredClues.includes(clueText)) return; this.state.discoveredClues.push(clueText); this.notifyToast(`🔍 New Clue: ${clueText.slice(0, 68)}`, 'clue'); this.emitChange(); }
   public isCryptUnlocked(): boolean { return this.state.cleansedHearths.length >= 7; }
   public cleanseHearth(hearthNumber: number): void {
     if (this.state.cleansedHearths.includes(hearthNumber)) return;
     this.state.cleansedHearths.push(hearthNumber); this.grantXpAndGold(35, 40);
     if (hearthNumber === 4 || hearthNumber === 7) this.addItem('mat_black_hearth_ember', 1);
-    if (this.state.cleansedHearths.length >= 7) {
-      this.notifyToast('🔥 All 7 Hearth-Stones cleansed! The ley-lines converge behind Château de Montaillou — the hidden Sunken Crypt has unsealed!', 'quest');
-      eventBus.emit('crypt:unsealed');
-    } else this.notifyToast(`🔥 Hearth-Stone #${hearthNumber} Cleansed! (${this.state.cleansedHearths.length}/7)`, 'quest');
+    if (this.state.cleansedHearths.length >= 7) { this.notifyToast('🔥 All 7 Hearth-Stones cleansed! The ley-lines converge behind Château de Montaillou — the hidden Sunken Crypt has unsealed!', 'quest'); eventBus.emit('crypt:unsealed'); }
+    else this.notifyToast(`🔥 Hearth-Stone #${hearthNumber} Cleansed! (${this.state.cleansedHearths.length}/7)`, 'quest');
     eventBus.emit('hearth:cleansed', { hearthNumber });
-    if (HEARTH_BLESSING_CHOICES[hearthNumber]) {
-      this.state.pendingBlessingHearth = hearthNumber; this.state.activeModal = 'blessing'; eventBus.emit('modal:changed', { modal: 'blessing' });
-    }
+    if (HEARTH_BLESSING_CHOICES[hearthNumber]) { this.state.pendingBlessingHearth = hearthNumber; this.state.activeModal = 'blessing'; eventBus.emit('modal:changed', { modal: 'blessing' }); }
     this.autoSave(); this.emitChange();
   }
   public notifyToast(text: string, tone: 'info' | 'clue' | 'combat' | 'quest' = 'info'): void { this.state.toastMessage = text; eventBus.emit('toast', { text, tone }); }
@@ -742,30 +713,19 @@ class GameStateStore {
 }
 
 export interface WellActionDef {
-  id: string; icon: string; closeOnRun?: boolean;
-  label: (hero: HeroState, well: WellTarget) => string;
-  detail: (hero: HeroState, well: WellTarget) => string;
-  isAvailable?: (hero: HeroState, well: WellTarget) => boolean;
+  id: string; icon: string; closeOnRun?: boolean; label: (hero: HeroState, well: WellTarget) => string;
+  detail: (hero: HeroState, well: WellTarget) => string; isAvailable?: (hero: HeroState, well: WellTarget) => boolean;
   run: (store: GameStateStore, heroIndex: number, well: WellTarget) => void;
 }
-
-export const WELL_ACTIONS: WellActionDef[] = [
-  {
-    id: 'drink', icon: '💧', closeOnRun: true,
-    label: (hero) => `Drink Cold Spring Water (${hero.name})`,
-    detail: (hero) => {
-      const pot = gameStore.getWellDrinkHeal(hero), miss = Math.max(0, hero.maxHp - hero.hp);
-      return miss > 0 ? `Restores +${Math.min(pot, miss)} HP (${hero.hp}/${hero.maxHp} HP)` : `Full Vigor (${hero.hp}/${hero.maxHp} HP) — take a cool, refreshing draught`;
-    },
-    run: (store, heroIndex, well) => {
-      const hero = store.state.party[heroIndex]; if (!hero) return;
-      const healed = Math.min(Math.max(0, hero.maxHp - hero.hp), store.getWellDrinkHeal(hero));
-      hero.hp += healed;
-      eventBus.emit('well:action', { actionId: 'drink', heroIndex, well });
-      store.notifyToast(healed > 0 ? `💧 ${hero.name} drinks cold spring water from the ${well.label} (+${healed} HP)!` : `💧 ${hero.name} drinks deeply from the ${well.label} — cold, pure mountain water!`, 'info');
-      store.emitChange();
-    },
+export const WELL_ACTIONS: WellActionDef[] = [{
+  id: 'drink', icon: '💧', closeOnRun: true, label: (hero) => `Drink Cold Spring Water (${hero.name})`,
+  detail: (hero) => { const pot = gameStore.getWellDrinkHeal(hero), miss = Math.max(0, hero.maxHp - hero.hp); return miss > 0 ? `Restores +${Math.min(pot, miss)} HP (${hero.hp}/${hero.maxHp} HP)` : `Full Vigor (${hero.hp}/${hero.maxHp} HP) — take a cool, refreshing draught`; },
+  run: (store, heroIndex, well) => {
+    const hero = store.state.party[heroIndex]; if (!hero) return;
+    const healed = Math.min(Math.max(0, hero.maxHp - hero.hp), store.getWellDrinkHeal(hero)); hero.hp += healed;
+    eventBus.emit('well:action', { actionId: 'drink', heroIndex, well });
+    store.notifyToast(healed > 0 ? `💧 ${hero.name} drinks cold spring water from the ${well.label} (+${healed} HP)!` : `💧 ${hero.name} drinks deeply from the ${well.label} — cold, pure mountain water!`, 'info');
+    store.emitChange();
   },
-];
-
+}];
 export const gameStore = new GameStateStore();
