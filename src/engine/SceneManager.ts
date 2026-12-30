@@ -64,7 +64,7 @@ export class SceneManager {
     this.lastStreetView = gameStore.state.settings.streetView;
     if (this.lastStreetView) { this.camState.dist = this.camState.desiredDist = 9.5; this.camState.pitch = this.camState.desiredPitch = 0.24; }
     this.applyGraphicsQuality(gameStore.state.settings.graphicsQuality); this.applyLighting(gameStore.state.settings.lighting); this.bindEvents();
-    eventBus.on('scene:shadowsDirty', () => { this.renderer.shadowMap.needsUpdate = true; });
+    eventBus.on('scene:shadowsDirty', () => { if (!this.isSoftwareGl) this.renderer.shadowMap.needsUpdate = true; });
     eventBus.on('zone:changed', ({ zone }) => {
       this.activeLightingZoneMode = zone === 'overworld' ? 'overworld' : isInteriorZone(zone) ? 'interior' : 'crypt';
       this.applyLighting(this.activeLightingZoneMode === 'overworld' ? gameStore.state.settings.lighting : this.activeLightingZoneMode);
@@ -141,12 +141,12 @@ export class SceneManager {
     }));
   }
   private createHorizonMountains(): THREE.Mesh {
-    const geo = new THREE.CylinderGeometry(1380, 1380, 340, 192, 6, true), pos = geo.attributes.position as THREE.BufferAttribute;
+    const geo = new THREE.CylinderGeometry(1420, 1420, 480, 224, 8, true), pos = geo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i);
-      if (y > -20) {
-        const ang = Math.atan2(pos.getZ(i), pos.getX(i)), t = Math.max(0, (y + 20) / 190);
-        const ridge = (1 - Math.abs(Math.sin(ang * 5.0 + 0.4))) * 88 + (1 - Math.abs(Math.cos(ang * 11.0 - 1.1))) * 46 + Math.sin(ang * 23.0 + 2.3) * 18;
+      if (y > -30) {
+        const ang = Math.atan2(pos.getZ(i), pos.getX(i)), t = Math.max(0, (y + 30) / 270);
+        const ridge = (1 - Math.abs(Math.sin(ang * 5.0 + 0.4))) * 142 + (1 - Math.abs(Math.cos(ang * 11.0 - 1.1))) * 78 + (1 - Math.abs(Math.sin(ang * 19.0 + 2.1))) * 34 + Math.sin(ang * 31.0 + 0.7) * 16;
         pos.setY(i, y + ridge * t);
       }
     }
@@ -154,10 +154,10 @@ export class SceneManager {
     const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       side: THREE.BackSide, transparent: true, depthTest: true, depthWrite: false, fog: false,
       uniforms: { uLowCol: { value: new THREE.Color(0x6d7d74) }, uPeakCol: { value: new THREE.Color(0xdbe6f2) } },
-      vertexShader: `varying float vH; void main() { vH = clamp((position.y + 60.0) / 300.0, 0.0, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform vec3 uLowCol, uPeakCol; varying float vH; void main() { vec3 mid = mix(uLowCol, uPeakCol, 0.42); vec3 col = mix(mix(uLowCol, mid, smoothstep(0.15, 0.58, vH)), uPeakCol, smoothstep(0.64, 0.90, vH)); gl_FragColor = vec4(col, smoothstep(0.0, 0.08, vH) * (1.0 - smoothstep(0.95, 1.0, vH)) * 0.94); }`,
+      vertexShader: `varying float vH; void main() { vH = clamp((position.y + 80.0) / 420.0, 0.0, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform vec3 uLowCol, uPeakCol; varying float vH; void main() { vec3 mid = mix(uLowCol, uPeakCol, 0.42); vec3 col = mix(mix(uLowCol, mid, smoothstep(0.14, 0.56, vH)), uPeakCol, smoothstep(0.60, 0.86, vH)); gl_FragColor = vec4(col, smoothstep(0.0, 0.08, vH) * (1.0 - smoothstep(0.95, 1.0, vH)) * 0.94); }`,
     }));
-    mesh.position.set(480, 12, 480);
+    mesh.position.set(480, 32, 480);
     return mesh;
   }
   private mapToneMapping(mode: ToneMappingMode): THREE.ToneMapping { return mode === 'agx' ? THREE.AgXToneMapping : mode === 'aces' ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping; }
@@ -243,6 +243,7 @@ export class SceneManager {
       const cp = Math.cos(cs.pitch), sp = Math.sin(cs.pitch);
       this.camera.position.set(cs.target.x + Math.sin(cs.yaw) * cp * cs.dist, cs.target.y + sp * cs.dist + 1.2, cs.target.z + Math.cos(cs.yaw) * cp * cs.dist);
       this.camera.lookAt(cs.target.x, cs.target.y + 0.9, cs.target.z); this.camera.updateMatrixWorld();
+      this.onManualPan?.();
     }
   }
   public triggerCameraShake(intensity = 0.14, duration = 0.18): void {
@@ -273,7 +274,8 @@ export class SceneManager {
     const isOw = this.activeLightingZoneMode === 'overworld', isDng = this.activeLightingZoneMode === 'crypt';
     const minB = isOw || isDng ? -6 : -2, maxB = isOw ? 966 : isDng ? 176 : 24;
     const maxHoriz = isOw ? Math.min(144, cs.dist * 1.48 + 38) : isDng ? Math.min(118, cs.dist * 1.38 + 38) : 32;
-    const yHigh = cs.target.y + 6, yLow = isOw ? Math.max(-0.5, cs.target.y - Math.min(36, cs.dist * 0.58 + 7)) : -0.5;
+    const yHigh = cs.target.y + (isOw ? Math.min(48, 11 + cs.dist * 0.36) : 6);
+    const yLow = isOw ? Math.max(-0.5, cs.target.y - Math.min(48, cs.dist * 0.52 + 6)) : -0.5;
     let minR = Infinity, maxR = -Infinity, minU = Infinity, maxU = -Infinity, sumL = 0, cnt = 0;
     const includePt = (wx: number, wy: number, wz: number) => {
       const cx = THREE.MathUtils.clamp(wx, minB, maxB), cz = THREE.MathUtils.clamp(wz, minB, maxB);
@@ -306,8 +308,8 @@ export class SceneManager {
     this.sunLight.position.copy(this.shadowC).addScaledVector(this.shadowL, sunDist); this.sunLight.target.position.copy(this.shadowC);
     this.sunLight.target.updateMatrixWorld(); this.sunLight.updateMatrixWorld();
     if (this.renderer.shadowMap.enabled) {
-      const cadence = this.isSoftwareGl ? 12 : 3;
-      const moveSq = this.isSoftwareGl ? 1.4 : 1e-3;
+      const cadence = this.isSoftwareGl ? 36 : 3;
+      const moveSq = this.isSoftwareGl ? 16.0 : 1e-3;
       if (this.camera.position.distanceToSquared(this.prevCamPos) > moveSq) { this.prevCamPos.copy(this.camera.position); this.renderer.shadowMap.needsUpdate = true; }
       else if (((this.shadowTick = (this.shadowTick + 1) & 0xffff) % cadence) === 0) this.renderer.shadowMap.needsUpdate = true;
     }

@@ -186,7 +186,7 @@ export class ZonePhysics {
     }
     return null;
   }
-  private isTerrainDryAndLevel(x: number, z: number, waterMargin = 0.08, maxH = 95.0): boolean {
+  private isTerrainDryAndLevel(x: number, z: number, waterMargin = 0.08, maxH = 190.0): boolean {
     const gx = clamp(Math.round(x), 0, this.width - 1), gz = clamp(Math.round(z), 0, this.depth - 1), tt = this.zone.tileType[gz * this.width + gx];
     if (tt === 8) return false;
     const h = getTerrainHeightExact(this.zone, x, z);
@@ -196,7 +196,7 @@ export class ZonePhysics {
     if (x < 1.0 || z < 1.0 || x >= this.width - 1.0 || z >= this.depth - 1.0) return false;
     if (this.isInterior && this.interiorBlocked) { const rx = Math.round(x), rz = Math.round(z); return rx >= 0 && rz >= 0 && rx < this.width && rz < this.depth && this.interiorBlocked[rz * this.width + rx] === 0; }
     if (this.hitsSolidCollider(x, z, radius)) return false;
-    return Boolean(this.sampleWalkSurface(x, z, surfApron)) || this.isTerrainDryAndLevel(x, z, 0.08, 95.0);
+    return Boolean(this.sampleWalkSurface(x, z, surfApron)) || this.isTerrainDryAndLevel(x, z, 0.08, 190.0);
   }
   private bakeNavChunk(cx: number, cz: number): void {
     const cIdx = cz * this.navChunkW + cx;
@@ -217,7 +217,7 @@ export class ZonePhysics {
         if (!hasSurfCell && !hasColCell) {
           const tt = this.zone.tileType[idx], h = this.zone.height[idx] ?? 0;
           this.navHeight[idx] = h;
-          this.navMask[idx] = tt !== 8 && (isOw ? h >= wFloor && h <= 95.0 : tt !== 12 && tt !== 13 && tt !== 15 && h <= 2.2) ? 1 : 0;
+          this.navMask[idx] = tt !== 8 && (isOw ? h >= wFloor && h <= 190.0 : tt !== 12 && tt !== 13 && tt !== 15 && h <= 2.2) ? 1 : 0;
           continue;
         }
         const surf = hasSurfCell ? this.sampleWalkSurface(gx, gz, 0.28) : null;
@@ -225,7 +225,7 @@ export class ZonePhysics {
         const baseH = this.zone.height[idx] ?? 0;
         this.navHeight[idx] = surf ? Math.max(baseH, surf.height) : baseH;
         const hitCol = hasColCell && Boolean(this.hitsSolidCollider(gx, gz, TILE_NAV_RADIUS));
-        this.navMask[idx] = !hitCol && (Boolean(surf) || this.isTerrainDryAndLevel(gx, gz, 0.08, 95.0)) ? 1 : 0;
+        this.navMask[idx] = !hitCol && (Boolean(surf) || this.isTerrainDryAndLevel(gx, gz, 0.08, 190.0)) ? 1 : 0;
       }
     }
   }
@@ -292,7 +292,7 @@ export class ZonePhysics {
           }
         }
       }
-      const okAt = (tx: number, tz: number) => !this.hitsSolidCollider(tx, tz, radius * 0.96) && (Boolean(this.sampleWalkSurface(tx, tz, 0.28)) || this.isTerrainDryAndLevel(tx, tz, 0.05, 95.2)) && Math.abs(this.groundH(tx, tz) - prevY) <= 0.56;
+      const okAt = (tx: number, tz: number) => !this.hitsSolidCollider(tx, tz, radius * 0.96) && (Boolean(this.sampleWalkSurface(tx, tz, 0.28)) || this.isTerrainDryAndLevel(tx, tz, 0.05, 190.2)) && Math.abs(this.groundH(tx, tz) - prevY) <= 0.56;
       if (!okAt(nx, nz)) { if (okAt(nx, prevStepZ)) nz = prevStepZ; else if (okAt(prevStepX, nz)) nx = prevStepX; else { nx = prevStepX; nz = prevStepZ; } }
       x = nx; z = nz;
     }
@@ -371,8 +371,12 @@ export class ZonePhysics {
     const startIdx = st.z * W + st.x, goalIdx = gl.z * W + gl.x;
     if (++this.aStarRunId >= 0xfffffffe) { aStamp.fill(0); aClosed.fill(0); this.aStarRunId = 1; }
     const runId = this.aStarRunId, octH = (x: number, z: number) => { const ax = Math.abs(gl.x - x), az = Math.abs(gl.z - z); return ax >= az ? ax + DIAG_EXTRA * az : az + DIAG_EXTRA * ax; };
-    const totalDist = octH(st.x, st.z), expCap = Math.min(320000, Math.max(maxExpansions, 48000, Math.round(totalDist * 950)));
-    const hWeight = totalDist > 90 ? 1.05 : 1.005;
+    const totalDist = octH(st.x, st.z);
+    const longRange = !this.isInterior && totalDist > 64;
+    const expCap = longRange
+      ? Math.min(540000, Math.max(maxExpansions, 64000, Math.round(totalDist * 1400)))
+      : Math.min(320000, Math.max(maxExpansions, 48000, Math.round(totalDist * 950)));
+    const hWeight = longRange ? 0.92 : 1.005;
     aStamp[startIdx] = runId; aG[startIdx] = 0; aPrev[startIdx] = -1; aDir[startIdx] = -1;
     const heapIdx = [startIdx], heapF = [totalDist];
     const push = (idx: number, f: number) => { let pos = heapIdx.length; heapIdx.push(idx); heapF.push(f); while (pos > 0) { const par = (pos - 1) >> 1; if (heapF[par] <= f) break; heapIdx[pos] = heapIdx[par]; heapF[pos] = heapF[par]; pos = par; } heapIdx[pos] = idx; heapF[pos] = f; };
@@ -396,7 +400,9 @@ export class ZonePhysics {
         const nIdx = nz * W + nx;
         if (aClosed[nIdx] === runId || !this.navMask[nIdx] || (blockedTileKeys && nIdx !== goalIdx && blockedTileKeys.has(`${nx},${nz}`)) || !this.canStepTile(cx, cz, dx, dz)) continue;
         const tc = curDir < 0 || curDir === d ? 0 : (ASTAR_DIRS[curDir][0] * dx + ASTAR_DIRS[curDir][1] * dz > 0 ? TURN_PENALTY : TURN_PENALTY + SHARP_TURN_EXTRA);
-        const ng = curG + stepC + tc, hTurn = turnRemH(d, gl.x - nx, gl.z - nz), seen = aStamp[nIdx] === runId, prevG = aG[nIdx];
+        const tt = longRange ? this.zone.tileType[nIdx] : 0;
+        const stepMul = longRange && ((tt >= 4 && tt <= 6) || this.surfaceMask[nIdx] === 1) ? 0.78 : 1.0;
+        const ng = curG + stepC * stepMul + tc, hTurn = turnRemH(d, gl.x - nx, gl.z - nz), seen = aStamp[nIdx] === runId, prevG = aG[nIdx];
         if (!seen || ng < prevG - 1e-6 || (ng <= prevG + 1e-6 && aDir[nIdx] >= 0 && hTurn < turnRemH(aDir[nIdx], gl.x - nx, gl.z - nz))) {
           aStamp[nIdx] = runId; aG[nIdx] = ng; aPrev[nIdx] = curIdx; aDir[nIdx] = d;
           const h = octH(nx, nz); if (h < bestH) { bestH = h; bestIdx = nIdx; }

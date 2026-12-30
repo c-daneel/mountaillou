@@ -1,13 +1,17 @@
 /**
- * Montaillou: The Seven Hearths — Faceted Pyrenean Karst Limestone Rock & Cliff Helper
- * ------------------------------------------------------------------------------------
- * Procedural geological sculptor for bright sunlit Pyrenean karst limestone mountain
- * massifs, horizontally-stratified canyon walls, jagged diagonal crag peaks, natural
- * rock arches, olive-meadow cliff terrace shelves, and chiseled angular outcrops
- * matching the Montaillou / Camurac / Gorges de la Frau / Shepherd Passes concept art.
+ * Montaillou: The Seven Hearths — Weathered Blocky Stratified Pyrenean Limestone Sculptor
+ * ---------------------------------------------------------------------------------------
+ * Procedural geological sculptor for authentic weathered sunlit Pyrenean warm-grey karst
+ * limestone cliffs, horizontally-bedded canyon walls, blunt stepped plateau shoulders,
+ * continuous rugged natural rock arches, and angular limestone bluff outcrops matching the
+ * Montaillou / Camurac / Gorges de la Frau / Sunken Abbey concept art.
  *
- * Outputs flat-faceted (non-indexed) BufferGeometries paired with baked per-vertex
- * linear-RGB Uint8Array RGBA colors ready for WorldStreamer's `VCol_matte` bucket.
+ * - ZERO sharp pointed shark-tooth / iceberg cone spikes.
+ * - ZERO floating mid-wall green turf diving-board shelves.
+ * - Seamless alpine olive-turf tinting strictly on upward-facing (ny > 0.72) horizontal
+ *   top bench/plateau rock facets.
+ * - Outputs flat-faceted (non-indexed) BufferGeometries paired with baked per-vertex
+ *   linear-RGB Uint8Array RGBA colors ready for WorldStreamer's `VCol_matte` bucket.
  */
 
 import * as THREE from 'three';
@@ -68,20 +72,20 @@ export function fbm3(x, y, z, seed, oct = 3) {
 }
 
 /**
- * Bright sunlit Pyrenean karst limestone & olive-meadow turf palette matching the
- * Montaillou, Camurac, Gorges de la Frau, and Shepherd Passes concept art.
- * Strictly zero dark charcoal/black front rock faces and zero neon green.
+ * Weathered sunlit Pyrenean warm-grey karst limestone & muted alpine olive-meadow
+ * turf palette calibrated to target median sRGB luminance ~145-160 and harmonized
+ * with Le Castellas & Sunken Abbey masonry (ZERO chalk-white, ZERO charcoal-black).
  */
 export const KARST_PAL = {
-  hi: 0xe6e0d4,
-  base: 0xcbc4b7,
-  lo: 0xa19a8d,
-  crevice: 0x827b70,
-  ochre: 0xbda98c,
-  turf: 0x7e8a48,
-  turfHi: 0x96a159,
-  turfLo: 0x67723b,
-  moss: 0x7e8a48,
+  hi: 0xbbb4a6,
+  base: 0x9f988a,
+  lo: 0x7a7468,
+  crevice: 0x605b51,
+  ochre: 0x988a70,
+  turf: 0x6c7a3e,
+  turfHi: 0x7b8948,
+  turfLo: 0x596633,
+  moss: 0x6c7a3e,
 };
 
 function clampBounds(v, bounds) {
@@ -99,10 +103,10 @@ function clampBounds(v, bounds) {
 }
 
 /**
- * Sculpt a horizontally-stratified chiseled blocky limestone slab / terrace prism
- * from a compact subdivided BoxGeometry (48–84 tris). Supports battered receding
- * rock walls, diagonal shear, irregular planar corner bevels, horizontal bedding
- * steps, vertical joint notches, and sloped/peaked tops (NEVER flat dinner plates!).
+ * Sculpt a broad, blunt, horizontally-stratified chiseled blocky Pyrenean limestone
+ * slab / stepped ledge prism (48-84 tris). Supports vertical cleavage fractures,
+ * horizontal bedding plane steps, subtle rock batter, irregular angular corner bevels,
+ * and broad gently-sloped plateau / shoulder tops (ZERO sharp pointed cone spikes!).
  */
 export function buildStrataSlabGeo(opts) {
   const {
@@ -111,20 +115,19 @@ export function buildStrataSlabGeo(opts) {
     w = 3.2, h = 2.6, d = 2.4,
     segX = 2, segY = 2, segZ = 2,
     rotX = 0, rotY = 0, rotZ = 0,
-    taperTopX = 0.86,
-    taperTopZ = 0.82,
-    taperBotX = 1.0,
-    taperBotZ = 1.0,
+    taperTopX = 0.90,
+    taperTopZ = 0.86,
+    taperBotX = 1.02,
+    taperBotZ = 1.02,
     shearX = 0,
-    shearZ = -0.18,
+    shearZ = -0.10,
     topSlopeX = 0,
-    topSlopeZ = -0.10,
-    ridgePeak = 0,
-    ridgeOffX = 0,
-    chisel = 0.16,
-    strataStep = 0.08,
-    fissure = 0.06,
-    noiseAmp = 0.085,
+    topSlopeZ = -0.07,
+    topBevel = 0.06,
+    chisel = 0.14,
+    strataStep = 0.075,
+    fissure = 0.065,
+    noiseAmp = 0.055,
     bounds = null,
   } = opts;
 
@@ -133,16 +136,16 @@ export function buildStrataSlabGeo(opts) {
   const baseGeo = new THREE.BoxGeometry(w, h, d, segX, segY, segZ);
   const pos = baseGeo.getAttribute('position');
 
-  // Deterministic per-corner irregular fracture bevel amounts (4 corners in XZ)
+  // Deterministic irregular fracture corner bevels (4 corners in XZ)
   const cornerCut = [
-    chisel * (0.65 + rng() * 0.75),
-    chisel * (0.65 + rng() * 0.75),
-    chisel * (0.65 + rng() * 0.75),
-    chisel * (0.65 + rng() * 0.75),
+    chisel * (0.65 + rng() * 0.70),
+    chisel * (0.65 + rng() * 0.70),
+    chisel * (0.65 + rng() * 0.70),
+    chisel * (0.65 + rng() * 0.70),
   ];
-  const shelfMidShiftX = (rng() - 0.5) * strataStep * 1.4;
+  const shelfMidShiftX = (rng() - 0.5) * strataStep * 1.25;
   const shelfMidShiftZ = (0.35 + rng() * 0.65) * strataStep;
-  const crackX = (rng() - 0.5) * 0.65;
+  const crackX = (rng() - 0.5) * 0.60;
 
   const rotM = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rotX, rotY, rotZ));
   const v = new THREE.Vector3();
@@ -154,31 +157,32 @@ export function buildStrataSlabGeo(opts) {
     const uz = hd > 1e-4 ? vz / hd : 0; // [-1, 1]
     const ty = clamp((uy + 1) * 0.5, 0, 1);
 
-    // Chiseled irregular planar corner bevels so block reads as fractured karst limestone
+    // Chiseled angular fracture bevels at vertical block corners
     if (Math.abs(ux) > 0.65 && Math.abs(uz) > 0.65) {
       const ci = (ux > 0 ? 1 : 0) + (uz > 0 ? 2 : 0);
-      const cut = cornerCut[ci] * lerp(0.75, 1.18, ty);
+      const cut = cornerCut[ci] * lerp(0.82, 1.12, ty);
       vx *= 1 - cut;
-      vz *= 1 - cut * 0.92;
+      vz *= 1 - cut * 0.90;
     }
 
-    // Horizontal karst bedding strata step at mid-height
-    if (strataStep > 0 && ty > 0.25 && ty < 0.85) {
+    // Horizontal karst limestone bedding strata step & subtle seam recess at mid-height
+    if (strataStep > 0 && ty > 0.20 && ty < 0.86) {
       const shelfW = Math.sin(ty * Math.PI);
-      vz += shelfMidShiftZ * d * 0.32 * shelfW * (uz >= 0 ? 1 : -0.4);
-      vx += shelfMidShiftX * w * 0.22 * shelfW;
+      const beddingNotch = Math.abs(ty - 0.52) < 0.16 ? -strataStep * 0.18 * d : 0;
+      vz += (shelfMidShiftZ * d * 0.28 * shelfW + beddingNotch) * (uz >= 0 ? 1 : -0.35);
+      vx += shelfMidShiftX * w * 0.20 * shelfW;
     }
 
-    // Crisp vertical limestone joint fissure notch on front (+Z) face
-    if (fissure > 0 && uz > 0.45 && ty > 0.12) {
+    // Crisp vertical limestone joint cleavage notch on exposed (+Z) rock face
+    if (fissure > 0 && uz > 0.45 && ty > 0.08) {
       const distCrack = Math.abs(ux - crackX);
-      if (distCrack < 0.42) {
-        const notch = (1 - distCrack / 0.42) * fissure * d;
+      if (distCrack < 0.40) {
+        const notch = (1 - distCrack / 0.40) * fissure * d;
         vz -= notch;
       }
     }
 
-    // Natural upward rock batter & diagonal receding shear
+    // Sturdy rock batter & gentle receding shear (stays blocky & wide — NEVER cones!)
     const sx = lerp(taperBotX, taperTopX, ty);
     const sz = lerp(taperBotZ, taperTopZ, ty);
     vx *= sx;
@@ -186,24 +190,24 @@ export function buildStrataSlabGeo(opts) {
     vx += (ty - 0.5) * h * shearX;
     vz += (ty - 0.5) * h * shearZ;
 
-    // Sloped top ledge & optional diagonal ridge lift (NEVER flat dinner plates!)
-    if (ty > 0.55) {
-      const topW = smoothstep(0.55, 1.0, ty);
+    // Broad blunt gently-sloped rock terrace top with subtle outer rim bevel
+    if (ty > 0.65) {
+      const topW = smoothstep(0.65, 1.0, ty);
       vy += (ux * hw * topSlopeX + uz * hd * topSlopeZ) * topW;
-      if (ridgePeak !== 0) {
-        const peakMask = Math.max(0, 1 - Math.abs(ux - ridgeOffX) * 1.15) * Math.max(0.25, 1 - Math.abs(uz) * 0.65);
-        vy += ridgePeak * peakMask * topW;
+      if (topBevel > 0 && (Math.abs(ux) > 0.72 || Math.abs(uz) > 0.72)) {
+        vy -= topBevel * Math.min(h * 0.22, 0.35) * topW;
       }
     }
 
-    // Deterministic chiseled surface fracture displacement
+    // Controlled chiseled planar surface fracture variation
     if (noiseAmp > 0) {
-      const n1 = fbm3(ux * 1.45, uy * 1.35, uz * 1.45, seed + 41, 2);
-      const n2 = fbm3(ux * 1.6 + 3.1, uy * 1.5, uz * 1.6 - 2.3, seed + 137, 2);
-      const baseHold = smoothstep(0.0, 0.22, ty); // keep bottom solidly seated
-      vx += n1 * w * noiseAmp * 0.55;
-      vz += n2 * d * noiseAmp * 0.58;
-      vy += (n1 * 0.5 + n2 * 0.5) * h * noiseAmp * 0.36 * baseHold;
+      const n1 = fbm3(ux * 1.35, uy * 1.25, uz * 1.35, seed + 41, 2);
+      const n2 = fbm3(ux * 1.50 + 3.1, uy * 1.40, uz * 1.50 - 2.3, seed + 137, 2);
+      const baseHold = smoothstep(0.0, 0.18, ty);
+      const topFlatHold = ty > 0.85 ? 0.38 : 1.0; // preserve broad readable top bench
+      vx += n1 * w * noiseAmp * 0.48;
+      vz += n2 * d * noiseAmp * 0.50;
+      vy += (n1 * 0.5 + n2 * 0.5) * h * noiseAmp * 0.26 * baseHold * topFlatHold;
     }
 
     v.set(vx, vy, vz).applyMatrix4(rotM);
@@ -221,94 +225,66 @@ export function buildStrataSlabGeo(opts) {
 }
 
 /**
- * Sculpt an asymmetric jagged sloped Pyrenean mountain crag / triangular ridge peak
- * from a compact polyhedral wedge (48–64 tris). Wide, blocky, and interlocking at
- * the base, tapering diagonally backward into a sharp chiseled alpine ridge crest.
- * Eliminates flat plateau tops & vertical organ-pipe pillars completely.
+ * Sculpt a continuous, organically curved natural karst limestone arch vault span
+ * (240 tris) curving smoothly from massive flaring canyon springers to a sturdy
+ * natural stone crown beneath a walkable arched footpath.
  */
-export function buildCragPeakGeo(opts) {
+export function buildArchSpanVaultGeo(opts) {
   const {
-    seed = 301,
-    x = 0, yBottom = 0, yTop = 6.0, z = 0,
-    w = 3.6, d = 3.2,
-    segX = 2, segY = 2, segZ = 2,
-    rotY = 0,
-    peakOffX = 0.0,     // normalized [-0.6, 0.6] shift of highest peak vertex along X
-    peakOffZ = -0.35,   // normalized [-0.7, 0.4] backward shift of ridge crest along Z
-    ridgeWidthX = 0.32, // fraction of base width at top ridge
-    ridgeDepthZ = 0.22, // fraction of base depth at top ridge (sharp crest!)
-    sideDropL = 0.26,   // fraction of height left shoulder drops below peak
-    sideDropR = 0.32,   // fraction of height right shoulder drops below peak
-    frontSlope = 0.28,  // lower front face juts forward toward +Z
-    chisel = 0.16,
-    noiseAmp = 0.09,
+    seed = 4401,
+    x0 = -7.2,
+    x1 = 7.2,
+    depth = 4.25,
+    segX = 14,
+    segY = 2,
+    segZ = 2,
+    evalDeckY,
+    crownThick = 1.60,
+    midThick = 0.85,
+    springerThick = 3.25,
+    depthFlare = 0.26,
+    noiseAmp = 0.11,
     bounds = null,
   } = opts;
 
-  const rng = makeRng(seed);
-  const h = Math.max(0.6, yTop - yBottom);
-  const hw = w * 0.5, hd = d * 0.5;
-  const baseGeo = new THREE.BoxGeometry(w, h, d, segX, segY, segZ);
+  const spanW = x1 - x0;
+  const cx = (x0 + x1) * 0.5;
+  const halfSpan = spanW * 0.5;
+  const baseGeo = new THREE.BoxGeometry(spanW, 1.0, depth, segX, segY, segZ);
   const pos = baseGeo.getAttribute('position');
-
-  const cornerCut = [
-    chisel * (0.6 + rng() * 0.8),
-    chisel * (0.6 + rng() * 0.8),
-    chisel * (0.6 + rng() * 0.8),
-    chisel * (0.6 + rng() * 0.8),
-  ];
-
-  const rotM = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, rotY, 0));
   const v = new THREE.Vector3();
 
   for (let i = 0; i < pos.count; i++) {
-    let vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
-    const ux = hw > 1e-4 ? vx / hw : 0; // [-1, 1]
-    const uy = (h * 0.5) > 1e-4 ? vy / (h * 0.5) : 0; // [-1, 1]
-    const uz = hd > 1e-4 ? vz / hd : 0; // [-1, 1]
-    const ty = clamp((uy + 1) * 0.5, 0, 1);
+    const bx = pos.getX(i), by = pos.getY(i), bz = pos.getZ(i);
+    const lx = cx + bx;
+    const u = clamp(Math.abs(lx) / Math.max(0.1, halfSpan), 0, 1);
+    const ty = clamp(by + 0.5, 0, 1); // 0 = arch underside, 1 = top beneath deck
+    const uz = depth > 1e-4 ? bz / (depth * 0.5) : 0; // [-1, 1]
 
-    // Chiseled angular corners
-    if (Math.abs(ux) > 0.65 && Math.abs(uz) > 0.65) {
-      const ci = (ux > 0 ? 1 : 0) + (uz > 0 ? 2 : 0);
-      const cut = cornerCut[ci];
-      vx *= 1 - cut;
-      vz *= 1 - cut * 0.9;
+    const deckY = evalDeckY(lx);
+    const topY = deckY - 0.08;
+    const thick = crownThick + midThick * Math.pow(u, 1.7) + springerThick * Math.pow(u, 3.0);
+    const botY = topY - thick;
+
+    let wy = lerp(botY, topY, ty);
+    let wz = bz * (1.0 + depthFlare * u * u + (1 - ty) * 0.09);
+    let wx = lx;
+
+    // Rugged natural rock fracture facets along outer canyon faces & underside vault
+    const n1 = fbm3(lx * 0.42, wy * 0.45, wz * 0.55, seed + 17, 2);
+    const n2 = fbm3(lx * 0.48 + 2.3, wy * 0.42, wz * 0.52 - 1.9, seed + 89, 2);
+    const topGuard = ty > 0.92 ? 0.0 : 1.0; // never poke through walkable road deck
+    wx += n1 * noiseAmp * 0.75 * (1 - u * 0.5);
+    wz += n2 * noiseAmp * 1.45 * (Math.abs(uz) > 0.5 ? 1.0 : 0.45);
+    wy += (n1 * 0.6 + n2 * 0.4) * noiseAmp * 1.35 * topGuard;
+
+    // Slight natural arch intrados bevel at bottom outer edges for chunky organic silhouette
+    if (ty < 0.15 && Math.abs(uz) > 0.65) {
+      wy += 0.16;
+      wz *= 0.94;
     }
 
-    // Converge upward into a sharp asymmetric triangular alpine ridge crest
-    const topCurve = Math.pow(ty, 1.15);
-    const scaleX = lerp(1.04, ridgeWidthX, topCurve);
-    const scaleZ = lerp(1.06, ridgeDepthZ, topCurve);
-
-    vx = vx * scaleX + peakOffX * hw * topCurve;
-    // Lower front foot juts forward toward +Z, upper crest recedes toward -Z
-    const zFootBulge = uz > 0 ? (1 - ty) * frontSlope * hd : 0;
-    vz = vz * scaleZ + peakOffZ * hd * topCurve + zFootBulge;
-
-    // Asymmetric diagonal mountain peak height profile along top/mid ridge
-    let wy = yBottom + ty * h;
-    if (ty > 0.35) {
-      const pW = smoothstep(0.35, 1.0, ty);
-      const dxPeak = ux - peakOffX;
-      const drop = dxPeak < 0 ? Math.abs(dxPeak) * sideDropL : Math.abs(dxPeak) * sideDropR;
-      const zDrop = uz > 0.25 ? (uz - 0.25) * 0.14 : 0;
-      wy -= (drop + zDrop) * h * pW;
-    }
-
-    // Crisp planar rock fracture variation
-    if (noiseAmp > 0) {
-      const n1 = fbm3(ux * 1.4, ty * 1.8, uz * 1.4, seed + 53, 2);
-      const n2 = fbm3(ux * 1.5 - 2.2, ty * 1.6, uz * 1.5 + 1.9, seed + 179, 2);
-      vx += n1 * w * noiseAmp * 0.45 * lerp(1.0, 0.55, ty);
-      vz += n2 * d * noiseAmp * 0.48 * lerp(1.0, 0.55, ty);
-      wy += (n1 - n2 * 0.4) * h * noiseAmp * 0.22 * smoothstep(0.0, 0.3, ty);
-    }
-
-    v.set(vx, wy - (yBottom + h * 0.5), vz).applyMatrix4(rotM);
-    v.x += x;
-    v.y += yBottom + h * 0.5;
-    v.z += z;
+    v.set(wx, wy, wz);
     clampBounds(v, bounds);
     pos.setXYZ(i, v.x, v.y, v.z);
   }
@@ -320,56 +296,53 @@ export function buildCragPeakGeo(opts) {
 }
 
 /**
- * Sculpt a sunlit olive-meadow alpine turf shelf / grassy terrace cap (28 tris)
- * that drapes cleanly onto horizontal mid-cliff limestone ledges & bluff tops.
+ * Sculpt a continuous, low, unbroken organic rugged limestone rim curb along one side
+ * of a natural rock arch bridge (NO spaced castle battlements / merlon blocks!).
  */
-export function buildTurfCapGeo(opts) {
+export function buildArchRimCurbGeo(opts) {
   const {
-    seed = 401,
-    x = 0, y = 0, z = 0,
-    w = 3.2, h = 0.42, d = 1.8,
-    rotX = 0, rotY = 0, rotZ = 0,
-    slopeX = 0,
-    slopeZ = -0.08,
-    mound = 0.14,
+    seed = 4451,
+    x0 = -8.25,
+    x1 = 8.25,
+    zCenter = 1.72,
+    zSign = 1,
+    width = 0.66,
+    segX = 16,
+    evalDeckY,
+    minAbove = 0.22,
+    maxAbove = 0.36,
+    depthBelow = 0.38,
     bounds = null,
   } = opts;
 
-  const hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
-  const baseGeo = new THREE.BoxGeometry(w, h, d, 2, 1, 2);
+  const spanW = x1 - x0;
+  const cx = (x0 + x1) * 0.5;
+  const baseGeo = new THREE.BoxGeometry(spanW, 1.0, width, segX, 1, 1);
   const pos = baseGeo.getAttribute('position');
-  const rotM = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rotX, rotY, rotZ));
   const v = new THREE.Vector3();
 
   for (let i = 0; i < pos.count; i++) {
-    let vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
-    const ux = hw > 1e-4 ? vx / hw : 0;
-    const uy = hh > 1e-4 ? vy / hh : 0;
-    const uz = hd > 1e-4 ? vz / hd : 0;
-    const isTop = uy > 0;
+    const bx = pos.getX(i), by = pos.getY(i), bz = pos.getZ(i);
+    const lx = cx + bx;
+    const isTop = by > 0;
+    const isInner = (bz * zSign) < 0; // side facing walkable dirt footpath
+    const deckY = evalDeckY(lx);
 
-    // Bevel edges gently so turf cushion hugs the rock terrace organically
-    if (Math.abs(ux) > 0.7 && Math.abs(uz) > 0.7) {
-      vx *= 0.84;
-      vz *= 0.84;
-    }
-    if (isTop) {
-      vx *= 0.90;
-      vz *= 0.88;
-      const centerW = Math.max(0, 1 - (ux * ux * 0.45 + uz * uz * 0.45));
-      vy += mound * centerW;
-    }
-    vy += ux * hw * slopeX + uz * hd * slopeZ;
+    // Smooth continuous natural rock rim undulation (0.22..0.36m above road deck)
+    const wave = 0.5 + 0.5 * Math.sin(lx * 0.72 + seed * 0.41);
+    const rough = 0.5 + 0.5 * noise3(lx * 0.52, 0.3, zSign * 1.4, seed + 31);
+    const hAbove = lerp(minAbove, maxAbove, clamp(wave * 0.58 + rough * 0.42, 0, 1));
 
-    const n = fbm3(ux * 1.4, uy * 1.2, uz * 1.4, seed + 61, 2);
-    vx += n * w * 0.06;
-    vz += n * d * 0.06;
-    vy += n * h * 0.22;
+    // Gently slope inner rock edge down toward the dirt track so it merges seamlessly
+    const edgeDrop = isTop && isInner ? 0.09 : (isTop ? 0.02 : 0);
+    const wy = isTop ? (deckY + hAbove - edgeDrop) : (deckY - depthBelow);
 
-    v.set(vx, vy, vz).applyMatrix4(rotM);
-    v.x += x;
-    v.y += y;
-    v.z += z;
+    // Gentle organic width variation along the continuous rock lip
+    const zWave = noise3(lx * 0.48 + 1.7, isTop ? 1.1 : -0.8, zSign * 2.1, seed + 73) * 0.055;
+    const taperTop = isTop ? 0.84 : 1.06;
+    const wz = zCenter + bz * taperTop + zWave;
+
+    v.set(lx, wy, wz);
     clampBounds(v, bounds);
     pos.setXYZ(i, v.x, v.y, v.z);
   }
@@ -384,7 +357,7 @@ export function buildTurfCapGeo(opts) {
  * Sculpt a single planar-fractured angular karst limestone block from a compact
  * subdivided IcosahedronGeometry(1.0, 1) with deterministic cleavage cuts,
  * horizontal bedding shelves, and optional hard-bounds clamping.
- * Ideal for chunky arch voussoirs, boulder curbs, talus spurs, and rubble piles.
+ * Ideal for chunky rubble piles and angular talus rocks.
  */
 export function buildKarstBlockGeo(opts) {
   const {
@@ -396,15 +369,15 @@ export function buildKarstBlockGeo(opts) {
     cuts = 8,
     cutTight = 0.68,
     cutFlat = 0.88,
-    flatTop = 0.14,
+    flatTop = 0.16,
     flatBottom = 0,
     frontShear = 0,
     taperTop = 0,
-    noiseAmp = 0.10,
+    noiseAmp = 0.08,
     noiseFreq = 1.45,
-    strataAmp = 0.07,
-    strataFreq = 4.8,
-    fissureAmp = 0.04,
+    strataAmp = 0.06,
+    strataFreq = 4.6,
+    fissureAmp = 0.035,
     fissureFreq = 3.0,
     bounds = null,
   } = opts;
@@ -416,13 +389,13 @@ export function buildKarstBlockGeo(opts) {
 
   const planes = [];
   if (flatTop > 0) {
-    planes.push({ nx: (rng() - 0.5) * 0.16, ny: 1, nz: (rng() - 0.5) * 0.16, d: 1 - flatTop, flat: 0.94 });
+    planes.push({ nx: (rng() - 0.5) * 0.14, ny: 1, nz: (rng() - 0.5) * 0.14, d: 1 - flatTop, flat: 0.94 });
   }
   if (flatBottom > 0) {
     planes.push({ nx: (rng() - 0.5) * 0.12, ny: -1, nz: (rng() - 0.5) * 0.12, d: 1 - flatBottom, flat: 0.94 });
   }
   if (frontShear > 0) {
-    planes.push({ nx: (rng() - 0.5) * 0.22, ny: (rng() - 0.5) * 0.12, nz: 1, d: 1 - frontShear, flat: 0.92 });
+    planes.push({ nx: (rng() - 0.5) * 0.20, ny: (rng() - 0.5) * 0.12, nz: 1, d: 1 - frontShear, flat: 0.92 });
   }
   for (let i = 0; i < cuts; i++) {
     const th = rng() * Math.PI * 2;
@@ -493,8 +466,7 @@ export function buildKarstBlockGeo(opts) {
 }
 
 /**
- * Legacy-compatible alias redirected to a wide battered blocky limestone slab
- * (NEVER creates vertical hexagonal organ-pipe cylinders!).
+ * Legacy-compatible alias redirected to a wide battered blocky limestone slab.
  */
 export function buildKarstColumnGeo(opts) {
   const yBottom = opts.yBottom ?? -2.8;
@@ -508,18 +480,19 @@ export function buildKarstColumnGeo(opts) {
     h: Math.max(0.4, yTop - yBottom),
     d: (opts.rz ?? 1.0) * 2.0,
     rotY: opts.rotY ?? 0,
-    taperTopX: opts.taperX ?? 0.88,
-    taperTopZ: opts.taperZ ?? 0.84,
-    topSlopeX: opts.topSlopeX ?? 0.06,
-    topSlopeZ: opts.topSlopeZ ?? -0.10,
+    taperTopX: opts.taperX ?? 0.90,
+    taperTopZ: opts.taperZ ?? 0.86,
+    topSlopeX: opts.topSlopeX ?? 0.05,
+    topSlopeZ: opts.topSlopeZ ?? -0.07,
     bounds: opts.bounds ?? null,
   });
 }
 
 /**
- * Multi-rock karst massif builder that bakes bright sunlit Pyrenean limestone
- * strata, crisp flat-facet highlights, warm ochre mineral tint, sunlit olive-meadow
- * turf shelves, and bounded crevice AO (STRICTLY >= 0.78, ZERO dark charcoal!)
+ * Multi-rock karst massif builder that bakes authentic weathered sunlit Pyrenean
+ * warm-grey limestone strata, crisp flat-facet separation, subtle ochre iron streaks,
+ * horizontal bedding seams, flush upward-only (ny > 0.72) alpine olive-turf tinting,
+ * and bounded crevice AO (STRICTLY >= 0.76, ZERO black/charcoal, ZERO chalk-white!)
  * into per-vertex linear-RGB Uint8Array RGBA colors for AssetBuilder.addVColGeo().
  */
 export class KarstCluster {
@@ -534,9 +507,9 @@ export class KarstCluster {
     this.turfRgb = hexToRgb(opts.turfColor ?? KARST_PAL.turf);
     this.turfHiRgb = hexToRgb(opts.turfHiColor ?? KARST_PAL.turfHi);
     this.turfLoRgb = hexToRgb(opts.turfLoColor ?? KARST_PAL.turfLo);
-    this.turfBlend = opts.turfBlend ?? opts.moss ?? 0.22;
+    this.turfBlend = opts.turfBlend ?? opts.moss ?? 0.55;
     this.turfMinY = opts.turfMinY ?? null;
-    this.ochreAmt = opts.ochre ?? 0.16;
+    this.ochreAmt = opts.ochre ?? 0.18;
     this.strataFreq = opts.strataFreq ?? 1.85;
     this.pieces = [];
   }
@@ -554,46 +527,48 @@ export class KarstCluster {
       cz: opts.z ?? 0,
       r: Math.max((opts.w ?? 3) * 0.5, (opts.d ?? 2.4) * 0.5),
       turfBlend: opts.turfBlend ?? this.turfBlend,
+      turfMinY: opts.turfMinY ?? null,
       ochre: opts.ochre ?? this.ochreAmt,
       tint: opts.tint ?? 1.0,
     });
     return this;
   }
 
-  crag(opts) {
+  archVault(opts) {
     const idx = this.pieces.length;
-    const pieceSeed = opts.seed ?? (this.seed + idx * 757 + 29);
-    const geo = buildCragPeakGeo({ bounds: this.bounds, ...opts, seed: pieceSeed });
-    const yMid = ((opts.yBottom ?? 0) + (opts.yTop ?? 6)) * 0.5;
+    const pieceSeed = opts.seed ?? (this.seed + idx * 677 + 23);
+    const geo = buildArchSpanVaultGeo({ bounds: this.bounds, ...opts, seed: pieceSeed });
     this.pieces.push({
       type: 'rock',
       geo,
       seed: pieceSeed,
-      cx: opts.x ?? 0,
-      cy: yMid,
-      cz: opts.z ?? 0,
-      r: Math.max((opts.w ?? 3.4) * 0.5, (opts.d ?? 3.0) * 0.5),
-      turfBlend: opts.turfBlend ?? this.turfBlend * 0.65,
+      cx: ((opts.x0 ?? -7) + (opts.x1 ?? 7)) * 0.5,
+      cy: -1.2,
+      cz: 0,
+      r: 3.5,
+      turfBlend: opts.turfBlend ?? 0.0,
+      turfMinY: opts.turfMinY ?? 99,
       ochre: opts.ochre ?? this.ochreAmt,
       tint: opts.tint ?? 1.0,
     });
     return this;
   }
 
-  turf(opts) {
+  archCurb(opts) {
     const idx = this.pieces.length;
-    const pieceSeed = opts.seed ?? (this.seed + idx * 829 + 43);
-    const geo = buildTurfCapGeo({ bounds: this.bounds, ...opts, seed: pieceSeed });
+    const pieceSeed = opts.seed ?? (this.seed + idx * 719 + 37);
+    const geo = buildArchRimCurbGeo({ bounds: this.bounds, ...opts, seed: pieceSeed });
     this.pieces.push({
-      type: 'turf',
+      type: 'rock',
       geo,
       seed: pieceSeed,
-      cx: opts.x ?? 0,
-      cy: opts.y ?? 0,
-      cz: opts.z ?? 0,
-      r: Math.max((opts.w ?? 3.0) * 0.5, (opts.d ?? 1.6) * 0.5),
-      turfBlend: 1.0,
-      ochre: 0,
+      cx: ((opts.x0 ?? -8) + (opts.x1 ?? 8)) * 0.5,
+      cy: 0.9,
+      cz: opts.zCenter ?? 1.72,
+      r: 1.0,
+      turfBlend: opts.turfBlend ?? 0.14,
+      turfMinY: opts.turfMinY ?? 0.25,
+      ochre: opts.ochre ?? this.ochreAmt * 1.1,
       tint: opts.tint ?? 1.0,
     });
     return this;
@@ -612,6 +587,7 @@ export class KarstCluster {
       cz: opts.z ?? 0,
       r: Math.max(opts.rx ?? 1, opts.ry ?? 1, opts.rz ?? 1),
       turfBlend: opts.turfBlend ?? opts.moss ?? this.turfBlend,
+      turfMinY: opts.turfMinY ?? null,
       ochre: opts.ochre ?? this.ochreAmt,
       tint: opts.tint ?? 1.0,
     });
@@ -632,6 +608,7 @@ export class KarstCluster {
       cz: opts.z ?? 0,
       r: Math.max(opts.rx ?? 1.0, opts.rz ?? 1.0),
       turfBlend: opts.turfBlend ?? opts.moss ?? this.turfBlend,
+      turfMinY: opts.turfMinY ?? null,
       ochre: opts.ochre ?? this.ochreAmt,
       tint: opts.tint ?? 1.0,
     });
@@ -649,88 +626,77 @@ export class KarstCluster {
       }
     }
     const ySpan = Math.max(1.0, maxY - minY);
-    const turfFloorY = this.turfMinY !== null ? this.turfMinY : lerp(minY, maxY, 0.38);
+    const defaultTurfFloorY = this.turfMinY !== null ? this.turfMinY : lerp(minY, maxY, 0.42);
 
     for (let pi = 0; pi < this.pieces.length; pi++) {
       const p = this.pieces[pi];
       const pa = p.geo.getAttribute('position');
       const na = p.geo.getAttribute('normal');
       const colors = new Uint8Array(pa.count * 4);
+      const turfFloorY = p.turfMinY !== null ? p.turfMinY : defaultTurfFloorY;
 
-      // Process per-triangle (non-indexed) so each chiseled limestone facet reads crisp & clean
+      // Process per-triangle (non-indexed) so each chiseled limestone plane reads crisp & solid
       for (let t = 0; t < pa.count; t += 3) {
         const i0 = t, i1 = Math.min(t + 1, pa.count - 1), i2 = Math.min(t + 2, pa.count - 1);
         const fcx = (pa.getX(i0) + pa.getX(i1) + pa.getX(i2)) / 3;
         const fcy = (pa.getY(i0) + pa.getY(i1) + pa.getY(i2)) / 3;
         const fcz = (pa.getZ(i0) + pa.getZ(i1) + pa.getZ(i2)) / 3;
-        const facetVar = fbm3(fcx * 0.52, fcy * 0.52, fcz * 0.52, p.seed + 311, 2);
+        const facetVar = fbm3(fcx * 0.48, fcy * 0.48, fcz * 0.48, p.seed + 311, 2);
 
         for (let k = 0; k < 3 && (t + k) < pa.count; k++) {
           const i = t + k;
           const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
           const nx = na.getX(i), ny = na.getY(i), nz = na.getZ(i);
-          const fine = fbm3(x * 1.35, y * 1.35, z * 1.35, p.seed + 577, 2);
+          const fine = fbm3(x * 1.25, y * 1.25, z * 1.25, p.seed + 577, 2);
           const hNorm = clamp((y - minY) / ySpan, 0, 1);
 
-          let col;
-          if (p.type === 'turf') {
-            // Sunlit Pyrenean olive-meadow grass terrace shading
-            const sunT = nx * 0.32 + ny * 0.78 + nz * 0.44;
-            col = mixRgb(this.turfRgb, this.turfHiRgb, smoothstep(0.15, 0.85, sunT + facetVar * 0.25));
-            col = mixRgb(this.turfLoRgb, col, smoothstep(-0.35, 0.40, ny * 0.75 + sunT * 0.35));
-            // Subtle warm ochre dry-grass tufts
-            const dryGrass = smoothstep(0.20, 0.70, fine + facetVar * 0.3) * 0.22;
-            col = mixRgb(col, this.ochreRgb, dryGrass);
-            const ao = clamp(lerp(0.88, 1.04, smoothstep(-0.2, 0.6, ny)), 0.82, 1.04);
-            col = mulRgb(col, ao * p.tint * (0.97 + fine * 0.06));
-          } else {
-            // Bright sunlit Pyrenean karst limestone faceted shading (ZERO charcoal!)
-            const sunDot = nx * 0.34 + ny * 0.66 + nz * 0.56;
-            col = mixRgb(this.baseRgb, this.hiRgb, smoothstep(-0.12, 0.72, sunDot * 0.80 + hNorm * 0.22 + facetVar * 0.16));
-            col = mixRgb(this.loRgb, col, smoothstep(-0.88, 0.12, sunDot * 0.52 + ny * 0.48 + 0.26));
+          // Weathered sunlit Pyrenean warm-grey limestone faceted shading (target lum ~146-158)
+          const sunDot = nx * 0.36 + ny * 0.62 + nz * 0.56;
+          let col = mixRgb(this.baseRgb, this.hiRgb, smoothstep(-0.24, 0.64, sunDot * 0.85 + hNorm * 0.24 + facetVar * 0.16));
+          col = mixRgb(this.loRgb, col, smoothstep(-0.96, 0.04, sunDot * 0.54 + ny * 0.44 + 0.34));
 
-            // Crisp horizontal karst limestone strata bands & subtle bedding-plane lines
-            const bandPhase = y * this.strataFreq + facetVar * 0.75;
-            const band = 0.5 + 0.5 * Math.sin(bandPhase);
-            const beddingGroove = 1 - smoothstep(0.0, 0.13, Math.abs(Math.sin(bandPhase * 0.5)));
-            col = mulRgb(col, 0.97 + band * 0.07);
-            col = mixRgb(col, this.creviceRgb, beddingGroove * 0.20);
+          // Crisp horizontal karst limestone bedding strata bands & fracture joint crevices
+          const bandPhase = y * this.strataFreq + facetVar * 0.65;
+          const band = 0.5 + 0.5 * Math.sin(bandPhase);
+          const beddingGroove = 1 - smoothstep(0.0, 0.13, Math.abs(Math.sin(bandPhase * 0.5)));
+          const vertCrack = 1 - smoothstep(0.0, 0.10, Math.abs(Math.sin(x * 1.45 + z * 0.85 + facetVar * 1.2)));
+          col = mulRgb(col, 0.98 + band * 0.07);
+          col = mixRgb(col, this.creviceRgb, clamp(beddingGroove * 0.19 + vertCrack * 0.09, 0, 0.26));
 
-            // Subtle warm ochre mineral weathering along rock shelves
-            if (p.ochre > 0) {
-              const oMask = smoothstep(0.10, 0.64, fine + (1 - band) * 0.28) * p.ochre;
-              col = mixRgb(col, this.ochreRgb, clamp(oMask, 0, 0.25));
-            }
-
-            // Sunlit olive-meadow turf catching on horizontal upper limestone ledges
-            if (p.turfBlend > 0 && y > turfFloorY && ny > 0.74) {
-              const tMask = smoothstep(0.74, 0.92, ny)
-                * smoothstep(turfFloorY, turfFloorY + ySpan * 0.22, y)
-                * smoothstep(-0.25, 0.45, facetVar + 0.25)
-                * p.turfBlend;
-              col = mixRgb(col, this.turfRgb, clamp(tMask, 0, 0.72));
-            }
-
-            // Bounded crevice AO: STRICTLY >= 0.80 (NEVER multiplies down to black/charcoal!)
-            let ao = lerp(0.91, 1.03, hNorm);
-            let maxDip = 0;
-            for (let oi = 0; oi < this.pieces.length; oi++) {
-              if (oi === pi) continue;
-              const op = this.pieces[oi];
-              if (op.type === 'turf') continue;
-              const distXZ = Math.hypot(x - op.cx, z - op.cz);
-              const dy = Math.abs(y - op.cy);
-              if (distXZ < op.r * 1.15 && dy < op.r * 1.35) {
-                const prox = 1 - smoothstep(op.r * 0.35, op.r * 1.15, distXZ);
-                if (prox > maxDip) maxDip = prox;
-              }
-            }
-            ao = clamp(ao * (1 - maxDip * 0.11), 0.80, 1.04);
-
-            // Crisp facet-to-facet limestone plane variation
-            const facetTint = 0.97 + facetVar * 0.055 + fine * 0.03;
-            col = mulRgb(col, ao * p.tint * facetTint);
+          // Warm iron-stained ochre limestone weathering streaks
+          if (p.ochre > 0) {
+            const oMask = smoothstep(0.10, 0.66, fine + (1 - band) * 0.28) * p.ochre;
+            col = mixRgb(col, this.ochreRgb, clamp(oMask, 0, 0.24));
           }
+
+          // Flush muted alpine olive-meadow turf STRICTLY on upward-facing (ny > 0.72) horizontal top benches
+          if (p.turfBlend > 0 && ny > 0.72 && y >= turfFloorY) {
+            const upW = smoothstep(0.72, 0.90, ny);
+            const hW = smoothstep(turfFloorY, turfFloorY + Math.max(0.35, ySpan * 0.08), y);
+            const patchW = smoothstep(-0.48, 0.28, facetVar * 0.7 + fine * 0.3 + 0.28);
+            const tMask = clamp(upW * hW * patchW * p.turfBlend, 0, 0.80);
+            const turfShade = mixRgb(this.turfRgb, this.turfHiRgb, smoothstep(-0.2, 0.5, facetVar + fine * 0.4));
+            col = mixRgb(col, turfShade, tMask);
+          }
+
+          // Bounded crevice AO: STRICTLY >= 0.78 (rich 3D stone depth, NEVER charcoal-black!)
+          let ao = lerp(0.93, 1.04, hNorm);
+          let maxDip = 0;
+          for (let oi = 0; oi < this.pieces.length; oi++) {
+            if (oi === pi) continue;
+            const op = this.pieces[oi];
+            const distXZ = Math.hypot(x - op.cx, z - op.cz);
+            const dy = Math.abs(y - op.cy);
+            if (distXZ < op.r * 1.15 && dy < op.r * 1.35) {
+              const prox = 1 - smoothstep(op.r * 0.32, op.r * 1.15, distXZ);
+              if (prox > maxDip) maxDip = prox;
+            }
+          }
+          ao = clamp(ao * (1 - maxDip * 0.11), 0.78, 1.05);
+
+          // Crisp facet-to-facet limestone plane variation
+          const facetTint = 0.99 + facetVar * 0.055 + fine * 0.025;
+          col = mulRgb(col, ao * p.tint * facetTint);
 
           const c = i * 4;
           colors[c] = Math.round(srgbLin(col[0]) * 255);

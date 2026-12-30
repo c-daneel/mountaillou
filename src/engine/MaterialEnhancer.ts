@@ -1,6 +1,52 @@
 import * as THREE from 'three';
 import { assetUrl } from '../core/dataLoader';
 
+export const MAX_WORLD_FIELD_LIGHTS = 128;
+export const worldLightFieldData = new Float32Array(MAX_WORLD_FIELD_LIGHTS * 2 * 4);
+export const worldLightFieldTex = new THREE.DataTexture(
+  worldLightFieldData, MAX_WORLD_FIELD_LIGHTS, 2, THREE.RGBAFormat, THREE.FloatType
+);
+worldLightFieldTex.minFilter = THREE.NearestFilter;
+worldLightFieldTex.magFilter = THREE.NearestFilter;
+worldLightFieldTex.wrapS = THREE.ClampToEdgeWrapping;
+worldLightFieldTex.wrapT = THREE.ClampToEdgeWrapping;
+worldLightFieldTex.generateMipmaps = false;
+worldLightFieldTex.needsUpdate = true;
+
+export const worldLightFieldUniforms = {
+  uWorldLightTex: { value: worldLightFieldTex },
+  uWorldLightRange: { value: new THREE.Vector2(0, 0) },
+};
+
+export const WORLD_LIGHT_FIELD_PARS_GLSL = `
+uniform sampler2D uWorldLightTex;
+uniform vec2 uWorldLightRange;
+vec3 evalWorldLightField(vec3 wPos, vec3 wNorm, float startIdx, float endIdx) {
+  vec3 acc = vec3(0.0);
+  int iStart = int(startIdx + 0.5);
+  int iEnd = int(endIdx + 0.5);
+  if (iEnd <= iStart) return acc;
+  vec3 nrm = length(wNorm) > 1e-4 ? normalize(wNorm) : vec3(0.0, 1.0, 0.0);
+  for (int i = 0; i < 128; i++) {
+    if (i < iStart) continue;
+    if (i >= iEnd) break;
+    float u = (float(i) + 0.5) / 128.0;
+    vec4 posRad = texture2D(uWorldLightTex, vec2(u, 0.25));
+    vec3 dVec = posRad.xyz - wPos;
+    float rad = posRad.w;
+    float d2 = dot(dVec, dVec);
+    if (d2 >= rad * rad) continue;
+    vec4 colInt = texture2D(uWorldLightTex, vec2(u, 0.75));
+    float d = sqrt(d2);
+    float t = clamp(1.0 - d / max(rad, 0.1), 0.0, 1.0);
+    float atten = (t * t) / (1.0 + 0.28 * d + 0.11 * d2);
+    float ndl = clamp(dot(nrm, dVec / max(d, 0.001)), 0.0, 1.0);
+    acc += colInt.rgb * (ndl * 0.68 + 0.32) * atten;
+  }
+  return acc;
+}
+`;
+
 export interface BatchedMaterialSet {
   matte: THREE.MeshLambertMaterial; flock: THREE.MeshLambertMaterial;
   metal: THREE.MeshPhongMaterial; emissive: THREE.MeshBasicMaterial; water: THREE.MeshPhongMaterial;
@@ -35,11 +81,15 @@ export function shouldAssetCastShadow(assetName: string): boolean {
 
 function attachFastWeatheringShader(mat: THREE.MeshLambertMaterial | THREE.MeshPhongMaterial, opts: { detailStrength: number; mossStrength: number; contactAO: number; foliageRich: number; cacheKey: string }): void {
   const detailTex = getDetailTexture();
-  mat.customProgramCacheKey = () => opts.cacheKey;
+  mat.customProgramCacheKey = () => `${opts.cacheKey}_wl1`;
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uDetailTex: { value: detailTex }, uDetailStr: { value: opts.detailStrength }, uMossStr: { value: opts.mossStrength }, uContactAO: { value: opts.contactAO }, uFoliageRich: { value: opts.foliageRich } });
+    Object.assign(shader.uniforms, {
+      uDetailTex: { value: detailTex }, uDetailStr: { value: opts.detailStrength },
+      uMossStr: { value: opts.mossStrength }, uContactAO: { value: opts.contactAO },
+      uFoliageRich: { value: opts.foliageRich }, ...worldLightFieldUniforms,
+    });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nuniform float uMossStr, uContactAO, uFoliageRich; varying vec2 vMontDetUV; varying float vMontMossUp, vMontShade;`)
+      .replace('#include <common>', `#include <common>\nuniform float uMossStr, uContactAO, uFoliageRich;\nvarying vec2 vMontDetUV; varying float vMontMossUp, vMontShade; varying vec3 vMontWPos, vMontWNorm;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec4 montLocalPos = vec4(transformed, 1.0); vec3 montLocalNorm = objectNormal;
         #ifdef USE_BATCHING
@@ -48,40 +98,46 @@ function attachFastWeatheringShader(mat: THREE.MeshLambertMaterial | THREE.MeshP
         #ifdef USE_INSTANCING
           montLocalPos = instanceMatrix * montLocalPos; montLocalNorm = mat3(instanceMatrix) * montLocalNorm;
         #endif
-        vec4 montWp = modelMatrix * montLocalPos; vMontDetUV = (montWp.xz + vec2(montWp.y * 0.65, -montWp.y * 0.45)) * 0.32;
+        vec4 montWp = modelMatrix * montLocalPos; vMontWPos = montWp.xyz;
+        vMontDetUV = (montWp.xz + vec2(montWp.y * 0.65, -montWp.y * 0.45)) * 0.32;
         vec3 montWorldNorm = mat3(modelMatrix) * montLocalNorm;
-        float montUp = (dot(montWorldNorm, montWorldNorm) > 1e-6 ? normalize(montWorldNorm).y : 1.0);
-        vMontMossUp = uMossStr > 0.001 ? smoothstep(0.58, 0.92, montUp) * uMossStr : 0.0;
+        vMontWNorm = (dot(montWorldNorm, montWorldNorm) > 1e-6 ? normalize(montWorldNorm) : vec3(0.0, 1.0, 0.0));
+        vMontMossUp = uMossStr > 0.001 ? smoothstep(0.58, 0.92, vMontWNorm.y) * uMossStr : 0.0;
         vMontShade = uFoliageRich * mix(1.0 - uContactAO, 1.0, smoothstep(-0.05, 0.52, transformed.y));`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uDetailTex; uniform float uDetailStr; varying vec2 vMontDetUV; varying float vMontMossUp, vMontShade;`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uDetailTex; uniform float uDetailStr;\nvarying vec2 vMontDetUV; varying float vMontMossUp, vMontShade; varying vec3 vMontWPos, vMontWNorm;\n${WORLD_LIGHT_FIELD_PARS_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 dTex = texture2D(uDetailTex, vMontDetUV).rgb; float grainVal = (dTex.r * 0.65 + dTex.g * 0.35) - 0.5;
         diffuseColor.rgb *= (1.0 + grainVal * uDetailStr * 1.45) * mix(vec3(0.97, 0.98, 1.01), vec3(1.03, 1.00, 0.96), dTex.b);
         if (vMontMossUp > 0.001) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.31, 0.16), vMontMossUp * smoothstep(0.48, 0.80, dTex.b));
-        diffuseColor.rgb *= vMontShade;`);
+        diffuseColor.rgb *= vMontShade;`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vMontWPos, vMontWNorm, uWorldLightRange.x, uWorldLightRange.y) * 0.36;`);
   };
   mat.needsUpdate = true;
 }
 
 function attachHobbyFlockShader(mat: THREE.MeshLambertMaterial): void {
   const flockTex = getFlockDetailTexture();
-  mat.customProgramCacheKey = () => 'mont_hobby_flock_v1';
+  mat.customProgramCacheKey = () => 'mont_hobby_flock_v2_wl1';
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uFlockTex = { value: flockTex };
+    Object.assign(shader.uniforms, { uFlockTex: { value: flockTex }, ...worldLightFieldUniforms });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vFlockLocalPos; varying float vFlockUp;`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vFlockLocalPos, vMontWPos, vMontWNorm; varying float vFlockUp;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vFlockLocalPos = transformed; vec3 flockNorm = objectNormal;
+        vFlockLocalPos = transformed; vec4 flockLp = vec4(transformed, 1.0); vec3 flockNorm = objectNormal;
         #ifdef USE_BATCHING
-          flockNorm = mat3(batchingMatrix) * flockNorm;
+          flockLp = batchingMatrix * flockLp; flockNorm = mat3(batchingMatrix) * flockNorm;
         #endif
         #ifdef USE_INSTANCING
-          flockNorm = mat3(instanceMatrix) * flockNorm;
+          flockLp = instanceMatrix * flockLp; flockNorm = mat3(instanceMatrix) * flockNorm;
         #endif
-        vec3 flockWN = mat3(modelMatrix) * flockNorm; vFlockUp = (dot(flockWN, flockWN) > 1e-6 ? normalize(flockWN).y : 0.6);`);
+        vMontWPos = (modelMatrix * flockLp).xyz;
+        vec3 flockWN = mat3(modelMatrix) * flockNorm;
+        vMontWNorm = (dot(flockWN, flockWN) > 1e-6 ? normalize(flockWN) : vec3(0.0, 1.0, 0.0));
+        vFlockUp = vMontWNorm.y;`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uFlockTex; varying vec3 vFlockLocalPos; varying float vFlockUp;`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uFlockTex;\nvarying vec3 vFlockLocalPos, vMontWPos, vMontWNorm; varying float vFlockUp;\n${WORLD_LIGHT_FIELD_PARS_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 uvA = (vFlockLocalPos.xz + vec2(vFlockLocalPos.y * 0.72, -vFlockLocalPos.y * 0.58)) * 1.45;
         vec2 uvB = (vFlockLocalPos.xy * 2.15 + vec2(-vFlockLocalPos.z * 1.15, vFlockLocalPos.z * 1.05));
@@ -89,7 +145,9 @@ function attachHobbyFlockShader(mat: THREE.MeshLambertMaterial): void {
         float clumpShade = (fA.r * 0.65 + fB.r * 0.35) - 0.5, granule = (fA.g * 0.62 + fB.g * 0.38) - 0.5;
         float sunSpeck = smoothstep(0.52, 0.90, fA.b * 0.6 + fB.b * 0.4) * smoothstep(0.0, 0.75, vFlockUp);
         vec3 tint = mix(vec3(0.92, 0.96, 1.03), vec3(1.05, 1.03, 0.95), clamp(vFlockUp * 0.5 + 0.5, 0.0, 1.0));
-        diffuseColor.rgb *= (1.0 + clumpShade * 0.28 + granule * 0.44 + sunSpeck * 0.16) * tint;`);
+        diffuseColor.rgb *= (1.0 + clumpShade * 0.28 + granule * 0.44 + sunSpeck * 0.16) * tint;`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vMontWPos, vMontWNorm, uWorldLightRange.x, uWorldLightRange.y) * 0.38;`);
   };
   mat.needsUpdate = true;
 }
@@ -102,9 +160,9 @@ export function getBatchedWorldMaterials(): BatchedMaterialSet {
   attachFastWeatheringShader(metal, { detailStrength: 0.075, mossStrength: 0, contactAO: 0.18, foliageRich: 1, cacheKey: 'mont_phong_v7' });
   const water = new THREE.MeshPhongMaterial({ name: 'Batched_Water_Phong', color: 0xffffff, vertexColors: true, specular: new THREE.Color(0xcceeff), shininess: 112 });
   const uWaterTime = (batchedWaterTimeUniform = { value: 0 });
-  water.customProgramCacheKey = () => 'mont_water_phong_v2';
+  water.customProgramCacheKey = () => 'mont_water_phong_v3_wl1';
   water.onBeforeCompile = (shader) => {
-    shader.uniforms.uWaterTime = uWaterTime;
+    Object.assign(shader.uniforms, { uWaterTime, ...worldLightFieldUniforms });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWatPos; varying vec3 vWatNorm;').replace('#include <begin_vertex>', `#include <begin_vertex>
         vec4 wlp = vec4(transformed, 1.0);
         #ifdef USE_BATCHING
@@ -114,11 +172,15 @@ export function getBatchedWorldMaterials(): BatchedMaterialSet {
           wlp = instanceMatrix * wlp;
         #endif
         vWatPos = (modelMatrix * wlp).xyz; vWatNorm = normalize(mat3(modelMatrix) * objectNormal);`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWaterTime; varying vec3 vWatPos; varying vec3 vWatNorm;').replace('#include <color_fragment>', `#include <color_fragment>
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform float uWaterTime; varying vec3 vWatPos; varying vec3 vWatNorm;\n${WORLD_LIGHT_FIELD_PARS_GLSL}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
         float isFall = 1.0 - abs(vWatNorm.y), w1 = sin(vWatPos.y * 14.0 + uWaterTime * 7.5 + vWatPos.x * 5.0 + vWatPos.z * 5.0);
         float w2 = sin((vWatPos.x * 8.5 - vWatPos.z * 7.5) + uWaterTime * 4.2) * cos((vWatPos.x * 6.5 + vWatPos.z * 9.0) - uWaterTime * 3.4);
         float foam = isFall * smoothstep(0.35, 0.92, w1 * 0.65 + 0.35) * 0.42 + (1.0 - isFall) * smoothstep(0.45, 0.95, w2) * 0.22;
-        diffuseColor.rgb = mix(diffuseColor.rgb * (0.94 + 0.08 * w2), vec3(0.84, 0.95, 1.0), clamp(foam, 0.0, 0.55));`);
+        diffuseColor.rgb = mix(diffuseColor.rgb * (0.94 + 0.08 * w2), vec3(0.84, 0.95, 1.0), clamp(foam, 0.0, 0.55));`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vWatPos, vWatNorm, uWorldLightRange.x, uWorldLightRange.y) * 0.36;`);
   };
   return (cachedBatchedSet = { matte, flock, metal, emissive: getSharedEmissiveMaterial(), water });
 }

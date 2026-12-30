@@ -86,15 +86,15 @@ export function buildRiverSystem(seed: number, W = WORLD_W, D = WORLD_D): RiverS
     pt(146, 224, 5.3), pt(124, 110, 5.1), pt(96 + j(8), -12, 4.9),
   ], 72, 'main', seed);
   const conf = main[Math.min(main.length - 1, Math.max(12, Math.round(main.length * (0.41 + rng() * 0.05))))];
-  // Tributary (Hers-Vif / Lasset): cuts deep straight canyon through Gorges de la Frau (x~656, z=240..360), plunges down 2-tier waterfalls at River Shrine (x~592, z=432..460), joins Ariège
+  // Tributary (Hers-Vif / Lasset): cuts deep straight canyon through Gorges de la Frau (x~656, z=215..365), plunges down 2-tier waterfalls at River Shrine (x~592, z=426..456), joins Ariège
   const trib = sampleCatmullRom([
-    pt(732, 64, 3.0, 13.5),
-    pt(668, 178, 3.2, 9.8),
-    pt(656, 266, 3.5, 8.6),
-    pt(654, 342, 3.6, 8.0),
-    pt(608, 418, 3.8, 7.2),
-    pt(594, 438, 4.4, 3.8),
-    pt(584, 460, 5.6, WATER_LEVEL),
+    pt(732, 64, 3.0, 15.5),
+    pt(668, 178, 3.2, 11.2),
+    pt(656, 266, 3.5, 8.8),
+    pt(654, 342, 3.6, 8.4),
+    pt(608, 412, 3.9, 8.2),
+    pt(595, 432, 4.5, 4.4),
+    pt(585, 454, 6.2, WATER_LEVEL),
     pt(486, 502, 4.0, WATER_LEVEL),
     [conf.x + 26 * sx, conf.z - 16 * sz, 4.1 * sw, WATER_LEVEL],
     [conf.x, conf.z, 4.3 * sw, WATER_LEVEL],

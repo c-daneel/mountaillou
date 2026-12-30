@@ -18,7 +18,11 @@ import { characterAnimator } from './CharacterAnimator';
 import { heroEquipmentVisuals } from './HeroEquipmentVisuals';
 import { buildInteriorZoneData, getBuildingIndexFromInteriorId, getInteriorIdForBuilding, getInteriorMeta, isEnterableBuildingAsset, isInteriorZone, MOVED_INDOOR_NPC_LABELS } from './InteriorZones';
 import { livingWorld } from './LivingWorldSystem';
-import { classifyMaterialBucket, enhanceModelMaterials, getBatchedWorldMaterials, getDetailTexture, setBatchedWaterTime, shouldAssetCastShadow } from './MaterialEnhancer';
+import {
+  classifyMaterialBucket, enhanceModelMaterials, getBatchedWorldMaterials, getDetailTexture,
+  MAX_WORLD_FIELD_LIGHTS, setBatchedWaterTime, shouldAssetCastShadow, WORLD_LIGHT_FIELD_PARS_GLSL,
+  worldLightFieldData, worldLightFieldTex, worldLightFieldUniforms,
+} from './MaterialEnhancer';
 import { findNearestWalkable, getZoneHeight, isTileWalkable } from './Pathfinding';
 import { buildBatchedMicroFlora, buildTabletopTerrainChunks, getTerrainHeightExact, type MicroFloraBundle, type TerrainChunkLOD } from './TabletopTerrain';
 
@@ -89,26 +93,40 @@ interface LightAnchor {
 const LIGHT_POOL_SIZE = 8;
 type StaticLightSpec = [number, number, number, number, number, number, boolean, number];
 const STATIC_ASSET_LIGHTS: Record<string, StaticLightSpec> = {
-  prop_street_lantern_bench: [-0.23, 1.76, 0.02, 0xffad48, 7.4, 12.0, true, 0.04],
-  kit_stone_staircase_wide: [0.66, 1.52, -0.62, 0xffad48, 5.4, 9.5, true, 0.04],
-  prop_campfire_traveler: [0, 0.75, 0, 0xff7e28, 10.2, 14.0, true, 0.30],
-  terrain_smithy_forge: [-0.92, 1.34, 0.48, 0xff6e24, 9.6, 13.5, true, 0.32],
-  bldg_village_bakery: [0.55, 1.38, 1.68, 0xff8a34, 7.2, 11.5, true, 0.16],
-  bldg_valfoix_south_bakery: [0.55, 1.38, 1.68, 0xff8a34, 7.2, 11.5, true, 0.16],
-  terrain_bounty_board: [0.64, 1.42, 0.28, 0xffb454, 4.6, 8.5, true, 0.04],
-  terrain_road_signpost: [0.28, 1.42, 0.28, 0xffb454, 4.8, 9.0, true, 0.04],
-  prop_wooden_dock_pier: [0.96, 0.90, -0.22, 0xffb04c, 5.2, 9.5, true, 0.04],
-  prop_tavern_tables_patio: [-0.14, 1.05, -0.08, 0xffb85c, 4.4, 7.8, true, 0.05],
-  terrain_camp_tent: [0.56, 0.54, 0.44, 0xff9c3c, 5.0, 8.5, true, 0.10],
-  terrain_city_gate: [0, 2.25, 1.45, 0xff9838, 7.8, 13.5, true, 0.08],
-  kit_toll_gatehouse_arch: [1.79, 1.56, 1.15, 0xff9e40, 6.2, 11.0, true, 0.08],
-  terrain_city_corner_tower: [0, 3.45, 1.15, 0xff9e42, 6.0, 12.5, true, 0.06],
-  terrain_watchtower: [-0.18, 3.15, 1.15, 0xff9e42, 7.0, 13.5, true, 0.08],
-  terrain_mine_entrance: [0, 1.48, 1.25, 0xff9234, 7.2, 12.0, true, 0.18],
-  terrain_stone_shrine_wayside: [0, 1.62, 0.34, 0xffc468, 5.0, 8.8, true, 0.12],
-  terrain_ruined_shrine: [-0.30, 1.24, 0.18, 0xffb054, 4.8, 8.5, true, 0.12],
-  terrain_chateau_ruin: [0.22, 1.26, 1.05, 0xff9438, 5.6, 10.5, true, 0.12],
-  kit_standing_stone_ring: [0, 1.15, 0, 0x7dd3fc, 5.4, 10.5, false, 0.18],
+  prop_street_lantern_bench: [-0.23, 1.76, 0.02, 0xffad48, 8.2, 14.5, true, 0.04],
+  kit_stone_staircase_wide: [0.66, 1.52, -0.62, 0xffad48, 6.2, 11.5, true, 0.04],
+  prop_campfire_traveler: [0, 0.75, 0, 0xff7e28, 11.0, 16.0, true, 0.30],
+  terrain_smithy_forge: [-0.92, 1.34, 0.48, 0xff6e24, 10.5, 16.0, true, 0.32],
+  bldg_village_bakery: [0.55, 1.38, 1.68, 0xff8a34, 8.4, 14.0, true, 0.16],
+  bldg_valfoix_south_bakery: [0.55, 1.38, 1.68, 0xff8a34, 8.4, 14.0, true, 0.16],
+  terrain_bounty_board: [0.64, 1.42, 0.28, 0xffb454, 5.8, 11.0, true, 0.04],
+  terrain_road_signpost: [0.28, 1.42, 0.28, 0xffb454, 6.0, 11.5, true, 0.04],
+  prop_wooden_dock_pier: [0.96, 0.90, -0.22, 0xffb04c, 6.8, 12.5, true, 0.04],
+  prop_tavern_tables_patio: [-0.14, 1.05, -0.08, 0xffb85c, 5.6, 10.0, true, 0.05],
+  terrain_camp_tent: [0.56, 0.54, 0.44, 0xff9c3c, 6.2, 11.0, true, 0.10],
+  terrain_market_stall: [0.72, 1.85, 0.48, 0xffb658, 6.4, 12.0, true, 0.03],
+  kit_market_stall_blue: [0.72, 1.85, 0.48, 0xffb658, 6.4, 12.0, true, 0.03],
+  kit_market_stall_green: [0.72, 1.85, 0.48, 0xffb658, 6.4, 12.0, true, 0.03],
+  terrain_city_gate: [0, 2.25, 1.45, 0xff9838, 9.2, 16.5, true, 0.08],
+  kit_toll_gatehouse_arch: [1.79, 1.56, 1.15, 0xff9e40, 7.6, 14.0, true, 0.08],
+  kit_castellas_gatehouse: [0, 2.65, 1.45, 0xffa444, 9.0, 16.5, true, 0.06],
+  kit_bastion_gatehouse: [0, 2.65, 1.45, 0xff9838, 8.8, 16.0, true, 0.06],
+  kit_abbey_gatehouse: [0, 2.45, 1.25, 0xffa84c, 7.8, 14.5, true, 0.06],
+  kit_camurac_wooden_gatehouse: [0, 2.45, 1.25, 0xffa244, 8.6, 15.5, true, 0.06],
+  kit_churchyard_lich_gate: [0.65, 1.85, 0.45, 0xffbe68, 6.0, 11.5, true, 0.04],
+  terrain_city_corner_tower: [0, 3.45, 1.15, 0xff9e42, 7.2, 15.0, true, 0.06],
+  terrain_watchtower: [-0.18, 3.15, 1.15, 0xff9e42, 9.2, 17.5, true, 0.08],
+  terrain_mine_entrance: [0, 1.48, 1.25, 0xff9234, 8.2, 14.5, true, 0.18],
+  terrain_stone_shrine_wayside: [0, 1.62, 0.34, 0xffc468, 6.2, 11.5, true, 0.12],
+  terrain_ruined_shrine: [-0.30, 1.24, 0.18, 0xffb054, 6.0, 11.0, true, 0.12],
+  terrain_chateau_ruin: [0.22, 1.26, 1.05, 0xff9438, 6.8, 13.0, true, 0.12],
+  terrain_watermill: [0, 1.65, 1.95, 0xffb052, 7.6, 14.0, true, 0.04],
+  prop_town_fountain_plaza: [0, 1.65, 0, 0xffbe68, 6.8, 13.5, true, 0.04],
+  kit_standing_stone_ring: [0, 1.15, 0, 0x7dd3fc, 6.4, 12.5, false, 0.18],
+  kit_limestone_cave_den: [0, 1.65, 1.65, 0x7dd3fc, 6.8, 12.5, true, 0.12],
+  kit_granary_cellar_portal: [0, 1.65, 1.15, 0xffa84c, 6.4, 11.5, true, 0.06],
+  kit_inquisition_pavilion: [0, 1.85, 1.65, 0xff9e3e, 7.6, 14.0, true, 0.08],
+  kit_smuggler_cliff_shelter: [0, 1.55, 1.25, 0xffa03e, 7.4, 13.5, true, 0.12],
   dng_prop_brazier_pillar: [0, 1.88, 0, 0xff842c, 9.2, 14.0, true, 1.0],
   prop_crypt_pillar_brazier: [-0.02, 2.16, 0.72, 0xff842c, 8.8, 13.5, true, 1.0],
   prop_crypt_chandelier_brazier: [0, 1.58, 0, 0xff9a3c, 11.0, 16.5, true, 1.0],
@@ -121,14 +139,17 @@ const STATIC_ASSET_LIGHTS: Record<string, StaticLightSpec> = {
   terrain_crypt_altar: [0, 1.55, 0.25, 0xc064ff, 8.0, 13.0, true, 1.0],
   dng_prop_ossuary_niche_wall: [0, 1.04, 0.55, 0xff9e44, 4.0, 7.8, true, 1.0],
   prop_crypt_wall_alcove: [0, 1.04, 0.55, 0xff9e44, 4.0, 7.8, true, 1.0],
-  kit_stone_signal_brazier: [0, 2.05, 0, 0xff8424, 11.5, 16.0, true, 0.42],
-  kit_watchtower_beacon_plinth: [0, 1.65, 0, 0xff8c28, 12.0, 17.5, true, 0.42],
-  kit_smelting_furnace_kiln: [0, 0.95, 1.35, 0xff6e1f, 9.8, 14.0, true, 0.36],
-  kit_castrum_arched_gate: [0.98, 2.18, 0.95, 0xffb454, 5.2, 9.5, true, 0.06],
-  kit_occitan_ostal_a: [0, 1.55, 1.95, 0xffb258, 4.6, 8.8, true, 0.02],
-  kit_occitan_ostal_b: [0, 1.65, 1.95, 0xffb258, 4.8, 9.0, true, 0.02],
-  kit_thermal_arcaded_hospice: [0, 2.45, 2.25, 0xffb85c, 6.2, 11.5, true, 0.04],
-  kit_thermal_stepped_pool: [0, 0.85, 0, 0x38d8e0, 5.2, 10.5, false, 0.16],
+  kit_stone_signal_brazier: [0, 2.05, 0, 0xff8424, 12.5, 18.0, true, 0.42],
+  kit_watchtower_beacon_plinth: [0, 1.65, 0, 0xff8c28, 13.0, 19.5, true, 0.42],
+  kit_smelting_furnace_kiln: [0, 0.95, 1.35, 0xff6e1f, 10.8, 16.0, true, 0.36],
+  kit_castrum_arched_gate: [0.98, 2.18, 0.95, 0xffb454, 7.4, 13.5, true, 0.06],
+  kit_occitan_ostal_a: [0, 1.65, 2.10, 0xffb258, 7.4, 13.8, true, 0.02],
+  kit_occitan_ostal_b: [0, 1.75, 2.10, 0xffb258, 7.6, 14.0, true, 0.02],
+  kit_comus_bell_chapel: [0, 1.75, 2.25, 0xffc872, 8.2, 15.0, true, 0.04],
+  kit_valfoix_parish_church: [0, 2.35, 3.05, 0xffca78, 9.6, 17.5, true, 0.04],
+  kit_castellas_garrison_hall: [0, 1.95, 2.20, 0xffb054, 8.2, 15.0, true, 0.04],
+  kit_thermal_arcaded_hospice: [0, 2.45, 2.35, 0xffb85c, 9.2, 16.5, true, 0.04],
+  kit_thermal_stepped_pool: [0, 0.85, 0, 0x38d8e0, 6.8, 13.0, false, 0.16],
 };
 const GRAND_LIGHT_BUILDINGS = new Set([
   'terrain_tavern_inn', 'bldg_montaillou_chateau', 'bldg_carnesses_chapel',
@@ -366,8 +387,10 @@ export class WorldStreamer {
   private waterGroup = new THREE.Group(); private waterUniforms: { uTime: { value: number } } | null = null; private waterMaterial: THREE.ShaderMaterial | null = null;
   private readonly sharedPointLights: THREE.PointLight[] = Array.from({ length: LIGHT_POOL_SIZE }, () => new THREE.PointLight(0xffb454, 0, 16, 1.65));
   private readonly activeLightAnchors: Array<LightAnchor | null> = Array.from({ length: LIGHT_POOL_SIZE }, () => null);
+  private activeFieldLights: LightAnchor[] = []; private readonly lightTmpCol = new THREE.Color();
   private lightAnchors: LightAnchor[] = []; private dynamicLightAnchors: LightAnchor[] = []; private lastCamDist = 24;
   private lastLightRankSec = -1e9; private lastLightRankX = -1e9; private lastLightRankZ = -1e9; private lastLightRankHour = -1;
+  public get activeWorldLightCount(): number { return worldLightFieldUniforms.uWorldLightRange.value.y; }
   private smokeGroup = new THREE.Group(); private smokeInstanced: THREE.InstancedMesh | null = null; private smokePuffs: ZoneSceneCacheEntry['smokePuffs'] = [];
   private pickupsGroup = new THREE.Group(); private pickupMeshes: ZoneSceneCacheEntry['pickupMeshes'] = new Map();
   private snowGroup = new THREE.Group(); private snowInstanced: THREE.InstancedMesh | null = null; private snowMotes: ZoneSceneCacheEntry['snowMotes'] = [];
@@ -410,7 +433,7 @@ export class WorldStreamer {
   private readonly cachedPickupGeos = new Map<string, THREE.BufferGeometry>();
   private readonly cachedFixtureGeos = new Map<string, { base: THREE.BufferGeometry; removable?: THREE.BufferGeometry }>();
   private readonly cachedFixtureHitGeos = new Map<FurnitureStyle, THREE.BufferGeometry>();
-  private readonly sharedPickupMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+  private readonly sharedPickupMat = getBatchedWorldMaterials().matte;
   constructor(scene: THREE.Scene) {
     this.scene = scene;
     this.dracoLoader.setDecoderPath('./draco/'); this.dracoLoader.setDecoderConfig({ type: 'wasm' });
@@ -1131,15 +1154,16 @@ export class WorldStreamer {
     const wMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
       uniforms: {
-        uTime, uNoiseTex: { value: getDetailTexture() },
+        uTime, uNoiseTex: { value: getDetailTexture() }, ...worldLightFieldUniforms,
         uDeepCol: { value: new THREE.Color(isSub ? 0x0a3b50 : 0x125a6e) },
         uShallowCol: { value: new THREE.Color(isSub ? 0x1aa8ad : 0x359ea8) },
         uFoamCol: { value: new THREE.Color(isSub ? 0x9cf5ff : 0xf0fbff) },
-        uAlpha: { value: isSub ? 0.86 : 0.88 },
+        uAlpha: { value: isSub ? 0.86 : 0.90 },
       },
       vertexShader: `attribute vec2 aFlow; attribute float aDepth; varying vec3 vWPos; varying vec2 vFlow; varying float vDepth;
         void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWPos = wp.xyz; vFlow = aFlow; vDepth = aDepth; gl_Position = projectionMatrix * viewMatrix * wp; }`,
       fragmentShader: `uniform float uTime, uAlpha; uniform sampler2D uNoiseTex; uniform vec3 uDeepCol, uShallowCol, uFoamCol; varying vec3 vWPos; varying vec2 vFlow; varying float vDepth;
+        ${WORLD_LIGHT_FIELD_PARS_GLSL}
         void main() {
           vec2 fl = length(vFlow) > 0.01 ? normalize(vFlow) : vec2(1.0, 0.0);
           float cyc = uTime * 0.40, ph0 = fract(cyc), ph1 = fract(cyc + 0.5), wBlend = abs(2.0 * ph0 - 1.0);
@@ -1151,37 +1175,64 @@ export class WorldStreamer {
           vec3 col = mix(uShallowCol, uDeepCol, smoothstep(0.08, 0.84, vDepth));
           col = mix(col * 0.94, col * 1.18, smoothstep(0.22, 0.78, ripple));
           float highlandRapids = smoothstep(0.3, 4.5, vWPos.y) * smoothstep(0.46, 0.78, n2.g * 0.55 + n1.b * 0.45) * 0.58;
-          float bankFoam = smoothstep(0.36, 0.02, vDepth) * smoothstep(0.34, 0.70, n2.g * 0.6 + n1.r * 0.4) * 0.76;
-          float crestSparkle = smoothstep(0.64, 0.86, n2.g * 0.55 + n1.b * 0.45) * 0.40;
-          gl_FragColor = vec4(mix(col, uFoamCol, clamp(bankFoam + crestSparkle + highlandRapids, 0.0, 0.86)), mix(uAlpha * 0.76, uAlpha, smoothstep(0.0, 0.20, vDepth)));
+          float bankFoam = smoothstep(0.34, 0.02, vDepth) * smoothstep(0.34, 0.70, n2.g * 0.6 + n1.r * 0.4) * 0.72;
+          float crestSparkle = smoothstep(0.64, 0.86, n2.g * 0.55 + n1.b * 0.45) * 0.36;
+          vec3 waterCol = mix(col, uFoamCol, clamp(bankFoam + crestSparkle + highlandRapids, 0.0, 0.86));
+          vec3 waterN = normalize(vec3((n2.r - 0.5) * 0.26, 1.0, (n2.g - 0.5) * 0.26));
+          vec3 viewDir = normalize(cameraPosition - vWPos);
+          int iEnd = int(uWorldLightRange.y + 0.5);
+          vec3 wGlow = vec3(0.0);
+          for (int i = 0; i < 128; i++) {
+            if (i >= iEnd) break;
+            float u = (float(i) + 0.5) / 128.0;
+            vec4 posRad = texture2D(uWorldLightTex, vec2(u, 0.25));
+            vec3 dVec = posRad.xyz - vWPos;
+            float rad = posRad.w * 1.35;
+            float d2 = dot(dVec, dVec);
+            if (d2 >= rad * rad) continue;
+            vec4 colInt = texture2D(uWorldLightTex, vec2(u, 0.75));
+            float d = sqrt(d2);
+            float t = clamp(1.0 - d / max(rad, 0.1), 0.0, 1.0);
+            float atten = (t * t) / (1.0 + 0.24 * d + 0.09 * d2);
+            vec3 L = dVec / max(d, 0.001);
+            vec3 H = normalize(L + viewDir);
+            float spec = pow(max(dot(waterN, H), 0.0), 26.0) * 0.95;
+            wGlow += colInt.rgb * (0.28 + spec) * atten;
+          }
+          waterCol += wGlow * 0.42;
+          gl_FragColor = vec4(waterCol, mix(0.0, uAlpha, smoothstep(0.0, 0.22, vDepth)));
         }`,
     });
     this.waterMaterial = wMat;
     const W = zone.width, D = zone.depth, WCELL = isSub || W < 400 ? Math.max(W, D) : 64;
     const rivers = isSub ? null : buildRiverSystem(this.worldData.seed || DEFAULT_WORLD_SEED, W, D);
+    const step = 2;
     for (let bz = 0; bz < D - 1; bz += WCELL) for (let bx = 0; bx < W - 1; bx += WCELL) {
       const pos: number[] = [], flow: number[] = [], depth: number[] = [], idxArr: number[] = [];
-      const pushV = (vx: number, vz: number) => {
-        const wy = rivers ? rivers.waterHeightAt(vx, vz) : waterY;
+      const pushV = (vx: number, vz: number, fx: number, fz: number) => {
+        const gIdx = Math.min(D - 1, Math.max(0, vz)) * W + Math.min(W - 1, Math.max(0, vx));
+        const wy = rivers ? rivers.waterYGrid[gIdx] : waterY;
         pos.push(vx, wy, vz);
-        if (rivers) { const s = rivers.nearestSample(vx, vz).sample; flow.push(s.tx, s.tz); } else flow.push(0.25, 0.97);
-        const h = zone.height[Math.min(D - 1, Math.max(0, vz)) * W + Math.min(W - 1, Math.max(0, vx))];
+        flow.push(fx, fz);
+        const h = zone.height[gIdx];
         depth.push(Math.max(0, Math.min(1, (wy - Math.max(wy - 1.6, h)) / 1.45)));
       };
       let vBase = 0;
       const maxZ = Math.min(D - 1, bz + WCELL), maxX = Math.min(W - 1, bx + WCELL);
-      for (let cz = bz; cz < maxZ; cz += 2) for (let cx = bx; cx < maxX; cx += 2) {
-        const xEnd = Math.min(W - 1, cx + 2), zEnd = Math.min(D - 1, cz + 2);
+      for (let cz = bz; cz < maxZ; cz += step) for (let cx = bx; cx < maxX; cx += step) {
+        const xEnd = Math.min(W - 1, cx + step), zEnd = Math.min(D - 1, cz + step);
         let hasWater = false;
         for (let z = Math.max(0, cz - 1); z <= Math.min(D - 1, zEnd + 1) && !hasWater; z++) {
           for (let x = Math.max(0, cx - 1); x <= Math.min(W - 1, xEnd + 1); x++) {
             const idx = z * W + x, tt = zone.tileType[idx], h = zone.height[idx];
             const wy = rivers ? rivers.waterYGrid[idx] : waterY;
-            if (tt === 8 || tt === 13 || (!isSub && h < wy + 0.04 && rivers && rivers.waterDistGrid[idx] < 2.2) || (isSub && h > -1.6 && h < waterY + 0.04)) { hasWater = true; break; }
+            if (tt === 8 || tt === 13 || (!isSub && h < wy + 0.04 && rivers && rivers.waterDistGrid[idx] < 1.8) || (isSub && h > -1.6 && h < waterY + 0.04)) { hasWater = true; break; }
           }
         }
         if (!hasWater) continue;
-        pushV(cx, cz); pushV(xEnd, cz); pushV(cx, zEnd); pushV(xEnd, zEnd);
+        const sFlow = rivers ? rivers.nearestSample(cx + 1, cz + 1).sample : null;
+        const fx = sFlow ? sFlow.tx : 0.25, fz = sFlow ? sFlow.tz : 0.97;
+        pushV(cx, cz, fx, fz); pushV(xEnd, cz, fx, fz); pushV(cx, zEnd, fx, fz); pushV(xEnd, zEnd, fx, fz);
         idxArr.push(vBase, vBase + 2, vBase + 1, vBase + 1, vBase + 2, vBase + 3); vBase += 4;
       }
       if (vBase > 0) {
@@ -1194,27 +1245,42 @@ export class WorldStreamer {
       }
     }
     if (isSub) return;
-    // Animated foaming waterfall sheets at every river cascade elevation drop
+    // Animated multi-layer foaming waterfall curtains & plunge-pool foam rings at every river elevation drop
     if (rivers && rivers.waterfallDrops.length > 0) {
       const fallMat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime },
         vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `uniform float uTime; varying vec2 vUv; void main() {
-          float s1 = 0.5 + 0.5 * sin(vUv.y * 22.0 + uTime * 9.5 + sin(vUv.x * 16.0) * 1.4);
-          float s2 = 0.5 + 0.5 * sin(vUv.y * 38.0 + uTime * 14.0 - vUv.x * 10.0);
-          float foam = clamp(s1 * 0.55 + s2 * 0.45 + smoothstep(0.22, 0.0, vUv.y) * 0.65 + smoothstep(0.84, 1.0, vUv.y) * 0.45, 0.0, 1.0);
+          float s1 = 0.5 + 0.5 * sin(vUv.y * 24.0 + uTime * 9.5 + sin(vUv.x * 16.0) * 1.4);
+          float s2 = 0.5 + 0.5 * sin(vUv.y * 40.0 + uTime * 14.5 - vUv.x * 10.0);
+          float foam = clamp(s1 * 0.55 + s2 * 0.45 + smoothstep(0.24, 0.0, vUv.y) * 0.72 + smoothstep(0.84, 1.0, vUv.y) * 0.48, 0.0, 1.0);
           float edge = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
-          vec3 col = mix(vec3(0.24, 0.72, 0.82), vec3(0.95, 0.99, 1.0), smoothstep(0.32, 0.85, foam));
-          gl_FragColor = vec4(col, edge * (0.68 + 0.28 * foam));
+          vec3 col = mix(vec3(0.24, 0.74, 0.84), vec3(0.95, 0.99, 1.0), smoothstep(0.28, 0.82, foam));
+          gl_FragColor = vec4(col, edge * (0.72 + 0.26 * foam));
+        }`,
+      });
+      const mistMat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, uniforms: { uTime },
+        vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `uniform float uTime; varying vec2 vUv; void main() {
+          vec2 p = vUv * 2.0 - 1.0; float r = length(p);
+          float w = 0.5 + 0.5 * sin(r * 18.0 - uTime * 7.5 + atan(p.y, p.x) * 3.0);
+          float a = smoothstep(1.0, 0.18, r) * (0.45 + 0.42 * w);
+          gl_FragColor = vec4(mix(vec3(0.68, 0.93, 0.98), vec3(0.96, 0.99, 1.0), w), a * 0.78);
         }`,
       });
       for (const drop of rivers.waterfallDrops) {
-        const hDrop = Math.max(1.6, drop.yTop - drop.yBot + 0.5);
-        const fg = new THREE.PlaneGeometry(Math.max(4.4, drop.w), hDrop);
-        const fm = new THREE.Mesh(fg, fallMat);
-        fm.position.set(drop.x, (drop.yTop + drop.yBot) * 0.5, drop.z);
-        fm.rotation.set(-0.32, drop.yaw, 0, 'YXZ');
-        this.waterGroup.add(fm);
+        const hDrop = Math.max(1.8, drop.yTop - drop.yBot + 0.7), wDrop = Math.max(5.0, drop.w * 1.15);
+        for (const [zOff, tilt] of [[0, -0.34], [0.42, -0.46]] as const) {
+          const fm = new THREE.Mesh(new THREE.PlaneGeometry(wDrop, hDrop), fallMat);
+          fm.position.set(drop.x + Math.sin(drop.yaw) * zOff, (drop.yTop + drop.yBot) * 0.5, drop.z + Math.cos(drop.yaw) * zOff);
+          fm.rotation.set(tilt, drop.yaw, 0, 'YXZ');
+          this.waterGroup.add(fm);
+        }
+        const plunge = new THREE.Mesh(new THREE.PlaneGeometry(wDrop * 1.35, wDrop * 0.95).rotateX(-Math.PI / 2), mistMat);
+        plunge.position.set(drop.x + Math.sin(drop.yaw) * (hDrop * 0.25), drop.yBot + 0.06, drop.z + Math.cos(drop.yaw) * (hDrop * 0.25));
+        plunge.rotation.y = drop.yaw;
+        this.waterGroup.add(plunge);
       }
     }
     // Animated flowing fountain water jets, rippling basin pool & splash rings for every town fountain
@@ -1473,7 +1539,7 @@ export class WorldStreamer {
       for (const im of b.fallbackMeshes) im.visible = vis;
     };
     if (isOverworld) {
-      const tCamH = Math.max(0, (camDist - 16) * 0.95), t0 = perfMode ? 52 : 76, t1 = perfMode ? 120 : 156;
+      const tCamH = Math.max(0, (camDist - 16) * 0.95), t0 = (perfMode ? 52 : 76) + zoomOut * 1.5, t1 = (perfMode ? 120 : 156) + zoomOut * 3.5;
       const t2 = 220 + Math.max(0, (camDist - 24) * 4.5), t3 = 380 + Math.max(0, (camDist - 24) * 8.5);
       const chunkSwap: Array<{ tc: TerrainChunkLOD; want: -1 | 0 | 1 | 2 | 3; d: number }> = [];
       for (const tc of this.terrainChunks) {
@@ -1676,7 +1742,7 @@ export class WorldStreamer {
     if (z) {
       const { origin: o, direction: d } = this.raycaster.ray, W = z.width, D = z.depth, isOw = z.id === 'overworld';
       const slab = (ov: number, dv: number, lo: number, hi: number): [number, number] => Math.abs(dv) < 1e-6 ? (ov >= lo && ov <= hi ? [-1e9, 1e9] : [1, 0]) : [Math.min((lo - ov) / dv, (hi - ov) / dv), Math.max((lo - ov) / dv, (hi - ov) / dv)];
-      const [tx0, tx1] = slab(o.x, d.x, -0.5, W - 0.5), [ty0, ty1] = slab(o.y, d.y, -3.5, 160), [tz0, tz1] = slab(o.z, d.z, -0.5, D - 0.5);
+      const [tx0, tx1] = slab(o.x, d.x, -0.5, W - 0.5), [ty0, ty1] = slab(o.y, d.y, -3.5, 260), [tz0, tz1] = slab(o.z, d.z, -0.5, D - 0.5);
       let t = Math.max(0.4, tx0, ty0, tz0), tMax = Math.min(walkHit ? walkHit.distance : 950, tx1, ty1, tz1), prevT = t;
       for (; t <= tMax; prevT = t, t += 0.42) {
         const px = o.x + d.x * t, py = o.y + d.y * t, pz = o.z + d.z * t;
@@ -2102,15 +2168,20 @@ export class WorldStreamer {
         if (spec) {
           const [lx, ly, lz, hex, baseInt, dist, flick, dayS] = spec, sy = computeSnappedY(zone, inst);
           addA(hex, inst.x + (lx * cY + lz * sY) * sc, sy + ly * sc, inst.z + (-lx * sY + lz * cY) * sc, baseInt, dist, flick, dayS, { priorityBoost: 5 });
+          if (inst.asset === 'kit_occitan_ostal_a' || inst.asset === 'kit_occitan_ostal_b' || inst.asset === 'kit_valfoix_parish_church' || inst.asset === 'kit_thermal_arcaded_hospice') {
+            addA(hex, inst.x + (-lx * cY - lz * 0.85 * sY) * sc, sy + ly * sc, inst.z + (lx * sY - lz * 0.85 * cY) * sc, baseInt * 0.82, dist * 0.92, flick, dayS, { priorityBoost: 2 });
+          }
         } else if (inst.asset === 'terrain_hearth_stone') {
           const sy = computeSnappedY(zone, inst), hNum = this.extractHearthNumber(inst);
           const clean = Boolean(hNum !== undefined && gameStore.state.cleansedHearths.includes(hNum));
           addA(clean ? 0xffb848 : 0xc850ff, inst.x, sy + 1.48 * sc, inst.z, clean ? 11.5 : 8.8, clean ? 15.5 : 13.5, true, clean ? 0.38 : 0.34, { hearthNumber: hNum, priorityBoost: 6 });
         } else if (zone.id === 'overworld' && isEnterableBuildingAsset(inst.asset) && inst.asset !== 'bldg_abandoned_shepherd_hut' && inst.asset !== 'bldg_grain_barn') {
           const sy = computeSnappedY(zone, inst), fp = getAssetFootprint(inst.asset), isGrand = GRAND_LIGHT_BUILDINGS.has(inst.asset);
-          const frontZ = (fp && fp.kind === 'obb' ? fp.z1 : 1.55) + 0.62, wy = sy + (isGrand ? 1.80 : 1.42) * sc;
+          const frontZ = (fp && fp.kind === 'obb' ? fp.z1 : 1.55) + 0.72, wy = sy + (isGrand ? 2.15 : 1.62) * sc;
           const hex = inst.asset === 'bldg_carnesses_chapel' ? 0xffd284 : 0xffb258;
-          addA(hex, inst.x + frontZ * sY * sc, wy, inst.z + frontZ * cY * sc, isGrand ? 6.4 : 4.8, isGrand ? 11.5 : 9.2, true, 0.02);
+          addA(hex, inst.x + frontZ * sY * sc, wy, inst.z + frontZ * cY * sc, isGrand ? 10.2 : 7.8, isGrand ? 17.5 : 14.0, true, 0.02, { priorityBoost: isGrand ? 5 : 3 });
+          const rearZ = (fp && fp.kind === 'obb' ? fp.z0 : -1.45) - 0.65;
+          addA(hex, inst.x + rearZ * sY * sc, wy, inst.z + rearZ * cY * sc, isGrand ? 8.2 : 6.2, isGrand ? 15.5 : 12.2, true, 0.02, { priorityBoost: isGrand ? 3 : 1 });
         }
       }
       for (const pk of (zone.pickups ?? []) as WorldPickupDef[]) {
@@ -2166,7 +2237,8 @@ export class WorldStreamer {
       const [hex, baseIntensity, dist, flicker, dayScale, fwdOff, sideOff, yOff, nightOnly] = spec;
       if (nightOnly && isOverworld && darkness <= 0.20) continue;
       const p = entry.group.position;
-      if (Math.hypot(p.x - focusX, p.z - focusZ) > 56) continue;
+      const dynMaxR = Math.min(260, 88 + Math.max(0, this.lastCamDist - 24) * 3.2);
+      if (Math.hypot(p.x - focusX, p.z - focusZ) > dynMaxR) continue;
       const yaw = entry.group.rotation.y, sY = Math.sin(yaw), cY = Math.cos(yaw);
       dyn.push({ hex, x: p.x + sY * fwdOff + cY * sideOff, y: p.y + yOff, z: p.z + cY * fwdOff - sY * sideOff, baseIntensity, dist, flicker, phase: entry.index * 1.31, dayScale, priorityBoost: nightOnly ? 5 : 6, entityEntry: entry, fwdOff, sideOff, yOff });
     }
@@ -2181,43 +2253,80 @@ export class WorldStreamer {
       const darkness = isOverworld ? computeOverworldDarkness(hr) : 1.0;
       const glowScale = THREE.MathUtils.clamp((gameStore.state.settings.lightingCustom?.emissiveGlow ?? 1.55) / 1.55, 0.35, 2.2);
       this.refreshDynamicLightAnchors(focusX, focusZ, isOverworld, darkness);
-      const cap = perfMode ? 6 : LIGHT_POOL_SIZE, cutoff = (perfMode ? 34 : 44) + Math.max(0, (camDist - 24) * 0.5);
+      const cap = perfMode ? 6 : LIGHT_POOL_SIZE;
+      const fieldCutoff = isOverworld ? ((perfMode ? 155 : 225) + Math.max(0, (camDist - 24) * 3.8)) : 145;
       const cands: Array<{ a: LightAnchor; rawDist: number; score: number }> = [];
       const pushCand = (a: LightAnchor) => {
         if (isOverworld && darkness < 0.01 && (a.dayScale ?? 0.12) < 0.08) return;
         const rawDist = Math.hypot(a.x - focusX, a.z - focusZ);
-        if (rawDist <= cutoff + a.dist * 0.5) cands.push({ a, rawDist, score: rawDist - (a.priorityBoost ?? 0) });
+        if (rawDist <= fieldCutoff + a.dist * 0.5) cands.push({ a, rawDist, score: rawDist - (a.priorityBoost ?? 0) });
       };
       for (const a of this.lightAnchors) pushCand(a);
       for (const a of this.dynamicLightAnchors) pushCand(a);
       cands.sort((u, v) => u.score - v.score);
+      const fieldMax = Math.min(MAX_WORLD_FIELD_LIGHTS, cands.length);
+      this.activeFieldLights.length = 0;
+      for (let i = 0; i < fieldMax; i++) {
+        const pick = cands[i], a = pick.a, edgeLim = fieldCutoff + a.dist * 0.5;
+        a.envScale = (isOverworld ? THREE.MathUtils.lerp(a.dayScale ?? 0.12, 1.0, darkness) : 1.0) * glowScale;
+        a.edgeFade = 1 - THREE.MathUtils.smoothstep(pick.rawDist, edgeLim * 0.72, edgeLim);
+        this.activeFieldLights.push(a);
+      }
       for (let i = 0; i < this.sharedPointLights.length; i++) {
-        const pick = i < cap ? cands[i] : undefined, l = this.sharedPointLights[i];
-        if (pick) {
-          const a = pick.a, edgeLim = cutoff + a.dist * 0.5;
-          a.envScale = (isOverworld ? THREE.MathUtils.lerp(a.dayScale ?? 0.12, 1.0, darkness) : 1.0) * glowScale;
-          a.edgeFade = 1 - THREE.MathUtils.smoothstep(pick.rawDist, edgeLim * 0.68, edgeLim);
-          this.activeLightAnchors[i] = a; l.color.setHex(a.hex); l.distance = a.dist;
-        } else { this.activeLightAnchors[i] = null; l.intensity = 0; }
+        const a = i < cap ? this.activeFieldLights[i] : undefined, l = this.sharedPointLights[i];
+        if (a) { this.activeLightAnchors[i] = a; l.color.setHex(a.hex); l.distance = a.dist; }
+        else { this.activeLightAnchors[i] = null; l.intensity = 0; }
       }
     }
-    for (let i = 0; i < this.sharedPointLights.length; i++) {
-      const a = this.activeLightAnchors[i], l = this.sharedPointLights[i];
-      if (!a) { l.intensity = 0; continue; }
+    const syncPos = (a: LightAnchor): boolean => {
       if (a.heroIndex !== undefined) {
         const holder = this.heroMeshes[a.heroIndex];
-        if (!holder || !holder.visible) { l.intensity = 0; continue; }
+        if (!holder || !holder.visible) return false;
         const yaw = holder.rotation.y, sY = Math.sin(yaw), cY = Math.cos(yaw), fo = a.fwdOff ?? 0.38, so = a.sideOff ?? 0.24;
         a.x = holder.position.x + sY * fo + cY * so; a.y = holder.position.y + (a.yOff ?? 1.44); a.z = holder.position.z + cY * fo - sY * so;
       } else if (a.entityEntry) {
         const grp = a.entityEntry.group;
-        if (!grp.visible) { l.intensity = 0; continue; }
+        if (!grp.visible) return false;
         const yaw = grp.rotation.y, sY = Math.sin(yaw), cY = Math.cos(yaw), fo = a.fwdOff ?? 0, so = a.sideOff ?? 0;
         a.x = grp.position.x + sY * fo + cY * so; a.y = grp.position.y + (a.yOff ?? 1.4); a.z = grp.position.z + cY * fo - sY * so;
       }
+      return true;
+    };
+    const perfModeNow = gameStore.state.settings.graphicsQuality === 'performance';
+    const pointCap = perfModeNow ? 6 : LIGHT_POOL_SIZE;
+    let activePointCount = 0;
+    for (let i = 0; i < this.sharedPointLights.length; i++) {
+      const a = this.activeLightAnchors[i], l = this.sharedPointLights[i];
+      if (!a || !syncPos(a)) { l.intensity = 0; continue; }
       l.position.set(a.x, a.y, a.z);
       const flick = a.flicker ? 1.0 + 0.065 * Math.sin(timeSec * 5.4 + a.phase) + 0.035 * Math.sin(timeSec * 12.7 + a.phase * 2.13) : 1.0;
       l.intensity = a.baseIntensity * (a.envScale ?? 1) * (a.edgeFade ?? 1) * flick;
+      if (i < pointCap) activePointCount = i + 1;
     }
+    const isOwNow = this.activeZone.id === 'overworld';
+    const darkNow = isOwNow ? computeOverworldDarkness(hr) : 1.0;
+    if (isOwNow && darkNow < 0.08) {
+      worldLightFieldUniforms.uWorldLightRange.value.set(0, 0);
+      return;
+    }
+    const row1Base = MAX_WORLD_FIELD_LIGHTS * 4;
+    let packed = 0;
+    for (let i = 0; i < this.activeFieldLights.length && packed < MAX_WORLD_FIELD_LIGHTS; i++) {
+      const a = this.activeFieldLights[i];
+      const ok = i < pointCap ? Boolean(this.activeLightAnchors[i] && this.sharedPointLights[i].intensity > 0.02) : syncPos(a);
+      const flick = a.flicker ? 1.0 + 0.065 * Math.sin(timeSec * 5.4 + a.phase) + 0.035 * Math.sin(timeSec * 12.7 + a.phase * 2.13) : 1.0;
+      const effInt = ok ? a.baseIntensity * (a.envScale ?? 1) * (a.edgeFade ?? 1) * flick : 0;
+      if (i >= pointCap && effInt < 0.05) continue;
+      const o0 = packed * 4, o1 = row1Base + o0;
+      worldLightFieldData[o0] = a.x; worldLightFieldData[o0 + 1] = a.y; worldLightFieldData[o0 + 2] = a.z; worldLightFieldData[o0 + 3] = a.dist;
+      this.lightTmpCol.setHex(a.hex);
+      worldLightFieldData[o1] = this.lightTmpCol.r * effInt;
+      worldLightFieldData[o1 + 1] = this.lightTmpCol.g * effInt;
+      worldLightFieldData[o1 + 2] = this.lightTmpCol.b * effInt;
+      worldLightFieldData[o1 + 3] = 1.0;
+      packed++;
+    }
+    worldLightFieldUniforms.uWorldLightRange.value.set(Math.min(activePointCount, packed), packed);
+    if (packed > 0) worldLightFieldTex.needsUpdate = true;
   }
 }

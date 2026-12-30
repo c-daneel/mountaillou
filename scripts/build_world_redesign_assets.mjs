@@ -17,6 +17,7 @@ const ROOT = path.resolve('D:/Montaillou');
 const MODELS_DIR = path.join(ROOT, 'models');
 
 const srgbLin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+const linSrgb = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(Math.max(0, c), 1 / 2.4) - 0.055);
 function hexToLinRgb(hex, mul = 1) {
   return [
     Math.min(1, srgbLin(((hex >> 16) & 255) / 255) * mul),
@@ -97,6 +98,32 @@ class AssetBuilder {
       }
     }
   }
+  stoneCourseX(d, h, w, yBase, xCenter, zCenter, cols, rows, pal = [PAL.stoneA, PAL.stoneB, PAL.stoneC, PAL.quoin], jitter = 0.035) {
+    const cd = d / cols, ch = h / rows;
+    for (let r = 0; r < rows; r++) {
+      const stagger = (r % 2) * cd * 0.42;
+      for (let c = 0; c < cols; c++) {
+        const bz = -d * 0.5 + (c + 0.5) * cd + (stagger > 0 && c === cols - 1 ? -cd * 0.25 : stagger * 0.35);
+        const bd = Math.min(cd * 0.94, d * 0.5 - Math.abs(bz) + cd * 0.45);
+        if (bd < 0.14) continue;
+        const hash = Math.abs(Math.sin(r * 23.1 + c * 37.7 + yBase * 6.9));
+        const hex = pal[Math.floor(hash * pal.length) % pal.length];
+        const xOff = (hash - 0.5) * jitter;
+        this.box(w + Math.abs(xOff) * 1.4, ch * 0.90, bd, hex, xCenter + xOff * 0.5, yBase + (r + 0.5) * ch, zCenter + bz, 0, 'matte', 0, 0, 0.92 + hash * 0.14);
+      }
+    }
+  }
+  cornerQuoins(hx, hz, yBase, h, rows, pal = [PAL.quoin, PAL.stoneA]) {
+    const ch = h / rows;
+    for (let r = 0; r < rows; r++) {
+      const wideX = r % 2 === 0;
+      const qw = wideX ? 0.34 : 0.22, qd = wideX ? 0.22 : 0.34;
+      const hex = pal[r % pal.length];
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        this.box(qw, ch * 0.92, qd, hex, sx * (hx - qw * 0.42), yBase + (r + 0.5) * ch, sz * (hz - qd * 0.42));
+      }
+    }
+  }
   windowLit(x, y, z, w, h, d, axis = 'z', frameHex = 0x482d1a) {
     const glow = 0xffc86b;
     if (axis === 'z') {
@@ -121,6 +148,7 @@ class AssetBuilder {
     const chunks = [], bufferViews = [], accessors = [], meshes = [], nodes = [], materials = [];
     let byteOffset = 0, totalTris = 0;
     const overallMin = [Infinity, Infinity, Infinity], overallMax = [-Infinity, -Infinity, -Infinity];
+    const matteLums = [];
     const pushBuf = (typed, target) => {
       const pad = (4 - (byteOffset % 4)) % 4;
       if (pad) { chunks.push(Buffer.alloc(pad)); byteOffset += pad; }
@@ -162,6 +190,12 @@ class AssetBuilder {
           } else {
             colArr[c] = r8; colArr[c + 1] = g8; colArr[c + 2] = b8; colArr[c + 3] = 255;
           }
+          if (bKey === 'matte') {
+            const sr = linSrgb(colArr[c] / 255) * 255;
+            const sg = linSrgb(colArr[c + 1] / 255) * 255;
+            const sb = linSrgb(colArr[c + 2] / 255) * 255;
+            matteLums.push(0.2126 * sr + 0.7152 * sg + 0.0722 * sb);
+          }
         }
         if (ix) for (let i = 0; i < ix.count; i++) idxArr[io + i] = ix.getX(i) + vo;
         else for (let i = 0; i < pa.count; i++) idxArr[io + i] = i + vo;
@@ -199,7 +233,14 @@ class AssetBuilder {
     const jHdr = Buffer.alloc(8); jHdr.writeUInt32LE(jsonBuf.byteLength, 0); jHdr.writeUInt32LE(0x4e4f534a, 4);
     const bHdr = Buffer.alloc(8); bHdr.writeUInt32LE(binBuf.byteLength, 0); bHdr.writeUInt32LE(0x004e4942, 4);
     fs.writeFileSync(outPath, Buffer.concat([hdr, jHdr, jsonBuf, bHdr, binBuf]));
-    return { tris: Math.round(totalTris), min: overallMin, max: overallMax };
+    let medLum = 0, p10Lum = 0, p90Lum = 0;
+    if (matteLums.length) {
+      matteLums.sort((a, b) => a - b);
+      medLum = matteLums[Math.floor(matteLums.length * 0.5)];
+      p10Lum = matteLums[Math.floor(matteLums.length * 0.1)];
+      p90Lum = matteLums[Math.floor(matteLums.length * 0.9)];
+    }
+    return { tris: Math.round(totalTris), min: overallMin, max: overallMax, medLum, p10Lum, p90Lum };
   }
 }
 
@@ -210,10 +251,10 @@ const PAL = {
   oakDark: 0x482d1a, oakMid: 0x6a4628, oakLight: 0x885f3a,
   plaster: 0xd4c6ab, plasterWarm: 0xc2b294, iron: 0x32363c,
   foixRed: 0xb32025, foixGold: 0xdfa932, moss: 0x566935,
-  dirtA: 0xb7a37e, dirtB: 0xa7936e, dirtDark: 0x867456,
-  karstHi: 0xe6e0d4, karstMid: 0xcbc4b7, karstLo: 0xa19a8d,
-  turfOlive: 0x7e8a48,
-  ashlarA: 0xd6cfc2, ashlarB: 0xbeb7a9, ashlarC: 0x9b9487,
+  dirtA: 0xa89472, dirtB: 0x9a8665, dirtDark: 0x7e6c50,
+  karstHi: KARST_PAL.hi, karstMid: KARST_PAL.base, karstLo: KARST_PAL.lo,
+  turfOlive: KARST_PAL.turf,
+  ashlarA: 0xb5aea0, ashlarB: 0x9d9689, ashlarC: 0x7e786c,
   slateMasonryA: 0x67696d, slateMasonryB: 0x55575b,
   abbeyA: 0xb4ab9b, abbeyB: 0x9b9282, abbeyC: 0x7c7568, abbeyDark: 0x383635,
 };
@@ -369,10 +410,16 @@ const ASSETS = {
 
   kit_castellas_gatehouse(b) {
     for (const sx of [-1, 1]) {
-      b.box(1.38, 5.45, 2.18, PAL.stoneA, sx * 1.84, 1.65, 0);
+      b.box(1.38, 5.45, 2.18, PAL.stoneB, sx * 1.84, 1.65, 0);
+      b.stoneCourse(1.34, 4.40, 2.24, 0.15, 0, 3, 7, [PAL.stoneA, PAL.stoneB, PAL.stoneC, PAL.quoin], 0.04, sx * 1.84);
       b.box(0.46, 4.85, 2.38, PAL.stoneB, sx * 1.44, 1.45, 0);
+      // Recessed arrow slits & warm gateway torch sconces
+      b.box(0.14, 0.72, 0.16, PAL.slateDark, sx * 1.92, 2.95, 1.12);
+      b.box(0.16, 0.22, 0.16, 0xffb854, sx * 1.24, 2.28, 1.14, 0, 'emissive');
+      b.box(0.16, 0.22, 0.16, 0xffb854, sx * 1.24, 2.28, -1.14, 0, 'emissive');
     }
     b.box(2.42, 2.15, 2.08, PAL.stoneA, 0, 3.68, 0);
+    b.stoneCourse(2.38, 1.95, 2.14, 2.65, 0, 4, 3);
     // Portcullis iron teeth under arch
     for (let i = -3; i <= 3; i++) b.box(0.06, 0.48, 0.06, PAL.iron, i * 0.26, 2.48, 0.52, 0, 'metal');
     // Crenellated battlements & twin Foix flags
@@ -386,22 +433,28 @@ const ASSETS = {
   },
 
   kit_timber_trestle_bridge(b) {
-    // Walkable oak trestle bridge spanning x in [-2.75..2.75], deckY = 0.22, deep bents down to -3.6
+    // Walkable oak trestle bridge spanning x in [-2.75..2.75], deckY = 0.22, with battered central masonry pier descending to -5.80m (media_1798584406976_3ef21a40.jpg!)
     b.box(5.54, 0.22, 1.98, PAL.oakMid, 0, 0.11, 0);
     for (let i = -8; i <= 8; i++) b.box(0.28, 0.04, 1.92, i % 2 === 0 ? PAL.oakLight : PAL.oakMid, i * 0.32, 0.23, 0);
-    // Side railings
+    // Side railings & diagonal braces
     for (const sz of [-0.94, 0.94]) {
       b.box(5.46, 0.10, 0.10, PAL.oakDark, 0, 0.98, sz);
       b.box(5.46, 0.08, 0.08, PAL.oakMid, 0, 0.58, sz);
       for (const px of [-2.55, -1.28, 0, 1.28, 2.55]) b.box(0.14, 1.08, 0.14, PAL.oakDark, px, 0.56, sz);
+      for (const bx of [-1.92, -0.64, 0.64, 1.92]) b.box(1.26, 0.07, 0.07, PAL.oakMid, bx, 0.58, sz, 0, 'matte', 0, bx < 0 ? 0.42 : -0.42);
     }
-    // Deep trestle legs & X-braces so bridge grounds cleanly across ditches/ravines
+    // Deep trestle legs & X-braces + battered coursed-stone central ditch pier descending to -5.80m
     for (const px of [-1.75, 0, 1.75]) {
       for (const sz of [-0.82, 0.82]) b.box(0.22, 3.80, 0.22, PAL.oakDark, px, -1.82, sz);
       b.box(0.14, 0.16, 1.80, PAL.oakMid, px, -1.10, 0);
       b.box(0.12, 2.40, 0.12, PAL.oakMid, px, -1.20, 0, 0, 'matte', 0.65);
       b.box(0.12, 2.40, 0.12, PAL.oakMid, px, -1.20, 0, 0, 'matte', -0.65);
     }
+    // Battered central stone ditch pier supporting the middle timber bent
+    b.box(1.28, 1.45, 2.18, PAL.stoneB, 0, -3.20, 0);
+    b.box(1.52, 2.25, 2.42, PAL.stoneC, 0, -4.75, 0);
+    b.box(1.36, 0.18, 2.26, PAL.quoin, 0, -2.42, 0);
+    b.stoneCourse(1.30, 1.35, 2.22, -3.85, 0, 3, 3);
   },
 
   kit_churchyard_lich_gate(b) {
@@ -521,61 +574,99 @@ const ASSETS = {
 
   // === 3. SECONDARY OCCITAN BUILDINGS & REGIONAL LANDMARKS ===
   kit_occitan_ostal_a(b) {
-    // 2-story rough limestone Occitan ostal with dark lause slate roof, chimney & exterior timber stair
-    b.box(3.72, 0.85, 3.04, PAL.stoneC, 0, -0.25, 0);
-    b.box(3.54, 2.58, 2.86, PAL.stoneA, 0, 1.44, 0);
-    b.prismZ(2.84, 0, [[-1.77, 2.72], [1.77, 2.72], [0, 3.92]], PAL.stoneB);
-    b.gableRoof(3.58, 2.88, 2.70, 3.96, 0, PAL.slateA, PAL.slateB, PAL.stoneC, 0.26, 0.24);
-    // Stone chimney stack
-    b.box(0.58, 1.65, 0.58, PAL.stoneB, 1.15, 3.85, -0.68);
-    b.box(0.68, 0.14, 0.68, PAL.quoin, 1.15, 4.72, -0.68);
-    // Door, stoop & warm glowing windows
-    b.box(1.02, 1.48, 0.12, PAL.oakDark, -0.45, 0.90, 1.46);
-    b.box(1.24, 0.16, 0.42, PAL.quoin, -0.45, 0.10, 1.62);
-    b.windowLit(0.85, 1.32, 1.46, 0.52, 0.58, 0.08, 'z');
-    b.windowLit(-0.65, 2.24, 1.46, 0.48, 0.48, 0.08, 'z');
-    b.windowLit(0.85, 2.24, 1.46, 0.48, 0.48, 0.08, 'z');
-    b.windowLit(1.80, 1.65, 0, 0.52, 0.56, 0.08, 'x');
-    // Side lean-to wood porch / awning
-    b.box(1.38, 0.10, 0.95, PAL.slateDark, -0.45, 1.96, 1.88, 0, 'matte', 0.28);
-    for (const px of [-1.05, 0.15]) b.box(0.11, 1.82, 0.11, PAL.oakDark, px, 0.92, 2.24);
+    // Detailed 2-story coursed-stone Occitan ostal with corner quoins, shutters, lause slate roof, rafters, chimney & porch
+    b.box(3.74, 0.90, 3.06, PAL.stoneC, 0, -0.28, 0);
+    b.box(3.52, 2.56, 2.84, PAL.stoneB, 0, 1.44, 0);
+    // Coursed multi-tone Pyrenean rubble masonry on all 4 walls + corner ashlar quoins
+    b.stoneCourse(3.48, 2.48, 0.14, 0.16, 1.40, 6, 5);
+    b.stoneCourse(3.48, 2.48, 0.14, 0.16, -1.40, 6, 5);
+    b.stoneCourseX(2.80, 2.48, 0.14, 0.16, -1.74, 0, 5, 5);
+    b.stoneCourseX(2.80, 2.48, 0.14, 0.16, 1.74, 0, 5, 5);
+    b.cornerQuoins(1.80, 1.46, 0.16, 2.52, 6);
+    b.prismZ(2.84, 0, [[-1.77, 2.72], [1.77, 2.72], [0, 3.94]], PAL.stoneA);
+    // Overhanging dark lause slate roof with ridge cap & exposed oak eaves beams
+    b.gableRoof(3.60, 2.90, 2.70, 3.98, 0, PAL.slateA, PAL.slateB, PAL.stoneC, 0.30, 0.26);
+    for (const bz of [-1.25, -0.42, 0.42, 1.25]) b.box(4.02, 0.10, 0.10, PAL.oakDark, 0, 2.66, bz);
+    // Stone chimney stack with corbelled cap
+    b.box(0.58, 1.68, 0.58, PAL.stoneB, 1.15, 3.86, -0.68);
+    b.box(0.70, 0.14, 0.70, PAL.quoin, 1.15, 4.74, -0.68);
+    // Recessed arched oak door with stone surround, iron hinges & stoop
+    b.box(1.22, 1.66, 0.18, PAL.quoin, -0.45, 0.96, 1.44);
+    b.box(0.98, 1.48, 0.14, PAL.oakDark, -0.45, 0.90, 1.48);
+    for (const hy of [0.58, 1.24]) b.box(0.86, 0.06, 0.04, PAL.iron, -0.45, hy, 1.56, 0, 'metal');
+    b.box(1.28, 0.16, 0.44, PAL.quoin, -0.45, 0.10, 1.64);
+    // Warm glowing front, side & rear windows with timber shutters & stone sills
+    for (const [wx, wy] of [[0.85, 1.32], [-0.65, 2.24], [0.85, 2.24]]) {
+      b.windowLit(wx, wy, 1.48, 0.48, 0.52, 0.08, 'z');
+      b.box(0.68, 0.08, 0.16, PAL.quoin, wx, wy - 0.32, 1.50);
+      for (const sx of [-0.36, 0.36]) b.box(0.14, 0.52, 0.05, PAL.oakMid, wx + sx, wy, 1.50);
+    }
+    b.windowLit(0.0, 2.18, -1.48, 0.50, 0.52, 0.08, 'z');
+    b.windowLit(1.82, 1.65, 0, 0.50, 0.54, 0.08, 'x');
+    b.windowLit(-1.82, 1.65, 0, 0.50, 0.54, 0.08, 'x');
+    // Timber lean-to entrance porch awning
+    b.box(1.42, 0.10, 0.96, PAL.slateDark, -0.45, 1.98, 1.90, 0, 'matte', 0.28);
+    for (const px of [-1.05, 0.15]) b.box(0.11, 1.84, 0.11, PAL.oakDark, px, 0.94, 2.26);
   },
 
   kit_occitan_ostal_b(b) {
-    // Stone lower floor + cream half-timbered upper solier loft with dark slate roof
-    b.box(3.84, 0.85, 3.12, PAL.stoneC, 0, -0.25, 0);
-    b.box(3.58, 1.45, 2.86, PAL.stoneB, 0, 0.88, 0);
+    // Detailed coursed stone lower floor + half-timbered upper solier loft with diagonal oak braces, shutters & dark slate roof
+    b.box(3.84, 0.90, 3.12, PAL.stoneC, 0, -0.28, 0);
+    b.box(3.56, 1.44, 2.84, PAL.stoneB, 0, 0.88, 0);
+    b.stoneCourse(3.52, 1.40, 0.14, 0.16, 1.40, 6, 3);
+    b.stoneCourse(3.52, 1.40, 0.14, 0.16, -1.40, 6, 3);
+    b.stoneCourseX(2.80, 1.40, 0.14, 0.16, -1.76, 0, 5, 3);
+    b.stoneCourseX(2.80, 1.40, 0.14, 0.16, 1.76, 0, 5, 3);
+    b.cornerQuoins(1.82, 1.46, 0.16, 1.42, 4);
+    // Corbeled oak jetty beams supporting overhanging half-timbered upper solier
+    for (const bx of [-1.62, -0.82, 0, 0.82, 1.62]) b.box(0.14, 0.16, 3.24, PAL.oakDark, bx, 1.56, 0);
     b.box(3.78, 1.38, 3.06, PAL.plaster, 0, 2.28, 0);
-    // Dark-oak half-timber framing beams on upper story
     for (const sz of [-1.55, 1.55]) {
-      b.box(3.84, 0.12, 0.08, PAL.oakDark, 0, 1.64, sz);
-      b.box(3.84, 0.12, 0.08, PAL.oakDark, 0, 2.92, sz);
-      for (const px of [-1.85, -0.92, 0, 0.92, 1.85]) b.box(0.11, 1.36, 0.08, PAL.oakDark, px, 2.28, sz);
+      b.box(3.86, 0.13, 0.09, PAL.oakDark, 0, 1.64, sz);
+      b.box(3.86, 0.13, 0.09, PAL.oakDark, 0, 2.92, sz);
+      for (const px of [-1.85, -0.92, 0, 0.92, 1.85]) b.box(0.11, 1.36, 0.09, PAL.oakDark, px, 2.28, sz);
+      // Diagonal half-timber oak braces in outer bays
+      b.box(0.09, 1.38, 0.07, PAL.oakMid, -1.38, 2.28, sz, 0, 'matte', 0, 0.56);
+      b.box(0.09, 1.38, 0.07, PAL.oakMid, 1.38, 2.28, sz, 0, 'matte', 0, -0.56);
     }
     for (const sx of [-1.91, 1.91]) {
-      b.box(0.08, 0.12, 3.12, PAL.oakDark, sx, 1.64, 0);
-      b.box(0.08, 0.12, 3.12, PAL.oakDark, sx, 2.92, 0);
-      for (const pz of [-1.48, 0, 1.48]) b.box(0.08, 1.36, 0.11, PAL.oakDark, sx, 2.28, pz);
+      b.box(0.09, 0.13, 3.14, PAL.oakDark, sx, 1.64, 0);
+      b.box(0.09, 0.13, 3.14, PAL.oakDark, sx, 2.92, 0);
+      for (const pz of [-1.48, 0, 1.48]) b.box(0.09, 1.36, 0.11, PAL.oakDark, sx, 2.28, pz);
+      b.box(0.07, 1.38, 0.09, PAL.oakMid, sx, 2.28, -0.74, 0, 'matte', 0.58, 0);
+      b.box(0.07, 1.38, 0.09, PAL.oakMid, sx, 2.28, 0.74, 0, 'matte', -0.58, 0);
     }
-    b.prismZ(3.04, 0, [[-1.89, 2.96], [1.89, 2.96], [0, 4.22]], PAL.plasterWarm);
-    b.gableRoof(3.82, 3.08, 2.94, 4.26, 0, PAL.slateA, PAL.slateB, PAL.stoneC, 0.28, 0.24);
-    b.box(0.56, 1.58, 0.56, PAL.stoneB, -1.20, 4.05, -0.75);
-    b.box(0.98, 1.42, 0.12, PAL.oakDark, 0, 0.86, 1.46);
-    b.windowLit(-1.15, 0.95, 1.46, 0.48, 0.50, 0.08, 'z');
-    b.windowLit(1.15, 0.95, 1.46, 0.48, 0.50, 0.08, 'z');
-    b.windowLit(-0.46, 2.30, 1.56, 0.50, 0.56, 0.08, 'z');
-    b.windowLit(0.46, 2.30, 1.56, 0.50, 0.56, 0.08, 'z');
+    b.prismZ(3.04, 0, [[-1.89, 2.96], [1.89, 2.96], [0, 4.24]], PAL.plasterWarm);
+    b.gableRoof(3.84, 3.10, 2.94, 4.28, 0, PAL.slateA, PAL.slateB, PAL.stoneC, 0.30, 0.26);
+    b.box(0.56, 1.60, 0.56, PAL.stoneB, -1.20, 4.06, -0.75);
+    b.box(0.68, 0.14, 0.68, PAL.quoin, -1.20, 4.90, -0.75);
+    b.box(1.18, 1.56, 0.16, PAL.quoin, 0, 0.90, 1.44);
+    b.box(0.96, 1.42, 0.14, PAL.oakDark, 0, 0.86, 1.48);
+    b.windowLit(-1.15, 0.95, 1.48, 0.46, 0.48, 0.08, 'z');
+    b.windowLit(1.15, 0.95, 1.48, 0.46, 0.48, 0.08, 'z');
+    for (const wx of [-0.46, 0.46]) {
+      b.windowLit(wx, 2.30, 1.58, 0.48, 0.54, 0.08, 'z');
+      b.windowLit(wx, 2.30, -1.58, 0.48, 0.54, 0.08, 'z');
+    }
+    b.windowLit(1.94, 2.30, 0, 0.48, 0.54, 0.08, 'x');
+    b.windowLit(-1.94, 2.30, 0, 0.48, 0.54, 0.08, 'x');
   },
 
   kit_alpine_buron_hut(b) {
-    // Compact dry-stone highland shepherd/cheese buron hut
-    b.box(3.02, 0.72, 2.48, PAL.stoneC, 0, -0.22, 0);
+    // Detailed coursed dry-stone highland shepherd/cheese buron hut
+    b.box(3.04, 0.76, 2.50, PAL.stoneC, 0, -0.24, 0);
     b.box(2.86, 1.62, 2.32, PAL.stoneB, 0, 0.94, 0);
+    b.stoneCourse(2.82, 1.56, 0.12, 0.14, 1.14, 5, 4);
+    b.stoneCourse(2.82, 1.56, 0.12, 0.14, -1.14, 5, 4);
+    b.stoneCourseX(2.28, 1.56, 0.12, 0.14, -1.41, 0, 4, 4);
+    b.stoneCourseX(2.28, 1.56, 0.12, 0.14, 1.41, 0, 4, 4);
+    b.cornerQuoins(1.46, 1.19, 0.14, 1.58, 4);
     b.prismZ(2.30, 0, [[-1.43, 1.74], [1.43, 1.74], [0, 2.68]], PAL.stoneA);
-    b.gableRoof(2.90, 2.36, 1.72, 2.72, 0, PAL.slateDark, PAL.slateA, PAL.stoneC, 0.22, 0.22);
+    b.gableRoof(2.92, 2.38, 1.72, 2.72, 0, PAL.slateDark, PAL.slateA, PAL.stoneC, 0.24, 0.24);
     b.box(0.46, 1.12, 0.46, PAL.stoneB, 0.95, 2.72, -0.45);
-    b.box(0.84, 1.24, 0.10, PAL.oakDark, -0.35, 0.76, 1.18);
-    b.windowLit(0.68, 1.04, 1.18, 0.42, 0.42, 0.08, 'z');
+    b.box(0.84, 1.24, 0.12, PAL.oakDark, -0.35, 0.76, 1.19);
+    b.box(0.98, 0.14, 0.18, PAL.quoin, -0.35, 1.42, 1.20);
+    b.windowLit(0.68, 1.04, 1.19, 0.42, 0.42, 0.08, 'z');
   },
 
   kit_comus_bell_chapel(b) {
@@ -616,18 +707,23 @@ const ASSETS = {
   },
 
   kit_castellas_garrison_hall(b) {
-    // Inner bailey rectangular stone hall/chapel
+    // Inner bailey rectangular coursed-stone hall/chapel with quoins & rear windows
     b.box(4.86, 0.85, 3.24, PAL.stoneC, 0, -0.25, 0);
-    b.box(4.62, 2.48, 2.98, PAL.stoneA, 0, 1.40, 0);
+    b.box(4.62, 2.48, 2.98, PAL.stoneB, 0, 1.40, 0);
+    b.stoneCourse(4.56, 2.42, 0.14, 0.18, 1.48, 7, 5);
+    b.stoneCourse(4.56, 2.42, 0.14, 0.18, -1.48, 7, 5);
+    b.cornerQuoins(2.34, 1.52, 0.18, 2.44, 6);
     for (const sx of [-1.5, 0, 1.5]) {
       b.box(0.34, 2.35, 0.24, PAL.stoneB, sx, 1.32, 1.56);
       b.box(0.34, 2.35, 0.24, PAL.stoneB, sx, 1.32, -1.56);
     }
-    b.prismZ(2.96, 0, [[-2.31, 2.62], [2.31, 2.62], [0, 3.85]], PAL.stoneB);
-    b.gableRoof(4.66, 3.00, 2.60, 3.88, 0, PAL.slateA, PAL.slateB, PAL.stoneC, 0.26, 0.22);
-    b.box(1.06, 1.56, 0.12, PAL.oakDark, 0, 0.92, 1.52);
-    b.windowLit(-1.12, 1.56, 1.52, 0.42, 0.64, 0.08, 'z', PAL.stoneC);
-    b.windowLit(1.12, 1.56, 1.52, 0.42, 0.64, 0.08, 'z', PAL.stoneC);
+    b.prismZ(2.96, 0, [[-2.31, 2.62], [2.31, 2.62], [0, 3.85]], PAL.stoneA);
+    b.gableRoof(4.66, 3.00, 2.60, 3.88, 0, PAL.slateA, PAL.slateB, PAL.stoneC, 0.28, 0.24);
+    b.box(1.06, 1.56, 0.14, PAL.oakDark, 0, 0.92, 1.53);
+    b.windowLit(-1.12, 1.56, 1.54, 0.42, 0.64, 0.08, 'z', PAL.stoneC);
+    b.windowLit(1.12, 1.56, 1.54, 0.42, 0.64, 0.08, 'z', PAL.stoneC);
+    b.windowLit(-0.85, 1.56, -1.54, 0.42, 0.64, 0.08, 'z', PAL.stoneC);
+    b.windowLit(0.85, 1.56, -1.54, 0.42, 0.64, 0.08, 'z', PAL.stoneC);
   },
 
   kit_castellas_timber_stables(b) {
@@ -686,6 +782,9 @@ const ASSETS = {
     b.box(0.92, 0.28, 0.92, PAL.stoneA, 0, 0.58, 0);
     b.box(0.28, 2.25, 0.28, PAL.quoin, 0, 1.82, 0);
     b.box(1.06, 0.24, 0.24, PAL.quoin, 0, 2.48, 0);
+    // Low weathered stone burial ledger slab beside the churchyard cross (media_1798584396571_80e2574f.jpg!)
+    b.box(0.88, 0.22, 1.72, PAL.stoneB, 1.15, 0.09, 0.45, 0.08);
+    b.box(0.76, 0.08, 1.58, PAL.quoin, 1.15, 0.22, 0.45, 0.08);
   },
 
   kit_cliff_watch_cairn(b) {
@@ -947,315 +1046,291 @@ const ASSETS = {
     for (const sx of [-2.45, 2.45]) for (const sz of [-2.45, 2.45]) b.brazierFire(sx, 0.64, sz, 1.05);
   },
 
-  // === 4. SCULPTED FACETED PYRENEAN KARST LIMESTONE CLIFFS, MOUNTAIN MASSIFS, ARCHES & WALKABLE TIERS ===
+  // === 4. SCULPTED WEATHERED BLOCKY STRATIFIED PYRENEAN LIMESTONE CLIFFS, CANYONS, ARCH & WALKABLE TIERS ===
   kit_limestone_cliff_face(b) {
-    // Broad angular chiseled sunlit pale-limestone outcrop face (Montaillou bluffs, Pine Crossroads, Abbey)
-    // Bounds: X=[-2.80, 2.80], Z=[-1.80, 1.80], Y=[-3.20, 4.00]
-    const bounds = { minX: -2.80, maxX: 2.80, minY: -3.20, maxY: 4.00, minZ: -1.80, maxZ: 1.80 };
-    const k = new KarstCluster(3101, { bounds, turfBlend: 0.36, turfMinY: 2.05, ochre: 0.16, strataFreq: 2.05 });
+    // Chiseled angular weathered warm-grey limestone bluff outcrop (Montaillou bluffs, Crossroads, Abbey)
+    // ZERO pointed cones, ZERO floating green strips! Flush olive-turf ONLY on top horizontal bench faces.
+    // Bounds: X=[-2.80, 2.80], Z=[-1.80, 1.80], Y=[-3.20, 3.60] | Budget: <= 550 tris
+    const bounds = { minX: -2.80, maxX: 2.80, minY: -3.20, maxY: 3.60, minZ: -1.80, maxZ: 1.80 };
+    const k = new KarstCluster(3101, { bounds, turfBlend: 0.62, turfMinY: 1.85, ochre: 0.18, strataFreq: 2.05 });
 
-    // Deep continuous battered limestone rear anchor slab
-    k.slab({ x: 0.0, y: 0.15, z: -0.68, w: 5.50, h: 6.70, d: 2.15, segX: 3, segY: 2, segZ: 2, taperTopX: 0.90, taperTopZ: 0.72, shearZ: -0.16, topSlopeZ: -0.18, ridgePeak: 0.35, ridgeOffX: -0.12, chisel: 0.16 });
-    // 3 broad chiseled diagonal rock outcrop faces jutting out at 55-70° (matching Montaillou wall rocks!)
-    k.crag({ x: -1.68, yBottom: -3.20, yTop: 3.48, z: 0.18, w: 2.70, d: 2.55, segX: 3, peakOffX: 0.18, peakOffZ: -0.34, ridgeWidthX: 0.40, ridgeDepthZ: 0.28, sideDropL: 0.32, sideDropR: 0.18, frontSlope: 0.32 });
-    k.crag({ x: 0.08, yBottom: -3.20, yTop: 4.00, z: 0.38, w: 3.00, d: 2.72, segX: 3, peakOffX: -0.12, peakOffZ: -0.38, ridgeWidthX: 0.36, ridgeDepthZ: 0.26, sideDropL: 0.22, sideDropR: 0.28, frontSlope: 0.36 });
-    k.crag({ x: 1.72, yBottom: -3.20, yTop: 3.25, z: 0.14, w: 2.60, d: 2.48, segX: 3, peakOffX: -0.22, peakOffZ: -0.32, ridgeWidthX: 0.42, ridgeDepthZ: 0.28, sideDropL: 0.18, sideDropR: 0.34, frontSlope: 0.30 });
-    // Crisp projecting angular bedrock ribs & lower talus wedges (+Z)
-    k.slab({ x: -1.28, y: 0.22, z: 1.05, w: 2.45, h: 2.75, d: 1.52, rotY: 0.16, taperTopX: 0.78, taperTopZ: 0.60, shearZ: -0.28, topSlopeX: 0.14, topSlopeZ: -0.24, chisel: 0.22 });
-    k.slab({ x: 0.12, y: 0.55, z: 1.18, w: 2.15, h: 2.65, d: 1.38, rotY: -0.08, taperTopX: 0.74, taperTopZ: 0.56, shearZ: -0.30, topSlopeX: -0.10, topSlopeZ: -0.26, chisel: 0.22 });
-    k.slab({ x: 1.24, y: -0.02, z: 1.08, w: 2.48, h: 2.50, d: 1.48, rotY: -0.18, taperTopX: 0.76, taperTopZ: 0.60, shearZ: -0.28, topSlopeX: -0.14, topSlopeZ: -0.22, chisel: 0.22 });
-    // Thin sunlit olive-meadow grass lip draping across upper sloped shoulder
-    k.turf({ x: -0.92, y: 3.18, z: -0.52, w: 2.55, h: 0.38, d: 1.45, rotY: 0.08, slopeX: 0.10, slopeZ: -0.18, mound: 0.14 });
-    k.turf({ x: 1.12, y: 2.95, z: -0.58, w: 2.35, h: 0.36, d: 1.38, rotY: -0.10, slopeX: -0.12, slopeZ: -0.16, mound: 0.12 });
+    // Deep continuous battered limestone rear anchor slab (broad blunt stepped top)
+    k.slab({ x: 0.0, y: 0.15, z: -0.78, w: 5.45, h: 6.70, d: 2.02, segX: 3, segY: 2, segZ: 2, taperTopX: 0.92, taperTopZ: 0.84, shearZ: -0.09, topSlopeX: 0.04, topSlopeZ: -0.08, chisel: 0.14, turfBlend: 0.56, turfMinY: 2.7 });
+    // 3 broad vertically-cleaved blocky weathered limestone bluff shoulders (varied flat-stepped tops: 2.75 / 3.55 / 2.95)
+    k.slab({ x: -1.68, y: -0.22, z: 0.16, w: 2.35, h: 5.95, d: 2.15, segX: 3, segY: 2, segZ: 2, rotY: 0.08, taperTopX: 0.88, taperTopZ: 0.84, shearZ: -0.10, topSlopeX: 0.08, topSlopeZ: -0.09, strataStep: 0.09, fissure: 0.08, chisel: 0.16, turfBlend: 0.50, turfMinY: 2.3 });
+    k.slab({ x: 0.06, y: 0.18, z: 0.28, w: 2.48, h: 6.75, d: 2.25, segX: 3, segY: 2, segZ: 2, rotY: -0.05, taperTopX: 0.90, taperTopZ: 0.84, shearZ: -0.10, topSlopeX: -0.05, topSlopeZ: -0.10, strataStep: 0.10, fissure: 0.08, chisel: 0.16, turfBlend: 0.58, turfMinY: 2.9 });
+    k.slab({ x: 1.72, y: -0.12, z: 0.10, w: 2.28, h: 6.15, d: 2.08, segX: 3, segY: 2, segZ: 2, rotY: -0.09, taperTopX: 0.88, taperTopZ: 0.84, shearZ: -0.09, topSlopeX: -0.09, topSlopeZ: -0.08, strataStep: 0.09, fissure: 0.08, chisel: 0.16, turfBlend: 0.50, turfMinY: 2.4 });
+    // 3 lower jutting angular bedrock ledges rooting the bluff cleanly into hillsides (+Z)
+    k.slab({ x: -1.38, y: -0.82, z: 1.06, w: 2.25, h: 4.75, d: 1.48, segX: 2, segY: 2, segZ: 1, rotY: 0.12, taperTopX: 0.86, taperTopZ: 0.78, shearZ: -0.14, topSlopeX: 0.10, topSlopeZ: -0.12, chisel: 0.18, turfBlend: 0.25, turfMinY: 1.3 });
+    k.slab({ x: 0.14, y: -0.68, z: 1.16, w: 2.05, h: 5.05, d: 1.38, segX: 2, segY: 2, segZ: 1, rotY: -0.06, taperTopX: 0.86, taperTopZ: 0.76, shearZ: -0.14, topSlopeX: -0.06, topSlopeZ: -0.12, chisel: 0.18, turfBlend: 0.25, turfMinY: 1.4 });
+    k.slab({ x: 1.42, y: -0.92, z: 1.04, w: 2.18, h: 4.55, d: 1.44, segX: 2, segY: 2, segZ: 1, rotY: -0.13, taperTopX: 0.86, taperTopZ: 0.78, shearZ: -0.14, topSlopeX: -0.10, topSlopeZ: -0.11, chisel: 0.18, turfBlend: 0.22, turfMinY: 1.2 });
     k.emitTo(b, 'matte');
   },
 
   kit_cliff_wall_tall_a(b) {
-    // Sunlit terraced Pyrenean karst mountain escarpment & cirque massif (Variant A)
-    // Wide overlapping base + receding horizontal limestone strata + olive-turf benches + jagged peaked crest
-    // Bounds: X=[-4.60, 4.60], Z=[-3.20, 3.20], Y=[-3.80, 10.80]
-    const bounds = { minX: -4.60, maxX: 4.60, minY: -3.80, maxY: 10.80, minZ: -3.20, maxZ: 3.20 };
-    const k = new KarstCluster(4101, { bounds, turfBlend: 0.34, turfMinY: 2.1, ochre: 0.17, strataFreq: 1.55 });
+    // Weathered blocky horizontally-stratified Pyrenean limestone escarpment massif (Variant A)
+    // 3 receding terraced blocky limestone tiers, crisp vertical cleavage joints, blunt stepped plateau shoulders!
+    // ZERO pointed cone spikes! ZERO floating green diving-boards! Flush olive-turf ONLY on top benches (ny > 0.72).
+    // Bounds: X=[-4.60, 4.60], Z=[-3.20, 3.20], Y=[-3.80, 9.20] | Budget: <= 1,300 tris
+    const bounds = { minX: -4.60, maxX: 4.60, minY: -3.80, maxY: 9.20, minZ: -3.20, maxZ: 3.20 };
+    const k = new KarstCluster(4101, { bounds, turfBlend: 0.64, turfMinY: 2.4, ochre: 0.19, strataFreq: 1.65 });
 
-    // Solid deep receding mountain backing core (guarantees zero see-through gaps from any angle)
-    k.slab({ x: -2.05, y: 1.55, z: -1.65, w: 5.10, h: 10.70, d: 3.05, segX: 3, segY: 2, segZ: 2, taperTopX: 0.88, taperTopZ: 0.72, shearZ: -0.16, topSlopeX: 0.14, topSlopeZ: -0.16, chisel: 0.14 });
-    k.slab({ x: 2.05, y: 1.75, z: -1.72, w: 5.10, h: 11.10, d: 2.98, segX: 3, segY: 2, segZ: 2, taperTopX: 0.88, taperTopZ: 0.72, shearZ: -0.16, topSlopeX: -0.12, topSlopeZ: -0.16, chisel: 0.14 });
+    // Solid deep receding backing massif core (zero see-through gaps from any angle)
+    k.slab({ x: -2.12, y: 2.15, z: -1.85, w: 4.95, h: 11.90, d: 2.65, segX: 2, segY: 2, segZ: 2, taperTopX: 0.94, taperTopZ: 0.86, shearZ: -0.06, topSlopeX: 0.05, topSlopeZ: -0.07, chisel: 0.12, turfBlend: 0.75, turfMinY: 7.4 });
+    k.slab({ x: 2.12, y: 2.40, z: -1.90, w: 4.95, h: 12.40, d: 2.58, segX: 2, segY: 2, segZ: 2, taperTopX: 0.94, taperTopZ: 0.86, shearZ: -0.06, topSlopeX: -0.05, topSlopeZ: -0.07, chisel: 0.12, turfBlend: 0.75, turfMinY: 7.8 });
 
-    // TIER 0: Lower forward-projecting horizontally-stratified pale-limestone bench (y: -3.8..+2.9, z: +0.1..+3.15)
-    k.slab({ x: -2.78, y: -0.45, z: 1.28, w: 3.75, h: 6.70, d: 3.05, segX: 3, segY: 2, segZ: 2, rotY: 0.08, taperTopX: 0.88, taperTopZ: 0.76, shearZ: -0.18, topSlopeX: 0.08, topSlopeZ: -0.14, strataStep: 0.12, fissure: 0.09, chisel: 0.18 });
-    k.slab({ x: 0.12, y: -0.55, z: 1.52, w: 3.85, h: 6.50, d: 3.10, segX: 3, segY: 2, segZ: 2, rotY: -0.06, taperTopX: 0.86, taperTopZ: 0.74, shearZ: -0.20, topSlopeX: -0.06, topSlopeZ: -0.16, strataStep: 0.12, fissure: 0.10, chisel: 0.18 });
-    k.slab({ x: 2.86, y: -0.35, z: 1.18, w: 3.65, h: 6.90, d: 2.95, segX: 3, segY: 2, segZ: 2, rotY: 0.10, taperTopX: 0.88, taperTopZ: 0.76, shearZ: -0.18, topSlopeX: -0.10, topSlopeZ: -0.14, strataStep: 0.12, fissure: 0.09, chisel: 0.18 });
-    // Basal angular diagonal talus spurs jutting at cliff foot
-    k.slab({ x: -1.65, y: 0.05, z: 2.38, w: 2.85, h: 2.85, d: 1.68, rotY: 0.18, taperTopX: 0.76, taperTopZ: 0.56, shearZ: -0.32, topSlopeX: 0.12, topSlopeZ: -0.28, chisel: 0.22 });
-    k.slab({ x: 1.78, y: -0.05, z: 2.42, w: 2.90, h: 2.70, d: 1.62, rotY: -0.20, taperTopX: 0.74, taperTopZ: 0.58, shearZ: -0.30, topSlopeX: -0.12, topSlopeZ: -0.26, chisel: 0.22 });
+    // TIER 0: Lower forward-projecting vertically-cleaved limestone cliff wall (Y: -3.80 .. +2.75..3.25, Z: +0.1 .. +3.10)
+    k.slab({ x: -3.22, y: -0.45, z: 1.38, w: 2.85, h: 6.70, d: 2.95, segX: 3, segY: 2, segZ: 2, rotY: 0.05, taperTopX: 0.92, taperTopZ: 0.86, shearZ: -0.08, topSlopeX: 0.06, topSlopeZ: -0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.15, turfBlend: 0.50, turfMinY: 2.5 });
+    k.slab({ x: -0.95, y: -0.25, z: 1.72, w: 2.75, h: 7.10, d: 2.88, segX: 3, segY: 2, segZ: 2, rotY: -0.04, taperTopX: 0.92, taperTopZ: 0.86, shearZ: -0.08, topSlopeX: -0.04, topSlopeZ: -0.09, strataStep: 0.11, fissure: 0.09, chisel: 0.15, turfBlend: 0.52, turfMinY: 2.8 });
+    k.slab({ x: 1.28, y: -0.52, z: 1.35, w: 2.68, h: 6.55, d: 2.85, segX: 3, segY: 2, segZ: 2, rotY: 0.06, taperTopX: 0.91, taperTopZ: 0.85, shearZ: -0.08, topSlopeX: 0.05, topSlopeZ: -0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.15, turfBlend: 0.48, turfMinY: 2.3 });
+    k.slab({ x: 3.30, y: -0.35, z: 1.56, w: 2.65, h: 6.90, d: 2.90, segX: 3, segY: 2, segZ: 2, rotY: -0.06, taperTopX: 0.92, taperTopZ: 0.86, shearZ: -0.08, topSlopeX: -0.06, topSlopeZ: -0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.15, turfBlend: 0.50, turfMinY: 2.6 });
+    // Basal blocky talus plinths grounding cliff toe into valley grass
+    k.slab({ x: -1.92, y: -1.25, z: 2.45, w: 2.75, h: 5.10, d: 1.50, segX: 2, segY: 2, segZ: 1, rotY: 0.10, taperTopX: 0.86, taperTopZ: 0.76, shearZ: -0.14, topSlopeX: 0.08, topSlopeZ: -0.12, chisel: 0.18, turfBlend: 0.25, turfMinY: 0.9 });
+    k.slab({ x: 2.05, y: -1.35, z: 2.42, w: 2.70, h: 4.90, d: 1.48, segX: 2, segY: 2, segZ: 1, rotY: -0.11, taperTopX: 0.86, taperTopZ: 0.76, shearZ: -0.14, topSlopeX: -0.08, topSlopeZ: -0.12, chisel: 0.18, turfBlend: 0.25, turfMinY: 0.8 });
 
-    // TURF TERRACE 1: Sunlit olive-meadow grass shelves tucked onto the lower horizontal rock bench
-    k.turf({ x: -2.18, y: 2.78, z: 1.42, w: 4.05, h: 0.44, d: 1.68, rotY: 0.06, slopeX: 0.06, slopeZ: -0.14, mound: 0.16 });
-    k.turf({ x: 2.02, y: 2.92, z: 1.32, w: 3.85, h: 0.44, d: 1.62, rotY: -0.08, slopeX: -0.08, slopeZ: -0.14, mound: 0.16 });
+    // TIER 1: Mid receding horizontally-bedded limestone wall (Y: +1.60 .. +5.65..6.35, Z: -1.4 .. +1.75)
+    k.slab({ x: -3.15, y: 3.78, z: 0.15, w: 2.95, h: 4.35, d: 2.75, segX: 3, segY: 2, segZ: 2, rotY: -0.05, taperTopX: 0.91, taperTopZ: 0.84, shearZ: -0.10, topSlopeX: 0.06, topSlopeZ: -0.09, strataStep: 0.10, fissure: 0.08, chisel: 0.16, turfBlend: 0.56, turfMinY: 5.4 });
+    k.slab({ x: -0.82, y: 3.98, z: 0.48, w: 2.85, h: 4.75, d: 2.70, segX: 3, segY: 2, segZ: 2, rotY: 0.04, taperTopX: 0.90, taperTopZ: 0.84, shearZ: -0.10, topSlopeX: -0.04, topSlopeZ: -0.09, strataStep: 0.11, fissure: 0.09, chisel: 0.16, turfBlend: 0.58, turfMinY: 5.8 });
+    k.slab({ x: 1.36, y: 3.65, z: 0.08, w: 2.78, h: 4.20, d: 2.68, segX: 3, segY: 2, segZ: 2, rotY: -0.05, taperTopX: 0.91, taperTopZ: 0.84, shearZ: -0.10, topSlopeX: 0.05, topSlopeZ: -0.09, strataStep: 0.10, fissure: 0.08, chisel: 0.16, turfBlend: 0.54, turfMinY: 5.2 });
+    k.slab({ x: 3.25, y: 3.88, z: 0.36, w: 2.70, h: 4.55, d: 2.65, segX: 3, segY: 2, segZ: 2, rotY: 0.06, taperTopX: 0.90, taperTopZ: 0.84, shearZ: -0.10, topSlopeX: -0.07, topSlopeZ: -0.09, strataStep: 0.10, fissure: 0.08, chisel: 0.16, turfBlend: 0.56, turfMinY: 5.6 });
+    // Chiseled mid-cliff projecting vertical rock buttress ribs (broad blunt shoulders, ZERO cones!)
+    k.slab({ x: -2.05, y: 3.35, z: 1.15, w: 1.85, h: 3.65, d: 1.42, segX: 2, segY: 2, segZ: 1, rotY: 0.10, taperTopX: 0.88, taperTopZ: 0.80, shearZ: -0.12, topSlopeX: 0.08, topSlopeZ: -0.10, chisel: 0.18, turfBlend: 0.42, turfMinY: 4.6 });
+    k.slab({ x: 2.28, y: 3.25, z: 1.08, w: 1.82, h: 3.50, d: 1.38, segX: 2, segY: 2, segZ: 1, rotY: -0.10, taperTopX: 0.88, taperTopZ: 0.80, shearZ: -0.12, topSlopeX: -0.08, topSlopeZ: -0.10, chisel: 0.18, turfBlend: 0.42, turfMinY: 4.5 });
 
-    // TIER 1: Mid receding terraced pale-limestone escarpment wall (y: +1.6..+6.4, z: -1.8..+1.7)
-    k.slab({ x: -2.68, y: 3.85, z: 0.08, w: 3.85, h: 4.75, d: 2.85, segX: 3, segY: 2, segZ: 2, rotY: -0.08, taperTopX: 0.84, taperTopZ: 0.72, shearZ: -0.24, topSlopeX: 0.10, topSlopeZ: -0.16, strataStep: 0.12, fissure: 0.09, chisel: 0.18 });
-    k.slab({ x: 0.24, y: 4.05, z: 0.34, w: 4.05, h: 5.05, d: 2.90, segX: 3, segY: 2, segZ: 2, rotY: 0.07, taperTopX: 0.84, taperTopZ: 0.70, shearZ: -0.25, topSlopeX: -0.08, topSlopeZ: -0.16, strataStep: 0.12, fissure: 0.09, chisel: 0.18 });
-    k.slab({ x: 2.82, y: 3.72, z: -0.02, w: 3.70, h: 4.65, d: 2.75, segX: 3, segY: 2, segZ: 2, rotY: -0.10, taperTopX: 0.85, taperTopZ: 0.72, shearZ: -0.24, topSlopeX: -0.10, topSlopeZ: -0.16, strataStep: 0.11, fissure: 0.09, chisel: 0.18 });
-    // Projecting mid-cliff chiseled fracture ribs for rich concept-art rock relief
-    k.crag({ x: -0.95, yBottom: 1.50, yTop: 6.15, z: 0.92, w: 2.45, d: 2.15, rotY: 0.14, peakOffX: -0.18, peakOffZ: -0.32, ridgeWidthX: 0.38, ridgeDepthZ: 0.26, sideDropL: 0.28, sideDropR: 0.24, frontSlope: 0.28 });
-    k.crag({ x: 1.88, yBottom: 1.45, yTop: 5.95, z: 0.84, w: 2.40, d: 2.08, rotY: -0.16, peakOffX: 0.16, peakOffZ: -0.30, ridgeWidthX: 0.40, ridgeDepthZ: 0.26, sideDropL: 0.24, sideDropR: 0.30, frontSlope: 0.26 });
-
-    // TURF TERRACE 2: Mid-cliff olive-meadow grassy ledge pockets
-    k.turf({ x: -1.85, y: 5.92, z: 0.12, w: 3.55, h: 0.42, d: 1.48, rotY: -0.05, slopeX: 0.08, slopeZ: -0.15, mound: 0.15 });
-    k.turf({ x: 2.08, y: 5.75, z: 0.04, w: 3.35, h: 0.42, d: 1.42, rotY: 0.07, slopeX: -0.08, slopeZ: -0.15, mound: 0.15 });
-
-    // TIER 2: Upper asymmetric jagged peaked alpine mountain crest (y: +4.5..+10.8, ZERO flat dinner-plates!)
-    k.crag({ x: -3.15, yBottom: 4.40, yTop: 8.95, z: -1.25, w: 3.25, d: 3.05, segX: 3, rotY: 0.10, peakOffX: 0.24, peakOffZ: -0.36, ridgeWidthX: 0.30, ridgeDepthZ: 0.20, sideDropL: 0.34, sideDropR: 0.22, frontSlope: 0.30 });
-    k.crag({ x: -1.02, yBottom: 4.65, yTop: 10.15, z: -1.35, w: 3.55, d: 3.25, segX: 3, rotY: -0.08, peakOffX: -0.16, peakOffZ: -0.40, ridgeWidthX: 0.28, ridgeDepthZ: 0.18, sideDropL: 0.26, sideDropR: 0.30, frontSlope: 0.34 });
-    k.crag({ x: 1.32, yBottom: 4.55, yTop: 10.80, z: -1.48, w: 3.85, d: 3.35, segX: 3, rotY: 0.06, peakOffX: 0.12, peakOffZ: -0.42, ridgeWidthX: 0.26, ridgeDepthZ: 0.18, sideDropL: 0.28, sideDropR: 0.34, frontSlope: 0.32 });
-    k.crag({ x: 3.32, yBottom: 4.30, yTop: 8.70, z: -1.18, w: 3.05, d: 2.95, segX: 3, rotY: -0.12, peakOffX: -0.26, peakOffZ: -0.34, ridgeWidthX: 0.32, ridgeDepthZ: 0.22, sideDropL: 0.22, sideDropR: 0.36, frontSlope: 0.28 });
+    // TIER 2: Upper broad blunt chiseled plateau shoulders (stepped across X: 8.15 / 9.15 / 8.70 / 7.95 — ZERO cones!)
+    k.slab({ x: -3.22, y: 6.42, z: -1.18, w: 2.85, h: 3.45, d: 2.85, segX: 3, segY: 2, segZ: 2, rotY: 0.05, taperTopX: 0.88, taperTopZ: 0.82, shearZ: -0.10, topSlopeX: 0.08, topSlopeZ: -0.08, topBevel: 0.08, strataStep: 0.09, fissure: 0.08, chisel: 0.16, turfBlend: 0.78, turfMinY: 7.5 });
+    k.slab({ x: -0.92, y: 6.95, z: -1.35, w: 3.05, h: 4.40, d: 2.95, segX: 3, segY: 2, segZ: 2, rotY: -0.04, taperTopX: 0.87, taperTopZ: 0.82, shearZ: -0.10, topSlopeX: -0.05, topSlopeZ: -0.09, topBevel: 0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.16, turfBlend: 0.80, turfMinY: 8.4 });
+    k.slab({ x: 1.48, y: 6.72, z: -1.15, w: 2.95, h: 3.95, d: 2.88, segX: 3, segY: 2, segZ: 2, rotY: 0.04, taperTopX: 0.88, taperTopZ: 0.82, shearZ: -0.10, topSlopeX: 0.06, topSlopeZ: -0.08, topBevel: 0.08, strataStep: 0.09, fissure: 0.08, chisel: 0.16, turfBlend: 0.78, turfMinY: 8.0 });
+    k.slab({ x: 3.35, y: 6.28, z: -1.05, w: 2.65, h: 3.35, d: 2.75, segX: 3, segY: 2, segZ: 2, rotY: -0.06, taperTopX: 0.88, taperTopZ: 0.82, shearZ: -0.10, topSlopeX: -0.08, topSlopeZ: -0.08, topBevel: 0.08, strataStep: 0.09, fissure: 0.08, chisel: 0.16, turfBlend: 0.76, turfMinY: 7.3 });
 
     k.emitTo(b, 'matte');
   },
 
   kit_cliff_wall_tall_b(b) {
-    // Sunlit terraced Pyrenean karst mountain escarpment & cirque massif (Variant B — distinct asymmetric summit)
-    // Bounds: X=[-4.60, 4.60], Z=[-3.20, 3.20], Y=[-3.80, 11.20]
-    const bounds = { minX: -4.60, maxX: 4.60, minY: -3.80, maxY: 11.20, minZ: -3.20, maxZ: 3.20 };
-    const k = new KarstCluster(4207, { bounds, turfBlend: 0.34, turfMinY: 2.1, ochre: 0.18, strataFreq: 1.62 });
+    // Weathered blocky horizontally-stratified Pyrenean limestone escarpment massif (Variant B)
+    // Distinct asymmetric stepped plateau shoulders (9.45 / 8.35 / 9.10 / 8.40) interlocking seamlessly with Variant A!
+    // Bounds: X=[-4.60, 4.60], Z=[-3.20, 3.20], Y=[-3.80, 9.50] | Budget: <= 1,300 tris
+    const bounds = { minX: -4.60, maxX: 4.60, minY: -3.80, maxY: 9.50, minZ: -3.20, maxZ: 3.20 };
+    const k = new KarstCluster(4207, { bounds, turfBlend: 0.64, turfMinY: 2.4, ochre: 0.20, strataFreq: 1.72 });
 
-    // Solid deep receding mountain spine (slightly offset in Z from Variant A for zero-Z-fight interlocking)
-    k.slab({ x: -2.08, y: 1.75, z: -1.78, w: 5.15, h: 11.10, d: 2.95, segX: 3, segY: 2, segZ: 2, taperTopX: 0.88, taperTopZ: 0.72, shearZ: -0.16, topSlopeX: 0.12, topSlopeZ: -0.16, chisel: 0.14 });
-    k.slab({ x: 2.08, y: 1.48, z: -1.62, w: 5.15, h: 10.55, d: 3.05, segX: 3, segY: 2, segZ: 2, taperTopX: 0.88, taperTopZ: 0.72, shearZ: -0.16, topSlopeX: -0.14, topSlopeZ: -0.16, chisel: 0.14 });
+    // Solid deep receding backing massif core (offset slightly in Z from Variant A for zero-Z-fight interlocking)
+    k.slab({ x: -2.10, y: 2.45, z: -1.92, w: 4.95, h: 12.50, d: 2.55, segX: 2, segY: 2, segZ: 2, taperTopX: 0.94, taperTopZ: 0.86, shearZ: -0.06, topSlopeX: 0.04, topSlopeZ: -0.07, chisel: 0.12, turfBlend: 0.76, turfMinY: 7.9 });
+    k.slab({ x: 2.10, y: 2.20, z: -1.80, w: 4.95, h: 12.00, d: 2.65, segX: 2, segY: 2, segZ: 2, taperTopX: 0.94, taperTopZ: 0.86, shearZ: -0.06, topSlopeX: -0.05, topSlopeZ: -0.07, chisel: 0.12, turfBlend: 0.76, turfMinY: 7.4 });
 
-    // TIER 0: Lower forward-projecting horizontally-stratified pale-limestone bench
-    k.slab({ x: -2.85, y: -0.50, z: 1.15, w: 3.70, h: 6.60, d: 2.98, segX: 3, segY: 2, segZ: 2, rotY: -0.09, taperTopX: 0.87, taperTopZ: 0.75, shearZ: -0.19, topSlopeX: 0.10, topSlopeZ: -0.15, strataStep: 0.12, fissure: 0.09, chisel: 0.18 });
-    k.slab({ x: -0.05, y: -0.40, z: 1.38, w: 3.80, h: 6.80, d: 3.05, segX: 3, segY: 2, segZ: 2, rotY: 0.08, taperTopX: 0.86, taperTopZ: 0.74, shearZ: -0.18, topSlopeX: 0.06, topSlopeZ: -0.15, strataStep: 0.12, fissure: 0.09, chisel: 0.18 });
-    k.slab({ x: 2.75, y: -0.32, z: 1.56, w: 3.80, h: 6.96, d: 3.10, segX: 3, segY: 2, segZ: 2, rotY: -0.07, taperTopX: 0.86, taperTopZ: 0.74, shearZ: -0.20, topSlopeX: -0.10, topSlopeZ: -0.16, strataStep: 0.12, fissure: 0.09, chisel: 0.18 });
-    // Basal angular talus rock spurs
-    k.slab({ x: -1.85, y: -0.10, z: 2.32, w: 2.80, h: 2.60, d: 1.62, rotY: -0.18, taperTopX: 0.75, taperTopZ: 0.56, shearZ: -0.30, topSlopeX: 0.12, topSlopeZ: -0.26, chisel: 0.22 });
-    k.slab({ x: 1.55, y: 0.12, z: 2.48, w: 2.95, h: 2.95, d: 1.66, rotY: 0.16, taperTopX: 0.76, taperTopZ: 0.58, shearZ: -0.32, topSlopeX: -0.12, topSlopeZ: -0.28, chisel: 0.22 });
+    // TIER 0: Lower vertically-cleaved limestone strata blocks
+    k.slab({ x: -3.28, y: -0.32, z: 1.54, w: 2.75, h: 6.95, d: 2.92, segX: 3, segY: 2, segZ: 2, rotY: -0.05, taperTopX: 0.92, taperTopZ: 0.86, shearZ: -0.08, topSlopeX: 0.05, topSlopeZ: -0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.15, turfBlend: 0.50, turfMinY: 2.6 });
+    k.slab({ x: -1.12, y: -0.58, z: 1.32, w: 2.70, h: 6.45, d: 2.82, segX: 3, segY: 2, segZ: 2, rotY: 0.06, taperTopX: 0.91, taperTopZ: 0.85, shearZ: -0.08, topSlopeX: 0.04, topSlopeZ: -0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.15, turfBlend: 0.48, turfMinY: 2.2 });
+    k.slab({ x: 1.15, y: -0.22, z: 1.68, w: 2.82, h: 7.15, d: 2.95, segX: 3, segY: 2, segZ: 2, rotY: -0.04, taperTopX: 0.92, taperTopZ: 0.86, shearZ: -0.08, topSlopeX: -0.05, topSlopeZ: -0.09, strataStep: 0.11, fissure: 0.09, chisel: 0.15, turfBlend: 0.52, turfMinY: 2.8 });
+    k.slab({ x: 3.25, y: -0.48, z: 1.38, w: 2.70, h: 6.65, d: 2.85, segX: 3, segY: 2, segZ: 2, rotY: 0.05, taperTopX: 0.92, taperTopZ: 0.86, shearZ: -0.08, topSlopeX: -0.06, topSlopeZ: -0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.15, turfBlend: 0.50, turfMinY: 2.4 });
+    // Basal blocky talus rock plinths
+    k.slab({ x: -2.15, y: -1.32, z: 2.40, w: 2.68, h: 4.95, d: 1.48, segX: 2, segY: 2, segZ: 1, rotY: -0.10, taperTopX: 0.86, taperTopZ: 0.76, shearZ: -0.14, topSlopeX: 0.08, topSlopeZ: -0.12, chisel: 0.18, turfBlend: 0.25, turfMinY: 0.8 });
+    k.slab({ x: 1.82, y: -1.20, z: 2.48, w: 2.78, h: 5.20, d: 1.50, segX: 2, segY: 2, segZ: 1, rotY: 0.09, taperTopX: 0.86, taperTopZ: 0.76, shearZ: -0.14, topSlopeX: -0.08, topSlopeZ: -0.12, chisel: 0.18, turfBlend: 0.26, turfMinY: 1.0 });
 
-    // TURF TERRACE 1: Olive-meadow turf benches
-    k.turf({ x: -1.88, y: 2.76, z: 1.28, w: 3.95, h: 0.44, d: 1.64, rotY: -0.06, slopeX: 0.08, slopeZ: -0.14, mound: 0.16 });
-    k.turf({ x: 2.25, y: 3.02, z: 1.52, w: 3.75, h: 0.44, d: 1.60, rotY: 0.08, slopeX: -0.08, slopeZ: -0.14, mound: 0.16 });
+    // TIER 1: Mid receding horizontally-bedded limestone wall
+    k.slab({ x: -3.22, y: 3.95, z: 0.40, w: 2.85, h: 4.70, d: 2.70, segX: 3, segY: 2, segZ: 2, rotY: 0.05, taperTopX: 0.90, taperTopZ: 0.84, shearZ: -0.10, topSlopeX: 0.06, topSlopeZ: -0.09, strataStep: 0.11, fissure: 0.09, chisel: 0.16, turfBlend: 0.58, turfMinY: 5.7 });
+    k.slab({ x: -1.02, y: 3.62, z: 0.06, w: 2.82, h: 4.15, d: 2.68, segX: 3, segY: 2, segZ: 2, rotY: -0.05, taperTopX: 0.91, taperTopZ: 0.84, shearZ: -0.10, topSlopeX: 0.05, topSlopeZ: -0.09, strataStep: 0.10, fissure: 0.08, chisel: 0.16, turfBlend: 0.54, turfMinY: 5.1 });
+    k.slab({ x: 1.22, y: 4.02, z: 0.45, w: 2.90, h: 4.85, d: 2.75, segX: 3, segY: 2, segZ: 2, rotY: 0.04, taperTopX: 0.90, taperTopZ: 0.84, shearZ: -0.10, topSlopeX: -0.05, topSlopeZ: -0.09, strataStep: 0.11, fissure: 0.09, chisel: 0.16, turfBlend: 0.58, turfMinY: 5.9 });
+    k.slab({ x: 3.22, y: 3.72, z: 0.14, w: 2.75, h: 4.30, d: 2.65, segX: 3, segY: 2, segZ: 2, rotY: -0.06, taperTopX: 0.91, taperTopZ: 0.84, shearZ: -0.10, topSlopeX: -0.06, topSlopeZ: -0.09, strataStep: 0.10, fissure: 0.08, chisel: 0.16, turfBlend: 0.55, turfMinY: 5.3 });
+    // Chiseled mid-cliff projecting vertical rock buttress ribs (broad blunt shoulders, ZERO cones!)
+    k.slab({ x: -2.18, y: 3.45, z: 1.12, w: 1.80, h: 3.75, d: 1.40, segX: 2, segY: 2, segZ: 1, rotY: -0.09, taperTopX: 0.88, taperTopZ: 0.80, shearZ: -0.12, topSlopeX: 0.08, topSlopeZ: -0.10, chisel: 0.18, turfBlend: 0.42, turfMinY: 4.7 });
+    k.slab({ x: 0.15, y: 3.30, z: 1.18, w: 1.88, h: 3.55, d: 1.42, segX: 2, segY: 2, segZ: 1, rotY: 0.08, taperTopX: 0.88, taperTopZ: 0.80, shearZ: -0.12, topSlopeX: -0.06, topSlopeZ: -0.10, chisel: 0.18, turfBlend: 0.42, turfMinY: 4.5 });
 
-    // TIER 1: Mid receding terraced limestone escarpment wall
-    k.slab({ x: -2.75, y: 3.98, z: 0.18, w: 3.85, h: 4.95, d: 2.85, segX: 3, segY: 2, segZ: 2, rotY: 0.08, taperTopX: 0.84, taperTopZ: 0.71, shearZ: -0.24, topSlopeX: 0.08, topSlopeZ: -0.16, strataStep: 0.12, fissure: 0.09, chisel: 0.18 });
-    k.slab({ x: 0.12, y: 3.72, z: -0.04, w: 3.95, h: 4.60, d: 2.78, segX: 3, segY: 2, segZ: 2, rotY: -0.07, taperTopX: 0.85, taperTopZ: 0.72, shearZ: -0.25, topSlopeX: 0.06, topSlopeZ: -0.16, strataStep: 0.12, fissure: 0.09, chisel: 0.18 });
-    k.slab({ x: 2.78, y: 4.02, z: 0.28, w: 3.75, h: 5.00, d: 2.88, segX: 3, segY: 2, segZ: 2, rotY: 0.09, taperTopX: 0.83, taperTopZ: 0.70, shearZ: -0.24, topSlopeX: -0.10, topSlopeZ: -0.16, strataStep: 0.12, fissure: 0.09, chisel: 0.18 });
-    // Projecting mid-cliff chiseled fracture ribs
-    k.crag({ x: -1.65, yBottom: 1.55, yTop: 6.25, z: 0.88, w: 2.48, d: 2.12, rotY: -0.14, peakOffX: 0.16, peakOffZ: -0.32, ridgeWidthX: 0.38, ridgeDepthZ: 0.26, sideDropL: 0.24, sideDropR: 0.28, frontSlope: 0.28 });
-    k.crag({ x: 1.25, yBottom: 1.48, yTop: 6.05, z: 0.94, w: 2.42, d: 2.16, rotY: 0.15, peakOffX: -0.18, peakOffZ: -0.30, ridgeWidthX: 0.40, ridgeDepthZ: 0.26, sideDropL: 0.28, sideDropR: 0.24, frontSlope: 0.26 });
-
-    // TURF TERRACE 2: Mid-cliff olive-meadow grassy shelves
-    k.turf({ x: -2.12, y: 6.12, z: 0.14, w: 3.45, h: 0.42, d: 1.44, rotY: 0.06, slopeX: 0.08, slopeZ: -0.15, mound: 0.15 });
-    k.turf({ x: 1.88, y: 5.88, z: 0.18, w: 3.60, h: 0.42, d: 1.46, rotY: -0.07, slopeX: -0.08, slopeZ: -0.15, mound: 0.15 });
-
-    // TIER 2: Upper asymmetric jagged peaked alpine mountain crest (dominant left-center summit 11.2m!)
-    k.crag({ x: -3.35, yBottom: 4.45, yTop: 8.85, z: -1.18, w: 3.10, d: 2.95, segX: 3, rotY: -0.10, peakOffX: 0.26, peakOffZ: -0.34, ridgeWidthX: 0.30, ridgeDepthZ: 0.22, sideDropL: 0.34, sideDropR: 0.20, frontSlope: 0.30 });
-    k.crag({ x: -1.35, yBottom: 4.70, yTop: 11.20, z: -1.52, w: 3.95, d: 3.38, segX: 3, rotY: 0.08, peakOffX: -0.10, peakOffZ: -0.44, ridgeWidthX: 0.25, ridgeDepthZ: 0.18, sideDropL: 0.30, sideDropR: 0.34, frontSlope: 0.34 });
-    k.crag({ x: 0.92, yBottom: 4.40, yTop: 8.80, z: -1.28, w: 3.35, d: 3.05, segX: 3, rotY: -0.06, peakOffX: 0.18, peakOffZ: -0.36, ridgeWidthX: 0.32, ridgeDepthZ: 0.22, sideDropL: 0.26, sideDropR: 0.24, frontSlope: 0.28 });
-    k.crag({ x: 2.88, yBottom: 4.55, yTop: 10.05, z: -1.42, w: 3.55, d: 3.18, segX: 3, rotY: 0.10, peakOffX: -0.18, peakOffZ: -0.38, ridgeWidthX: 0.28, ridgeDepthZ: 0.20, sideDropL: 0.24, sideDropR: 0.36, frontSlope: 0.32 });
+    // TIER 2: Upper broad blunt chiseled plateau shoulders (stepped across X: 9.45 / 8.35 / 9.10 / 8.40 — ZERO cones!)
+    k.slab({ x: -3.10, y: 7.08, z: -1.32, w: 3.00, h: 4.65, d: 2.92, segX: 3, segY: 2, segZ: 2, rotY: -0.04, taperTopX: 0.87, taperTopZ: 0.82, shearZ: -0.10, topSlopeX: 0.06, topSlopeZ: -0.08, topBevel: 0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.16, turfBlend: 0.80, turfMinY: 8.6 });
+    k.slab({ x: -0.85, y: 6.55, z: -1.12, w: 2.85, h: 3.65, d: 2.82, segX: 3, segY: 2, segZ: 2, rotY: 0.05, taperTopX: 0.88, taperTopZ: 0.82, shearZ: -0.10, topSlopeX: 0.05, topSlopeZ: -0.08, topBevel: 0.08, strataStep: 0.09, fissure: 0.08, chisel: 0.16, turfBlend: 0.78, turfMinY: 7.7 });
+    k.slab({ x: 1.42, y: 6.92, z: -1.30, w: 2.95, h: 4.35, d: 2.90, segX: 3, segY: 2, segZ: 2, rotY: -0.05, taperTopX: 0.87, taperTopZ: 0.82, shearZ: -0.10, topSlopeX: -0.05, topSlopeZ: -0.09, topBevel: 0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.16, turfBlend: 0.80, turfMinY: 8.4 });
+    k.slab({ x: 3.30, y: 6.58, z: -1.15, w: 2.65, h: 3.70, d: 2.78, segX: 3, segY: 2, segZ: 2, rotY: 0.06, taperTopX: 0.88, taperTopZ: 0.82, shearZ: -0.10, topSlopeX: -0.07, topSlopeZ: -0.08, topBevel: 0.08, strataStep: 0.09, fissure: 0.08, chisel: 0.16, turfBlend: 0.78, turfMinY: 7.8 });
 
     k.emitTo(b, 'matte');
   },
 
   kit_cliff_crag_buttress(b) {
-    // Wide blocky horizontally-stratified sunlit pale-limestone canyon wall & bluff outcrop massif
-    // 3 receding rock strata ledges, fractured faces, diagonal talus spurs, sloped olive-grass top
-    // Bounds: X=[-3.60, 3.60], Z=[-3.00, 3.00], Y=[-5.50, 5.80]
-    const bounds = { minX: -3.60, maxX: 3.60, minY: -5.50, maxY: 5.80, minZ: -3.00, maxZ: 3.00 };
-    const k = new KarstCluster(4309, { bounds, turfBlend: 0.36, turfMinY: 1.8, ochre: 0.16, strataFreq: 1.75 });
+    // Broad stratified blocky weathered limestone canyon wall (Gorges de la Frau walls & Montaillou escarpments)
+    // Crisp flat-stepped horizontal strata ledges descending cleanly to -5.5m, flush olive-turf ONLY on top plateau faces!
+    // ZERO pointed cones! ZERO floating green diving-boards!
+    // Bounds: X=[-3.60, 3.60], Z=[-3.00, 3.00], Y=[-5.50, 5.20] | Budget: <= 950 tris
+    const bounds = { minX: -3.60, maxX: 3.60, minY: -5.50, maxY: 5.20, minZ: -3.00, maxZ: 3.00 };
+    const k = new KarstCluster(4309, { bounds, turfBlend: 0.62, turfMinY: 2.2, ochre: 0.18, strataFreq: 1.75 });
 
-    // TIER 0: Deep massive lower canyon & cliff limestone strata base (y: -5.50..+1.95)
-    k.slab({ x: -1.78, y: -1.80, z: -0.12, w: 3.70, h: 7.40, d: 4.65, segX: 3, segY: 3, segZ: 2, rotY: 0.06, taperTopX: 0.90, taperTopZ: 0.84, shearZ: -0.10, topSlopeX: 0.06, topSlopeZ: -0.12, strataStep: 0.12, fissure: 0.09, chisel: 0.17 });
-    k.slab({ x: 0.18, y: -1.75, z: 0.24, w: 3.85, h: 7.50, d: 4.75, segX: 3, segY: 3, segZ: 2, rotY: -0.05, taperTopX: 0.89, taperTopZ: 0.82, shearZ: -0.12, topSlopeX: -0.05, topSlopeZ: -0.14, strataStep: 0.12, fissure: 0.10, chisel: 0.17 });
-    k.slab({ x: 1.85, y: -1.85, z: -0.16, w: 3.55, h: 7.30, d: 4.55, segX: 3, segY: 3, segZ: 2, rotY: 0.08, taperTopX: 0.90, taperTopZ: 0.84, shearZ: -0.10, topSlopeX: -0.08, topSlopeZ: -0.12, strataStep: 0.12, fissure: 0.09, chisel: 0.17 });
-    // Diagonal angular talus rock spurs at lower front foot (+Z)
-    k.slab({ x: -1.52, y: -0.35, z: 2.15, w: 2.55, h: 3.15, d: 1.72, rotY: 0.20, taperTopX: 0.74, taperTopZ: 0.56, shearZ: -0.30, topSlopeX: 0.12, topSlopeZ: -0.26, chisel: 0.22 });
-    k.slab({ x: 1.48, y: -0.48, z: 2.10, w: 2.50, h: 2.95, d: 1.68, rotY: -0.22, taperTopX: 0.74, taperTopZ: 0.56, shearZ: -0.28, topSlopeX: -0.12, topSlopeZ: -0.26, chisel: 0.22 });
+    // TIER 0: Massive vertically-cleaved lower canyon limestone wall descending cleanly to Y = -5.50
+    k.slab({ x: -2.05, y: -1.65, z: -0.08, w: 3.15, h: 7.70, d: 4.75, segX: 3, segY: 3, segZ: 2, rotY: 0.04, taperTopX: 0.93, taperTopZ: 0.88, shearZ: -0.06, topSlopeX: 0.05, topSlopeZ: -0.07, strataStep: 0.10, fissure: 0.08, chisel: 0.15, turfBlend: 0.35, turfMinY: 1.8 });
+    k.slab({ x: 0.08, y: -1.55, z: 0.28, w: 3.18, h: 7.90, d: 4.82, segX: 3, segY: 3, segZ: 2, rotY: -0.04, taperTopX: 0.92, taperTopZ: 0.88, shearZ: -0.06, topSlopeX: -0.04, topSlopeZ: -0.08, strataStep: 0.11, fissure: 0.09, chisel: 0.15, turfBlend: 0.38, turfMinY: 2.0 });
+    k.slab({ x: 2.08, y: -1.72, z: -0.12, w: 3.08, h: 7.55, d: 4.65, segX: 3, segY: 3, segZ: 2, rotY: 0.05, taperTopX: 0.93, taperTopZ: 0.88, shearZ: -0.06, topSlopeX: -0.05, topSlopeZ: -0.07, strataStep: 0.10, fissure: 0.08, chisel: 0.15, turfBlend: 0.35, turfMinY: 1.7 });
+    // Lower canyon base rock steps jutting cleanly into river/talus (+Z)
+    k.slab({ x: -1.55, y: -3.05, z: 2.15, w: 2.65, h: 4.90, d: 1.65, segX: 2, segY: 2, segZ: 1, rotY: 0.08, taperTopX: 0.88, taperTopZ: 0.80, shearZ: -0.10, topSlopeX: 0.07, topSlopeZ: -0.10, chisel: 0.17, turfBlend: 0.0 });
+    k.slab({ x: 1.52, y: -3.15, z: 2.12, w: 2.60, h: 4.70, d: 1.62, segX: 2, segY: 2, segZ: 1, rotY: -0.09, taperTopX: 0.88, taperTopZ: 0.80, shearZ: -0.10, topSlopeX: -0.07, topSlopeZ: -0.10, chisel: 0.17, turfBlend: 0.0 });
 
-    // Lower front olive-meadow grass terrace cushion
-    k.turf({ x: 0.08, y: 1.85, z: 1.62, w: 3.65, h: 0.42, d: 1.45, rotY: -0.04, slopeX: -0.06, slopeZ: -0.14, mound: 0.14 });
+    // TIER 1: Mid receding horizontally-stratified canyon ledge wall (Y: +1.20 .. +3.85..4.25)
+    k.slab({ x: -1.85, y: 2.62, z: -0.62, w: 3.35, h: 2.85, d: 3.65, segX: 3, segY: 2, segZ: 2, rotY: -0.05, taperTopX: 0.91, taperTopZ: 0.84, shearZ: -0.09, topSlopeX: 0.06, topSlopeZ: -0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.16, turfBlend: 0.55, turfMinY: 3.6 });
+    k.slab({ x: 0.12, y: 2.75, z: -0.35, w: 3.15, h: 3.05, d: 3.55, segX: 3, segY: 2, segZ: 2, rotY: 0.03, taperTopX: 0.90, taperTopZ: 0.84, shearZ: -0.09, topSlopeX: 0.03, topSlopeZ: -0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.16, turfBlend: 0.58, turfMinY: 3.8 });
+    k.slab({ x: 1.92, y: 2.52, z: -0.58, w: 3.25, h: 2.75, d: 3.58, segX: 3, segY: 2, segZ: 2, rotY: 0.06, taperTopX: 0.91, taperTopZ: 0.84, shearZ: -0.09, topSlopeX: -0.06, topSlopeZ: -0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.16, turfBlend: 0.55, turfMinY: 3.5 });
 
-    // TIER 1: Mid receding horizontal limestone strata bench (y: +1.15..+4.25)
-    k.slab({ x: -1.62, y: 2.68, z: -0.58, w: 3.55, h: 3.15, d: 3.65, segX: 3, segY: 2, segZ: 2, rotY: -0.07, taperTopX: 0.86, taperTopZ: 0.76, shearZ: -0.20, topSlopeX: 0.10, topSlopeZ: -0.16, strataStep: 0.11, fissure: 0.09, chisel: 0.18 });
-    k.slab({ x: 1.48, y: 2.55, z: -0.48, w: 3.65, h: 3.05, d: 3.55, segX: 3, segY: 2, segZ: 2, rotY: 0.08, taperTopX: 0.86, taperTopZ: 0.76, shearZ: -0.22, topSlopeX: -0.10, topSlopeZ: -0.16, strataStep: 0.11, fissure: 0.09, chisel: 0.18 });
-    k.slab({ x: 0.05, y: 2.82, z: -0.25, w: 3.45, h: 3.25, d: 3.35, segX: 3, segY: 2, segZ: 2, rotY: 0.04, taperTopX: 0.84, taperTopZ: 0.74, shearZ: -0.22, topSlopeX: 0.04, topSlopeZ: -0.18, strataStep: 0.12, fissure: 0.09, chisel: 0.18 });
-
-    // TIER 2: Upper sloped rocky crag shoulder & sunlit olive-meadow rim (y: +3.10..+5.80)
-    k.crag({ x: -1.05, yBottom: 3.05, yTop: 5.80, z: -1.35, w: 3.45, d: 3.10, segX: 3, rotY: 0.08, peakOffX: -0.14, peakOffZ: -0.32, ridgeWidthX: 0.42, ridgeDepthZ: 0.34, sideDropL: 0.24, sideDropR: 0.28, frontSlope: 0.26 });
-    k.crag({ x: 1.42, yBottom: 2.95, yTop: 5.15, z: -1.18, w: 3.25, d: 2.95, segX: 3, rotY: -0.10, peakOffX: 0.18, peakOffZ: -0.28, ridgeWidthX: 0.46, ridgeDepthZ: 0.36, sideDropL: 0.22, sideDropR: 0.30, frontSlope: 0.24 });
-    // Sloped sunlit olive-meadow grass caps resting on the upper rock shoulders
-    k.turf({ x: -0.82, y: 4.52, z: -0.32, w: 3.20, h: 0.42, d: 1.85, rotY: 0.06, slopeX: 0.10, slopeZ: -0.16, mound: 0.15 });
-    k.turf({ x: 1.38, y: 4.22, z: -0.22, w: 3.05, h: 0.40, d: 1.78, rotY: -0.08, slopeX: -0.10, slopeZ: -0.16, mound: 0.14 });
+    // TIER 2: Broad blunt chiseled upper canyon rim plateau blocks (varied flat shoulders: 4.75 / 5.18 / 4.55 — ZERO spikes!)
+    k.slab({ x: -1.88, y: 3.92, z: -1.48, w: 3.15, h: 1.75, d: 2.95, segX: 2, segY: 1, segZ: 2, rotY: 0.04, taperTopX: 0.90, taperTopZ: 0.84, shearZ: -0.08, topSlopeX: 0.06, topSlopeZ: -0.07, topBevel: 0.07, chisel: 0.16, turfBlend: 0.78, turfMinY: 4.3 });
+    k.slab({ x: 0.15, y: 4.18, z: -1.58, w: 3.25, h: 2.02, d: 2.85, segX: 2, segY: 1, segZ: 2, rotY: -0.03, taperTopX: 0.90, taperTopZ: 0.84, shearZ: -0.08, topSlopeX: -0.04, topSlopeZ: -0.07, topBevel: 0.07, chisel: 0.16, turfBlend: 0.80, turfMinY: 4.7 });
+    k.slab({ x: 1.98, y: 3.78, z: -1.45, w: 3.05, h: 1.62, d: 2.92, segX: 2, segY: 1, segZ: 2, rotY: -0.05, taperTopX: 0.90, taperTopZ: 0.84, shearZ: -0.08, topSlopeX: -0.06, topSlopeZ: -0.07, topBevel: 0.07, chisel: 0.16, turfBlend: 0.76, turfMinY: 4.2 });
 
     k.emitTo(b, 'matte');
   },
 
   kit_canyon_natural_arch_bridge(b) {
-    // Hero Gorges de la Frau sunlit pale-limestone natural rock arch bridge (05_gorges_frau_angled.jpg)
-    // Visual bounds: X=[-10.80, 10.80], Z=[-3.25, 3.25], Y=[-12.50, 2.05]
+    // Hero Gorges de la Frau weathered warm-grey limestone natural rock arch bridge (05_gorges_frau_angled.jpg)
+    // ZERO castle-battlement teeth! Continuous low organic rugged limestone rim curbs bordering a smooth dusty-tan dirt track!
+    // Visual bounds: X=[-10.80, 10.80], Z=[-3.25, 3.25], Y=[-12.50, 1.86]
     // PRESERVES EXACT WalkSurfaceSpec: arch_bridge x0=-8.0, x1=8.0, z0=-1.35, z1=1.35, endY=0.10, crownY=1.35
-    const bounds = { minX: -10.80, maxX: 10.80, minY: -12.50, maxY: 2.05, minZ: -3.25, maxZ: 3.25 };
+    const bounds = { minX: -10.80, maxX: 10.80, minY: -12.50, maxY: 1.86, minZ: -3.25, maxZ: 3.25 };
     const evalDeckY = (lx) => {
       const u = Math.min(1, Math.abs(lx) / (8.0 * 0.96));
       return 0.10 + (1.35 - 0.10) * (1 - u * u);
     };
-    const underDeckBounds = { ...bounds, maxYFn: (vx) => evalDeckY(vx) - 0.08 };
-    const k = new KarstCluster(4411, { bounds, turfBlend: 0.24, turfMinY: 0.2, ochre: 0.16, strataFreq: 1.55 });
+    const underDeckBounds = { ...bounds, maxYFn: (vx) => evalDeckY(vx) - 0.07 };
+    const k = new KarstCluster(4411, { bounds, turfBlend: 0.55, turfMinY: 0.55, ochre: 0.18, strataFreq: 1.65 });
 
-    // MASSIVE FLARING SUNLIT PALE-LIMESTONE CANYON ABUTMENTS (ZERO thin dark stilts!)
+    // MASSIVE FLARING WEATHERED BLOCKY LIMESTONE CANYON ABUTMENTS (fuse 100% seamlessly into gorge walls!)
     for (const sx of [-1, 1]) {
-      // Outer deep cliff-wall anchor massif descending all the way to y = -12.50 with horizontal strata courses
+      // Outer deep cliff-wall anchor massif descending cleanly to y = -12.50
       k.slab({
-        x: sx * 9.05, y: -6.05, z: 0.0,
-        w: 3.65, h: 12.90, d: 5.95,
+        x: sx * 9.05, y: -6.10, z: 0.0,
+        w: 3.65, h: 12.80, d: 6.10,
         segX: 2, segY: 4, segZ: 2,
-        taperBotX: 1.08, taperBotZ: 1.08, taperTopX: 0.96, taperTopZ: 0.92,
-        shearX: sx * 0.05, shearZ: 0.0, topSlopeX: 0, topSlopeZ: 0,
-        strataStep: 0.11, fissure: 0.08, chisel: 0.14,
+        taperBotX: 1.08, taperBotZ: 1.08, taperTopX: 0.96, taperTopZ: 0.94,
+        shearX: sx * 0.04, shearZ: 0.0, topSlopeX: 0, topSlopeZ: 0,
+        strataStep: 0.10, fissure: 0.08, chisel: 0.14,
+        turfBlend: 0.0,
         bounds: underDeckBounds,
       });
-      // Inner massive canyon buttress flaring downward & outward into gorge walls (x ~ ±6.85, y: -12.50..+0.42)
+      // Inner massive canyon buttress pier flaring downward & outward into gorge walls (x ~ ±6.90)
       k.slab({
-        x: sx * 6.85, y: -5.95, z: 0.04 * sx,
-        w: 3.25, h: 13.05, d: 5.25,
+        x: sx * 6.90, y: -6.05, z: 0.04 * sx,
+        w: 3.35, h: 12.90, d: 5.45,
         segX: 2, segY: 4, segZ: 2,
-        taperBotX: 1.18, taperBotZ: 1.14, taperTopX: 0.92, taperTopZ: 0.88,
-        shearX: -sx * 0.06, shearZ: 0.0, topSlopeX: 0, topSlopeZ: 0,
-        strataStep: 0.12, fissure: 0.09, chisel: 0.15,
+        taperBotX: 1.16, taperBotZ: 1.12, taperTopX: 0.93, taperTopZ: 0.90,
+        shearX: -sx * 0.05, shearZ: 0.0, topSlopeX: 0, topSlopeZ: 0,
+        strataStep: 0.11, fissure: 0.09, chisel: 0.15,
+        turfBlend: 0.0,
         bounds: underDeckBounds,
       });
-      // Chunky diagonal arch springer haunches curving out of massive buttress into the natural arch
+      // Layered overhanging haunch ledges clinging organically beneath the arch springers
       k.slab({
-        x: sx * 5.25, y: -2.45, z: 0.0,
-        w: 3.20, h: 4.90, d: 4.78,
+        x: sx * 5.35, y: -2.55, z: 0.0,
+        w: 2.95, h: 4.40, d: 4.90,
         segX: 2, segY: 2, segZ: 2,
-        rotZ: sx * 0.34,
-        taperTopX: 0.90, taperTopZ: 0.92, shearZ: 0, topSlopeZ: 0,
-        strataStep: 0.10, fissure: 0.07, chisel: 0.16,
-        bounds: underDeckBounds,
-      });
-      k.slab({
-        x: sx * 4.45, y: -0.95, z: 0.05 * sx,
-        w: 2.95, h: 2.90, d: 4.58,
-        segX: 2, segY: 2, segZ: 2,
-        rotZ: sx * 0.28,
+        rotZ: sx * 0.30,
         taperTopX: 0.92, taperTopZ: 0.92, shearZ: 0, topSlopeZ: 0,
-        strataStep: 0.09, fissure: 0.06, chisel: 0.15,
+        strataStep: 0.09, fissure: 0.07, chisel: 0.15,
+        turfBlend: 0.0,
         bounds: underDeckBounds,
       });
-      // Flanking rocky & grassy canyon-rim cheek outcrops outside walkable roadway (|z| >= 1.48)
+      // Flanking rocky canyon-rim cheek shelves outside walkable roadway (|z| >= 1.44, flush top olive-turf tint)
       for (const sz of [-1, 1]) {
         k.slab({
-          x: sx * 9.25, y: 0.35, z: sz * 2.38,
-          w: 3.15, h: 1.95, d: 1.68,
-          taperTopX: 0.86, taperTopZ: 0.80, shearZ: 0, topSlopeZ: -sz * 0.14, chisel: 0.18,
-          bounds: { minX: -10.75, maxX: 10.75, minY: -2.0, maxY: 1.65, minZ: sz > 0 ? 1.44 : -3.22, maxZ: sz > 0 ? 3.22 : -1.44 },
-        });
-        k.turf({
-          x: sx * 9.28, y: 1.32, z: sz * 2.38,
-          w: 2.55, h: 0.36, d: 1.28,
-          slopeZ: -sz * 0.12, mound: 0.12,
-          bounds: { minX: -10.70, maxX: 10.70, minY: 0.15, maxY: 1.85, minZ: sz > 0 ? 1.46 : -3.18, maxZ: sz > 0 ? 3.18 : -1.46 },
+          x: sx * 9.25, y: 0.30, z: sz * 2.38,
+          w: 3.15, h: 2.05, d: 1.68,
+          segX: 2, segY: 1, segZ: 2,
+          taperTopX: 0.88, taperTopZ: 0.84, shearZ: 0, topSlopeZ: -sz * 0.10, chisel: 0.16,
+          turfBlend: 0.68, turfMinY: 0.85,
+          bounds: { minX: -10.75, maxX: 10.75, minY: -2.0, maxY: 1.55, minZ: sz > 0 ? 1.44 : -3.22, maxZ: sz > 0 ? 3.22 : -1.44 },
         });
       }
     }
 
-    // CHUNKY STRATIFIED NATURAL LIMESTONE ARCH VOUSSOIR SLABS (2.4m thick at shoulders, 1.55m at crown!)
-    const archSteps = 9;
-    for (let i = 0; i < archSteps; i++) {
-      const t = i / (archSteps - 1);
-      const ax = -4.25 + t * 8.50;
+    // CONTINUOUS ORGANICALLY SCULPTED NATURAL LIMESTONE ARCH VAULT SPAN (curves smoothly across the gorge!)
+    k.archVault({
+      seed: 4421,
+      x0: -7.25,
+      x1: 7.25,
+      depth: 4.28,
+      segX: 14,
+      segY: 2,
+      segZ: 2,
+      evalDeckY,
+      crownThick: 1.64,
+      midThick: 0.88,
+      springerThick: 3.30,
+      depthFlare: 0.25,
+      noiseAmp: 0.10,
+      bounds: underDeckBounds,
+    });
+    // Subtle layered limestone strata keystone shoulders on arch flanks for authentic fractured rock relief
+    for (const ax of [-3.6, -1.2, 1.3, 3.7]) {
       const dy = evalDeckY(ax);
       const u = Math.abs(ax) / 8.0;
-      const ribThick = 1.58 + u * u * 1.55; // ~1.58m thick at crown, ~2.45m thick at shoulders!
       const slopeAng = Math.atan2(-2 * 1.25 * ax / (7.68 * 7.68), 1);
-      const ribDepth = 4.18 + u * 0.58;
       k.slab({
         x: ax,
-        y: dy - ribThick * 0.52,
-        z: (i % 2 === 0 ? 0.08 : -0.08),
-        w: 1.68,
-        h: ribThick,
-        d: ribDepth,
-        rotZ: slopeAng * 0.78,
-        rotY: (i % 2 === 0 ? 0.04 : -0.04),
-        taperTopX: 0.96, taperTopZ: 0.94,
-        shearZ: 0, topSlopeZ: 0,
-        strataStep: 0.09, fissure: 0.06, chisel: 0.16,
+        y: dy - (0.72 + u * 0.45),
+        z: (ax > 0 ? 0.10 : -0.10),
+        w: 2.05,
+        h: 1.05 + u * 0.55,
+        d: 4.46 + u * 0.35,
+        segX: 2, segY: 1, segZ: 2,
+        rotZ: slopeAng * 0.72,
+        taperTopX: 0.94, taperTopZ: 0.92, shearZ: 0, topSlopeZ: 0,
+        strataStep: 0.07, fissure: 0.06, chisel: 0.15,
+        turfBlend: 0.0,
         bounds: underDeckBounds,
       });
     }
 
-    // CHUNKY SUNLIT PALE-LIMESTONE ROCKY PARAPET LEDGES & SMALL OLIVE-MOSS TUFTS along BOTH edges
+    // CONTINUOUS, LOW, UNBROKEN ORGANIC RUGGED LIMESTONE RIM CURBS ALONG BOTH EDGES (ZERO castle battlements!)
+    // Strictly outside walkable z in [-1.35, 1.35], height 0.22..0.36m above road deck, maxY <= 1.82m!
     for (const sz of [-1, 1]) {
-      for (let i = 0; i < 11; i++) {
-        const cx = -7.45 + (i / 10) * 14.90;
-        const dy = evalDeckY(cx);
-        const h = 0.36 + ((i * 29 + (sz > 0 ? 7 : 3)) % 4) * 0.055;
-        k.slab({
-          x: cx,
-          y: dy + h * 0.34,
-          z: sz * 1.82,
-          w: 1.52,
-          h: h + 0.24,
-          d: 0.84,
-          segX: 1, segY: 1, segZ: 1,
-          rotY: ((i % 3) - 1) * 0.10,
-          taperTopX: 0.88, taperTopZ: 0.82,
-          shearZ: 0, topSlopeZ: -sz * 0.12, chisel: 0.18,
-          bounds: { minX: -8.35, maxX: 8.35, minY: dy - 0.30, maxY: Math.min(1.98, dy + 0.56), minZ: sz > 0 ? 1.38 : -2.32, maxZ: sz > 0 ? 2.32 : -1.38 },
-        });
-      }
-      // Small sunlit olive-moss tufts nestled on shoulder parapets (matching 05_gorges_frau_angled.jpg!)
-      for (const mx of [-6.45, -3.15, 2.95, 6.35]) {
-        const dy = evalDeckY(mx);
-        k.turf({
-          x: mx,
-          y: dy + 0.44,
-          z: sz * 1.86,
-          w: 1.15,
-          h: 0.24,
-          d: 0.62,
-          slopeZ: -sz * 0.10,
-          mound: 0.10,
-          bounds: { minX: -8.20, maxX: 8.20, minY: dy + 0.05, maxY: Math.min(2.02, dy + 0.62), minZ: sz > 0 ? 1.42 : -2.28, maxZ: sz > 0 ? 2.28 : -1.42 },
-        });
-      }
+      k.archCurb({
+        seed: sz > 0 ? 4461 : 4483,
+        x0: -8.35,
+        x1: 8.35,
+        zCenter: sz * 1.72,
+        zSign: sz,
+        width: 0.68,
+        segX: 16,
+        evalDeckY,
+        minAbove: 0.22,
+        maxAbove: 0.36,
+        depthBelow: 0.40,
+        turfBlend: 0.16,
+        turfMinY: 0.25,
+        bounds: {
+          minX: -8.40, maxX: 8.40,
+          minY: -1.0, maxY: 1.82,
+          minZ: sz > 0 ? 1.38 : -2.18,
+          maxZ: sz > 0 ? 2.18 : -1.38,
+        },
+      });
     }
     k.emitTo(b, 'matte');
 
-    // Walkable arched warm dusty-tan footpath & pale-limestone flagstones matching exact arch_bridge profile
+    // Continuous smooth warm dusty-tan dirt footpath across the arch crown (matches exact arch_bridge profile!)
     const deckSegs = 16;
-    const segW = 16.2 / deckSegs;
+    const segW = 16.4 / deckSegs;
     for (let i = 0; i < deckSegs; i++) {
-      const x0 = -8.1 + i * segW;
+      const x0 = -8.2 + i * segW;
       const x1 = x0 + segW;
       const xm = (x0 + x1) * 0.5;
       const y0 = evalDeckY(x0);
       const y1 = evalDeckY(x1);
       const ym = (y0 + y1) * 0.5;
       const ang = Math.atan2(y1 - y0, x1 - x0);
-      const len = Math.hypot(x1 - x0, y1 - y0) + 0.06;
-      // Warm dusty-tan footpath roadway slab (#b7a37e / #a7936e)
-      b.box(len, 0.26, 2.76, i % 2 === 0 ? PAL.dirtA : PAL.dirtB, xm, ym - 0.145, 0, 0, 'matte', 0, ang);
-      // Embedded natural sunlit pale-limestone trail flagstones along the path
-      const fz = ((i % 3) - 1) * 0.52;
-      b.box(len * 0.60, 0.03, 0.78, i % 2 === 0 ? PAL.karstHi : PAL.karstMid, xm, ym - 0.015, fz, 0, 'matte', 0, ang);
+      const len = Math.hypot(x1 - x0, y1 - y0) + 0.08;
+      // Smooth continuous warm dusty-tan dirt track (#a89472 / #9a8665) reaching right up to the inner rock rim curbs
+      b.box(len, 0.28, 2.86, i % 2 === 0 ? PAL.dirtA : PAL.dirtB, xm, ym - 0.15, 0, 0, 'matte', 0, ang);
+      // Subtle weathered warm-grey limestone trail pebbles/edge wear embedded flush into the dirt path
+      const fz = ((i % 3) - 1) * 0.58;
+      b.box(len * 0.48, 0.025, 0.58, i % 2 === 0 ? PAL.karstMid : PAL.dirtDark, xm, ym - 0.015, fz, 0, 'matte', 0, ang);
     }
   },
 
   kit_cliff_ledge_terrace(b) {
-    // Carved 4.9m walkable cliffside ledge pathway + blocky sunlit pale-limestone cliff base + dry-stone parapet
+    // Carved 4.9m walkable cliffside ledge pathway + blocky weathered warm-grey limestone cliff base + dry-stone parapet
     // Exact bounds: X=[-2.45, 2.45], Z=[-1.45, 1.55], Y=[-6.80, 1.15]
     // Matches WalkSurfaceSpec: flat_deck x0=-2.45, x1=2.45, z0=-1.10, z1=1.10, deckY=0.18
     const rockBounds = { minX: -2.45, maxX: 2.45, minY: -6.80, maxY: 0.14, minZ: -1.45, maxZ: 1.54 };
-    const k = new KarstCluster(4513, { bounds: rockBounds, turfBlend: 0.0, ochre: 0.15, strataFreq: 1.85 });
-    // Massive horizontally-stratified pale-limestone cliff blocks under the ledge (ZERO basalt pegs!)
+    const k = new KarstCluster(4513, { bounds: rockBounds, turfBlend: 0.0, ochre: 0.16, strataFreq: 1.85 });
+    // Massive horizontally-stratified weathered warm-grey limestone cliff blocks under the ledge
     k.slab({ x: 0.0, y: -3.35, z: -0.25, w: 4.90, h: 6.95, d: 2.40, taperTopX: 0.99, taperTopZ: 0.96, shearZ: -0.04, topSlopeZ: 0, strataStep: 0.10, fissure: 0.08, chisel: 0.12 });
-    k.slab({ x: -1.18, y: -1.65, z: 0.88, w: 2.55, h: 3.55, d: 1.32, taperTopX: 0.96, taperTopZ: 0.92, shearZ: -0.06, topSlopeZ: 0, strataStep: 0.12, fissure: 0.09, chisel: 0.16 });
-    k.slab({ x: 1.22, y: -1.72, z: 0.86, w: 2.50, h: 3.65, d: 1.30, taperTopX: 0.96, taperTopZ: 0.92, shearZ: -0.06, topSlopeZ: 0, strataStep: 0.12, fissure: 0.08, chisel: 0.16 });
-    k.slab({ x: -0.85, y: -4.95, z: 0.92, w: 3.05, h: 3.70, d: 1.28, taperTopX: 0.96, taperTopZ: 0.90, shearZ: -0.05, topSlopeZ: -0.10, strataStep: 0.11, fissure: 0.08, chisel: 0.16 });
-    k.slab({ x: 1.15, y: -5.05, z: 0.90, w: 2.65, h: 3.55, d: 1.26, taperTopX: 0.95, taperTopZ: 0.90, shearZ: -0.05, topSlopeZ: -0.10, strataStep: 0.11, fissure: 0.08, chisel: 0.16 });
+    k.slab({ x: -1.18, y: -1.65, z: 0.88, w: 2.55, h: 3.55, d: 1.32, taperTopX: 0.96, taperTopZ: 0.92, shearZ: -0.06, topSlopeZ: 0, strataStep: 0.11, fissure: 0.09, chisel: 0.15 });
+    k.slab({ x: 1.22, y: -1.72, z: 0.86, w: 2.50, h: 3.65, d: 1.30, taperTopX: 0.96, taperTopZ: 0.92, shearZ: -0.06, topSlopeZ: 0, strataStep: 0.11, fissure: 0.08, chisel: 0.15 });
+    k.slab({ x: -0.85, y: -4.95, z: 0.92, w: 3.05, h: 3.70, d: 1.28, taperTopX: 0.96, taperTopZ: 0.90, shearZ: -0.05, topSlopeZ: -0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.15 });
+    k.slab({ x: 1.15, y: -5.05, z: 0.90, w: 2.65, h: 3.55, d: 1.26, taperTopX: 0.95, taperTopZ: 0.90, shearZ: -0.05, topSlopeZ: -0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.15 });
     k.emitTo(b, 'matte');
 
     // Walkable compacted warm dusty-tan & flagstone canyon trail (deckY = 0.18 exact across z in [-1.10..1.10])
@@ -1265,11 +1340,11 @@ const ASSETS = {
       const fz = ((i * 3) % 2 === 0 ? 0.24 : -0.28);
       b.box(0.54, 0.04, 0.52, i % 2 === 0 ? PAL.karstHi : PAL.karstMid, fx, 0.165, fz, (i % 3 - 1) * 0.08);
     }
-    // Inner trail-edge pale limestone curb stones (z in [-1.42..-1.14], outside walkable [-1.10..1.10])
+    // Inner trail-edge weathered limestone curb stones (z in [-1.42..-1.14], outside walkable [-1.10..1.10])
     for (let i = 0; i < 6; i++) {
       b.box(0.76, 0.24, 0.28, i % 2 === 0 ? PAL.karstMid : PAL.karstLo, -2.02 + i * 0.81, 0.20, -1.28);
     }
-    // Bright sunlit coursed dry-stone limestone parapet wall along outer +Z canyon edge (z in [1.14..1.52], y = 0.18..1.12)
+    // Coursed weathered warm-grey dry-stone limestone parapet wall along outer +Z canyon edge (z in [1.14..1.52], y = 0.18..1.12)
     b.box(4.88, 0.84, 0.34, PAL.karstLo, 0, 0.56, 1.33);
     b.stoneCourse(4.84, 0.82, 0.38, 0.16, 1.33, 8, 3, [PAL.karstHi, PAL.karstMid, PAL.ashlarA, PAL.ashlarB]);
     for (let i = 0; i < 8; i++) {
@@ -1279,18 +1354,18 @@ const ASSETS = {
   },
 
   kit_cliff_stone_steps(b) {
-    // Carved pale-limestone canyon staircase rising from z=+1.80 (y=0) up to z=-1.80 (y=1.85)
+    // Carved weathered warm-grey limestone canyon staircase rising from z=+1.80 (y=0) up to z=-1.80 (y=1.85)
     // Exact bounds: X=[-1.35, 1.35], Z=[-1.85, 1.85], Y=[-2.80, 2.05]
     // Matches WalkSurfaceSpec: stair_ramp axis='z', x0=-0.92, x1=0.92, z0=-1.80, z1=1.80, lowPos=1.80, highPos=-1.80, yLow=0, yHigh=1.85
     const rockBounds = { minX: -1.34, maxX: 1.34, minY: -2.80, maxY: 1.80, minZ: -1.84, maxZ: 1.84 };
-    const k = new KarstCluster(4617, { bounds: rockBounds, turfBlend: 0.0, ochre: 0.14, strataFreq: 2.0 });
-    // Blocky horizontally-stratified pale-limestone bedrock base supporting the rising steps (ZERO basalt pegs!)
+    const k = new KarstCluster(4617, { bounds: rockBounds, turfBlend: 0.0, ochre: 0.15, strataFreq: 2.0 });
+    // Blocky horizontally-stratified limestone bedrock base supporting the rising steps
     k.slab({ x: 0.0, y: -0.60, z: -1.02, w: 2.66, h: 4.42, d: 1.64, taperTopX: 0.98, taperTopZ: 0.96, shearZ: 0, topSlopeZ: 0, strataStep: 0.09, chisel: 0.12 });
     k.slab({ x: 0.0, y: -1.02, z: 0.06, w: 2.66, h: 3.62, d: 1.80, taperTopX: 0.98, taperTopZ: 0.96, shearZ: 0, topSlopeZ: 0, strataStep: 0.09, chisel: 0.12 });
     k.slab({ x: 0.0, y: -1.42, z: 1.12, w: 2.64, h: 2.76, d: 1.46, taperTopX: 0.98, taperTopZ: 0.96, shearZ: 0, topSlopeZ: 0, strataStep: 0.08, chisel: 0.12 });
     k.emitTo(b, 'matte');
 
-    // 11 carved sunlit pale-limestone stair treads across x in [-0.94, 0.94]
+    // 11 carved weathered warm-grey limestone stair treads across x in [-0.94, 0.94]
     const nSteps = 11;
     const dz = 3.60 / nSteps;
     const dy = 1.85 / nSteps;
@@ -1301,7 +1376,7 @@ const ASSETS = {
       b.box(1.90, treadH, dz + 0.05, i % 2 === 0 ? PAL.karstHi : PAL.karstMid, 0, topY - treadH * 0.5, zCenter);
       b.box(1.86, 0.06, 0.10, PAL.dirtA, 0, topY - 0.03, zCenter + dz * 0.44);
     }
-    // Stepped bright pale-limestone dry-stone side parapets along x in [-1.34,-0.93] & [0.93,1.34]
+    // Stepped weathered limestone dry-stone side parapets along x in [-1.34,-0.93] & [0.93,1.34]
     const pSegs = 6;
     const pdz = 3.64 / pSegs;
     for (const sx of [-1, 1]) {
@@ -1318,35 +1393,33 @@ const ASSETS = {
   },
 
   kit_cliff_overhang_alcove(b) {
-    // Deep carved sunlit pale-limestone cave overhang alcove (05_gorges_frau_angled.jpg)
+    // Deep carved weathered warm-grey limestone cave overhang alcove (05_gorges_frau_angled.jpg)
+    // ZERO floating turf strips! Flush olive-turf ONLY on top plateau brow faces (ny > 0.72).
     // Exact bounds: X=[-3.60, 3.60], Z=[-2.40, 1.60], Y=[-3.50, 6.80]
     // Central alcove x in [-2.10, 2.10], z in [-1.02, 1.55], y in [0.05..3.55] completely open!
     const allBounds = { minX: -3.60, maxX: 3.60, minY: -3.50, maxY: 6.80, minZ: -2.40, maxZ: 1.60 };
-    const k = new KarstCluster(4723, { bounds: allBounds, turfBlend: 0.25, turfMinY: 5.4, ochre: 0.15, strataFreq: 1.75 });
+    const k = new KarstCluster(4723, { bounds: allBounds, turfBlend: 0.68, turfMinY: 5.8, ochre: 0.17, strataFreq: 1.75 });
 
     // Solid horizontally-stratified rear cave wall (z strictly <= -1.08)
     const rearBounds = { ...allBounds, maxZ: -1.08 };
-    k.slab({ x: -1.78, y: 1.65, z: -1.75, w: 3.70, h: 10.20, d: 1.38, taperTopX: 0.96, taperTopZ: 0.94, shearZ: 0, topSlopeZ: -0.08, strataStep: 0.11, fissure: 0.08, chisel: 0.14, bounds: rearBounds });
-    k.slab({ x: 1.78, y: 1.65, z: -1.75, w: 3.70, h: 10.20, d: 1.38, taperTopX: 0.96, taperTopZ: 0.94, shearZ: 0, topSlopeZ: -0.08, strataStep: 0.11, fissure: 0.08, chisel: 0.14, bounds: rearBounds });
+    k.slab({ x: -1.78, y: 1.65, z: -1.75, w: 3.70, h: 10.20, d: 1.38, taperTopX: 0.96, taperTopZ: 0.94, shearZ: 0, topSlopeZ: -0.06, strataStep: 0.10, fissure: 0.08, chisel: 0.14, turfBlend: 0.72, turfMinY: 6.0, bounds: rearBounds });
+    k.slab({ x: 1.78, y: 1.65, z: -1.75, w: 3.70, h: 10.20, d: 1.38, taperTopX: 0.96, taperTopZ: 0.94, shearZ: 0, topSlopeZ: -0.06, strataStep: 0.10, fissure: 0.08, chisel: 0.14, turfBlend: 0.72, turfMinY: 6.0, bounds: rearBounds });
 
-    // Massive blocky stratified pale-limestone cave-mouth buttresses (x <= -2.18 and x >= 2.18, z in [-1.25..1.12])
+    // Massive blocky stratified limestone cave-mouth buttresses (x <= -2.18 and x >= 2.18, z in [-1.25..1.12])
     const leftBounds = { ...allBounds, maxX: -2.18, maxZ: 1.12 };
     const rightBounds = { ...allBounds, minX: 2.18, maxZ: 1.12 };
-    k.slab({ x: -2.88, y: 1.55, z: -0.10, w: 1.48, h: 10.10, d: 2.42, taperTopX: 0.94, taperTopZ: 0.90, shearZ: -0.04, topSlopeZ: -0.10, strataStep: 0.12, fissure: 0.09, chisel: 0.16, bounds: leftBounds });
-    k.slab({ x: 2.88, y: 1.55, z: -0.10, w: 1.48, h: 10.10, d: 2.42, taperTopX: 0.94, taperTopZ: 0.90, shearZ: -0.04, topSlopeZ: -0.10, strataStep: 0.12, fissure: 0.09, chisel: 0.16, bounds: rightBounds });
+    k.slab({ x: -2.88, y: 1.55, z: -0.10, w: 1.48, h: 10.10, d: 2.42, taperTopX: 0.94, taperTopZ: 0.90, shearZ: -0.04, topSlopeZ: -0.08, strataStep: 0.11, fissure: 0.09, chisel: 0.15, turfBlend: 0.65, turfMinY: 5.9, bounds: leftBounds });
+    k.slab({ x: 2.88, y: 1.55, z: -0.10, w: 1.48, h: 10.10, d: 2.42, taperTopX: 0.94, taperTopZ: 0.90, shearZ: -0.04, topSlopeZ: -0.08, strataStep: 0.11, fissure: 0.09, chisel: 0.15, turfBlend: 0.65, turfMinY: 5.9, bounds: rightBounds });
 
-    // Massive projecting horizontally-stratified limestone overhang brow overhead (y in [3.62..6.80], stepped rim)
+    // Massive projecting horizontally-stratified blocky limestone overhang brow overhead (y in [3.62..6.80])
     const roofBounds = { ...allBounds, minY: 3.62 };
-    k.slab({ x: -1.85, y: 5.05, z: 0.16, w: 3.55, h: 2.85, d: 3.05, segX: 3, rotY: 0.05, taperTopX: 0.90, taperTopZ: 0.84, shearZ: -0.10, topSlopeX: 0.10, topSlopeZ: -0.14, strataStep: 0.12, fissure: 0.09, chisel: 0.18, bounds: roofBounds });
-    k.slab({ x: 0.12, y: 5.20, z: 0.32, w: 3.45, h: 3.10, d: 2.95, segX: 3, rotY: -0.04, taperTopX: 0.90, taperTopZ: 0.84, shearZ: -0.10, topSlopeX: -0.06, topSlopeZ: -0.14, ridgePeak: 0.25, strataStep: 0.12, fissure: 0.09, chisel: 0.18, bounds: roofBounds });
-    k.slab({ x: 1.92, y: 4.95, z: 0.14, w: 3.45, h: 2.75, d: 3.00, segX: 3, rotY: 0.06, taperTopX: 0.90, taperTopZ: 0.84, shearZ: -0.10, topSlopeX: -0.12, topSlopeZ: -0.14, strataStep: 0.12, fissure: 0.09, chisel: 0.18, bounds: roofBounds });
-    // Sunlit olive-meadow turf rim perched along top edge of cave cliff brow
-    k.turf({ x: -1.20, y: 6.32, z: -0.22, w: 3.10, h: 0.38, d: 1.72, slopeX: 0.08, slopeZ: -0.14, mound: 0.14, bounds: roofBounds });
-    k.turf({ x: 1.38, y: 6.18, z: -0.26, w: 3.05, h: 0.38, d: 1.68, slopeX: -0.10, slopeZ: -0.14, mound: 0.14, bounds: roofBounds });
+    k.slab({ x: -1.90, y: 5.08, z: 0.14, w: 3.45, h: 2.90, d: 3.05, segX: 2, segY: 2, segZ: 2, rotY: 0.04, taperTopX: 0.92, taperTopZ: 0.86, shearZ: -0.08, topSlopeX: 0.06, topSlopeZ: -0.09, strataStep: 0.11, fissure: 0.08, chisel: 0.16, turfBlend: 0.76, turfMinY: 5.8, bounds: roofBounds });
+    k.slab({ x: 0.08, y: 5.22, z: 0.28, w: 3.35, h: 3.12, d: 2.96, segX: 2, segY: 2, segZ: 2, rotY: -0.03, taperTopX: 0.92, taperTopZ: 0.86, shearZ: -0.08, topSlopeX: -0.04, topSlopeZ: -0.09, strataStep: 0.11, fissure: 0.09, chisel: 0.16, turfBlend: 0.78, turfMinY: 6.0, bounds: roofBounds });
+    k.slab({ x: 1.95, y: 5.02, z: 0.12, w: 3.35, h: 2.80, d: 3.00, segX: 2, segY: 2, segZ: 2, rotY: 0.05, taperTopX: 0.92, taperTopZ: 0.86, shearZ: -0.08, topSlopeX: -0.07, topSlopeZ: -0.09, strataStep: 0.11, fissure: 0.08, chisel: 0.16, turfBlend: 0.76, turfMinY: 5.7, bounds: roofBounds });
 
-    // Deep blocky pale-limestone apron below alcove floor (y in [-3.50..0.02]) so cave never floats
+    // Deep blocky limestone apron below alcove floor (y in [-3.50..0.02]) so cave never floats
     const floorBounds = { ...allBounds, maxY: 0.02 };
-    k.slab({ x: 0.0, y: -1.75, z: -0.28, w: 7.10, h: 3.54, d: 3.45, taperTopX: 0.98, taperTopZ: 0.96, shearZ: 0, topSlopeZ: 0, strataStep: 0.09, chisel: 0.12, bounds: floorBounds });
+    k.slab({ x: 0.0, y: -1.75, z: -0.28, w: 7.10, h: 3.54, d: 3.45, taperTopX: 0.98, taperTopZ: 0.96, shearZ: 0, topSlopeZ: 0, strataStep: 0.09, chisel: 0.12, turfBlend: 0.0, bounds: floorBounds });
     k.emitTo(b, 'matte');
   },
 
@@ -1672,6 +1745,6 @@ for (const [name, fn] of Object.entries(ASSETS)) {
   const out = path.join(MODELS_DIR, `${name}.glb`);
   const info = b.writeGlb(out);
   count++;
-  console.log(`[REDESIGN GLB] ${name}.glb -> ${info.tris} tris | X=[${info.min[0].toFixed(2)},${info.max[0].toFixed(2)}] Y=[${info.min[1].toFixed(2)},${info.max[1].toFixed(2)}] Z=[${info.min[2].toFixed(2)},${info.max[2].toFixed(2)}]`);
+  console.log(`[REDESIGN GLB] ${name}.glb -> ${info.tris} tris | X=[${info.min[0].toFixed(2)},${info.max[0].toFixed(2)}] Y=[${info.min[1].toFixed(2)},${info.max[1].toFixed(2)}] Z=[${info.min[2].toFixed(2)},${info.max[2].toFixed(2)}] | sRGB Lum med=${info.medLum.toFixed(1)} (p10=${info.p10Lum.toFixed(1)}, p90=${info.p90Lum.toFixed(1)})`);
 }
 console.log(`BUILT ${count} REDESIGN GLB ASSETS OK.`);

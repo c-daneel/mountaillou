@@ -217,13 +217,18 @@ try {
       const poolLen = g.streamer.sharedPointLights.length;
       const anchorCount = g.streamer.lightAnchors.length;
       const dynCount = g.streamer.dynamicLightAnchors.length;
+      const origDist = g.sceneMgr.camState.dist;
+      g.streamer.updateActiveLightPool(g.sceneMgr.camState.target.x, g.sceneMgr.camState.target.z, performance.now() * 0.001, 95, true);
+      const zoomedOutWorldLights = g.streamer.activeWorldLightCount;
+      g.streamer.updateActiveLightPool(g.sceneMgr.camState.target.x, g.sceneMgr.camState.target.z, performance.now() * 0.001, origDist, true);
       await setHour(origH);
-      return { poolLen, anchorCount, dynCount, daySum, nightSum, nightActive, daySun, nightSun };
+      return { poolLen, anchorCount, dynCount, daySum, nightSum, nightActive, daySun, nightSun, zoomedOutWorldLights };
     });
     assert.equal(nightLightCheck.poolLen, 8, `Expected fixed 8-light pool, got ${nightLightCheck.poolLen}`);
     assert.ok(nightLightCheck.anchorCount >= 40, `Expected >=40 overworld static light anchors, got ${nightLightCheck.anchorCount}`);
     assert.ok(nightLightCheck.dynCount >= 1, `Expected >=1 dynamic character light (Mireille lantern staff), got ${nightLightCheck.dynCount}`);
     assert.ok(nightLightCheck.nightActive >= 6, `Expected >=6 active point lights in Montaillou at night, got ${nightLightCheck.nightActive}`);
+    assert.ok(nightLightCheck.zoomedOutWorldLights >= 28, `Expected >=28 zoomed-out GPU world lights in Montaillou at night, got ${nightLightCheck.zoomedOutWorldLights}`);
     assert.ok(nightLightCheck.nightSum > nightLightCheck.daySum * 4, `Expected night point-light total (${nightLightCheck.nightSum.toFixed(1)}) > 4x midday (${nightLightCheck.daySum.toFixed(1)})`);
     assert.ok(nightLightCheck.nightSun < nightLightCheck.daySun * 0.4, `Expected night moon directional light (${nightLightCheck.nightSun.toFixed(2)}) < 40% of midday sun (${nightLightCheck.daySun.toFixed(2)})`);
 
