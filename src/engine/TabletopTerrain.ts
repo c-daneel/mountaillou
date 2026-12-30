@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { assetUrl } from '../core/dataLoader';
 import type { CliffGeneratorParams, CliffRockPreset, GameSettings, MountainRockMode, RockVisualStyle, WorldZoneData } from '../core/types';
 import { getAssetFootprint } from '../world/footprints';
+import { setActiveCliffPhysicsConfig } from '../world/WorldPhysics';
 import { buildRiverSystem, CANONICAL_WORLD_SEED, ensureZoneTerrainUnpacked } from '../world/worldMath';
 import { resolveGroundAtlas, setDefaultBiomeAtlasImage } from './GroundTextureStyles';
 import { getDetailTexture, WORLD_LIGHT_FIELD_PARS_GLSL, worldLightFieldUniforms } from './MaterialEnhancer';
@@ -117,6 +118,7 @@ export function syncTerrainCliffStyle(settings: GameSettings): boolean {
   if (sig === currentCliffSig) return false;
   currentRockStyle = settings.rockStyle; currentMountainRockMode = settings.mountainRockMode;
   currentCliffPreset = settings.cliffPreset; currentCliffParams = { ...settings.cliffParams }; currentCliffSig = sig;
+  setActiveCliffPhysicsConfig({ preset: currentCliffPreset, params: currentCliffParams, rockStyle: currentRockStyle, mountainMode: currentMountainRockMode });
   for (const rebuild of liveCliffRebuilders) rebuild();
   return true;
 }

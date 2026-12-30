@@ -7,17 +7,9 @@ export interface RockStyleDef { id: RockVisualStyle; icon: string; label: string
 export interface MountainModeDef { id: MountainRockMode; label: string; }
 export interface CliffPalette { base: number; hi: number; lo: number; crevice: number; accent: number; turf: number; turfHi: number; }
 export interface CliffPresetDef { id: CliffRockPreset; icon: string; label: string; shortDesc: string; palette: CliffPalette; params: CliffGeneratorParams; }
-export interface CliffFaceSample {
-  gx: number; gz: number; wx: number; wy: number; wz: number; nx: number; ny: number; nz: number; slope: number;
-  yLow: number; yHigh: number; isToe: boolean; isCrest: boolean; clearance: number; ceilingY?: number; regionId: string; tileType: number;
-  isWallSupport?: boolean; h00?: number; h10?: number; h01?: number; h11?: number; w00?: number; w10?: number; w01?: number; w11?: number;
-}
-export interface CliffSelectionFilter {
-  bounds?: { x0: number; z0: number; x1: number; z1: number }; faceMask?: Uint8Array; explicitFaces?: CliffFaceSample[];
-  regionIds?: Set<string>; minSlope?: number; rockStyle?: RockVisualStyle; mountainMode?: MountainRockMode;
-}
+export interface CliffFaceSample { gx: number; gz: number; wx: number; wy: number; wz: number; nx: number; ny: number; nz: number; slope: number; yLow: number; yHigh: number; isToe: boolean; isCrest: boolean; clearance: number; ceilingY?: number; regionId: string; tileType: number; isWallSupport?: boolean; h00?: number; h10?: number; h01?: number; h11?: number; w00?: number; w10?: number; w01?: number; w11?: number; }
+export interface CliffSelectionFilter { bounds?: { x0: number; z0: number; x1: number; z1: number }; faceMask?: Uint8Array; explicitFaces?: CliffFaceSample[]; regionIds?: Set<string>; minSlope?: number; rockStyle?: RockVisualStyle; mountainMode?: MountainRockMode; }
 export interface CliffGeometryOutput { geometry: THREE.BufferGeometry; rockCount: number; triCount: number; nearCliffTris?: number; highMountainTris?: number; }
-
 export const ROCK_STYLE_DEFS: RockStyleDef[] = [
   { id: 'classic', icon: '🪨', label: 'Classic Faceted (Current)', shortDesc: 'Original untextured 1m flat-shaded Voronoi rock cliffs & full-detail mountain crust (default).' },
   { id: 'textured_limestone', icon: '🏔️', label: 'Textured Limestone', shortDesc: 'Crisp 1m flat facets with triplanar stone grain, warm ochre tint, soil toe AO, ground-matched grass rims & 4m planar peaks.' },
@@ -27,27 +19,18 @@ export const ROCK_STYLE_DEFS: RockStyleDef[] = [
 ];
 export const ROCK_STYLE_MAP: Record<RockVisualStyle, RockStyleDef> = Object.fromEntries(ROCK_STYLE_DEFS.map((d) => [d.id, d])) as Record<RockVisualStyle, RockStyleDef>;
 export const VALID_ROCK_STYLES = new Set<string>(ROCK_STYLE_DEFS.map((d) => d.id));
-export const MOUNTAIN_MODE_DEFS: MountainModeDef[] = [
-  { id: 'style', label: 'Follow Style' }, { id: 'broad_planar', label: 'Broad Planar Peaks' },
-  { id: 'pure_terrain', label: 'Pure Terrain Peaks' }, { id: 'full_voronoi', label: 'Full Voronoi Crust' },
-];
+export const MOUNTAIN_MODE_DEFS: MountainModeDef[] = [{ id: 'style', label: 'Follow Style' }, { id: 'broad_planar', label: 'Broad Planar Peaks' }, { id: 'pure_terrain', label: 'Pure Terrain Peaks' }, { id: 'full_voronoi', label: 'Full Voronoi Crust' }];
 export const VALID_MOUNTAIN_MODES = new Set<string>(MOUNTAIN_MODE_DEFS.map((d) => d.id));
 export function resolveEffectiveMountainMode(rockStyle: RockVisualStyle, mountainMode: MountainRockMode = 'style'): 'broad_planar' | 'pure_terrain' | 'full_voronoi' {
-  if (mountainMode !== 'style') return mountainMode;
-  return rockStyle === 'classic' ? 'full_voronoi' : rockStyle === 'stratified_karst' ? 'pure_terrain' : 'broad_planar';
+  return mountainMode !== 'style' ? mountainMode : rockStyle === 'classic' ? 'full_voronoi' : rockStyle === 'stratified_karst' ? 'pure_terrain' : 'broad_planar';
 }
-
-const BASE_PARAMS: CliffGeneratorParams = {
-  blockScale: 1.0, density: 1.0, protrusion: 1.0, cleavageSharpness: 0.86, strataStepping: 0.62,
-  strataTilt: 0.08, fissureDepth: 0.56, talusAmount: 0.52, mossCap: 0.50, slopeThreshold: 0.68,
-};
+const BASE_PARAMS: CliffGeneratorParams = { blockScale: 1.0, density: 1.0, protrusion: 1.0, cleavageSharpness: 0.86, strataStepping: 0.62, strataTilt: 0.08, fissureDepth: 0.56, talusAmount: 0.52, mossCap: 0.50, slopeThreshold: 0.68 };
 const PAL_KARST: CliffPalette = { base: 0xa29b8d, hi: 0xc5beb0, lo: 0x736d62, crevice: 0x4b463e, accent: 0xa39274, turf: 0x67793c, turfHi: 0x7e904a };
 const PAL_SLATE: CliffPalette = { base: 0x737880, hi: 0x979da6, lo: 0x494d54, crevice: 0x30343a, accent: 0x897458, turf: 0x5a6b3a, turfHi: 0x6f8148 };
 const PAL_GORGE: CliffPalette = { base: 0x949187, hi: 0xb7b4a8, lo: 0x62645d, crevice: 0x40443e, accent: 0x847c66, turf: 0x4e7235, turfHi: 0x668b43 };
 const PAL_OCHRE: CliffPalette = { base: 0xa0927c, hi: 0xc2b195, lo: 0x726554, crevice: 0x4d4438, accent: 0xaf8b5a, turf: 0x6b7b3c, turfHi: 0x829249 };
 const PAL_GRANITE: CliffPalette = { base: 0x92918e, hi: 0xb8b6b1, lo: 0x646463, crevice: 0x444547, accent: 0x998f80, turf: 0x61733b, turfHi: 0x778947 };
 const PAL_ALPINE: CliffPalette = { base: 0x9a9891, hi: 0xc1bfb8, lo: 0x676661, crevice: 0x454542, accent: 0x908777, turf: 0x687644, turfHi: 0x84915b };
-
 export const CLIFF_PRESET_DEFS: CliffPresetDef[] = [
   { id: 'auto_regional', icon: '🗺️', label: 'Regional Geology', shortDesc: 'Adapts continuous rock geology per region: vertical karst bluffs, mossy gorges, tilted slate & alpine arêtes.', palette: PAL_KARST, params: { ...BASE_PARAMS } },
   { id: 'pyrenean_karst', icon: '🏔️', label: 'Pyrenean Karst', shortDesc: 'Sunlit warm-grey limestone cliff sheets with crisp planar cleavage, faulted ledges & olive shelf turf.', palette: PAL_KARST, params: { ...BASE_PARAMS, strataStepping: 0.72, strataTilt: 0.05 } },
@@ -64,20 +47,12 @@ export const cloneCliffPresetParams = (preset: CliffRockPreset): CliffGeneratorP
 export function clampCliffParams(p: Partial<CliffGeneratorParams> | undefined, base: CliffGeneratorParams): CliffGeneratorParams {
   const n = (v: unknown, fb: number, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fb;
   return {
-    blockScale: n(p?.blockScale, base.blockScale, 0.5, 2.0), density: n(p?.density, base.density, 0.4, 1.75),
-    protrusion: n(p?.protrusion, base.protrusion, 0.3, 1.8), cleavageSharpness: n(p?.cleavageSharpness, base.cleavageSharpness, 0.2, 1.0),
-    strataStepping: n(p?.strataStepping, base.strataStepping, 0.0, 1.0), strataTilt: n(p?.strataTilt, base.strataTilt, -0.6, 0.6),
-    fissureDepth: n(p?.fissureDepth, base.fissureDepth, 0.0, 1.0), talusAmount: n(p?.talusAmount, base.talusAmount, 0.0, 1.0),
-    mossCap: n(p?.mossCap, base.mossCap, 0.0, 1.0), slopeThreshold: n(p?.slopeThreshold, base.slopeThreshold, 0.52, 1.25),
+    blockScale: n(p?.blockScale, base.blockScale, 0.5, 2.0), density: n(p?.density, base.density, 0.4, 1.75), protrusion: n(p?.protrusion, base.protrusion, 0.3, 1.8), cleavageSharpness: n(p?.cleavageSharpness, base.cleavageSharpness, 0.2, 1.0), strataStepping: n(p?.strataStepping, base.strataStepping, 0.0, 1.0),
+    strataTilt: n(p?.strataTilt, base.strataTilt, -0.6, 0.6), fissureDepth: n(p?.fissureDepth, base.fissureDepth, 0.0, 1.0), talusAmount: n(p?.talusAmount, base.talusAmount, 0.0, 1.0), mossCap: n(p?.mossCap, base.mossCap, 0.0, 1.0), slopeThreshold: n(p?.slopeThreshold, base.slopeThreshold, 0.52, 1.25),
   };
 }
-export const getCliffSettingsSignature = (preset: CliffRockPreset, params: CliffGeneratorParams, rockStyle: RockVisualStyle = 'classic', mountainMode: MountainRockMode = 'style'): string =>
-  `${rockStyle}:${mountainMode}:${preset}:${Object.values(params).map((v) => v.toFixed(2)).join(',')}`;
-
-interface RegionGeoStyle {
-  pal: CliffPalette; tiltAdd: number; fissMul: number; mossMul: number; sharpMul: number;
-  pillarAspect: number; strataMul: number; blockScaleMul: number;
-}
+export const getCliffSettingsSignature = (preset: CliffRockPreset, params: CliffGeneratorParams, rockStyle: RockVisualStyle = 'classic', mountainMode: MountainRockMode = 'style'): string => `${rockStyle}:${mountainMode}:${preset}:${Object.values(params).map((v) => v.toFixed(2)).join(',')}`;
+interface RegionGeoStyle { pal: CliffPalette; tiltAdd: number; fissMul: number; mossMul: number; sharpMul: number; pillarAspect: number; strataMul: number; blockScaleMul: number; }
 const REGION_STYLE_MAP: Record<string, RegionGeoStyle> = {
   montaillou: { pal: PAL_KARST, tiltAdd: 0.0, fissMul: 1.05, mossMul: 0.92, sharpMul: 1.06, pillarAspect: 2.35, strataMul: 1.15, blockScaleMul: 1.02 },
   prades_village: { pal: PAL_KARST, tiltAdd: 0.02, fissMul: 0.95, mossMul: 1.02, sharpMul: 1.0, pillarAspect: 2.2, strataMul: 1.10, blockScaleMul: 1.0 },
@@ -104,54 +79,36 @@ const smoothstep = (e0: number, e1: number, x: number) => { const t = clamp((x -
 const srgbLin = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 const hexRgb = (h: number): [number, number, number] => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
 
-function hash3(x: number, y: number, z: number, s: number): number {
-  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(z | 0, 2147483647) + Math.imul(s | 0, 1274126177)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-function hashInt(id: number, salt: number): number {
-  let h = (Math.imul(id | 0, 2246822519) + Math.imul(salt | 0, 3266489917)) | 0;
-  h = Math.imul(h ^ (h >>> 15), 668265263);
-  return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
-}
+function hash3(x: number, y: number, z: number, s: number): number { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(z | 0, 2147483647) + Math.imul(s | 0, 1274126177)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function hashInt(id: number, salt: number): number { let h = (Math.imul(id | 0, 2246822519) + Math.imul(salt | 0, 3266489917)) | 0; h = Math.imul(h ^ (h >>> 15), 668265263); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; }
 function noise3(x: number, y: number, z: number, s: number): number {
-  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz;
-  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), uz = fz * fz * (3 - 2 * fz);
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), uz = fz * fz * (3 - 2 * fz);
   const x00 = lerp(hash3(ix, iy, iz, s), hash3(ix + 1, iy, iz, s), ux), x10 = lerp(hash3(ix, iy + 1, iz, s), hash3(ix + 1, iy + 1, iz, s), ux);
   const x01 = lerp(hash3(ix, iy, iz + 1, s), hash3(ix + 1, iy, iz + 1, s), ux), x11 = lerp(hash3(ix, iy + 1, iz + 1, s), hash3(ix + 1, iy + 1, iz + 1, s), ux);
   return lerp(lerp(x00, x10, uy), lerp(x01, x11, uy), uz) * 2 - 1;
 }
 const fbm3 = (x: number, y: number, z: number, s: number) => noise3(x, y, z, s) * 0.65 + noise3(x * 2.07, y * 2.07, z * 2.07, s + 97) * 0.35;
-
 interface VoronoiRes { d1: number; d2: number; id1: number; cx: number; cy: number; cz: number; }
 const _vOutA: VoronoiRes = { d1: 0, d2: 0, id1: 0, cx: 0, cy: 0, cz: 0 }, _vOutB: VoronoiRes = { d1: 0, d2: 0, id1: 0, cx: 0, cy: 0, cz: 0 };
 function voronoi3(x: number, y: number, z: number, seed: number, out: VoronoiRes): VoronoiRes {
-  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
-  let d1Sq = 1e9, d2Sq = 1e9, id1 = 0, cx = x, cy = y, cz = z;
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z); let d1Sq = 1e9, d2Sq = 1e9, id1 = 0, cx = x, cy = y, cz = z;
   for (let dz = -1; dz <= 1; dz++) for (let dy = -1, kz = iz + dz; dy <= 1; dy++) for (let dx = -1, ky = iy + dy; dx <= 1; dx++) {
     const kx = ix + dx, cid = (Math.imul(kx, 73856093) ^ Math.imul(ky, 19349663) ^ Math.imul(kz, 83492791) ^ seed) >>> 0;
     const sx = kx + 0.11 + hashInt(cid, 1) * 0.78, sy = ky + 0.11 + hashInt(cid, 2) * 0.78, sz = kz + 0.11 + hashInt(cid, 3) * 0.78;
     const ddx = x - sx, ddy = y - sy, ddz = z - sz, dSq = ddx * ddx + ddy * ddy + ddz * ddz;
     if (dSq < d1Sq) { d2Sq = d1Sq; d1Sq = dSq; id1 = cid; cx = sx; cy = sy; cz = sz; } else if (dSq < d2Sq) d2Sq = dSq;
   }
-  out.d1 = Math.sqrt(d1Sq); out.d2 = Math.sqrt(d2Sq); out.id1 = id1; out.cx = cx; out.cy = cy; out.cz = cz;
-  return out;
+  out.d1 = Math.sqrt(d1Sq); out.d2 = Math.sqrt(d2Sq); out.id1 = id1; out.cx = cx; out.cy = cy; out.cz = cz; return out;
 }
-
 interface PolyTemplate { verts: Float32Array; tris: Uint16Array; vCount: number; tCount: number; }
 function buildTalusPoly(): PolyTemplate {
   const raw = new THREE.IcosahedronGeometry(1.0, 0), pa = raw.getAttribute('position'), keyMap = new Map<string, number>(), uniq: number[] = [], tris: number[] = [];
-  for (let i = 0; i < pa.count; i++) {
-    const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), k = `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
-    let vi = keyMap.get(k); if (vi === undefined) { vi = uniq.length / 3; keyMap.set(k, vi); uniq.push(x, y, z); }
-    tris.push(vi);
-  }
-  raw.dispose();
-  return { verts: new Float32Array(uniq), tris: new Uint16Array(tris), vCount: uniq.length / 3, tCount: tris.length / 3 };
+  for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), k = `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`; let vi = keyMap.get(k); if (vi === undefined) { vi = uniq.length / 3; keyMap.set(k, vi); uniq.push(x, y, z); } tris.push(vi); }
+  raw.dispose(); return { verts: new Float32Array(uniq), tris: new Uint16Array(tris), vCount: uniq.length / 3, tCount: tris.length / 3 };
 }
 const TALUS_POLY = buildTalusPoly();
 
-const BRIDGE_ARCH_SET = new Set(['kit_timber_trestle_bridge', 'kit_chasm_stone_bridge', 'terrain_stone_bridge', 'kit_canyon_natural_arch', 'terrain_cliff_arch', 'kit_cliff_overhang']);
+const BRIDGE_ARCH_SET = new Set(['kit_timber_trestle_bridge', 'kit_chasm_stone_bridge', 'terrain_stone_bridge', 'kit_canyon_natural_arch_bridge', 'terrain_cliff_arch', 'kit_cliff_overhang_alcove']);
 const WALL_CREST_PREFIXES = ['kit_castellas_bailey_wall', 'kit_castrum_perimeter_wall', 'kit_castrum_round_turret', 'kit_bastion_dark_wall', 'kit_montsegur_ruin_wall', 'kit_abbey_precinct_wall', 'kit_drystone_wall', 'kit_drystone_corner', 'kit_palisade_wall', 'kit_city_wall', 'terrain_city_corner_tower', 'kit_river_quay'];
 const CLEAR_PREFIXES = [
   'bldg_', 'kit_occitan_', 'kit_alpine_', 'kit_comus_', 'kit_valfoix_', 'kit_castellas_', 'kit_thermal_', 'kit_abbey_', 'kit_castrum_', 'kit_drystone_', 'kit_palisade_', 'kit_bastion_', 'kit_montsegur_', 'kit_city_', 'kit_churchyard_', 'kit_camurac_',
@@ -205,15 +162,19 @@ export function getZoneCliffContext(zone: WorldZoneData): ZoneCliffContext {
     }
     if (!isBridge && !isWallCrest && !isBlock) continue;
     const sc = inst.scale || 1, yaw = inst.yaw || 0, cosY = Math.cos(yaw), sinY = Math.sin(yaw), [bx0, bx1, bz0, bz1] = resolveInstLocalBox(a, sc);
-    const isRetain = a.startsWith('kit_retaining_wall'), isGate = isBlock && a.includes('gate'), pad = isBridge ? 0.60 : isWallCrest ? 1.45 : isRetain ? 0.70 : 0.28;
-    const x0 = bx0 - pad, x1 = bx1 + pad, z0 = bz0 - pad, z1 = bz1 + pad, ri = Math.ceil(Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)), Math.max(Math.abs(z0), Math.abs(z1))));
+    const isRetain = a.startsWith('kit_retaining_wall'), isGate = isBlock && a.includes('gate');
+    const isBldg = isBlock && (a.startsWith('bldg_') || a.startsWith('kit_occitan_') || a.startsWith('kit_alpine_') || a.startsWith('kit_comus_') || a.startsWith('kit_abbey_') || a === 'terrain_cottage' || a === 'terrain_tavern_inn' || a === 'terrain_smithy_forge');
+    const pad = isBridge ? 0.60 : isWallCrest ? 1.45 : isRetain ? 0.70 : isBldg ? 0.70 : 0.28;
+    const x0 = bx0 - pad, x1 = bx1 + pad, z0 = bz0 - pad, z1 = isBldg ? bz1 + 1.65 : bz1 + pad;
+    const ri = Math.ceil(Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)), Math.max(Math.abs(z0), Math.abs(z1))));
     const instY = inst.y ?? H[clamp(Math.round(inst.z), 0, D - 1) * W + clamp(Math.round(inst.x), 0, W - 1)];
     for (let z = Math.max(0, Math.floor(inst.z - ri)); z <= Math.min(D - 1, Math.ceil(inst.z + ri)); z++) {
       for (let x = Math.max(0, Math.floor(inst.x - ri)), row = z * W, dz = z - inst.z; x <= Math.min(W - 1, Math.ceil(inst.x + ri)); x++) {
         const dx = x - inst.x, lx = dx * cosY - dz * sinY, lz = dx * sinY + dz * cosY;
         if (lx < x0 || lx > x1 || lz < z0 || lz > z1) continue;
         const idx = row + x;
-        if (isBridge) { if (instY - 0.18 < ceilingY[idx]) ceilingY[idx] = instY - 0.18; }
+        if (a === 'kit_cliff_overhang_alcove') { if (H[idx] <= instY + 1.2) blocked[idx] = 1; if (instY - 0.18 < ceilingY[idx]) ceilingY[idx] = instY - 0.18; }
+        else if (isBridge) { if (instY - 0.18 < ceilingY[idx]) ceilingY[idx] = instY - 0.18; }
         else if (isWallCrest) { if (instY + 0.08 < ceilingY[idx]) ceilingY[idx] = instY + 0.08; if (slope[idx] < 0.62 && H[idx] >= instY - 0.65) blocked[idx] = 1; }
         else if (isGate) { if (H[idx] >= instY - 0.85) blocked[idx] = 1; else if (instY + 0.05 < ceilingY[idx]) ceilingY[idx] = instY + 0.05; }
         else blocked[idx] = 1;
@@ -298,25 +259,25 @@ export function selectCliffFaces(zone: WorldZoneData, filter: CliffSelectionFilt
 
 interface SheetVert {
   wx: number; wz: number; baseY: number; nx: number; nz: number; slope: number;
-  w: number; ceilY: number; regId: string; blkId: number; macEdge: number; blkEdge: number; uBed: number; px: number; py: number; pz: number;
+  w: number; clearance: number; ceilY: number; regId: string; blkId: number; macEdge: number; blkEdge: number; uBed: number; px: number; py: number; pz: number;
 }
+interface SheetQuad { a: number; b: number; c: number; d: number; qx: number; qz: number; }
+interface TalusJob { cx: number; cy: number; cz: number; rx: number; ry: number; rz: number; yaw: number; seed: number; regId: string; }
+interface SheetLayout { verts: SheetVert[]; quads: SheetQuad[]; skirtEdges: Array<[number, number]>; talusJobs: TalusJob[]; rockCount: number; }
 interface SheetBuffers { pos: Float32Array; nrm: Float32Array; col: Float32Array; meta: Float32Array; idx: Uint32Array; vCount: number; tCount: number; rockCount: number; }
 
-function buildCliffSheetBuffers(
+function buildCliffSheetLayout(
   faces: readonly CliffFaceSample[], params: CliffGeneratorParams, step: number, isHighMtn: boolean,
   rockStyle: RockVisualStyle, effMtn: 'broad_planar' | 'pure_terrain' | 'full_voronoi', preset: CliffRockPreset,
-  lodTier: 0 | 1 | 2 | 3, baseSeed: number, snowY: number, zone: WorldZoneData | undefined, zCtx: ZoneCliffContext | null, defPal: CliffPalette,
-): SheetBuffers {
+  lodTier: 0 | 1 | 2 | 3, baseSeed: number, zone: WorldZoneData | undefined, zCtx: ZoneCliffContext | null,
+): SheetLayout {
   const minSl = params.slopeThreshold, stepInt = Math.max(1, Math.round(step)), isClassic = rockStyle === 'classic';
   const isChis = rockStyle === 'chiseled_slabs', isStrat = rockStyle === 'stratified_karst', isPaint = rockStyle === 'painterly_gouache';
   const quadMap = new Map<number, { qx: number; qz: number; f: CliffFaceSample }>();
   for (let i = 0; i < faces.length; i++) {
     const f = faces[i];
     if (stepInt <= 1) quadMap.set(f.gz * 131072 + f.gx, { qx: f.gx, qz: f.gz, f });
-    else {
-      const qx = Math.floor(f.gx / stepInt), qz = Math.floor(f.gz / stepInt), k = qz * 131072 + qx, prev = quadMap.get(k);
-      if (!prev || f.slope > prev.f.slope) quadMap.set(k, { qx, qz, f });
-    }
+    else { const qx = Math.floor(f.gx / stepInt), qz = Math.floor(f.gz / stepInt), k = qz * 131072 + qx, prev = quadMap.get(k); if (!prev || f.slope > prev.f.slope) quadMap.set(k, { qx, qz, f }); }
   }
   const vertMap = new Map<number, number>(), verts: SheetVert[] = [];
   const sampleFallback = (wx: number, wz: number, f: CliffFaceSample): SheetVert => {
@@ -327,7 +288,7 @@ function buildCliffSheetBuffers(
       h00 = f.wy - 0.5 * (dhx + dhz); h10 = f.wy + 0.5 * (dhx - dhz); h01 = f.wy + 0.5 * (-dhx + dhz); h11 = f.wy + 0.5 * (dhx + dhz);
     }
     const baseY = lerp(lerp(h00, h10, u), lerp(h01, h11, u), v), w = lerp(lerp(f.w00 ?? 0.95, f.w10 ?? 0.95, u), lerp(f.w01 ?? 0.95, f.w11 ?? 0.95, u), v);
-    return { wx, wz, baseY, nx: f.nx, nz: f.nz, slope: f.slope, w, ceilY: f.ceilingY ?? 1e4, regId: f.regionId, blkId: 0, macEdge: 1, blkEdge: 1, uBed: 0, px: wx, py: baseY, pz: wz };
+    return { wx, wz, baseY, nx: f.nx, nz: f.nz, slope: f.slope, w, clearance: f.clearance, ceilY: f.ceilingY ?? 1e4, regId: f.regionId, blkId: 0, macEdge: 1, blkEdge: 1, uBed: 0, px: wx, py: baseY, pz: wz };
   };
   const getOrCreateVert = (vx: number, vz: number, f: CliffFaceSample): number => {
     const key = vz * 131072 + vx, ex = vertMap.get(key);
@@ -342,16 +303,17 @@ function buildCliffSheetBuffers(
       const nxRaw = lerp(lerp(zCtx.snx[i00], zCtx.snx[i10], u), lerp(zCtx.snx[i01], zCtx.snx[i11], u), v);
       const nzRaw = lerp(lerp(zCtx.snz[i00], zCtx.snz[i10], u), lerp(zCtx.snz[i01], zCtx.snz[i11], u), v), nLen = Math.hypot(nxRaw, nzRaw) || 1;
       const sl = lerp(lerp(zCtx.slope[i00], zCtx.slope[i10], u), lerp(zCtx.slope[i01], zCtx.slope[i11], u), v);
+      const cl = lerp(lerp(zCtx.clearance[i00], zCtx.clearance[i10], u), lerp(zCtx.clearance[i01], zCtx.clearance[i11], u), v);
       const w = lerp(
         lerp(evalCornerWeight(i00, zCtx.slope, T, zCtx.clearance, minSl, H, zCtx.wallSupport, rockStyle, effMtn), evalCornerWeight(i10, zCtx.slope, T, zCtx.clearance, minSl, H, zCtx.wallSupport, rockStyle, effMtn), u),
         lerp(evalCornerWeight(i01, zCtx.slope, T, zCtx.clearance, minSl, H, zCtx.wallSupport, rockStyle, effMtn), evalCornerWeight(i11, zCtx.slope, T, zCtx.clearance, minSl, H, zCtx.wallSupport, rockStyle, effMtn), u), v,
       );
       const ceilY = Math.min(zCtx.ceilingY[i00], u > 0 ? zCtx.ceilingY[i10] : 1e4, v > 0 ? zCtx.ceilingY[i01] : 1e4, u > 0 && v > 0 ? zCtx.ceilingY[i11] : 1e4);
-      sv = { wx, wz, baseY, nx: nxRaw / nLen, nz: nzRaw / nLen, slope: sl, w, ceilY, regId: zCtx.regionGrid[(gz >> 4) * zCtx.regCols + (gx >> 4)] ?? f.regionId, blkId: 0, macEdge: 1, blkEdge: 1, uBed: 0, px: wx, py: baseY, pz: wz };
+      sv = { wx, wz, baseY, nx: nxRaw / nLen, nz: nzRaw / nLen, slope: sl, w, clearance: cl, ceilY, regId: zCtx.regionGrid[(gz >> 4) * zCtx.regCols + (gx >> 4)] ?? f.regionId, blkId: 0, macEdge: 1, blkEdge: 1, uBed: 0, px: wx, py: baseY, pz: wz };
     } else sv = sampleFallback(wx, wz, f);
     const id = verts.length; verts.push(sv); vertMap.set(key, id); return id;
   };
-  const quads: Array<{ a: number; b: number; c: number; d: number; qx: number; qz: number }> = [];
+  const quads: SheetQuad[] = [];
   for (const q of quadMap.values()) quads.push({ a: getOrCreateVert(q.qx, q.qz, q.f), b: getOrCreateVert(q.qx + 1, q.qz, q.f), c: getOrCreateVert(q.qx, q.qz + 1, q.f), d: getOrCreateVert(q.qx + 1, q.qz + 1, q.f), qx: q.qx, qz: q.qz });
 
   const visitedBlocks = new Set<number>(), densSqrt = Math.sqrt(Math.max(0.35, params.density));
@@ -385,7 +347,8 @@ function buildCliffSheetBuffers(
     const gullyCut = Math.pow(1 - smoothstep(0.0, 0.28, macEdge), 1.50) * effFiss * 1.15, crackCut = Math.pow(1 - smoothstep(0.0, 0.21, blkEdge), 1.55) * effFiss * 0.58;
     const seamCut = smoothstep(0.87, 0.96, uBed) * (1 - smoothstep(0.96, 1.0, uBed)) * effStrata * 0.42;
     const rawOut = Math.max(isHighMtn ? 0.06 : 0.10, (basePushOffset + (buttressPush + planarSlab * (isHighMtn ? 0.45 : 0.90) + strataOut - gullyCut - crackCut - seamCut) * params.protrusion * protMul) * clamp(0.80 + sv.slope * 0.22, 0.84, 1.52));
-    const finalOut = lerp(-0.08, rawOut, w);
+    const safeOut = sv.clearance < 3.0 ? Math.min(rawOut, Math.max(0.08, sv.clearance - 0.55)) : rawOut;
+    const finalOut = lerp(-0.08, safeOut, w);
     sv.px = wx + nx * finalOut; sv.py = Math.min(sv.ceilY, baseY + (strataY + planarSlab * (isHighMtn ? 0.08 : 0.20) * effSharp) * w - (1 - w) * 0.05); sv.pz = wz + nz * finalOut;
     sv.blkId = vBlk.id1; sv.macEdge = macEdge; sv.blkEdge = blkEdge; sv.uBed = uBed;
   }
@@ -398,10 +361,7 @@ function buildCliffSheetBuffers(
     if (!quadMap.has(qz * 131072 + (qx - 1))) skirtEdges.push([q.a, q.c]);
     if (!quadMap.has(qz * 131072 + (qx + 1))) skirtEdges.push([q.d, q.b]);
   }
-  const skirtVertMap = new Map<number, number>(), skirtBase = verts.length, skirtOrigIdx: number[] = [];
-  const getSkirtVert = (vi: number): number => { let si = skirtVertMap.get(vi); if (si === undefined) { si = skirtBase + skirtOrigIdx.length; skirtOrigIdx.push(vi); skirtVertMap.set(vi, si); } return si; };
-  for (let i = 0; i < skirtEdges.length; i++) { getSkirtVert(skirtEdges[i][0]); getSkirtVert(skirtEdges[i][1]); }
-  const talusJobs: Array<{ cx: number; cy: number; cz: number; rx: number; ry: number; rz: number; yaw: number; seed: number; regId: string }> = [];
+  const talusJobs: TalusJob[] = [];
   const talusScale = isHighMtn ? 0 : (isChis ? 0.35 : isPaint ? 0.45 : isStrat ? 0.55 : rockStyle === 'textured_limestone' ? 0.65 : 1.0);
   if (lodTier === 0 && params.talusAmount * talusScale > 0.05) {
     for (let i = 0; i < faces.length; i++) {
@@ -413,6 +373,22 @@ function buildCliffSheetBuffers(
       talusJobs.push({ cx: f.wx + f.nx * distOut, cy: f.yLow - 0.10 + tr * 0.20, cz: f.wz + f.nz * distOut, rx: tr * 1.18, ry: tr * 0.70, rz: tr * 0.94, yaw: r2 * Math.PI * 2, seed, regId: f.regionId });
     }
   }
+  return { verts, quads, skirtEdges, talusJobs, rockCount: visitedBlocks.size + talusJobs.length };
+}
+
+function buildCliffSheetBuffers(
+  faces: readonly CliffFaceSample[], params: CliffGeneratorParams, step: number, isHighMtn: boolean,
+  rockStyle: RockVisualStyle, effMtn: 'broad_planar' | 'pure_terrain' | 'full_voronoi', preset: CliffRockPreset,
+  lodTier: 0 | 1 | 2 | 3, baseSeed: number, snowY: number, zone: WorldZoneData | undefined, zCtx: ZoneCliffContext | null, defPal: CliffPalette,
+): SheetBuffers {
+  const minSl = params.slopeThreshold, stepInt = Math.max(1, Math.round(step)), isClassic = rockStyle === 'classic';
+  const isChis = rockStyle === 'chiseled_slabs', isStrat = rockStyle === 'stratified_karst', isPaint = rockStyle === 'painterly_gouache';
+  const fissOptMul = isHighMtn ? (isChis ? 0.14 : isPaint ? 0.16 : 0.18) : (isStrat ? 0.70 : isChis ? 0.34 : isPaint ? 0.62 : rockStyle === 'textured_limestone' ? 0.86 : 1.0);
+  const strataOptMul = isHighMtn ? (isChis ? 0.22 : isPaint ? 0.46 : 0.38) : (isStrat ? 1.18 : isPaint ? 1.12 : isChis ? 0.72 : 1.0);
+  const { verts, quads, skirtEdges, talusJobs, rockCount } = buildCliffSheetLayout(faces, params, step, isHighMtn, rockStyle, effMtn, preset, lodTier, baseSeed, zone, zCtx);
+  const skirtVertMap = new Map<number, number>(), skirtBase = verts.length, skirtOrigIdx: number[] = [];
+  const getSkirtVert = (vi: number): number => { let si = skirtVertMap.get(vi); if (si === undefined) { si = skirtBase + skirtOrigIdx.length; skirtOrigIdx.push(vi); skirtVertMap.set(vi, si); } return si; };
+  for (let i = 0; i < skirtEdges.length; i++) { getSkirtVert(skirtEdges[i][0]); getSkirtVert(skirtEdges[i][1]); }
   const sheetVertCount = verts.length + skirtOrigIdx.length, totalVerts = sheetVertCount + talusJobs.length * TALUS_POLY.vCount;
   const totalTris = quads.length * 2 + skirtEdges.length * 2 + talusJobs.length * TALUS_POLY.tCount;
   const posArr = new Float32Array(totalVerts * 3), nrmArr = new Float32Array(totalVerts * 3), colArr = new Float32Array(totalVerts * 3);
@@ -495,7 +471,71 @@ function buildCliffSheetBuffers(
     for (let ti = 0; ti < TALUS_POLY.tCount; ti++) { idxArr[idxO++] = vBase + TALUS_POLY.tris[ti * 3]; idxArr[idxO++] = vBase + TALUS_POLY.tris[ti * 3 + 1]; idxArr[idxO++] = vBase + TALUS_POLY.tris[ti * 3 + 2]; }
     vBase += TALUS_POLY.vCount;
   }
-  return { pos: posArr, nrm: nrmArr, col: colArr, meta: metaArr, idx: idxArr.subarray(0, idxO), vCount: totalVerts, tCount: idxO / 3, rockCount: visitedBlocks.size + talusJobs.length };
+  return { pos: posArr, nrm: nrmArr, col: colArr, meta: metaArr, idx: idxArr.subarray(0, idxO), vCount: totalVerts, tCount: idxO / 3, rockCount };
+}
+
+export interface CliffPhysicsConfig { preset: CliffRockPreset; params: CliffGeneratorParams; rockStyle: RockVisualStyle; mountainMode: MountainRockMode; }
+
+export function bakeChunkProceduralRockMask(
+  zone: WorldZoneData, cx: number, cz: number, chunkSize: number, subMask: Uint8Array, subW: number,
+  groundH: (x: number, z: number) => number, cfg: CliffPhysicsConfig,
+): void {
+  if (zone.id !== 'overworld' || cfg.preset === 'terrain_only') return;
+  const W = zone.width, D = zone.depth, subD = D * 2;
+  const cSx0 = cx * chunkSize * 2, cSx1 = Math.min(subW - 1, (cx + 1) * chunkSize * 2 - 1);
+  const cSz0 = cz * chunkSize * 2, cSz1 = Math.min(subD - 1, (cz + 1) * chunkSize * 2 - 1);
+  const faces = selectCliffFaces(zone, { bounds: { x0: Math.max(2, cx * chunkSize - 3), z0: Math.max(2, cz * chunkSize - 3), x1: Math.min(W - 3, (cx + 1) * chunkSize + 2), z1: Math.min(D - 3, (cz + 1) * chunkSize + 2) }, minSlope: cfg.params.slopeThreshold, rockStyle: cfg.rockStyle, mountainMode: cfg.mountainMode });
+  if (faces.length === 0) return;
+  const zCtx = getZoneCliffContext(zone), effMtn = resolveEffectiveMountainMode(cfg.rockStyle, cfg.mountainMode), lowStep = cfg.rockStyle === 'chiseled_slabs' ? 2.0 : 1.0;
+  const layouts: SheetLayout[] = [];
+  if (effMtn === 'full_voronoi') layouts.push(buildCliffSheetLayout(faces, cfg.params, lowStep, false, cfg.rockStyle, effMtn, cfg.preset, 0, 1310, zone, zCtx));
+  else {
+    const splitY = cfg.rockStyle === 'chiseled_slabs' ? 42 : 44, lowFaces: CliffFaceSample[] = [], highFaces: CliffFaceSample[] = [];
+    for (let i = 0; i < faces.length; i++) { const f = faces[i]; if (f.isWallSupport || f.wy < splitY) lowFaces.push(f); else if (effMtn === 'broad_planar') highFaces.push(f); }
+    if (lowFaces.length > 0) layouts.push(buildCliffSheetLayout(lowFaces, cfg.params, lowStep, false, cfg.rockStyle, effMtn, cfg.preset, 0, 1310, zone, zCtx));
+    if (highFaces.length > 0) layouts.push(buildCliffSheetLayout(highFaces, cfg.params, cfg.rockStyle === 'chiseled_slabs' ? 6.0 : 4.0, true, cfg.rockStyle, effMtn, cfg.preset, 0, 1310, zone, zCtx));
+  }
+  const rasterTri = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx2: number, cy2: number, cz2: number) => {
+    const sx0 = Math.max(cSx0, Math.floor(Math.min(ax, bx, cx2) * 2)), sx1 = Math.min(cSx1, Math.floor(Math.max(ax, bx, cx2) * 2));
+    const sz0 = Math.max(cSz0, Math.floor(Math.min(az, bz, cz2) * 2)), sz1 = Math.min(cSz1, Math.floor(Math.max(az, bz, cz2) * 2));
+    if (sx0 > sx1 || sz0 > sz1) return;
+    const det = (bz - cz2) * (ax - cx2) + (cx2 - bx) * (az - cz2);
+    if (Math.abs(det) < 1e-6) return;
+    const invDet = 1 / det;
+    for (let sz = sz0; sz <= sz1; sz++) {
+      const pz = sz * 0.5 + 0.25, row = sz * subW;
+      for (let sx = sx0; sx <= sx1; sx++) {
+        if (subMask[row + sx]) continue;
+        const px = sx * 0.5 + 0.25, l1 = ((bz - cz2) * (px - cx2) + (cx2 - bx) * (pz - cz2)) * invDet, l2 = ((cz2 - az) * (px - cx2) + (ax - cx2) * (pz - cz2)) * invDet;
+        if (l1 >= -1e-4 && l2 >= -1e-4 && l1 + l2 <= 1.0001 && l1 * ay + l2 * by + (1 - l1 - l2) * cy2 - groundH(px, pz) > 0.22) subMask[row + sx] = 1;
+      }
+    }
+  };
+  for (const { verts, quads, skirtEdges, talusJobs } of layouts) {
+    for (let i = 0; i < quads.length; i++) {
+      const q = quads[i], va = verts[q.a], vb = verts[q.b], vc = verts[q.c], vd = verts[q.d], sameAD = va.blkId === vd.blkId ? 1 : 0, sameBC = vb.blkId === vc.blkId ? 1 : 0;
+      if (sameAD !== sameBC ? sameAD > sameBC : Math.abs(va.py - vd.py) <= Math.abs(vb.py - vc.py)) {
+        rasterTri(va.px, va.py, va.pz, vc.px, vc.py, vc.pz, vd.px, vd.py, vd.pz); rasterTri(va.px, va.py, va.pz, vd.px, vd.py, vd.pz, vb.px, vb.py, vb.pz);
+      } else {
+        rasterTri(va.px, va.py, va.pz, vc.px, vc.py, vc.pz, vb.px, vb.py, vb.pz); rasterTri(vb.px, vb.py, vb.pz, vc.px, vc.py, vc.pz, vd.px, vd.py, vd.pz);
+      }
+    }
+    for (let i = 0; i < skirtEdges.length; i++) {
+      const va = verts[skirtEdges[i][0]], vb = verts[skirtEdges[i][1]];
+      if (Math.max(va.py - va.baseY, vb.py - vb.baseY) <= 0.22 && Math.hypot(va.px - va.wx, va.pz - va.wz) <= 0.35 && Math.hypot(vb.px - vb.wx, vb.pz - vb.wz) <= 0.35) continue;
+      rasterTri(va.px, va.py, va.pz, vb.px, vb.py, vb.pz, vb.wx, vb.py, vb.wz); rasterTri(va.px, va.py, va.pz, vb.wx, vb.py, vb.wz, va.wx, va.py, va.wz);
+    }
+    for (let i = 0; i < talusJobs.length; i++) {
+      const j = talusJobs[i], rMax = Math.max(j.rx, j.rz), cosY = Math.cos(j.yaw), sinY = Math.sin(j.yaw);
+      const sx0 = Math.max(cSx0, Math.floor((j.cx - rMax) * 2)), sx1 = Math.min(cSx1, Math.floor((j.cx + rMax) * 2));
+      const sz0 = Math.max(cSz0, Math.floor((j.cz - rMax) * 2)), sz1 = Math.min(cSz1, Math.floor((j.cz + rMax) * 2));
+      for (let sz = sz0; sz <= sz1; sz++) for (let sx = sx0, pz = sz * 0.5 + 0.25, row = sz * subW; sx <= sx1; sx++) {
+        if (subMask[row + sx]) continue;
+        const px = sx * 0.5 + 0.25, dx = px - j.cx, dz = pz - j.cz, lx = (dx * cosY - dz * sinY) / j.rx, lz = (dx * sinY + dz * cosY) / j.rz, u2 = lx * lx + lz * lz;
+        if (u2 <= 1.0 && j.cy + j.ry * 0.62 * Math.sqrt(1 - u2) - groundH(px, pz) > 0.22) subMask[row + sx] = 1;
+      }
+    }
+  }
 }
 
 export function generateCliffGeometryFromSelection(
@@ -504,41 +544,28 @@ export function generateCliffGeometryFromSelection(
 ): CliffGeometryOutput {
   const preset = opts.preset ?? 'auto_regional';
   if (preset === 'terrain_only' || faces.length === 0) return { geometry: new THREE.BufferGeometry(), rockCount: 0, triCount: 0, nearCliffTris: 0, highMountainTris: 0 };
-  const lodTier = opts.lodTier ?? 0, baseSeed = opts.seed ?? 1310, snowY = opts.snowLineY ?? 68.5;
-  const rockStyle = opts.rockStyle ?? 'classic', effMtn = resolveEffectiveMountainMode(rockStyle, opts.mountainMode ?? 'style');
+  const lodTier = opts.lodTier ?? 0, baseSeed = opts.seed ?? 1310, snowY = opts.snowLineY ?? 68.5, rockStyle = opts.rockStyle ?? 'classic', effMtn = resolveEffectiveMountainMode(rockStyle, opts.mountainMode ?? 'style');
   const zone = opts.zone, zCtx = zone ? getZoneCliffContext(zone) : null, defPal = (CLIFF_PRESET_MAP[preset] ?? CLIFF_PRESET_MAP.auto_regional).palette;
   const lodStep = lodTier <= 1 ? 1.0 : lodTier === 2 ? 2.0 : 4.0, lowStep = rockStyle === 'chiseled_slabs' ? Math.max(2.0, lodStep) : lodStep;
   const sheets: SheetBuffers[] = []; let nearCliffTris = 0, highMountainTris = 0;
   if (effMtn === 'full_voronoi') {
-    const s = buildCliffSheetBuffers(faces, params, lowStep, false, rockStyle, effMtn, preset, lodTier, baseSeed, snowY, zone, zCtx, defPal);
-    sheets.push(s); let hiC = 0; for (let i = 0; i < faces.length; i++) if (faces[i].wy >= 44 && !faces[i].isWallSupport) hiC++;
+    const s = buildCliffSheetBuffers(faces, params, lowStep, false, rockStyle, effMtn, preset, lodTier, baseSeed, snowY, zone, zCtx, defPal); sheets.push(s);
+    let hiC = 0; for (let i = 0; i < faces.length; i++) if (faces[i].wy >= 44 && !faces[i].isWallSupport) hiC++;
     highMountainTris = Math.round(s.tCount * (hiC / faces.length)); nearCliffTris = s.tCount - highMountainTris;
   } else {
     const splitY = rockStyle === 'chiseled_slabs' ? 42 : 44, lowFaces: CliffFaceSample[] = [], highFaces: CliffFaceSample[] = [];
-    for (let i = 0; i < faces.length; i++) {
-      const f = faces[i];
-      if (f.isWallSupport || f.wy < splitY) lowFaces.push(f); else if (effMtn === 'broad_planar') highFaces.push(f);
-    }
+    for (let i = 0; i < faces.length; i++) { const f = faces[i]; if (f.isWallSupport || f.wy < splitY) lowFaces.push(f); else if (effMtn === 'broad_planar') highFaces.push(f); }
     if (lowFaces.length > 0) { const s = buildCliffSheetBuffers(lowFaces, params, lowStep, false, rockStyle, effMtn, preset, lodTier, baseSeed, snowY, zone, zCtx, defPal); sheets.push(s); nearCliffTris += s.tCount; }
-    if (highFaces.length > 0) {
-      const highStep = rockStyle === 'chiseled_slabs' ? Math.max(6.0, lodStep) : Math.max(4.0, lodStep);
-      const s = buildCliffSheetBuffers(highFaces, params, highStep, true, rockStyle, effMtn, preset, lodTier, baseSeed, snowY, zone, zCtx, defPal);
-      sheets.push(s); highMountainTris += s.tCount;
-    }
+    if (highFaces.length > 0) { const s = buildCliffSheetBuffers(highFaces, params, rockStyle === 'chiseled_slabs' ? Math.max(6.0, lodStep) : Math.max(4.0, lodStep), true, rockStyle, effMtn, preset, lodTier, baseSeed, snowY, zone, zCtx, defPal); sheets.push(s); highMountainTris += s.tCount; }
   }
-  let totalV = 0, totalI = 0, totalRocks = 0;
-  for (const s of sheets) { totalV += s.vCount; totalI += s.idx.length; totalRocks += s.rockCount; }
+  let totalV = 0, totalI = 0, totalRocks = 0; for (const s of sheets) { totalV += s.vCount; totalI += s.idx.length; totalRocks += s.rockCount; }
   if (totalV === 0 || totalI === 0) return { geometry: new THREE.BufferGeometry(), rockCount: 0, triCount: 0, nearCliffTris: 0, highMountainTris: 0 };
   let posOut: Float32Array, nrmOut: Float32Array, colOut: Float32Array, metaOut: Float32Array, idxOut: Uint32Array;
   if (sheets.length === 1) ({ pos: posOut, nrm: nrmOut, col: colOut, meta: metaOut, idx: idxOut } = sheets[0]);
   else {
     posOut = new Float32Array(totalV * 3); nrmOut = new Float32Array(totalV * 3); colOut = new Float32Array(totalV * 3); metaOut = new Float32Array(totalV * 4); idxOut = new Uint32Array(totalI);
     let vOff = 0, iOff = 0;
-    for (const s of sheets) {
-      posOut.set(s.pos, vOff * 3); nrmOut.set(s.nrm, vOff * 3); colOut.set(s.col, vOff * 3); metaOut.set(s.meta, vOff * 4);
-      for (let k = 0; k < s.idx.length; k++) idxOut[iOff + k] = s.idx[k] + vOff;
-      vOff += s.vCount; iOff += s.idx.length;
-    }
+    for (const s of sheets) { posOut.set(s.pos, vOff * 3); nrmOut.set(s.nrm, vOff * 3); colOut.set(s.col, vOff * 3); metaOut.set(s.meta, vOff * 4); for (let k = 0; k < s.idx.length; k++) idxOut[iOff + k] = s.idx[k] + vOff; vOff += s.vCount; iOff += s.idx.length; }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(posOut, 3)); geometry.setAttribute('normal', new THREE.BufferAttribute(nrmOut, 3));

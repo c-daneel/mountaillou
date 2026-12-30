@@ -10,8 +10,9 @@ const tmpBundle = path.join(os.tmpdir(), `mont_world_${process.pid}_${Date.now()
 
 const entryCode = `
   export { buildHandcraftedOverworld, CANONICAL_WORLD_SEED } from './scripts/handcrafted_world_builder.ts';
-  export { getZonePhysics, computeSnappedY, HERO_RADIUS } from './src/world/WorldPhysics.ts';
+  export { getZonePhysics, computeSnappedY, HERO_RADIUS, TILE_NAV_RADIUS } from './src/world/WorldPhysics.ts';
   export { getTerrainHeightExact } from './src/engine/TabletopTerrain.ts';
+  export { selectCliffFaces, generateCliffGeometryFromSelection, cloneCliffPresetParams } from './src/engine/ProceduralCliffBuilder.ts';
   export { buildInteriorZoneData, isEnterableBuildingAsset, getInteriorIdForBuilding } from './src/engine/InteriorZones.ts';
   export { getAssetFootprint } from './src/world/footprints.ts';
 `;
@@ -45,9 +46,9 @@ function assertIntegerGridPath(pts, label) {
 
 try {
   const {
-    buildHandcraftedOverworld, CANONICAL_WORLD_SEED, getZonePhysics, computeSnappedY, HERO_RADIUS,
-    getTerrainHeightExact, buildInteriorZoneData, isEnterableBuildingAsset,
-    getInteriorIdForBuilding, getAssetFootprint,
+    buildHandcraftedOverworld, CANONICAL_WORLD_SEED, getZonePhysics, computeSnappedY, HERO_RADIUS, TILE_NAV_RADIUS,
+    getTerrainHeightExact, selectCliffFaces, generateCliffGeometryFromSelection, cloneCliffPresetParams,
+    buildInteriorZoneData, isEnterableBuildingAsset, getInteriorIdForBuilding, getAssetFootprint,
   } = await import(pathToFileURL(tmpBundle).href);
 
   const baseWorld = JSON.parse(fs.readFileSync(path.join(ROOT, 'world/world_data.json'), 'utf8'));
@@ -934,6 +935,61 @@ try {
       for (const w of gorgesWalkways) if (Math.hypot(inst.x - w.x, inst.z - w.z) < 2.4) treeOnWalkway++;
     }
     assert.equal(treeOnWalkway, 0, `Found ${treeOnWalkway} tree(s) blocking Gorges de la Frau cliff ledges/steps/trestles`);
+  });
+
+  // 14. Procedural 3D rock cliff protrusions & placed rock GLBs block walkability, A* pathing & moveCircle penetration
+  check('Procedural 3D rock cliff protrusions & placed rock GLBs block walkability, A* pathing & moveCircle penetration', () => {
+    const ow = canonicalWorld.zones.overworld, phys = getZonePhysics(ow), W = ow.width, D = ow.depth;
+    const params = cloneCliffPresetParams('auto_regional');
+    const sampleBounds = [
+      { x0: 640, z0: 480, x1: 750, z1: 590 }, // Montaillou
+      { x0: 576, z0: 290, x1: 660, z1: 370 }, // Comus
+      { x0: 636, z0: 252, x1: 696, z1: 316 }, // Gorges de la Frau
+      { x0: 460, z0: 300, x1: 560, z1: 390 }, // Shepherd Passes
+      { x0: 790, z0: 630, x1: 900, z1: 730 }, // Watchtower Ridge
+    ];
+    let buriedWalkable = 0, testedToes = 0;
+    for (const bounds of sampleBounds) {
+      const faces = selectCliffFaces(ow, { bounds, minSlope: params.slopeThreshold, rockStyle: 'classic', mountainMode: 'style' });
+      const cg = generateCliffGeometryFromSelection(faces, params, { preset: 'auto_regional', lodTier: 0, waterLevel: ow.waterLevel, zone: ow, rockStyle: 'classic', mountainMode: 'style' }).geometry;
+      const pos = cg.attributes.position?.array, idx = cg.index?.array;
+      if (!pos || !idx) continue;
+      for (let t = 0; t < idx.length; t += 3) {
+        const ia = idx[t] * 3, ib = idx[t + 1] * 3, ic = idx[t + 2] * 3;
+        const ax = pos[ia], ay = pos[ia + 1], az = pos[ia + 2], bx = pos[ib], by = pos[ib + 1], bz = pos[ib + 2], cx = pos[ic], cy = pos[ic + 1], cz = pos[ic + 2];
+        const gx0 = Math.max(bounds.x0 + 2, Math.ceil(Math.min(ax, bx, cx))), gx1 = Math.min(bounds.x1 - 2, Math.floor(Math.max(ax, bx, cx)));
+        const gz0 = Math.max(bounds.z0 + 2, Math.ceil(Math.min(az, bz, cz))), gz1 = Math.min(bounds.z1 - 2, Math.floor(Math.max(az, bz, cz)));
+        if (gx0 > gx1 || gz0 > gz1) continue;
+        const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+        if (Math.abs(det) < 1e-6) continue;
+        const invDet = 1 / det;
+        for (let gz = gz0; gz <= gz1; gz++) for (let gx = gx0; gx <= gx1; gx++) {
+          const l1 = ((bz - cz) * (gx - cx) + (cx - bx) * (gz - cz)) * invDet, l2 = ((cz - az) * (gx - cx) + (ax - cx) * (gz - cz)) * invDet;
+          if (l1 < -1e-4 || l2 < -1e-4 || l1 + l2 > 1.0001) continue;
+          const ry = l1 * ay + l2 * by + (1 - l1 - l2) * cy, gy = phys.groundH(gx, gz);
+          if (ry - gy > 0.28) {
+            if (phys.isTileWalkable(gx, gz)) buriedWalkable++;
+            // Check gentle-slope rock toes (tiles that used to be walkable inside the protruding rock!)
+            if (testedToes < 30 && phys.getTerrainSlopeAt(gx, gz) < 0.50 && !phys.hitsSolidCollider(gx, gz, TILE_NAV_RADIUS)) {
+              assert.equal(phys.hitsProceduralRock(gx, gz, TILE_NAV_RADIUS), true, `Protruding rock toe (${gx},${gz}) missing hitsProceduralRock`);
+              assert.equal(phys.isPointWalkable(gx, gz, HERO_RADIUS), false, `Protruding rock toe (${gx},${gz}) still point-walkable`);
+              for (const [ox, oz] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
+                if (gx + ox < 2 || gx + ox >= W - 2 || gz + oz < 2 || gz + oz >= D - 2) continue;
+                if (!phys.isPointWalkable(gx + ox, gz + oz, HERO_RADIUS)) continue;
+                const moved = phys.moveCircle(gx + ox, gz + oz, gx, gz, HERO_RADIUS);
+                assert.equal(phys.hitsProceduralRock(moved.x, moved.z, HERO_RADIUS * 0.9), false, `moveCircle penetrated procedural rock at (${gx},${gz}) -> (${moved.x.toFixed(2)},${moved.z.toFixed(2)})`);
+                const clamped = phys.clampDestinationOutsideObstacles(gx, gz, gx + ox, gz + oz);
+                assert.equal(phys.isTileWalkable(clamped.x, clamped.z), true, `Clamped dest (${clamped.x},${clamped.z}) not walkable`);
+                testedToes++; break;
+              }
+            }
+          }
+        }
+      }
+      cg.dispose();
+    }
+    assert.equal(buriedWalkable, 0, `Found ${buriedWalkable} walkable tiles buried > 0.28m inside procedural 3D rock cliffs!`);
+    assert.ok(testedToes >= 20, `Expected >= 20 protruding low-slope rock toes tested, got ${testedToes}`);
   });
 
   console.log(`  Summary: ${passed} world & physics regression checks passed across ${SEEDS.length} seeds + dungeons + interiors.`);

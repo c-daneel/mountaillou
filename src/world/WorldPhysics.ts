@@ -1,7 +1,19 @@
 import type { GroundHazard, WorldInstance, WorldZoneData } from '../core/types';
+import { bakeChunkProceduralRockMask, cloneCliffPresetParams, getCliffSettingsSignature, type CliffPhysicsConfig } from '../engine/ProceduralCliffBuilder';
 import { getTerrainHeightExact } from '../engine/TabletopTerrain';
 import { getAssetFootprint, type WalkSurfaceSpec } from './footprints';
 import { ensureZoneTerrainUnpacked } from './worldMath';
+
+let activeCliffPhysicsCfg: CliffPhysicsConfig = { preset: 'auto_regional', params: cloneCliffPresetParams('auto_regional'), rockStyle: 'classic', mountainMode: 'style' };
+let activeCliffPhysicsSig = getCliffSettingsSignature(activeCliffPhysicsCfg.preset, activeCliffPhysicsCfg.params, activeCliffPhysicsCfg.rockStyle, activeCliffPhysicsCfg.mountainMode);
+const liveOverworldPhysics = new Set<ZonePhysics>();
+export function setActiveCliffPhysicsConfig(cfg: CliffPhysicsConfig): void {
+  const sig = getCliffSettingsSignature(cfg.preset, cfg.params, cfg.rockStyle, cfg.mountainMode);
+  if (sig === activeCliffPhysicsSig) return;
+  activeCliffPhysicsCfg = { preset: cfg.preset, params: { ...cfg.params }, rockStyle: cfg.rockStyle, mountainMode: cfg.mountainMode };
+  activeCliffPhysicsSig = sig;
+  for (const zp of liveOverworldPhysics) zp.resetCliffNav();
+}
 
 export const HERO_RADIUS = 0.42, HERO_NAV_RADIUS = 0.44, TILE_NAV_RADIUS = 0.36;
 export const MAX_WALKABLE_TERRAIN_SLOPE = 0.56, MAX_WALKABLE_ROCK_SLOPE = 0.46;
@@ -40,10 +52,8 @@ export function computeSnappedY(zone: WorldZoneData, inst: WorldInstance): numbe
   ensureZoneTerrainUnpacked(zone);
   const a = inst.asset, keepExplicitY = zone.id !== 'overworld' || (a === 'npc_city_guard' && (inst.label || '').includes('Rampart')) || EXPLICIT_Y_ASSETS.has(a);
   let snappedY = keepExplicitY ? inst.y : getTerrainHeightExact(zone, inst.x, inst.z);
-  if (keepExplicitY) return snappedY;
-  const sc = inst.scale || 1;
-  if (a === 'prop_campfire_traveler') return snappedY;
-  let sr = 0, sinkExtra = 0, maxSink = 0, baseEmbed = 0;
+  if (keepExplicitY || a === 'prop_campfire_traveler') return snappedY;
+  const sc = inst.scale || 1; let sr = 0, sinkExtra = 0, maxSink = 0, baseEmbed = 0;
   if (a === 'terrain_cliff_arch') { sr = 1.95 * sc; sinkExtra = 0.18; maxSink = 2.6; baseEmbed = 0.05; }
   else if (a === 'kit_limestone_cliff_face' || a === 'kit_limestone_cave_den') { sr = 2.05 * sc; sinkExtra = 0.12; maxSink = 2.5; baseEmbed = 0.06; }
   else if (a === 'kit_cliff_crypt_grate') { sr = 1.85 * sc; sinkExtra = 0.14; maxSink = 1.8; }
@@ -55,51 +65,28 @@ export function computeSnappedY(zone: WorldZoneData, inst: WorldInstance): numbe
   else if (a.startsWith('tree_') || TREE_SNAP_ASSETS.has(a)) { sr = 0.80 * sc; sinkExtra = 0.10; maxSink = 1.15; baseEmbed = 0.06; }
   else if (a.startsWith('prop_') || a === 'terrain_stone_shrine_wayside' || a === 'terrain_camp_tent' || a === 'terrain_standing_stone') { sr = 0.95 * sc; sinkExtra = 0.06; maxSink = 0.65; }
   if (sr > 0) {
-    const d = sr * 0.7071;
-    const minN = Math.min(getTerrainHeightExact(zone, inst.x - sr, inst.z), getTerrainHeightExact(zone, inst.x + sr, inst.z), getTerrainHeightExact(zone, inst.x, inst.z - sr), getTerrainHeightExact(zone, inst.x, inst.z + sr), getTerrainHeightExact(zone, inst.x - d, inst.z - d), getTerrainHeightExact(zone, inst.x + d, inst.z - d), getTerrainHeightExact(zone, inst.x - d, inst.z + d), getTerrainHeightExact(zone, inst.x + d, inst.z + d));
-    const drop = Math.max(0, snappedY - minN);
-    snappedY -= Math.min(maxSink, drop + (drop > 0.08 ? sinkExtra : baseEmbed));
+    const d = sr * 0.7071, minN = Math.min(getTerrainHeightExact(zone, inst.x - sr, inst.z), getTerrainHeightExact(zone, inst.x + sr, inst.z), getTerrainHeightExact(zone, inst.x, inst.z - sr), getTerrainHeightExact(zone, inst.x, inst.z + sr), getTerrainHeightExact(zone, inst.x - d, inst.z - d), getTerrainHeightExact(zone, inst.x + d, inst.z - d), getTerrainHeightExact(zone, inst.x - d, inst.z + d), getTerrainHeightExact(zone, inst.x + d, inst.z + d));
+    const drop = Math.max(0, snappedY - minN); snappedY -= Math.min(maxSink, drop + (drop > 0.08 ? sinkExtra : baseEmbed));
   }
   return snappedY;
 }
-
 function createWalkSurface(inst: WorldInstance, instanceIndex: number, baseY: number, spec: WalkSurfaceSpec): WalkSurfaceInstance {
   const sc = inst.scale || 1, yaw = inst.yaw || 0, cosY = Math.cos(yaw), sinY = Math.sin(yaw);
   if (spec.type === 'pyramid_dais') {
-    const outer = spec.outerHalf * sc, deck = spec.deckHalf * sc, rise = spec.deckY * sc;
-    const boundR = Math.hypot(outer, outer) + 1.2;
-    return {
-      spec, x: inst.x, y: baseY, z: inst.z, yaw, cosY, sinY, scale: sc, boundR, asset: inst.asset, instanceIndex,
-      evalLocal(lx: number, lz: number, apron = 0.35): number | null {
-        const m = Math.max(Math.abs(lx), Math.abs(lz));
-        if (m > outer + apron) return null;
-        if (m <= deck) return baseY + rise;
-        const u = clamp((outer - m) / Math.max(0.05, outer - deck), 0, 1);
-        return baseY + u * rise;
-      },
-    };
+    const outer = spec.outerHalf * sc, deck = spec.deckHalf * sc, rise = spec.deckY * sc, boundR = Math.hypot(outer, outer) + 1.2;
+    return { spec, x: inst.x, y: baseY, z: inst.z, yaw, cosY, sinY, scale: sc, boundR, asset: inst.asset, instanceIndex,
+      evalLocal(lx: number, lz: number, apron = 0.35): number | null { const m = Math.max(Math.abs(lx), Math.abs(lz)); return m > outer + apron ? null : m <= deck ? baseY + rise : baseY + clamp((outer - m) / Math.max(0.05, outer - deck), 0, 1) * rise; } };
   }
-  const x0 = spec.x0 * sc, x1 = spec.x1 * sc, z0 = spec.z0 * sc, z1 = spec.z1 * sc;
-  const boundR = Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)), Math.max(Math.abs(z0), Math.abs(z1))) + 1.2;
-  return {
-    spec, x: inst.x, y: baseY, z: inst.z, yaw, cosY, sinY, scale: sc, boundR, asset: inst.asset, instanceIndex,
+  const x0 = spec.x0 * sc, x1 = spec.x1 * sc, z0 = spec.z0 * sc, z1 = spec.z1 * sc, boundR = Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)), Math.max(Math.abs(z0), Math.abs(z1))) + 1.2;
+  return { spec, x: inst.x, y: baseY, z: inst.z, yaw, cosY, sinY, scale: sc, boundR, asset: inst.asset, instanceIndex,
     evalLocal(lx: number, lz: number, apron = 0.35): number | null {
-      if (spec.type === 'arch_bridge') {
-        if (lx < x0 - apron || lx > x1 + apron || lz < z0 || lz > z1) return null;
-        const u = Math.min(1, Math.abs(lx - (x0 + x1) * 0.5) / Math.max(0.1, Math.max(0.1, (x1 - x0) * 0.5) * 0.96));
-        return baseY + (spec.endY + (spec.crownY - spec.endY) * (1 - u * u)) * sc;
-      }
+      if (spec.type === 'arch_bridge') { if (lx < x0 - apron || lx > x1 + apron || lz < z0 || lz > z1) return null; const u = Math.min(1, Math.abs(lx - (x0 + x1) * 0.5) / Math.max(0.1, Math.max(0.1, (x1 - x0) * 0.5) * 0.96)); return baseY + (spec.endY + (spec.crownY - spec.endY) * (1 - u * u)) * sc; }
       if (spec.type === 'stair_ramp') {
-        if (spec.axis === 'z') {
-          if (lx < x0 || lx > x1 || lz < z0 - apron || lz > z1 + apron) return null;
-          return baseY + (spec.yLow + (spec.yHigh - spec.yLow) * clamp((lz - spec.lowPos * sc) / ((spec.highPos - spec.lowPos) * sc || 1e-5), 0, 1)) * sc;
-        }
-        if (lx < x0 - apron || lx > x1 + apron || lz < z0 || lz > z1) return null;
-        return baseY + (spec.yLow + (spec.yHigh - spec.yLow) * clamp((lx - spec.lowPos * sc) / ((spec.highPos - spec.lowPos) * sc || 1e-5), 0, 1)) * sc;
+        if (spec.axis === 'z') return lx < x0 || lx > x1 || lz < z0 - apron || lz > z1 + apron ? null : baseY + (spec.yLow + (spec.yHigh - spec.yLow) * clamp((lz - spec.lowPos * sc) / ((spec.highPos - spec.lowPos) * sc || 1e-5), 0, 1)) * sc;
+        return lx < x0 - apron || lx > x1 + apron || lz < z0 || lz > z1 ? null : baseY + (spec.yLow + (spec.yHigh - spec.yLow) * clamp((lx - spec.lowPos * sc) / ((spec.highPos - spec.lowPos) * sc || 1e-5), 0, 1)) * sc;
       }
       return lx < x0 - apron || lx > x1 + apron || lz < z0 - apron || lz > z1 + apron ? null : baseY + spec.deckY * sc;
-    },
-  };
+    } };
 }
 
 function makeWorldObb(inst: WorldInstance, instanceIndex: number, lx0: number, lx1: number, lz0: number, lz1: number): ObbCollider {
@@ -112,6 +99,7 @@ export class ZonePhysics {
   public readonly zone: WorldZoneData; public readonly width: number; public readonly depth: number;
   public readonly colliders: SolidCollider[] = []; public readonly walkSurfaces: WalkSurfaceInstance[] = [];
   public readonly navMask: Uint8Array; public readonly surfaceMask: Uint8Array; public readonly navHeight: Float32Array;
+  public readonly cliffSubMask: Uint8Array | null; private readonly subW: number; private readonly subD: number;
   private readonly stepMask: Uint8Array; private readonly bakedStepChunks: Uint8Array;
   private readonly hashW: number; private readonly hashD: number;
   private readonly colliderCells: SolidCollider[][]; private readonly surfaceCells: WalkSurfaceInstance[][];
@@ -122,6 +110,9 @@ export class ZonePhysics {
   constructor(zone: WorldZoneData) {
     ensureZoneTerrainUnpacked(zone);
     this.zone = zone; this.width = zone.width; this.depth = zone.depth;
+    this.subW = this.width * 2; this.subD = this.depth * 2;
+    this.cliffSubMask = zone.id === 'overworld' ? new Uint8Array(this.subW * this.subD) : null;
+    if (this.cliffSubMask) liveOverworldPhysics.add(this);
     this.isInterior = typeof zone.id === 'string' && zone.id.startsWith('int_bldg_');
     this.hashW = Math.ceil(this.width / HASH_CELL) + 1; this.hashD = Math.ceil(this.depth / HASH_CELL) + 1;
     const nHash = this.hashW * this.hashD, totalTiles = this.width * this.depth;
@@ -206,98 +197,84 @@ export class ZonePhysics {
     }
     return null;
   }
-  public getTerrainSlopeAt(x: number, z: number): number {
-    if (this.zone.id !== 'overworld') return 0;
-    const dx = getTerrainHeightExact(this.zone, x + 0.5, z) - getTerrainHeightExact(this.zone, x - 0.5, z);
-    const dz = getTerrainHeightExact(this.zone, x, z + 0.5) - getTerrainHeightExact(this.zone, x, z - 0.5);
-    return Math.hypot(dx, dz);
-  }
+  public getTerrainSlopeAt(x: number, z: number): number { return this.zone.id !== 'overworld' ? 0 : Math.hypot(getTerrainHeightExact(this.zone, x + 0.5, z) - getTerrainHeightExact(this.zone, x - 0.5, z), getTerrainHeightExact(this.zone, x, z + 0.5) - getTerrainHeightExact(this.zone, x, z - 0.5)); }
   public isTerrainSlopeWalkable(x: number, z: number): boolean {
     if (this.zone.id !== 'overworld') return true;
-    const gx = clamp(Math.round(x), 0, this.width - 1), gz = clamp(Math.round(z), 0, this.depth - 1);
-    const tt = this.zone.tileType[gz * this.width + gx];
-    const maxSl = tt === 7 ? MAX_WALKABLE_ROCK_SLOPE : (tt === 4 || tt === 5 || tt === 6 ? 0.58 : MAX_WALKABLE_TERRAIN_SLOPE);
-    return this.getTerrainSlopeAt(x, z) <= maxSl;
+    const tt = this.zone.tileType[clamp(Math.round(z), 0, this.depth - 1) * this.width + clamp(Math.round(x), 0, this.width - 1)];
+    return this.getTerrainSlopeAt(x, z) <= (tt === 7 ? MAX_WALKABLE_ROCK_SLOPE : tt === 4 || tt === 5 || tt === 6 ? 0.58 : MAX_WALKABLE_TERRAIN_SLOPE);
   }
   private isTerrainDryAndLevel(x: number, z: number, waterMargin = 0.08, maxH = 190.0): boolean {
-    const gx = clamp(Math.round(x), 0, this.width - 1), gz = clamp(Math.round(z), 0, this.depth - 1), tt = this.zone.tileType[gz * this.width + gx];
+    const tt = this.zone.tileType[clamp(Math.round(z), 0, this.depth - 1) * this.width + clamp(Math.round(x), 0, this.width - 1)];
     if (tt === 8) return false;
     const h = getTerrainHeightExact(this.zone, x, z);
-    if (this.zone.id === 'overworld') return h >= this.zone.waterLevel + waterMargin && h <= maxH && this.isTerrainSlopeWalkable(x, z);
-    return tt !== 12 && tt !== 13 && tt !== 15 && h <= (maxH > 5 ? 2.2 : maxH);
+    return this.zone.id === 'overworld' ? h >= this.zone.waterLevel + waterMargin && h <= maxH && this.isTerrainSlopeWalkable(x, z) : tt !== 12 && tt !== 13 && tt !== 15 && h <= (maxH > 5 ? 2.2 : maxH);
+  }
+  public resetCliffNav(): void {
+    this.cliffSubMask?.fill(0); this.navMask.fill(0); this.surfaceMask.fill(0); this.stepMask.fill(0);
+    this.bakedChunks.fill(0); this.bakedStepChunks.fill(0);
+  }
+  private ensureNavChunksBox(x: number, z: number, radius: number): void {
+    const x0 = clamp(Math.floor(x - radius), 1, this.width - 2), x1 = clamp(Math.ceil(x + radius), 1, this.width - 2);
+    const z0 = clamp(Math.floor(z - radius), 1, this.depth - 2), z1 = clamp(Math.ceil(z + radius), 1, this.depth - 2);
+    this.ensureNavChunkAt(x0, z0); if ((x1 >> 6) !== (x0 >> 6)) this.ensureNavChunkAt(x1, z0);
+    if ((z1 >> 6) !== (z0 >> 6)) { this.ensureNavChunkAt(x0, z1); if ((x1 >> 6) !== (x0 >> 6)) this.ensureNavChunkAt(x1, z1); }
+  }
+  public hitsProceduralRock(x: number, z: number, radius: number): boolean {
+    const mask = this.cliffSubMask; if (!mask) return false;
+    this.ensureNavChunksBox(x, z, radius);
+    const sx0 = clamp(Math.floor((x - radius) * 2), 0, this.subW - 1), sx1 = clamp(Math.floor((x + radius) * 2), 0, this.subW - 1);
+    const sz0 = clamp(Math.floor((z - radius) * 2), 0, this.subD - 1), sz1 = clamp(Math.floor((z + radius) * 2), 0, this.subD - 1), r2 = radius * radius;
+    for (let sz = sz0; sz <= sz1; sz++) for (let sx = sx0, row = sz * this.subW; sx <= sx1; sx++) {
+      if (!mask[row + sx]) continue;
+      const ex = Math.max(0, Math.abs(x - (sx * 0.5 + 0.25)) - 0.25), ez = Math.max(0, Math.abs(z - (sz * 0.5 + 0.25)) - 0.25);
+      if (ex * ex + ez * ez < r2) return true;
+    }
+    return false;
   }
   public isPointWalkable(x: number, z: number, radius = HERO_NAV_RADIUS, surfApron = 0.28): boolean {
     if (x < 1.0 || z < 1.0 || x >= this.width - 1.0 || z >= this.depth - 1.0) return false;
     if (this.isInterior && this.interiorBlocked) { const rx = Math.round(x), rz = Math.round(z); return rx >= 0 && rz >= 0 && rx < this.width && rz < this.depth && this.interiorBlocked[rz * this.width + rx] === 0; }
-    if (this.hitsSolidCollider(x, z, radius)) return false;
+    if (this.hitsSolidCollider(x, z, radius) || this.hitsProceduralRock(x, z, radius)) return false;
     return Boolean(this.sampleWalkSurface(x, z, surfApron)) || this.isTerrainDryAndLevel(x, z, 0.08, 190.0);
   }
   private bakeNavChunk(cx: number, cz: number): void {
-    const cIdx = cz * this.navChunkW + cx;
-    if (this.bakedChunks[cIdx]) return;
-    this.bakedChunks[cIdx] = 1;
+    const cIdx = cz * this.navChunkW + cx; if (this.bakedChunks[cIdx]) return; this.bakedChunks[cIdx] = 1;
+    if (this.cliffSubMask) bakeChunkProceduralRockMask(this.zone, cx, cz, this.navChunkSize, this.cliffSubMask, this.subW, (x, z) => this.groundH(x, z), activeCliffPhysicsCfg);
     const W = this.width, D = this.depth, cs = this.navChunkSize, isOw = this.zone.id === 'overworld', wFloor = this.zone.waterLevel + 0.08;
-    const x0 = Math.max(1, cx * cs), x1 = Math.min(W - 2, (cx + 1) * cs - 1);
-    const z0 = Math.max(1, cz * cs), z1 = Math.min(D - 2, (cz + 1) * cs - 1);
-    for (let gz = z0; gz <= z1; gz++) {
-      const row = gz * W, hz = clamp(gz >> 2, 0, this.hashD - 1) * this.hashW;
-      for (let gx = x0; gx <= x1; gx++) {
-        const idx = row + gx;
-        if (this.isInterior && this.interiorBlocked) {
-          this.navHeight[idx] = 0; this.navMask[idx] = this.interiorBlocked[idx] === 0 ? 1 : 0; continue;
+    const x0 = Math.max(1, cx * cs), x1 = Math.min(W - 2, (cx + 1) * cs - 1), z0 = Math.max(1, cz * cs), z1 = Math.min(D - 2, (cz + 1) * cs - 1);
+    for (let gz = z0; gz <= z1; gz++) for (let gx = x0, row = gz * W, hz = clamp(gz >> 2, 0, this.hashD - 1) * this.hashW; gx <= x1; gx++) {
+      const idx = row + gx;
+      if (this.isInterior && this.interiorBlocked) { this.navHeight[idx] = 0; this.navMask[idx] = this.interiorBlocked[idx] === 0 ? 1 : 0; continue; }
+      const hCell = hz + clamp(gx >> 2, 0, this.hashW - 1), hasSurfCell = this.surfaceCells[hCell].length > 0, hasColCell = this.colliderCells[hCell].length > 0;
+      if (!hasSurfCell && !hasColCell) {
+        const tt = this.zone.tileType[idx], h = this.zone.height[idx] ?? 0; this.navHeight[idx] = h;
+        let ok = tt !== 8 && (isOw ? h >= wFloor && h <= 190.0 : tt !== 12 && tt !== 13 && tt !== 15 && h <= 2.2);
+        if (ok && isOw) {
+          const sl = Math.hypot((this.zone.height[idx + 1] - this.zone.height[idx - 1]) * 0.5, (this.zone.height[idx + W] - this.zone.height[idx - W]) * 0.5);
+          if (sl > (tt === 7 ? MAX_WALKABLE_ROCK_SLOPE : tt === 4 || tt === 5 || tt === 6 ? 0.58 : MAX_WALKABLE_TERRAIN_SLOPE) || this.hitsProceduralRock(gx, gz, TILE_NAV_RADIUS)) ok = false;
         }
-        const hCell = hz + clamp(gx >> 2, 0, this.hashW - 1);
-        const hasSurfCell = this.surfaceCells[hCell].length > 0, hasColCell = this.colliderCells[hCell].length > 0;
-        if (!hasSurfCell && !hasColCell) {
-          const tt = this.zone.tileType[idx], h = this.zone.height[idx] ?? 0;
-          this.navHeight[idx] = h;
-          let ok = tt !== 8 && (isOw ? h >= wFloor && h <= 190.0 : tt !== 12 && tt !== 13 && tt !== 15 && h <= 2.2);
-          if (ok && isOw) {
-            const sl = Math.hypot((this.zone.height[idx + 1] - this.zone.height[idx - 1]) * 0.5, (this.zone.height[idx + W] - this.zone.height[idx - W]) * 0.5);
-            const maxSl = tt === 7 ? MAX_WALKABLE_ROCK_SLOPE : (tt === 4 || tt === 5 || tt === 6 ? 0.58 : MAX_WALKABLE_TERRAIN_SLOPE);
-            if (sl > maxSl) ok = false;
-          }
-          this.navMask[idx] = ok ? 1 : 0;
-          continue;
-        }
-        const surf = hasSurfCell ? this.sampleWalkSurface(gx, gz, 0.28) : null;
-        if (surf) this.surfaceMask[idx] = 1;
-        const baseH = this.zone.height[idx] ?? 0;
-        this.navHeight[idx] = surf ? Math.max(baseH, surf.height) : baseH;
-        const hitCol = hasColCell && Boolean(this.hitsSolidCollider(gx, gz, TILE_NAV_RADIUS));
-        this.navMask[idx] = !hitCol && (Boolean(surf) || this.isTerrainDryAndLevel(gx, gz, 0.08, 190.0)) ? 1 : 0;
+        this.navMask[idx] = ok ? 1 : 0; continue;
       }
+      const surf = hasSurfCell ? this.sampleWalkSurface(gx, gz, 0.28) : null, baseH = this.zone.height[idx] ?? 0;
+      if (surf) this.surfaceMask[idx] = 1;
+      this.navHeight[idx] = surf ? Math.max(baseH, surf.height) : baseH;
+      const hitCol = (hasColCell && Boolean(this.hitsSolidCollider(gx, gz, TILE_NAV_RADIUS))) || this.hitsProceduralRock(gx, gz, TILE_NAV_RADIUS);
+      this.navMask[idx] = !hitCol && (Boolean(surf) || this.isTerrainDryAndLevel(gx, gz, 0.08, 190.0)) ? 1 : 0;
     }
   }
-  private ensureNavChunkAt(gx: number, gz: number): void {
-    const cx = clamp(gx >> 6, 0, this.navChunkW - 1), cz = clamp(gz >> 6, 0, this.navChunkD - 1);
-    if (!this.bakedChunks[cz * this.navChunkW + cx]) this.bakeNavChunk(cx, cz);
-  }
-  public isTileWalkable(gx: number, gz: number): boolean {
-    const rx = Math.round(gx), rz = Math.round(gz);
-    if (rx < 1 || rz < 1 || rx >= this.width - 1 || rz >= this.depth - 1) return false;
-    this.ensureNavChunkAt(rx, rz);
-    return this.navMask[rz * this.width + rx] === 1;
-  }
+  private ensureNavChunkAt(gx: number, gz: number): void { const cx = clamp(gx >> 6, 0, this.navChunkW - 1), cz = clamp(gz >> 6, 0, this.navChunkD - 1); if (!this.bakedChunks[cz * this.navChunkW + cx]) this.bakeNavChunk(cx, cz); }
+  public isTileWalkable(gx: number, gz: number): boolean { const rx = Math.round(gx), rz = Math.round(gz); if (rx < 1 || rz < 1 || rx >= this.width - 1 || rz >= this.depth - 1) return false; this.ensureNavChunkAt(rx, rz); return this.navMask[rz * this.width + rx] === 1; }
   private bakeStepChunk(cx: number, cz: number): void {
-    const cIdx = cz * this.navChunkW + cx; if (this.bakedStepChunks[cIdx]) return;
-    this.bakedStepChunks[cIdx] = 1;
-    for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) {
-      const ncx = clamp(cx + ox, 0, this.navChunkW - 1), ncz = clamp(cz + oz, 0, this.navChunkD - 1);
-      if (!this.bakedChunks[ncz * this.navChunkW + ncx]) this.bakeNavChunk(ncx, ncz);
-    }
+    const cIdx = cz * this.navChunkW + cx; if (this.bakedStepChunks[cIdx]) return; this.bakedStepChunks[cIdx] = 1;
+    for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) { const ncx = clamp(cx + ox, 0, this.navChunkW - 1), ncz = clamp(cz + oz, 0, this.navChunkD - 1); if (!this.bakedChunks[ncz * this.navChunkW + ncx]) this.bakeNavChunk(ncx, ncz); }
     const W = this.width, cs = this.navChunkSize, x0 = Math.max(1, cx * cs), x1 = Math.min(W - 2, (cx + 1) * cs - 1), z0 = Math.max(1, cz * cs), z1 = Math.min(this.depth - 2, (cz + 1) * cs - 1);
     for (let gz = z0; gz <= z1; gz++) for (let gx = x0, row = gz * W; gx <= x1; gx++) {
-      const idx = row + gx; if (!this.navMask[idx]) continue;
-      let mask = 0;
+      const idx = row + gx; if (!this.navMask[idx]) continue; let mask = 0;
       for (let d = 0; d < 8; d++) { const [dx, dz] = ASTAR_DIRS[d]; if (this.evalStepTileRaw(gx, gz, dx, dz)) mask |= 1 << d; }
       this.stepMask[idx] = mask;
     }
   }
-  private ensureStepChunkAt(gx: number, gz: number): void {
-    const cx = clamp(gx >> 6, 0, this.navChunkW - 1), cz = clamp(gz >> 6, 0, this.navChunkD - 1);
-    if (!this.bakedStepChunks[cz * this.navChunkW + cx]) this.bakeStepChunk(cx, cz);
-  }
+  private ensureStepChunkAt(gx: number, gz: number): void { const cx = clamp(gx >> 6, 0, this.navChunkW - 1), cz = clamp(gz >> 6, 0, this.navChunkD - 1); if (!this.bakedStepChunks[cz * this.navChunkW + cx]) this.bakeStepChunk(cx, cz); }
   private evalStepTileRaw(x0: number, z0: number, dx: number, dz: number): boolean {
     const x1 = x0 + dx, z1 = z0 + dz, W = this.width;
     if (x1 < 1 || z1 < 1 || x1 >= W - 1 || z1 >= this.depth - 1) return false;
@@ -353,9 +330,23 @@ export class ZonePhysics {
             }
           }
         }
+        const mask = this.cliffSubMask;
+        if (mask) {
+          this.ensureNavChunksBox(nx, nz, radius);
+          const sx0 = clamp(Math.floor((nx - radius) * 2), 0, this.subW - 1), sx1 = clamp(Math.floor((nx + radius) * 2), 0, this.subW - 1);
+          const sz0 = clamp(Math.floor((nz - radius) * 2), 0, this.subD - 1), sz1 = clamp(Math.floor((nz + radius) * 2), 0, this.subD - 1), r2 = radius * radius;
+          for (let sz = sz0; sz <= sz1; sz++) for (let sx = sx0, row = sz * this.subW; sx <= sx1; sx++) {
+            if (!mask[row + sx]) continue;
+            const lx = nx - (sx * 0.5 + 0.25), lz = nz - (sz * 0.5 + 0.25), ex = lx - clamp(lx, -0.25, 0.25), ez = lz - clamp(lz, -0.25, 0.25), d2 = ex * ex + ez * ez;
+            if (d2 < r2) {
+              if (d2 > 1e-8) { const d = Math.sqrt(d2), pen = radius - d; nx += (ex / d) * pen; nz += (ez / d) * pen; }
+              else { const penX = 0.25 + radius - Math.abs(lx), penZ = 0.25 + radius - Math.abs(lz); if (penX < penZ) nx += (lx >= 0 ? 1 : -1) * penX; else nz += (lz >= 0 ? 1 : -1) * penZ; }
+            }
+          }
+        }
       }
       const okAt = (tx: number, tz: number) => {
-        if (this.hitsSolidCollider(tx, tz, radius * 0.96)) return false;
+        if (this.hitsSolidCollider(tx, tz, radius * 0.96) || this.hitsProceduralRock(tx, tz, radius * 0.96)) return false;
         const onS = Boolean(this.sampleWalkSurface(tx, tz, 0.28));
         if (!onS && !this.isTerrainDryAndLevel(tx, tz, 0.05, 190.2)) return false;
         const maxDh = onS || Boolean(this.sampleWalkSurface(prevStepX, prevStepZ, 0.28)) ? 0.56 : 0.15;
