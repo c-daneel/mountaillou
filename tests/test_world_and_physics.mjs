@@ -520,15 +520,18 @@ try {
       const outdoorBooks = (ow.pickups || []).filter((p) => p.kind === 'book');
       assert.equal(outdoorBooks.length, 0, `Seed #${seed} still has ${outdoorBooks.length} outdoor floor books`);
       const foundBooks = new Set();
-      let enterableCount = 0;
-      const seenInteriorModels = new Set();
+      let enterableCount = 0, primaryEnterableCount = 0;
+      const seenInteriorModels = new Set(), seenPrimaryModels = new Set();
       for (let idx = 0; idx < ow.instances.length; idx++) {
         if (!isEnterableBuildingAsset(ow.instances[idx].asset)) continue;
         enterableCount++;
+        const isPrimary = !ow.instances[idx].asset.startsWith('kit_');
+        if (isPrimary) primaryEnterableCount++;
         const intZone = buildInteriorZoneData(getInteriorIdForBuilding(idx), world);
         assert.ok(intZone && intZone.instances.length >= 2, `Seed #${seed} interior #${idx} failed to build`);
         const modelAsset = intZone.instances[0].asset;
         seenInteriorModels.add(modelAsset);
+        if (isPrimary) seenPrimaryModels.add(modelAsset);
         const pks = intZone.pickups || [];
         assert.ok(pks.length >= 3, `Seed #${seed} interior #${idx} (${ow.instances[idx].label}) has only ${pks.length} fixtures`);
         const intPhys = getZonePhysics(intZone);
@@ -567,8 +570,9 @@ try {
           assert.equal(intPhys.isTileWalkable(inst.x, inst.z), true, `Seed #${seed} indoor NPC ${inst.label} on blocked tile`);
         }
       }
-      assert.ok(enterableCount >= 40, `Seed #${seed} expected >= 40 enterable houses, got ${enterableCount}`);
-      assert.equal(seenInteriorModels.size, enterableCount, `Seed #${seed} expected 100% unique interior GLBs (${enterableCount}), got ${seenInteriorModels.size}`);
+      assert.ok(enterableCount >= 80, `Seed #${seed} expected >= 80 enterable houses, got ${enterableCount}`);
+      assert.equal(seenPrimaryModels.size, primaryEnterableCount, `Seed #${seed} expected 100% unique primary interior GLBs (${primaryEnterableCount}), got ${seenPrimaryModels.size}`);
+      assert.ok(seenInteriorModels.size >= 56, `Seed #${seed} expected >= 56 distinct interior GLBs, got ${seenInteriorModels.size}`);
       for (const bid of EXPECTED_INDOOR_BOOKS) {
         assert.ok(foundBooks.has(bid), `Seed #${seed} missing indoor book ${bid}`);
       }

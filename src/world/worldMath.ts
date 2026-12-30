@@ -378,7 +378,8 @@ export function routeRoadAStar(
       if (nx < 3 || nz < 3 || nx >= W - 3 || nz >= D - 3) continue;
       const nIdx = nz * W + nx;
       if (closed[nIdx]) continue;
-      if (roadNoGo[nIdx] && nIdx !== goalIdx && Math.hypot(nx - startX, nz - startZ) > 3 && Math.hypot(nx - goalX, nz - goalZ) > 3) continue;
+      if (roadNoGo[nIdx] === 2) continue;
+      if (roadNoGo[nIdx] === 1 && nIdx !== goalIdx && Math.hypot(nx - startX, nz - startZ) > 2.5 && Math.hypot(nx - goalX, nz - goalZ) > 2.5) continue;
       const nh = height[nIdx], slope = Math.abs(nh - ch), wd = rivers.waterDistGrid[nIdx];
       const meander = fbm2(nx / 24, nz / 24, 977, 3) * 1.45;
       let cost = DIRS[d][2] + meander + slope * 12.0 + slope * slope * 38.0 + (slope > 0.72 ? 32.0 : 0) + (nh > 56.0 ? 36.0 : 0);

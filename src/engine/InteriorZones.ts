@@ -1,4 +1,5 @@
 import type { FurnitureStyle, WorldData, WorldInstance, WorldPickupData, WorldZoneData, ZoneId } from '../core/types';
+import { getAssetFootprint } from '../world/footprints';
 
 export interface InteriorNpcSpec { asset: string; label: string; x: number; z: number; yaw: number; region: string; }
 export interface InteriorLightSpec { hex: number; x: number; y: number; z: number; intensity: number; dist: number; flicker?: boolean; }
@@ -7,7 +8,11 @@ export interface InteriorMeta {
   camDist: number; exitX: number; exitZ: number; npcs: InteriorNpcSpec[]; lights: InteriorLightSpec[];
 }
 
-export const ENTERABLE_TERRAIN_BUILDINGS = new Set(['terrain_cottage', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_watermill', 'terrain_watchtower']);
+export const ENTERABLE_TERRAIN_BUILDINGS = new Set([
+  'terrain_cottage', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_watermill', 'terrain_watchtower',
+  'kit_occitan_ostal_a', 'kit_occitan_ostal_b', 'kit_alpine_buron_hut', 'kit_comus_bell_chapel',
+  'kit_valfoix_parish_church', 'kit_castellas_garrison_hall', 'kit_thermal_arcaded_hospice',
+]);
 export const isInteriorZone = (zoneId: ZoneId | string): boolean => typeof zoneId === 'string' && zoneId.startsWith('int_bldg_');
 export const isEnterableBuildingAsset = (asset: string): boolean => asset.startsWith('bldg_') || ENTERABLE_TERRAIN_BUILDINGS.has(asset);
 export const getInteriorIdForBuilding = (buildingIndex: number): ZoneId => `int_bldg_${buildingIndex}`;
@@ -28,11 +33,34 @@ const MODEL_BY_ASSET: Record<string, string> = {
   bldg_west_field_farmhouse: 'int_west_field_farmhouse', bldg_switchback_ostal: 'int_switchback_ostal', bldg_abandoned_shepherd_hut: 'int_abandoned_shepherd_hut',
   bldg_cheesemaker_bothy: 'int_cheesemaker_bothy', bldg_forester_cabin: 'int_forester_cabin', bldg_ferryman_tollhouse: 'int_ferryman_tollhouse',
   bldg_carnesses_chapel: 'int_carnesses_chapel',
+  kit_valfoix_parish_church: 'int_carnesses_chapel', kit_comus_bell_chapel: 'int_carnesses_chapel',
+  kit_castellas_garrison_hall: 'int_watch_barracks_toll', kit_thermal_arcaded_hospice: 'int_ax_thermal_bathhouse',
+  kit_alpine_buron_hut: 'int_comus_shepherd_borde', kit_occitan_ostal_a: 'int_peasant_ostal', kit_occitan_ostal_b: 'int_montaillou_weaver',
+};
+
+const KIT_OSTAL_POOLS: Record<string, string[]> = {
+  montaillou: ['int_montaillou_weaver', 'int_ostal_dairy_pasture', 'int_ostal_cooper_cellar', 'int_ostal_potter_kiln', 'int_ostal_beekeeper_orchard', 'int_peasant_ostal'],
+  valfoix: ['int_townhouse_draper_tailor', 'int_townhouse_dyer_fuller', 'int_townhouse_spice_merchant', 'int_suburb_cobbler_leather', 'int_suburb_stonemason'],
+  prades_village: ['int_prades_tavernier_loom', 'int_prades_maury_kin', 'int_montaillou_weaver', 'int_ostal_dairy_pasture'],
+  ax_les_thermes: ['int_townhouse_draper_tailor', 'int_townhouse_spice_merchant', 'int_suburb_cobbler_leather', 'int_suburb_stonemason'],
+  comus_pastures: ['int_comus_shepherd_borde', 'int_cheesemaker_bothy', 'int_shepherd_ostal'],
+  camurac_frontier: ['int_camurac_frontier_post'],
+  hamlet_switchback: ['int_switchback_ostal'],
 };
 
 export function resolveInteriorModelAsset(inst: WorldInstance): string {
   const a = inst.asset, r = inst.region || '', lbl = (inst.label || '').toLowerCase();
-  if (a === 'bldg_carnesses_chapel') return 'int_carnesses_chapel';
+  if (a === 'bldg_carnesses_chapel' || a === 'kit_valfoix_parish_church' || a === 'kit_comus_bell_chapel') return 'int_carnesses_chapel';
+  if (a === 'kit_castellas_garrison_hall') return 'int_watch_barracks_toll';
+  if (a === 'kit_thermal_arcaded_hospice') return 'int_ax_thermal_bathhouse';
+  if (a === 'kit_alpine_buron_hut') {
+    const bp = ['int_comus_shepherd_borde', 'int_cheesemaker_bothy', 'int_shepherd_ostal'];
+    return bp[Math.abs(Math.round(inst.x * 3 + inst.z * 7)) % bp.length];
+  }
+  if (a === 'kit_occitan_ostal_a' || a === 'kit_occitan_ostal_b') {
+    const pool = KIT_OSTAL_POOLS[r] ?? ['int_peasant_ostal', 'int_shepherd_ostal', 'int_ostal_cooper_cellar'];
+    return pool[Math.abs(Math.round(inst.x * 5 + inst.z * 11)) % pool.length];
+  }
   if (r === 'montaillou' && lbl.includes('lizier')) return 'int_montaillou_lizier_ostal';
   if (r === 'montaillou' && lbl.includes('fort')) return 'int_montaillou_fort_ostal';
   if (r === 'prades_village') return lbl.includes('maury') ? 'int_prades_maury_kin' : 'int_prades_tavernier_loom';
@@ -168,9 +196,11 @@ const INTERIOR_DEFS: Record<string, InteriorDef> = {
 export function getInteriorMeta(zoneId: ZoneId, worldData: WorldData): InteriorMeta | null {
   const idx = getBuildingIndexFromInteriorId(zoneId), inst = idx !== null ? worldData.zones.overworld?.instances[idx] : undefined;
   if (idx === null || !inst) return null;
-  const name = inst.label?.trim() || inst.asset.replace(/^(bldg_|terrain_)/, '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  const name = inst.label?.trim() || inst.asset.replace(/^(bldg_|terrain_|kit_)/, '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   const modelAsset = resolveInteriorModelAsset(inst);
-  return { zoneId, buildingIndex: idx, name, modelAsset, parentRegion: inst.region || 'montaillou', camDist: INTERIOR_DEFS[modelAsset]?.[0] ?? 13.4, exitX: Math.round(inst.x + Math.sin(inst.yaw || 0) * 3.4), exitZ: Math.round(inst.z + Math.cos(inst.yaw || 0) * 3.4), npcs: resolveIndoorNpcsForBuilding(inst), lights: LIGHTS_BY_MODEL[modelAsset] ?? DEFAULT_LIGHTS };
+  const spec = getAssetFootprint(inst.asset), sc = inst.scale || 1;
+  const exitDist = spec?.kind === 'obb' ? Math.max(3.2, spec.z1 * sc + 1.55) : 3.4;
+  return { zoneId, buildingIndex: idx, name, modelAsset, parentRegion: inst.region || 'montaillou', camDist: INTERIOR_DEFS[modelAsset]?.[0] ?? 13.4, exitX: Math.round(inst.x + Math.sin(inst.yaw || 0) * exitDist), exitZ: Math.round(inst.z + Math.cos(inst.yaw || 0) * exitDist), npcs: resolveIndoorNpcsForBuilding(inst), lights: LIGHTS_BY_MODEL[modelAsset] ?? DEFAULT_LIGHTS };
 }
 
 type BookPlacement = [0 | 1, string, string];
@@ -218,8 +248,11 @@ const LOOT_BY_STYLE: Record<FurnitureStyle, LootTuple[]> = {
 };
 
 const STYLE_TAG: Record<FurnitureStyle, string> = { bookshelf: 'Bookshelf', lectern: 'Lectern', larder: 'Larder', workbench: 'Workbench', alchemy_table: 'Bench', shrine_cabinet: 'Cabinet', chest_coffer: 'Coffer', study_table: 'Table' };
-function buildInteriorPickups(meta: InteriorMeta): WorldPickupData[] {
-  const slots = (INTERIOR_DEFS[meta.modelAsset] ?? INTERIOR_DEFS.int_peasant_ostal)[2], books = BOOKS_BY_MODEL[meta.modelAsset] ?? [], bIdx = meta.buildingIndex, pickups: WorldPickupData[] = [];
+function buildInteriorPickups(meta: InteriorMeta, instAsset: string): WorldPickupData[] {
+  const slots = (INTERIOR_DEFS[meta.modelAsset] ?? INTERIOR_DEFS.int_peasant_ostal)[2];
+  const isKitExtra = instAsset.startsWith('kit_');
+  const books = isKitExtra ? [] : (BOOKS_BY_MODEL[meta.modelAsset] ?? []);
+  const bIdx = meta.buildingIndex, pickups: WorldPickupData[] = [];
   slots.forEach(([x, z, yaw, style], si) => {
     const book = books.find((b) => b[0] === si), id = `int_${bIdx}_slot_${si}`;
     if (book) { pickups.push({ id, zone: meta.zoneId, region: meta.parentRegion, kind: 'book', x, z, yaw, fixture: style, label: book[2], bookId: book[1], inspectText: `You already collected this volume from ${meta.name}. Opening it in your Parish Journal.` }); return; }
@@ -244,7 +277,8 @@ export function buildInteriorZoneData(zoneId: ZoneId, worldData: WorldData, extr
   }
   const npcTiles = new Set(meta.npcs.map((n) => `${Math.round(n.x)},${Math.round(n.z)}`));
   for (const n of meta.npcs) { const nx = Math.round(n.x), nz = Math.round(n.z); blockedSet.delete(nz * W + nx); tileType[nz * W + nx] = 4; }
-  const pickups = buildInteriorPickups(meta);
+  const instAsset = worldData.zones.overworld?.instances[meta.buildingIndex]?.asset ?? '';
+  const pickups = buildInteriorPickups(meta, instAsset);
   for (const pk of pickups) { const fx = Math.round(pk.x), fz = Math.round(pk.z); if (fx >= 1 && fx <= 12 && fz >= 1 && fz <= 12 && !npcTiles.has(`${fx},${fz}`)) blockedSet.add(fz * W + fx); }
   const placedExtras: InteriorNpcSpec[] = [];
   for (const ex of extraNpcs) {

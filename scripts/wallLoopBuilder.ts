@@ -34,6 +34,9 @@ export interface WallBuilderHost {
   place: (asset: string, x: number, z: number, yaw: number, scale: number, region: string, label?: string, opts?: { yOverride?: number; padY?: number; occRadius?: number; skipOcc?: boolean }) => WorldInstance;
   paintRoad: (x: number, z: number, rad: number, tt: number) => void;
   addClearBox: (x: number, z: number, yaw: number, hx: number, hz: number, tag: string) => void;
+  markWallSegment?: (ax: number, az: number, bx: number, bz: number, pad: number) => void;
+  markInteriorPoly?: (pts: Array<[number, number]>) => void;
+  clearGateCorridor?: (gx: number, gz: number, nx: number, nz: number, halfW: number) => void;
 }
 
 export function makeRingPoints(cx: number, cz: number, rx: number, rz: number, n: number, phase = 0): Array<[number, number]> {
@@ -71,7 +74,10 @@ export function placeClosedWallLoop(host: WallBuilderHost, opts: WallLoopOpts): 
         occRadius: opts.occRadius ?? Math.max(0.75, segLen * 0.34),
       });
     }
+    host.markWallSegment?.(ax, az, bx, bz, 1.85);
   };
+  if (closed && points.length >= 3) host.markInteriorPoly?.(points);
+  const gateCorridors: Array<[number, number, number, number, number]> = [];
 
   for (let ei = 0; ei < nEdges; ei++) {
     const a = points[ei], b = points[(ei + 1) % points.length];
@@ -92,10 +98,12 @@ export function placeClosedWallLoop(host: WallBuilderHost, opts: WallLoopOpts): 
       host.addClearBox(gx, gz, gYaw, 1.35, 3.2, 'wall_gate');
       const nx = -uz, nz = ux, rTile = g.roadTile ?? 5;
       for (let s = -4; s <= 4; s++) host.paintRoad(gx + nx * s * 0.85, gz + nz * s * 0.85, 1.45, rTile);
+      gateCorridors.push([gx, gz, nx, nz, Math.max(1.5, gHalf * 0.82)]);
       cursor = Math.max(cursor, gEnd - 0.22);
     }
     if (edgeLen - cursor > 0.35) placeSpan(a[0] + ux * cursor, a[1] + uz * cursor, b[0], b[1], yaw);
   }
+  for (const [gx, gz, nx, nz, hw] of gateCorridors) host.clearGateCorridor?.(gx, gz, nx, nz, hw);
 
   if (cornerAsset) {
     const nVerts = points.length;

@@ -132,6 +132,7 @@ try {
     // Wait for initial world shaders & streaming to settle, then verify center-screen notifications stack upward and shift down on dismiss
     await page.waitForSelector('#controls-hint-pill', { timeout: 10000 });
     await page.waitForTimeout(1500);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     await page.evaluate(() => {
       const g = window.__MONT_GAME__;
       g.eventBus.emit('banter:show', { speaker: 'Alaric', text: 'Watch the square ahead.' });

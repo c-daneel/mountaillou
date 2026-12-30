@@ -825,6 +825,7 @@ export class WorldStreamer {
     for (const tc of e.terrainChunks) tc.dispose();
     e.terrainMaterial?.dispose();
     while (e.waterGroup.children.length > 0) { const m = e.waterGroup.children[0] as THREE.Mesh; m.geometry?.dispose(); e.waterGroup.remove(m); }
+    (e.waterMaterial?.userData?.waterSdfTex as THREE.Texture | undefined)?.dispose();
     e.waterMaterial?.dispose();
     for (const pool of e.batchedPools.values()) pool.mesh.dispose();
     for (const wp of e.walkSurfaceProxies) wp.geometry.dispose();
@@ -978,6 +979,10 @@ export class WorldStreamer {
           proxy.layers.set(2); proxy.position.set(inst.x, snappedY, inst.z); proxy.rotation.y = inst.yaw || 0;
           if (inst.asset === 'bldg_montaillou_chateau') proxy.scale.set(psc * 1.15, psc * 1.65, psc * 1.15);
           else if (inst.asset === 'bldg_carnesses_chapel') proxy.scale.set(psc * 1.15, psc * 1.35, psc * 1.25);
+          else if (inst.asset === 'kit_valfoix_parish_church') proxy.scale.set(psc * 1.22, psc * 1.65, psc * 1.62);
+          else if (inst.asset === 'kit_thermal_arcaded_hospice') proxy.scale.set(psc * 1.72, psc * 1.35, psc * 1.10);
+          else if (inst.asset === 'kit_castellas_garrison_hall') proxy.scale.set(psc * 1.32, psc * 1.15, psc * 1.05);
+          else if (inst.asset === 'kit_comus_bell_chapel') proxy.scale.set(psc * 1.05, psc * 1.25, psc * 1.32);
           else proxy.scale.setScalar(psc);
           proxy.userData = { entityKind: 'portal', instanceIndex: idx, instance: inst, portalTargetZone: getInteriorIdForBuilding(idx) };
           proxy.updateMatrixWorld(true); this.instancedPropsGroup.add(proxy); this.buildingHitProxies.push(proxy);
@@ -1151,18 +1156,56 @@ export class WorldStreamer {
     if (isInteriorZone(zone.id) || zone.waterLevel <= -1.5) return;
     const isSub = zone.id !== 'overworld', waterY = zone.waterLevel, uTime = { value: 0 };
     this.waterUniforms = { uTime };
+    const W = zone.width, D = zone.depth, WCELL = isSub || W < 400 ? Math.max(W, D) : 64;
+    const rivers = isSub ? null : buildRiverSystem(this.worldData.seed || DEFAULT_WORLD_SEED, W, D);
+    const useSdf = !isSub && !!rivers;
+    let waterSdfTex: THREE.DataTexture;
+    if (useSdf && rivers) {
+      const N = W * D, eff = new Float32Array(N);
+      for (let i = 0; i < N; i++) {
+        let d = rivers.waterDistGrid[i];
+        if (zone.tileType[i] === 8 && d > -0.65) d = -0.65;
+        eff[i] = d;
+      }
+      // Smooth local non-spline water pits (e.g. watermill wheel flume) without disturbing spline SDF
+      const sdfBytes = new Uint8Array(N * 4);
+      for (let z = 0; z < D; z++) {
+        const row = z * W;
+        for (let x = 0; x < W; x++) {
+          const i = row + x;
+          let d = eff[i];
+          if (rivers.waterDistGrid[i] > 0.25 && x > 0 && x < W - 1 && z > 0 && z < D - 1) {
+            if (zone.tileType[i] === 8 || zone.tileType[i - 1] === 8 || zone.tileType[i + 1] === 8 || zone.tileType[i - W] === 8 || zone.tileType[i + W] === 8) {
+              d = (eff[i] * 4 + eff[i - 1] + eff[i + 1] + eff[i - W] + eff[i + W]) * 0.125;
+            }
+          }
+          const b = Math.max(0, Math.min(255, Math.round(((d + 4.0) / 8.0) * 255)));
+          const o = i * 4;
+          sdfBytes[o] = sdfBytes[o + 1] = sdfBytes[o + 2] = b; sdfBytes[o + 3] = 255;
+        }
+      }
+      waterSdfTex = new THREE.DataTexture(sdfBytes, W, D, THREE.RGBAFormat, THREE.UnsignedByteType);
+      waterSdfTex.minFilter = waterSdfTex.magFilter = THREE.LinearFilter;
+      waterSdfTex.wrapS = waterSdfTex.wrapT = THREE.ClampToEdgeWrapping;
+      waterSdfTex.flipY = false; waterSdfTex.needsUpdate = true;
+    } else {
+      waterSdfTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+      waterSdfTex.needsUpdate = true;
+    }
     const wMat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false,
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
       uniforms: {
-        uTime, uNoiseTex: { value: getDetailTexture() }, ...worldLightFieldUniforms,
+        uTime, uNoiseTex: { value: getDetailTexture() }, uWaterSdfTex: { value: waterSdfTex },
+        uZoneSize: { value: new THREE.Vector2(W, D) }, uUseSdf: { value: useSdf ? 1.0 : 0.0 },
+        ...worldLightFieldUniforms,
         uDeepCol: { value: new THREE.Color(isSub ? 0x0a3b50 : 0x125a6e) },
         uShallowCol: { value: new THREE.Color(isSub ? 0x1aa8ad : 0x359ea8) },
         uFoamCol: { value: new THREE.Color(isSub ? 0x9cf5ff : 0xf0fbff) },
-        uAlpha: { value: isSub ? 0.86 : 0.90 },
+        uAlpha: { value: isSub ? 0.86 : 0.91 },
       },
       vertexShader: `attribute vec2 aFlow; attribute float aDepth; varying vec3 vWPos; varying vec2 vFlow; varying float vDepth;
         void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWPos = wp.xyz; vFlow = aFlow; vDepth = aDepth; gl_Position = projectionMatrix * viewMatrix * wp; }`,
-      fragmentShader: `uniform float uTime, uAlpha; uniform sampler2D uNoiseTex; uniform vec3 uDeepCol, uShallowCol, uFoamCol; varying vec3 vWPos; varying vec2 vFlow; varying float vDepth;
+      fragmentShader: `uniform float uTime, uAlpha, uUseSdf; uniform sampler2D uNoiseTex, uWaterSdfTex; uniform vec2 uZoneSize; uniform vec3 uDeepCol, uShallowCol, uFoamCol; varying vec3 vWPos; varying vec2 vFlow; varying float vDepth;
         ${WORLD_LIGHT_FIELD_PARS_GLSL}
         void main() {
           vec2 fl = length(vFlow) > 0.01 ? normalize(vFlow) : vec2(1.0, 0.0);
@@ -1171,11 +1214,20 @@ export class WorldStreamer {
           vec4 n1 = mix(texture2D(uNoiseTex, p - fl * (ph0 * 0.62)), texture2D(uNoiseTex, p - fl * (ph1 * 0.62) + vec2(0.37, 0.61)), wBlend);
           vec2 p2 = p * 2.0 + (n1.rg - 0.5) * 0.11;
           vec4 n2 = mix(texture2D(uNoiseTex, p2 - fl * (ph0 * 0.92)), texture2D(uNoiseTex, p2 - fl * (ph1 * 0.92) + vec2(0.53, 0.29)), wBlend);
+          float effDepth = vDepth;
+          if (uUseSdf > 0.5) {
+            vec2 sUv = (clamp(vWPos.xz, vec2(0.5), uZoneSize - vec2(1.5)) + 0.5) / uZoneSize;
+            float sdf = (texture2D(uWaterSdfTex, sUv).r - 0.5) * 8.0;
+            float inCanal = step(abs(vWPos.x - 237.0), 4.2) * step(196.0, vWPos.z) * step(vWPos.z, 236.0);
+            float bankWob = ((n1.r - 0.5) * 0.26 + (n2.g - 0.5) * 0.11) * (1.0 - inCanal);
+            effDepth = clamp(-(sdf + bankWob * 0.65) / 1.75, 0.0, 1.0);
+            if (effDepth <= 0.002) discard;
+          }
           float ripple = clamp(n1.b * 0.50 + n2.r * 0.50, 0.0, 1.0);
-          vec3 col = mix(uShallowCol, uDeepCol, smoothstep(0.08, 0.84, vDepth));
+          vec3 col = mix(uShallowCol, uDeepCol, smoothstep(0.08, 0.84, effDepth));
           col = mix(col * 0.94, col * 1.18, smoothstep(0.22, 0.78, ripple));
           float highlandRapids = smoothstep(0.3, 4.5, vWPos.y) * smoothstep(0.46, 0.78, n2.g * 0.55 + n1.b * 0.45) * 0.58;
-          float bankFoam = smoothstep(0.34, 0.02, vDepth) * smoothstep(0.34, 0.70, n2.g * 0.6 + n1.r * 0.4) * 0.72;
+          float bankFoam = smoothstep(0.30, 0.02, effDepth) * smoothstep(0.34, 0.70, n2.g * 0.6 + n1.r * 0.4) * 0.70;
           float crestSparkle = smoothstep(0.64, 0.86, n2.g * 0.55 + n1.b * 0.45) * 0.36;
           vec3 waterCol = mix(col, uFoamCol, clamp(bankFoam + crestSparkle + highlandRapids, 0.0, 0.86));
           vec3 waterN = normalize(vec3((n2.r - 0.5) * 0.26, 1.0, (n2.g - 0.5) * 0.26));
@@ -1200,19 +1252,18 @@ export class WorldStreamer {
             wGlow += colInt.rgb * (0.28 + spec) * atten;
           }
           waterCol += wGlow * 0.42;
-          gl_FragColor = vec4(waterCol, mix(0.0, uAlpha, smoothstep(0.0, 0.22, vDepth)));
+          gl_FragColor = vec4(waterCol, mix(0.0, uAlpha, smoothstep(0.0, 0.18, effDepth)));
         }`,
     });
+    wMat.userData.waterSdfTex = waterSdfTex;
     this.waterMaterial = wMat;
-    const W = zone.width, D = zone.depth, WCELL = isSub || W < 400 ? Math.max(W, D) : 64;
-    const rivers = isSub ? null : buildRiverSystem(this.worldData.seed || DEFAULT_WORLD_SEED, W, D);
-    const step = 2;
+    const step = useSdf ? 1 : 2;
     for (let bz = 0; bz < D - 1; bz += WCELL) for (let bx = 0; bx < W - 1; bx += WCELL) {
       const pos: number[] = [], flow: number[] = [], depth: number[] = [], idxArr: number[] = [];
       const pushV = (vx: number, vz: number, fx: number, fz: number) => {
         const gIdx = Math.min(D - 1, Math.max(0, vz)) * W + Math.min(W - 1, Math.max(0, vx));
         const wy = rivers ? rivers.waterYGrid[gIdx] : waterY;
-        pos.push(vx, wy, vz);
+        pos.push(vx, wy + (useSdf ? 0.03 : 0), vz);
         flow.push(fx, fz);
         const h = zone.height[gIdx];
         depth.push(Math.max(0, Math.min(1, (wy - Math.max(wy - 1.6, h)) / 1.45)));
@@ -1222,15 +1273,20 @@ export class WorldStreamer {
       for (let cz = bz; cz < maxZ; cz += step) for (let cx = bx; cx < maxX; cx += step) {
         const xEnd = Math.min(W - 1, cx + step), zEnd = Math.min(D - 1, cz + step);
         let hasWater = false;
-        for (let z = Math.max(0, cz - 1); z <= Math.min(D - 1, zEnd + 1) && !hasWater; z++) {
-          for (let x = Math.max(0, cx - 1); x <= Math.min(W - 1, xEnd + 1); x++) {
-            const idx = z * W + x, tt = zone.tileType[idx], h = zone.height[idx];
-            const wy = rivers ? rivers.waterYGrid[idx] : waterY;
-            if (tt === 8 || tt === 13 || (!isSub && h < wy + 0.04 && rivers && rivers.waterDistGrid[idx] < 1.8) || (isSub && h > -1.6 && h < waterY + 0.04)) { hasWater = true; break; }
+        if (useSdf && rivers) {
+          const i00 = cz * W + cx, i10 = cz * W + xEnd, i01 = zEnd * W + cx, i11 = zEnd * W + xEnd;
+          hasWater = Math.min(rivers.waterDistGrid[i00], rivers.waterDistGrid[i10], rivers.waterDistGrid[i01], rivers.waterDistGrid[i11]) < 1.6
+            || zone.tileType[i00] === 8 || zone.tileType[i10] === 8 || zone.tileType[i01] === 8 || zone.tileType[i11] === 8;
+        } else {
+          for (let z = Math.max(0, cz - 1); z <= Math.min(D - 1, zEnd + 1) && !hasWater; z++) {
+            for (let x = Math.max(0, cx - 1); x <= Math.min(W - 1, xEnd + 1); x++) {
+              const idx = z * W + x, tt = zone.tileType[idx], h = zone.height[idx];
+              if (tt === 8 || tt === 13 || (isSub && h > -1.6 && h < waterY + 0.04)) { hasWater = true; break; }
+            }
           }
         }
         if (!hasWater) continue;
-        const sFlow = rivers ? rivers.nearestSample(cx + 1, cz + 1).sample : null;
+        const sFlow = rivers ? rivers.nearestSample(cx + step * 0.5, cz + step * 0.5).sample : null;
         const fx = sFlow ? sFlow.tx : 0.25, fz = sFlow ? sFlow.tz : 0.97;
         pushV(cx, cz, fx, fz); pushV(xEnd, cz, fx, fz); pushV(cx, zEnd, fx, fz); pushV(xEnd, zEnd, fx, fz);
         idxArr.push(vBase, vBase + 2, vBase + 1, vBase + 1, vBase + 2, vBase + 3); vBase += 4;

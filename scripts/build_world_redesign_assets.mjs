@@ -375,37 +375,70 @@ const ASSETS = {
   },
 
   kit_castrum_perimeter_wall(b) {
-    // Authentic warm Pyrenean crenellated rubble-stone village curtain wall (NO blue cap!)
-    b.box(4.56, 1.85, 1.00, PAL.stoneC, 0, -0.76, 0);
-    b.box(4.52, 2.38, 0.84, PAL.stoneB, 0, 1.24, 0);
-    b.stoneCourse(4.48, 2.28, 0.90, 0.08, 0, 6, 4);
-    b.box(4.58, 0.16, 0.96, PAL.quoin, 0, 2.48, 0);
-    for (const mx of [-1.86, -0.93, 0, 0.93, 1.86]) b.box(0.52, 0.44, 0.34, PAL.stoneA, mx, 2.74, 0.24);
-    for (const bx of [-1.45, 0, 1.45]) b.box(0.38, 2.25, 0.24, PAL.stoneC, bx, 1.14, 0.48);
+    // Rich warm Pyrenean crenellated rubble-stone village curtain wall with deep slope-tolerant skirt (-2.65m), buttresses & rear wall-walk
+    b.box(4.56, 2.75, 1.04, PAL.stoneC, 0, -1.26, 0);
+    b.box(4.52, 2.40, 0.86, PAL.stoneB, 0, 1.24, 0);
+    b.stoneCourse(4.48, 2.30, 0.92, 0.08, 0, 6, 4);
+    b.box(4.58, 0.16, 0.98, PAL.quoin, 0, 2.48, 0);
+    for (const mx of [-1.86, -0.93, 0, 0.93, 1.86]) {
+      b.box(0.54, 0.44, 0.34, PAL.stoneA, mx, 2.74, 0.24);
+      b.box(0.58, 0.08, 0.38, PAL.quoin, mx, 2.98, 0.24);
+    }
+    for (const bx of [-1.45, 0, 1.45]) {
+      b.box(0.38, 2.45, 0.24, PAL.stoneC, bx, 1.04, 0.48);
+      b.box(0.42, 0.12, 0.28, PAL.quoin, bx, 2.28, 0.48);
+    }
+    // Rear oak wall-walk & timber brackets
+    b.box(4.46, 0.12, 0.50, PAL.oakMid, 0, 1.98, -0.56);
+    for (const px of [-1.55, 0, 1.55]) b.box(0.14, 0.44, 0.48, PAL.oakDark, px, 1.72, -0.54);
   },
 
   kit_castrum_round_turret(b) {
-    b.cyl(1.06, 1.22, 1.45, 14, PAL.stoneC, 0, -0.45, 0);
-    b.cyl(0.98, 1.08, 3.65, 14, PAL.stoneA, 0, 2.02, 0);
-    b.cyl(1.12, 1.02, 0.28, 14, PAL.quoin, 0, 3.92, 0);
+    // Coursed cylindrical castrum bastion turret with deep -2.65m foundation skirt, arrow-slits & machicolated battlements
+    b.cyl(1.08, 1.26, 2.85, 16, PAL.stoneC, 0, -1.25, 0);
+    b.cyl(0.98, 1.08, 3.68, 16, PAL.stoneA, 0, 2.00, 0);
+    // Coursed stone ring relief bands & arrow-slits
+    for (const ry of [0.85, 1.95, 3.05]) b.cyl(1.04, 1.06, 0.14, 16, PAL.quoin, 0, ry, 0);
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + Math.PI * 0.25;
+      b.box(0.14, 0.68, 0.16, PAL.slateDark, Math.cos(a) * 1.02, 2.52, Math.sin(a) * 1.02, -a + Math.PI * 0.5);
+    }
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      b.box(0.16, 0.30, 0.24, PAL.stoneC, Math.cos(a) * 1.02, 3.74, Math.sin(a) * 1.02, -a);
+    }
+    b.cyl(1.12, 1.04, 0.28, 16, PAL.quoin, 0, 3.96, 0);
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2;
-      b.box(0.42, 0.46, 0.28, PAL.quoin, Math.cos(a) * 0.96, 4.26, Math.sin(a) * 0.96, -a + Math.PI * 0.5);
+      b.box(0.42, 0.44, 0.28, PAL.quoin, Math.cos(a) * 0.96, 4.28, Math.sin(a) * 0.96, -a + Math.PI * 0.5);
     }
   },
 
   kit_castrum_arched_gate(b) {
-    // Walkable central passage x in [-1.08..1.08], stone gable roof above y = 2.65
+    // Detailed arched castrum gatehouse with coursed masonry, stone voussoirs, portcullis, timber bargeboards & slate gable
     for (const sx of [-1, 1]) {
-      b.box(1.32, 3.85, 1.56, PAL.stoneA, sx * 1.78, 0.98, 0);
-      b.box(1.42, 0.22, 1.66, PAL.quoin, sx * 1.78, 2.94, 0);
+      b.box(1.34, 3.95, 1.56, PAL.stoneB, sx * 1.78, 0.92, 0);
+      b.stoneCourse(1.30, 2.86, 1.62, 0.06, 0, 3, 5, [PAL.stoneA, PAL.stoneB, PAL.stoneC, PAL.quoin], 0.03, sx * 1.78);
+      b.box(1.42, 0.22, 1.68, PAL.quoin, sx * 1.78, 2.94, 0);
+      b.box(0.28, 2.88, 1.66, PAL.quoin, sx * 1.24, 1.48, 0);
     }
-    b.box(2.40, 1.05, 1.52, PAL.stoneB, 0, 3.10, 0);
+    b.box(2.42, 1.05, 1.52, PAL.stoneA, 0, 3.12, 0);
+    b.stoneCourse(2.38, 0.95, 1.58, 2.66, 0, 4, 2);
+    // Cut-stone semicircular arch voussoirs + raised iron portcullis
+    for (let k = -4; k <= 4; k++) {
+      const a = (k / 4) * 1.22;
+      b.box(0.28, 0.26, 1.64, k === 0 ? PAL.quoin : PAL.stoneA, Math.sin(a) * 1.06, 1.68 + Math.cos(a) * 0.94, 0, 0, 'matte', 0, -a);
+    }
+    for (let i = -3; i <= 3; i++) b.box(0.055, 0.48, 0.055, PAL.iron, i * 0.27, 2.40, 0.36, 0, 'metal');
+    b.box(2.10, 0.06, 0.06, PAL.iron, 0, 2.26, 0.36, 0, 'metal');
     b.prismZ(1.50, 0, [[-2.44, 3.55], [2.44, 3.55], [0, 4.78]], PAL.stoneA);
-    b.gableRoof(4.92, 1.56, 3.54, 4.82, 0, PAL.slateA, PAL.slateB, PAL.stoneC, 0.28, 0.22);
-    // Arch keystone & hanging lantern
-    b.box(0.32, 0.42, 1.60, PAL.quoin, 0, 2.62, 0);
-    b.box(0.18, 0.24, 0.18, 0xffc66e, 0.98, 2.18, 0.84, 0, 'emissive');
+    b.gableRoof(4.92, 1.56, 3.54, 4.82, 0, PAL.slateA, PAL.slateB, PAL.stoneC, 0.28, 0.24);
+    for (const sz of [-0.88, 0.88]) {
+      b.box(0.14, 0.14, 0.24, PAL.oakDark, -2.35, 3.56, sz);
+      b.box(0.14, 0.14, 0.24, PAL.oakDark, 2.35, 3.56, sz);
+    }
+    b.box(0.10, 0.28, 0.16, PAL.iron, 1.10, 2.34, 0.84, 0, 'metal');
+    b.box(0.18, 0.24, 0.18, 0xffc66e, 1.10, 2.16, 0.86, 0, 'emissive');
   },
 
   kit_castellas_gatehouse(b) {
@@ -471,20 +504,65 @@ const ASSETS = {
   },
 
   kit_valfoix_bastion_wall(b) {
-    b.box(4.56, 1.85, 1.12, PAL.greyC, 0, -0.78, 0);
+    // Detailed Valfoix coursed ashlar rampart wall with buttresses, arrow-slits, oak catwalk & parapet railing
+    b.box(4.56, 2.15, 1.14, PAL.greyC, 0, -0.92, 0);
     b.box(4.52, 2.68, 0.94, PAL.greyB, 0, 1.42, 0);
-    b.stoneCourse(4.48, 2.50, 0.98, 0.14, 0, 6, 4, [PAL.greyA, PAL.greyB, PAL.greyC, PAL.quoin]);
-    b.box(4.52, 0.14, 0.72, PAL.oakMid, 0, 2.48, -0.62);
-    for (const mx of [-1.90, -0.95, 0, 0.95, 1.90]) b.box(0.54, 0.62, 0.36, PAL.quoin, mx, 3.06, 0.28);
+    b.stoneCourse(4.48, 2.52, 1.00, 0.14, 0, 6, 4, [PAL.greyA, PAL.greyB, PAL.greyC, PAL.quoin]);
+    b.box(4.56, 0.16, 1.04, PAL.quoin, 0, 2.74, 0);
+    for (const bx of [-1.52, 0, 1.52]) b.box(0.36, 2.50, 0.22, PAL.greyC, bx, 1.32, 0.50);
+    for (const ax of [-0.76, 0.76]) b.box(0.12, 0.62, 0.14, PAL.slateDark, ax, 1.92, 0.48);
+    // Rear timber catwalk planks, support posts & inner handrail
+    b.box(4.52, 0.14, 0.76, PAL.oakMid, 0, 2.48, -0.62);
+    b.box(4.52, 0.08, 0.08, PAL.oakDark, 0, 3.06, -0.96);
+    for (const px of [-1.80, -0.60, 0.60, 1.80]) {
+      b.box(0.14, 2.56, 0.14, PAL.oakDark, px, 1.24, -0.88);
+      b.box(0.10, 0.62, 0.10, PAL.oakDark, px, 2.78, -0.96);
+    }
+    for (const mx of [-1.90, -0.95, 0, 0.95, 1.90]) {
+      b.box(0.54, 0.56, 0.36, PAL.greyA, mx, 3.04, 0.28);
+      b.box(0.58, 0.09, 0.40, PAL.quoin, mx, 3.34, 0.28);
+    }
   },
 
   kit_city_round_watchtower(b) {
-    b.cyl(1.36, 1.52, 1.55, 18, PAL.greyC, 0, -0.55, 0);
-    b.cyl(1.24, 1.38, 3.85, 18, PAL.greyA, 0, 2.02, 0);
-    b.cyl(1.42, 1.28, 0.42, 18, PAL.greyB, 0, 4.10, 0);
-    b.cyl(1.48, 1.44, 0.68, 18, PAL.oakDark, 0, 4.62, 0);
-    b.cone(1.84, 2.85, 18, PAL.slateA, 0, 6.32, 0);
+    // Richly detailed Valfoix round bastion watchtower with battered plinth, stone courses, arrow-slits, stone corbels, timber hoarding gallery & dormer slate spire
+    b.cyl(1.36, 1.52, 1.85, 18, PAL.greyC, 0, -0.70, 0);
+    b.cyl(1.24, 1.38, 3.85, 18, PAL.greyB, 0, 2.02, 0);
+    // Alternating ashlar masonry stringcourses & vertical quoin ribs around the drum
+    for (const ry of [0.35, 1.15, 2.05, 2.95, 3.78]) b.cyl(1.36 - ry * 0.032, 1.38 - ry * 0.032, 0.15, 18, ry === 3.78 ? PAL.quoin : PAL.greyA, 0, ry, 0);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      const sx = Math.cos(a) * 1.30, sz = Math.sin(a) * 1.30;
+      b.box(0.16, 0.72, 0.16, PAL.slateDark, sx, 2.48, sz, -a + Math.PI * 0.5);
+      b.box(0.28, 0.12, 0.20, PAL.quoin, sx, 2.86, sz, -a + Math.PI * 0.5);
+      b.box(0.28, 0.12, 0.20, PAL.quoin, sx, 2.10, sz, -a + Math.PI * 0.5);
+    }
+    // 12 radial stepped stone machicolation corbels
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      b.box(0.20, 0.44, 0.36, PAL.greyC, Math.cos(a) * 1.32, 4.02, Math.sin(a) * 1.32, -a + Math.PI * 0.5);
+    }
+    b.cyl(1.44, 1.30, 0.38, 18, PAL.quoin, 0, 4.18, 0);
+    // Overhanging half-timbered oak watch gallery with warm glowing watch-slits & timber framing
+    b.cyl(1.46, 1.44, 0.74, 18, PAL.oakMid, 0, 4.66, 0);
+    b.cyl(1.50, 1.50, 0.10, 18, PAL.oakDark, 0, 4.32, 0);
+    b.cyl(1.50, 1.50, 0.10, 18, PAL.oakDark, 0, 5.00, 0);
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      b.box(0.11, 0.76, 0.11, PAL.oakDark, Math.cos(a) * 1.47, 4.66, Math.sin(a) * 1.47, -a);
+      if (k % 2 === 0) {
+        const wa = a + Math.PI / 12;
+        b.box(0.26, 0.38, 0.08, 0xffc86b, Math.cos(wa) * 1.46, 4.68, Math.sin(wa) * 1.46, -wa + Math.PI * 0.5, 'emissive');
+      }
+    }
+    // Layered dark-slate conical roof with hip ribs, small dormer lucarne & wrought-iron finial
+    b.cone(1.86, 2.86, 18, PAL.slateA, 0, 6.36, 0);
+    b.cyl(1.58, 1.72, 0.12, 18, PAL.slateDark, 0, 5.42, 0);
+    b.cyl(1.12, 1.24, 0.12, 18, PAL.slateB, 0, 6.18, 0);
+    b.box(0.46, 0.52, 0.42, PAL.oakDark, 0, 5.82, 1.38);
+    b.box(0.54, 0.12, 0.48, PAL.slateDark, 0, 6.10, 1.40, 0, 'matte', 0.25);
     b.cyl(0.045, 0.065, 0.65, 6, PAL.iron, 0, 7.92, 0, 0, 0, 0, 'metal');
+    b.box(0.32, 0.12, 0.03, PAL.foixGold, 0.16, 8.06, 0, 0, 'metal');
   },
 
   kit_city_watergate_arch(b) {
@@ -508,9 +586,19 @@ const ASSETS = {
   },
 
   kit_river_quay_wall(b) {
-    b.box(4.52, 2.92, 0.92, PAL.greyB, 0, -0.68, 0);
-    b.box(4.56, 0.26, 1.04, PAL.quoin, 0, 0.88, 0);
-    for (const bx of [-1.45, 0, 1.45]) b.box(0.36, 2.40, 0.22, PAL.greyC, bx, -0.42, 0.50);
+    // Deep watertight dressed-stone canal quay wall (skirt to -3.60m!) with ashlar courses, moss waterline, coping & iron mooring rings
+    b.box(4.54, 4.38, 0.94, PAL.greyC, 0, -1.42, 0);
+    b.stoneCourse(4.50, 2.65, 0.98, -1.85, 0, 6, 4, [PAL.greyA, PAL.greyB, PAL.greyC, PAL.quoin], 0.025);
+    b.box(4.52, 0.32, 1.00, PAL.moss, 0, -2.25, 0);
+    b.box(4.58, 0.24, 1.08, PAL.quoin, 0, 0.89, 0);
+    for (const bx of [-1.48, 0, 1.48]) {
+      b.box(0.36, 3.60, 0.24, PAL.greyB, bx, -1.04, 0.50);
+      b.box(0.42, 0.14, 0.28, PAL.quoin, bx, 0.78, 0.50);
+    }
+    for (const rx of [-1.10, 1.10]) {
+      b.box(0.14, 0.14, 0.08, PAL.iron, rx, 0.35, 0.50, 0, 'metal');
+      b.addGeo(new THREE.TorusGeometry(0.12, 0.028, 6, 10), PAL.iron, 'metal', rx, 0.25, 0.54);
+    }
   },
 
   kit_abbey_precinct_wall(b) {
@@ -670,40 +758,110 @@ const ASSETS = {
   },
 
   kit_comus_bell_chapel(b) {
-    // Compact Romanesque stone chapel with semicircular apse & twin-arched clocher-mur bell gable
-    b.box(3.52, 0.85, 4.18, PAL.stoneC, 0, -0.26, 0.10);
-    b.box(3.26, 2.18, 3.48, PAL.stoneA, 0, 1.24, 0.16);
-    b.cyl(1.06, 1.12, 1.92, 12, PAL.stoneB, 0, 1.06, -1.58);
-    b.cone(1.22, 0.82, 12, PAL.slateA, 0, 2.42, -1.58);
+    // Richly detailed Romanesque stone chapel with coursed rubble masonry, corner quoins, buttresses, semicircular apse & twin clocher-mur bell-gable
+    b.box(3.52, 0.95, 4.18, PAL.stoneC, 0, -0.30, 0.10);
+    b.box(3.26, 2.18, 3.48, PAL.stoneB, 0, 1.24, 0.16);
+    b.stoneCourse(3.22, 2.12, 0.12, 0.16, 1.88, 5, 4);
+    b.stoneCourseX(3.42, 2.12, 0.12, 0.16, -1.61, 0.16, 6, 4);
+    b.stoneCourseX(3.42, 2.12, 0.12, 0.16, 1.61, 0.16, 6, 4);
+    b.cornerQuoins(1.66, 1.88, 0.16, 2.14, 5);
+    for (const sx of [-1, 1]) for (const bz of [-0.90, 0.16, 1.22]) {
+      b.box(0.24, 2.02, 0.30, PAL.stoneC, sx * 1.66, 1.15, bz);
+      b.box(0.28, 0.14, 0.34, PAL.quoin, sx * 1.66, 2.18, bz);
+    }
+    // Semicircular apse with vertical pilasters & lancet window
+    b.cyl(1.06, 1.12, 1.94, 14, PAL.stoneB, 0, 1.06, -1.58);
+    b.cyl(1.12, 1.12, 0.14, 14, PAL.quoin, 0, 1.98, -1.58);
+    b.cone(1.24, 0.84, 14, PAL.slateA, 0, 2.44, -1.58);
+    b.windowLit(0, 1.18, -2.52, 0.24, 0.56, 0.10, 'z', PAL.quoin);
     b.prismZ(3.46, 0.16, [[-1.63, 2.32], [1.63, 2.32], [0, 3.36]], PAL.stoneA);
-    b.gableRoof(3.30, 3.50, 2.30, 3.40, 0.16, PAL.slateA, PAL.slateB, PAL.stoneC, 0.22, 0.20);
-    // Front twin bell-gable
-    for (const px of [-0.78, 0, 0.78]) b.box(0.28, 1.08, 0.34, PAL.quoin, px, 3.16, 1.84);
-    b.box(1.92, 0.22, 0.38, PAL.quoin, 0, 3.78, 1.84);
+    b.gableRoof(3.30, 3.50, 2.30, 3.40, 0.16, PAL.slateA, PAL.slateB, PAL.stoneC, 0.24, 0.22);
+    for (const bz of [-1.2, -0.3, 0.6, 1.5]) b.box(3.72, 0.09, 0.09, PAL.oakDark, 0, 2.26, bz);
+    // Front twin clocher-mur bell-gable with arched recesses & bronze bells
+    for (const px of [-0.78, 0, 0.78]) b.box(0.28, 1.12, 0.34, PAL.quoin, px, 3.18, 1.84);
+    b.box(1.94, 0.22, 0.38, PAL.quoin, 0, 3.80, 1.84);
     b.prismZ(0.34, 1.84, [[-0.96, 3.88], [0.96, 3.88], [0, 4.52]], PAL.stoneA);
-    for (const bx of [-0.38, 0.38]) b.cyl(0.08, 0.16, 0.28, 8, 0xb08b46, bx, 3.34, 1.84, 0, 0, 0, 'metal');
-    b.box(0.92, 1.44, 0.10, PAL.oakDark, 0, 0.88, 1.92);
-    b.windowLit(-1.66, 1.38, 0.18, 0.30, 0.56, 0.08, 'x', PAL.stoneC);
-    b.windowLit(1.66, 1.38, 0.18, 0.30, 0.56, 0.08, 'x', PAL.stoneC);
+    for (const bx of [-0.38, 0.38]) {
+      b.cyl(0.08, 0.17, 0.30, 8, 0xb08b46, bx, 3.34, 1.84, 0, 0, 0, 'metal');
+      b.box(0.46, 0.12, 0.38, PAL.stoneA, bx, 3.68, 1.84);
+    }
+    // Recessed arched oak portal with cut-stone voussoirs & iron hinges on +Z
+    b.box(1.22, 1.62, 0.16, PAL.quoin, 0, 0.94, 1.88);
+    b.box(0.94, 1.46, 0.12, PAL.oakDark, 0, 0.88, 1.92);
+    for (const hy of [0.56, 1.24]) b.box(0.84, 0.05, 0.04, PAL.iron, 0, hy, 1.99, 0, 'metal');
+    b.box(1.36, 0.14, 0.36, PAL.quoin, 0, 0.08, 1.92);
+    for (const wz of [-0.35, 0.68]) {
+      b.windowLit(-1.66, 1.38, wz, 0.30, 0.62, 0.08, 'x', PAL.quoin);
+      b.windowLit(1.66, 1.38, wz, 0.30, 0.62, 0.08, 'x', PAL.quoin);
+    }
   },
 
   kit_valfoix_parish_church(b) {
-    // Larger Valfoix Gothic/Romanesque parish church with tall slate-spired bell tower
-    b.box(4.64, 0.90, 5.84, PAL.greyC, 0, -0.28, 0);
-    b.box(4.32, 3.05, 5.20, PAL.stoneA, 0, 1.66, 0.12);
-    for (const sx of [-1, 1]) for (const bz of [-1.8, 0.1, 2.0]) b.box(0.28, 2.85, 0.36, PAL.stoneB, sx * 2.26, 1.56, bz);
-    b.prismZ(5.16, 0.12, [[-2.16, 3.18], [2.16, 3.18], [0, 4.55]], PAL.stoneA);
-    b.gableRoof(4.36, 5.22, 3.16, 4.60, 0.12, PAL.slateA, PAL.slateB, PAL.stoneC, 0.26, 0.24);
-    // Tall square western bell-tower & dark slate spire
-    b.box(1.96, 5.45, 1.96, PAL.stoneB, 0, 2.85, -2.05);
-    b.cone(1.52, 2.75, 4, PAL.slateDark, 0, 6.92, -2.05, 0, Math.PI * 0.25);
-    b.box(0.06, 0.55, 0.06, PAL.iron, 0, 8.48, -2.05, 0, 'metal');
-    b.box(0.32, 0.06, 0.06, PAL.iron, 0, 8.55, -2.05, 0, 'metal');
-    b.box(1.18, 1.85, 0.14, PAL.oakDark, 0, 1.12, 2.74);
-    for (const wz of [-0.85, 1.05]) {
-      b.windowLit(-2.19, 1.85, wz, 0.42, 0.92, 0.08, 'x', PAL.stoneC);
-      b.windowLit(2.19, 1.85, wz, 0.42, 0.92, 0.08, 'x', PAL.stoneC);
+    // Masterpiece Occitan Gothic/Romanesque parish church matching older bldg_* detail (X=[-2.18,2.18], Z=[-2.96,2.74], Y=[-0.8,8.76])
+    b.box(4.36, 0.95, 5.60, PAL.greyC, 0, -0.32, -0.06);
+    b.box(4.22, 3.06, 5.04, PAL.stoneB, 0, 1.66, 0.12);
+    // Coursed multi-tone Pyrenean ashlar & rubble stone blocks on all 4 nave faces + alternating corner quoins
+    b.stoneCourse(4.16, 2.94, 0.14, 0.18, 2.62, 6, 5, [PAL.stoneA, PAL.stoneB, PAL.stoneC, PAL.quoin]);
+    b.stoneCourse(4.16, 2.94, 0.14, 0.18, -2.38, 6, 5, [PAL.stoneA, PAL.stoneB, PAL.stoneC, PAL.quoin]);
+    b.stoneCourseX(4.96, 2.94, 0.14, 0.18, -2.09, 0.12, 7, 5, [PAL.stoneA, PAL.stoneB, PAL.stoneC, PAL.quoin]);
+    b.stoneCourseX(4.96, 2.94, 0.14, 0.18, 2.09, 0.12, 7, 5, [PAL.stoneA, PAL.stoneB, PAL.stoneC, PAL.quoin]);
+    b.cornerQuoins(2.14, 2.64, 0.18, 2.96, 7);
+    // Moulded base plinth & eaves cornice + stepped Gothic side buttresses with sloped stone weatherings
+    b.box(4.34, 0.24, 5.18, PAL.quoin, 0, 0.22, 0.12);
+    b.box(4.34, 0.16, 5.18, PAL.quoin, 0, 3.16, 0.12);
+    for (const sx of [-1, 1]) for (const bz of [-1.72, 0.12, 1.96]) {
+      b.box(0.28, 2.86, 0.40, PAL.stoneA, sx * 2.06, 1.56, bz);
+      b.box(0.32, 0.16, 0.44, PAL.quoin, sx * 2.06, 1.52, bz);
+      b.box(0.32, 0.18, 0.44, PAL.quoin, sx * 2.06, 3.04, bz);
     }
+    b.prismZ(5.02, 0.12, [[-2.12, 3.18], [2.12, 3.18], [0, 4.55]], PAL.stoneA);
+    b.gableRoof(4.24, 5.06, 3.16, 4.60, 0.12, PAL.slateA, PAL.slateB, PAL.stoneC, 0.22, 0.20);
+    for (const bz of [-2.0, -1.0, 0.0, 1.0, 2.0]) b.box(4.36, 0.10, 0.10, PAL.oakDark, 0, 3.10, bz);
+    // Recessed arched front portal (+Z face) with cut-stone voussoirs, double oak doors, wrought-iron hinges & circular oculus rose window!
+    b.box(1.56, 2.02, 0.20, PAL.quoin, 0, 1.12, 2.62);
+    b.box(1.16, 1.80, 0.16, PAL.oakDark, 0, 1.02, 2.66);
+    b.box(0.06, 1.80, 0.04, PAL.oakMid, 0, 1.02, 2.74);
+    for (const hy of [0.58, 1.10, 1.60]) b.box(1.06, 0.055, 0.04, PAL.iron, 0, hy, 2.74, 0, 'metal');
+    for (let k = -3; k <= 3; k++) {
+      const a = (k / 3) * 1.18;
+      b.box(0.24, 0.22, 0.24, k === 0 ? PAL.quoin : PAL.stoneA, Math.sin(a) * 0.72, 1.72 + Math.cos(a) * 0.56, 2.64, 0, 'matte', 0, -a);
+    }
+    b.box(1.86, 0.14, 0.24, PAL.quoin, 0, 0.08, 2.64);
+    // Front circular stained-glass oculus window above portal
+    b.cyl(0.50, 0.50, 0.16, 12, PAL.quoin, 0, 3.24, 2.64, Math.PI * 0.5);
+    b.cyl(0.38, 0.38, 0.18, 12, 0xffcc70, 0, 3.24, 2.65, Math.PI * 0.5, 0, 0, 'emissive');
+    b.box(0.76, 0.06, 0.22, PAL.stoneC, 0, 3.24, 2.65);
+    b.box(0.06, 0.76, 0.22, PAL.stoneC, 0, 3.24, 2.65);
+    // Tall arched Gothic side lancet windows with stone surrounds, mullions & sills
+    for (const wz of [-0.82, 1.04]) {
+      for (const sx of [-1, 1]) {
+        b.box(0.14, 1.18, 0.66, PAL.quoin, sx * 2.12, 1.88, wz);
+        b.windowLit(sx * 2.14, 1.88, wz, 0.44, 0.96, 0.08, 'x', PAL.stoneC);
+        b.box(0.22, 0.10, 0.74, PAL.quoin, sx * 2.14, 1.28, wz);
+      }
+    }
+    // 3-Stage Square Bell-Tower (-Z end) with coursed masonry, quoins, twin arched belfry louvres, bronze bells, cornice & dormer spire!
+    b.box(1.94, 5.46, 1.94, PAL.stoneB, 0, 2.86, -1.96);
+    b.stoneCourse(1.90, 4.10, 0.12, 0.20, -2.90, 4, 6, [PAL.stoneA, PAL.stoneB, PAL.stoneC, PAL.quoin]);
+    b.stoneCourseX(1.90, 4.10, 0.12, 0.20, -0.95, -1.96, 4, 6, [PAL.stoneA, PAL.stoneB, PAL.stoneC, PAL.quoin]);
+    b.stoneCourseX(1.90, 4.10, 0.12, 0.20, 0.95, -1.96, 4, 6, [PAL.stoneA, PAL.stoneB, PAL.stoneC, PAL.quoin]);
+    for (const ry of [3.20, 4.35, 5.56]) b.box(2.08, 0.16, 2.08, PAL.quoin, 0, ry, -1.96);
+    // Twin arched belfry bell openings on all 4 tower faces + bronze bell inside
+    for (const sz of [-1, 1]) for (const bx of [-0.42, 0.42]) {
+      b.box(0.36, 0.88, 0.16, PAL.slateDark, bx, 4.95, -1.96 + sz * 0.94);
+      b.box(0.42, 0.10, 0.18, PAL.quoin, bx, 4.48, -1.96 + sz * 0.95);
+    }
+    for (const sx of [-1, 1]) for (const bz of [-0.42, 0.42]) {
+      b.box(0.16, 0.88, 0.36, PAL.slateDark, sx * 0.94, 4.95, -1.96 + bz);
+      b.box(0.18, 0.10, 0.42, PAL.quoin, sx * 0.95, 4.48, -1.96 + bz);
+    }
+    b.cyl(0.16, 0.28, 0.44, 10, 0xb89048, 0, 4.86, -1.96, 0, 0, 0, 'metal');
+    // Stepped dark-slate bell spire with small gable lucarnes & iron cross finial
+    b.cone(1.50, 2.75, 4, PAL.slateDark, 0, 6.96, -1.96, 0, Math.PI * 0.25);
+    b.box(0.46, 0.48, 0.42, PAL.slateB, 0, 6.32, -1.16);
+    b.box(0.46, 0.48, 0.42, PAL.slateB, 0, 6.32, -2.76);
+    b.box(0.06, 0.56, 0.06, PAL.iron, 0, 8.48, -1.96, 0, 'metal');
+    b.box(0.34, 0.06, 0.06, PAL.iron, 0, 8.56, -1.96, 0, 'metal');
   },
 
   kit_castellas_garrison_hall(b) {
@@ -852,19 +1010,48 @@ const ASSETS = {
   },
 
   kit_thermal_arcaded_hospice(b) {
-    // 2-story 4-arch stone bathhouse hospice facing the Bassin des Ladres
-    b.box(6.48, 0.85, 3.84, PAL.stoneC, 0, -0.26, 0);
-    // Ground-floor vaulted 4-arch colonnade along +Z front + solid back/side stone walls
-    b.box(6.24, 1.88, 0.42, PAL.stoneA, 0, 1.10, -1.58);
-    for (const sx of [-1, 1]) b.box(0.44, 1.88, 3.56, PAL.stoneA, sx * 2.94, 1.10, 0);
-    for (const px of [-2.94, -1.47, 0, 1.47, 2.94]) b.box(0.42, 1.82, 0.46, PAL.quoin, px, 1.06, 1.56);
-    b.box(6.32, 0.34, 0.48, PAL.stoneB, 0, 2.02, 1.56);
-    // Upper stone hospice floor & dark slate roof
-    b.box(6.28, 1.62, 3.58, PAL.stoneA, 0, 2.94, 0);
-    b.prismZ(3.56, 0, [[-3.14, 3.74], [3.14, 3.74], [0, 5.10]], PAL.stoneB);
-    b.gableRoof(6.32, 3.60, 3.72, 5.14, 0, PAL.slateA, PAL.slateB, PAL.stoneC, 0.28, 0.24);
-    for (const wx of [-2.05, -0.68, 0.68, 2.05]) b.windowLit(wx, 2.95, 1.82, 0.48, 0.64, 0.08, 'z', PAL.stoneC);
-    b.box(0.62, 1.55, 0.62, PAL.stoneB, -2.2, 4.85, -0.85);
+    // Rich 2-story 4-arch vaulted stone bathhouse hospice facing the Bassin des Ladres (X=[-3.16,3.16], Z=[-1.82,1.82])
+    b.box(6.32, 0.92, 3.64, PAL.stoneC, 0, -0.30, 0);
+    // Ground-floor vaulted 4-arch colonnade along +Z + recessed inner bathhouse wall with oak portal & glowing arcade windows
+    b.box(6.18, 2.02, 0.46, PAL.stoneB, 0, 1.12, -1.52);
+    b.box(5.92, 2.00, 0.24, PAL.stoneB, 0, 1.10, 0.42);
+    b.box(1.06, 1.62, 0.14, PAL.oakDark, 0, 0.92, 0.56);
+    for (const hy of [0.58, 1.28]) b.box(0.94, 0.05, 0.04, PAL.iron, 0, hy, 0.64, 0, 'metal');
+    for (const wx of [-2.12, -1.04, 1.04, 2.12]) b.windowLit(wx, 1.18, 0.56, 0.46, 0.56, 0.08, 'z', PAL.quoin);
+    for (const sx of [-1, 1]) {
+      b.box(0.44, 2.02, 3.46, PAL.stoneA, sx * 2.90, 1.12, 0);
+      b.stoneCourseX(3.38, 1.94, 0.12, 0.14, sx * 3.10, 0, 5, 4);
+    }
+    // 5 ashlar arcade piers with molded bases & capitals + 4 true semicircular stone voussoir arches!
+    for (const px of [-2.90, -1.45, 0, 1.45, 2.90]) {
+      b.box(0.42, 1.68, 0.46, PAL.quoin, px, 0.94, 1.54);
+      b.box(0.50, 0.16, 0.54, PAL.stoneA, px, 0.16, 1.54);
+      b.box(0.52, 0.16, 0.54, PAL.quoin, px, 1.76, 1.54);
+    }
+    for (const bayX of [-2.175, -0.725, 0.725, 2.175]) {
+      for (let k = -3; k <= 3; k++) {
+        const a = (k / 3) * 1.22;
+        b.box(0.24, 0.22, 0.46, k === 0 ? PAL.quoin : PAL.stoneA, bayX + Math.sin(a) * 0.56, 1.62 + Math.cos(a) * 0.48, 1.54, 0, 'matte', 0, -a);
+      }
+    }
+    b.box(6.28, 0.22, 0.52, PAL.quoin, 0, 2.14, 1.54);
+    // Coursed stone upper hospice floor with corner quoins, timber-shuttered windows & dark slate roof
+    b.box(6.20, 1.58, 3.48, PAL.stoneB, 0, 2.96, 0);
+    b.stoneCourse(6.14, 1.50, 0.12, 2.22, 1.72, 9, 3);
+    b.stoneCourse(6.14, 1.50, 0.12, 2.22, -1.72, 9, 3);
+    b.stoneCourseX(3.42, 1.50, 0.12, 2.22, -3.08, 0, 5, 3);
+    b.stoneCourseX(3.42, 1.50, 0.12, 2.22, 3.08, 0, 5, 3);
+    b.cornerQuoins(3.12, 1.76, 2.20, 1.56, 4);
+    b.prismZ(3.46, 0, [[-3.10, 3.74], [3.10, 3.74], [0, 5.10]], PAL.stoneA);
+    b.gableRoof(6.24, 3.52, 3.72, 5.14, 0, PAL.slateA, PAL.slateB, PAL.stoneC, 0.24, 0.22);
+    for (const bx of [-2.4, -1.2, 0, 1.2, 2.4]) b.box(0.11, 0.11, 3.82, PAL.oakDark, bx, 3.68, 0);
+    for (const wx of [-2.10, -0.70, 0.70, 2.10]) {
+      b.windowLit(wx, 2.96, 1.78, 0.48, 0.64, 0.08, 'z', PAL.stoneC);
+      b.box(0.66, 0.08, 0.16, PAL.quoin, wx, 2.58, 1.80);
+      for (const sx of [-0.36, 0.36]) b.box(0.14, 0.62, 0.05, PAL.oakMid, wx + sx, 2.96, 1.80);
+    }
+    b.box(0.64, 1.58, 0.64, PAL.stoneB, -2.2, 4.86, -0.82);
+    b.box(0.76, 0.14, 0.76, PAL.quoin, -2.2, 5.66, -0.82);
   },
 
   kit_stone_millrace_flume(b) {
@@ -1710,8 +1897,8 @@ const ASSETS = {
   kit_border_watch_ruin(b) {
     // Jagged ruined 1244 limestone watch-keep tower on rock cliff (08_switchback_angled.jpg)
     // Exact bounds: X=[-2.40, 2.40], Z=[-2.20, 2.20], Y=[-0.90, 6.20]
-    // Deep weathered foundation base
-    b.box(4.68, 1.05, 3.45, PAL.stoneC, -0.02, -0.38, -0.25);
+    // Deep weathered foundation base (extends to -2.48m so hilltop slopes never expose an underside gap)
+    b.box(4.72, 2.60, 3.55, PAL.stoneC, -0.02, -1.18, -0.25);
 
     // Main tall jagged ruined watch-keep tower (x in [-2.28, 0.56], z in [-1.96, 1.08])
     // Built from 4 corner piers + stepped jagged curtain walls so broken silhouette reads sharply!
@@ -1767,6 +1954,105 @@ const ASSETS = {
     rk.block({ x: -1.85, y: 0.26, z: 1.62, rx: 0.56, ry: 0.42, rz: 0.48, rotY: 0.48, detail: 1, cuts: 6 });
     rk.block({ x: 1.82, y: 0.28, z: -1.82, rx: 0.52, ry: 0.40, rz: 0.42, rotY: -0.40, detail: 1, cuts: 6 });
     rk.emitTo(b, 'matte');
+  },
+
+  // === 5. LUSH GOLDEN 3D WHEAT CROP PATCH (ZERO dark ground planks!) ===
+  kit_wheat_field_patch(b) {
+    // Soft rounded warm golden-harvest loam furrow mounds + 160+ lush golden 3D wheat stalks, nodding ripe ears & poppies
+    // Non-colliding patch matching footprints.ts N(0, 0.85, [2.08, 2.09, 0.85, 2.95])
+    const wheatP = [0xe8c458, 0xdcb040, 0xcda034, 0xf2d26e, 0xc0922e];
+    const stalkP = [0xc9a03b, 0xb89032, 0xd8b24a];
+    const rows = [-1.44, -0.72, 0.0, 0.72, 1.44];
+    let seed = 8813;
+    const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let r = 0; r < rows.length; r++) {
+      const rz = rows[r];
+      // Soft low golden-earth tilled furrow ridge blending invisibly into crop soil splat
+      b.cyl(0.20, 0.30, 3.68, 6, r % 2 === 0 ? 0x9b8248 : 0x8d753e, 0, -0.02, rz, 0, 0, Math.PI * 0.5);
+      // Dense golden wheat sheaves (10 clumps per row = 50 multi-stalk clumps = 150 golden stalks + plump nodding grain ears!)
+      for (let c = 0; c < 10; c++) {
+        const cx = -1.68 + (c / 9) * 3.36 + (rnd() - 0.5) * 0.22;
+        const cz = rz + (rnd() - 0.5) * 0.24;
+        const sheafLeanX = 0.08 + (rnd() - 0.5) * 0.14;
+        const sheafLeanZ = (rnd() - 0.5) * 0.16;
+        for (let s = 0; s < 3; s++) {
+          const ang = (s / 3) * Math.PI * 2 + rnd() * 0.9;
+          const offR = 0.04 + rnd() * 0.11;
+          const sx = cx + Math.cos(ang) * offR;
+          const sz = cz + Math.sin(ang) * offR;
+          const h = 0.54 + rnd() * 0.30;
+          const tiltX = sheafLeanX + Math.cos(ang) * 0.16;
+          const tiltZ = sheafLeanZ + Math.sin(ang) * 0.16;
+          const sCol = stalkP[(r + c + s) % stalkP.length];
+          const eCol = wheatP[(r * 3 + c + s) % wheatP.length];
+          // Golden wheat straw stalk (3-sided prism with upward-bright lighting)
+          const stalkGeo = new THREE.CylinderGeometry(0.018, 0.032, h, 3);
+          const sn = stalkGeo.getAttribute('normal');
+          for (let i = 0; i < sn.count; i++) sn.setXYZ(i, sn.getX(i) * 0.45, Math.max(0.75, sn.getY(i) * 0.5 + 0.8), sn.getZ(i) * 0.45);
+          b.addGeo(stalkGeo, sCol, 'matte', sx, h * 0.48, sz, tiltZ, ang, -tiltX);
+          stalkGeo.dispose();
+          // Plump golden wheat ear head nodding gently at the top
+          const tipX = sx + Math.sin(tiltX) * (h * 0.48);
+          const tipZ = sz + Math.sin(tiltZ) * (h * 0.48);
+          const earGeo = new THREE.OctahedronGeometry(0.072, 0);
+          earGeo.scale(0.68, 2.05, 0.68);
+          const en = earGeo.getAttribute('normal');
+          for (let i = 0; i < en.count; i++) en.setXYZ(i, en.getX(i) * 0.55, Math.max(0.65, en.getY(i) * 0.5 + 0.72), en.getZ(i) * 0.55);
+          b.addGeo(earGeo, eCol, 'matte', tipX, h * 0.86, tipZ, tiltZ * 1.45, ang, -tiltX * 1.45);
+          earGeo.dispose();
+        }
+        // Occasional scarlet corn-poppy or azure cornflower woven among the golden wheat
+        if ((r * 10 + c) % 9 === 4) {
+          const isPoppy = (r + c) % 2 === 0;
+          b.addGeo(new THREE.OctahedronGeometry(0.068, 0), isPoppy ? 0xd4382c : 0x4b74c8, 'matte', cx + 0.14, 0.46 + rnd() * 0.12, cz - 0.10, 0.2, rnd() * 3, 0.1, 1.15, 0.65, 1.15);
+        }
+      }
+    }
+  },
+
+  // === 6. FOUR BESPOKE NON-REPEATING SCULPTED 3D KARST CRAG MASSIFS FOR LE CASTELLAS ===
+  kit_castellas_crag_west(b) {
+    // Sharp angular stepped Pyrenean limestone cliff strata wrapping Le Castellas SW & West ramparts (zero round boulders!)
+    const bounds = { minX: -8.6, maxX: 5.8, minY: -13.0, maxY: 1.4, minZ: -8.4, maxZ: 8.4 };
+    const k = new KarstCluster(7101, { bounds, turfBlend: 0.16, turfMinY: -9.5, ochre: 0.22, strataFreq: 1.75 });
+    k.slab({ x: -1.0, y: -5.4, z: -3.2, w: 6.8, h: 13.6, d: 6.4, segX: 3, segY: 5, segZ: 2, rotY: 0.12, taperTopX: 0.86, taperTopZ: 0.84, shearX: 0.15, topSlopeX: 0.10, strataStep: 0.22, fissure: 0.16, chisel: 0.25, turfBlend: 0.16, turfMinY: -9.5 });
+    k.slab({ x: -1.4, y: -5.6, z: 3.2, w: 6.6, h: 13.2, d: 6.8, segX: 3, segY: 5, segZ: 2, rotY: -0.14, taperTopX: 0.85, taperTopZ: 0.84, shearX: 0.16, topSlopeZ: -0.08, strataStep: 0.23, fissure: 0.16, chisel: 0.26, turfBlend: 0.16, turfMinY: -9.5 });
+    k.slab({ x: -4.0, y: -7.4, z: 0.2, w: 5.8, h: 10.6, d: 9.6, segX: 3, segY: 4, segZ: 2, rotY: 0.08, taperTopX: 0.80, taperTopZ: 0.82, shearX: 0.19, topSlopeX: 0.16, strataStep: 0.24, fissure: 0.17, chisel: 0.26, turfBlend: 0.16, turfMinY: -9.5 });
+    k.slab({ x: -5.8, y: -9.4, z: 4.2, w: 4.6, h: 6.8, d: 6.0, segX: 2, segY: 3, segZ: 2, rotY: -0.18, taperTopX: 0.78, taperTopZ: 0.78, shearX: 0.20, topSlopeX: 0.18, strataStep: 0.20, fissure: 0.15, chisel: 0.25, turfBlend: 0.16, turfMinY: -9.5 });
+    k.slab({ x: -4.6, y: -8.6, z: -4.6, w: 4.8, h: 8.2, d: 5.2, segX: 2, segY: 3, segZ: 2, rotY: 0.22, taperTopX: 0.80, taperTopZ: 0.80, shearX: 0.18, topSlopeX: 0.15, strataStep: 0.22, fissure: 0.15, chisel: 0.26, turfBlend: 0.16, turfMinY: -9.5 });
+    k.emitTo(b, 'matte');
+  },
+
+  kit_castellas_crag_south(b) {
+    // Sharp angular stratified limestone cliff buttresses framing Le Castellas south ramparts
+    const bounds = { minX: -6.8, maxX: 6.8, minY: -13.0, maxY: 1.4, minZ: -5.0, maxZ: 7.4 };
+    const k = new KarstCluster(7209, { bounds, turfBlend: 0.16, turfMinY: -9.5, ochre: 0.23, strataFreq: 1.80 });
+    k.slab({ x: -2.2, y: -5.4, z: 0.8, w: 6.4, h: 13.4, d: 5.8, segX: 3, segY: 5, segZ: 2, rotY: 0.10, taperTopX: 0.86, taperTopZ: 0.82, shearZ: -0.16, topSlopeZ: -0.11, strataStep: 0.22, fissure: 0.16, chisel: 0.25, turfBlend: 0.16, turfMinY: -9.5 });
+    k.slab({ x: 2.4, y: -5.8, z: 1.2, w: 6.2, h: 12.8, d: 5.6, segX: 3, segY: 5, segZ: 2, rotY: -0.12, taperTopX: 0.84, taperTopZ: 0.82, shearZ: -0.17, topSlopeZ: -0.12, strataStep: 0.23, fissure: 0.17, chisel: 0.26, turfBlend: 0.16, turfMinY: -9.5 });
+    k.slab({ x: 0.2, y: -8.2, z: 4.0, w: 9.2, h: 8.8, d: 5.2, segX: 3, segY: 4, segZ: 2, rotY: -0.05, taperTopX: 0.80, taperTopZ: 0.74, shearZ: -0.20, topSlopeZ: -0.16, strataStep: 0.22, fissure: 0.16, chisel: 0.26, turfBlend: 0.16, turfMinY: -9.5 });
+    k.slab({ x: -3.2, y: -9.4, z: 5.4, w: 4.6, h: 6.4, d: 3.8, segX: 2, segY: 3, segZ: 2, rotY: 0.18, taperTopX: 0.78, taperTopZ: 0.74, shearZ: -0.22, topSlopeZ: -0.18, strataStep: 0.20, fissure: 0.15, chisel: 0.26, turfBlend: 0.16, turfMinY: -9.5 });
+    k.emitTo(b, 'matte');
+  },
+
+  kit_castellas_crag_north(b) {
+    // Sheer stratified limestone escarpment plunging below Le Castellas northern curtain wall
+    const bounds = { minX: -10.2, maxX: 10.2, minY: -13.0, maxY: 1.4, minZ: -8.2, maxZ: 5.0 };
+    const k = new KarstCluster(7317, { bounds, turfBlend: 0.16, turfMinY: -9.5, ochre: 0.21, strataFreq: 1.70 });
+    k.slab({ x: -5.4, y: -5.5, z: -1.4, w: 7.0, h: 13.4, d: 6.0, segX: 3, segY: 5, segZ: 2, rotY: -0.10, taperTopX: 0.86, taperTopZ: 0.82, shearZ: 0.16, topSlopeZ: 0.10, strataStep: 0.22, fissure: 0.16, chisel: 0.25, turfBlend: 0.16, turfMinY: -9.5 });
+    k.slab({ x: 0.4, y: -5.3, z: -1.8, w: 7.6, h: 13.6, d: 6.0, segX: 3, segY: 5, segZ: 2, rotY: 0.08, taperTopX: 0.86, taperTopZ: 0.82, shearZ: 0.16, topSlopeZ: 0.10, strataStep: 0.23, fissure: 0.16, chisel: 0.26, turfBlend: 0.16, turfMinY: -9.5 });
+    k.slab({ x: 5.8, y: -5.7, z: -1.2, w: 6.8, h: 13.0, d: 5.8, segX: 3, segY: 5, segZ: 2, rotY: 0.12, taperTopX: 0.84, taperTopZ: 0.80, shearZ: 0.17, topSlopeZ: 0.11, strataStep: 0.22, fissure: 0.16, chisel: 0.26, turfBlend: 0.16, turfMinY: -9.5 });
+    k.slab({ x: -1.4, y: -8.2, z: -4.6, w: 11.4, h: 8.8, d: 5.0, segX: 3, segY: 4, segZ: 2, rotY: -0.05, taperTopX: 0.80, taperTopZ: 0.74, shearZ: 0.20, topSlopeZ: 0.16, strataStep: 0.22, fissure: 0.16, chisel: 0.26, turfBlend: 0.16, turfMinY: -9.5 });
+    k.emitTo(b, 'matte');
+  },
+
+  kit_castellas_crag_east(b) {
+    // Stratified rock-cut limestone shoulders framing Le Castellas NE dry ditch & eastern escarpment
+    const bounds = { minX: -5.4, maxX: 8.0, minY: -13.0, maxY: 1.4, minZ: -7.2, maxZ: 7.2 };
+    const k = new KarstCluster(7423, { bounds, turfBlend: 0.16, turfMinY: -9.5, ochre: 0.22, strataFreq: 1.76 });
+    k.slab({ x: 1.2, y: -5.5, z: -3.0, w: 6.4, h: 13.2, d: 5.8, segX: 3, segY: 5, segZ: 2, rotY: -0.12, taperTopX: 0.86, taperTopZ: 0.82, shearX: -0.16, topSlopeX: -0.10, strataStep: 0.22, fissure: 0.16, chisel: 0.25, turfBlend: 0.16, turfMinY: -9.5 });
+    k.slab({ x: 1.4, y: -5.6, z: 3.2, w: 6.4, h: 13.0, d: 6.0, segX: 3, segY: 5, segZ: 2, rotY: 0.14, taperTopX: 0.84, taperTopZ: 0.82, shearX: -0.17, topSlopeX: -0.11, strataStep: 0.22, fissure: 0.16, chisel: 0.26, turfBlend: 0.16, turfMinY: -9.5 });
+    k.slab({ x: 4.4, y: -8.0, z: 0.4, w: 5.6, h: 9.0, d: 9.0, segX: 2, segY: 4, segZ: 2, rotY: -0.08, taperTopX: 0.80, taperTopZ: 0.78, shearX: -0.19, topSlopeX: -0.16, strataStep: 0.22, fissure: 0.16, chisel: 0.26, turfBlend: 0.16, turfMinY: -9.5 });
+    k.emitTo(b, 'matte');
   },
 };
 
