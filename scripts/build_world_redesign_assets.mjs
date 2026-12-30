@@ -29,6 +29,7 @@ function hexToLinRgb(hex, mul = 1) {
 class AssetBuilder {
   constructor() {
     this.buckets = { matte: [], metal: [], emissive: [], water: [] };
+    this.flagNodes = [];
   }
   addGeo(geo, hex, bucket = 'matte', x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1, shade = 1) {
     const g = geo.clone();
@@ -78,13 +79,73 @@ class AssetBuilder {
     this.box(len, 0.14, d + overhangZ * 2, hexB, mx, my, zCenter, 0, 'matte', 0, -ang);
     this.box(0.24, 0.16, d + overhangZ * 2 + 0.06, ridgeHex, 0, yPeak + 0.06, zCenter);
   }
-  foixFlag(x, yBase, z, poleH = 1.8, dirX = 1) {
+  foixFlag(x, yBase, z, poleH = 1.8, _dirX = 1) {
     const iron = 0x353a42, red = 0xb32025, gold = 0xdfa932;
-    this.cyl(0.032, 0.042, poleH, 6, iron, x, yBase + poleH * 0.5, z, 0, 0, 0, 'metal');
-    this.cyl(0.065, 0.035, 0.12, 6, gold, x, yBase + poleH + 0.05, z, 0, 0, 0, 'metal');
-    for (let i = 0; i < 5; i++) {
-      this.box(0.18, 0.58 - i * 0.02, 0.032, i % 2 === 0 ? gold : red, x + dirX * (0.12 + i * 0.175), yBase + poleH - 0.34, z + Math.sin(i * 0.7) * 0.025);
+    this.cyl(0.032, 0.042, poleH, 8, iron, x, yBase + poleH * 0.5, z, 0, 0, 0, 'metal');
+    this.cyl(0.065, 0.035, 0.12, 8, gold, x, yBase + poleH + 0.05, z, 0, 0, 0, 'metal');
+    this.cyl(0.045, 0.045, 0.026, 8, gold, x, yBase + poleH - 0.06, z, 0, 0, 0, 'metal');
+    this.cyl(0.045, 0.045, 0.026, 8, gold, x, yBase + poleH - 0.62, z, 0, 0, 0, 'metal');
+
+    // Subdivided watertight 2-sided 5-bar Count of Foix cloth mesh (flag-local hoist at x=0.036..0.996, 20x4 quads, razor-sharp stripe seams)
+    const xStart = 0.036, flagLen = 0.96, stripes = 5, colsPer = 4, totalCols = stripes * colsPer, rows = 4, hz = 0.009;
+    const xAt = (gc) => xStart + (gc / totalCols) * flagLen;
+    const yAt = (gc, r) => (-1 + (r / rows) * 2) * (0.292 - 0.034 * (gc / totalCols));
+    const pos = [], nrm = [], col = [], idx = [];
+    const addV = (px, py, pz, nx, ny, nz, rgb) => {
+      const vi = pos.length / 3;
+      pos.push(px, py, pz); nrm.push(nx, ny, nz);
+      col.push(Math.round(rgb[0] * 255), Math.round(rgb[1] * 255), Math.round(rgb[2] * 255), 255);
+      return vi;
+    };
+    for (let s = 0; s < stripes; s++) {
+      const hex = s % 2 === 0 ? gold : red, midRgb = hexToLinRgb(hex, 1.0), hemRgb = hexToLinRgb(hex, 0.91);
+      const fGrid = [], bGrid = [];
+      for (let c = 0; c <= colsPer; c++) {
+        const gc = s * colsPer + c, px = xAt(gc);
+        const fCol = [], bCol = [];
+        for (let r = 0; r <= rows; r++) {
+          const py = yAt(gc, r), cRgb = r === 0 || r === rows ? hemRgb : midRgb;
+          fCol.push(addV(px, py, hz, 0, 0, 1, cRgb));
+          bCol.push(addV(px, py, -hz, 0, 0, -1, cRgb));
+        }
+        fGrid.push(fCol); bGrid.push(bCol);
+      }
+      for (let c = 0; c < colsPer; c++) for (let r = 0; r < rows; r++) {
+        idx.push(fGrid[c][r], fGrid[c + 1][r], fGrid[c + 1][r + 1], fGrid[c][r], fGrid[c + 1][r + 1], fGrid[c][r + 1]);
+        idx.push(bGrid[c][r], bGrid[c + 1][r + 1], bGrid[c + 1][r], bGrid[c][r], bGrid[c][r + 1], bGrid[c + 1][r + 1]);
+      }
+      // Top & bottom cloth edge strips (connecting z=+hz and z=-hz cleanly)
+      const tF = [], tB = [], botF = [], botB = [];
+      for (let c = 0; c <= colsPer; c++) {
+        const gc = s * colsPer + c, px = xAt(gc);
+        tF.push(addV(px, yAt(gc, rows), hz, 0, 1, 0, hemRgb)); tB.push(addV(px, yAt(gc, rows), -hz, 0, 1, 0, hemRgb));
+        botF.push(addV(px, yAt(gc, 0), hz, 0, -1, 0, hemRgb)); botB.push(addV(px, yAt(gc, 0), -hz, 0, -1, 0, hemRgb));
+      }
+      for (let c = 0; c < colsPer; c++) {
+        idx.push(tF[c], tF[c + 1], tB[c + 1], tF[c], tB[c + 1], tB[c]);
+        idx.push(botB[c], botB[c + 1], botF[c + 1], botB[c], botF[c + 1], botF[c]);
+      }
+      if (s === 0) {
+        const hF = [], hB = [];
+        for (let r = 0; r <= rows; r++) {
+          const py = yAt(0, r), cRgb = r === 0 || r === rows ? hemRgb : midRgb;
+          hF.push(addV(xAt(0), py, hz, -1, 0, 0, cRgb)); hB.push(addV(xAt(0), py, -hz, -1, 0, 0, cRgb));
+        }
+        for (let r = 0; r < rows; r++) idx.push(hB[r], hF[r], hF[r + 1], hB[r], hF[r + 1], hB[r + 1]);
+      }
+      if (s === stripes - 1) {
+        const eF = [], eB = [];
+        for (let r = 0; r <= rows; r++) {
+          const py = yAt(totalCols, r), cRgb = r === 0 || r === rows ? hemRgb : midRgb;
+          eF.push(addV(xAt(totalCols), py, hz, 1, 0, 0, cRgb)); eB.push(addV(xAt(totalCols), py, -hz, 1, 0, 0, cRgb));
+        }
+        for (let r = 0; r < rows; r++) idx.push(eF[r], eB[r], eB[r + 1], eF[r], eB[r + 1], eF[r + 1]);
+      }
     }
+    this.flagNodes.push({
+      posArr: new Float32Array(pos), nrmArr: new Float32Array(nrm), colArr: new Uint8Array(col),
+      idxArr: new Uint16Array(idx), translation: [+x.toFixed(4), +(yBase + poleH - 0.34).toFixed(4), +z.toFixed(4)],
+    });
   }
   brazierFire(x, yBase, z, scale = 1) {
     const stone = 0x676b72, iron = 0x2f343c, flameA = 0xff7b24, flameB = 0xffc84a;
@@ -226,6 +287,30 @@ class AssetBuilder {
       const mIdx = meshes.length;
       meshes.push({ name: `Merged_${bKey}`, primitives: [{ attributes: { POSITION: posAcc, NORMAL: nrmAcc, COLOR_0: colAcc }, indices: idxAcc, material: matIdx }] });
       nodes.push({ name: `Merged_${bKey}`, mesh: mIdx });
+    }
+    if (this.flagNodes.length > 0) {
+      const flagMatIdx = materials.length;
+      materials.push({ name: 'VCol_flag', pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: 0.86 }, doubleSided: false });
+      this.flagNodes.forEach((fn, k) => {
+        const nv = fn.posArr.length / 3, ni = fn.idxArr.length;
+        const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+        for (let i = 0; i < nv; i++) {
+          for (let a = 0; a < 3; a++) {
+            const v = fn.posArr[i * 3 + a], wv = v + fn.translation[a];
+            if (v < min[a]) min[a] = v; if (v > max[a]) max[a] = v;
+            if (wv < overallMin[a]) overallMin[a] = wv; if (wv > overallMax[a]) overallMax[a] = wv;
+          }
+        }
+        totalTris += ni / 3;
+        const posBv = pushBuf(fn.posArr, 34962), nrmBv = pushBuf(fn.nrmArr, 34962), colBv = pushBuf(fn.colArr, 34962), idxBv = pushBuf(fn.idxArr, 34963);
+        const posAcc = accessors.length; accessors.push({ bufferView: posBv, componentType: 5126, count: nv, type: 'VEC3', min, max });
+        const nrmAcc = accessors.length; accessors.push({ bufferView: nrmBv, componentType: 5126, count: nv, type: 'VEC3' });
+        const colAcc = accessors.length; accessors.push({ bufferView: colBv, componentType: 5121, normalized: true, count: nv, type: 'VEC4' });
+        const idxAcc = accessors.length; accessors.push({ bufferView: idxBv, componentType: 5123, count: ni, type: 'SCALAR' });
+        const mIdx = meshes.length;
+        meshes.push({ name: `FlagCloth_${k}`, primitives: [{ attributes: { POSITION: posAcc, NORMAL: nrmAcc, COLOR_0: colAcc }, indices: idxAcc, material: flagMatIdx }] });
+        nodes.push({ name: `FlagCloth_${k}`, mesh: mIdx, translation: fn.translation });
+      });
     }
     const padEnd = (4 - (byteOffset % 4)) % 4;
     if (padEnd) { chunks.push(Buffer.alloc(padEnd)); byteOffset += padEnd; }
@@ -981,8 +1066,8 @@ const ASSETS = {
     b.cone(2.68, 1.95, 12, PAL.plasterWarm, 0, 2.82, 0);
     b.cone(1.42, 1.05, 12, PAL.foixRed, 0, 3.28, 0);
     b.foixFlag(0, 3.65, 0, 1.15, 1);
-    b.foixFlag(-2.45, 0, 1.65, 2.15, 1);
-    b.foixFlag(2.45, 0, 1.65, 2.15, -1);
+    b.foixFlag(-2.45, 0, 1.65, 3.15, 1);
+    b.foixFlag(2.45, 0, 1.65, 3.15, -1);
   },
 
   kit_stone_signal_brazier(b) {

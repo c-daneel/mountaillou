@@ -56,7 +56,7 @@ interface SpawnedProp {
 }
 interface CachedModelTemplate { scene: THREE.Group; animations: THREE.AnimationClip[]; }
 interface StaticPlacement { x: number; y: number; z: number; yaw: number; scale: number; }
-type BatchPoolKey = 'matteShadow' | 'matteNoShadow' | 'flock' | 'flockNoShadow' | 'metal' | 'emissive' | 'water';
+type BatchPoolKey = 'matteShadow' | 'matteNoShadow' | 'flock' | 'flockNoShadow' | 'flag' | 'metal' | 'emissive' | 'water';
 interface BatchedPool {
   key: BatchPoolKey; mesh: THREE.BatchedMesh; fast?: FastStaticBatchedMesh; geoIds: Map<string, number>;
   capInstances: number; capVerts: number; capIndices: number; usedInstances: number; usedVerts: number; usedIndices: number;
@@ -69,7 +69,7 @@ interface InstancedPropBucket {
 }
 interface ExtractedSubmesh {
   subKey: string; geometry: THREE.BufferGeometry; batchedGeo: THREE.BufferGeometry | null;
-  material: THREE.Material | THREE.Material[]; bucket: 'matte' | 'flock' | 'metal' | 'emissive' | 'water' | 'special';
+  material: THREE.Material | THREE.Material[]; bucket: 'matte' | 'flock' | 'flag' | 'metal' | 'emissive' | 'water' | 'special';
   localMatrix: THREE.Matrix4; castShadow: boolean; receiveShadow: boolean;
 }
 interface LightAnchor {
@@ -955,16 +955,17 @@ export class WorldStreamer {
       overworld: [
         ['matteShadow', mats.matte, true, true, 24576, 524288, 1048576], ['matteNoShadow', mats.matte, false, true, 24576, 262144, 524288],
         ['flock', mats.flock, true, true, 24576, 327680, 786432], ['flockNoShadow', mats.flock, false, true, 16384, 131072, 327680],
-        ['metal', mats.metal, true, true, 1024, 65536, 131072], ['emissive', mats.emissive, false, false, 1024, 49152, 98304], ['water', mats.water, false, true, 192, 32768, 65536],
+        ['flag', mats.flag, false, true, 64, 32768, 65536], ['metal', mats.metal, true, true, 1024, 65536, 131072],
+        ['emissive', mats.emissive, false, false, 1024, 49152, 98304], ['water', mats.water, false, true, 192, 32768, 65536],
       ],
       interior: [
         ['matteShadow', mats.matte, true, true, 32, 32768, 65536], ['matteNoShadow', mats.matte, false, true, 16, 8192, 16384],
-        ['flock', mats.flock, false, true, 8, 4096, 8192], ['metal', mats.metal, true, true, 16, 16384, 32768],
+        ['flock', mats.flock, false, true, 8, 4096, 8192], ['flag', mats.flag, false, true, 16, 8192, 16384], ['metal', mats.metal, true, true, 16, 16384, 32768],
         ['emissive', mats.emissive, false, false, 16, 8192, 16384], ['water', mats.water, false, true, 8, 4096, 8192],
       ],
       dungeon: [
         ['matteShadow', mats.matte, true, true, 1200, 262144, 524288], ['matteNoShadow', mats.matte, false, true, 320, 65536, 131072],
-        ['flock', mats.flock, true, true, 160, 32768, 65536], ['metal', mats.metal, true, true, 320, 65536, 131072],
+        ['flock', mats.flock, true, true, 160, 32768, 65536], ['flag', mats.flag, false, true, 16, 8192, 16384], ['metal', mats.metal, true, true, 320, 65536, 131072],
         ['emissive', mats.emissive, false, false, 320, 49152, 98304], ['water', mats.water, false, true, 64, 16384, 32768],
       ],
     };
@@ -991,7 +992,7 @@ export class WorldStreamer {
     if (pool.usedInstances + count > pool.capInstances) { pool.capInstances = Math.max(pool.capInstances * 2, pool.usedInstances + count + 128); pool.mesh.setInstanceCount(pool.capInstances); }
     const ids = new Array<number>(count), dummy = this.batchDummy, finalMat = this.batchFinalMat, fast = pool.fast;
     const spheres = fast ? new Float32Array(count * 4) : null;
-    if (fast) pool.mesh.getBoundingSphereAt(geoId, _bSph);
+    if (fast) { pool.mesh.getBoundingSphereAt(geoId, _bSph); if (pool.key === 'flag') { _bSph.center.set(0, 0, 0); _bSph.radius += 1.15; } }
     for (let i = 0; i < count; i++) {
       const p = placements[i]; dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(0, p.yaw, 0); dummy.scale.setScalar(p.scale); dummy.updateMatrix();
       finalMat.multiplyMatrices(dummy.matrix, localMatrix); const id = pool.mesh.addInstance(geoId);

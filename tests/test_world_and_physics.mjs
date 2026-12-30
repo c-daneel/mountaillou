@@ -1096,6 +1096,30 @@ try {
     }
   });
 
+  // 17. All 4 Foix flag-bearing GLBs define VCol_flag material & subdivided FlagCloth_* nodes
+  check('All 4 Foix flag-bearing GLBs contain VCol_flag material and subdivided FlagCloth_* cloth nodes', () => {
+    for (const [file, expectedFlags] of [
+      ['bldg_montaillou_chateau.glb', 1],
+      ['kit_castellas_gatehouse.glb', 2],
+      ['kit_foix_banner_pole.glb', 1],
+      ['kit_inquisition_pavilion.glb', 3],
+    ]) {
+      const buf = fs.readFileSync(path.join(ROOT, 'models', file)), jLen = buf.readUInt32LE(12);
+      const gltf = JSON.parse(buf.subarray(20, 20 + jLen).toString('utf8'));
+      const flagMatIdx = (gltf.materials || []).findIndex((m) => m.name === 'VCol_flag');
+      assert.ok(flagMatIdx >= 0, `${file} missing VCol_flag material`);
+      const flagNodes = (gltf.nodes || []).filter((n) => (n.name || '').startsWith('FlagCloth_'));
+      assert.equal(flagNodes.length, expectedFlags, `${file}: expected ${expectedFlags} FlagCloth_* nodes, got ${flagNodes.length}`);
+      for (const fn of flagNodes) {
+        assert.ok(Array.isArray(fn.translation) && fn.translation.length === 3, `${file} ${fn.name} missing flagpole translation`);
+        const prim = gltf.meshes[fn.mesh].primitives[0];
+        assert.equal(prim.material, flagMatIdx, `${file} ${fn.name} not bound to VCol_flag`);
+        const triCount = gltf.accessors[prim.indices].count / 3;
+        assert.ok(triCount >= 300, `${file} ${fn.name} expected >= 300 subdivided cloth tris, got ${triCount}`);
+      }
+    }
+  });
+
   console.log(`  Summary: ${passed} world & physics regression checks passed across ${SEEDS.length} seeds + dungeons + interiors.`);
 } finally {
   if (fs.existsSync(tmpBundle)) fs.unlinkSync(tmpBundle);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { CombatState } from '../core/types';
 import { STATUS_META } from '../systems/StatusSystem';
+import { getBatchedWorldMaterials } from './MaterialEnhancer';
 import { getZoneHeight } from './Pathfinding';
 import type { WorldZoneData } from '../core/types';
 
@@ -40,7 +41,20 @@ export const CombatGeos = {
   dotLarge: () => sharedCombatGeo('dot_l', () => new THREE.SphereGeometry(0.17, 10, 8)),
   tile: () => sharedCombatGeo('tile', () => new THREE.PlaneGeometry(0.88, 0.88).rotateX(-Math.PI / 2)),
   bannerPole: () => sharedCombatGeo('bn_p', () => new THREE.CylinderGeometry(0.04, 0.04, 1.9, 6)),
-  bannerFlag: () => sharedCombatGeo('bn_f', () => new THREE.PlaneGeometry(0.75, 0.55)),
+  bannerFlag: () => sharedCombatGeo('bn_f', () => {
+    const pos: number[] = [], nrm: number[] = [], col: number[] = [], idx: number[] = [], cG = new THREE.Color(0xdfa932), cR = new THREE.Color(0xb32025);
+    const addV = (x: number, y: number, z: number, nx: number, ny: number, nz: number, c: THREE.Color) => { const vi = pos.length / 3; pos.push(x, y, z); nrm.push(nx, ny, nz); col.push(c.r, c.g, c.b); return vi; };
+    for (let s = 0; s < 5; s++) {
+      const cCol = s % 2 === 0 ? cG : cR, fG: number[][] = [], bG: number[][] = [];
+      for (let c = 0; c <= 3; c++) {
+        const gc = s * 3 + c, px = 0.036 + (gc / 15) * 0.78, hh = 0.25 - 0.025 * (gc / 15), fC: number[] = [], bC: number[] = [];
+        for (let r = 0; r <= 3; r++) { const py = (-1 + (r / 3) * 2) * hh; fC.push(addV(px, py, 0.008, 0, 0, 1, cCol)); bC.push(addV(px, py, -0.008, 0, 0, -1, cCol)); }
+        fG.push(fC); bG.push(bC);
+      }
+      for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) idx.push(fG[c][r], fG[c + 1][r], fG[c + 1][r + 1], fG[c][r], fG[c + 1][r + 1], fG[c][r + 1], bG[c][r], bG[c + 1][r + 1], bG[c + 1][r], bG[c][r], bG[c][r + 1], bG[c + 1][r + 1]);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeBoundingSphere(); return g;
+  }),
   bannerAura: () => sharedCombatGeo('bn_a', () => new THREE.RingGeometry(2.8, 3.05, 32).rotateX(-Math.PI / 2)),
   smokePuff: () => sharedCombatGeo('smoke', () => new THREE.IcosahedronGeometry(0.55, 1)),
   trapRing: () => sharedCombatGeo('trap', () => new THREE.TorusGeometry(0.32, 0.05, 6, 12).rotateX(Math.PI / 2)),
@@ -61,20 +75,14 @@ export function createSheepWispVisual(): THREE.Group {
   const shroudMat = new THREE.MeshStandardMaterial({ color: 0xc4b5fd, emissive: 0x9333ea, emissiveIntensity: 0.85, roughness: 0.32, transparent: true, opacity: 0.88 });
   const hornMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0xd97706, emissiveIntensity: 0.45, roughness: 0.35, metalness: 0.5 });
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-  const body = new THREE.Mesh(CombatGeos.wispBody(), shroudMat);
-  body.scale.set(1, 1.15, 1.25); body.position.y = 0.68;
-  const tail = new THREE.Mesh(CombatGeos.wispTail(), shroudMat);
-  tail.rotation.x = Math.PI; tail.position.set(0, 0.38, -0.08);
-  const head = new THREE.Mesh(CombatGeos.wispHead(), shroudMat);
-  head.position.set(0, 0.88, 0.28);
-  const hornL = new THREE.Mesh(CombatGeos.wispHorn(), hornMat);
-  hornL.position.set(-0.15, 0.94, 0.22); hornL.rotation.set(0.3, -0.5, 0.4);
-  const hornR = new THREE.Mesh(CombatGeos.wispHorn(), hornMat);
-  hornR.position.set(0.15, 0.94, 0.22); hornR.rotation.set(0.3, Math.PI + 0.5, -0.4);
+  const body = new THREE.Mesh(CombatGeos.wispBody(), shroudMat); body.scale.set(1, 1.15, 1.25); body.position.y = 0.68;
+  const tail = new THREE.Mesh(CombatGeos.wispTail(), shroudMat); tail.rotation.x = Math.PI; tail.position.set(0, 0.38, -0.08);
+  const head = new THREE.Mesh(CombatGeos.wispHead(), shroudMat); head.position.set(0, 0.88, 0.28);
+  const hornL = new THREE.Mesh(CombatGeos.wispHorn(), hornMat); hornL.position.set(-0.15, 0.94, 0.22); hornL.rotation.set(0.3, -0.5, 0.4);
+  const hornR = new THREE.Mesh(CombatGeos.wispHorn(), hornMat); hornR.position.set(0.15, 0.94, 0.22); hornR.rotation.set(0.3, Math.PI + 0.5, -0.4);
   const eyeL = new THREE.Mesh(CombatGeos.wispEye(), eyeMat); eyeL.position.set(-0.07, 0.91, 0.43);
   const eyeR = new THREE.Mesh(CombatGeos.wispEye(), eyeMat); eyeR.position.set(0.07, 0.91, 0.43);
-  grp.add(body, tail, head, hornL, hornR, eyeL, eyeR);
-  return grp;
+  grp.add(body, tail, head, hornL, hornR, eyeL, eyeR); return grp;
 }
 
 export class CombatVfxManager {
@@ -154,7 +162,7 @@ export function rebuildHazardsAndStatusVisuals(hazardGroup: THREE.Group, statusC
     const y = getZoneHeight(zone, h.x, h.z) + 0.07;
     if (h.kind === 'banner') {
       const pole = new THREE.Mesh(CombatGeos.bannerPole(), new THREE.MeshStandardMaterial({ color: 0x78350f })); pole.position.set(h.x, y + 0.95, h.z);
-      const flag = new THREE.Mesh(CombatGeos.bannerFlag(), new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.45, side: THREE.DoubleSide })); flag.position.set(h.x + 0.38, y + 1.55, h.z);
+      const flag = new THREE.Mesh(CombatGeos.bannerFlag(), getBatchedWorldMaterials().flag); flag.position.set(h.x, y + 1.58, h.z); flag.castShadow = false;
       const aura = new THREE.Mesh(CombatGeos.bannerAura(), new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })); aura.position.set(h.x, y + 0.04, h.z);
       hazardGroup.add(pole, flag, aura);
     } else if (h.kind === 'smoke') {

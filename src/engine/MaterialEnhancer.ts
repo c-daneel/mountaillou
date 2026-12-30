@@ -85,14 +85,27 @@ vec3 evalWorldLightField(vec3 wPos, vec3 wNorm, float startIdx, float endIdx) {
 `;
 
 export interface BatchedMaterialSet {
-  matte: THREE.MeshLambertMaterial; flock: THREE.MeshLambertMaterial;
+  matte: THREE.MeshLambertMaterial; flock: THREE.MeshLambertMaterial; flag: THREE.MeshLambertMaterial;
   metal: THREE.MeshPhongMaterial; emissive: THREE.MeshBasicMaterial; water: THREE.MeshPhongMaterial;
 }
 
 let cachedDetailTex: THREE.Texture | null = null, cachedFlockTex: THREE.Texture | null = null;
 let sharedEmissiveMat: THREE.MeshBasicMaterial | null = null, sharedEntityMatteMat: THREE.MeshLambertMaterial | null = null, sharedEntityMetalMat: THREE.MeshPhongMaterial | null = null;
-let cachedBatchedSet: BatchedMaterialSet | null = null, currentEmissiveBoost = 1.55, currentHeroBrightness = 1.16, batchedWaterTimeUniform: { value: number } | null = null;
-export function setBatchedWaterTime(t: number): void { if (batchedWaterTimeUniform) batchedWaterTimeUniform.value = t; }
+let cachedBatchedSet: BatchedMaterialSet | null = null, currentEmissiveBoost = 1.55, currentHeroBrightness = 1.16;
+let batchedWaterTimeUniform: { value: number } | null = null, batchedFlagTimeUniform: { value: number } | null = null;
+export function setBatchedWaterTime(t: number): void {
+  if (batchedWaterTimeUniform) batchedWaterTimeUniform.value = t;
+  if (batchedFlagTimeUniform) batchedFlagTimeUniform.value = t;
+}
+export function getFlagWindDisplacementSample(uRaw: number, vRaw: number, timeSec: number, phase = 0): { along: number; lat: number; lift: number } {
+  const u = Math.max(0, Math.min(1, uRaw)), v = Math.max(-1, Math.min(1, vRaw)), env = u * (0.30 + 0.70 * u), gust = 0.96 + 0.24 * Math.sin(timeSec * 1.65 + phase * 0.6);
+  const fw1 = Math.sin(u * 5.6 - timeSec * 7.2 + phase), fw2 = Math.sin(u * 11.2 - timeSec * 11.8 + v * 1.15 + phase * 1.7), fw3 = Math.sin(u * 17.0 - timeSec * 16.4 - v * 0.8 + phase * 2.3) * u;
+  return {
+    along: 0.036 + u * 0.96 - 0.030 * env * (fw1 * fw1 + 0.4 * fw2 * fw2),
+    lat: (env * gust * (0.155 * fw1 + 0.055 * fw2 + 0.022 * fw3)) || 0,
+    lift: (env * (-0.036 * (2.0 - gust) + 0.034 * Math.sin(u * 6.4 - timeSec * 7.6 + phase + 1.1) + 0.016 * v * fw2)) || 0,
+  };
+}
 function loadRepeatTex(url: string): THREE.Texture {
   const tex = new THREE.TextureLoader().load(assetUrl(url), (l) => { l.needsUpdate = true; });
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; return tex;
@@ -117,74 +130,62 @@ export function shouldAssetCastShadow(assetName: string): boolean {
 }
 
 function attachFastWeatheringShader(mat: THREE.MeshLambertMaterial | THREE.MeshPhongMaterial, opts: { detailStrength: number; mossStrength: number; contactAO: number; foliageRich: number; cacheKey: string }): void {
-  const detailTex = getDetailTexture();
-  mat.customProgramCacheKey = () => `${opts.cacheKey}_wl1`;
+  const detailTex = getDetailTexture(); mat.customProgramCacheKey = () => `${opts.cacheKey}_wl1`;
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, {
-      uDetailTex: { value: detailTex }, uDetailStr: { value: opts.detailStrength },
-      uMossStr: { value: opts.mossStrength }, uContactAO: { value: opts.contactAO },
-      uFoliageRich: { value: opts.foliageRich }, ...worldLightFieldUniforms,
-    });
+    Object.assign(shader.uniforms, { uDetailTex: { value: detailTex }, uDetailStr: { value: opts.detailStrength }, uMossStr: { value: opts.mossStrength }, uContactAO: { value: opts.contactAO }, uFoliageRich: { value: opts.foliageRich }, ...worldLightFieldUniforms });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nuniform float uMossStr, uContactAO, uFoliageRich;\nvarying vec2 vMontDetUV; varying float vMontMossUp, vMontShade; varying vec3 vMontWPos, vMontWNorm;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vec4 montLocalPos = vec4(transformed, 1.0); vec3 montLocalNorm = objectNormal;
-        #ifdef USE_BATCHING
-          montLocalPos = batchingMatrix * montLocalPos; montLocalNorm = mat3(batchingMatrix) * montLocalNorm;
-        #endif
-        #ifdef USE_INSTANCING
-          montLocalPos = instanceMatrix * montLocalPos; montLocalNorm = mat3(instanceMatrix) * montLocalNorm;
-        #endif
-        vec4 montWp = modelMatrix * montLocalPos; vMontWPos = montWp.xyz;
-        vMontDetUV = (montWp.xz + vec2(montWp.y * 0.65, -montWp.y * 0.45)) * 0.32;
-        vec3 montWorldNorm = mat3(modelMatrix) * montLocalNorm;
-        vMontWNorm = (dot(montWorldNorm, montWorldNorm) > 1e-6 ? normalize(montWorldNorm) : vec3(0.0, 1.0, 0.0));
-        vMontMossUp = uMossStr > 0.001 ? smoothstep(0.58, 0.92, vMontWNorm.y) * uMossStr : 0.0;
-        vMontShade = uFoliageRich * mix(1.0 - uContactAO, 1.0, smoothstep(-0.05, 0.52, transformed.y));`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvec4 montLocalPos = vec4(transformed, 1.0); vec3 montLocalNorm = objectNormal;\n#ifdef USE_BATCHING\nmontLocalPos = batchingMatrix * montLocalPos; montLocalNorm = mat3(batchingMatrix) * montLocalNorm;\n#endif\n#ifdef USE_INSTANCING\nmontLocalPos = instanceMatrix * montLocalPos; montLocalNorm = mat3(instanceMatrix) * montLocalNorm;\n#endif\n`
+        + `vec4 montWp = modelMatrix * montLocalPos; vMontWPos = montWp.xyz; vMontDetUV = (montWp.xz + vec2(montWp.y * 0.65, -montWp.y * 0.45)) * 0.32;\n`
+        + `vec3 montWorldNorm = mat3(modelMatrix) * montLocalNorm; vMontWNorm = (dot(montWorldNorm, montWorldNorm) > 1e-6 ? normalize(montWorldNorm) : vec3(0.0, 1.0, 0.0));\nvMontMossUp = uMossStr > 0.001 ? smoothstep(0.58, 0.92, vMontWNorm.y) * uMossStr : 0.0; vMontShade = uFoliageRich * mix(1.0 - uContactAO, 1.0, smoothstep(-0.05, 0.52, transformed.y));`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform sampler2D uDetailTex; uniform float uDetailStr;\nvarying vec2 vMontDetUV; varying float vMontMossUp, vMontShade; varying vec3 vMontWPos, vMontWNorm;\n${WORLD_LIGHT_FIELD_PARS_GLSL}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 dTex = texture2D(uDetailTex, vMontDetUV).rgb; float grainVal = (dTex.r * 0.65 + dTex.g * 0.35) - 0.5;
-        diffuseColor.rgb *= (1.0 + grainVal * uDetailStr * 1.45) * mix(vec3(0.97, 0.98, 1.01), vec3(1.03, 1.00, 0.96), dTex.b);
-        if (vMontMossUp > 0.001) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.31, 0.16), vMontMossUp * smoothstep(0.48, 0.80, dTex.b));
-        diffuseColor.rgb *= vMontShade;`)
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        reflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vMontWPos, vMontWNorm, uWorldLightRange.x, uWorldLightRange.y) * 0.36;`);
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 dTex = texture2D(uDetailTex, vMontDetUV).rgb; float grainVal = (dTex.r * 0.65 + dTex.g * 0.35) - 0.5;\ndiffuseColor.rgb *= (1.0 + grainVal * uDetailStr * 1.45) * mix(vec3(0.97, 0.98, 1.01), vec3(1.03, 1.00, 0.96), dTex.b);\nif (vMontMossUp > 0.001) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.31, 0.16), vMontMossUp * smoothstep(0.48, 0.80, dTex.b)); diffuseColor.rgb *= vMontShade;`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vMontWPos, vMontWNorm, uWorldLightRange.x, uWorldLightRange.y) * 0.36;`);
   };
   mat.needsUpdate = true;
 }
 
 function attachHobbyFlockShader(mat: THREE.MeshLambertMaterial): void {
-  const flockTex = getFlockDetailTexture();
-  mat.customProgramCacheKey = () => 'mont_hobby_flock_v2_wl1';
+  const flockTex = getFlockDetailTexture(); mat.customProgramCacheKey = () => 'mont_hobby_flock_v2_wl1';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uFlockTex: { value: flockTex }, ...worldLightFieldUniforms });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vFlockLocalPos, vMontWPos, vMontWNorm; varying float vFlockUp;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vFlockLocalPos = transformed; vec4 flockLp = vec4(transformed, 1.0); vec3 flockNorm = objectNormal;
-        #ifdef USE_BATCHING
-          flockLp = batchingMatrix * flockLp; flockNorm = mat3(batchingMatrix) * flockNorm;
-        #endif
-        #ifdef USE_INSTANCING
-          flockLp = instanceMatrix * flockLp; flockNorm = mat3(instanceMatrix) * flockNorm;
-        #endif
-        vMontWPos = (modelMatrix * flockLp).xyz;
-        vec3 flockWN = mat3(modelMatrix) * flockNorm;
-        vMontWNorm = (dot(flockWN, flockWN) > 1e-6 ? normalize(flockWN) : vec3(0.0, 1.0, 0.0));
-        vFlockUp = vMontWNorm.y;`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvFlockLocalPos = transformed; vec4 flockLp = vec4(transformed, 1.0); vec3 flockNorm = objectNormal;\n#ifdef USE_BATCHING\nflockLp = batchingMatrix * flockLp; flockNorm = mat3(batchingMatrix) * flockNorm;\n#endif\n#ifdef USE_INSTANCING\nflockLp = instanceMatrix * flockLp; flockNorm = mat3(instanceMatrix) * flockNorm;\n#endif\n`
+        + `vMontWPos = (modelMatrix * flockLp).xyz; vec3 flockWN = mat3(modelMatrix) * flockNorm; vMontWNorm = (dot(flockWN, flockWN) > 1e-6 ? normalize(flockWN) : vec3(0.0, 1.0, 0.0)); vFlockUp = vMontWNorm.y;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform sampler2D uFlockTex;\nvarying vec3 vFlockLocalPos, vMontWPos, vMontWNorm; varying float vFlockUp;\n${WORLD_LIGHT_FIELD_PARS_GLSL}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        vec2 uvA = (vFlockLocalPos.xz + vec2(vFlockLocalPos.y * 0.72, -vFlockLocalPos.y * 0.58)) * 1.45;
-        vec2 uvB = (vFlockLocalPos.xy * 2.15 + vec2(-vFlockLocalPos.z * 1.15, vFlockLocalPos.z * 1.05));
-        vec3 fA = texture2D(uFlockTex, uvA).rgb, fB = texture2D(uFlockTex, uvB).rgb;
-        float clumpShade = (fA.r * 0.65 + fB.r * 0.35) - 0.5, granule = (fA.g * 0.62 + fB.g * 0.38) - 0.5;
-        float sunSpeck = smoothstep(0.52, 0.90, fA.b * 0.6 + fB.b * 0.4) * smoothstep(0.0, 0.75, vFlockUp);
-        vec3 tint = mix(vec3(0.92, 0.96, 1.03), vec3(1.05, 1.03, 0.95), clamp(vFlockUp * 0.5 + 0.5, 0.0, 1.0));
-        diffuseColor.rgb *= (1.0 + clumpShade * 0.28 + granule * 0.44 + sunSpeck * 0.16) * tint;`)
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        reflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vMontWPos, vMontWNorm, uWorldLightRange.x, uWorldLightRange.y) * 0.38;`);
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec2 uvA = (vFlockLocalPos.xz + vec2(vFlockLocalPos.y * 0.72, -vFlockLocalPos.y * 0.58)) * 1.45, uvB = (vFlockLocalPos.xy * 2.15 + vec2(-vFlockLocalPos.z * 1.15, vFlockLocalPos.z * 1.05));\n`
+        + `vec3 fA = texture2D(uFlockTex, uvA).rgb, fB = texture2D(uFlockTex, uvB).rgb; float clumpShade = (fA.r * 0.65 + fB.r * 0.35) - 0.5, granule = (fA.g * 0.62 + fB.g * 0.38) - 0.5;\n`
+        + `float sunSpeck = smoothstep(0.52, 0.90, fA.b * 0.6 + fB.b * 0.4) * smoothstep(0.0, 0.75, vFlockUp); diffuseColor.rgb *= (1.0 + clumpShade * 0.28 + granule * 0.44 + sunSpeck * 0.16) * mix(vec3(0.92, 0.96, 1.03), vec3(1.05, 1.03, 0.95), clamp(vFlockUp * 0.5 + 0.5, 0.0, 1.0));`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vMontWPos, vMontWNorm, uWorldLightRange.x, uWorldLightRange.y) * 0.38;`);
+  };
+  mat.needsUpdate = true;
+}
+function attachFlagWindShader(mat: THREE.MeshLambertMaterial): void {
+  const detailTex = getDetailTexture(), uFlagTime = (batchedFlagTimeUniform = { value: 0 }); mat.customProgramCacheKey = () => 'mont_flag_wind_v1_wl1';
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { uDetailTex: { value: detailTex }, uFlagTime, ...worldLightFieldUniforms });
+    const vNorm = `#include <beginnormal_vertex>\nmat4 flagBM = mat4(1.0);\n#ifdef USE_BATCHING\nflagBM = batchingMatrix;\n#endif\n#ifdef USE_INSTANCING\nflagBM = instanceMatrix;\n#endif\n`
+      + `mat4 flagWM = modelMatrix * flagBM; vec3 flagPoleW = flagWM[3].xyz; float flagPhase = dot(flagPoleW.xz, vec2(0.37, 0.23)) + flagPoleW.y * 0.41;\n`
+      + `float flagWindAng = 0.24 + 0.14 * sin(uFlagTime * 0.38 + flagPhase * 0.25); vec3 flagWorldWind = vec3(cos(flagWindAng), 0.0, sin(flagWindAng));\n`
+      + `vec2 flagDir = vec2(dot(flagWorldWind, normalize(flagWM[0].xyz)), dot(flagWorldWind, normalize(flagWM[2].xyz))); float flagDirLen = length(flagDir); flagDir = flagDirLen > 1e-4 ? (flagDir / flagDirLen) : vec2(1.0, 0.0); vec2 flagPerp = vec2(-flagDir.y, flagDir.x);\n`
+      + `float flagU = clamp((position.x - 0.036) / 0.96, 0.0, 1.0), flagV = clamp(position.y / 0.30, -1.0, 1.0), flagEnv = flagU * (0.30 + 0.70 * flagU), flagGust = 0.96 + 0.24 * sin(uFlagTime * 1.65 + flagPhase * 0.6);\n`
+      + `float fw1 = sin(flagU * 5.6 - uFlagTime * 7.2 + flagPhase), fw2 = sin(flagU * 11.2 - uFlagTime * 11.8 + flagV * 1.15 + flagPhase * 1.7), fw3 = sin(flagU * 17.0 - uFlagTime * 16.4 - flagV * 0.8 + flagPhase * 2.3) * flagU;\n`
+      + `float flagLat = flagEnv * flagGust * (0.155 * fw1 + 0.055 * fw2 + 0.022 * fw3), flagLift = flagEnv * (-0.036 * (2.0 - flagGust) + 0.034 * sin(flagU * 6.4 - uFlagTime * 7.6 + flagPhase + 1.1) + 0.016 * flagV * fw2), flagAlong = position.x - 0.030 * flagEnv * (fw1 * fw1 + 0.4 * fw2 * fw2);\n`
+      + `vec3 flagDispPos = vec3(flagAlong * flagDir.x + (position.z + flagLat) * flagPerp.x, position.y + flagLift, flagAlong * flagDir.y + (position.z + flagLat) * flagPerp.y);\n`
+      + `float dFw1 = 5.6 * cos(flagU * 5.6 - uFlagTime * 7.2 + flagPhase), dFw2 = 11.2 * cos(flagU * 11.2 - uFlagTime * 11.8 + flagV * 1.15 + flagPhase * 1.7);\n`
+      + `float slopeLat = flagGust * (((0.30 + 1.40 * flagU) / 0.96) * (0.155 * fw1 + 0.055 * fw2) + (flagEnv / 0.96) * (0.155 * dFw1 + 0.055 * dFw2));\n`
+      + `vec2 rotNxz = objectNormal.x * flagDir + objectNormal.z * flagPerp - (objectNormal.z * slopeLat) * flagDir; objectNormal = normalize(vec3(rotNxz.x, objectNormal.y, rotNxz.y)); vFlagFoldShade = clamp(1.0 + 0.16 * slopeLat * sign(position.z + 1e-5), 0.78, 1.22);`;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nuniform float uFlagTime; varying vec2 vMontDetUV; varying vec3 vMontWPos, vMontWNorm; varying float vFlagFoldShade;`)
+      .replace('#include <beginnormal_vertex>', vNorm)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed = flagDispPos; vMontWPos = (flagWM * vec4(transformed, 1.0)).xyz; vMontDetUV = vec2(position.x, position.y) * 2.4; vec3 montWorldNorm = mat3(flagWM) * objectNormal; vMontWNorm = dot(montWorldNorm, montWorldNorm) > 1e-6 ? normalize(montWorldNorm) : vec3(0.0, 1.0, 0.0);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uDetailTex; varying vec2 vMontDetUV; varying vec3 vMontWPos, vMontWNorm; varying float vFlagFoldShade;\n${WORLD_LIGHT_FIELD_PARS_GLSL}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nvec3 dTex = texture2D(uDetailTex, vMontDetUV).rgb; diffuseColor.rgb *= (1.0 + ((dTex.r * 0.6 + dTex.g * 0.4) - 0.5) * 0.14) * vFlagFoldShade;`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vMontWPos, vMontWNorm, uWorldLightRange.x, uWorldLightRange.y) * 0.42;`);
   };
   mat.needsUpdate = true;
 }
@@ -193,6 +194,7 @@ export function getBatchedWorldMaterials(): BatchedMaterialSet {
   const matte = new THREE.MeshLambertMaterial({ name: 'Batched_Matte_Lambert', color: 0xffffff, vertexColors: true });
   attachFastWeatheringShader(matte, { detailStrength: 0.095, mossStrength: 0.085, contactAO: 0.23, foliageRich: 0.96, cacheKey: 'mont_lambert_v7' });
   const flock = new THREE.MeshLambertMaterial({ name: 'Batched_Flock_Lambert', color: 0xffffff, vertexColors: true }); attachHobbyFlockShader(flock);
+  const flag = new THREE.MeshLambertMaterial({ name: 'Batched_Flag_Lambert', color: 0xffffff, vertexColors: true }); flag.userData.shared = true; attachFlagWindShader(flag);
   const metal = new THREE.MeshPhongMaterial({ name: 'Batched_Metal_Phong', color: 0xffffff, vertexColors: true, specular: new THREE.Color(0xcbd5e1), shininess: 68, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   attachFastWeatheringShader(metal, { detailStrength: 0.075, mossStrength: 0, contactAO: 0.18, foliageRich: 1, cacheKey: 'mont_phong_v7' });
   const water = new THREE.MeshPhongMaterial({ name: 'Batched_Water_Phong', color: 0xffffff, vertexColors: true, specular: new THREE.Color(0xcceeff), shininess: 112 });
@@ -200,33 +202,22 @@ export function getBatchedWorldMaterials(): BatchedMaterialSet {
   water.customProgramCacheKey = () => 'mont_water_phong_v3_wl1';
   water.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uWaterTime, ...worldLightFieldUniforms });
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWatPos; varying vec3 vWatNorm;').replace('#include <begin_vertex>', `#include <begin_vertex>
-        vec4 wlp = vec4(transformed, 1.0);
-        #ifdef USE_BATCHING
-          wlp = batchingMatrix * wlp;
-        #endif
-        #ifdef USE_INSTANCING
-          wlp = instanceMatrix * wlp;
-        #endif
-        vWatPos = (modelMatrix * wlp).xyz; vWatNorm = normalize(mat3(modelMatrix) * objectNormal);`);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWatPos; varying vec3 vWatNorm;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvec4 wlp = vec4(transformed, 1.0);\n#ifdef USE_BATCHING\nwlp = batchingMatrix * wlp;\n#endif\n#ifdef USE_INSTANCING\nwlp = instanceMatrix * wlp;\n#endif\nvWatPos = (modelMatrix * wlp).xyz; vWatNorm = normalize(mat3(modelMatrix) * objectNormal);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nuniform float uWaterTime; varying vec3 vWatPos; varying vec3 vWatNorm;\n${WORLD_LIGHT_FIELD_PARS_GLSL}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        float isFall = 1.0 - abs(vWatNorm.y), w1 = sin(vWatPos.y * 14.0 + uWaterTime * 7.5 + vWatPos.x * 5.0 + vWatPos.z * 5.0);
-        float w2 = sin((vWatPos.x * 8.5 - vWatPos.z * 7.5) + uWaterTime * 4.2) * cos((vWatPos.x * 6.5 + vWatPos.z * 9.0) - uWaterTime * 3.4);
-        float foam = isFall * smoothstep(0.35, 0.92, w1 * 0.65 + 0.35) * 0.42 + (1.0 - isFall) * smoothstep(0.45, 0.95, w2) * 0.22;
-        diffuseColor.rgb = mix(diffuseColor.rgb * (0.94 + 0.08 * w2), vec3(0.84, 0.95, 1.0), clamp(foam, 0.0, 0.55));`)
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        reflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vWatPos, vWatNorm, uWorldLightRange.x, uWorldLightRange.y) * 0.36;`);
+      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat isFall = 1.0 - abs(vWatNorm.y), w1 = sin(vWatPos.y * 14.0 + uWaterTime * 7.5 + vWatPos.x * 5.0 + vWatPos.z * 5.0), w2 = sin((vWatPos.x * 8.5 - vWatPos.z * 7.5) + uWaterTime * 4.2) * cos((vWatPos.x * 6.5 + vWatPos.z * 9.0) - uWaterTime * 3.4);\n`
+        + `float foam = isFall * smoothstep(0.35, 0.92, w1 * 0.65 + 0.35) * 0.42 + (1.0 - isFall) * smoothstep(0.45, 0.95, w2) * 0.22; diffuseColor.rgb = mix(diffuseColor.rgb * (0.94 + 0.08 * w2), vec3(0.84, 0.95, 1.0), clamp(foam, 0.0, 0.55));`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vWatPos, vWatNorm, uWorldLightRange.x, uWorldLightRange.y) * 0.36;`);
   };
-  return (cachedBatchedSet = { matte, flock, metal, emissive: getSharedEmissiveMaterial(), water });
+  return (cachedBatchedSet = { matte, flock, flag, metal, emissive: getSharedEmissiveMaterial(), water });
 }
-export function classifyMaterialBucket(mat: THREE.Material | THREE.Material[]): 'matte' | 'flock' | 'metal' | 'emissive' | 'water' | 'special' {
+export function classifyMaterialBucket(mat: THREE.Material | THREE.Material[]): 'matte' | 'flock' | 'flag' | 'metal' | 'emissive' | 'water' | 'special' {
   if (Array.isArray(mat)) return 'special';
   if (mat === sharedEmissiveMat || mat.name === 'VCol_emissive_shared') return 'emissive';
   const name = (mat.name || '').toLowerCase();
   if (name.includes('vcol_emissive') || name.includes('vcol_em_')) return 'emissive';
   if (name.includes('vcol_flock') || name === 'batched_flock_lambert') return 'flock';
+  if (name.includes('vcol_flag') || name === 'batched_flag_lambert') return 'flag';
   if ((mat as THREE.MeshLambertMaterial).isMeshLambertMaterial) { const lm = mat as THREE.MeshLambertMaterial; return !lm.map && !lm.transparent && lm.opacity >= 0.96 && lm.vertexColors ? 'matte' : 'special'; }
   if ((mat as THREE.MeshPhongMaterial).isMeshPhongMaterial) { const pm = mat as THREE.MeshPhongMaterial; return pm.name === 'Batched_Water_Phong' ? 'water' : !pm.map && !pm.transparent && pm.opacity >= 0.96 && pm.vertexColors ? 'metal' : 'special'; }
   const std = mat as THREE.MeshStandardMaterial;
@@ -262,6 +253,7 @@ export function enhanceModelMaterials(root: THREE.Object3D, assetName: string): 
         mesh.material = emissiveMat; mesh.castShadow = false; mesh.receiveShadow = false; return;
       }
       if (mName.includes('vcol_flock')) { mesh.material = batchedMats.flock; return; }
+      if (mName.includes('vcol_flag')) { mesh.material = batchedMats.flag; mesh.castShadow = false; return; }
       const std = rawMat as THREE.MeshStandardMaterial;
       if (std.isMeshStandardMaterial && !std.transparent && std.opacity >= 0.96) {
         const emLum = std.emissive ? std.emissive.r * 0.3 + std.emissive.g * 0.59 + std.emissive.b * 0.11 : 0;

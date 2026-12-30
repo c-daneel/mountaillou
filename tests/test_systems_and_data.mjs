@@ -43,6 +43,9 @@ const entryCode = `
   export {
     WATER_PRESET_DEFS, sharedWaterUniforms, syncWaterStyle, syncWaterAtmosphere, buildCurvedWaterfallGeometry,
   } from './src/engine/WaterStyles.ts';
+  export {
+    getBatchedWorldMaterials, classifyMaterialBucket, setBatchedWaterTime, getFlagWindDisplacementSample,
+  } from './src/engine/MaterialEnhancer.ts';
   export * as THREE from 'three';
 `;
 
@@ -85,7 +88,8 @@ try {
     QuadrupedActor, QUADRUPED_WALK_CYCLES, QUADRUPED_WALK_CYCLE_ORDER, getActiveQuadrupedWalkCycle, setActiveQuadrupedWalkCycle,
     GROUND_PRESET_DEFS, GROUND_SURFACE_GROUPS, resolveEffectiveSlotVariants, resolveGroundAtlas,
     CLIFF_PRESET_DEFS, ROCK_STYLE_DEFS, MOUNTAIN_MODE_DEFS, cloneCliffPresetParams, selectCliffFaces, generateCliffGeometryFromSelection,
-    WATER_PRESET_DEFS, sharedWaterUniforms, syncWaterStyle, syncWaterAtmosphere, buildCurvedWaterfallGeometry, THREE,
+    WATER_PRESET_DEFS, sharedWaterUniforms, syncWaterStyle, syncWaterAtmosphere, buildCurvedWaterfallGeometry,
+    getBatchedWorldMaterials, classifyMaterialBucket, setBatchedWaterTime, getFlagWindDisplacementSample, THREE,
   } = mod;
 
   await loadAllGameData();
@@ -905,6 +909,28 @@ try {
     assert.equal(sharedWaterUniforms.uWaterParamsE.value.w, 1);
     assert.ok(waterEvents >= 7, 'Water preset/param updates must emit world:settingsChanged');
     unsub();
+  });
+
+  // 23. GPU Flag Wind Material, Batched Bucket Classification & Traveling Cloth Wave Physics
+  check('GPU flag wind shader classifies VCol_flag cleanly, pins hoist at u=0, and ripples fly tip over time', () => {
+    const mats = getBatchedWorldMaterials();
+    assert.ok(mats.flag && mats.flag.userData.shared === true, 'Batched_Flag_Lambert must exist and be marked shared');
+    assert.equal(classifyMaterialBucket(mats.flag), 'flag');
+    assert.equal(classifyMaterialBucket(new THREE.MeshStandardMaterial({ name: 'VCol_flag', vertexColors: true })), 'flag');
+    setBatchedWaterTime(12.5);
+    for (const t of [0, 0.25, 0.7, 2.4, 9.8]) {
+      const hoist = getFlagWindDisplacementSample(0, 0, t, 1.2);
+      assert.equal(hoist.lat, 0, `Flag hoist (u=0) must stay pinned laterally at t=${t}`);
+      assert.equal(hoist.lift, 0, `Flag hoist (u=0) must stay pinned vertically at t=${t}`);
+      assert.ok(Math.abs(hoist.along - 0.036) < 1e-6, 'Flag hoist must sit flush at x=0.036m outside pole');
+    }
+    const tipSamples = [0.0, 0.22, 0.45, 0.72].map((t) => getFlagWindDisplacementSample(1, 0, t, 0.5));
+    const minLat = Math.min(...tipSamples.map((s) => s.lat)), maxLat = Math.max(...tipSamples.map((s) => s.lat));
+    assert.ok(maxLat - minLat > 0.14, `Expected visible traveling cloth wave oscillation at fly tip, got span ${(maxLat - minLat).toFixed(4)}`);
+    for (const s of tipSamples) {
+      assert.ok(Math.abs(s.lat) <= 0.32 && Number.isFinite(s.lift), `Unrealistic flag tip amplitude: lat=${s.lat}`);
+      if (Math.abs(s.lat) > 0.05) assert.ok(s.along < 0.996, `Curved flag must foreshorten slightly instead of stretching (along=${s.along})`);
+    }
   });
 
   console.log(`  Summary: ${passed} systems & data regression tests passed.`);
