@@ -1228,7 +1228,7 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
   const { x: cx, z: cz } = site, wh = makeWallHost(ctx);
   const hBase = clamp(Math.round(site.h * 2) / 2, 3.2, 24.0), hTop = hBase + 2.8;
   flattenDisc(ctx.height, ctx.W, ctx.D, cx, cz, hBase, 16.5, 22.0, ctx.rivers, ctx.padLock);
-  flattenRect(ctx.height, ctx.W, ctx.D, cx + 1.0, cz + 6.6, 13.8, 7.2, hBase, 7.0, ctx.rivers, ctx.padLock);
+  flattenRect(ctx.height, ctx.W, ctx.D, cx + 1.0, cz + 7.4, 13.8, 7.2, hBase, 7.0, ctx.rivers, ctx.padLock);
   flattenDisc(ctx.height, ctx.W, ctx.D, cx, cz - 8.5, hTop, 9.5, 6.0, ctx.rivers, ctx.padLock);
   // Shoreline-marching watermill with wheel submerged in WATER_LEVEL river + foaming stone millrace flume
   let bestMill: { x: number; z: number; yaw: number; wheelX: number; wheelZ: number; dryX: number; dryZ: number; score: number } | null = null;
@@ -1278,25 +1278,25 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
     for (let s = 0; s <= 14; s++) { const lx = lerp(doorX, cx, s / 14), lz = lerp(doorZ, cz, s / 14); if (ctx.rivers.waterDist(lx, lz) > 1.0) paintRoadDisc(ctx, lx, lz, 1.35, 5, true); }
     ctx.watermillInfo = { x: +bestMill.x.toFixed(2), z: +bestMill.z.toFixed(2), yaw: +bestMill.yaw.toFixed(3), wheelX: +bestMill.wheelX.toFixed(2), wheelZ: +bestMill.wheelZ.toFixed(2), dryX: +bestMill.dryX.toFixed(2), dryZ: +bestMill.dryZ.toFixed(2) };
   }
-  // Clean central south farm lane + western valley lane (ZERO road cutting through upper farmstead north wall!)
+  // Clean central south farm lane + wide unobstructed western valley lane (ZERO road cutting through upper farmstead north wall!)
   for (let z = cz - 2.0; z <= cz + 17.5; z += 1.0) paintRoadDisc(ctx, cx, z, 1.85, 5, true);
-  for (let x = cx - 15.5; x <= cx + 0.5; x += 1.0) paintRoadDisc(ctx, x, cz - 1.5, 1.75, 5, true);
+  for (let x = cx - 16.5; x <= cx + 0.5; x += 1.0) paintRoadDisc(ctx, x, cz - 1.3, 1.85, 5, true);
   // Closed dry-stone upper farmstead yard enclosing Miller's Farmhouse & Grain Barn
   placeClosedWallLoop(wh, {
     points: [[cx - 11.2, cz - 13.4], [cx + 11.4, cz - 13.4], [cx + 11.4, cz - 3.6], [cx - 11.2, cz - 3.6]],
     closed: true, wallAsset: 'kit_drystone_wall_seg', wallHalfSpan: 2.12, cornerAsset: 'kit_drystone_corner_pier', region: 'wheat_farms', padY: hTop,
     gates: [{ edge: 2, t: 0.5, asset: 'kit_drystone_paddock_gate', clearHalfW: 1.9, scale: 1.0, roadTile: 5 }],
   });
-  // Two clean terraced dry-stone field borders framing West & East golden wheat fields cleanly BESIDE the central farm lane & clear of the riverbank cliff!
-  const westFieldPts: Array<[number, number]> = [[cx - 11.2, cz + 1.4], [cx - 3.4, cz + 1.4], [cx - 3.4, cz + 11.4], [cx - 11.2, cz + 11.4]];
-  if (ctx.rivers.waterDist(cx - 11.2, cz + 6.5) > 3.8) {
+  // Two clean terraced dry-stone field borders framing West & East golden wheat fields cleanly BESIDE the central farm lane (6.0m wide east-west corridor!)
+  const westFieldPts: Array<[number, number]> = [[cx - 11.2, cz + 2.4], [cx - 3.4, cz + 2.4], [cx - 3.4, cz + 12.2], [cx - 11.2, cz + 12.2]];
+  if (ctx.rivers.waterDist(cx - 11.2, cz + 7.3) > 3.8) {
     placeClosedWallLoop(wh, {
       points: westFieldPts, closed: true, wallAsset: 'kit_drystone_wall_seg', wallHalfSpan: 2.12, cornerAsset: 'kit_drystone_corner_pier', region: 'wheat_farms', padY: hBase,
       gates: [{ edge: 1, t: 0.5, asset: 'kit_drystone_paddock_gate', clearHalfW: 1.8, scale: 0.96, roadTile: 5 }],
     });
   }
   placeClosedWallLoop(wh, {
-    points: [[cx + 3.4, cz + 1.4], [cx + 13.8, cz + 1.4], [cx + 13.8, cz + 12.0], [cx + 3.4, cz + 12.0]],
+    points: [[cx + 3.4, cz + 2.4], [cx + 13.8, cz + 2.4], [cx + 13.8, cz + 12.6], [cx + 3.4, cz + 12.6]],
     closed: true, wallAsset: 'kit_drystone_wall_seg', wallHalfSpan: 2.12, cornerAsset: 'kit_drystone_corner_pier', region: 'wheat_farms', padY: hBase,
     gates: [{ edge: 3, t: 0.5, asset: 'kit_drystone_paddock_gate', clearHalfW: 1.8, scale: 0.96, roadTile: 5 }],
   });
@@ -1316,12 +1316,12 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
   tryFarmBldg('bldg_west_field_farmhouse', 16.4, -2.0, 'West Field Farmhouse', 0.94, hBase);
   // Dense golden wheat plots strictly inside the flat West & East enclosed crop fields (ZERO wheat on the central farm lane or cliff slope!)
   for (const [ox, oz] of [
-    [-9.5, 3.6], [-7.4, 3.6], [-5.3, 3.6],
-    [-9.5, 6.4], [-7.4, 6.4], [-5.3, 6.4],
-    [-9.5, 9.2], [-7.4, 9.2], [-5.3, 9.2],
-    [5.6, 3.6], [8.6, 3.6], [11.4, 3.6],
-    [5.6, 6.6], [8.6, 6.6], [11.4, 6.6],
-    [5.6, 9.6], [8.6, 9.6], [11.4, 9.6],
+    [-9.5, 4.5], [-7.4, 4.5], [-5.3, 4.5],
+    [-9.5, 7.3], [-7.4, 7.3], [-5.3, 7.3],
+    [-9.5, 10.1], [-7.4, 10.1], [-5.3, 10.1],
+    [5.6, 4.5], [8.6, 4.5], [11.4, 4.5],
+    [5.6, 7.5], [8.6, 7.5], [11.4, 7.5],
+    [5.6, 10.5], [8.6, 10.5], [11.4, 10.5],
   ] as Array<[number, number]>) {
     const wx = cx + ox, wz = cz + oz;
     if (wx < 8 || wx > ctx.W - 8 || wz < 8 || wz > ctx.D - 8 || ctx.rivers.waterDist(wx, wz) < 3.8) continue;
@@ -1330,18 +1330,21 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
     paintTileDisc(ctx, wx, wz, 2.2, 3, true);
     placeInst(ctx, 'kit_wheat_field_patch', wx, wz, 0.04, 0.96, 'wheat_farms', undefined, { skipOcc: true });
   }
-  const portal3X = cx - 5.2, portal3Z = cz - 2.6, p3Yaw = 0;
+  // Relocate Sunken Millrace Cisterns & Granary Cellar Retaining Arch cleanly off the west dirt lane onto a level west terrace forecourt facing South onto the valley road
+  const portal3X = cx - 15.0, portal3Z = cz - 6.4, p3Yaw = 0;
+  flattenDisc(ctx.height, ctx.W, ctx.D, portal3X, portal3Z + 1.8, hBase, 4.0, 3.5, ctx.rivers, ctx.padLock);
   const p3 = placeSafeDry(ctx, 'kit_cliff_crypt_grate', portal3X, portal3Z, p3Yaw, 0.96, 'wheat_farms', 'Sunken Millrace Cisterns (Dungeon)', { occRadius: 2.0, minWater: 2.8 });
   if (p3) {
     placeInst(ctx, 'kit_granary_cellar_portal', p3.x, p3.z - 0.6, p3Yaw, 1.0, 'wheat_farms', 'Granary Cellar Retaining Arch', { yOverride: hBase, skipOcc: true });
-    paintTileDisc(ctx, p3.x, p3.z + 2.4, 2.4, 5, true);
+    paintRoadDisc(ctx, p3.x, p3.z + 2.4, 2.5, 5, true);
+    paintRoadDisc(ctx, p3.x, cz - 1.3, 2.2, 5, true);
     ctx.hearthCoords.set(3, [p3.x, p3.y + 1.8, p3.z]);
     ctx.lightAnchors.push({ hex: 0x9b6be8, x: +(p3.x).toFixed(2), y: +(p3.y + 1.15).toFixed(2), z: +(p3.z + 1.15).toFixed(2), intensity: 2.6, dist: 5.6, flicker: true });
   }
   const hearthX = p3 ? p3.x : cx - 4.5, hearthZ = p3 ? p3.z : cz + 1.2;
   for (const [asset, x, z, yaw, sc, lbl, o] of [
-    ['prop_haystack_pitchfork', cx + 3.8, cz - 1.2, 0.4, 0.96, undefined, { occRadius: 1.2, minWater: 2.6 }],
-    ['terrain_hay_cart', cx + 4.4, cz + 2.8, -0.6, 0.96, undefined, { occRadius: 1.4, minWater: 2.6 }],
+    ['prop_haystack_pitchfork', cx + 14.8, cz - 6.0, 0.4, 0.96, undefined, { occRadius: 1.2, minWater: 2.6 }],
+    ['terrain_hay_cart', cx + 4.8, cz + 3.8, -0.6, 0.96, undefined, { occRadius: 1.4, minWater: 2.6 }],
     ['prop_livestock_chickens_pigs', cx - 3.6, cz - 5.4, 0.5, 0.95, undefined, { occRadius: 1.0, minWater: 2.6 }],
     ['npc_villager_woman', cx - 5.2, cz - 3.4, 0.3, 1.0, "Miller's Wife", { skipOcc: true, minWater: 2.2 }],
     ['npc_villager_man', cx + 2.4, cz - 3.8, -0.5, 1.0, 'Wheat Harvester', { occRadius: 0.7, minWater: 2.2 }],
