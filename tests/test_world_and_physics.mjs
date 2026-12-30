@@ -879,6 +879,63 @@ try {
     assert.ok(Math.hypot(wtEnd.x - wtReg.spawnX, wtEnd.z - wtReg.spawnZ) <= 0.5, `Silver Mines -> Watchtower Ridge Courtyard stopped ${Math.hypot(wtEnd.x - wtReg.spawnX, wtEnd.z - wtReg.spawnZ).toFixed(2)}m short`);
   });
 
+  // 13. Comus roads & Gorges de la Frau smuggler alcove, stairs, lower ledge & trestle reachability + zero trees on walkways
+  check('Comus roads & Gorges de la Frau smuggler alcove, stairs, lower ledge & trestle are 100% A*-reachable and tree-free', () => {
+    const ow = canonicalWorld.zones.overworld, phys = getZonePhysics(ow);
+    const saReg = canonicalWorld.regions.find((r) => r.id === 'sunken_abbey');
+    const montReg = canonicalWorld.regions.find((r) => r.id === 'montaillou');
+    const gorgesReg = canonicalWorld.regions.find((r) => r.id === 'gorges_de_la_frau');
+    assert.ok(saReg && montReg && gorgesReg, 'Missing required overworld regions');
+
+    // Comus High Pastures: direct walkable paths out NW pass, WSW Shepherd Passes, and NE Gorges road (zero cliff cuts across z=320..322)
+    const comusNW = phys.findWorldPath(624, 339, 590, 321, 20000);
+    assertIntegerGridPath(comusNW, 'Comus -> NW Pass');
+    assert.ok(comusNW.length <= 52 && Math.hypot(comusNW.at(-1).x - 590, comusNW.at(-1).z - 321) <= 0.5, `Comus -> NW Pass failed: len=${comusNW.length}`);
+    const comusWSW = phys.findWorldPath(624, 339, 590, 335, 20000);
+    assertIntegerGridPath(comusWSW, 'Comus -> WSW Shepherd');
+    assert.ok(comusWSW.length <= 48 && Math.hypot(comusWSW.at(-1).x - 590, comusWSW.at(-1).z - 335) <= 0.5, `Comus -> WSW Shepherd failed: len=${comusWSW.length}`);
+    const comusNE = phys.findWorldPath(624, 339, 632, 310, 20000);
+    assertIntegerGridPath(comusNE, 'Comus -> NE Gorges');
+    assert.ok(Math.hypot(comusNE.at(-1).x - 632, comusNE.at(-1).z - 310) <= 0.5, 'Comus -> NE Gorges failed');
+
+    // Gorges de la Frau: full A* reachability from BOTH East Arch Bridge (668,276) and West Rim (644,276)
+    const chest = ow.instances.find((i) => i.region === 'gorges_de_la_frau' && i.asset === 'terrain_loot_chest');
+    assert.ok(chest, 'Missing Gorges Bons Hommes Supply Chest');
+    const chestGoal = phys.findNearestWalkablePoint(chest.x, chest.z, 3);
+    assert.ok(Math.hypot(chestGoal.x - chest.x, chestGoal.z - chest.z) <= 1.5, 'No walkable tile adjacent to Gorges Supply Chest');
+    const gorgesTargets = [
+      ['Belibaste', 669, 286],
+      ['Philippe', 670, 288],
+      ['Supply Chest', chestGoal.x, chestGoal.z],
+      ['Gorges Spawn', gorgesReg.spawnX, gorgesReg.spawnZ],
+      ['Lower Cliff Ledge', 666, 290],
+      ['South Timber Trestle', 666, 295],
+      ['South Cliff Ledge', 666, 303],
+    ];
+    for (const [startLabel, sx, sz] of [['EastBridge', 668, 276], ['WestRim', 644, 276]]) {
+      for (const [lbl, gx, gz] of gorgesTargets) {
+        const p = phys.findWorldPath(sx, sz, gx, gz, 40000);
+        assertIntegerGridPath(p, `${startLabel} -> ${lbl}`);
+        const d = Math.hypot(p.at(-1).x - gx, p.at(-1).z - gz);
+        assert.ok(d <= 1.5, `${startLabel} -> ${lbl} stopped ${d.toFixed(2)}m short at (${p.at(-1).x},${p.at(-1).z})`);
+      }
+    }
+    const toAbbey = phys.findWorldPath(gorgesReg.spawnX, gorgesReg.spawnZ, saReg.spawnX, saReg.spawnZ, 260000);
+    assert.ok(Math.hypot(toAbbey.at(-1).x - saReg.spawnX, toAbbey.at(-1).z - saReg.spawnZ) <= 1.5, 'Gorges Spawn -> Sunken Abbey unreachable');
+    const fromMont = phys.findWorldPath(montReg.spawnX, montReg.spawnZ, gorgesReg.spawnX, gorgesReg.spawnZ, 260000);
+    assert.ok(Math.hypot(fromMont.at(-1).x - gorgesReg.spawnX, fromMont.at(-1).z - gorgesReg.spawnZ) <= 1.5, 'Montaillou -> Gorges Spawn unreachable');
+
+    // Zero trees within 2.4m of any Gorges cliff ledge, stone steps, or timber trestle
+    const isTree = (a) => a.startsWith('tree_') || a.startsWith('terrain_pine') || a === 'terrain_autumn_birch' || a === 'terrain_oak_wheat';
+    const gorgesWalkways = ow.instances.filter((i) => i.region === 'gorges_de_la_frau' && (i.asset === 'kit_cliff_ledge_terrace' || i.asset === 'kit_cliff_stone_steps' || i.asset === 'kit_timber_trestle_bridge'));
+    let treeOnWalkway = 0;
+    for (const inst of ow.instances) {
+      if (!isTree(inst.asset)) continue;
+      for (const w of gorgesWalkways) if (Math.hypot(inst.x - w.x, inst.z - w.z) < 2.4) treeOnWalkway++;
+    }
+    assert.equal(treeOnWalkway, 0, `Found ${treeOnWalkway} tree(s) blocking Gorges de la Frau cliff ledges/steps/trestles`);
+  });
+
   console.log(`  Summary: ${passed} world & physics regression checks passed across ${SEEDS.length} seeds + dungeons + interiors.`);
 } finally {
   if (fs.existsSync(tmpBundle)) fs.unlinkSync(tmpBundle);
