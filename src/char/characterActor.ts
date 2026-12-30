@@ -279,8 +279,24 @@ function crownStats(pos: Float32Array, si: Uint8Array, restHead: [number, number
 const _vS = new THREE.Vector3(), _vE = new THREE.Vector3(), _vW = new THREE.Vector3(), _vD = new THREE.Vector3(), _vN = new THREE.Vector3();
 const _vF = new THREE.Vector3(), _vT = new THREE.Vector3(), _vA = new THREE.Vector3(), _vP = new THREE.Vector3(), _vSc = new THREE.Vector3();
 const _uX = new THREE.Vector3(), _uY = new THREE.Vector3(), _uZ = new THREE.Vector3(), _hX = new THREE.Vector3(), _hY = new THREE.Vector3(), _hZ = new THREE.Vector3();
-const _mB = new THREE.Matrix4(), _qU = new THREE.Quaternion(), _qF = new THREE.Quaternion(), _qH = new THREE.Quaternion(), _qP = new THREE.Quaternion(), _qL = new THREE.Quaternion();
-const _AX = new THREE.Vector3(1, 0, 0);
+const _mB = new THREE.Matrix4(), _mInv = new THREE.Matrix4(), _qU = new THREE.Quaternion(), _qF = new THREE.Quaternion(), _qH = new THREE.Quaternion(), _qP = new THREE.Quaternion(), _qL = new THREE.Quaternion();
+const _AX = new THREE.Vector3(1, 0, 0), LEG_BONES = [BI.lTh, BI.lSh, BI.lSh, BI.rTh, BI.rSh, BI.rSh] as const;
+function freezeActorSubtree(root: THREE.Group): (worldAnchor?: THREE.Object3D) => void {
+  root.matrixAutoUpdate = false; root.updateMatrix();
+  const prevPe = new Float32Array(16).fill(NaN); let dirty = true;
+  root.updateMatrixWorld = function (force?: boolean) {
+    const pe = this.parent ? this.parent.matrixWorld.elements : null; let pChg = false;
+    if (pe) for (let i = 0; i < 16; i++) if (pe[i] !== prevPe[i]) { pChg = true; break; }
+    if (!dirty && !force && !pChg && !this.matrixWorldNeedsUpdate) return;
+    dirty = false; if (pe) prevPe.set(pe); this.updateMatrix();
+    THREE.Object3D.prototype.updateMatrixWorld.call(this, true);
+  };
+  return (worldAnchor?: THREE.Object3D) => {
+    if (worldAnchor) worldAnchor.updateWorldMatrix(true, false);
+    root.updateMatrix(); THREE.Object3D.prototype.updateMatrixWorld.call(root, true);
+    if (root.parent) prevPe.set(root.parent.matrixWorld.elements); dirty = false;
+  };
+}
 
 function solveArmIK(bm: Record<string, THREE.Bone>, T: THREE.Vector3, A: THREE.Vector3, pole: THREE.Vector3, grip: THREE.Vector3): void {
   const ua = bm.lUA, fa = bm.lFA, hd = bm.lHand;
@@ -482,7 +498,8 @@ export class BipedActor implements CharacterActorHandle {
   private readonly bundle: CharAssetBundle; private cfg: BipedPresetConfig;
   private readonly mat: CharSkinnedMaterial; private readonly depthMat: THREE.MeshDepthMaterial;
   private readonly mesh: THREE.SkinnedMesh; private hiGeo: THREE.BufferGeometry; private readonly bones: THREE.Bone[];
-  private readonly markSkelDirty: () => void;
+  private readonly markSkelDirty: () => void; private readonly syncRootMatrices: (a?: THREE.Object3D) => void;
+  private readonly legLocal: THREE.Vector3[] = [];
   private lowLod = false;
   private readonly boneMap: Record<string, THREE.Bone> = {}; private readonly rest: Record<string, [number, number, number]> = {};
   private readonly capeBase: number; private readonly hipH: number; private readonly scale: number;
@@ -530,8 +547,11 @@ export class BipedActor implements CharacterActorHandle {
     this.mesh.customDepthMaterial = this.depthMat; this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = true;
     this.mesh.add(bones[0]); for (let k = this.capeBase; k < bones.length; k++) this.mesh.add(bones[k]);
     this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(bones));
+    const bInv = this.mesh.skeleton.boneInverses;
+    for (let k = 0; k < 6; k++) this.legLocal.push(new THREE.Vector3(...rigMeta.legP[k]).applyMatrix4(this.mesh.bindMatrix).applyMatrix4(bInv[LEG_BONES[k]]));
     this.markSkelDirty = attachDirtySkeletonUpdate(this.mesh);
-    this.root.add(this.mesh); this.root.scale.setScalar(this.scale); this.setupAttachments(cfg); this.evaluatePose(0.016, 0, this.root);
+    this.root.add(this.mesh); this.root.scale.setScalar(this.scale); this.syncRootMatrices = freezeActorSubtree(this.root);
+    this.setupAttachments(cfg); this.evaluatePose(0.016, 0, this.root);
   }
   private capeContext() { return { mesh: this.mesh, bones: this.bones, capeBase: this.capeBase, rest: this.rest, bodyPos: this.bodyPos, bodySi: this.bodySi, scale: this.scale }; }
   private fitCustomHead(node: THREE.Object3D): void {
@@ -923,8 +943,7 @@ export class BipedActor implements CharacterActorHandle {
     const twoHLute = carry === 'lute' && !this.dead && !this.oneShotClip && this.weapon;
     this.mat.charUniforms.uFist.value.set(twoHGreatsword || twoHCrossbow ? 1 : twoHLute || wb > 0.5 ? 0.84 : this.baseFistL, this.baseFistR);
     if (this.bow) this.bow.setDraw(bowDrawK, showArrow);
-    worldAnchor.updateWorldMatrix(true, false);
-    this.root.updateWorldMatrix(false, true);
+    this.syncRootMatrices(worldAnchor);
     if (this.lowLod) return;
     if (this.weapon && carry === 'upright') {
       this.weapon.mesh.position.copy(this.grip.r);
@@ -938,17 +957,20 @@ export class BipedActor implements CharacterActorHandle {
     }
     if (twoHGreatsword) {
       _vT.set(0, 0, -0.11).applyMatrix4(this.weapon!.mesh.matrixWorld); _vA.set(0, 0, 1).transformDirection(this.weapon!.mesh.matrixWorld);
-      this.boneMap.lFA.getWorldPosition(_vP); _vP.y -= 0.06; solveArmIK(this.boneMap, _vT, _vA, _vP, this.grip.l); this.root.updateMatrixWorld(true);
+      this.boneMap.lFA.getWorldPosition(_vP); _vP.y -= 0.06; solveArmIK(this.boneMap, _vT, _vA, _vP, this.grip.l); this.syncRootMatrices();
     } else if (twoHCrossbow) {
       _vT.set(0.014, -0.16, 0.014).applyMatrix4(this.weapon!.mesh.matrixWorld); _vA.set(0.14, 0, 0.99).transformDirection(this.weapon!.mesh.matrixWorld);
       this.boneMap.lFA.getWorldPosition(_vP); _vP.x += 0.06 * this.scale; _vP.y -= 0.12 * this.scale;
-      solveArmIK(this.boneMap, _vT, _vA, _vP, this.grip.l); this.root.updateMatrixWorld(true);
+      solveArmIK(this.boneMap, _vT, _vA, _vP, this.grip.l); this.syncRootMatrices();
     } else if (twoHLute) {
       const fretX = 0.24 + Math.sin(timeSec * 1.4 + this.seed) * 0.045 * idle;
       _vT.set(fretX, -0.008, 0.016).applyMatrix4(this.weapon!.mesh.matrixWorld); _vA.set(1, 0, 0).transformDirection(this.weapon!.mesh.matrixWorld);
       this.boneMap.lFA.getWorldPosition(_vP); _vF.set(0.14, -0.22, -0.04).transformDirection(this.boneMap.chest.matrixWorld);
-      _vP.addScaledVector(_vF, this.scale); solveArmIK(this.boneMap, _vT, _vA, _vP, this.grip.l); this.root.updateMatrixWorld(true);
+      _vP.addScaledVector(_vF, this.scale); solveArmIK(this.boneMap, _vT, _vA, _vP, this.grip.l); this.syncRootMatrices();
     }
+    _mInv.copy(this.mesh.matrixWorld).invert();
+    const legU = this.mat.charUniforms.uLegP.value;
+    for (let k = 0; k < 6; k++) legU[k].copy(this.legLocal[k]).applyMatrix4(this.bones[LEG_BONES[k]].matrixWorld).applyMatrix4(_mInv);
     if (this.capeSim) this.capeSim.update(this.capeContext(), dt, timeSec, wy + sitK * Math.max(0, this.sitSeatH - 0.02), sitK);
     if (this.pendulum) this.pendulum.update(dt);
     this.markSkelDirty();
@@ -970,51 +992,27 @@ export interface QuadrupedWalkCycleSpec {
   stanceFlexRatio: number; crouchRatio: number; bobRatio: number; pitchRad: number;
   rollRad: number; swayRatio: number; headNodRad: number; neckOffsetRad: number;
 }
-export const QUADRUPED_WALK_CYCLE_ORDER: QuadrupedWalkCycleId[] = [
-  'natural_4beat', 'high_step_pasture', 'diagonal_trot', 'heavy_ambling_sway', 'stalking_prowl',
-];
+export const QUADRUPED_WALK_CYCLE_ORDER: QuadrupedWalkCycleId[] = ['natural_4beat', 'high_step_pasture', 'diagonal_trot', 'heavy_ambling_sway', 'stalking_prowl'];
 export const QUADRUPED_WALK_CYCLES: Record<QuadrupedWalkCycleId, QuadrupedWalkCycleSpec> = {
   natural_4beat: {
-    id: 'natural_4beat', label: '1. Natural 4-Beat Lateral Walk (Default)',
-    summary: 'Balanced Muybridge LH→LF→RH→RF walk with 62% grounded linear stance, crisp carpus/hock fold, and subtle head nod.',
-    starts: [0.25, 0.75, 0.00, 0.50], duty: 0.62, strideRatio: 0.30, frontLiftRatio: 0.24, hindLiftRatio: 0.18,
-    frontFoldBoost: 0.28, liftSkew: 0.80, stanceFlexRatio: 0.036, crouchRatio: -0.012, bobRatio: 0.026,
-    pitchRad: 0.028, rollRad: 0.042, swayRatio: 0.020, headNodRad: 0.065, neckOffsetRad: 0.0,
-  },
+    id: 'natural_4beat', label: '1. Natural 4-Beat Lateral Walk (Default)', summary: 'Balanced Muybridge LH→LF→RH→RF walk with 62% grounded linear stance, crisp carpus/hock fold, and subtle head nod.',
+    starts: [0.25, 0.75, 0.00, 0.50], duty: 0.62, strideRatio: 0.30, frontLiftRatio: 0.24, hindLiftRatio: 0.18, frontFoldBoost: 0.28, liftSkew: 0.80, stanceFlexRatio: 0.036, crouchRatio: -0.012, bobRatio: 0.026, pitchRad: 0.028, rollRad: 0.042, swayRatio: 0.020, headNodRad: 0.065, neckOffsetRad: 0.0 },
   high_step_pasture: {
-    id: 'high_step_pasture', label: '2. High-Stepping Alpine March',
-    summary: 'Spirited proud march with dramatic knee/hock clearance and snappy carpal tuck that reads clearly even zoomed out.',
-    starts: [0.30, 0.80, 0.00, 0.50], duty: 0.56, strideRatio: 0.31, frontLiftRatio: 0.34, hindLiftRatio: 0.24,
-    frontFoldBoost: 0.42, liftSkew: 0.75, stanceFlexRatio: 0.030, crouchRatio: -0.008, bobRatio: 0.042,
-    pitchRad: 0.036, rollRad: 0.038, swayRatio: 0.016, headNodRad: 0.055, neckOffsetRad: -0.10,
-  },
+    id: 'high_step_pasture', label: '2. High-Stepping Alpine March', summary: 'Spirited proud march with dramatic knee/hock clearance and snappy carpal tuck that reads clearly even zoomed out.',
+    starts: [0.30, 0.80, 0.00, 0.50], duty: 0.56, strideRatio: 0.31, frontLiftRatio: 0.34, hindLiftRatio: 0.24, frontFoldBoost: 0.42, liftSkew: 0.75, stanceFlexRatio: 0.030, crouchRatio: -0.008, bobRatio: 0.042, pitchRad: 0.036, rollRad: 0.038, swayRatio: 0.016, headNodRad: 0.055, neckOffsetRad: -0.10 },
   diagonal_trot: {
-    id: 'diagonal_trot', label: '3. Crisp 2-Beat Diagonal Trot',
-    summary: 'Athletic synchronized diagonal pairs (LH+RF, RH+LF) with springy suspension bounce and brisk ground reach.',
-    starts: [0.53, 0.03, 0.00, 0.50], duty: 0.52, strideRatio: 0.35, frontLiftRatio: 0.27, hindLiftRatio: 0.21,
-    frontFoldBoost: 0.32, liftSkew: 0.84, stanceFlexRatio: 0.042, crouchRatio: -0.015, bobRatio: 0.052,
-    pitchRad: 0.022, rollRad: 0.024, swayRatio: 0.010, headNodRad: 0.035, neckOffsetRad: -0.05,
-  },
+    id: 'diagonal_trot', label: '3. Crisp 2-Beat Diagonal Trot', summary: 'Athletic synchronized diagonal pairs (LH+RF, RH+LF) with springy suspension bounce and brisk ground reach.',
+    starts: [0.53, 0.03, 0.00, 0.50], duty: 0.52, strideRatio: 0.35, frontLiftRatio: 0.27, hindLiftRatio: 0.21, frontFoldBoost: 0.32, liftSkew: 0.84, stanceFlexRatio: 0.042, crouchRatio: -0.015, bobRatio: 0.052, pitchRad: 0.022, rollRad: 0.024, swayRatio: 0.010, headNodRad: 0.035, neckOffsetRad: -0.05 },
   heavy_ambling_sway: {
-    id: 'heavy_ambling_sway', label: '4. Heavy Pastoral Amble & Roll',
-    summary: 'Unhurried lateral amble with deep stance cushion, pronounced barrel shoulder/hip roll, and weighty livestock sway.',
-    starts: [0.16, 0.66, 0.00, 0.50], duty: 0.67, strideRatio: 0.27, frontLiftRatio: 0.20, hindLiftRatio: 0.16,
-    frontFoldBoost: 0.24, liftSkew: 0.82, stanceFlexRatio: 0.058, crouchRatio: -0.022, bobRatio: 0.024,
-    pitchRad: 0.026, rollRad: 0.082, swayRatio: 0.042, headNodRad: 0.085, neckOffsetRad: 0.08,
-  },
+    id: 'heavy_ambling_sway', label: '4. Heavy Pastoral Amble & Roll', summary: 'Unhurried lateral amble with deep stance cushion, pronounced barrel shoulder/hip roll, and weighty livestock sway.',
+    starts: [0.16, 0.66, 0.00, 0.50], duty: 0.67, strideRatio: 0.27, frontLiftRatio: 0.20, hindLiftRatio: 0.16, frontFoldBoost: 0.24, liftSkew: 0.82, stanceFlexRatio: 0.058, crouchRatio: -0.022, bobRatio: 0.024, pitchRad: 0.026, rollRad: 0.082, swayRatio: 0.042, headNodRad: 0.085, neckOffsetRad: 0.08 },
   stalking_prowl: {
-    id: 'stalking_prowl', label: '5. Low Coiled Stalking Prowl',
-    summary: 'Crouched predatory stealth walk keeping knees and hocks continuously flexed with long slinking reach and lowered head.',
-    starts: [0.28, 0.78, 0.00, 0.50], duty: 0.65, strideRatio: 0.34, frontLiftRatio: 0.22, hindLiftRatio: 0.17,
-    frontFoldBoost: 0.34, liftSkew: 0.74, stanceFlexRatio: 0.045, crouchRatio: -0.072, bobRatio: 0.014,
-    pitchRad: 0.018, rollRad: 0.048, swayRatio: 0.022, headNodRad: 0.024, neckOffsetRad: 0.18,
-  },
+    id: 'stalking_prowl', label: '5. Low Coiled Stalking Prowl', summary: 'Crouched predatory stealth walk keeping knees and hocks continuously flexed with long slinking reach and lowered head.',
+    starts: [0.28, 0.78, 0.00, 0.50], duty: 0.65, strideRatio: 0.34, frontLiftRatio: 0.22, hindLiftRatio: 0.17, frontFoldBoost: 0.34, liftSkew: 0.74, stanceFlexRatio: 0.045, crouchRatio: -0.072, bobRatio: 0.014, pitchRad: 0.018, rollRad: 0.048, swayRatio: 0.022, headNodRad: 0.024, neckOffsetRad: 0.18 },
 };
 let activeQuadrupedWalkCycle: QuadrupedWalkCycleId = 'natural_4beat';
 export const getActiveQuadrupedWalkCycle = (): QuadrupedWalkCycleId => activeQuadrupedWalkCycle;
-export function setActiveQuadrupedWalkCycle(id: QuadrupedWalkCycleId): void {
-  if (QUADRUPED_WALK_CYCLES[id]) activeQuadrupedWalkCycle = id;
-}
+export function setActiveQuadrupedWalkCycle(id: QuadrupedWalkCycleId): void { if (QUADRUPED_WALK_CYCLES[id]) activeQuadrupedWalkCycle = id; }
 
 interface QuadLegGeom {
   up: string; lo: string; isFront: boolean; upRest: THREE.Vector3;
@@ -1031,7 +1029,7 @@ let sharedQuadDepthMat: THREE.MeshDepthMaterial | null = null;
 
 export class QuadrupedActor implements CharacterActorHandle {
   public readonly root = new THREE.Group(); private readonly mesh: THREE.SkinnedMesh;
-  private readonly markSkelDirty: () => void;
+  private readonly markSkelDirty: () => void; private readonly syncRootMatrices: (a?: THREE.Object3D) => void;
   private readonly B: Record<string, THREE.Bone> = {}; private readonly rest: Record<string, THREE.Vector3> = {};
   private readonly legs: QuadLegGeom[] = []; private readonly avgLegH: number;
   private readonly cfg: QuadrupedPresetConfig; private readonly seed = Math.random() * 50;
@@ -1048,7 +1046,7 @@ export class QuadrupedActor implements CharacterActorHandle {
     Object.assign(this.B, built.boneMap); Object.assign(this.rest, built.rest);
     this.mesh.add(built.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(built.bones));
     this.markSkelDirty = attachDirtySkeletonUpdate(this.mesh);
-    this.root.add(this.mesh); this.root.scale.setScalar(cfg.scale);
+    this.root.add(this.mesh); this.root.scale.setScalar(cfg.scale); this.syncRootMatrices = freezeActorSubtree(this.root);
     const bodyY = this.rest.body?.y ?? 0.52;
     let sumLegH = 0;
     for (const [up, lo, isFront] of [['lf', 'lf2', true], ['rf', 'rf2', true], ['lb', 'lb2', false], ['rb', 'rb2', false]] as const) {
@@ -1090,7 +1088,7 @@ export class QuadrupedActor implements CharacterActorHandle {
     if (this.dead) {
       this.deathT = Math.min(1, this.deathT + dt * 1.6); const dk = smoothstep(0, 1, this.deathT);
       body.rotation.set(0, 0, dk * Math.PI * 0.48); body.position.copy(this.rest.body); body.position.y -= this.rest.body.y * 0.55 * dk;
-      worldAnchor.updateWorldMatrix(true, false); this.root.updateWorldMatrix(false, true); this.markSkelDirty(); return;
+      this.syncRootMatrices(worldAnchor); this.markSkelDirty(); return;
     }
     const k = this.cfg.kind, isGrazer = k === 'sheep' || k === 'cow' || k === 'deer' || k === 'goat';
     const isHopper = k === 'squirrel', isRat = k === 'rat', tau = Math.PI * 2;
@@ -1163,14 +1161,14 @@ export class QuadrupedActor implements CharacterActorHandle {
       else if (k === 'dog') B.tail.rotation.set(0.20, Math.sin(timeSec * 6.4 + this.seed) * (0.42 + 0.18 * mv), 0);
       else B.tail.rotation.set(0.15 + Math.sin(this.phase * 2 * tau) * 0.08 * mv, Math.sin(timeSec * 3.6 + this.seed) * (0.24 + 0.22 * mv) - bodyRoll * 1.4, 0);
     }
-    worldAnchor.updateWorldMatrix(true, false); this.root.updateWorldMatrix(false, true); this.markSkelDirty();
+    this.syncRootMatrices(worldAnchor); this.markSkelDirty();
   }
   public dispose(): void { this.mesh.skeleton?.dispose(); if (!this.mesh.geometry.userData?.shared) this.mesh.geometry.dispose(); }
 }
 
 export class ArachnidActor implements CharacterActorHandle {
   public readonly root = new THREE.Group(); private readonly mesh: THREE.SkinnedMesh;
-  private readonly markSkelDirty: () => void;
+  private readonly markSkelDirty: () => void; private readonly syncRootMatrices: (a?: THREE.Object3D) => void;
   private readonly B: Record<string, THREE.Bone> = {}; private readonly rest: Record<string, THREE.Vector3> = {};
   private readonly cfg: SpiderPresetConfig; private readonly seed = Math.random() * 50;
   private phase = Math.random() * Math.PI * 2; private prevX = NaN; private prevZ = NaN;
@@ -1186,7 +1184,7 @@ export class ArachnidActor implements CharacterActorHandle {
     Object.assign(this.B, built.boneMap); Object.assign(this.rest, built.rest);
     this.mesh.add(built.bones[0]); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(built.bones));
     this.markSkelDirty = attachDirtySkeletonUpdate(this.mesh);
-    this.root.add(this.mesh); this.root.scale.setScalar(cfg.scale);
+    this.root.add(this.mesh); this.root.scale.setScalar(cfg.scale); this.syncRootMatrices = freezeActorSubtree(this.root);
   }
   public setCombatMode(c: boolean): void { this.inCombat = c; this.moving = false; this.smoothSpeed = 0; this.prevX = NaN; this.prevZ = NaN; }
   public setMoving(m: boolean, speedScale = 1): void { this.moving = m; if (m) this.moveSpeedHint = clamp(3.8 * speedScale, 0.4, 5.5); }
@@ -1215,7 +1213,7 @@ export class ArachnidActor implements CharacterActorHandle {
       for (let i = 1; i <= 4; i++) for (const [p, s] of [['l', 1], ['r', -1]] as const) {
         if (B[`${p}${i}`]) B[`${p}${i}`].rotation.set(0, 0, s * 0.55 * k); if (B[`${p}${i}b`]) B[`${p}${i}b`].rotation.set(0, 0, -s * 1.15 * k);
       }
-      worldAnchor.updateWorldMatrix(true, false); this.root.updateWorldMatrix(false, true); this.markSkelDirty(); return;
+      this.syncRootMatrices(worldAnchor); this.markSkelDirty(); return;
     }
     let bodyPitch = Math.sin(timeSec * 2.8 + this.seed) * 0.03, bodyYOff = Math.sin(timeSec * 2.8 + this.seed) * 0.012, frontLift = 0;
     if (this.oneShotClip) {
@@ -1236,7 +1234,7 @@ export class ArachnidActor implements CharacterActorHandle {
         if (B[`${p}${i}b`]) B[`${p}${i}b`].rotation.set(0, 0, -s * lift * 0.55);
       }
     }
-    worldAnchor.updateWorldMatrix(true, false); this.root.updateWorldMatrix(false, true); this.markSkelDirty();
+    this.syncRootMatrices(worldAnchor); this.markSkelDirty();
   }
   public dispose(): void { this.mesh.skeleton?.dispose(); if (!this.mesh.geometry.userData?.shared) this.mesh.geometry.dispose(); }
 }
@@ -1258,6 +1256,7 @@ export class WingedGargoyleActor extends BipedDecorator {
   public update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void {
     this.inner.update(dt, timeSec, worldAnchor, groundFn);
     this.inner.root.position.y = this.moving || this.inCombat ? Math.max(0, Math.sin(timeSec * 3.2 + this.seed) * 0.08 + 0.04) : 0;
+    this.inner.root.matrixWorldNeedsUpdate = true;
   }
 }
 
@@ -1286,6 +1285,7 @@ export class SpectralWraithActor extends BipedDecorator {
   public update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void {
     this.inner.update(dt, timeSec, worldAnchor, groundFn);
     this.inner.root.position.y = !this.dead ? 0.22 + Math.sin(timeSec * 2.2 + this.seed) * 0.10 : Math.max(0, this.inner.root.position.y - dt * 0.8);
+    this.inner.root.matrixWorldNeedsUpdate = true;
     for (let i = 0; i < this.wisps.length; i++) {
       const a = timeSec * 1.8 + (i / this.wisps.length) * Math.PI * 2 + this.seed, r = 0.44 + Math.sin(timeSec * 2.5 + i) * 0.08;
       this.wisps[i].position.set(Math.cos(a) * r, 0.75 + Math.sin(timeSec * 2.1 + i * 1.4) * 0.35, Math.sin(a) * r);

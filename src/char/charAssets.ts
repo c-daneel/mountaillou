@@ -270,7 +270,6 @@ const glf = (x: number) => x.toFixed(4);
 export const CHAR_LEGS_GLSL = `
 uniform vec3 uLegP[6]; uniform vec4 uLegR;
 #ifdef USE_SKINNING
-vec3 jointAt(float b, vec3 rest){ return (bindMatrixInverse * getBoneMatrix(b) * bindMatrix * vec4(rest, 1.0)).xyz; }
 vec3 capOut(vec3 P, vec3 A, vec3 B, float ra, float rb){
   vec3 ab = B - A; float t = clamp(dot(P - A, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
   vec3 C = A + ab * t; vec3 d = P - C; float dist = length(d); float r = mix(ra, rb, t); float x = dist - r; float k = uLegR.w;
@@ -278,12 +277,8 @@ vec3 capOut(vec3 P, vec3 A, vec3 B, float ra, float rb){
   return C + d * ((r + k * exp((x - k) / k)) / dist);
 }
 vec3 legPush(vec3 P){
-  for (int s = 0; s < 2; s++) {
-    float th = s == 0 ? 11.0 : 13.0, sh = th + 1.0;
-    vec3 H = jointAt(th, uLegP[s*3]), K = jointAt(sh, uLegP[s*3+1]), F = jointAt(sh, uLegP[s*3+2]);
-    P = capOut(capOut(P, H, K, uLegR.x, uLegR.y), K, F, uLegR.y, uLegR.z);
-  }
-  return P;
+  P = capOut(capOut(P, uLegP[0], uLegP[1], uLegR.x, uLegR.y), uLegP[1], uLegP[2], uLegR.y, uLegR.z);
+  return capOut(capOut(P, uLegP[3], uLegP[4], uLegR.x, uLegR.y), uLegP[4], uLegP[5], uLegR.y, uLegR.z);
 }
 #else
 vec3 legPush(vec3 P){ return P; }
@@ -343,11 +338,11 @@ uniform vec2 uFist; varying vec4 vNeckP; varying vec2 vCUv; varying float vAO; f
     sh.fragmentShader = ('uniform float uHeroBoost;\n' + CHAR_FS_PARS + '\n' + sh.fragmentShader)
       .replace('#include <map_fragment>', `
   vec3 cTint; float cR = 0.5, cGloss = 0.08;
-  vNeck = vNeckP.w > 1.5 ? neckField(vNeckP.xyz) : -99.0;
-  float nCov = neckCov();
   if (vReg < -0.5) {
     vec4 t = texture2D(tBody, vCUv); cR = t.r; cGloss = t.b;
-    if (vNeck > -50.0) {
+    if (vNeckP.w > 1.5) {
+      vNeck = neckField(vNeckP.xyz);
+      float nCov = neckCov();
       cTint = neckTint(vCUv, nCov);
       int id = int(texelFetch(tBody, clamp(ivec2(vCUv * 1024.0), ivec2(0), ivec2(1023)), 0).g * 15.9375);
       if (id == 0 || id == 2 || id == 3 || id == 12) { cR = mix(0.498, mix(cR, max(cR, 0.47), smoothstep(-2.2, -1.6, vNeck)), nCov); cGloss = mix(0.16, 0.04, nCov); }

@@ -281,7 +281,8 @@ export class SceneManager {
     const rawR = cx * this.shadowR.x + cy * this.shadowR.y + cz * this.shadowR.z;
     const rawU = cx * this.shadowU.x + cy * this.shadowU.y + cz * this.shadowU.z;
     const midL = cx * this.shadowL.x + cy * this.shadowL.y + cz * this.shadowL.z;
-    const midR = Math.round(rawR / tx) * tx, midU = Math.round(rawU / tx) * tx;
+    const snapStep = tx * 4;
+    const midR = Math.round(rawR / snapStep) * snapStep, midU = Math.round(rawU / snapStep) * snapStep;
     if (this.renderer.shadowMap.enabled) {
       const moveThr = this.isSoftwareGl ? 4.0 : 1e-4;
       const frustumMoved = desiredD !== this.lastShadowFrustumD || Math.hypot(midR - this.lastShadowMidR, midU - this.lastShadowMidU) > moveThr || this.shadowL.distanceToSquared(this.lastShadowSunDir) > 1e-6;

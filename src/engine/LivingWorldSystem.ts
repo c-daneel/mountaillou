@@ -77,6 +77,7 @@ export class LivingWorldSystem {
   private dialogueNpcIdx: number | null = null; private approachingNpcIdx: number | null = null; private approachingUntil = 0;
   private totalDoorVisits = 0; private totalInteractions = 0; private wasInCombat = false; private clockSec = 0;
   private readonly occupiedTiles = new Set<number>();
+  private defeatedZoneId = ''; private defeatedLen = -1; private readonly defeatedIndices = new Set<number>();
 
   constructor() {
     eventBus.on('dialogue:close', () => { this.dialogueNpcIdx = null; });
@@ -225,16 +226,21 @@ export class LivingWorldSystem {
     let goalPicksLeft = 1;
     const occupied = this.occupiedTiles;
     occupied.clear();
-    const defeated = gameStore.state.defeatedEnemyKeys;
-    const defeatedLen = defeated.length;
+    const defeated = gameStore.state.defeatedEnemyKeys, defeatedLen = defeated.length;
+    if (defeatedLen !== this.defeatedLen || zone.id !== this.defeatedZoneId) {
+      this.defeatedIndices.clear(); this.defeatedZoneId = zone.id; this.defeatedLen = defeatedLen;
+      const pref = `${zone.id}:`;
+      for (let i = 0; i < defeatedLen; i++) if (defeated[i].startsWith(pref)) this.defeatedIndices.add(Number(defeated[i].slice(pref.length)));
+    }
+    const defSet = this.defeatedIndices, hasDef = defSet.size > 0;
     for (const h of gameStore.state.party) occupied.add(tileKey(Math.round(h.gridX), Math.round(h.gridZ)));
     for (const ag of this.agents) {
-      if (ag.state === 'inside_building' || (defeatedLen > 0 && (ag.prop.kind === 'enemy' || ag.prop.kind === 'wildlife') && defeated.includes(`${zone.id}:${ag.prop.index}`))) continue;
+      if (ag.state === 'inside_building' || (hasDef && (ag.prop.kind === 'enemy' || ag.prop.kind === 'wildlife') && defSet.has(ag.prop.index))) continue;
       occupied.add(tileKey(ag.curX, ag.curZ));
     }
     for (const ag of this.agents) {
       if (ag.wanderRadius <= 0) continue;
-      if (defeatedLen > 0 && (ag.prop.kind === 'enemy' || ag.prop.kind === 'wildlife') && defeated.includes(`${zone.id}:${ag.prop.index}`)) continue;
+      if (hasDef && (ag.prop.kind === 'enemy' || ag.prop.kind === 'wildlife') && defSet.has(ag.prop.index)) continue;
       if (ag.visitCooldown > 0) ag.visitCooldown -= safeDt;
       const pos = ag.prop.group.position;
       // Handle NPCs currently inside a house/shop or crossing a doorway (always full 1.0 scale, never frozen by distance cull)

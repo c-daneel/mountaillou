@@ -378,7 +378,7 @@ export function generateCliffGeometryFromSelection(
   const sheetVertCount = verts.length + skirtOrigIdx.length, totalVerts = sheetVertCount + talusJobs.length * TALUS_POLY.vCount;
   const totalTris = quads.length * 2 + skirtEdges.length * 2 + talusJobs.length * TALUS_POLY.tCount;
   const posArr = new Float32Array(totalVerts * 3), nrmArr = new Float32Array(totalVerts * 3), colArr = new Float32Array(totalVerts * 3);
-  const idxArr = totalVerts > 65535 ? new Uint32Array(totalTris * 3) : new Uint16Array(totalTris * 3);
+  const idxArr = new Uint32Array(totalTris * 3);
   for (let i = 0; i < verts.length; i++) { const sv = verts[i], o = i * 3; posArr[o] = sv.px; posArr[o + 1] = sv.py; posArr[o + 2] = sv.pz; }
   const skirtInset = step >= 2 ? 0.65 : 0.42, skirtDrop = step >= 2 ? 0.62 : 0.36;
   for (let i = 0; i < skirtOrigIdx.length; i++) {

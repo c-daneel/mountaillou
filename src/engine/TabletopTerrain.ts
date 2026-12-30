@@ -5,40 +5,27 @@ import { getAssetFootprint } from '../world/footprints';
 import { buildRiverSystem, CANONICAL_WORLD_SEED, ensureZoneTerrainUnpacked } from '../world/worldMath';
 import { resolveGroundAtlas, setDefaultBiomeAtlasImage } from './GroundTextureStyles';
 import { WORLD_LIGHT_FIELD_PARS_GLSL, worldLightFieldUniforms } from './MaterialEnhancer';
-import {
-  cloneCliffPresetParams, generateCliffGeometryFromSelection,
-  getCliffSettingsSignature, selectCliffFaces,
-} from './ProceduralCliffBuilder';
+import { cloneCliffPresetParams, generateCliffGeometryFromSelection, getCliffSettingsSignature, selectCliffFaces } from './ProceduralCliffBuilder';
 import { sharedWaterUniforms } from './WaterStyles';
 
 const SLOT_TABLE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 2, 9, 11, 7, 8, 6, 10];
 let cachedAtlasTex: THREE.Texture | null = null;
-interface TerrainGroundUniforms {
-  uBiomeAtlas: { value: THREE.Texture };
-  uCustomSlotBits: { value: number };
-  uMicroDetail: { value: number };
-}
+interface TerrainGroundUniforms { uBiomeAtlas: { value: THREE.Texture }; uCustomSlotBits: { value: number }; uMicroDetail: { value: number }; }
 const liveTerrainUniforms = new Set<TerrainGroundUniforms>();
 let lastSyncedGroundSettings: GameSettings | null = null;
-let currentGroundAtlasState: { texture: THREE.Texture | null; customSlotBits: number; microDetail: number } = {
-  texture: null, customSlotBits: 0, microDetail: 1.0,
-};
-let currentCliffPreset: CliffRockPreset = 'auto_regional';
-let currentCliffParams: CliffGeneratorParams = cloneCliffPresetParams('auto_regional');
+let currentGroundAtlasState: { texture: THREE.Texture | null; customSlotBits: number; microDetail: number } = { texture: null, customSlotBits: 0, microDetail: 1.0 };
+let currentCliffPreset: CliffRockPreset = 'auto_regional', currentCliffParams: CliffGeneratorParams = cloneCliffPresetParams('auto_regional');
 let currentCliffSig = getCliffSettingsSignature(currentCliffPreset, currentCliffParams);
 const liveCliffRebuilders = new Set<() => void>();
-let cachedCliffMaterial: THREE.MeshLambertMaterial | null = null;
-let cachedSwGl: boolean | null = null;
+let cachedCliffMaterial: THREE.MeshLambertMaterial | null = null, cachedSwGl: boolean | null = null;
 function isSoftwareGlEnv(): boolean {
   if (cachedSwGl !== null) return cachedSwGl;
-  if (typeof window === 'undefined' || typeof document === 'undefined') return (cachedSwGl = false);
-  if (window.location?.search?.includes('hq=1')) return (cachedSwGl = false);
+  if (typeof window === 'undefined' || typeof document === 'undefined' || window.location?.search?.includes('hq=1')) return (cachedSwGl = false);
   try {
     const c = document.createElement('canvas'); c.width = c.height = 1;
     const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null;
     if (!gl) return (cachedSwGl = false);
-    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-    const r = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info'), r = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     return (cachedSwGl = /SwiftShader|llvmpipe|Software/i.test(r));
   } catch { return (cachedSwGl = false); }
@@ -50,13 +37,10 @@ function getCliffRockMaterial(): THREE.MeshLambertMaterial {
   mat.customProgramCacheKey = () => 'mont_proc_cliff_lambert_v3_flat';
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, worldLightFieldUniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCliffWPos, vCliffWNorm;')
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCliffWPos, vCliffWNorm;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCliffWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvCliffWNorm = normalize(mat3(modelMatrix) * objectNormal);');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vCliffWPos, vCliffWNorm;\n${WORLD_LIGHT_FIELD_PARS_GLSL}`)
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        reflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vCliffWPos, normalize(vCliffWNorm), uWorldLightRange.x, uWorldLightRange.y) * 0.40;`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vCliffWPos, vCliffWNorm;\n${WORLD_LIGHT_FIELD_PARS_GLSL}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vCliffWPos, normalize(vCliffWNorm), uWorldLightRange.x, uWorldLightRange.y) * 0.40;`);
   };
   return (cachedCliffMaterial = mat);
 }
@@ -64,9 +48,7 @@ function getCliffRockMaterial(): THREE.MeshLambertMaterial {
 export function syncTerrainCliffStyle(settings: GameSettings): boolean {
   const sig = getCliffSettingsSignature(settings.cliffPreset, settings.cliffParams);
   if (sig === currentCliffSig) return false;
-  currentCliffPreset = settings.cliffPreset;
-  currentCliffParams = { ...settings.cliffParams };
-  currentCliffSig = sig;
+  currentCliffPreset = settings.cliffPreset; currentCliffParams = { ...settings.cliffParams }; currentCliffSig = sig;
   for (const rebuild of liveCliffRebuilders) rebuild();
   return true;
 }
@@ -75,8 +57,7 @@ export function mapTileTypeToAtlasSlot(tt: number, isOverworld: boolean): number
 export function getBiomeAtlasTexture(): THREE.Texture {
   if (cachedAtlasTex) return cachedAtlasTex;
   const tex = new THREE.TextureLoader().load(assetUrl('./textures/biome_atlas_rgba.png'), (l) => {
-    l.needsUpdate = true;
-    setDefaultBiomeAtlasImage(l.image as CanvasImageSource);
+    l.needsUpdate = true; setDefaultBiomeAtlasImage(l.image as CanvasImageSource);
     if (lastSyncedGroundSettings) syncTerrainGroundStyle(lastSyncedGroundSettings);
   });
   tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = tex.magFilter = THREE.LinearFilter;
@@ -88,11 +69,7 @@ export function syncTerrainGroundStyle(settings: GameSettings): void {
   lastSyncedGroundSettings = settings;
   const resolved = resolveGroundAtlas(settings, getBiomeAtlasTexture());
   currentGroundAtlasState = resolved;
-  for (const u of liveTerrainUniforms) {
-    u.uBiomeAtlas.value = resolved.texture;
-    u.uCustomSlotBits.value = resolved.customSlotBits;
-    u.uMicroDetail.value = resolved.microDetail;
-  }
+  for (const u of liveTerrainUniforms) { u.uBiomeAtlas.value = resolved.texture; u.uCustomSlotBits.value = resolved.customSlotBits; u.uMicroDetail.value = resolved.microDetail; }
 }
 
 export function getTerrainHeightExact(zone: WorldZoneData, x: number, z: number): number {
@@ -121,10 +98,35 @@ function buildPackedBiomeMapTexture(zone: WorldZoneData): THREE.DataTexture {
   return tex;
 }
 
-export interface MicroFloraChunk { cx: number; cz: number; visible: boolean; meshes: THREE.Mesh[]; }
-export interface MicroFloraBundle { group: THREE.Group; chunks: MicroFloraChunk[]; ensureFloraNear?: (fx: number, fz: number, radius?: number) => void; dispose: () => void; }
+export interface MicroFloraChunk { cx: number; cz: number; visible: boolean; meshes: THREE.Mesh[]; instId?: number; }
+export interface MicroFloraBundle { group: THREE.Group; chunks: MicroFloraChunk[]; setChunkVisible?: (ch: MicroFloraChunk, vis: boolean) => void; ensureFloraNear?: (fx: number, fz: number, radius?: number) => void; dispose: () => void; }
 interface PrimitiveTemplate { pos: Float32Array; norm: Float32Array; idx: Uint16Array; vCount: number; iCount: number; }
 interface FloraRec { kind: number; x: number; y: number; z: number; s: number; yaw: number; r: number; g: number; b: number; }
+const _ID_MAT = new THREE.Matrix4();
+class DynamicBatch {
+  public readonly mesh: THREE.BatchedMesh;
+  private capI: number; private capV: number; private capIdx: number; private usedI = 0; private usedV = 0; private usedIdx = 0;
+  constructor(mat: THREE.Material, castShadow: boolean, receiveShadow: boolean, capI: number, capV: number, capIdx: number) {
+    this.capI = capI; this.capV = Math.max(65536, capV); this.capIdx = Math.max(65536, capIdx);
+    const bm = new THREE.BatchedMesh(this.capI, this.capV, this.capIdx, mat);
+    bm.castShadow = castShadow; bm.receiveShadow = receiveShadow; bm.perObjectFrustumCulled = true; bm.sortObjects = false;
+    bm.frustumCulled = bm.visible = bm.matrixAutoUpdate = false; bm.updateMatrix(); this.mesh = bm;
+  }
+  public addGeo(geo: THREE.BufferGeometry): number {
+    const vc = geo.getAttribute('position').count, ic = geo.getIndex()!.count;
+    if (this.usedV + vc > this.capV || this.usedIdx + ic > this.capIdx) {
+      this.capV = Math.max(this.capV * 2, this.usedV + vc + 16384); this.capIdx = Math.max(this.capIdx * 2, this.usedIdx + ic + 32768);
+      this.mesh.setGeometrySize(this.capV, this.capIdx);
+    }
+    const gid = this.mesh.addGeometry(geo); this.usedV += vc; this.usedIdx += ic; return gid;
+  }
+  public addInst(gid: number): number {
+    if (this.usedI + 1 > this.capI) { this.capI = Math.max(this.capI * 2, this.usedI + 32); this.mesh.setInstanceCount(this.capI); }
+    const id = this.mesh.addInstance(gid); this.mesh.setMatrixAt(id, _ID_MAT); this.mesh.setVisibleAt(id, true);
+    this.usedI++; this.mesh.visible = true; return id;
+  }
+  public dispose(): void { this.mesh.dispose(); }
+}
 
 function toTemplate(src: THREE.BufferGeometry): PrimitiveTemplate {
   const posAttr = src.getAttribute('position'); if (!src.getAttribute('normal')) src.computeVertexNormals();
@@ -141,7 +143,7 @@ function toTemplate(src: THREE.BufferGeometry): PrimitiveTemplate {
 function bakeMergedFloraGeo(templates: PrimitiveTemplate[], items: FloraRec[]): THREE.BufferGeometry {
   let totalV = 0, totalI = 0;
   for (const it of items) { totalV += templates[it.kind].vCount; totalI += templates[it.kind].iCount; }
-  const pos = new Float32Array(totalV * 3), norm = new Float32Array(totalV * 3), col = new Float32Array(totalV * 3), idx = totalV > 65535 ? new Uint32Array(totalI) : new Uint16Array(totalI);
+  const pos = new Float32Array(totalV * 3), norm = new Float32Array(totalV * 3), col = new Float32Array(totalV * 3), idx = new Uint32Array(totalI);
   let vOff = 0, iOff = 0;
   for (const it of items) {
     const t = templates[it.kind], cy = Math.cos(it.yaw), sy = Math.sin(it.yaw), sc = it.s;
@@ -192,27 +194,19 @@ function blurChannel(buf: Float32Array, tmp: Float32Array, W: number, D: number,
 
 function buildSmoothOverworldSplatTextures(zone: WorldZoneData): { splatA: THREE.DataTexture; splatB: THREE.DataTexture } {
   ensureZoneTerrainUnpacked(zone);
-  const W = zone.width, D = zone.depth, N = W * D;
-  const dataA = new Uint8Array(N * 4), dataB = new Uint8Array(N * 4), buf = new Float32Array(N), tmp = new Float32Array(N);
+  const W = zone.width, D = zone.depth, N = W * D, dataA = new Uint8Array(N * 4), dataB = new Uint8Array(N * 4), buf = new Float32Array(N), tmp = new Float32Array(N);
   const fillAndPack = (target: Uint8Array, ch: number, passes: number, pred: (tt: number, h: number) => number) => {
     for (let i = 0; i < N; i++) buf[i] = pred(zone.tileType[i] ?? 0, zone.height[i] ?? 0);
     blurChannel(buf, tmp, W, D, passes);
     for (let i = 0; i < N; i++) target[i * 4 + ch] = Math.max(0, Math.min(255, Math.round(buf[i] * 255)));
   };
-  fillAndPack(dataA, 0, 2, (tt) => (tt === 5 ? 1 : 0));
-  fillAndPack(dataA, 1, 2, (tt) => (tt === 4 ? 1 : 0));
-  fillAndPack(dataA, 2, 2, (tt) => (tt === 6 || tt === 14 ? 1 : 0));
-  fillAndPack(dataA, 3, 3, (tt) => (tt === 3 ? 1 : 0));
-  fillAndPack(dataB, 0, 3, (tt) => (tt === 2 ? 1 : 0));
-  fillAndPack(dataB, 1, 3, (tt, h) => (tt === 1 || tt === 9 || (tt === 8 && h < 16) ? 1 : 0));
-  fillAndPack(dataB, 2, 3, (tt, h) => (tt === 7 || (tt === 8 && h >= 16) ? 1 : 0));
-  fillAndPack(dataB, 3, 3, (tt, h) => (tt === 10 || tt === 15 || (h >= 92 && tt !== 8) ? 1 : 0));
+  fillAndPack(dataA, 0, 2, (tt) => (tt === 5 ? 1 : 0)); fillAndPack(dataA, 1, 2, (tt) => (tt === 4 ? 1 : 0));
+  fillAndPack(dataA, 2, 2, (tt) => (tt === 6 || tt === 14 ? 1 : 0)); fillAndPack(dataA, 3, 3, (tt) => (tt === 3 ? 1 : 0));
+  fillAndPack(dataB, 0, 3, (tt) => (tt === 2 ? 1 : 0)); fillAndPack(dataB, 1, 3, (tt, h) => (tt === 1 || tt === 9 || (tt === 8 && h < 16) ? 1 : 0));
+  fillAndPack(dataB, 2, 3, (tt, h) => (tt === 7 || (tt === 8 && h >= 16) ? 1 : 0)); fillAndPack(dataB, 3, 3, (tt, h) => (tt === 10 || tt === 15 || (h >= 92 && tt !== 8) ? 1 : 0));
   const mkTex = (d: Uint8Array) => {
     const t = new THREE.DataTexture(d, W, D, THREE.RGBAFormat, THREE.UnsignedByteType);
-    t.minFilter = t.magFilter = THREE.LinearFilter;
-    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-    t.flipY = false; t.needsUpdate = true;
-    return t;
+    t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.flipY = false; t.needsUpdate = true; return t;
   };
   return { splatA: mkTex(dataA), splatB: mkTex(dataB) };
 }
@@ -224,7 +218,7 @@ const BLDG_FLORA_CLEAR = new Set([
 ]);
 
 export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
-  const group = new THREE.Group(), chunks: MicroFloraChunk[] = [], allGeos: THREE.BufferGeometry[] = [];
+  const group = new THREE.Group(), chunks: MicroFloraChunk[] = [];
   if (zone.id.startsWith('int_')) return { group, chunks, dispose: () => {} };
   const isSub = zone.id !== 'overworld', W = zone.width, D = zone.depth;
   const tuftTpl = makeBladeTemplate(4, 0.35, 0.06, 0, 0.24, 0.08, 2), reedTpl = makeBladeTemplate(5, 0.15, 0.038, 0.09, 0.52, 0.14, 3);
@@ -267,6 +261,9 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   const grassP = pal(isSub ? [0x2a5a44, 0x35694e, 0x244c3b, 0x3f6e4c] : [0x4c6830, 0x5c7738, 0x6d8240, 0x7a8546, 0x425b2a]), rockP = pal(isSub ? [0x5c626e, 0x706a62, 0x4c525e, 0x7c7870] : [0x8b8374, 0x767066, 0x9b9180, 0x67655b]);
   const flowerP = pal(isSub ? [0x38d8d0, 0x7c5ca8, 0xd8a84a] : [0xe8c84a, 0xf2ebe0, 0xd87c4a, 0x9f7ce0]), reedP = pal(isSub ? [0x285a48, 0x346b56, 0x204b3c] : [0x446631, 0x54773a, 0x648040, 0x3b592b]), shrubP = pal(isSub ? [0x285c44, 0x336b4e, 0x224c38, 0x3d6e4a] : [0x46642c, 0x547234, 0x627c3b, 0x3f5b28, 0x6b7b3e]);
   const CELL = !isSub && W >= 400 ? 64 : 48;
+  const floraBatch = new DynamicBatch(leafMat, false, true, !isSub && W >= 400 ? 256 : 64, !isSub && W >= 400 ? 524288 : 131072, !isSub && W >= 400 ? 786432 : 262144);
+  group.add(floraBatch.mesh);
+  const setChunkVisible = (ch: MicroFloraChunk, vis: boolean) => { ch.visible = vis; if (ch.instId !== undefined) floraBatch.mesh.setVisibleAt(ch.instId, vis); };
   if (!isSub && W >= 400) {
     // Lazy chunk-streamed micro-flora for 960×960 overworld: zero upfront whole-map scan!
     const builtCells = new Set<string>(), cols = Math.ceil(W / CELL), rows = Math.ceil(D / CELL);
@@ -301,9 +298,9 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
         else if (roll < 0.74 && tt !== 2) { const [r, g, b] = pickPal(flowerP); list.push({ kind: 4, x: rx, y: ry + 0.14, z: rz, s: 0.65 + rnd() * 0.65, yaw: rnd() * Math.PI * 2, r, g, b }); }
       }
       if (!list.length) return;
-      const geo0 = bakeMergedFloraGeo(allTpls, list); allGeos.push(geo0);
-      const m0 = new THREE.Mesh(geo0, leafMat); m0.receiveShadow = true; m0.castShadow = false; m0.matrixAutoUpdate = false; m0.updateMatrix();
-      group.add(m0); group.matrixWorldNeedsUpdate = true; chunks.push({ cx: qx * CELL + CELL * 0.5, cz: qz * CELL + CELL * 0.5, visible: true, meshes: [m0] });
+      const geo0 = bakeMergedFloraGeo(allTpls, list), instId = floraBatch.addInst(floraBatch.addGeo(geo0));
+      geo0.dispose(); group.matrixWorldNeedsUpdate = true;
+      chunks.push({ cx: qx * CELL + CELL * 0.5, cz: qz * CELL + CELL * 0.5, visible: true, meshes: [], instId });
     };
     const ensureFloraNear = (fx: number, fz: number, radius = 84) => {
       const effR = isSoftwareGlEnv() ? Math.min(radius, 52) : radius;
@@ -315,7 +312,7 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
         if (!builtCells.has(k) && Math.hypot(qx * CELL + CELL * 0.5 - fx, qz * CELL + CELL * 0.5 - fz) <= effR + CELL * 0.65) { buildCell(qx, qz); builtNow++; }
       }
     };
-    return { group, chunks, ensureFloraNear, dispose: () => { for (const g of allGeos) g.dispose(); leafMat.dispose(); } };
+    return { group, chunks, setChunkVisible, ensureFloraNear, dispose: () => { floraBatch.dispose(); leafMat.dispose(); } };
   }
   const allBuckets = new Map<string, { qx: number; qz: number; list: FloraRec[] }>(), pushRec = (rec: FloraRec) => { const qx = Math.floor(rec.x / CELL), qz = Math.floor(rec.z / CELL), k = `${qx}_${qz}`; let b = allBuckets.get(k); if (!b) { b = { qx, qz, list: [] }; allBuckets.set(k, b); } b.list.push(rec); };
   let seed = 4242, tuftC = 0, reedC = 0, shrubC = 0, rockC = 0, flowerC = 0;
@@ -352,11 +349,10 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
     else if (roll < 0.84 && tt !== 2 && flowerC < 800) { flowerC++; const [r, g, b] = pickPal(flowerP); pushRec({ kind: 4, x: rx, y: ry + 0.14, z: rz, s: 0.65 + rnd() * 0.65, yaw: rnd() * Math.PI * 2, r, g, b }); }
   }
   for (const { qx, qz, list } of allBuckets.values()) {
-    const geo0 = bakeMergedFloraGeo(allTpls, list); allGeos.push(geo0);
-    const m0 = new THREE.Mesh(geo0, leafMat); m0.receiveShadow = true; m0.castShadow = false; m0.matrixAutoUpdate = false; m0.updateMatrix();
-    group.add(m0); chunks.push({ cx: qx * CELL + CELL * 0.5, cz: qz * CELL + CELL * 0.5, visible: true, meshes: [m0] });
+    const geo0 = bakeMergedFloraGeo(allTpls, list), instId = floraBatch.addInst(floraBatch.addGeo(geo0));
+    geo0.dispose(); chunks.push({ cx: qx * CELL + CELL * 0.5, cz: qz * CELL + CELL * 0.5, visible: true, meshes: [], instId });
   }
-  return { group, chunks, dispose: () => { for (const g of allGeos) g.dispose(); leafMat.dispose(); } };
+  return { group, chunks, setChunkVisible, dispose: () => { floraBatch.dispose(); leafMat.dispose(); } };
 }
 
 function karstHash3(x: number, y: number, z: number): number {
@@ -434,8 +430,7 @@ function buildCliffExcludeMask(zone: WorldZoneData): Uint8Array {
   return mask;
 }
 
-export interface TerrainChunkLOD { mesh: THREE.Mesh; cx: number; cz: number; tier: -1 | 0 | 1 | 2 | 3; setTier: (t: -1 | 0 | 1 | 2 | 3) => void; dispose: () => void; }
-const EMPTY_CHUNK_GEO = new THREE.BufferGeometry();
+export interface TerrainChunkLOD { mesh?: THREE.Mesh; cx: number; cz: number; tier: -1 | 0 | 1 | 2 | 3; setTier: (t: -1 | 0 | 1 | 2 | 3) => void; dispose: () => void; }
 
 function buildOuterSkirt(zone: WorldZoneData): THREE.Mesh {
   const W = zone.width, D = zone.depth, STEP = Math.max(2, Math.round(W / 120)), rings = W >= 400 ? [0, 56, 165, 340, 560] : [0, 18, 52, 130], perim: Array<{ x: number; z: number; h: number; ox: number; oz: number }> = [];
@@ -601,10 +596,10 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
           vec2 rB = vec2(vWPos.x * 0.485 - vWPos.z * 0.875, vWPos.x * 0.875 + vWPos.z * 0.485);
           vec3 tw = pow(abs(sWN), vec3(4.0));
           tw /= max(tw.x + tw.y + tw.z, 1e-4);
-          vec3 cliffTex = vec3(0.0); float twSum = 0.0;
-          if (tw.x > 0.01) { vec2 uvX = vWPos.zy * 0.30; cliffTex += (sampleBiomeCol(7.0, uvX) * 0.65 + sampleBiomeCol(7.0, uvX * 2.1 + vec2(0.31, 0.17)) * 0.35) * tw.x; twSum += tw.x; }
-          if (tw.y > 0.01) { vec2 uvY = rA * 0.30; cliffTex += (sampleBiomeCol(7.0, uvY) * 0.65 + sampleBiomeCol(7.0, uvY * 2.1 + vec2(0.19, 0.43)) * 0.35) * tw.y; twSum += tw.y; }
-          if (tw.z > 0.01) { vec2 uvZ = vWPos.xy * 0.30; cliffTex += (sampleBiomeCol(7.0, uvZ) * 0.65 + sampleBiomeCol(7.0, uvZ * 2.1 + vec2(0.31, 0.17)) * 0.35) * tw.z; twSum += tw.z; }
+          vec3 cliffTex = vec3(0.0); float twSum = 0.0, octW = 0.35 * (1.0 - smoothstep(82.0, 108.0, length(vViewPos)));
+          if (tw.x > 0.01) { vec2 uvX = vWPos.zy * 0.30; vec3 cX = sampleBiomeCol(7.0, uvX); cliffTex += (octW > 0.01 ? mix(cX, sampleBiomeCol(7.0, uvX * 2.1 + vec2(0.31, 0.17)), octW) : cX) * tw.x; twSum += tw.x; }
+          if (tw.y > 0.01) { vec2 uvY = rA * 0.30; vec3 cY = sampleBiomeCol(7.0, uvY); cliffTex += (octW > 0.01 ? mix(cY, sampleBiomeCol(7.0, uvY * 2.1 + vec2(0.19, 0.43)), octW) : cY) * tw.y; twSum += tw.y; }
+          if (tw.z > 0.01) { vec2 uvZ = vWPos.xy * 0.30; vec3 cZ = sampleBiomeCol(7.0, uvZ); cliffTex += (octW > 0.01 ? mix(cZ, sampleBiomeCol(7.0, uvZ * 2.1 + vec2(0.31, 0.17)), octW) : cZ) * tw.z; twSum += tw.z; }
           cliffTex /= max(twSum, 1e-4);
           float bed = smoothstep(-0.35, 0.35, sin(vWPos.y * 1.75 + sin(rA.x * 0.072 + rB.y * 0.064) * 2.4));
           float cleave = smoothstep(0.24, 0.76, 0.5 + 0.5 * sin(rA.x * 0.52 + vWPos.y * 0.36) * cos(rB.x * 0.48 - vWPos.y * 0.28));
@@ -659,7 +654,7 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         reflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vWPos, sWN, uWorldLightRange.x, uWorldLightRange.y) * mix(0.68, 0.38, uIsOverworld);`);
   };
-  const group = new THREE.Group(), terrainMeshes: THREE.Mesh[] = [], terrainChunks: TerrainChunkLOD[] = [];
+  const group = new THREE.Group(), terrainChunks: TerrainChunkLOD[] = [];
   const cliffExcludeMask = isOverworld ? buildCliffExcludeMask(zone) : null;
   const buildChunkGeo = (cx: number, cz: number, segX: number, segZ: number, step: number, defH = 0) => {
     const cols = Math.max(1, Math.ceil(segX / step)), rows = Math.max(1, Math.ceil(segZ / step)), geo = new THREE.PlaneGeometry(segX, segZ, cols, rows);
@@ -700,113 +695,91 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
       addSkirt(eN, false); addSkirt(eS, true); addSkirt(eW, true); addSkirt(eE, false);
       const out = new THREE.BufferGeometry();
       out.setAttribute('position', new THREE.Float32BufferAttribute(pArr, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nArr, 3));
-      out.setIndex(iArr); out.computeBoundingSphere(); geo.dispose(); return out;
+      out.setIndex(new THREE.Uint32BufferAttribute(new Uint32Array(iArr), 1)); out.computeBoundingSphere(); geo.dispose(); return out;
     }
+    geo.deleteAttribute('uv');
+    geo.setIndex(new THREE.Uint32BufferAttribute(new Uint32Array(geo.getIndex()!.array), 1));
     geo.computeBoundingSphere(); return geo;
   };
   const CHUNK = isOverworld && W >= 400 ? 64 : 48, STEPS: readonly [number, number, number, number] = [1, 2, 4, 8];
   const cliffMat = isOverworld ? getCliffRockMaterial() : null;
-  const swGl = isSoftwareGlEnv();
-  const maxCliffTier = swGl ? 0 : 3;
-  const zoneCliffRebuilders: Array<() => void> = [];
-  const pendingCliffJobs: Array<() => void> = [];
+  const swGl = isSoftwareGlEnv(), maxCliffTier = swGl ? 0 : 3;
+  const terrainBatchSh = new DynamicBatch(material, true, true, isOverworld ? 256 : 32, isOverworld ? 327680 : 65536, isOverworld ? 1572864 : 327680);
+  const terrainBatchNo = new DynamicBatch(material, false, true, isOverworld ? 256 : 32, isOverworld ? 262144 : 65536, isOverworld ? 1048576 : 327680);
+  group.add(terrainBatchSh.mesh, terrainBatchNo.mesh);
+  let cliffBatch: DynamicBatch | null = isOverworld && cliffMat ? new DynamicBatch(cliffMat, false, true, 256, 393216, 1572864) : null;
+  if (cliffBatch) group.add(cliffBatch.mesh);
+  const zoneCliffRebuilders: Array<() => void> = [], pendingCliffJobs: Array<() => void> = [];
   let cliffPumpTimer = 0;
   const scheduleCliffPump = (delayMs = 14) => {
     if (cliffPumpTimer || pendingCliffJobs.length === 0 || typeof setTimeout !== 'function') return;
     cliffPumpTimer = setTimeout(() => {
-      cliffPumpTimer = 0;
-      let done = 0;
-      while (pendingCliffJobs.length > 0 && done < 4) {
-        pendingCliffJobs.shift()!();
-        done++;
-      }
+      cliffPumpTimer = 0; let done = 0;
+      while (pendingCliffJobs.length > 0 && done < 4) { pendingCliffJobs.shift()!(); done++; }
       if (pendingCliffJobs.length > 0) scheduleCliffPump(14);
     }, delayMs) as unknown as number;
   };
   for (let cz = 0; cz < D - 1; cz += CHUNK) for (let cx = 0; cx < W - 1; cx += CHUNK) {
     const segX = Math.min(CHUNK, W - 1 - cx), segZ = Math.min(CHUNK, D - 1 - cz), midX = cx + segX * 0.5, midZ = cz + segZ * 0.5;
-    const initDist = Math.hypot(midX - initialFocusX, midZ - initialFocusZ);
+    let minH = Infinity, maxH = -Infinity;
+    for (let z = cz; z <= cz + segZ; z += 4) for (let x = cx, r0 = z * W; x <= cx + segX; x += 4) { const h = zone.height[r0 + x] ?? 0; if (h < minH) minH = h; if (h > maxH) maxH = h; }
+    const canCast = (maxH - minH) > 2.2, initDist = Math.hypot(midX - initialFocusX, midZ - initialFocusZ);
     const startTier: -1 | 0 | 1 | 2 | 3 = !isOverworld ? 0 : initDist <= 76 ? 0 : initDist <= 156 ? 1 : initDist <= 225 ? 2 : initDist <= 380 ? 3 : -1;
-    const geos: [THREE.BufferGeometry | null, THREE.BufferGeometry | null, THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [null, null, null, null];
-    let initGeo: THREE.BufferGeometry = EMPTY_CHUNK_GEO;
-    if (startTier !== -1) { initGeo = buildChunkGeo(cx, cz, segX, segZ, STEPS[startTier], 0.4); geos[startTier] = initGeo; }
-    const mesh = new THREE.Mesh(initGeo, material);
-    mesh.visible = startTier !== -1;
-    mesh.castShadow = startTier === 0 || startTier === 1;
-    mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); group.add(mesh); terrainMeshes.push(mesh);
-    const cliffGeos: [THREE.BufferGeometry | null, THREE.BufferGeometry | null, THREE.BufferGeometry | null, THREE.BufferGeometry | null] = [null, null, null, null];
-    let cliffMesh: THREE.Mesh | null = null;
-    let cliffQueued = false;
-    if (isOverworld && cliffMat) {
-      cliffMesh = new THREE.Mesh(EMPTY_CHUNK_GEO, cliffMat);
-      cliffMesh.castShadow = false; cliffMesh.receiveShadow = true;
-      cliffMesh.matrixAutoUpdate = false; cliffMesh.updateMatrix();
-      group.add(cliffMesh);
-    }
+    const shGeoIds = [-1, -1], noGeoIds = [-1, -1, -1, -1];
+    let shInst = -1, noInst = -1;
+    const applyTerrainTier = (t: -1 | 0 | 1 | 2 | 3) => {
+      if (t === -1) { if (shInst >= 0) terrainBatchSh.mesh.setVisibleAt(shInst, false); if (noInst >= 0) terrainBatchNo.mesh.setVisibleAt(noInst, false); return; }
+      const useSh = canCast && t <= 1, b = useSh ? terrainBatchSh : terrainBatchNo, ids = useSh ? shGeoIds : noGeoIds;
+      if (useSh && noInst >= 0) terrainBatchNo.mesh.setVisibleAt(noInst, false);
+      if (!useSh && shInst >= 0) terrainBatchSh.mesh.setVisibleAt(shInst, false);
+      if (ids[t] < 0) { const g = buildChunkGeo(cx, cz, segX, segZ, STEPS[t], 0.4); ids[t] = b.addGeo(g); g.dispose(); }
+      let inst = useSh ? shInst : noInst;
+      if (inst < 0) { inst = b.addInst(ids[t]); if (useSh) shInst = inst; else noInst = inst; }
+      else { b.mesh.setGeometryIdAt(inst, ids[t]); b.mesh.setVisibleAt(inst, true); }
+    };
+    if (startTier !== -1) applyTerrainTier(startTier);
+    const cliffGeoIds = [-2, -2, -2, -2];
+    let cliffInst = -1, cliffQueued = false;
     const buildCliffNow = (t: -1 | 0 | 1 | 2 | 3) => {
-      if (!cliffMesh) return;
-      if (t === -1 || t > maxCliffTier || currentCliffPreset === 'terrain_only') { cliffMesh.visible = false; return; }
+      if (!cliffBatch) return;
+      if (t === -1 || t > maxCliffTier || currentCliffPreset === 'terrain_only') { if (cliffInst >= 0) cliffBatch.mesh.setVisibleAt(cliffInst, false); return; }
       const lod: 0 | 1 | 2 | 3 = swGl ? 2 : (t as 0 | 1 | 2 | 3);
-      if (!cliffGeos[lod]) {
-        const faces = selectCliffFaces(zone, {
-          bounds: { x0: cx, z0: cz, x1: cx + segX - 1, z1: cz + segZ - 1 },
-          minSlope: currentCliffParams.slopeThreshold,
-        });
-        cliffGeos[lod] = generateCliffGeometryFromSelection(faces, currentCliffParams, {
-          preset: currentCliffPreset, lodTier: lod, waterLevel: zone.waterLevel, zone,
-        }).geometry;
+      if (cliffGeoIds[lod] === -2) {
+        const faces = selectCliffFaces(zone, { bounds: { x0: cx, z0: cz, x1: cx + segX - 1, z1: cz + segZ - 1 }, minSlope: currentCliffParams.slopeThreshold });
+        const cg = generateCliffGeometryFromSelection(faces, currentCliffParams, { preset: currentCliffPreset, lodTier: lod, waterLevel: zone.waterLevel, zone }).geometry;
+        cliffGeoIds[lod] = cg.attributes.position && cg.attributes.position.count > 0 ? cliffBatch.addGeo(cg) : -1;
+        cg.dispose();
       }
-      const cg = cliffGeos[lod]!;
-      const hasVerts = Boolean(cg.attributes.position && cg.attributes.position.count > 0);
-      cliffMesh.geometry = hasVerts ? cg : EMPTY_CHUNK_GEO;
-      cliffMesh.visible = hasVerts;
+      const gid = cliffGeoIds[lod];
+      if (gid < 0) { if (cliffInst >= 0) cliffBatch.mesh.setVisibleAt(cliffInst, false); return; }
+      if (cliffInst < 0) cliffInst = cliffBatch.addInst(gid);
+      else { cliffBatch.mesh.setGeometryIdAt(cliffInst, gid); cliffBatch.mesh.setVisibleAt(cliffInst, true); }
     };
-    const chunk: TerrainChunkLOD = {
-      mesh, cx: midX, cz: midZ, tier: startTier,
-      setTier: (t) => {
-        chunk.tier = t;
-        if (t === -1) { mesh.visible = false; mesh.castShadow = false; syncCliffForTier(-1); return; }
-        geos[t] ??= buildChunkGeo(cx, cz, segX, segZ, STEPS[t], 0.4);
-        mesh.geometry = geos[t]!; mesh.visible = true; mesh.castShadow = t <= 1;
-        syncCliffForTier(t);
-      },
-      dispose: () => {
-        for (const g of geos) g?.dispose();
-        for (let k = 0; k < 4; k++) { cliffGeos[k]?.dispose(); cliffGeos[k] = null; }
-      },
-    };
+    const chunk: TerrainChunkLOD = { cx: midX, cz: midZ, tier: startTier, setTier: (t) => { chunk.tier = t; applyTerrainTier(t); syncCliffForTier(t); }, dispose: () => {} };
     function syncCliffForTier(t: -1 | 0 | 1 | 2 | 3, initDelay = 14): void {
-      if (!cliffMesh) return;
-      if (t === -1 || t > maxCliffTier || currentCliffPreset === 'terrain_only') { cliffMesh.visible = false; return; }
+      if (!cliffBatch) return;
+      if (t === -1 || t > maxCliffTier || currentCliffPreset === 'terrain_only') { if (cliffInst >= 0) cliffBatch.mesh.setVisibleAt(cliffInst, false); return; }
       const lod: 0 | 1 | 2 | 3 = swGl ? 2 : (t as 0 | 1 | 2 | 3);
-      if (t === 0 || cliffGeos[lod] || typeof setTimeout !== 'function') { buildCliffNow(t); return; }
-      if (!cliffQueued) {
-        cliffQueued = true;
-        pendingCliffJobs.push(() => { cliffQueued = false; buildCliffNow(chunk.tier); });
-        scheduleCliffPump(initDelay);
-      }
+      if (t === 0 || cliffGeoIds[lod] !== -2 || typeof setTimeout !== 'function') { buildCliffNow(t); return; }
+      if (!cliffQueued) { cliffQueued = true; pendingCliffJobs.push(() => { cliffQueued = false; buildCliffNow(chunk.tier); }); scheduleCliffPump(initDelay); }
     }
-    if (cliffMesh) {
-      syncCliffForTier(startTier, 320);
-      zoneCliffRebuilders.push(() => {
-        for (let k = 0; k < 4; k++) { cliffGeos[k]?.dispose(); cliffGeos[k] = null; }
-        syncCliffForTier(chunk.tier, 14);
-      });
-    }
+    if (cliffBatch) { syncCliffForTier(startTier, 320); zoneCliffRebuilders.push(() => { cliffGeoIds.fill(-2); cliffInst = -1; cliffQueued = false; syncCliffForTier(chunk.tier, 14); }); }
     terrainChunks.push(chunk);
   }
-  if (zoneCliffRebuilders.length > 0) {
-    const rebuildAll = () => { pendingCliffJobs.length = 0; for (const fn of zoneCliffRebuilders) fn(); };
-    liveCliffRebuilders.add(rebuildAll);
-    material.addEventListener('dispose', () => {
-      liveCliffRebuilders.delete(rebuildAll);
-      pendingCliffJobs.length = 0;
-      if (cliffPumpTimer) clearTimeout(cliffPumpTimer);
-    });
-  }
+  const rebuildAllCliffs = () => {
+    pendingCliffJobs.length = 0;
+    if (cliffBatch && cliffMat) { group.remove(cliffBatch.mesh); cliffBatch.dispose(); cliffBatch = new DynamicBatch(cliffMat, false, true, 256, 393216, 1572864); group.add(cliffBatch.mesh); group.matrixWorldNeedsUpdate = true; }
+    for (const fn of zoneCliffRebuilders) fn();
+  };
+  if (zoneCliffRebuilders.length > 0) liveCliffRebuilders.add(rebuildAllCliffs);
+  material.addEventListener('dispose', () => {
+    if (zoneCliffRebuilders.length > 0) liveCliffRebuilders.delete(rebuildAllCliffs);
+    pendingCliffJobs.length = 0; if (cliffPumpTimer) clearTimeout(cliffPumpTimer);
+    terrainBatchSh.dispose(); terrainBatchNo.dispose(); cliffBatch?.dispose();
+  });
   if (isOverworld) {
     const skirtMesh = buildOuterSkirt(zone); group.add(skirtMesh);
     terrainChunks.push({ mesh: skirtMesh, cx: W * 0.5, cz: D * 0.5, tier: 0, setTier: () => {}, dispose: () => skirtMesh.geometry.dispose() });
   }
-  return { group, terrainMeshes, terrainChunks, material, setGridVisible: (v: boolean) => { uniforms.uGrid.value = v ? 1.0 : 0.0; } };
+  return { group, terrainChunks, material, setGridVisible: (v: boolean) => { uniforms.uGrid.value = v ? 1.0 : 0.0; } };
 }

@@ -32,6 +32,7 @@ export class ExplorationController {
   private readonly sceneMgr: SceneManager; private readonly streamer: WorldStreamer;
   private heroPaths: GridPoint[][] = []; private heroCursors: number[] = []; private pendingInteraction: PendingInteraction | null = null;
   private markerMesh: THREE.Mesh; private pathMesh: THREE.Mesh; private markerDest: GridPoint | null = null; private markerLife = 0;
+  private lastPathRef: GridPoint[] | null = null; private lastPathCur = -1; private lastPathDestX = NaN; private lastPathDestZ = NaN; private lastPathX = NaN; private lastPathZ = NaN;
   private savedOverworldCam: { dist: number; yaw: number; pitch: number } | null = null;
   private heldKeys = new Set<string>(); private aggroCooldown = 0; private followingMove = false;
   constructor(sceneMgr: SceneManager, streamer: WorldStreamer) {
@@ -127,8 +128,9 @@ export class ExplorationController {
   private syncPathVisual(): void {
     const party = gameStore.state.party, leadIdx = Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex));
     const leader = party[leadIdx], lPath = this.heroPaths[leadIdx], lCur = this.heroCursors[leadIdx] ?? 0, zone = this.streamer.activeZone;
-    if (!gameStore.state.settings.showMovementPath || gameStore.state.mode !== 'exploration' || !leader || !zone || !lPath || lCur >= lPath.length) { this.pathMesh.visible = false; return; }
+    if (!gameStore.state.settings.showMovementPath || gameStore.state.mode !== 'exploration' || !leader || !zone || !lPath || lCur >= lPath.length) { this.pathMesh.visible = false; this.lastPathRef = null; return; }
     const dest = lPath[lPath.length - 1];
+    if (this.pathMesh.visible && this.lastPathRef === lPath && this.lastPathCur === lCur && this.lastPathDestX === dest.x && this.lastPathDestZ === dest.z && Math.hypot(leader.gridX - this.lastPathX, leader.gridZ - this.lastPathZ) < 0.08) return;
     if (!this.markerDest || this.markerDest.x !== dest.x || this.markerDest.z !== dest.z) {
       updateTerrainTileOutline(this.markerMesh, zone, dest.x, dest.z, 0.485, 0.072); this.markerDest = { x: dest.x, z: dest.z };
     }
@@ -174,6 +176,7 @@ export class ExplorationController {
       pa.setXYZ(k * 2, lx, yAt(lx, lz), lz); pa.setXYZ(k * 2 + 1, rx, yAt(rx, rz), rz);
     }
     pa.needsUpdate = true; this.pathMesh.geometry.setDrawRange(0, (pts.length - 1) * 6); this.pathMesh.visible = true;
+    this.lastPathRef = lPath; this.lastPathCur = lCur; this.lastPathDestX = dest.x; this.lastPathDestZ = dest.z; this.lastPathX = leader.gridX; this.lastPathZ = leader.gridZ;
   }
   private findApproachTile(tx: number, tz: number, fromX: number, fromZ: number, interactRadius: number, avoidCenter: boolean): GridPoint {
     const zone = this.streamer.activeZone, cx = Math.round(tx), cz = Math.round(tz), r = Math.ceil(interactRadius), targetY = getZoneHeight(zone, tx, tz);
@@ -583,7 +586,7 @@ export class ExplorationController {
     for (let idx = 0; idx < party.length; idx++) characterAnimator.setMoving(`hero_${idx}`, movingFlags[idx], PARTY_RUN_SPEED / 3.8);
   }
   private clearAllPaths(snapHeroes = false): void {
-    this.heroPaths = []; this.heroCursors = []; this.markerMesh.visible = false; this.pathMesh.visible = false; this.markerDest = null; this.markerLife = 0;
+    this.heroPaths = []; this.heroCursors = []; this.markerMesh.visible = false; this.pathMesh.visible = false; this.markerDest = null; this.markerLife = 0; this.lastPathRef = null;
     for (let i = 0; i < gameStore.state.party.length; i++) characterAnimator.setMoving(`hero_${i}`, false);
     if (!snapHeroes || !this.streamer.activeZone) return;
     const zone = this.streamer.activeZone;

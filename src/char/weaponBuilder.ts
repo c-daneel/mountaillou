@@ -391,8 +391,12 @@ export function buildArticulatedBow(recurve: boolean): { mesh: THREE.Group; bow:
     return buildTaperedCurveGeo(pts, rads, 22, 8);
   };
   const staveMesh = new THREE.Mesh(buildStaveGeo(0), wood); staveMesh.castShadow = true; root.add(staveMesh);
-  addPart(root, gCyl(0.023, 0.023, 0.16, 10), gripMat, [0, 0, 0], [Math.PI / 2, 0, 0]);
-  for (const s of [-1, 1]) addPart(root, gTor(0.022, 0.0045, 5, 12), brass, [0, 0, s * 0.082]);
+  root.add(cachedBakedGroup(recurve ? 'bow_grip_rec' : 'bow_grip_lng', () => {
+    const gg = new THREE.Group();
+    addPart(gg, gCyl(0.023, 0.023, 0.16, 10), gripMat, [0, 0, 0], [Math.PI / 2, 0, 0]);
+    for (const s of [-1, 1]) addPart(gg, gTor(0.022, 0.0045, 5, 12), brass, [0, 0, s * 0.082]);
+    return gg;
+  }));
   const tipGeo = recurve ? gCyl(0.007, 0.013, 0.12, 6) : gCone(0.013, 0.055, 6);
   const tipTopMesh = addPart(root, tipGeo, horn, [0, archBase, halfLen], [Math.PI / 2, 0, 0]);
   const tipBotMesh = addPart(root, tipGeo, horn, [0, archBase, -halfLen], [-Math.PI / 2, 0, 0]);

@@ -52,6 +52,7 @@ const BENCH_SEATS_BY_ASSET: Record<string, BenchSeatSpec[]> = {
 interface SpawnedProp {
   index: number; inst: WorldInstance; group: THREE.Group; hitProxy: THREE.Mesh; baseY: number;
   loaded: boolean; loading: boolean; kind: 'prop' | 'npc' | 'enemy' | 'wildlife' | 'hearth' | 'chest' | 'portal';
+  batchedHandles?: BatchedHandle[]; batchedVis?: boolean;
 }
 interface CachedModelTemplate { scene: THREE.Group; animations: THREE.AnimationClip[]; }
 interface StaticPlacement { x: number; y: number; z: number; yaw: number; scale: number; }
@@ -138,7 +139,7 @@ function computeOverworldDarkness(hours: number): number {
 }
 interface ZoneSceneCacheEntry {
   zoneId: ZoneId; zone: WorldZoneData; visitorSig: string; disposed: boolean; needsMicroFlora: boolean;
-  zoneContainer: THREE.Group; terrainGroup: THREE.Group | null; terrainMeshes: THREE.Mesh[]; terrainChunks: TerrainChunkLOD[];
+  zoneContainer: THREE.Group; terrainGroup: THREE.Group | null; terrainChunks: TerrainChunkLOD[];
   microFlora: MicroFloraBundle | null; terrainMaterial: THREE.MeshLambertMaterial | null; setTerrainGridVisible: ((v: boolean) => void) | null;
   entityRingsInstanced: THREE.InstancedMesh | null; entityRingEntries: Array<{ idx: number; x: number; y: number; z: number; scale: number; color: number; isPickup: boolean; entity?: SpawnedProp; pickupId?: string }>;
   waterGroup: THREE.Group; waterUniforms: { uTime: { value: number } } | null; waterMaterial: THREE.ShaderMaterial | null;
@@ -152,22 +153,29 @@ interface ZoneSceneCacheEntry {
 }
 
 const _bProj = new THREE.Matrix4(), _bFrus = new THREE.Frustum(), _bPlanes = new Float32Array(24), _bSph = new THREE.Sphere(), _bVec = new THREE.Vector3();
+const _mainCamPlanes = new Float32Array(24), _mainSunDir = new THREE.Vector3(0, 1, 0), _shadowSweep = new Float32Array(6);
+let _hasMainCamPlanes = false;
 type BatchedInternal = { _multiDrawStarts: Int32Array; _multiDrawCounts: Int32Array; _multiDrawCount: number; _indirectTexture: THREE.DataTexture };
 interface StaticCellBatch { cx: number; cy: number; cz: number; r: number; ids: Int32Array; }
 
 class FastStaticBatchedMesh extends THREE.BatchedMesh {
   private ws: Float32Array; private dStarts: Int32Array; private dCounts: Int32Array; private vis: Uint8Array;
-  private cells: StaticCellBatch[] = []; private visGen = 0; private lastVisGen = -1;
-  private lastMe = new Float32Array(16).fill(NaN); private lastP0 = NaN; private lastP5 = NaN; private lastP15 = NaN;
+  private mainStarts: Int32Array; private mainCounts: Int32Array; private mainInd: Uint32Array; private mainMc = 0;
+  private cells: StaticCellBatch[] = []; private visGen = 0; private lastMainVisGen = -1;
+  private lastMainMe = new Float32Array(16).fill(NaN); private lastMainP0 = NaN; private lastMainP5 = NaN;
+  private activeUploaded: 'none' | 'main' | 'shadow' = 'none';
   constructor(maxInst: number, maxVerts: number, maxIdx: number, mat: THREE.Material) {
     super(maxInst, maxVerts, maxIdx, mat);
     this.ws = new Float32Array(maxInst * 4); this.dStarts = new Int32Array(maxInst); this.dCounts = new Int32Array(maxInst); this.vis = new Uint8Array(maxInst);
+    this.mainStarts = new Int32Array(maxInst); this.mainCounts = new Int32Array(maxInst); this.mainInd = new Uint32Array(maxInst);
   }
   public override setInstanceCount(maxInst: number): void {
     super.setInstanceCount(maxInst);
     const nW = new Float32Array(maxInst * 4), nS = new Int32Array(maxInst), nC = new Int32Array(maxInst), nV = new Uint8Array(maxInst);
     nW.set(this.ws); nS.set(this.dStarts); nC.set(this.dCounts); nV.set(this.vis);
     this.ws = nW; this.dStarts = nS; this.dCounts = nC; this.vis = nV;
+    this.mainStarts = new Int32Array(maxInst); this.mainCounts = new Int32Array(maxInst); this.mainInd = new Uint32Array(maxInst);
+    this.lastMainVisGen = -1; this.activeUploaded = 'none';
   }
   public registerCellBatch(ids: number[], geoId: number, spheres: Float32Array): void {
     const rng = this.getGeometryRangeAt(geoId)!, n = ids.length;
@@ -187,41 +195,58 @@ class FastStaticBatchedMesh extends THREE.BatchedMesh {
     const b = value ? 1 : 0; if (this.vis[id] !== b) { this.vis[id] = b; this.visGen++; }
     return this;
   }
-  public override onBeforeRender(renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera, geometry: THREE.BufferGeometry, _material: THREE.Material): void {
-    const pe = camera.projectionMatrix.elements, me = camera.matrixWorld.elements, lm = this.lastMe;
-    if (this.visGen === this.lastVisGen && pe[15] === this.lastP15 && Math.abs(pe[0] - this.lastP0) < 0.01 && Math.abs(pe[5] - this.lastP5) < 0.01
-      && (me[12] - lm[12]) ** 2 + (me[13] - lm[13]) ** 2 + (me[14] - lm[14]) ** 2 < 25
-      && Math.abs(me[0] - lm[0]) + Math.abs(me[2] - lm[2]) + Math.abs(me[8] - lm[8]) + Math.abs(me[9] - lm[9]) + Math.abs(me[10] - lm[10]) < 0.11) return;
-    lm.set(me); this.lastP0 = pe[0]; this.lastP5 = pe[5]; this.lastP15 = pe[15]; this.lastVisGen = this.visGen;
-    _bProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    _bFrus.setFromProjectionMatrix(_bProj, renderer.coordinateSystem);
+  private buildCullList(camera: THREE.Camera, renderer: THREE.WebGLRenderer, geometry: THREE.BufferGeometry, pad: number, useMain: boolean, saveMain: boolean): void {
+    _bProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _bFrus.setFromProjectionMatrix(_bProj, renderer.coordinateSystem);
     for (let i = 0; i < 6; i++) { const pl = _bFrus.planes[i], o = i * 4; _bPlanes[o] = pl.normal.x; _bPlanes[o + 1] = pl.normal.y; _bPlanes[o + 2] = pl.normal.z; _bPlanes[o + 3] = pl.constant; }
-    const pad = pe[15] === 0 ? 18 : 1;
+    if (useMain) for (let p = 0; p < 6; p++) { const po = p * 4, dot = _mainCamPlanes[po] * _mainSunDir.x + _mainCamPlanes[po + 1] * _mainSunDir.y + _mainCamPlanes[po + 2] * _mainSunDir.z; _shadowSweep[p] = dot < 0 ? -dot * 56.0 : 0; }
     const idx = geometry.getIndex(), bpe = idx ? idx.array.BYTES_PER_ELEMENT : 1, bi = this as unknown as BatchedInternal;
     const starts = bi._multiDrawStarts, counts = bi._multiDrawCounts, ind = bi._indirectTexture.image.data as Uint32Array, ws = this.ws, ds = this.dStarts, dc = this.dCounts, vis = this.vis;
+    const mS = this.mainStarts, mC = this.mainCounts, mI = this.mainInd;
     let mc = 0;
     for (let ci = 0; ci < this.cells.length; ci++) {
-      const c = this.cells[ci], cx = c.cx, cy = c.cy, cz = c.cz, cr = c.r + pad; let cross = 0, out = false;
-      for (let p = 0; p < 6; p++) {
-        const po = p * 4, d = _bPlanes[po] * cx + _bPlanes[po + 1] * cy + _bPlanes[po + 2] * cz + _bPlanes[po + 3];
-        if (d < -cr) { out = true; break; } if (d < cr) cross |= 1 << p;
-      }
+      const c = this.cells[ci], cx = c.cx, cy = c.cy, cz = c.cz, cr = c.r + pad; let cross = 0, mCross = 0, out = false;
+      for (let p = 0; p < 6; p++) { const po = p * 4, d = _bPlanes[po] * cx + _bPlanes[po + 1] * cy + _bPlanes[po + 2] * cz + _bPlanes[po + 3]; if (d < -cr) { out = true; break; } if (d < cr) cross |= 1 << p; }
       if (out) continue;
+      if (useMain) {
+        for (let p = 0; p < 6; p++) { const po = p * 4, reach = c.r + 2.0 + _shadowSweep[p], dm = _mainCamPlanes[po] * cx + _mainCamPlanes[po + 1] * cy + _mainCamPlanes[po + 2] * cz + _mainCamPlanes[po + 3]; if (dm < -reach) { out = true; break; } if (dm < reach) mCross |= 1 << p; }
+        if (out) continue;
+      }
       const ids = c.ids;
       for (let k = 0; k < ids.length; k++) {
         const id = ids[k]; if (!vis[id]) continue;
-        if (cross !== 0) {
-          const o = id * 4, wx = ws[o], wy = ws[o + 1], wz = ws[o + 2], wr = ws[o + 3] + pad; let cul = false;
-          for (let p = 0; p < 6; p++) if ((cross & (1 << p)) && _bPlanes[p * 4] * wx + _bPlanes[p * 4 + 1] * wy + _bPlanes[p * 4 + 2] * wz + _bPlanes[p * 4 + 3] < -wr) { cul = true; break; }
+        if (cross !== 0 || mCross !== 0) {
+          const o = id * 4, wx = ws[o], wy = ws[o + 1], wz = ws[o + 2], wr = ws[o + 3]; let cul = false;
+          for (let p = 0; p < 6; p++) {
+            const po = p * 4;
+            if ((cross & (1 << p)) && _bPlanes[po] * wx + _bPlanes[po + 1] * wy + _bPlanes[po + 2] * wz + _bPlanes[po + 3] < -(wr + pad)) { cul = true; break; }
+            if ((mCross & (1 << p)) && _mainCamPlanes[po] * wx + _mainCamPlanes[po + 1] * wy + _mainCamPlanes[po + 2] * wz + _mainCamPlanes[po + 3] < -(wr + 2.0 + _shadowSweep[p])) { cul = true; break; }
+          }
           if (cul) continue;
         }
-        starts[mc] = ds[id] * bpe; counts[mc] = dc[id]; ind[mc] = id; mc++;
+        const st = ds[id] * bpe, ct = dc[id]; starts[mc] = st; counts[mc] = ct; ind[mc] = id;
+        if (saveMain) { mS[mc] = st; mC[mc] = ct; mI[mc] = id; }
+        mc++;
       }
     }
+    if (saveMain) this.mainMc = mc;
     bi._multiDrawCount = mc; bi._indirectTexture.needsUpdate = true;
   }
-  public override onBeforeShadow(renderer: THREE.WebGLRenderer, _obj: THREE.Object3D, _cam: THREE.Camera, shadowCam: THREE.Camera, geometry: THREE.BufferGeometry, depthMat: THREE.Material): void {
-    this.onBeforeRender(renderer, null as unknown as THREE.Scene, shadowCam, geometry, depthMat);
+  public override onBeforeRender(renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera, geometry: THREE.BufferGeometry, _material: THREE.Material): void {
+    const pe = camera.projectionMatrix.elements, me = camera.matrixWorld.elements, lm = this.lastMainMe, bi = this as unknown as BatchedInternal;
+    const fresh = this.visGen === this.lastMainVisGen && Math.abs(pe[0] - this.lastMainP0) < 0.01 && Math.abs(pe[5] - this.lastMainP5) < 0.01
+      && (me[12] - lm[12]) ** 2 + (me[13] - lm[13]) ** 2 + (me[14] - lm[14]) ** 2 < 9
+      && Math.abs(me[0] - lm[0]) + Math.abs(me[2] - lm[2]) + Math.abs(me[8] - lm[8]) + Math.abs(me[9] - lm[9]) + Math.abs(me[10] - lm[10]) < 0.05;
+    if (fresh) {
+      if (this.activeUploaded === 'main') return;
+      const mc = this.mainMc;
+      if (mc > 0) { bi._multiDrawStarts.set(this.mainStarts.subarray(0, mc)); bi._multiDrawCounts.set(this.mainCounts.subarray(0, mc)); (bi._indirectTexture.image.data as Uint32Array).set(this.mainInd.subarray(0, mc)); }
+      bi._multiDrawCount = mc; bi._indirectTexture.needsUpdate = true; this.activeUploaded = 'main'; return;
+    }
+    lm.set(me); this.lastMainP0 = pe[0]; this.lastMainP5 = pe[5]; this.lastMainVisGen = this.visGen;
+    this.buildCullList(camera, renderer, geometry, 5, false, true); this.activeUploaded = 'main';
+  }
+  public override onBeforeShadow(renderer: THREE.WebGLRenderer, _obj: THREE.Object3D, _cam: THREE.Camera, shadowCam: THREE.Camera, geometry: THREE.BufferGeometry, _depthMat: THREE.Material): void {
+    this.buildCullList(shadowCam, renderer, geometry, 1, _hasMainCamPlanes, false); this.activeUploaded = 'shadow';
   }
 }
 
@@ -248,31 +273,40 @@ function rayHitsSphere(ray: THREE.Ray, x: number, y: number, z: number, r: numbe
   return px * px + py * py + pz * pz <= r2;
 }
 
+function mergeWaterGeos(geos: THREE.BufferGeometry[], withNorm = false): THREE.BufferGeometry {
+  let tv = 0, ti = 0;
+  for (const g of geos) { tv += g.getAttribute('position').count; ti += g.getIndex() ? g.getIndex()!.count : g.getAttribute('position').count; }
+  const pos = new Float32Array(tv * 3), uv = new Float32Array(tv * 2), nrm = withNorm ? new Float32Array(tv * 3) : null, idx = new Uint32Array(ti);
+  let vo = 0, io = 0;
+  for (const g of geos) {
+    const pa = g.getAttribute('position'), ua = g.getAttribute('uv'), na = withNorm ? g.getAttribute('normal') : null, gi = g.getIndex(), n = pa.count;
+    pos.set(pa.array as Float32Array, vo * 3);
+    if (ua) uv.set(ua.array as Float32Array, vo * 2);
+    if (nrm && na) nrm.set(na.array as Float32Array, vo * 3);
+    if (gi) { for (let k = 0; k < gi.count; k++) idx[io++] = gi.getX(k) + vo; } else { for (let k = 0; k < n; k++) idx[io++] = vo + k; }
+    vo += n; g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  if (nrm) out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  out.setIndex(new THREE.BufferAttribute(idx, 1)); out.computeBoundingSphere(); return out;
+}
 function normalizeGeometryForBatch(src: THREE.BufferGeometry): THREE.BufferGeometry | null {
-  const posAttr = src.getAttribute('position');
-  if (!posAttr || posAttr.count === 0) return null;
-  const vCount = posAttr.count, out = new THREE.BufferGeometry();
-  const posArr = new Float32Array(vCount * 3), normArr = new Float32Array(vCount * 3), colArr = new Float32Array(vCount * 3);
-  const normAttr = src.getAttribute('normal'), colAttr = src.getAttribute('color');
-  const hasNorm = Boolean(normAttr && normAttr.count === vCount), hasCol = Boolean(colAttr && colAttr.count === vCount);
+  const posAttr = src.getAttribute('position'); if (!posAttr || posAttr.count === 0) return null;
+  const vCount = posAttr.count, out = new THREE.BufferGeometry(), posArr = new Float32Array(vCount * 3), normArr = new Float32Array(vCount * 3), colArr = new Float32Array(vCount * 3);
+  const normAttr = src.getAttribute('normal'), colAttr = src.getAttribute('color'), hasNorm = Boolean(normAttr && normAttr.count === vCount), hasCol = Boolean(colAttr && colAttr.count === vCount);
   if (!hasCol) colArr.fill(1.0);
   for (let i = 0; i < vCount; i++) {
-    const o = i * 3;
-    posArr[o] = posAttr.getX(i); posArr[o + 1] = posAttr.getY(i); posArr[o + 2] = posAttr.getZ(i);
+    const o = i * 3; posArr[o] = posAttr.getX(i); posArr[o + 1] = posAttr.getY(i); posArr[o + 2] = posAttr.getZ(i);
     if (hasNorm) { normArr[o] = normAttr.getX(i); normArr[o + 1] = normAttr.getY(i); normArr[o + 2] = normAttr.getZ(i); }
     if (hasCol) { colArr[o] = colAttr.getX(i); colArr[o + 1] = colAttr.getY(i); colArr[o + 2] = colAttr.getZ(i); }
   }
-  out.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
-  if (hasNorm) out.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+  out.setAttribute('position', new THREE.BufferAttribute(posArr, 3)); if (hasNorm) out.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
   out.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
-  const srcIdx = src.getIndex();
-  const idxArr = srcIdx ? Uint32Array.from({ length: srcIdx.count }, (_, i) => srcIdx.getX(i)) : Uint32Array.from({ length: vCount }, (_, i) => i);
-  out.setIndex(new THREE.BufferAttribute(idxArr, 1));
-  if (!hasNorm) out.computeVertexNormals();
-  out.computeBoundingBox(); out.computeBoundingSphere();
-  return out;
+  const srcIdx = src.getIndex(), idxArr = srcIdx ? Uint32Array.from({ length: srcIdx.count }, (_, i) => srcIdx.getX(i)) : Uint32Array.from({ length: vCount }, (_, i) => i);
+  out.setIndex(new THREE.BufferAttribute(idxArr, 1)); if (!hasNorm) out.computeVertexNormals();
+  out.computeBoundingBox(); out.computeBoundingSphere(); return out;
 }
-
 function mergeColoredParts(parts: Array<{ geo: THREE.BufferGeometry; colorHex?: number; shade?: [number, number, number] }>): THREE.BufferGeometry {
   let totalV = 0, totalI = 0;
   const prep = parts.map((p) => {
@@ -297,12 +331,9 @@ function mergeColoredParts(parts: Array<{ geo: THREE.BufferGeometry; colorHex?: 
     vOff += vCount; iOff += iCount; g.dispose();
   }
   const merged = new THREE.BufferGeometry();
-  merged.setAttribute('position', new THREE.BufferAttribute(posOut, 3));
-  merged.setAttribute('normal', new THREE.BufferAttribute(normOut, 3));
-  merged.setAttribute('color', new THREE.BufferAttribute(colOut, 3));
-  merged.setIndex(new THREE.BufferAttribute(idxOut, 1));
-  merged.computeBoundingSphere();
-  return merged;
+  merged.setAttribute('position', new THREE.BufferAttribute(posOut, 3)); merged.setAttribute('normal', new THREE.BufferAttribute(normOut, 3));
+  merged.setAttribute('color', new THREE.BufferAttribute(colOut, 3)); merged.setIndex(new THREE.BufferAttribute(idxOut, 1));
+  merged.computeBoundingSphere(); return merged;
 }
 
 export function createTerrainTileOutlineMesh(colorHex: number, opacity: number): THREE.Mesh {
@@ -411,7 +442,7 @@ export class WorldStreamer {
   private charPrewarmSeen = new Set<string>(); private charPrewarmTimer = 0;
   public worldData!: WorldData; public activeZone!: WorldZoneData; private activeVisitorSig = '';
   private worldRoot = new THREE.Group(); private zoneContainer = new THREE.Group();
-  private terrainGroup: THREE.Group | null = null; private terrainMeshes: THREE.Mesh[] = []; private terrainChunks: TerrainChunkLOD[] = [];
+  private terrainGroup: THREE.Group | null = null; private terrainChunks: TerrainChunkLOD[] = [];
   private microFlora: MicroFloraBundle | null = null; private microFloraTimer = 0; private terrainMaterial: THREE.MeshLambertMaterial | null = null;
   private entityRingsInstanced: THREE.InstancedMesh | null = null; private entityRingEntries: ZoneSceneCacheEntry['entityRingEntries'] = [];
   private setTerrainGridVisible: ((v: boolean) => void) | null = null;
@@ -452,7 +483,7 @@ export class WorldStreamer {
   private spawnedProps: SpawnedProp[] = []; private instancedBuckets: InstancedPropBucket[] = [];
   private heroMeshes: THREE.Group[] = []; private heroVisualRoots: Array<THREE.Group | null> = [];
   private heroRings: THREE.Mesh[] = []; private heroHitProxies: THREE.Mesh[] = [];
-  private lastHeroCoords: Array<{ x: number; z: number }> = []; private spawnedPartySig = '';
+  private lastHeroCoords: Array<{ x: number; z: number }> = []; private lastHeroShadowCoords: Array<{ x: number; z: number }> = []; private spawnedPartySig = '';
   private heroAnimLocks = new Set<number>(); private partyRebuildGen = 0; private walkSurfaceProxies: THREE.Mesh[] = [];
   private lastFocusX = 182; private lastFocusZ = 58; private raycaster = new THREE.Raycaster();
   private readonly pickNdc = new THREE.Vector2(); private readonly pickProxyBuf: THREE.Object3D[] = [];
@@ -824,7 +855,7 @@ export class WorldStreamer {
     return {
       zoneId: this.activeZone.id, zone: this.activeZone, visitorSig: this.activeVisitorSig, disposed: false,
       needsMicroFlora: !this.microFlora && !isInteriorZone(this.activeZone.id), zoneContainer: this.zoneContainer,
-      terrainGroup: this.terrainGroup, terrainMeshes: this.terrainMeshes, terrainChunks: this.terrainChunks,
+      terrainGroup: this.terrainGroup, terrainChunks: this.terrainChunks,
       microFlora: this.microFlora, terrainMaterial: this.terrainMaterial, setTerrainGridVisible: this.setTerrainGridVisible,
       entityRingsInstanced: this.entityRingsInstanced, entityRingEntries: this.entityRingEntries, waterGroup: this.waterGroup,
       waterUniforms: this.waterUniforms, waterMaterial: this.waterMaterial, classicFallsGroup: this.classicFallsGroup, curvedFallsGroup: this.curvedFallsGroup, lightAnchors: this.lightAnchors,
@@ -837,7 +868,7 @@ export class WorldStreamer {
   }
   private restoreZoneEntry(e: ZoneSceneCacheEntry): void {
     this.activeZone = e.zone; this.activeVisitorSig = e.visitorSig; this.zoneContainer = e.zoneContainer;
-    this.terrainGroup = e.terrainGroup; this.terrainMeshes = e.terrainMeshes; this.terrainChunks = e.terrainChunks;
+    this.terrainGroup = e.terrainGroup; this.terrainChunks = e.terrainChunks;
     this.microFlora = e.microFlora; this.terrainMaterial = e.terrainMaterial; this.setTerrainGridVisible = e.setTerrainGridVisible;
     this.entityRingsInstanced = e.entityRingsInstanced; this.entityRingEntries = e.entityRingEntries; this.waterGroup = e.waterGroup;
     this.waterUniforms = e.waterUniforms; this.waterMaterial = e.waterMaterial; this.classicFallsGroup = e.classicFallsGroup; this.curvedFallsGroup = e.curvedFallsGroup; this.lightAnchors = e.lightAnchors;
@@ -851,7 +882,7 @@ export class WorldStreamer {
   }
   private allocateFreshZoneContainer(): void {
     this.zoneContainer = new THREE.Group();
-    this.terrainGroup = null; this.terrainMeshes = []; this.terrainChunks = []; this.microFlora = null; this.terrainMaterial = null; this.setTerrainGridVisible = null;
+    this.terrainGroup = null; this.terrainChunks = []; this.microFlora = null; this.terrainMaterial = null; this.setTerrainGridVisible = null;
     this.entityRingsInstanced = null; this.entityRingEntries = []; this.waterGroup = new THREE.Group(); this.waterUniforms = null; this.waterMaterial = null;
     this.classicFallsGroup = null; this.curvedFallsGroup = null;
     this.lightAnchors = []; this.smokeGroup = new THREE.Group(); this.smokeInstanced = null; this.smokePuffs = [];
@@ -981,14 +1012,14 @@ export class WorldStreamer {
     const visitorSig = extraIndoor.map((v) => v.label).sort().join('|');
     if (this.activeZone) {
       if (this.activeZone.id === zoneId && (!isInt || this.activeVisitorSig === visitorSig)) {
-        this.clearHoverHighlight(); this.combatOverlayGroup.clear(); this.lastHeroCoords = [];
+        this.clearHoverHighlight(); this.combatOverlayGroup.clear(); this.lastHeroCoords = []; this.lastHeroShadowCoords = [];
         if (!deferStream) this.forceStreamNow(this.lastFocusX, this.lastFocusZ);
         eventBus.emit('scene:shadowsDirty');
         return;
       }
       this.suspendCurrentZone();
     }
-    this.clearHoverHighlight(); this.combatOverlayGroup.clear(); this.lastHeroCoords = [];
+    this.clearHoverHighlight(); this.combatOverlayGroup.clear(); this.lastHeroCoords = []; this.lastHeroShadowCoords = [];
     const cached = this.zoneCache.get(zoneId);
     if (cached && (!isInt || cached.visitorSig === visitorSig)) {
       this.restoreZoneEntry(cached);
@@ -1015,12 +1046,11 @@ export class WorldStreamer {
     if (isInt) {
       const floorPlane = new THREE.Mesh(new THREE.PlaneGeometry(12.6, 10.8).rotateX(-Math.PI / 2), this.hitProxyMat);
       floorPlane.layers.set(2); floorPlane.position.set(7.0, 0, 6.2); floorPlane.updateMatrixWorld(true);
-      this.interiorFloorPickMesh = floorPlane; this.terrainMeshes = [floorPlane];
+      this.interiorFloorPickMesh = floorPlane;
     } else {
       const built = buildTabletopTerrainChunks(zone, gameStore.state.settings.showGrid, this.lastFocusX, this.lastFocusZ);
       freezeStaticGroup(built.group);
-      this.terrainGroup = built.group; this.terrainMeshes = built.terrainMeshes;
-      this.terrainChunks = built.terrainChunks; this.terrainMaterial = built.material;
+      this.terrainGroup = built.group; this.terrainChunks = built.terrainChunks; this.terrainMaterial = built.material;
       this.setTerrainGridVisible = built.setGridVisible; this.zoneContainer.add(this.terrainGroup);
       this.buildWalkSurfaceProxies(zone);
     }
@@ -1161,33 +1191,26 @@ export class WorldStreamer {
     if (isInteriorZone(zone.id) || zone.waterLevel <= -1.5) return;
     const isSub = zone.id !== 'overworld', waterY = zone.waterLevel, uTime = { value: 0 };
     this.waterUniforms = { uTime };
-    const W = zone.width, D = zone.depth, WCELL = isSub || W < 400 ? Math.max(W, D) : 64;
+    const W = zone.width, D = zone.depth, WCELL = isSub || W < 400 ? Math.max(W, D) : Math.ceil(W / 2);
     const rivers = isSub ? null : buildRiverSystem(this.worldData.seed || DEFAULT_WORLD_SEED, W, D);
     const useSdf = !isSub && !!rivers;
     let waterSdfTex: THREE.DataTexture;
     if (useSdf && rivers) {
       const N = W * D, eff = new Float32Array(N), obsWake = new Float32Array(N);
-      for (let i = 0; i < N; i++) {
-        let d = rivers.waterDistGrid[i];
-        if (zone.tileType[i] === 8 && d > -0.65) d = -0.65;
-        eff[i] = d;
-      }
+      for (let i = 0; i < N; i++) { let d = rivers.waterDistGrid[i]; if (zone.tileType[i] === 8 && d > -0.65) d = -0.65; eff[i] = d; }
       const stampWake = (wx: number, wz: number, rad: number, strength = 1.0) => {
         const ri = Math.ceil(rad + 1);
-        for (let zz = Math.max(0, Math.floor(wz - ri)); zz <= Math.min(D - 1, Math.ceil(wz + ri)); zz++) {
+        for (let zz = Math.max(0, Math.floor(wz - ri)); zz <= Math.min(D - 1, Math.ceil(wz + ri)); zz++)
           for (let xx = Math.max(0, Math.floor(wx - ri)), row = zz * W, dz = zz - wz; xx <= Math.min(W - 1, Math.ceil(wx + ri)); xx++) {
             const dist = Math.hypot(xx - wx, dz);
             if (dist < rad) { const v = (1 - dist / rad) * strength; if (v > obsWake[row + xx]) obsWake[row + xx] = v; }
           }
-        }
       };
       for (const inst of zone.instances) {
         const a = inst.asset, sc = inst.scale || 1;
         if (a === 'terrain_stone_bridge') {
           const c = Math.cos(inst.yaw || 0), s = Math.sin(inst.yaw || 0);
-          stampWake(inst.x, inst.z, 2.35 * sc, 0.95);
-          stampWake(inst.x + c * 2.1 * sc, inst.z - s * 2.1 * sc, 1.9 * sc, 0.85);
-          stampWake(inst.x - c * 2.1 * sc, inst.z + s * 2.1 * sc, 1.9 * sc, 0.85);
+          stampWake(inst.x, inst.z, 2.35 * sc, 0.95); stampWake(inst.x + c * 2.1 * sc, inst.z - s * 2.1 * sc, 1.9 * sc, 0.85); stampWake(inst.x - c * 2.1 * sc, inst.z + s * 2.1 * sc, 1.9 * sc, 0.85);
         } else if (a === 'kit_city_watergate_arch' || a === 'terrain_watermill') stampWake(inst.x, inst.z, 3.2 * sc, 1.0);
         else if (a === 'kit_stepping_stone_ford' || a === 'prop_wooden_dock_pier' || a === 'terrain_river_rowboat') stampWake(inst.x, inst.z, 2.2 * sc, 0.92);
         else if (a.includes('rock_river') || a.includes('rock_waterworn') || a.includes('boulder')) {
@@ -1195,32 +1218,16 @@ export class WorldStreamer {
           if (rivers.waterDistGrid[idx] < 2.2) stampWake(inst.x, inst.z, 2.1 * sc, 0.95);
         }
       }
-      // Smooth local non-spline water pits (e.g. watermill wheel flume) without disturbing spline SDF
       const sdfBytes = new Uint8Array(N * 4);
-      for (let z = 0; z < D; z++) {
-        const row = z * W;
-        for (let x = 0; x < W; x++) {
-          const i = row + x;
-          let d = eff[i];
-          if (rivers.waterDistGrid[i] > 0.25 && x > 0 && x < W - 1 && z > 0 && z < D - 1) {
-            if (zone.tileType[i] === 8 || zone.tileType[i - 1] === 8 || zone.tileType[i + 1] === 8 || zone.tileType[i - W] === 8 || zone.tileType[i + W] === 8) {
-              d = (eff[i] * 4 + eff[i - 1] + eff[i + 1] + eff[i - W] + eff[i + W]) * 0.125;
-            }
-          }
-          const b = Math.max(0, Math.min(255, Math.round(((d + 4.0) / 8.0) * 255)));
-          const g = Math.max(0, Math.min(255, Math.round(Math.min(1, obsWake[i]) * 255)));
-          const o = i * 4;
-          sdfBytes[o] = b; sdfBytes[o + 1] = g; sdfBytes[o + 2] = b; sdfBytes[o + 3] = 255;
-        }
+      for (let z = 0; z < D; z++) for (let x = 0, row = z * W; x < W; x++) {
+        const i = row + x; let d = eff[i];
+        if (rivers.waterDistGrid[i] > 0.25 && x > 0 && x < W - 1 && z > 0 && z < D - 1 && (zone.tileType[i] === 8 || zone.tileType[i - 1] === 8 || zone.tileType[i + 1] === 8 || zone.tileType[i - W] === 8 || zone.tileType[i + W] === 8)) d = (eff[i] * 4 + eff[i - 1] + eff[i + 1] + eff[i - W] + eff[i + W]) * 0.125;
+        const b = Math.max(0, Math.min(255, Math.round(((d + 4.0) / 8.0) * 255))), g = Math.max(0, Math.min(255, Math.round(Math.min(1, obsWake[i]) * 255))), o = i * 4;
+        sdfBytes[o] = b; sdfBytes[o + 1] = g; sdfBytes[o + 2] = b; sdfBytes[o + 3] = 255;
       }
       waterSdfTex = new THREE.DataTexture(sdfBytes, W, D, THREE.RGBAFormat, THREE.UnsignedByteType);
-      waterSdfTex.minFilter = waterSdfTex.magFilter = THREE.LinearFilter;
-      waterSdfTex.wrapS = waterSdfTex.wrapT = THREE.ClampToEdgeWrapping;
-      waterSdfTex.flipY = false; waterSdfTex.needsUpdate = true;
-    } else {
-      waterSdfTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);
-      waterSdfTex.needsUpdate = true;
-    }
+      waterSdfTex.minFilter = waterSdfTex.magFilter = THREE.LinearFilter; waterSdfTex.wrapS = waterSdfTex.wrapT = THREE.ClampToEdgeWrapping; waterSdfTex.flipY = false; waterSdfTex.needsUpdate = true;
+    } else { waterSdfTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType); waterSdfTex.needsUpdate = true; }
     const wMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
       uniforms: {
@@ -1394,7 +1401,7 @@ export class WorldStreamer {
         geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         geo.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 2));
         geo.setAttribute('aDepth', new THREE.Float32BufferAttribute(depth, 1));
-        geo.setIndex(idxArr); geo.computeBoundingSphere();
+        geo.setIndex(new THREE.Uint32BufferAttribute(idxArr, 1)); geo.computeBoundingSphere();
         const m = new THREE.Mesh(geo, wMat); m.matrixAutoUpdate = false; m.updateMatrix(); this.waterGroup.add(m);
       }
     }
@@ -1406,44 +1413,31 @@ export class WorldStreamer {
       classicGroup.matrixAutoUpdate = false; classicGroup.updateMatrix();
       curvedGroup.matrixAutoUpdate = false; curvedGroup.updateMatrix();
       const classicFallMat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: {},
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime },
         vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `uniform float uTime; varying vec2 vUv; void main() {
-          float s1 = 0.5 + 0.5 * sin(vUv.y * 24.0 + uTime * 9.5 + sin(vUv.x * 16.0) * 1.4);
-          float s2 = 0.5 + 0.5 * sin(vUv.y * 40.0 + uTime * 14.5 - vUv.x * 10.0);
+          float s1 = 0.5 + 0.5 * sin(vUv.y * 24.0 + uTime * 9.5 + sin(vUv.x * 16.0) * 1.4), s2 = 0.5 + 0.5 * sin(vUv.y * 40.0 + uTime * 14.5 - vUv.x * 10.0);
           float foam = clamp(s1 * 0.55 + s2 * 0.45 + smoothstep(0.24, 0.0, vUv.y) * 0.72 + smoothstep(0.84, 1.0, vUv.y) * 0.48, 0.0, 1.0);
           float edge = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
-          vec3 col = mix(vec3(0.24, 0.74, 0.84), vec3(0.95, 0.99, 1.0), smoothstep(0.28, 0.82, foam));
-          gl_FragColor = vec4(col, edge * (0.72 + 0.26 * foam));
+          gl_FragColor = vec4(mix(vec3(0.24, 0.74, 0.84), vec3(0.95, 0.99, 1.0), smoothstep(0.28, 0.82, foam)), edge * (0.72 + 0.26 * foam));
         }`,
       });
-      classicFallMat.uniforms.uTime = uTime;
       const classicMistMat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, uniforms: {},
+        transparent: true, depthWrite: false, uniforms: { uTime },
         vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `uniform float uTime; varying vec2 vUv; void main() {
-          vec2 p = vUv * 2.0 - 1.0; float r = length(p);
-          float w = 0.5 + 0.5 * sin(r * 18.0 - uTime * 7.5 + atan(p.y, p.x) * 3.0);
-          float a = smoothstep(1.0, 0.18, r) * (0.45 + 0.42 * w);
-          gl_FragColor = vec4(mix(vec3(0.68, 0.93, 0.98), vec3(0.96, 0.99, 1.0), w), a * 0.78);
+          vec2 p = vUv * 2.0 - 1.0; float r = length(p), w = 0.5 + 0.5 * sin(r * 18.0 - uTime * 7.5 + atan(p.y, p.x) * 3.0);
+          gl_FragColor = vec4(mix(vec3(0.68, 0.93, 0.98), vec3(0.96, 0.99, 1.0), w), smoothstep(1.0, 0.18, r) * (0.45 + 0.42 * w) * 0.78);
         }`,
       });
-      classicMistMat.uniforms.uTime = uTime;
       const curvedFallMat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: {},
-        vertexShader: `varying vec2 vUv; varying vec3 vWNorm;
-          void main() { vUv = uv; vWNorm = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-        fragmentShader: `uniform float uTime; uniform sampler2D uNoiseTex;
-          uniform vec3 uWaterfallCoreCol, uFoamCol, uSkyHorizonCol; uniform vec4 uWaterParamsD, uWaterParamsE;
-          varying vec2 vUv; varying vec3 vWNorm;
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime, uNoiseTex: { value: getDetailTexture() }, ...sharedWaterUniforms },
+        vertexShader: `varying vec2 vUv; varying vec3 vWNorm; void main() { vUv = uv; vWNorm = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `uniform float uTime; uniform sampler2D uNoiseTex; uniform vec3 uWaterfallCoreCol, uFoamCol, uSkyHorizonCol; uniform vec4 uWaterParamsD, uWaterParamsE; varying vec2 vUv; varying vec3 vWNorm;
           void main() {
-            float styleMode = uWaterParamsD.w, foamBoost = uWaterParamsE.x;
-            float lipWarp = (texture2D(uNoiseTex, vec2(vUv.x * 2.4, 0.25)).r - 0.5) * 0.18;
-            float vW = clamp(vUv.y + lipWarp * (1.0 - vUv.y), 0.0, 1.0);
-            float n1 = texture2D(uNoiseTex, vec2(vUv.x * 5.2, vW * 0.9 - uTime * 1.45)).r;
-            float n2 = texture2D(uNoiseTex, vec2(vUv.x * 11.5 + 0.37, vW * 1.7 - uTime * 2.35)).g;
-            float ribbons = smoothstep(0.24, 0.76, n1 * 0.55 + n2 * 0.45);
-            float chutes = smoothstep(0.18, 0.85, 0.55 + 0.45 * sin(vUv.x * 26.0 + n1 * 3.8));
+            float styleMode = uWaterParamsD.w, foamBoost = uWaterParamsE.x, lipWarp = (texture2D(uNoiseTex, vec2(vUv.x * 2.4, 0.25)).r - 0.5) * 0.18, vW = clamp(vUv.y + lipWarp * (1.0 - vUv.y), 0.0, 1.0);
+            float n1 = texture2D(uNoiseTex, vec2(vUv.x * 5.2, vW * 0.9 - uTime * 1.45)).r, n2 = texture2D(uNoiseTex, vec2(vUv.x * 11.5 + 0.37, vW * 1.7 - uTime * 2.35)).g;
+            float ribbons = smoothstep(0.24, 0.76, n1 * 0.55 + n2 * 0.45), chutes = smoothstep(0.18, 0.85, 0.55 + 0.45 * sin(vUv.x * 26.0 + n1 * 3.8));
             float rawFoam = clamp((ribbons * (0.55 + 0.45 * chutes) * 0.84 + smoothstep(0.16, 0.0, vW) * (0.45 + 0.45 * n2) + smoothstep(0.66, 1.0, vW) * (0.65 + 0.35 * n1)) * foamBoost, 0.0, 1.0);
             float foam = styleMode > 0.5 ? smoothstep(0.30, 0.62, rawFoam) : smoothstep(0.22, 0.84, rawFoam);
             float alpha = smoothstep(0.0, 0.18, vUv.x) * smoothstep(1.0, 0.82, vUv.x) * smoothstep(0.0, 0.08, vW) * clamp(0.45 + 0.52 * foam, 0.0, 0.96);
@@ -1453,17 +1447,13 @@ export class WorldStreamer {
             #include <colorspace_fragment>
           }`,
       });
-      curvedFallMat.uniforms.uTime = uTime; curvedFallMat.uniforms.uNoiseTex = { value: getDetailTexture() };
-      Object.assign(curvedFallMat.uniforms, sharedWaterUniforms);
       const curvedMistMat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: {},
+        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { uTime, uNoiseTex: { value: getDetailTexture() }, ...sharedWaterUniforms },
         vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-        fragmentShader: `uniform float uTime; uniform sampler2D uNoiseTex;
-          uniform vec3 uShallowCol, uFoamCol; uniform vec4 uWaterParamsD, uWaterParamsE; varying vec2 vUv;
+        fragmentShader: `uniform float uTime; uniform sampler2D uNoiseTex; uniform vec3 uShallowCol, uFoamCol; uniform vec4 uWaterParamsD, uWaterParamsE; varying vec2 vUv;
           void main() {
             vec2 p = vUv * 2.0 - 1.0; float r = length(p); if (r > 1.0) discard;
-            float n = texture2D(uNoiseTex, vUv * 3.0 + vec2(0.0, -uTime * 0.65)).r;
-            float ripple = 0.5 + 0.5 * sin(r * 14.0 - uTime * 5.2 + n * 4.5);
+            float n = texture2D(uNoiseTex, vUv * 3.0 + vec2(0.0, -uTime * 0.65)).r, ripple = 0.5 + 0.5 * sin(r * 14.0 - uTime * 5.2 + n * 4.5);
             float foam = clamp((smoothstep(0.72, 0.06, r) * (0.65 + 0.35 * n) * 0.85 + ripple * 0.38 * (1.0 - r)) * uWaterParamsE.x, 0.0, 1.0);
             if (uWaterParamsD.w > 0.5) foam = smoothstep(0.32, 0.62, foam);
             gl_FragColor = vec4(mix(uShallowCol * 1.1, uFoamCol, smoothstep(0.20, 0.72, foam)), smoothstep(1.0, 0.14, r) * clamp(0.22 + 0.72 * foam, 0.0, 0.92));
@@ -1471,29 +1461,28 @@ export class WorldStreamer {
             #include <colorspace_fragment>
           }`,
       });
-      curvedMistMat.uniforms.uTime = uTime; curvedMistMat.uniforms.uNoiseTex = { value: getDetailTexture() };
-      Object.assign(curvedMistMat.uniforms, sharedWaterUniforms);
+      const cFallGs: THREE.BufferGeometry[] = [], cMistGs: THREE.BufferGeometry[] = [], uFallGs: THREE.BufferGeometry[] = [], uMistGs: THREE.BufferGeometry[] = [];
+      const wMat4 = new THREE.Matrix4(), wObj = new THREE.Object3D();
       for (const drop of rivers.waterfallDrops) {
         const hDrop = Math.max(1.8, drop.yTop - drop.yBot + 0.7), wDrop = Math.max(5.0, drop.w * 1.15);
         for (const [zOff, tilt] of [[0, -0.34], [0.42, -0.46]] as const) {
-          const fm = new THREE.Mesh(new THREE.PlaneGeometry(wDrop, hDrop), classicFallMat);
-          fm.position.set(drop.x + Math.sin(drop.yaw) * zOff, (drop.yTop + drop.yBot) * 0.5, drop.z + Math.cos(drop.yaw) * zOff);
-          fm.rotation.set(tilt, drop.yaw, 0, 'YXZ'); fm.matrixAutoUpdate = false; fm.updateMatrix();
-          classicGroup.add(fm);
+          wObj.position.set(drop.x + Math.sin(drop.yaw) * zOff, (drop.yTop + drop.yBot) * 0.5, drop.z + Math.cos(drop.yaw) * zOff);
+          wObj.rotation.set(tilt, drop.yaw, 0, 'YXZ'); wObj.scale.setScalar(1); wObj.updateMatrix();
+          cFallGs.push(new THREE.PlaneGeometry(wDrop, hDrop).applyMatrix4(wObj.matrix));
         }
-        const cPlunge = new THREE.Mesh(new THREE.PlaneGeometry(wDrop * 1.35, wDrop * 0.95).rotateX(-Math.PI / 2), classicMistMat);
-        cPlunge.position.set(drop.x + Math.sin(drop.yaw) * (hDrop * 0.25), drop.yBot + 0.06, drop.z + Math.cos(drop.yaw) * (hDrop * 0.25));
-        cPlunge.rotation.y = drop.yaw; cPlunge.matrixAutoUpdate = false; cPlunge.updateMatrix();
-        classicGroup.add(cPlunge);
+        wObj.position.set(drop.x + Math.sin(drop.yaw) * (hDrop * 0.25), drop.yBot + 0.06, drop.z + Math.cos(drop.yaw) * (hDrop * 0.25));
+        wObj.rotation.set(0, drop.yaw, 0, 'XYZ'); wObj.updateMatrix();
+        cMistGs.push(new THREE.PlaneGeometry(wDrop * 1.35, wDrop * 0.95).rotateX(-Math.PI / 2).applyMatrix4(wObj.matrix));
         const hCurv = Math.max(1.6, drop.yTop - drop.yBot + 0.35), wCurv = Math.max(4.6, drop.w * 0.94), runFwd = Math.max(2.0, hCurv * 0.85);
-        const cm = new THREE.Mesh(buildCurvedWaterfallGeometry(wCurv, hCurv, runFwd), curvedFallMat);
-        cm.position.set(drop.x - Math.sin(drop.yaw) * (runFwd * 0.42), (drop.yTop + drop.yBot) * 0.5, drop.z - Math.cos(drop.yaw) * (runFwd * 0.42));
-        cm.rotation.y = drop.yaw; cm.matrixAutoUpdate = false; cm.updateMatrix();
-        curvedGroup.add(cm);
-        const uPlunge = new THREE.Mesh(new THREE.PlaneGeometry(wCurv * 1.42, wCurv * 1.08).rotateX(-Math.PI / 2), curvedMistMat);
-        uPlunge.position.set(drop.x + Math.sin(drop.yaw) * (runFwd * 0.58), drop.yBot + 0.07, drop.z + Math.cos(drop.yaw) * (runFwd * 0.58));
-        uPlunge.rotation.y = drop.yaw; uPlunge.matrixAutoUpdate = false; uPlunge.updateMatrix();
-        curvedGroup.add(uPlunge);
+        wObj.position.set(drop.x - Math.sin(drop.yaw) * (runFwd * 0.42), (drop.yTop + drop.yBot) * 0.5, drop.z - Math.cos(drop.yaw) * (runFwd * 0.42));
+        wObj.rotation.set(0, drop.yaw, 0, 'XYZ'); wObj.updateMatrix();
+        uFallGs.push(buildCurvedWaterfallGeometry(wCurv, hCurv, runFwd).applyMatrix4(wObj.matrix));
+        wObj.position.set(drop.x + Math.sin(drop.yaw) * (runFwd * 0.58), drop.yBot + 0.07, drop.z + Math.cos(drop.yaw) * (runFwd * 0.58));
+        wObj.updateMatrix(); wMat4.copy(wObj.matrix);
+        uMistGs.push(new THREE.PlaneGeometry(wCurv * 1.42, wCurv * 1.08).rotateX(-Math.PI / 2).applyMatrix4(wMat4));
+      }
+      for (const [grp, gs, mat, wn] of [[classicGroup, cFallGs, classicFallMat, false], [classicGroup, cMistGs, classicMistMat, false], [curvedGroup, uFallGs, curvedFallMat, true], [curvedGroup, uMistGs, curvedMistMat, false]] as const) {
+        const m = new THREE.Mesh(mergeWaterGeos([...gs], wn), mat); m.matrixAutoUpdate = false; m.updateMatrix(); grp.add(m);
       }
       this.classicFallsGroup = classicGroup; this.curvedFallsGroup = curvedGroup;
       this.waterGroup.add(classicGroup, curvedGroup);
@@ -1503,55 +1492,47 @@ export class WorldStreamer {
     const fountains = zone.instances.filter((i) => i.asset === 'prop_town_fountain_plaza');
     if (fountains.length > 0) {
       const poolMat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-        uniforms: {},
-        vertexShader: `varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { uTime },
+        vertexShader: `varying vec2 vP; void main() { vP = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `uniform float uTime; varying vec2 vP; void main() {
-          float r = length(vP);
-          float ring = 0.5 + 0.5 * sin(r * 24.0 - uTime * 5.2);
-          float sp = 0.0;
-          for (int k = 0; k < 4; k++) {
-            float a = float(k) * 1.5707963;
-            float d = length(vP - vec2(cos(a), sin(a)) * 0.56);
-            float w = fract(d * 4.5 - uTime * 1.45);
-            sp += smoothstep(0.28, 0.0, d) * (smoothstep(0.65, 0.92, w) * 0.65 + smoothstep(0.11, 0.0, d) * 0.85);
-          }
-          vec3 col = mix(vec3(0.10, 0.52, 0.64), vec3(0.32, 0.78, 0.88), ring * 0.55);
-          col = mix(col, vec3(0.92, 0.98, 1.0), clamp(sp, 0.0, 0.9));
+          float r = length(vP), ring = 0.5 + 0.5 * sin(r * 24.0 - uTime * 5.2), sp = 0.0;
+          for (int k = 0; k < 4; k++) { float a = float(k) * 1.5707963, d = length(vP - vec2(cos(a), sin(a)) * 0.56), w = fract(d * 4.5 - uTime * 1.45); sp += smoothstep(0.28, 0.0, d) * (smoothstep(0.65, 0.92, w) * 0.65 + smoothstep(0.11, 0.0, d) * 0.85); }
+          vec3 col = mix(mix(vec3(0.10, 0.52, 0.64), vec3(0.32, 0.78, 0.88), ring * 0.55), vec3(0.92, 0.98, 1.0), clamp(sp, 0.0, 0.9));
           gl_FragColor = vec4(col, 0.86);
         }`,
       });
-      poolMat.uniforms.uTime = uTime;
       const jetMat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, side: THREE.DoubleSide,
-        uniforms: {},
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime },
         vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `uniform float uTime; varying vec2 vUv; void main() {
-          float flow = 0.5 + 0.5 * sin(vUv.x * 26.0 - uTime * 11.5);
-          float froth = smoothstep(0.35, 0.88, flow) * 0.65 + smoothstep(0.75, 1.0, vUv.x) * 0.45;
-          vec3 col = mix(vec3(0.38, 0.82, 0.94), vec3(0.95, 0.99, 1.0), clamp(froth, 0.0, 0.95));
-          gl_FragColor = vec4(col, 0.88);
+          float flow = 0.5 + 0.5 * sin(vUv.x * 26.0 - uTime * 11.5), froth = smoothstep(0.35, 0.88, flow) * 0.65 + smoothstep(0.75, 1.0, vUv.x) * 0.45;
+          gl_FragColor = vec4(mix(vec3(0.38, 0.82, 0.94), vec3(0.95, 0.99, 1.0), clamp(froth, 0.0, 0.95)), 0.88);
         }`,
       });
-      jetMat.uniforms.uTime = uTime;
-      const poolGeo = new THREE.CircleGeometry(0.82, 8).rotateX(-Math.PI / 2).rotateY(Math.PI / 8);
+      const basePool = new THREE.CircleGeometry(0.82, 8).rotateX(-Math.PI / 2).rotateY(Math.PI / 8);
+      const bpa = basePool.getAttribute('position'), buv = basePool.getAttribute('uv');
+      for (let i = 0; i < bpa.count; i++) buv.setXY(i, bpa.getX(i), bpa.getZ(i));
+      basePool.translate(0, 0.72, 0);
       const jetCurves = [0, 1, 2, 3].map((k) => {
         const a = (k * Math.PI) / 2, ca = Math.cos(a), sa = Math.sin(a);
         return new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(ca * 0.25, 1.38, sa * 0.25), new THREE.Vector3(ca * 0.46, 1.32, sa * 0.46), new THREE.Vector3(ca * 0.56, 0.70, sa * 0.56)), 12, 0.028, 6, false);
       });
+      const fPoolGs: THREE.BufferGeometry[] = [], fJetGs: THREE.BufferGeometry[] = [], fObj = new THREE.Object3D();
       for (const fi of fountains) {
-        const sc = fi.scale || 1, fg = new THREE.Group(), pm = new THREE.Mesh(poolGeo, poolMat);
-        fg.position.set(fi.x, computeSnappedY(zone, fi), fi.z); fg.rotation.y = fi.yaw || 0; fg.scale.setScalar(sc); pm.position.y = 0.72; pm.matrixAutoUpdate = false; pm.updateMatrix(); fg.add(pm);
-        for (const jg of jetCurves) { const jm = new THREE.Mesh(jg, jetMat); jm.matrixAutoUpdate = false; jm.updateMatrix(); fg.add(jm); }
-        fg.matrixAutoUpdate = false; fg.updateMatrix(); this.waterGroup.add(fg);
+        fObj.position.set(fi.x, computeSnappedY(zone, fi), fi.z); fObj.rotation.set(0, fi.yaw || 0, 0); fObj.scale.setScalar(fi.scale || 1); fObj.updateMatrix();
+        fPoolGs.push(basePool.clone().applyMatrix4(fObj.matrix));
+        for (const jg of jetCurves) fJetGs.push(jg.clone().applyMatrix4(fObj.matrix));
       }
+      basePool.dispose(); for (const jg of jetCurves) jg.dispose();
+      const pm = new THREE.Mesh(mergeWaterGeos(fPoolGs), poolMat), jm = new THREE.Mesh(mergeWaterGeos(fJetGs), jetMat);
+      pm.matrixAutoUpdate = jm.matrixAutoUpdate = false; pm.updateMatrix(); jm.updateMatrix(); this.waterGroup.add(pm, jm);
     }
     const mills = zone.instances.filter((i) => i.asset === 'terrain_watermill');
     for (const mi of mills) {
       const sc = mi.scale || 1, my = computeSnappedY(zone, mi), s = rivers!.nearestSample(mi.x, mi.z).sample;
       const dir = s.tx * Math.sin(mi.yaw) + s.tz * Math.cos(mi.yaw) >= 0 ? 1 : -1, speed = -dir * 1.25;
       const splashMat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { uDir: { value: dir } },
+        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { uTime, uDir: { value: dir } },
         vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `uniform float uTime, uDir; varying vec2 vUv; void main() {
           vec2 p = vUv * 2.0 - 1.0; float env = smoothstep(1.0, 0.2, abs(p.x)) * smoothstep(1.0, 0.15, abs(p.y));
@@ -1561,7 +1542,6 @@ export class WorldStreamer {
           gl_FragColor = vec4(mix(vec3(0.45, 0.82, 0.92), vec3(0.95, 0.99, 1.0), clamp(churn + 0.35, 0.0, 1.0)), a * 0.85);
         }`,
       });
-      splashMat.uniforms.uTime = uTime;
       const sg = new THREE.Group(); sg.position.set(mi.x, waterY + 0.024, mi.z); sg.rotation.y = mi.yaw; sg.matrixAutoUpdate = false; sg.updateMatrix();
       const sm = new THREE.Mesh(new THREE.PlaneGeometry(0.88 * sc, 2.35 * sc).rotateX(-Math.PI / 2), splashMat);
       sm.position.set(1.08 * sc, 0, -0.02 * sc); sm.matrixAutoUpdate = false; sm.updateMatrix(); sg.add(sm); this.waterGroup.add(sg);
@@ -1610,7 +1590,7 @@ export class WorldStreamer {
   public rebuildPartyMiniatures(): void {
     const gen = ++this.partyRebuildGen; this.spawnedPartySig = gameStore.state.party.map((h) => `${h.classId}:${h.modelAsset}`).join('|');
     characterAnimator.clearByPrefix('hero_'); for (const vr of this.heroVisualRoots) if (vr) heroEquipmentVisuals.disposeHero(vr);
-    this.partyGroup.clear(); this.heroMeshes = []; this.heroVisualRoots = []; this.heroRings = []; this.heroHitProxies = []; this.lastHeroCoords = [];
+    this.partyGroup.clear(); this.heroMeshes = []; this.heroVisualRoots = []; this.heroRings = []; this.heroHitProxies = []; this.lastHeroCoords = []; this.lastHeroShadowCoords = [];
     const syncBundle = getCharAssetsSync();
     gameStore.state.party.forEach((hero, idx) => {
       const holder = new THREE.Group(), y = this.activeZone ? (isInteriorZone(this.activeZone.id) ? 0 : getZoneHeight(this.activeZone, hero.gridX, hero.gridZ)) : 7.5;
@@ -1695,7 +1675,11 @@ export class WorldStreamer {
         if (!last || Math.abs(last.x - hero.gridX) > 1e-5 || Math.abs(last.z - hero.gridZ) > 1e-5) {
           holder.position.set(hero.gridX, isInteriorZone(this.activeZone.id) ? 0 : getZoneHeight(this.activeZone, hero.gridX, hero.gridZ), hero.gridZ);
           this.lastHeroCoords[idx] = { x: hero.gridX, z: hero.gridZ };
-          eventBus.emit('scene:shadowsDirty');
+          const sh = this.lastHeroShadowCoords[idx], atTile = hero.gridX === Math.round(hero.gridX) && hero.gridZ === Math.round(hero.gridZ);
+          if (!sh || Math.hypot(hero.gridX - sh.x, hero.gridZ - sh.z) >= 0.14 || (atTile && (sh.x !== hero.gridX || sh.z !== hero.gridZ))) {
+            this.lastHeroShadowCoords[idx] = { x: hero.gridX, z: hero.gridZ };
+            eventBus.emit('scene:shadowsDirty');
+          }
         }
       }
       const ring = this.heroRings[idx];
@@ -1714,15 +1698,17 @@ export class WorldStreamer {
   }
   public hideDefeatedEnemy(instanceIndex: number): void { const e = this.spawnedProps.find((p) => p.index === instanceIndex); if (e) e.group.visible = false; }
   public forceStreamNow(focusX: number, focusZ: number, camDist = 24): void { this.lastStreamCheck = -1e9; this.updateStreaming(focusX, focusZ, performance.now(), 256, undefined, camDist, true); }
+  private resolveBatchPool(sub: ExtractedSubmesh, castShadow: boolean): BatchedPool | undefined {
+    if (sub.bucket === 'special' || !sub.batchedGeo) return undefined;
+    const poolKey: BatchPoolKey = sub.bucket === 'matte' ? (castShadow && sub.castShadow ? 'matteShadow' : 'matteNoShadow')
+      : sub.bucket === 'flock' && !(castShadow && sub.castShadow) && this.batchedPools.has('flockNoShadow') ? 'flockNoShadow' : sub.bucket;
+    return this.batchedPools.get(poolKey);
+  }
   private mountBucketSubmeshes(bucket: InstancedPropBucket, submeshes: ExtractedSubmesh[]): void {
-    const castShadow = shouldAssetCastShadow(bucket.asset);
-    const handles: Array<{ pool: BatchedPool; instIds: number[] }> = [], fallbacks: THREE.InstancedMesh[] = [];
+    const castShadow = shouldAssetCastShadow(bucket.asset), handles: BatchedHandle[] = [], fallbacks: THREE.InstancedMesh[] = [];
     for (const sub of submeshes) {
-      if (sub.bucket !== 'special' && sub.batchedGeo) {
-        const poolKey: BatchPoolKey = sub.bucket === 'matte' ? (castShadow && sub.castShadow ? 'matteShadow' : 'matteNoShadow') : sub.bucket;
-        const pool = this.batchedPools.get(poolKey);
-        if (pool) { handles.push({ pool, instIds: this.addBatchedInstances(pool, this.getOrAddBatchedGeometry(pool, sub.subKey, sub.batchedGeo), bucket.placements, sub.localMatrix) }); continue; }
-      }
+      const pool = this.resolveBatchPool(sub, castShadow);
+      if (pool && sub.batchedGeo) { handles.push({ pool, instIds: this.addBatchedInstances(pool, this.getOrAddBatchedGeometry(pool, sub.subKey, sub.batchedGeo), bucket.placements, sub.localMatrix) }); continue; }
       const im = new THREE.InstancedMesh(sub.geometry, sub.material, bucket.placements.length);
       im.castShadow = castShadow && sub.castShadow; im.receiveShadow = im.frustumCulled = true; im.matrixAutoUpdate = false;
       bucket.placements.forEach((p, i) => {
@@ -1734,6 +1720,23 @@ export class WorldStreamer {
     }
     bucket.batchedHandles = handles; bucket.fallbackMeshes = fallbacks; bucket.loaded = bucket.visible = true; bucket.loading = false;
     eventBus.emit('scene:shadowsDirty');
+  }
+  private setPoiBatchedVisible(entry: SpawnedProp, vis: boolean): void {
+    if (!entry.batchedHandles || entry.batchedVis === vis) return;
+    entry.batchedVis = vis;
+    for (const h of entry.batchedHandles) for (const id of h.instIds) h.pool.mesh.setVisibleAt(id, vis);
+  }
+  private mountStaticPoi(entry: SpawnedProp, submeshes: ExtractedSubmesh[]): void {
+    const castShadow = shouldAssetCastShadow(entry.inst.asset), sc = entry.inst.scale || 1, handles: BatchedHandle[] = [];
+    const place: StaticPlacement[] = [{ x: entry.group.position.x, y: entry.group.position.y, z: entry.group.position.z, yaw: entry.group.rotation.y, scale: sc }];
+    for (const sub of submeshes) {
+      const pool = this.resolveBatchPool(sub, castShadow);
+      if (pool && sub.batchedGeo) { handles.push({ pool, instIds: this.addBatchedInstances(pool, this.getOrAddBatchedGeometry(pool, sub.subKey, sub.batchedGeo), place, sub.localMatrix) }); continue; }
+      const m = new THREE.Mesh(sub.geometry, sub.material); m.applyMatrix4(sub.localMatrix); m.scale.multiplyScalar(sc);
+      m.castShadow = castShadow && sub.castShadow; m.receiveShadow = sub.receiveShadow; entry.group.add(m);
+    }
+    entry.batchedHandles = handles; entry.batchedVis = true; entry.loaded = true; entry.loading = false;
+    this.setPoiBatchedVisible(entry, entry.group.visible); eventBus.emit('scene:shadowsDirty');
   }
   private mountSpawnedEntity(entry: SpawnedProp, bundle: CharAssetBundle): void {
     const actor = createCharacterActor(bundle, entry.inst.asset, undefined, undefined, entry.inst.label), s = entry.inst.scale || 1;
@@ -1822,15 +1825,15 @@ export class WorldStreamer {
     const poiLoad = isOverworld && !radiusOverride ? (perfMode ? 96 : 128) + zoomBoost * 1.15 : loadRadius;
     const pendingEntities: Array<{ entry: SpawnedProp; prio: number }> = [];
     for (const entry of this.spawnedProps) {
-      if (!this.isSpawnedEntityActive(entry)) { entry.group.visible = false; continue; }
+      if (!this.isSpawnedEntityActive(entry)) { entry.group.visible = false; this.setPoiBatchedVisible(entry, false); continue; }
       const d = Math.hypot(entry.group.position.x - focusX, entry.group.position.z - focusZ);
       const isPoi = entry.kind === 'portal' || entry.kind === 'hearth' || entry.kind === 'chest', isCrit = CRITTER_ASSETS.has(entry.inst.asset);
       const eLoad = isPoi ? poiLoad : isCrit ? critLoad : entry.kind === 'wildlife' ? wildLoad : entLoad;
       const eHide = isPoi ? poiLoad + 16 : isCrit ? critLoad + 12 : entry.kind === 'wildlife' ? wildLoad + 12 : entHide;
       if (d <= eLoad) {
-        entry.group.visible = true;
+        entry.group.visible = true; this.setPoiBatchedVisible(entry, true);
         if (!entry.loaded && !entry.loading) pendingEntities.push({ entry, prio: isPoi ? -100 + d : entry.kind === 'wildlife' ? d + 15 : d });
-      } else if (d > eHide) entry.group.visible = false;
+      } else if (d > eHide) { entry.group.visible = false; this.setPoiBatchedVisible(entry, false); }
     }
     pendingEntities.sort((a, b) => a.prio - b.prio);
     const syncBundle = getCharAssetsSync(), charDeadline = performance.now() + (isSyncTransition ? 9 : 12);
@@ -1857,13 +1860,12 @@ export class WorldStreamer {
         }
       } else {
         entry.loading = true; queued++;
-        const syncTpl = this.resolvedModels.get(entry.inst.asset);
-        if (syncTpl) {
-          const clone = syncTpl.scene.clone(true); clone.scale.setScalar(entry.inst.scale || 1); entry.group.add(clone); entry.loaded = true; entry.loading = false; eventBus.emit('scene:shadowsDirty');
-        } else {
-          this.loadModelClone(entry.inst.asset).then((clone) => {
+        const syncSub = this.resolvedSubmeshes.get(entry.inst.asset);
+        if (syncSub) this.mountStaticPoi(entry, syncSub);
+        else {
+          this.loadAssetSubmeshes(entry.inst.asset).then((submeshes) => {
             if (this.activeZone !== activeZoneRef) { entry.loading = false; return; }
-            clone.scale.setScalar(entry.inst.scale || 1); entry.group.add(clone); entry.loaded = true; entry.loading = false; eventBus.emit('scene:shadowsDirty');
+            this.mountStaticPoi(entry, submeshes);
           }).catch(() => { entry.loading = false; });
         }
       }
@@ -1929,7 +1931,10 @@ export class WorldStreamer {
   public cullSceneToCamera(camera: THREE.Camera, sunDir?: THREE.Vector3, timeSec = 0): void {
     if (!this.activeZone) return;
     this.cullProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.cullFrustum.setFromProjectionMatrix(this.cullProj);
+    for (let i = 0; i < 6; i++) { const pl = this.cullFrustum.planes[i], o = i * 4; _mainCamPlanes[o] = pl.normal.x; _mainCamPlanes[o + 1] = pl.normal.y; _mainCamPlanes[o + 2] = pl.normal.z; _mainCamPlanes[o + 3] = pl.constant; }
+    _hasMainCamPlanes = true;
     const inCombat = gameStore.state.mode === 'combat', hasSun = Boolean(sunDir && sunDir.lengthSq() > 0.1);
+    if (hasSun) _mainSunDir.copy(sunDir!).normalize();
     const sx = hasSun ? -sunDir!.x * 8 : 0, sy = hasSun ? -sunDir!.y * 8 : 0, sz = hasSun ? -sunDir!.z * 8 : 0, fx = this.lastFocusX, fz = this.lastFocusZ;
     for (const sp of this.spawnedProps) {
       if (!sp.loaded || sp.group.children.length === 0) continue;
@@ -1940,6 +1945,11 @@ export class WorldStreamer {
       const wasIn = sp.group.userData._inRender !== false; sp.group.userData._inRender = inRender;
       const visChild = sp.group.children[0]; if (visChild) visChild.visible = inRender;
       if (inRender && !wasIn && (sp.kind === 'npc' || sp.kind === 'enemy' || sp.kind === 'wildlife')) characterAnimator.syncActorNow(`ent_${sp.index}`, timeSec);
+    }
+    for (const pm of this.pickupMeshes.values()) {
+      if (!pm.group.visible) continue;
+      const p = pm.group.position;
+      pm.visualRoot.visible = inCombat || pm.visualRoot === this.hoverOutlineFollowObj || this.cullFrustum.intersectsSphere(this.cullSph.set(this.cullSph.center.set(p.x, p.y + 0.8, p.z), 2.4));
     }
   }
   public pickAtNDC(ndcX: number, ndcY: number, camera: THREE.Camera): PickedWorldEntity | null {
@@ -2475,8 +2485,8 @@ export class WorldStreamer {
     this.microFlora.ensureFloraNear?.(focusX, focusZ, maxHorizD + 24);
     for (const ch of this.microFlora.chunks) {
       const vis = Math.hypot(ch.cx - focusX, ch.cz - focusZ) <= maxHorizD;
-      ch.visible = vis;
-      for (const m of ch.meshes) m.visible = vis;
+      if (this.microFlora.setChunkVisible) this.microFlora.setChunkVisible(ch, vis);
+      else { ch.visible = vis; for (const m of ch.meshes) m.visible = vis; }
     }
   }
   private refreshDynamicLightAnchors(focusX: number, focusZ: number, isOverworld: boolean, darkness: number): void {
@@ -2585,18 +2595,12 @@ export class WorldStreamer {
       const o0 = packed * 4, o1 = row1Base + o0;
       worldLightFieldData[o0] = a.x; worldLightFieldData[o0 + 1] = a.y; worldLightFieldData[o0 + 2] = a.z; worldLightFieldData[o0 + 3] = a.dist;
       this.lightTmpCol.setHex(a.hex);
-      worldLightFieldData[o1] = this.lightTmpCol.r * effInt;
-      worldLightFieldData[o1 + 1] = this.lightTmpCol.g * effInt;
-      worldLightFieldData[o1 + 2] = this.lightTmpCol.b * effInt;
-      worldLightFieldData[o1 + 3] = 1.0;
+      worldLightFieldData[o1] = this.lightTmpCol.r * effInt; worldLightFieldData[o1 + 1] = this.lightTmpCol.g * effInt; worldLightFieldData[o1 + 2] = this.lightTmpCol.b * effInt; worldLightFieldData[o1 + 3] = 1.0;
       packed++;
     }
     const splitIdx = Math.min(activePointCount, packed);
     worldLightFieldUniforms.uWorldLightRange.value.set(splitIdx, packed);
     if (packed > 0) worldLightFieldTex.needsUpdate = true;
-    if (needRank || packed !== this.lastPackedLightCount) {
-      this.lastPackedLightCount = packed;
-      rebuildWorldLightClusterGrid(focusX, focusZ, splitIdx, packed);
-    }
+    if (needRank || packed !== this.lastPackedLightCount) { this.lastPackedLightCount = packed; rebuildWorldLightClusterGrid(focusX, focusZ, splitIdx, packed); }
   }
 }
