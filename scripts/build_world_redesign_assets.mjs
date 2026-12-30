@@ -60,6 +60,16 @@ class AssetBuilder {
     g.computeVertexNormals();
     this.buckets[bucket].push({ geo: g, rgb: hexToLinRgb(hex, shade) });
   }
+  prismX(w, xCenter, zyPts, hex, bucket = 'matte', shade = 1) {
+    const shape = new THREE.Shape();
+    zyPts.forEach(([pz, py], i) => (i === 0 ? shape.moveTo(-pz, py) : shape.lineTo(-pz, py)));
+    shape.closePath();
+    const g = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false });
+    g.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.PI * 0.5));
+    g.translate(xCenter - w * 0.5, 0, 0);
+    g.computeVertexNormals();
+    this.buckets[bucket].push({ geo: g, rgb: hexToLinRgb(hex, shade) });
+  }
   gableRoof(w, d, yBase, yPeak, zCenter, hexA, hexB, ridgeHex, overhangX = 0.24, overhangZ = 0.22) {
     const hw = w * 0.5, dy = yPeak - yBase;
     const ang = Math.atan2(dy, hw), len = Math.hypot(dy, hw) + overhangX;
@@ -1596,40 +1606,72 @@ const ASSETS = {
   },
 
   kit_cliff_stone_steps(b) {
-    // Carved weathered warm-grey limestone canyon staircase rising from z=+1.80 (y=0) up to z=-1.80 (y=1.85)
-    // Exact bounds: X=[-1.35, 1.35], Z=[-1.85, 1.85], Y=[-2.80, 2.05]
+    // Modular 12-step dressed Pyrenean limestone staircase rising uniformly from z=+1.80 (y=0) to z=-1.80 (y=1.85)
+    // Strict modular bounds: X=[-1.348, 1.348], Z=[-1.797, 1.797], Y=[-2.78, 2.25] (zero coplanar faces, seamless multi-flight chaining!)
     // Matches WalkSurfaceSpec: stair_ramp axis='z', x0=-0.92, x1=0.92, z0=-1.80, z1=1.80, lowPos=1.80, highPos=-1.80, yLow=0, yHigh=1.85
-    const rockBounds = { minX: -1.34, maxX: 1.34, minY: -2.80, maxY: 1.80, minZ: -1.84, maxZ: 1.84 };
-    const k = new KarstCluster(4617, { bounds: rockBounds, turfBlend: 0.0, ochre: 0.15, strataFreq: 2.0 });
-    // Blocky horizontally-stratified limestone bedrock base supporting the rising steps
-    k.slab({ x: 0.0, y: -0.60, z: -1.02, w: 2.66, h: 4.42, d: 1.64, taperTopX: 0.98, taperTopZ: 0.96, shearZ: 0, topSlopeZ: 0, strataStep: 0.09, chisel: 0.12 });
-    k.slab({ x: 0.0, y: -1.02, z: 0.06, w: 2.66, h: 3.62, d: 1.80, taperTopX: 0.98, taperTopZ: 0.96, shearZ: 0, topSlopeZ: 0, strataStep: 0.09, chisel: 0.12 });
-    k.slab({ x: 0.0, y: -1.42, z: 1.12, w: 2.64, h: 2.76, d: 1.46, taperTopX: 0.98, taperTopZ: 0.96, shearZ: 0, topSlopeZ: 0, strataStep: 0.08, chisel: 0.12 });
-    k.emitTo(b, 'matte');
+    const nSteps = 12, dz = 3.60 / nSteps, dy = 1.85 / nSteps, treadH = 0.048;
 
-    // 11 carved weathered warm-grey limestone stair treads across x in [-0.94, 0.94]
-    const nSteps = 11;
-    const dz = 3.60 / nSteps;
-    const dy = 1.85 / nSteps;
+    // 1. Watertight monolithic stepped riser core & deep sloped foundation skirt (strictly below every tread surface)
+    const riserPts = [[1.780, -2.78], [1.780, 0]];
     for (let i = 0; i < nSteps; i++) {
-      const zCenter = 1.80 - (i + 0.5) * dz;
-      const topY = (i + 1) * dy;
-      const treadH = dy + 0.24;
-      b.box(1.90, treadH, dz + 0.05, i % 2 === 0 ? PAL.karstHi : PAL.karstMid, 0, topY - treadH * 0.5, zCenter);
-      b.box(1.86, 0.06, 0.10, PAL.dirtA, 0, topY - 0.03, zCenter + dz * 0.44);
+      const zF = i === 0 ? 1.780 : +(1.80 - i * dz).toFixed(4);
+      const zB = i === nSteps - 1 ? -1.780 : +(1.80 - (i + 1) * dz).toFixed(4);
+      const rTop = +((i + 1) * dy - 0.026).toFixed(4);
+      riserPts.push([zF, rTop], [zB, rTop]);
     }
-    // Stepped weathered limestone dry-stone side parapets along x in [-1.34,-0.93] & [0.93,1.34]
-    const pSegs = 6;
-    const pdz = 3.64 / pSegs;
+    riserPts.push([-1.780, -2.78]);
+    b.prismX(1.790, 0, riserPts, PAL.stoneB);
+
+    // 2. 12 uniform courses of dressed ashlar stone tread slabs (alternating 3 & 4 stones, 10mm mortar joints, 22mm embedded in riser core)
+    const treadPal = [PAL.ashlarA, PAL.karstHi, PAL.ashlarB, PAL.quoin];
+    const totalW = 1.832, gapX = 0.010;
+    for (let i = 0; i < nSteps; i++) {
+      const topY = (i + 1) * dy;
+      const zBack = i === nSteps - 1 ? -1.796 : 1.80 - (i + 1) * dz - 0.015;
+      const zFront = i === 0 ? 1.797 : 1.80 - i * dz + 0.016;
+      const d = zFront - zBack, zMid = (zFront + zBack) * 0.5;
+      const nCols = i % 2 === 0 ? 3 : 4;
+      const stoneW = (totalW - (nCols - 1) * gapX) / nCols;
+      for (let c = 0; c < nCols; c++) {
+        const cx = -totalW * 0.5 + stoneW * 0.5 + c * (stoneW + gapX);
+        const hIdx = (i * 3 + c * 5) % treadPal.length;
+        const shade = 0.96 + ((i * 7 + c * 11) % 5) * 0.018;
+        b.box(stoneW, treadH, d, treadPal[hIdx], cx, topY - treadH * 0.5, zMid, 0, 'matte', 0, 0, shade);
+      }
+    }
+
+    // 3. Seamless stepped stone side cheek/parapet walls (exact stair pitch 1.85/3.60, zero end-drop notch for multi-flight chaining!)
+    const pSegs = 6, pdz = 3.60 / pSegs, pdy = 1.85 / pSegs;
+    const flankPal = [PAL.karstMid, PAL.stoneB, PAL.karstLo, PAL.quoin];
     for (const sx of [-1, 1]) {
-      for (let i = 0; i < pSegs; i++) {
-        const pz = 1.82 - (i + 0.5) * pdz;
-        const stepY = ((i + 0.5) / pSegs) * 1.85;
-        const topY = Math.min(1.98, stepY + 0.58 - (i === pSegs - 1 ? 0.26 : 0));
-        const baseY = stepY - 0.35;
-        const h = Math.max(0.45, topY - baseY);
-        b.box(0.40, h, pdz + 0.02, i % 2 === 0 ? PAL.karstMid : PAL.karstLo, sx * 1.14, baseY + h * 0.5, pz);
-        b.box(0.42, 0.10, pdz, PAL.karstHi, sx * 1.14, topY, pz);
+      const cheekPts = [[1.778, -2.78]];
+      for (let p = 0; p < pSegs; p++) {
+        const pzF = p === 0 ? 1.778 : +(1.80 - p * pdz).toFixed(4);
+        const pzB = p === pSegs - 1 ? -1.778 : +(1.80 - (p + 1) * pdz).toFixed(4);
+        const wTop = +((p + 1) * pdy + 0.34).toFixed(4);
+        cheekPts.push([pzF, wTop], [pzB, wTop]);
+      }
+      cheekPts.push([-1.778, -2.78]);
+      b.prismX(0.388, sx * 1.124, cheekPts, PAL.stoneA);
+
+      // 6 dressed coping capstones (embedded 22mm into cheek wall, 12mm mortar gap between caps)
+      for (let p = 0; p < pSegs; p++) {
+        const pzMid = 1.80 - (p + 0.5) * pdz;
+        const wTop = (p + 1) * pdy + 0.34;
+        b.box(0.432, 0.076, pdz - 0.012, p % 2 === 0 ? PAL.quoin : PAL.ashlarA, sx * 1.124, wTop + 0.016, pzMid);
+      }
+
+      // Coursed outer flank masonry relief blocks embedded 22mm into cheek wall outer face (|x| in [1.302, 1.346])
+      for (let r = 0; r < 4; r++) {
+        const yCenter = -2.10 + r * 0.54;
+        for (let c = 0; c < 4; c++) {
+          const zCenter = -1.32 + c * 0.88 + (r % 2 === 0 ? 0.04 : -0.04);
+          const pIdx = Math.min(pSegs - 1, Math.max(0, Math.floor((1.80 - zCenter) / pdz)));
+          const maxAllowedY = (pIdx + 1) * pdy + 0.10;
+          if (yCenter + 0.22 > maxAllowedY) continue;
+          const hex = flankPal[(r * 3 + c + (sx > 0 ? 1 : 0)) % flankPal.length];
+          b.box(0.044, 0.44, 0.76, hex, sx * 1.324, yCenter, zCenter, 0, 'matte', 0, 0, 0.94 + ((r + c) % 3) * 0.04);
+        }
       }
     }
   },
@@ -2131,8 +2173,10 @@ const ASSETS = {
   },
 };
 
+const onlyAssets = new Set(process.argv.slice(2));
 let count = 0;
 for (const [name, fn] of Object.entries(ASSETS)) {
+  if (onlyAssets.size > 0 && !onlyAssets.has(name)) continue;
   const b = new AssetBuilder();
   fn(b);
   const out = path.join(MODELS_DIR, `${name}.glb`);

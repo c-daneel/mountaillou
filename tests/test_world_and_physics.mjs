@@ -1013,6 +1013,89 @@ try {
     assert.equal(inProcRock, 0, `Found ${inProcRock} trees/bushes intersecting 3D procedural rock cliffs`);
   });
 
+  // 16. Stone staircase GLB zero Z-fighting + strict modular Z bounds + multi-flight end-to-end alignment & A* traversal
+  check('kit_cliff_stone_steps.glb has 0 coplanar Z-fighting overlaps and multi-flight staircases chain seamlessly without overlap', () => {
+    const tri2DOverlap = (ax0, ay0, ax1, ay1, ax2, ay2, bx0, by0, bx1, by1, bx2, by2) => {
+      let poly = [[ax0, ay0], [ax1, ay1], [ax2, ay2]];
+      const areaA = 0.5 * ((ax1 - ax0) * (ay2 - ay0) - (ax2 - ax0) * (ay1 - ay0));
+      if (Math.abs(areaA) < 1e-6) return 0; if (areaA < 0) poly.reverse();
+      let clip = [[bx0, by0], [bx1, by1], [bx2, by2]];
+      const areaB = 0.5 * ((bx1 - bx0) * (by2 - by0) - (bx2 - bx0) * (by1 - by0));
+      if (Math.abs(areaB) < 1e-6) return 0; if (areaB < 0) clip.reverse();
+      for (let e = 0; e < 3; e++) {
+        const p1 = clip[e], p2 = clip[(e + 1) % 3], ex = p2[0] - p1[0], ey = p2[1] - p1[1], next = [];
+        for (let i = 0; i < poly.length; i++) {
+          const cur = poly[i], prev = poly[(i + poly.length - 1) % poly.length];
+          const dCur = ex * (cur[1] - p1[1]) - ey * (cur[0] - p1[0]), dPrev = ex * (prev[1] - p1[1]) - ey * (prev[0] - p1[0]);
+          if (dCur >= -1e-6) {
+            if (dPrev < -1e-6) { const t = dPrev / (dPrev - dCur); next.push([prev[0] + (cur[0] - prev[0]) * t, prev[1] + (cur[1] - prev[1]) * t]); }
+            next.push(cur);
+          } else if (dPrev >= -1e-6) {
+            const t = dPrev / (dPrev - dCur); next.push([prev[0] + (cur[0] - prev[0]) * t, prev[1] + (cur[1] - prev[1]) * t]);
+          }
+        }
+        poly = next; if (poly.length < 3) return 0;
+      }
+      let a = 0;
+      for (let i = 1; i + 1 < poly.length; i++) a += 0.5 * Math.abs((poly[i][0] - poly[0][0]) * (poly[i + 1][1] - poly[0][1]) - (poly[i + 1][0] - poly[0][0]) * (poly[i][1] - poly[0][1]));
+      return a;
+    };
+    const buf = fs.readFileSync(path.join(ROOT, 'models', 'kit_cliff_stone_steps.glb')), jLen = buf.readUInt32LE(12);
+    const gltf = JSON.parse(buf.subarray(20, 20 + jLen).toString('utf8')), bin = buf.subarray(20 + jLen + 8);
+    const tris = [];
+    let minZ = Infinity, maxZ = -Infinity;
+    for (const m of gltf.meshes || []) for (const p of m.primitives) {
+      const pa = gltf.accessors[p.attributes.POSITION], pbv = gltf.bufferViews[pa.bufferView], poff = (pbv.byteOffset || 0) + (pa.byteOffset || 0);
+      const ia = gltf.accessors[p.indices], ibv = gltf.bufferViews[ia.bufferView], ioff = (ibv.byteOffset || 0) + (ia.byteOffset || 0);
+      const pos = new Float32Array(pa.count * 3); for (let i = 0; i < pos.length; i++) pos[i] = bin.readFloatLE(poff + i * 4);
+      for (let i = 2; i < pos.length; i += 3) { if (pos[i] < minZ) minZ = pos[i]; if (pos[i] > maxZ) maxZ = pos[i]; }
+      for (let t = 0; t < ia.count; t += 3) {
+        const i0 = ia.componentType === 5123 ? bin.readUInt16LE(ioff + t * 2) : bin.readUInt32LE(ioff + t * 4);
+        const i1 = ia.componentType === 5123 ? bin.readUInt16LE(ioff + (t + 1) * 2) : bin.readUInt32LE(ioff + (t + 1) * 4);
+        const i2 = ia.componentType === 5123 ? bin.readUInt16LE(ioff + (t + 2) * 2) : bin.readUInt32LE(ioff + (t + 2) * 4);
+        const x0 = pos[i0 * 3], y0 = pos[i0 * 3 + 1], z0 = pos[i0 * 3 + 2], x1 = pos[i1 * 3], y1 = pos[i1 * 3 + 1], z1 = pos[i1 * 3 + 2], x2 = pos[i2 * 3], y2 = pos[i2 * 3 + 1], z2 = pos[i2 * 3 + 2];
+        const cx = (y1 - y0) * (z2 - z0) - (z1 - z0) * (y2 - y0), cy = (z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0), cz = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0), len = Math.hypot(cx, cy, cz);
+        if (len < 1e-6) continue;
+        const nx = cx / len, ny = cy / len, nz = cz / len, d = nx * x0 + ny * y0 + nz * z0;
+        if (ny < -0.5) continue;
+        tris.push({ x0, y0, z0, x1, y1, z1, x2, y2, z2, nx, ny, nz, d, minX: Math.min(x0, x1, x2), maxX: Math.max(x0, x1, x2), minY: Math.min(y0, y1, y2), maxY: Math.max(y0, y1, y2), minZ: Math.min(z0, z1, z2), maxZ: Math.max(z0, z1, z2) });
+      }
+    }
+    assert.ok(minZ >= -1.8005 && maxZ <= 1.8005, `kit_cliff_stone_steps Z bounds [${minZ.toFixed(4)}, ${maxZ.toFixed(4)}] exceed [-1.80, +1.80]`);
+    let coplanarOverlaps = 0;
+    for (let i = 0; i < tris.length; i++) for (let j = i + 1; j < tris.length; j++) {
+      const A = tris[i], B = tris[j];
+      if (Math.abs(A.d - B.d) > 0.008) continue;
+      if (A.maxX < B.minX || B.maxX < A.minX || A.maxY < B.minY || B.maxY < A.minY || A.maxZ < B.minZ || B.maxZ < A.minZ) continue;
+      if (A.nx * B.nx + A.ny * B.ny + A.nz * B.nz < 0.97) continue;
+      const ax = Math.abs(A.nx), ay = Math.abs(A.ny), az = Math.abs(A.nz);
+      const ov = ay >= ax && ay >= az ? tri2DOverlap(A.x0, A.z0, A.x1, A.z1, A.x2, A.z2, B.x0, B.z0, B.x1, B.z1, B.x2, B.z2) : ax >= az ? tri2DOverlap(A.y0, A.z0, A.y1, A.z1, A.y2, A.z2, B.y0, B.z0, B.y1, B.z1, B.y2, B.z2) : tri2DOverlap(A.x0, A.y0, A.x1, A.y1, A.x2, A.y2, B.x0, B.y0, B.x1, B.y1, B.x2, B.y2);
+      if (ov > 0.001) coplanarOverlaps++;
+    }
+    assert.equal(coplanarOverlaps, 0, `kit_cliff_stone_steps.glb has ${coplanarOverlaps} coplanar Z-fighting triangle overlaps`);
+
+    // Verify exact multi-flight end-to-end alignment & A* traversal at Le Castellas (2 flights) and Montségur (3 flights)
+    const ow = canonicalWorld.zones.overworld, phys = getZonePhysics(ow);
+    for (const [region, expectedCount, gateLabel, startPt, goalPt] of [
+      ['montaillou', 2, 'Le Castellas South Gatehouse', [695, 530], [695, 515]],
+      ['montsegur_crag', 3, 'Montségur Ruined Gate Arch', [488, 165], [488, 144]],
+    ]) {
+      const flights = ow.instances.filter((i) => i.region === region && i.asset === 'kit_cliff_stone_steps').sort((a, b) => b.z - a.z);
+      assert.equal(flights.length, expectedCount, `${region}: expected ${expectedCount} flights, got ${flights.length}`);
+      const gate = ow.instances.find((i) => i.label === gateLabel);
+      assert.ok(gate, `Missing gate ${gateLabel}`);
+      for (const fl of flights) assert.ok(Math.abs(fl.x - gate.x) <= 0.05, `${region} stair x=${fl.x} misaligned from ${gateLabel} x=${gate.x}`);
+      for (let k = 1; k < flights.length; k++) {
+        const dz = flights[k - 1].z - flights[k].z, dy = flights[k].y - flights[k - 1].y, sc = flights[k].scale || 1;
+        assert.ok(Math.abs(dz - 3.60 * sc) <= 0.02, `${region} flight ${k - 1}->${k} Δz=${dz.toFixed(3)} != ${(3.60 * sc).toFixed(3)}`);
+        assert.ok(Math.abs(dy - 1.85 * sc) <= 0.02, `${region} flight ${k - 1}->${k} Δy=${dy.toFixed(3)} != ${(1.85 * sc).toFixed(3)}`);
+      }
+      const pathPts = phys.findWorldPath(startPt[0], startPt[1], goalPt[0], goalPt[1], 12000);
+      assertIntegerGridPath(pathPts, `${region} stairs traversal`);
+      assert.ok(Math.hypot(pathPts.at(-1).x - goalPt[0], pathPts.at(-1).z - goalPt[1]) <= 0.5, `${region} stairs traversal stopped short at (${pathPts.at(-1).x},${pathPts.at(-1).z})`);
+    }
+  });
+
   console.log(`  Summary: ${passed} world & physics regression checks passed across ${SEEDS.length} seeds + dungeons + interiors.`);
 } finally {
   if (fs.existsSync(tmpBundle)) fs.unlinkSync(tmpBundle);
