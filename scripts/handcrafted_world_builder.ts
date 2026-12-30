@@ -663,8 +663,8 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   // Carve lush sloping flanking valleys East & West of Montaillou's rocky promontory spur (natural green/rock slopes, ZERO vertical foreground walls!)
   flattenDisc(ctx.height, ctx.W, ctx.D, cx - 48, cz + 16, 23.0, 14.0, 32.0, ctx.rivers, ctx.padLock, 0.72);
   flattenDisc(ctx.height, ctx.W, ctx.D, cx + 50, cz + 16, 23.0, 14.0, 32.0, ctx.rivers, ctx.padLock, 0.72);
-  // Steep 4-tier terraced la solane mountain spur: Carnesses (24.5m) -> Lower (32.0m) -> Market (34.2m) -> Upper Parish (35.92m) -> Le Castellas Crag (41.05m)!
-  const hLow = 34.2, hMid = hLow + 1.72, hSouth = 32.0, hCrag = 41.05;
+  // Steep 4-tier terraced la solane mountain spur: Carnesses (24.5m) -> Lower (32.48m) -> Market (34.2m) -> Upper Parish (35.92m) -> Le Castellas Crag (41.05m)!
+  const hLow = 34.2, hMid = hLow + 1.72, hSouth = +(hLow - 1.72).toFixed(2), hCrag = 41.05;
   flattenDisc(ctx.height, ctx.W, ctx.D, cx, cz - 2.0, hLow - 2.2, 22.0, 34.0, ctx.rivers, ctx.padLock, 0.75);
   const cryptX = cx - 9.2, cryptZ = cz - 26.5;
   // 1. Sculpt sheer narrow rocky summit spine for intact 1310 Le Castellas + real 5.5m rock-cut NE dry ditch + grand 2-flight medieval stone staircase!
@@ -736,46 +736,67 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   for (let pz = stBotZ; pz <= cz - 3.6; pz += 1.0) paintRoadDisc(ctx, cx, pz, 1.45, 4, true);
   // Wide, smooth, rock-free eastern ridge trail descending from NE Ditch Bridge headland (41.05m) down to Montaillou East Gate road!
   gradeMontaillouEastRidgeTrail(ctx, cx, cz, hCrag, hMid, hLow, false);
-  // 2. Sculpt Montaillou's lower south terrace, middle market terrace & upper parish terrace
-  flattenRect(ctx.height, ctx.W, ctx.D, cx, cz + 18.1, 18.5, 4.8, hSouth, 7.5, ctx.rivers, ctx.padLock);
-  flattenRect(ctx.height, ctx.W, ctx.D, cx, cz + 7.2, 20.0, 7.2, hLow, 9.5, ctx.rivers, ctx.padLock);
+  // 2. Sculpt Montaillou's lower south terrace, middle market terrace & upper parish terrace (dead-level shelves locked at hSouth / hLow / hMid!)
+  flattenRect(ctx.height, ctx.W, ctx.D, cx, cz + 18.2, 19.0, 4.4, hSouth, 7.5, ctx.rivers, ctx.padLock);
+  flattenRect(ctx.height, ctx.W, ctx.D, cx, cz + 6.4, 19.5, 6.4, hLow, 8.5, ctx.rivers, ctx.padLock);
   flattenRect(ctx.height, ctx.W, ctx.D, cx, cz - 6.0, 18.0, 4.8, hMid, 7.2, ctx.rivers, ctx.padLock);
-  // Smooth central cobbled street ramp connecting South Gate (hSouth) up to Market Terrace (hLow) without locking nearby Ostal foundations
-  for (let s = 0; s <= 18; s++) {
-    const t = s / 18, rx = lerp(cx + 1.0, cx + 1.2, t), rz = lerp(cz + 21.8, cz + 11.2, t);
-    gradeBridgeAbutment(ctx, rx, rz, lerp(hSouth, hLow, t), 2.2, 3.4, true, false);
+  // Lock Upper Parish Terrace (dz=-11..-2) flat at hMid, retaining step (dz=-1), Middle Market Terrace (dz=0..13) flat at hLow, and Lower South Terrace + Lower Road (dz=14..22) dead-level at hSouth!
+  for (let dz = -11; dz <= -2; dz++) {
+    const hw = Math.floor(lerp(17.2, 19.8, clamp((dz + 12.6) / 13.1, 0, 1)));
+    const row = Math.round(cz + dz) * ctx.W;
+    for (let dx = -hw; dx <= hw; dx++) { const idx = row + Math.round(cx + dx); ctx.height[idx] = hMid; ctx.padLock[idx] = 2; }
   }
-  for (let dx = -16; dx <= 16; dx++) {
-    const x = Math.round(cx + dx);
-    if (Math.abs(dx) <= 1) continue;
-    for (let dz = 0; dz <= 3; dz++) ctx.height[Math.round(cz + dz) * ctx.W + x] = hLow;
-    for (let dz = -5; dz <= -2; dz++) ctx.height[Math.round(cz + dz) * ctx.W + x] = hMid;
-    ctx.height[Math.round(cz - 1) * ctx.W + x] = lerp(hMid, hLow, 0.55);
+  {
+    const row = Math.round(cz - 1) * ctx.W;
+    for (let dx = -19; dx <= 19; dx++) {
+      const idx = row + Math.round(cx + dx);
+      ctx.height[idx] = Math.abs(dx) <= 1 ? lerp(hLow, hMid, 0.42) : lerp(hMid, hLow, 0.55);
+      ctx.padLock[idx] = 2;
+    }
   }
-  for (let dx = -1; dx <= 1; dx++) {
-    const x = Math.round(cx + dx);
-    ctx.height[Math.round(cz + 2) * ctx.W + x] = hLow;
-    ctx.height[Math.round(cz + 1) * ctx.W + x] = hLow;
-    ctx.height[Math.round(cz) * ctx.W + x] = hLow;
-    ctx.height[Math.round(cz - 1) * ctx.W + x] = lerp(hLow, hMid, 0.42);
-    ctx.height[Math.round(cz - 2) * ctx.W + x] = hMid;
+  for (let dz = 0; dz <= 13; dz++) {
+    const hw = dz <= 10 ? 16 : 20;
+    const row = Math.round(cz + dz) * ctx.W;
+    for (let dx = -hw; dx <= hw; dx++) { const idx = row + Math.round(cx + dx); ctx.height[idx] = hLow; ctx.padLock[idx] = 2; }
   }
-  for (let dz = -2; dz <= 2; dz++) for (let dx = -15; dx <= 15; dx++) ctx.padLock[Math.round(cz + dz) * ctx.W + Math.round(cx + dx)] = 2;
+  for (let dz = 14; dz <= 22; dz++) {
+    const hw = Math.floor(dz <= 14.5 ? 20.2 : lerp(20.2, 15.6, clamp((dz - 14.5) / 7.9, 0, 1)));
+    const row = Math.round(cz + dz) * ctx.W;
+    for (let dx = -hw; dx <= hw; dx++) { const idx = row + Math.round(cx + dx); ctx.height[idx] = hSouth; ctx.padLock[idx] = 2; }
+  }
+  // Gentle 3-row grass apron outside the South Castrum Wall (z=558..560) so zero cliff facets spawn flanking Montaillou South Gate
+  for (const [dz, drop, lock] of [[23, 0.32, 2], [24, 0.78, 2], [25, 1.32, 1]] as Array<[number, number, number]>) {
+    const row = Math.round(cz + dz) * ctx.W;
+    for (let dx = -16; dx <= 16; dx++) {
+      const idx = row + Math.round(cx + dx);
+      ctx.height[idx] = hSouth - drop;
+      ctx.padLock[idx] = lock;
+    }
+  }
+  // Recess terrain strictly beneath Lower Terrace Stairs (cx + 1.0, cz + 12.70) so treads never clip terrain while z=550..551 stays 100% level at hSouth
+  for (let ox = -1; ox <= 1; ox++) {
+    const gx = Math.round(cx + 1 + ox);
+    const i12 = Math.round(cz + 12) * ctx.W + gx, i13 = Math.round(cz + 13) * ctx.W + gx;
+    ctx.height[i12] = lerp(hSouth, hLow, 0.50); ctx.padLock[i12] = 2; ctx.tileType[i12] = 4;
+    ctx.height[i13] = hSouth; ctx.padLock[i13] = 2; ctx.tileType[i13] = 4;
+  }
   paintTileRect(ctx, cx, cz + 4, 19.0, 16.5, 0);
   paintTileRect(ctx, cx + 0.5, cz - 23.8, 10.5, 6.2, 6);
-  const lane: Array<[number, number]> = [[cx + 1.0, cz + 22.1], [cx + 1.5, cz + 12.5], [cx - 1.5, cz + 8.5], [cx - 0.5, cz + 5.0], [cx, cz + 2.0]];
+  const lane: Array<[number, number]> = [[cx + 0.7, cz + 22.4], [cx + 1.0, cz + 15.2], [cx + 1.0, cz + 11.0], [cx - 1.2, cz + 8.5], [cx - 0.5, cz + 5.0], [cx, cz + 2.0]];
   for (let i = 0; i < lane.length - 1; i++) for (let s = 0; s <= 12; s++) paintRoadDisc(ctx, lerp(lane[i][0], lane[i + 1][0], s / 12), lerp(lane[i][1], lane[i + 1][1], s / 12), 2.1, 4, true);
   paintRoadDisc(ctx, cx + 1.4, cz + 6.4, 3.0, 4, true);
   for (let x = cx - 19.5; x <= cx + 19.5; x += 1.4) paintRoadDisc(ctx, x, cz + 6.8 + Math.sin((x - cx) * 0.20) * 0.9, 1.45, 4, true);
-  for (let x = cx - 13.0; x <= cx + 12.2; x += 1.2) paintRoadDisc(ctx, x, cz + 15.0, 1.35, 6, true);
+  for (let x = cx - 16.6; x <= cx + 16.6; x += 1.1) paintRoadDisc(ctx, x, cz + 15.2, 1.48, 6, true);
   for (let x = cx - 12.6; x <= cx + 12.6; x += 1.2) paintRoadDisc(ctx, x, cz - 3.6 - Math.cos(((x - cx) / 13) * Math.PI * 0.5) * 0.9 + 0.5, 1.45, 4, true);
   for (let z = cz - 3.5; z <= cz + 3.0; z += 0.8) paintRoadDisc(ctx, cx, z, 1.4, 4, true);
   for (const [ox, oz, rad] of [[-7.6, 5.2, 1.8], [7.2, 5.2, 1.8], [4.6, -5.8, 1.8], [-4.4, -5.4, 1.8]] as Array<[number, number, number]>) paintTileDisc(ctx, cx + ox, cz + oz, rad, 5, true);
   placeInst(ctx, 'kit_stone_staircase_wide', cx, cz - 0.1, 0, 1.0, 'montaillou', 'Parish Terrace Stairs', { yOverride: hLow, skipOcc: true });
   ctx.occ.addClearBox(cx, cz - 0.1, 0, 2.0, 3.2, 'stairs');
-  for (const wx of [-3.6, -7.6, -11.6, 3.6, 7.6, 11.6]) placeInst(ctx, 'kit_retaining_wall_straight', cx + wx, cz - 0.85, 0, 1.0, 'montaillou', undefined, { yOverride: hLow, occRadius: 1.6 });
+  placeInst(ctx, 'kit_stone_staircase_wide', cx + 1.0, cz + 12.70, 0, 1.0, 'montaillou', 'Lower Terrace Stairs', { yOverride: hSouth, skipOcc: true });
+  ctx.occ.addClearBox(cx + 1.0, cz + 12.70, 0, 2.0, 2.4, 'stairs');
+  for (const wx of [-18.2, -14.8, -11.4, -7.5, -3.6, 3.6, 7.5, 11.4, 14.8, 18.2]) placeInst(ctx, 'kit_retaining_wall_straight', cx + wx, cz - 0.85, 0, 1.0, 'montaillou', undefined, { yOverride: hLow, occRadius: 1.6 });
   for (const wx of [-12.0, -8.0, -4.4, 4.4, 8.0, 12.0]) placeInst(ctx, 'kit_retaining_wall_straight', cx + wx, cz - 12.2, 0, 1.0, 'montaillou', undefined, { yOverride: hMid, occRadius: 1.35 });
-  for (const wx of [-14.2, -10.2, -6.2, -2.4, 5.2, 9.2, 13.2]) placeInst(ctx, 'kit_retaining_wall_straight', cx + wx, cz + 13.55, 0, 1.0, 'montaillou', undefined, { yOverride: hSouth, occRadius: 1.1 });
+  for (const wx of [-18.4, -14.4, -10.4, -6.4, -2.4, 4.4, 8.4, 12.4, 16.4, 18.5]) placeInst(ctx, 'kit_retaining_wall_straight', cx + wx, cz + 13.55, 0, 1.0, 'montaillou', undefined, { yOverride: hSouth, occRadius: 1.1 });
 
   // 3. ZERO-GAP CLOSED LOOP #1: Le Castellas Upper Bailey Curtain Wall (straight East curtain wall aligns NE Ditch Gate dead-center to Ditch Bridge!)
   const baileyPts: Array<[number, number]> = [
@@ -837,14 +858,14 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     ['bldg_upper_weaver_ostal', 11.2, -6.5, 10.4, -3.6, 1.08, "Upper Weaver's Ostal", udr],
     ['bldg_maury_shepherd_ostal', -8.0, 3.0, -7.6, 6.8, 1.08, 'Maury Shepherd Ostal', ldc],
     ['bldg_woodcutter_cottage', -13.8, 3.8, -13.2, 7.6, 1.06, 'West Lane Woodcutter Cottage', ldr],
-    ['bldg_southwest_ostal', -6.6, 11.4, -6.4, 7.0, 1.06, 'South-West Ostal', ldr],
-    ['bldg_west_pasture_ostal', -14.8, 11.6, -13.8, 7.2, 1.04, 'West Pasture Ostal', ldr],
+    ['bldg_southwest_ostal', -6.6, 10.6, -6.4, 7.0, 1.06, 'South-West Ostal', ldr],
+    ['bldg_west_pasture_ostal', -14.8, 10.6, -13.8, 7.2, 1.04, 'West Pasture Ostal', ldr],
     ['bldg_village_bakery', 7.4, 3.6, 7.2, 6.8, 1.12, "Village Baker's Ostal", ldc],
     ['bldg_east_lane_ostal', 13.4, 3.8, 13.0, 7.2, 1.06, 'East Lane Ostal', ldr],
-    ['bldg_southeast_ostal', 7.2, 11.4, 7.0, 7.0, 1.06, 'South-East Ostal', ldr],
-    ['bldg_east_pasture_ostal', 14.6, 11.4, 13.6, 7.2, 1.04, 'East Pasture Ostal', ldr],
-    ['bldg_southwest_ostal', -12.0, 18.4, -10.8, 15.0, 1.02, "Grazide Lizier's Ostal", sdr],
-    ['bldg_east_lane_ostal', 11.4, 18.4, 10.4, 15.0, 1.03, "Guillaume Fort's Ostal", sdr],
+    ['bldg_southeast_ostal', 7.2, 10.6, 7.0, 7.0, 1.06, 'South-East Ostal', ldr],
+    ['bldg_east_pasture_ostal', 14.6, 10.6, 13.6, 7.2, 1.04, 'East Pasture Ostal', ldr],
+    ['bldg_southwest_ostal', -12.0, 18.4, -10.8, 15.2, 1.02, "Grazide Lizier's Ostal", sdr],
+    ['bldg_east_lane_ostal', 11.4, 18.4, 10.4, 15.2, 1.03, "Guillaume Fort's Ostal", sdr],
   ] as Array<[string, number, number, number, number, number, string, PlaceOpts]>) {
     const b = placeInst(ctx, asset, cx + ox, cz + oz, yawToward(cx + ox, cz + oz, cx + tx, cz + tz), sc, 'montaillou', label, opts);
     connectDoorToTarget(ctx, b, cx + tx, cz + tz, 5, 1.35);
@@ -853,10 +874,10 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   for (const [asset, ox, oz, tx, tz, sc, padY, lbl] of [
     ['kit_occitan_ostal_a', -15.6, -6.4, -12.6, -3.6, 0.96, hMid, 'Belot Family Ostal'],
     ['kit_occitan_ostal_b', 15.6, -6.4, 12.4, -3.6, 0.96, hMid, 'Rives Weaver Ostal'],
-    ['kit_occitan_ostal_a', -16.2, 18.2, -12.8, 15.0, 0.94, hSouth, 'Azéma Stone Ostal'],
-    ['kit_occitan_ostal_b', 16.0, 18.2, 12.2, 15.0, 0.94, hSouth, 'Pourcel Hearth Ostal'],
-    ['kit_occitan_ostal_a', -2.8, 18.4, -1.6, 15.0, 0.92, hSouth, 'Fauré Shepherd Ostal'],
-    ['kit_occitan_ostal_b', 6.4, 18.4, 5.2, 15.0, 0.92, hSouth, 'Marty Drover Ostal'],
+    ['kit_occitan_ostal_a', -16.2, 18.2, -13.4, 15.2, 0.94, hSouth, 'Azéma Stone Ostal'],
+    ['kit_occitan_ostal_b', 16.0, 18.2, 13.2, 15.2, 0.94, hSouth, 'Pourcel Hearth Ostal'],
+    ['kit_occitan_ostal_a', -3.4, 18.4, -2.6, 15.2, 0.92, hSouth, 'Fauré Shepherd Ostal'],
+    ['kit_occitan_ostal_b', 6.4, 18.4, 5.4, 15.2, 0.92, hSouth, 'Marty Drover Ostal'],
   ] as Array<[string, number, number, number, number, number, number, string]>) {
     const kb = placeInst(ctx, asset, cx + ox, cz + oz, yawToward(cx + ox, cz + oz, cx + tx, cz + tz), sc, 'montaillou', lbl, { registerDoorway: true, padY, occRadius: 2.0, registerChimney: true });
     connectDoorToTarget(ctx, kb, cx + tx, cz + tz, 6, 1.35);
@@ -875,7 +896,7 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     const [ax, az, ah] = southRoadPts[i], [bx, bz, bh] = southRoadPts[i + 1];
     for (let s = 0; s <= 22; s++) {
       const t = s / 22, px = lerp(ax, bx, t), pz = lerp(az, bz, t);
-      gradeBridgeAbutment(ctx, px, pz, lerp(ah, bh, t), 2.3, 6.0, true, false);
+      gradeBridgeAbutment(ctx, px, pz, lerp(ah, bh, t), 2.6, 7.2, true, false);
       paintRoadDisc(ctx, px, pz, 1.75, 5, true);
     }
   }
@@ -911,7 +932,7 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     ['kit_market_stall_blue', -4.6, 10.6, 0.45, 0.92, 'Montaillou Wool & Linen Stall', { occRadius: 1.35 }],
     ['kit_market_stall_green', 5.2, 10.4, -0.45, 0.92, 'Alpine Herb & Cheese Stall', { occRadius: 1.35 }],
     ['prop_street_lantern_bench', -2.6, 2.8, 0.0, 0.95, undefined, { occRadius: 0.95 }],
-    ['prop_street_lantern_bench', 3.8, 12.2, -1.3, 0.95, undefined, { occRadius: 0.95 }],
+    ['prop_street_lantern_bench', 4.2, 11.8, -1.3, 0.95, undefined, { occRadius: 0.95 }],
     ['prop_woodpile_shed', -17.2, 7.6, 0.4, 0.96, undefined, { occRadius: 1.2 }],
     ['prop_laundry_garden_patch', -5.4, 19.2, 0.0, 0.96, undefined, { occRadius: 1.3 }],
     ['prop_laundry_garden_patch', 5.8, 19.2, 0.0, 0.96, undefined, { occRadius: 1.3 }],

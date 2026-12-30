@@ -164,7 +164,7 @@ export function getZoneCliffContext(zone: WorldZoneData): ZoneCliffContext {
     const sc = inst.scale || 1, yaw = inst.yaw || 0, cosY = Math.cos(yaw), sinY = Math.sin(yaw), [bx0, bx1, bz0, bz1] = resolveInstLocalBox(a, sc);
     const isRetain = a.startsWith('kit_retaining_wall'), isGate = isBlock && a.includes('gate');
     const isBldg = isBlock && (a.startsWith('bldg_') || a.startsWith('kit_occitan_') || a.startsWith('kit_alpine_') || a.startsWith('kit_comus_') || a.startsWith('kit_abbey_') || a === 'terrain_cottage' || a === 'terrain_tavern_inn' || a === 'terrain_smithy_forge');
-    const pad = isBridge ? 0.60 : isWallCrest ? 1.45 : isRetain ? 0.70 : isBldg ? 0.70 : 0.28;
+    const pad = isBridge ? 0.60 : isWallCrest ? 1.45 : isRetain ? 1.65 : isBldg ? 0.70 : 0.28;
     const x0 = bx0 - pad, x1 = bx1 + pad, z0 = bz0 - pad, z1 = isBldg ? bz1 + 1.65 : bz1 + pad;
     const ri = Math.ceil(Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)), Math.max(Math.abs(z0), Math.abs(z1))));
     const instY = inst.y ?? H[clamp(Math.round(inst.z), 0, D - 1) * W + clamp(Math.round(inst.x), 0, W - 1)];

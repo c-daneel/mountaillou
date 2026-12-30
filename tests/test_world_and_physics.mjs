@@ -1157,6 +1157,38 @@ try {
     checkDirectWalk(711, 542, 700, 511, 72, 'Montaillou Market -> East Gate -> Ridge Trail -> NE Ditch Bridge -> Bailey');
   });
 
+  // 19. Montaillou lower road is dead-level, rock-cliff-free across all 3 village terraces, and seamlessly stair-linked to Market Plaza
+  check('Montaillou town terraces have zero procedural rock cliffs and the lower road is dead-level & A*-walkable', () => {
+    const ow = canonicalWorld.zones.overworld, phys = getZonePhysics(ow), W = ow.width;
+    const townCliffFaces = selectCliffFaces(ow, { bounds: { x0: 678, x1: 712, z0: 525, z1: 556 } });
+    assert.equal(townCliffFaces.length, 0, `Expected 0 procedural cliff faces inside Montaillou village terraces (z=525..556), got ${townCliffFaces.length}`);
+    for (const gz of [550, 551]) {
+      for (let gx = 679; gx <= 711; gx++) {
+        const h = ow.height[gz * W + gx], tt = ow.tileType[gz * W + gx];
+        assert.ok(Math.abs(h - 32.48) <= 0.02, `Lower road (${gx},${gz}) height=${h.toFixed(3)} not level at 32.48m`);
+        assert.ok(tt === 4 || tt === 6, `Lower road (${gx},${gz}) tileType=${tt} not paved cobbles`);
+        assert.equal(phys.hitsProceduralRock(gx, gz, HERO_RADIUS), false, `Lower road (${gx},${gz}) hit by procedural cliff rock`);
+        if (gz === 550 || (gx >= 681 && gx <= 709)) assert.equal(phys.isPointWalkable(gx, gz, HERO_RADIUS), true, `Lower road (${gx},${gz}) not walkable`);
+      }
+    }
+    const lowerStairs = ow.instances.find((i) => i.region === 'montaillou' && i.label === 'Lower Terrace Stairs');
+    assert.ok(lowerStairs, 'Missing Lower Terrace Stairs in Montaillou');
+    const checkWalk = (sx, sz, gx, gz, maxSteps, label) => {
+      const pts = phys.findWorldPath(sx, sz, gx, gz, 15000);
+      assertIntegerGridPath(pts, label);
+      assert.ok(pts.length <= maxSteps, `${label}: took ${pts.length} steps (> ${maxSteps})`);
+      assert.ok(Math.hypot(pts.at(-1).x - gx, pts.at(-1).z - gz) <= 0.5, `${label}: stopped short at (${pts.at(-1).x},${pts.at(-1).z})`);
+      let cx = pts[0].x, cz = pts[0].z;
+      for (let i = 1; i < pts.length; i++) {
+        const res = phys.moveCircle(cx, cz, pts[i].x, pts[i].z, HERO_RADIUS);
+        assert.ok(Math.hypot(res.x - pts[i].x, res.z - pts[i].z) <= 0.25, `${label}: moveCircle stuck at (${cx.toFixed(2)},${cz.toFixed(2)}) -> (${pts[i].x},${pts[i].z})`);
+        cx = res.x; cz = res.z;
+      }
+    };
+    checkWalk(680, 550, 710, 550, 32, 'Montaillou Lower Road West -> East');
+    checkWalk(696, 560, 695, 542, 22, 'Montaillou South Gate -> Lower Road -> Lower Terrace Stairs -> Market');
+  });
+
   console.log(`  Summary: ${passed} world & physics regression checks passed across ${SEEDS.length} seeds + dungeons + interiors.`);
 } finally {
   if (fs.existsSync(tmpBundle)) fs.unlinkSync(tmpBundle);
