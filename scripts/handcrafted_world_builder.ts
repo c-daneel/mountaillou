@@ -422,10 +422,10 @@ function planAllRegions(ctx: GeneratorContext): Record<string, RegionSite> {
 // Stage 4A: 01 Montaillou Castrum, 01b Intact 1310 Le Castellas & 01c Chapelle Notre-Dame-de-Carnesses
 function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   const { x: cx, z: cz } = site, wh = makeWallHost(ctx);
-  // Raise towering 125..170m snow-streaked Pyrenean mountain massif BEHIND Le Castellas & flanking 75..105m forested valley ridges (media_1798584396571_80e2574f.jpg!)
+  // Raise dramatic pine-forested rocky Pyrenean massif behind Le Castellas (NW/N) while opening a sunlit valley vista to the NE toward distant snow peaks (media_1798584396571_80e2574f.jpg!)
   for (const [ox, oz, rad, add] of [
-    [-36, -68, 34, 58.0], [-12, -74, 38, 74.0], [22, -72, 40, 74.0], [54, -62, 38, 60.0],
-    [-64, -22, 32, 36.0], [66, -24, 36, 46.0], [-18, -104, 42, 82.0], [28, -108, 44, 86.0],
+    [-46, -86, 36, 54.0], [-10, -96, 40, 62.0], [48, -82, 34, 24.0], [76, -32, 34, 26.0],
+    [-68, -28, 34, 38.0], [-26, -138, 46, 84.0], [20, -148, 48, 92.0],
   ] as Array<[number, number, number, number]>) {
     sculptPeak(ctx.height, ctx.W, ctx.D, cx + ox, cz + oz, rad, add, ctx.rivers);
   }
@@ -595,6 +595,7 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   // 6. ZERO-GAP CLOSED LOOP #3: Downslope Chapelle Notre-Dame-de-Carnesses + Curved Dry-Stone Churchyard & Lich-Gate
   const chapX = cx + 6.5, chapZ = cz + 39.5, hChap = 25.5;
   flattenRect(ctx.height, ctx.W, ctx.D, chapX, chapZ, 12.8, 10.8, hChap, 11.5, ctx.rivers, ctx.padLock);
+  flattenDisc(ctx.height, ctx.W, ctx.D, chapX - 6.0, chapZ + 22.0, hChap - 3.2, 11.0, 18.0, ctx.rivers, ctx.padLock, 0.78);
   // Sweeping curved country lane climbing smoothly from Carnesses lich-gate (25.5m) up to Montaillou South Gate (32.0m)
   for (let s = 0; s <= 26; s++) {
     const t = s / 26, px = lerp(cx + 1.0, chapX, t) + Math.sin(t * Math.PI) * 2.8, pz = lerp(cz + 22.1, chapZ - 8.2, t);
@@ -693,9 +694,9 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
 // Stage 4B: 11 Valfoix — Polygonal Walled Market City, River Watergates & Walled Bishop's Ward
 function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
   const { x: cx, z: cz } = site, wh = makeWallHost(ctx);
-  // Sculpt scenic forested Ariège valley foothill ridges framing Valfoix far outside the walls (zero flat horizon!)
+  // Sculpt scenic forested Ariège valley foothill ridges framing Valfoix far outside the walls (open southern sightline!)
   for (const [ox, oz, rad, add] of [
-    [-76, -54, 42, 46.0], [18, -74, 44, 52.0], [88, -42, 40, 48.0], [86, 56, 40, 44.0], [-74, 64, 40, 42.0],
+    [-76, -54, 42, 46.0], [18, -74, 44, 52.0], [88, -42, 40, 48.0], [92, 72, 38, 38.0], [-86, 76, 38, 36.0],
   ] as Array<[number, number, number, number]>) {
     sculptPeak(ctx.height, ctx.W, ctx.D, cx + ox, cz + oz, rad, add, ctx.rivers);
   }
@@ -903,7 +904,7 @@ function sculptRegionalMountainBackdrops(ctx: GeneratorContext, sites: Record<st
   const sh = sites.shepherd_passes;
   for (const [ox, oz, add] of [[-34, -6, 54], [-24, -26, 68], [0, -34, 78], [24, -26, 68], [34, -6, 54]] as Array<[number, number, number]>) sp(sh.x + ox, sh.z + oz, 26, add);
   const pc = sites.pine_crossroads; sp(pc.x + 23.2, pc.z - 6.6, 20, 22.0);
-  const rs = sites.river_shrine; sp(rs.x - 32, rs.z - 22, 28, 42.0); sp(rs.x + 28, rs.z - 26, 30, 46.0);
+  const rs = sites.river_shrine; sp(rs.x - 36, rs.z - 28, 28, 44.0); sp(rs.x + 30, rs.z - 30, 30, 48.0);
   const sa = sites.sunken_abbey;
   for (const [ox, oz, add] of [[-32, -16, 46], [-24, -34, 56], [0, -38, 62], [24, -34, 56], [32, -16, 46]] as Array<[number, number, number]>) sp(sa.x + ox, sa.z + oz, 28, add);
   const wt = sites.watchtower_ridge; sp(wt.x, wt.z, 30, 20.0); sp(wt.x + 36, wt.z - 34, 34, 58.0);

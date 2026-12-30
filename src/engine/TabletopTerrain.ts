@@ -3,7 +3,7 @@ import { assetUrl } from '../core/dataLoader';
 import type { WorldZoneData } from '../core/types';
 import { getAssetFootprint } from '../world/footprints';
 import { ensureZoneTerrainUnpacked } from '../world/worldMath';
-import { getBatchedWorldMaterials, WORLD_LIGHT_FIELD_PARS_GLSL, worldLightFieldUniforms } from './MaterialEnhancer';
+import { WORLD_LIGHT_FIELD_PARS_GLSL, worldLightFieldUniforms } from './MaterialEnhancer';
 
 const SLOT_TABLE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 2, 9, 11, 7, 8, 6, 10];
 let cachedAtlasTex: THREE.Texture | null = null;
@@ -246,7 +246,6 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   return { group, chunks, dispose: () => { for (const g of allGeos) g.dispose(); leafMat.dispose(); } };
 }
 
-function srgbLinC(c: number): number { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
 function karstHash3(x: number, y: number, z: number): number {
   let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(z | 0, 2147483647)) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -322,117 +321,6 @@ function buildCliffExcludeMask(zone: WorldZoneData): Uint8Array {
   return mask;
 }
 
-// Weathered warm-grey Pyrenean karst limestone palette (linear RGB, harmonized with Le Castellas & Gorges concept art)
-const K_HI: [number, number, number] = [srgbLinC(0xbb / 255), srgbLinC(0xb4 / 255), srgbLinC(0xa6 / 255)];
-const K_MID: [number, number, number] = [srgbLinC(0x9f / 255), srgbLinC(0x98 / 255), srgbLinC(0x8a / 255)];
-const K_LO: [number, number, number] = [srgbLinC(0x7c / 255), srgbLinC(0x76 / 255), srgbLinC(0x69 / 255)];
-const K_CRV: [number, number, number] = [srgbLinC(0x62 / 255), srgbLinC(0x5c / 255), srgbLinC(0x51 / 255)];
-const K_OCH: [number, number, number] = [srgbLinC(0x9c / 255), srgbLinC(0x8d / 255), srgbLinC(0x72 / 255)];
-const K_TRF: [number, number, number] = [srgbLinC(0x6b / 255), srgbLinC(0x79 / 255), srgbLinC(0x3e / 255)];
-const K_SNW: [number, number, number] = [srgbLinC(0xeb / 255), srgbLinC(0xf1 / 255), srgbLinC(0xf8 / 255)];
-
-function buildChunkKarstCliffsGeo(
-  zone: WorldZoneData, excludeMask: Uint8Array, cx: number, cz: number, segX: number, segZ: number, cellStep: number
-): THREE.BufferGeometry {
-  const W = zone.width, D = zone.depth;
-  const pos: number[] = [], nrm: number[] = [], col: number[] = [];
-  const mix3 = (a: [number, number, number], b: [number, number, number], t: number): [number, number, number] => [
-    a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t,
-  ];
-  const pushTri = (
-    ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx0: number, cy0: number, cz0: number,
-    seedVal: number, ochreMix: number, strataGroove: number
-  ) => {
-    const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx0 - ax, vy = cy0 - ay, vz = cz0 - az;
-    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    const len = Math.hypot(nx, ny, nz);
-    if (len < 1e-5) return;
-    nx /= len; ny /= len; nz /= len;
-    const midY = (ay + by + cy0) / 3;
-    let rgb = ny > 0.35 ? mix3(K_MID, K_HI, Math.min(1, (ny - 0.35) * 1.45)) : mix3(K_LO, K_MID, Math.max(0, (ny + 0.45) / 0.8));
-    if (strataGroove > 0) rgb = mix3(rgb, K_CRV, strataGroove * 0.42);
-    if (ochreMix > 0) rgb = mix3(rgb, K_OCH, ochreMix * 0.28);
-    if (ny > 0.72) {
-      if (midY >= 108.0) rgb = mix3(rgb, K_SNW, Math.min(0.92, (midY - 108.0) / 24.0));
-      else if (midY < 102.0) rgb = mix3(rgb, K_TRF, Math.min(0.72, (ny - 0.72) * 2.8) * (0.45 + 0.55 * seedVal));
-    }
-    const shade = 0.90 + seedVal * 0.16;
-    const r = Math.min(1, rgb[0] * shade), g = Math.min(1, rgb[1] * shade), b = Math.min(1, rgb[2] * shade);
-    pos.push(ax, ay, az, bx, by, bz, cx0, cy0, cz0);
-    nrm.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
-    col.push(r, g, b, r, g, b, r, g, b);
-  };
-  const hAt = (x: number, z: number) => getTerrainHeightExact(zone, x, z);
-  const xEnd = Math.min(W - 3, cx + segX), zEnd = Math.min(D - 3, cz + segZ);
-  for (let gz = Math.max(2, cz); gz < zEnd; gz += cellStep) {
-    for (let gx = Math.max(2, cx); gx < xEnd; gx += cellStep) {
-      const r0 = karstHash3(gx * 3, 17, gz * 3), r1 = karstHash3(gx * 3 + 1, 29, gz * 3 + 2);
-      const r2 = karstHash3(gx * 3 + 2, 43, gz * 3 + 1), r3 = karstHash3(gx * 3 + 5, 61, gz * 3 + 7);
-      const wx = gx + (r0 - 0.5) * cellStep * 0.75, wz = gz + (r1 - 0.5) * cellStep * 0.75;
-      const ix = Math.round(wx), iz = Math.round(wz);
-      if (ix < 2 || ix >= W - 2 || iz < 2 || iz >= D - 2) continue;
-      const idx = iz * W + ix;
-      if (excludeMask[idx]) continue;
-      const tt = zone.tileType[idx];
-      const hC = hAt(wx, wz);
-      const hL = hAt(wx - 1.5, wz), hR = hAt(wx + 1.5, wz), hU = hAt(wx, wz - 1.5), hD = hAt(wx, wz + 1.5);
-      const gxH = (hR - hL) / 3.0, gzH = (hD - hU) / 3.0, slope = Math.hypot(gxH, gzH);
-      const isRockTile = tt === 7 || tt === 15;
-      if (slope < (isRockTile ? 0.25 : 0.42)) continue;
-      const invS = 1 / Math.max(slope, 1e-4), nx = -gxH * invS, nz = -gzH * invS, tx = nz, tz = -nx;
-      // Ensure downhill protrusion stays clear of excluded roads/water/buildings
-      const fxChk = Math.round(wx + nx * 1.4), fzChk = Math.round(wz + nz * 1.4);
-      if (fxChk >= 0 && fxChk < W && fzChk >= 0 && fzChk < D && excludeMask[fzChk * W + fxChk]) continue;
-      const hMax = Math.max(hC, hL, hR, hU, hD), hMin = Math.min(hC, hL, hR, hU, hD);
-      const strataWarp = karstNoise2(wx * 0.04, wz * 0.04) * 2.6 + Math.sin(wx * 0.025 - wz * 0.021) * 1.4;
-      const bedStep = 2.2 + karstNoise2(wx * 0.018 + 9, wz * 0.018 - 4) * 1.5;
-      const snappedTop = Math.round((hMax + strataWarp) / bedStep) * bedStep - strataWarp;
-      const topY = Math.min(hC + 1.45, Math.max(hC + 0.18, hMax * 0.45 + snappedTop * 0.55 + (r2 - 0.45) * 0.45));
-      const botY = hMin - Math.min(3.6, 1.25 + slope * 1.55);
-      const wHalf = cellStep * (0.80 + r2 * 0.44);
-      const dFront = Math.min(1.55, 0.42 + slope * 0.58) * (0.72 + r3 * 0.52);
-      const dBack = Math.max(1.75, cellStep * 0.88);
-      const ridgeBias = (r0 - 0.5) * wHalf * 0.65;
-      const ridgeOut = dFront * (1.18 + r1 * 0.34);
-      const topRecess = Math.min(0.65, 0.16 + (topY - botY) * 0.065);
-      const topTiltL = (r1 - 0.5) * 0.38, topTiltR = (r3 - 0.5) * 0.38;
-      // 5 bottom corners + 5 top corners forming a chiseled angular limestone crag block rooted deep in the hill
-      const blX = wx - tx * wHalf - nx * dBack, blZ = wz - tz * wHalf - nz * dBack;
-      const brX = wx + tx * wHalf - nx * dBack, brZ = wz + tz * wHalf - nz * dBack;
-      const flX = wx - tx * (wHalf * 0.96) + nx * dFront, flZ = wz - tz * (wHalf * 0.96) + nz * dFront;
-      const fmX = wx + tx * ridgeBias + nx * ridgeOut, fmZ = wz + tz * ridgeBias + nz * ridgeOut;
-      const frX = wx + tx * (wHalf * 0.96) + nx * dFront, frZ = wz + tz * (wHalf * 0.96) + nz * dFront;
-      const tlX = flX - nx * topRecess + tx * 0.14, tlZ = flZ - nz * topRecess + tz * 0.14;
-      const tmX = fmX - nx * (topRecess * 1.15), tmZ = fmZ - nz * (topRecess * 1.15);
-      const trX = frX - nx * topRecess - tx * 0.14, trZ = frZ - nz * topRecess - tz * 0.14;
-      const yTL = topY + topTiltL, yTM = topY + (r2 - 0.35) * 0.32, yTR = topY + topTiltR, yBL = topY + 0.12, yBR = topY + 0.12;
-      const ochre = karstNoise2(wx * 0.09 + 3.1, wz * 0.09 - 2.7), groove = r3 < 0.32 ? 0.85 : 0.15;
-      // Front-left & front-right vertical cleavage planes (2 quads = 4 tris)
-      pushTri(flX, botY, flZ, fmX, botY, fmZ, tmX, yTM, tmZ, r0, ochre, groove);
-      pushTri(flX, botY, flZ, tmX, yTM, tmZ, tlX, yTL, tlZ, r1, ochre, 0);
-      pushTri(fmX, botY, fmZ, frX, botY, frZ, trX, yTR, trZ, r2, ochre, groove);
-      pushTri(fmX, botY, fmZ, trX, yTR, trZ, tmX, yTM, tmZ, r3, ochre, 0);
-      // Left & right side fracture walls (4 tris)
-      pushTri(blX, botY, blZ, flX, botY, flZ, tlX, yTL, tlZ, r3, ochre, 0.3);
-      pushTri(blX, botY, blZ, tlX, yTL, tlZ, blX, yBL, blZ, r0, ochre, 0.2);
-      pushTri(frX, botY, frZ, brX, botY, brZ, brX, yBR, brZ, r1, ochre, 0.3);
-      pushTri(frX, botY, frZ, brX, yBR, brZ, trX, yTR, trZ, r2, ochre, 0.2);
-      // Stepped horizontal bedding shelf top (3 tris)
-      pushTri(blX, yBL, blZ, tlX, yTL, tlZ, tmX, yTM, tmZ, r1, ochre, 0);
-      pushTri(blX, yBL, blZ, tmX, yTM, tmZ, brX, yBR, brZ, r2, ochre, 0);
-      pushTri(brX, yBR, brZ, tmX, yTM, tmZ, trX, yTR, trZ, r0, ochre, 0);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  if (pos.length > 0) {
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.computeBoundingSphere();
-  }
-  return geo;
-}
-
 export interface TerrainChunkLOD { mesh: THREE.Mesh; cx: number; cz: number; tier: -1 | 0 | 1 | 2 | 3; setTier: (t: -1 | 0 | 1 | 2 | 3) => void; dispose: () => void; }
 const EMPTY_CHUNK_GEO = new THREE.BufferGeometry();
 
@@ -475,24 +363,25 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
     ...worldLightFieldUniforms,
   };
   const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  material.customProgramCacheKey = () => 'mont_terrain_lambert_v10_karst_wl1';
+  material.customProgramCacheKey = () => 'mont_terrain_lambert_v11_faceted_wl1';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nuniform float uWaterLevel, uIsOverworld;\nvarying vec3 vWPos, vWNorm; varying vec4 vTData; varying float vCliffAxis;`)
+      .replace('#include <common>', `#include <common>\nuniform float uWaterLevel, uIsOverworld;\nvarying vec3 vWPos, vWNorm, vViewPos; varying vec4 vTData; varying float vCliffAxis;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec4 wp = modelMatrix * vec4(transformed, 1.0); vec3 wn = normalize(mat3(modelMatrix) * objectNormal); vWPos = wp.xyz; vWNorm = wn;
         float macro1 = 0.91 + 0.09 * sin(wp.x * 0.042 + 0.5) * cos(wp.z * 0.048 - 0.3), macro2 = 0.96 + 0.04 * sin(wp.x * 0.19 - wp.z * 0.16);
         float slope = clamp(1.0 - wn.y, 0.0, 1.0);
-        float rockMix = smoothstep(0.22, 0.44, slope) * 0.97;
-        float snowMix = uIsOverworld > 0.5 ? smoothstep(106.0, 136.0, wp.y) * smoothstep(0.36, 0.72, wn.y) * 0.94 : 0.0;
-        float dryMask = smoothstep(uWaterLevel - 0.04, uWaterLevel + 0.16, wp.y), snowFade = uIsOverworld > 0.5 ? (1.0 - smoothstep(108.0, 134.0, wp.y)) : 1.0;
+        float rockMix = smoothstep(0.36, 0.66, slope) * 0.96;
+        float snowMix = uIsOverworld > 0.5 ? smoothstep(82.0, 114.0, wp.y) * smoothstep(0.26, 0.68, wn.y) * 0.95 : 0.0;
+        float dryMask = smoothstep(uWaterLevel - 0.04, uWaterLevel + 0.16, wp.y), snowFade = uIsOverworld > 0.5 ? (1.0 - smoothstep(84.0, 112.0, wp.y)) : 1.0;
         vTData = vec4(macro1 * macro2, rockMix, snowMix, smoothstep(0.72, 0.90, wn.y) * dryMask * snowFade * (1.0 - smoothstep(14.0, 26.0, length(cameraPosition - wp.xyz))));
-        vCliffAxis = abs(wn.x) >= abs(wn.z) ? 1.0 : 0.0;`);
+        vCliffAxis = abs(wn.x) >= abs(wn.z) ? 1.0 : 0.0;`)
+      .replace('#include <project_vertex>', `#include <project_vertex>\n        vViewPos = -mvPosition.xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D uBiomeAtlas, uBiomeMap; uniform vec2 uZoneSize; uniform float uGrid, uIsOverworld;
-        varying vec3 vWPos, vWNorm; varying vec4 vTData; varying float vCliffAxis;
+        varying vec3 vWPos, vWNorm, vViewPos; varying vec4 vTData; varying float vCliffAxis;
         ${WORLD_LIGHT_FIELD_PARS_GLSL}
         vec3 sampleBiomeCol(float slot, vec2 worldXZ) {
           float s = floor(slot + 0.5), col = mod(s, 4.0), row = floor(s / 4.0), scale = (s == 4.0 || s == 6.0 || s == 11.0) ? 0.54 : (s == 3.0 ? 0.42 : 0.28);
@@ -516,27 +405,34 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
           vec3 c11 = (s11 == s00) ? c00 : ((s11 == s10) ? c10 : ((s11 == s01) ? c01 : sampleBiomeCol(s11, vWPos.xz)));
           groundCol = mix(mix(c00, c10, w.x), mix(c01, c11, w.x), w.y);
         }
+        float isRockTile = step(6.5, s00) * step(s00, 7.5);
+        float rockMask = clamp(max(vTData.y, isRockTile * 0.82), 0.0, 1.0);
         if (uIsOverworld > 0.5) {
           float mDry = 0.5 + 0.5 * sin(vWPos.x * 0.028 + sin(vWPos.z * 0.024) * 1.8) * cos(vWPos.z * 0.032 - vWPos.x * 0.016);
           float mPatch = 0.5 + 0.5 * sin(vWPos.x * 0.11 + vWPos.z * 0.09) * cos(vWPos.x * 0.08 - vWPos.z * 0.13);
           float isTurf = step(max(max(s00, s10), max(s01, s11)), 2.5);
           vec3 sunMeadow = mix(vec3(0.42, 0.50, 0.22), vec3(0.66, 0.56, 0.26), smoothstep(0.24, 0.78, mDry * 0.65 + mPatch * 0.35));
-          vec3 heather = vec3(0.44, 0.42, 0.24);
-          sunMeadow = mix(sunMeadow, heather, smoothstep(42.0, 96.0, vWPos.y) * 0.38);
+          vec3 heather = vec3(0.46, 0.44, 0.26);
+          sunMeadow = mix(sunMeadow, heather, smoothstep(46.0, 92.0, vWPos.y) * 0.34);
           groundCol = mix(groundCol, groundCol * 0.64 + sunMeadow * 0.40, isTurf * 0.56);
           float isDirt = step(4.5, s00) * step(s00, 5.5) * step(4.5, s11) * step(s11, 5.5);
           float rutNoise = 0.5 + 0.5 * sin(vWPos.x * 1.7 + vWPos.z * 1.5 + mPatch * 3.0);
           groundCol *= mix(1.0, 0.90 + 0.14 * rutNoise, isDirt * 0.65);
         }
-        if (vTData.y > 0.01) {
-          vec2 cUV = (vCliffAxis > 0.5 ? vec2(vWPos.z, vWPos.y) : vec2(vWPos.x, vWPos.y)) * 0.38;
-          vec3 cliffCol = sampleBiomeCol(7.0, cUV) * 0.68 + sampleBiomeCol(7.0, cUV * 2.2 + vec2(0.31, 0.17)) * 0.32;
-          float bed = 0.5 + 0.5 * sin(vWPos.y * 1.85 + sin(vWPos.x * 0.08 + vWPos.z * 0.07) * 2.4);
-          float crack = smoothstep(0.34, 0.66, 0.5 + 0.5 * sin(vWPos.x * 0.72 + vWPos.y * 0.45) * cos(vWPos.z * 0.68 - vWPos.y * 0.38));
-          float strata = 0.84 + 0.14 * bed + 0.10 * crack;
-          cliffCol = mix(cliffCol, vec3(0.62, 0.59, 0.53), uIsOverworld * 0.42) * strata;
+        if (rockMask > 0.01) {
+          vec3 wFaceN = normalize(cross(dFdx(vWPos), dFdy(vWPos)));
+          if (dot(wFaceN, vWNorm) < 0.0) wFaceN = -wFaceN;
+          vec2 cUV = (vCliffAxis > 0.5 ? vec2(vWPos.z, vWPos.y) : vec2(vWPos.x, vWPos.y)) * 0.34;
+          vec3 cliffTex = sampleBiomeCol(7.0, cUV) * 0.65 + sampleBiomeCol(7.0, cUV * 2.1 + vec2(0.31, 0.17)) * 0.35;
+          float bed = 0.5 + 0.5 * sin(vWPos.y * 1.45 + sin(vWPos.x * 0.065 + vWPos.z * 0.055) * 2.8);
+          float crack = smoothstep(0.30, 0.70, 0.5 + 0.5 * sin(vWPos.x * 0.52 + vWPos.y * 0.38) * cos(vWPos.z * 0.48 - vWPos.y * 0.32));
+          float facetLight = 0.80 + 0.28 * clamp(wFaceN.y * 0.55 + (wFaceN.x * 0.55 + wFaceN.z * 0.35) * 0.45 + 0.25, 0.0, 1.0);
+          vec3 karstTone = mix(vec3(0.46, 0.44, 0.40), vec3(0.70, 0.67, 0.62), smoothstep(0.20, 0.82, bed * 0.55 + crack * 0.45));
+          vec3 cliffCol = mix(cliffTex, karstTone, uIsOverworld * 0.62) * facetLight;
+          float shelfMoss = smoothstep(0.62, 0.86, wFaceN.y) * (1.0 - smoothstep(76.0, 96.0, vWPos.y)) * uIsOverworld;
+          cliffCol = mix(cliffCol, vec3(0.42, 0.47, 0.24), shelfMoss * 0.48);
           if (uIsOverworld < 0.5) cliffCol *= 0.44;
-          groundCol = mix(groundCol, cliffCol, vTData.y);
+          groundCol = mix(groundCol, cliffCol, rockMask);
         }
         if (vTData.z > 0.01) groundCol = mix(groundCol, sampleBiomeCol(10.0, vWPos.xz), vTData.z);
         groundCol *= vTData.x;
@@ -545,18 +441,41 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
           groundCol = mix(groundCol, groundCol * 0.86, seam * vTData.w * 0.22);
         }
         diffuseColor.rgb = groundCol;`)
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+        if (uIsOverworld > 0.5 && rockMask > 0.05) {
+          vec3 vFaceN = normalize(cross(dFdx(vViewPos), dFdy(vViewPos)));
+          if (dot(vFaceN, normal) < 0.0) vFaceN = -vFaceN;
+          normal = normalize(mix(normal, vFaceN, rockMask * 0.90));
+        }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         reflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vWPos, vWNorm, uWorldLightRange.x, uWorldLightRange.y) * 0.38;`);
   };
   const group = new THREE.Group(), terrainMeshes: THREE.Mesh[] = [], terrainChunks: TerrainChunkLOD[] = [];
   const cliffExcludeMask = isOverworld ? buildCliffExcludeMask(zone) : null;
-  const karstMat = isOverworld ? getBatchedWorldMaterials().matte : null;
   const buildChunkGeo = (cx: number, cz: number, segX: number, segZ: number, step: number, defH = 0) => {
     const cols = Math.max(1, Math.ceil(segX / step)), rows = Math.max(1, Math.ceil(segZ / step)), geo = new THREE.PlaneGeometry(segX, segZ, cols, rows);
     geo.rotateX(-Math.PI / 2); const pos = geo.attributes.position as THREE.BufferAttribute;
     for (let r = 0; r <= rows; r++) {
       const gz = Math.min(D - 1, cz + Math.round((r / rows) * segZ));
-      for (let c = 0; c <= cols; c++) { const gx = Math.min(W - 1, cx + Math.round((c / cols) * segX)); pos.setXYZ(r * (cols + 1) + c, gx, zone.height[gz * W + gx] ?? defH, gz); }
+      for (let c = 0; c <= cols; c++) {
+        const gx = Math.min(W - 1, cx + Math.round((c / cols) * segX));
+        const idx = gz * W + gx, h = zone.height[idx] ?? defH;
+        let vx = gx, vy = h, vz = gz;
+        if (isOverworld && cliffExcludeMask && step <= 2 && r > 0 && r < rows && c > 0 && c < cols && !cliffExcludeMask[idx] && gx > 1 && gx < W - 2 && gz > 1 && gz < D - 2) {
+          const gxH = (zone.height[idx + 1] - zone.height[idx - 1]) * 0.5, gzH = (zone.height[idx + W] - zone.height[idx - W]) * 0.5;
+          const sl = Math.hypot(gxH, gzH), tt = zone.tileType[idx];
+          if (sl >= 0.44 || ((tt === 7 || tt === 15) && sl >= 0.28)) {
+            const invS = 1 / Math.max(sl, 1e-4), nx = -gxH * invS, nz = -gzH * invS;
+            const rw = Math.min(1, Math.max((sl - 0.40) / 0.50, tt === 7 || tt === 15 ? 0.45 : 0));
+            const strata = Math.sin(h * 1.35 + karstNoise2(gx * 0.08, gz * 0.08) * 3.8) * 0.34;
+            const cleave = (karstHash3(gx, Math.round(h * 0.65), gz) - 0.5) * 0.56;
+            const push = (strata + cleave) * rw;
+            vx = gx + nx * push; vz = gz + nz * push;
+            vy = h + (karstHash3(gx + 7, 13, gz + 5) - 0.5) * 0.42 * rw;
+          }
+        }
+        pos.setXYZ(r * (cols + 1) + c, vx, vy, vz);
+      }
     }
     geo.computeVertexNormals();
     if (step > 1) {
@@ -589,47 +508,15 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
     mesh.visible = startTier !== -1;
     mesh.castShadow = startTier === 0 || startTier === 1;
     mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); group.add(mesh); terrainMeshes.push(mesh);
-    // Continuous world-space sculpted 3D karst limestone cliff geometry welded directly onto steep chunk slopes!
-    let karstGeo: THREE.BufferGeometry | null = null;
-    let karstMesh: THREE.Mesh | null = null;
-    if (isOverworld && cliffExcludeMask && karstMat) {
-      if (startTier === 0 || startTier === 1) {
-        karstGeo = buildChunkKarstCliffsGeo(zone, cliffExcludeMask, cx, cz, segX, segZ, 2.6);
-        karstMesh = new THREE.Mesh(karstGeo, karstMat);
-        karstMesh.visible = (karstGeo.getAttribute('position')?.count ?? 0) > 0;
-        karstMesh.castShadow = startTier === 0;
-      } else {
-        karstMesh = new THREE.Mesh(EMPTY_CHUNK_GEO, karstMat);
-        karstMesh.visible = false;
-        karstMesh.castShadow = false;
-      }
-      karstMesh.receiveShadow = true; karstMesh.matrixAutoUpdate = false; karstMesh.updateMatrix();
-      group.add(karstMesh);
-    }
     const chunk: TerrainChunkLOD = {
       mesh, cx: midX, cz: midZ, tier: startTier,
       setTier: (t) => {
         chunk.tier = t;
-        if (t === -1) {
-          mesh.visible = false; mesh.castShadow = false;
-          if (karstMesh) { karstMesh.visible = false; karstMesh.castShadow = false; }
-          return;
-        }
+        if (t === -1) { mesh.visible = false; mesh.castShadow = false; return; }
         geos[t] ??= buildChunkGeo(cx, cz, segX, segZ, STEPS[t], 0.4);
         mesh.geometry = geos[t]!; mesh.visible = true; mesh.castShadow = t <= 1;
-        if (karstMesh && cliffExcludeMask) {
-          if (t <= 1) {
-            karstGeo ??= buildChunkKarstCliffsGeo(zone, cliffExcludeMask, cx, cz, segX, segZ, 2.6);
-            karstMesh.geometry = karstGeo;
-            karstMesh.visible = (karstGeo.getAttribute('position')?.count ?? 0) > 0;
-            karstMesh.castShadow = t === 0;
-          } else {
-            karstMesh.visible = false;
-            karstMesh.castShadow = false;
-          }
-        }
       },
-      dispose: () => { for (const g of geos) g?.dispose(); karstGeo?.dispose(); },
+      dispose: () => { for (const g of geos) g?.dispose(); },
     };
     terrainChunks.push(chunk);
   }

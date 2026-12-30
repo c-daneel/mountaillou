@@ -1538,9 +1538,10 @@ export class WorldStreamer {
       for (const h of b.batchedHandles) for (const id of h.instIds) h.pool.mesh.setVisibleAt(id, vis);
       for (const im of b.fallbackMeshes) im.visible = vis;
     };
+    const sceneryMaxR = (perfMode ? 82 : 98) + zoomOut * 5.6;
     if (isOverworld) {
       const tCamH = Math.max(0, (camDist - 16) * 0.95), t0 = (perfMode ? 52 : 76) + zoomOut * 1.5, t1 = (perfMode ? 120 : 156) + zoomOut * 3.5;
-      const t2 = 220 + Math.max(0, (camDist - 24) * 4.5), t3 = 380 + Math.max(0, (camDist - 24) * 8.5);
+      const t2 = 230 + zoomOut * 5.0, t3 = Math.max(460, sceneryMaxR + 220, 380 + zoomOut * 8.5);
       const chunkSwap: Array<{ tc: TerrainChunkLOD; want: -1 | 0 | 1 | 2 | 3; d: number }> = [];
       for (const tc of this.terrainChunks) {
         const d = Math.hypot(tc.cx - focusX, tc.cz - focusZ, tCamH);
@@ -1549,15 +1550,15 @@ export class WorldStreamer {
       }
       if (chunkSwap.length > 1) chunkSwap.sort((a, b) => a.d - b.d);
       let builtChunks = 0;
+      const chunkLim = isSyncTransition ? 64 : 14;
       for (const { tc, want } of chunkSwap) {
-        if (want >= 0 && builtChunks >= 14 && performance.now() - streamStart > (isSyncTransition ? 10 : 8)) { moreWork = true; break; }
+        if (want >= 0 && builtChunks >= chunkLim && performance.now() - streamStart > (isSyncTransition ? 18 : 8)) { moreWork = true; break; }
         tc.setTier(want);
         if (want >= 0) builtChunks++;
       }
     }
     // 1. Stream ALL static architecture, cliffs, rocks, bushes & trees at 100% crisp full-resolution LOD0 (zero mangled LOD decimation!)
     const activeZoneRef = this.activeZone, pendingBuckets: Array<{ bucket: InstancedPropBucket; dist: number }> = [];
-    const sceneryMaxR = (perfMode ? 82 : 98) + zoomOut * 5.6;
     for (const bucket of this.instancedBuckets) {
       const centerDist = Math.hypot(bucket.cx - focusX, bucket.cz - focusZ);
       const distToEdge = Math.max(0, centerDist - bucket.radius), a = bucket.asset;
