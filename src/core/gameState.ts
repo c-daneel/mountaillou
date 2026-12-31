@@ -94,10 +94,10 @@ export const DEFAULT_SETTINGS: GameSettings = {
   lighting: 'tabletop', lightingCustom: clonePresetSliders('tabletop'), lightingCustomized: false,
   groundTexturePreset: 'autumn_ochre', groundGrassStyle: 'preset', groundRoadStyle: 'preset',
   groundPavedStyle: 'default', groundRockStyle: 'preset', groundMicroDetail: 1.0, groundDefaultsV: 2,
-  rockStyle: 'classic', mountainRockMode: 'style',
+  rockStyle: 'textured_limestone', mountainRockMode: 'style', rockDefaultsV: 2,
   cliffPreset: 'auto_regional', cliffParams: cloneCliffPresetParams('auto_regional'), cliffCustomized: false,
   waterPreset: 'dark_age_slate', waterParams: cloneWaterPresetParams('dark_age_slate'), waterCustomized: false, waterDefaultsV: 2,
-  treePreset: 'classic', treeParams: cloneTreePresetParams('classic'), treeCustomized: false,
+  treePreset: 'pyrenean_pine_oak', treeParams: cloneTreePresetParams('pyrenean_pine_oak'), treeCustomized: false, treeDefaultsV: 2,
   showGrid: true, showMovementPath: true, streetView: false, highQualityShadows: true, cameraFollowOnMove: true,
   graphicsQuality: 'balanced', hideCooldownAbilities: false, snowFlurries: true, uiLayout: cloneUiLayout(DEFAULT_UI_LAYOUT),
 };
@@ -120,7 +120,9 @@ function normalizeSettings(parsed?: Partial<GameSettings>): GameSettings {
   const gRock: GroundRockStyle = VALID_SURFACE_STYLES.groundRockStyle.has(parsed.groundRockStyle ?? '') ? (parsed.groundRockStyle as GroundRockStyle) : 'preset';
   const rawMicro = parsed.groundMicroDetail;
   const groundMicroDetail = typeof rawMicro === 'number' && Number.isFinite(rawMicro) ? Math.max(0, Math.min(1.6, rawMicro)) : 1.0;
-  const rockStyle: RockVisualStyle = VALID_ROCK_STYLES.has(parsed.rockStyle ?? '') ? (parsed.rockStyle as RockVisualStyle) : 'classic';
+  const legacyRockUntouched = !parsed.rockDefaultsV && (!parsed.rockStyle || parsed.rockStyle === 'classic') && !parsed.cliffCustomized && (!parsed.cliffPreset || parsed.cliffPreset === 'auto_regional');
+  const rockStyle: RockVisualStyle = legacyRockUntouched ? 'textured_limestone'
+    : VALID_ROCK_STYLES.has(parsed.rockStyle ?? '') ? (parsed.rockStyle as RockVisualStyle) : 'textured_limestone';
   const mountainRockMode: MountainRockMode = VALID_MOUNTAIN_MODES.has(parsed.mountainRockMode ?? '') ? (parsed.mountainRockMode as MountainRockMode) : 'style';
   const cliffPreset: CliffRockPreset = VALID_CLIFF_PRESETS.has(parsed.cliffPreset ?? '') ? (parsed.cliffPreset as CliffRockPreset) : 'auto_regional';
   const cliffParams = clampCliffParams(parsed.cliffParams, cloneCliffPresetParams(cliffPreset));
@@ -128,16 +130,18 @@ function normalizeSettings(parsed?: Partial<GameSettings>): GameSettings {
   const waterPreset: WaterStylePreset = legacyWaterUntouched ? 'dark_age_slate'
     : VALID_WATER_PRESETS.has(parsed.waterPreset ?? '') ? (parsed.waterPreset as WaterStylePreset) : 'dark_age_slate';
   const waterParams = legacyWaterUntouched ? cloneWaterPresetParams('dark_age_slate') : clampWaterParams(parsed.waterParams, cloneWaterPresetParams(waterPreset));
-  const treePreset: TreeStylePreset = VALID_TREE_PRESETS.has(parsed.treePreset ?? '') ? (parsed.treePreset as TreeStylePreset) : 'classic';
-  const treeParams = clampTreeParams(parsed.treeParams, cloneTreePresetParams(treePreset));
+  const legacyTreeUntouched = !parsed.treeDefaultsV && (!parsed.treePreset || parsed.treePreset === 'classic') && !parsed.treeCustomized;
+  const treePreset: TreeStylePreset = legacyTreeUntouched ? 'pyrenean_pine_oak'
+    : VALID_TREE_PRESETS.has(parsed.treePreset ?? '') ? (parsed.treePreset as TreeStylePreset) : 'pyrenean_pine_oak';
+  const treeParams = legacyTreeUntouched ? cloneTreePresetParams('pyrenean_pine_oak') : clampTreeParams(parsed.treeParams, cloneTreePresetParams(treePreset));
   const language: GameLanguage = parsed.language === 'enm' || parsed.language === 'oci' ? parsed.language : 'en';
   return {
     ...DEFAULT_SETTINGS, ...parsed, language, lighting,
     groundTexturePreset: gPreset, groundGrassStyle: gGrass, groundRoadStyle: gRoad,
     groundPavedStyle: gPaved, groundRockStyle: gRock, groundMicroDetail, groundDefaultsV: 2,
-    rockStyle, mountainRockMode, cliffPreset, cliffParams, cliffCustomized: Boolean(parsed.cliffCustomized && parsed.cliffParams),
+    rockStyle, mountainRockMode, cliffPreset, cliffParams, cliffCustomized: Boolean(parsed.cliffCustomized && parsed.cliffParams), rockDefaultsV: 2,
     waterPreset, waterParams, waterCustomized: legacyWaterUntouched ? false : Boolean(parsed.waterCustomized && parsed.waterParams), waterDefaultsV: 2,
-    treePreset, treeParams, treeCustomized: Boolean(parsed.treeCustomized && parsed.treeParams),
+    treePreset, treeParams, treeCustomized: legacyTreeUntouched ? false : Boolean(parsed.treeCustomized && parsed.treeParams), treeDefaultsV: 2,
     lightingCustom: parsed.lightingCustom ? { ...presetSliders, ...parsed.lightingCustom } : presetSliders,
     lightingCustomized: Boolean(parsed.lightingCustomized && parsed.lightingCustom),
     uiLayout: normalizeUiLayout(parsed.uiLayout),
@@ -543,7 +547,7 @@ class GameStateStore {
       groundPavedStyle: 'default', groundRockStyle: 'preset', groundMicroDetail: 1.0, groundDefaultsV: 2,
     });
   }
-  public selectRockStyle(style: RockVisualStyle, opts?: { silentUi?: boolean }): void { this.updateSettings({ rockStyle: VALID_ROCK_STYLES.has(style) ? style : 'classic' }, opts); }
+  public selectRockStyle(style: RockVisualStyle, opts?: { silentUi?: boolean }): void { this.updateSettings({ rockStyle: VALID_ROCK_STYLES.has(style) ? style : 'textured_limestone' }, opts); }
   public selectMountainRockMode(mode: MountainRockMode, opts?: { silentUi?: boolean }): void { this.updateSettings({ mountainRockMode: VALID_MOUNTAIN_MODES.has(mode) ? mode : 'style' }, opts); }
   public selectCliffPreset(preset: CliffRockPreset, opts?: { silentUi?: boolean }): void {
     const valid: CliffRockPreset = VALID_CLIFF_PRESETS.has(preset) ? preset : 'auto_regional';
@@ -554,7 +558,7 @@ class GameStateStore {
     this.updateSettings({ cliffParams: next, cliffCustomized: true }, opts);
   }
   public resetCliffSettings(): void {
-    this.updateSettings({ rockStyle: 'classic', mountainRockMode: 'style', cliffPreset: 'auto_regional', cliffParams: cloneCliffPresetParams('auto_regional'), cliffCustomized: false });
+    this.updateSettings({ rockStyle: 'textured_limestone', mountainRockMode: 'style', cliffPreset: 'auto_regional', cliffParams: cloneCliffPresetParams('auto_regional'), cliffCustomized: false, rockDefaultsV: 2 });
   }
   public selectWaterPreset(preset: WaterStylePreset, opts?: { silentUi?: boolean }): void {
     const valid: WaterStylePreset = VALID_WATER_PRESETS.has(preset) ? preset : 'dark_age_slate';
@@ -566,14 +570,14 @@ class GameStateStore {
   }
   public resetWaterSettings(): void { this.selectWaterPreset('dark_age_slate'); }
   public selectTreePreset(preset: TreeStylePreset, opts?: { silentUi?: boolean }): void {
-    const valid: TreeStylePreset = VALID_TREE_PRESETS.has(preset) ? preset : 'classic';
-    this.updateSettings({ treePreset: valid, treeParams: cloneTreePresetParams(valid), treeCustomized: false }, opts);
+    const valid: TreeStylePreset = VALID_TREE_PRESETS.has(preset) ? preset : 'pyrenean_pine_oak';
+    this.updateSettings({ treePreset: valid, treeParams: cloneTreePresetParams(valid), treeCustomized: false, treeDefaultsV: 2 }, opts);
   }
   public updateTreeParams(patch: Partial<TreeStyleParams>, opts?: { silentUi?: boolean }): void {
     const next = clampTreeParams({ ...this.state.settings.treeParams, ...patch }, this.state.settings.treeParams);
     this.updateSettings({ treeParams: next, treeCustomized: true }, opts);
   }
-  public resetTreeSettings(): void { this.selectTreePreset('classic'); }
+  public resetTreeSettings(): void { this.selectTreePreset('pyrenean_pine_oak'); }
   public setLanguage(language: GameLanguage): void { this.updateSettings({ language: language === 'enm' || language === 'oci' ? language : 'en' }); }
   public toggleMusicMute(): void {
     const cur = this.state.settings;

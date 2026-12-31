@@ -21,11 +21,11 @@ export function getTreeSpeciesKind(a: string): number {
 }
 
 export const TREE_PRESET_DEFS: TreePresetDef[] = [
-  { id: 'classic', icon: '🌲', label: 'Classic Flock', shortDesc: 'Original Montaillou tabletop sponge-flock foliage & smooth trunks (current default).',
+  { id: 'classic', icon: '🌲', label: 'Classic Flock', shortDesc: 'Original Montaillou tabletop sponge-flock foliage & smooth trunks.',
     coniferDark: 0x17482c, coniferLit: 0x2f7d47, broadDark: 0x2f5f20, broadLit: 0x6ba638, goldDark: 0xb67d18, goldLit: 0xf4c830, russetDark: 0x8f3414, russetLit: 0xd96b27,
     barkDark: 0x3b2c20, barkLit: 0x6e543d, birchCol: 0xcfc4ad, boughFreq: 1.0, facetMix: 0.0, stylizedMode: 0.0, classicMode: 1.0,
     params: { leafDetail: 1.0, macroScale: 1.0, paletteHarmony: 0.0, canopyDepth: 1.0 } },
-  { id: 'pyrenean_pine_oak', icon: '🏔️', label: 'Pyrenean Pine & Oak', shortDesc: 'Crisp layered conifer bough shingles, serrated oak leaf rosettes, furrowed bark & chalk birch lenticels.',
+  { id: 'pyrenean_pine_oak', icon: '🏔️', label: 'Pyrenean Pine & Oak', shortDesc: 'Crisp layered conifer bough shingles, serrated oak leaf rosettes, furrowed bark & chalk birch lenticels (default).',
     coniferDark: 0x0e2218, coniferLit: 0x3b5e3a, broadDark: 0x223617, broadLit: 0x627834, goldDark: 0x7a4c14, goldLit: 0xd09a36, russetDark: 0x5a2212, russetLit: 0xab4c22,
     barkDark: 0x271e17, barkLit: 0x5d4b39, birchCol: 0xc9c0ab, boughFreq: 1.25, facetMix: 0.16, stylizedMode: 0.0, classicMode: 0.0,
     params: { leafDetail: 1.25, macroScale: 1.08, paletteHarmony: 1.0, canopyDepth: 1.28 } },
@@ -49,7 +49,7 @@ export const TREE_PRESET_DEFS: TreePresetDef[] = [
 
 export const TREE_PRESET_MAP: Record<TreeStylePreset, TreePresetDef> = Object.fromEntries(TREE_PRESET_DEFS.map((d) => [d.id, d])) as Record<TreeStylePreset, TreePresetDef>;
 export const VALID_TREE_PRESETS = new Set<string>(TREE_PRESET_DEFS.map((d) => d.id));
-export const cloneTreePresetParams = (preset: TreeStylePreset): TreeStyleParams => ({ ...(TREE_PRESET_MAP[preset] ?? TREE_PRESET_MAP.classic).params });
+export const cloneTreePresetParams = (preset: TreeStylePreset): TreeStyleParams => ({ ...(TREE_PRESET_MAP[preset] ?? TREE_PRESET_MAP.pyrenean_pine_oak).params });
 
 export function clampTreeParams(p: Partial<TreeStyleParams> | undefined, base: TreeStyleParams): TreeStyleParams {
   const num = (v: unknown, fb: number, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fb;

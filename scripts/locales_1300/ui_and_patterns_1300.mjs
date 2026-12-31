@@ -672,7 +672,7 @@ export const PATTERN_RULES = [
   ['^Custom per-surface mix over (.+?)\\. Pick any pack above or click ↺ Reset Default\\.$', 'Owne ground-mengyng over $1. Chese any pakke above or touche ↺ Sette Wonted.', 'Mescla personala sus $1. Causissètz un jòc o clicatz ↺ Tornar Defaut.'],
   ['^Custom Houdini-style cliff parameters based on (.+?)\\. Click ↺ Reset Default to restore\\.$', 'Owne clyf-mesures after $1. Touche ↺ Sette Wonted to restore.', 'Paramètres personals de bauces segon $1. Clicatz ↺ Tornar Defaut.'],
   ['^Custom water parameters based on (.+?)\\. Click ↺ Reset Default to restore Dark-Age Slate\\.$', 'Owne water-mesures after $1. Touche ↺ Sette Wonted to restore Derk-Age Slate.', 'Paramètres d’aiga personals segon $1. Clicatz ↺ Tornar Defaut per Lausa Escura.'],
-  ['^Custom tree texture parameters based on (.+?)\\. Click ↺ Reset Default to restore Classic Flock\\.$', 'Owne tree-hewe mesures after $1. Touche ↺ Sette Wonted to restore Olde Flokke.', 'Paramètres d’arbres personals segon $1. Clicatz ↺ Tornar Defaut per Bòsc Classic.'],
+  ['^Custom tree texture parameters based on (.+?)\\. Click ↺ Reset Default to restore Pyrenean Pine & Oak\\.$', 'Owne tree-hewe mesures after $1. Touche ↺ Sette Wonted to restore Pyrenean Pyn & Ook.', 'Paramètres d’arbres personals segon $1. Clicatz ↺ Tornar Defaut per Pin e Garric Pirenencs.'],
   ['^(✓|○) (.+)$', '@1 $2', '@1 $2'],
   ['^(.+?) \\((\\d+)%\\)$', '$1 (@2%)', '$1 (@2%)'],
   ['^(.+?) \\((\\d+)t\\): (.+)$', '$1 (@2t): $3', '$1 (@2t): $3'],

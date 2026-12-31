@@ -1411,8 +1411,8 @@ try {
       const s = window.__MONT_GAME__.store.state.settings;
       return { rockStyle: s.rockStyle, mtn: s.mountainRockMode, preset: s.cliffPreset };
     });
-    assert.deepEqual(cliffInit, { rockStyle: 'classic', mtn: 'style', preset: 'auto_regional' });
-    for (const stId of ['textured_limestone', 'stratified_karst', 'chiseled_slabs', 'painterly_gouache']) {
+    assert.deepEqual(cliffInit, { rockStyle: 'textured_limestone', mtn: 'style', preset: 'auto_regional' });
+    for (const stId of ['classic', 'stratified_karst', 'chiseled_slabs', 'painterly_gouache']) {
       await page.click(`[data-settings-pane="cliffs"] [data-set-rock-style="${stId}"]`);
       await page.waitForTimeout(160);
     }
@@ -1436,7 +1436,7 @@ try {
       const s = window.__MONT_GAME__.store.state.settings;
       return { rockStyle: s.rockStyle, mtn: s.mountainRockMode, preset: s.cliffPreset, customized: s.cliffCustomized };
     });
-    assert.deepEqual(cliffReset, { rockStyle: 'classic', mtn: 'style', preset: 'auto_regional', customized: false });
+    assert.deepEqual(cliffReset, { rockStyle: 'textured_limestone', mtn: 'style', preset: 'auto_regional', customized: false });
 
     // Switch to Water Style Switcher Tab on overworld -> verify live-preview mode, 5 presets, waterfall toggle & reset
     await page.evaluate(() => {
@@ -1505,8 +1505,8 @@ try {
     await page.click('[data-settings-tab="trees"]');
     const treeLive = await page.evaluate(() => document.querySelector('#modal-backdrop')?.classList.contains('lighting-live-mode'));
     assert.equal(treeLive, true, 'Trees tab must enable live-preview backdrop (.lighting-live-mode)');
-    assert.equal(await page.evaluate(() => window.__MONT_GAME__.getTreePreset()), 'classic');
-    for (const id of ['pyrenean_pine_oak', 'chiseled_faceted', 'autumn_tapestry']) {
+    assert.equal(await page.evaluate(() => window.__MONT_GAME__.getTreePreset()), 'pyrenean_pine_oak');
+    for (const id of ['classic', 'chiseled_faceted', 'autumn_tapestry']) {
       await page.click(`[data-settings-pane="trees"] [data-set-tree-preset="${id}"]`);
       await page.waitForTimeout(80);
       assert.equal(await page.evaluate(() => window.__MONT_GAME__.getTreePreset()), id);
@@ -1521,7 +1521,7 @@ try {
       preset: window.__MONT_GAME__.getTreePreset(),
       customized: window.__MONT_GAME__.store.state.settings.treeCustomized,
     }));
-    assert.deepEqual(treeReset, { preset: 'classic', customized: false });
+    assert.deepEqual(treeReset, { preset: 'pyrenean_pine_oak', customized: false });
 
     // Live Language Switcher E2E check (while Settings is already open in dungeon_mines before overworld stream)
     await page.waitForSelector('[data-settings-tab="display"]', { timeout: 6000 });

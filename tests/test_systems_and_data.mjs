@@ -808,7 +808,7 @@ try {
     assert.equal(ROCK_STYLE_DEFS.length, 5);
     assert.equal(MOUNTAIN_MODE_DEFS.length, 4);
     gameStore.resetCliffSettings();
-    assert.equal(gameStore.state.settings.rockStyle, 'classic');
+    assert.equal(gameStore.state.settings.rockStyle, 'textured_limestone');
     assert.equal(gameStore.state.settings.mountainRockMode, 'style');
     assert.equal(gameStore.state.settings.cliffPreset, 'auto_regional');
     assert.equal(gameStore.state.settings.cliffCustomized, false);
@@ -870,7 +870,7 @@ try {
     assert.ok(Math.abs(gameStore.state.settings.cliffParams.strataStepping - 0.92) < 1e-6);
     assert.ok(cliffEvents >= 4, 'Rock style, mountain mode, cliff preset & param changes must emit world:settingsChanged');
     gameStore.resetCliffSettings();
-    assert.equal(gameStore.state.settings.rockStyle, 'classic');
+    assert.equal(gameStore.state.settings.rockStyle, 'textured_limestone');
     assert.equal(gameStore.state.settings.mountainRockMode, 'style');
     assert.equal(gameStore.state.settings.cliffPreset, 'auto_regional');
     outBase.geometry.dispose(); denseOut.geometry.dispose(); offOut.geometry.dispose();
@@ -961,7 +961,7 @@ try {
   });
 
   // 24. Alternate Tree & Bark Texture Sets Switcher (6 presets, procedural 256x256 textures, uniform sync & clamping)
-  check('Tree Texture Switcher defaults to classic, generates all 6 canopy/bark texture sets, syncs uniforms & classifies bark pool', () => {
+  check('Tree Texture Switcher defaults to pyrenean_pine_oak, generates all 6 canopy/bark texture sets, syncs uniforms & classifies bark pool', () => {
     assert.equal(TREE_PRESET_DEFS.length, 6);
     assert.equal(isTreeAssetName('terrain_pine_cluster'), true);
     assert.equal(isTreeAssetName('tree_ancient_gnarled_oak'), true);
@@ -974,10 +974,11 @@ try {
     assert.equal(classifyMaterialBucket(mats.flock), 'flock');
 
     gameStore.resetTreeSettings();
-    assert.equal(gameStore.state.settings.treePreset, 'classic');
+    assert.equal(gameStore.state.settings.treePreset, 'pyrenean_pine_oak');
     assert.equal(gameStore.state.settings.treeCustomized, false);
+    assert.deepEqual(gameStore.state.settings.treeParams, { leafDetail: 1.25, macroScale: 1.08, paletteHarmony: 1.0, canopyDepth: 1.28 });
     syncTreeStyle(gameStore.state.settings);
-    assert.equal(sharedTreeUniforms.uTreeParamsB.value.w, 1, 'Classic preset must set classicMode = 1');
+    assert.equal(sharedTreeUniforms.uTreeParamsB.value.w, 0, 'Pyrenean Pine & Oak default must set classicMode = 0');
 
     let treeEvents = 0;
     const unsub = eventBus.on('world:settingsChanged', () => { treeEvents++; });
@@ -1005,7 +1006,7 @@ try {
 
     gameStore.resetTreeSettings();
     syncTreeStyle(gameStore.state.settings);
-    assert.equal(gameStore.state.settings.treePreset, 'classic');
+    assert.equal(gameStore.state.settings.treePreset, 'pyrenean_pine_oak');
     assert.equal(gameStore.state.settings.treeCustomized, false);
     assert.ok(treeEvents >= 8, 'Tree preset/param updates must emit world:settingsChanged');
     unsub();

@@ -11,8 +11,8 @@ export interface CliffFaceSample { gx: number; gz: number; wx: number; wy: numbe
 export interface CliffSelectionFilter { bounds?: { x0: number; z0: number; x1: number; z1: number }; faceMask?: Uint8Array; explicitFaces?: CliffFaceSample[]; regionIds?: Set<string>; minSlope?: number; rockStyle?: RockVisualStyle; mountainMode?: MountainRockMode; }
 export interface CliffGeometryOutput { geometry: THREE.BufferGeometry; rockCount: number; triCount: number; nearCliffTris?: number; highMountainTris?: number; }
 export const ROCK_STYLE_DEFS: RockStyleDef[] = [
-  { id: 'classic', icon: '🪨', label: 'Classic Faceted (Current)', shortDesc: 'Original untextured 1m flat-shaded Voronoi rock cliffs & full-detail mountain crust (default).' },
-  { id: 'textured_limestone', icon: '🏔️', label: 'Textured Limestone', shortDesc: 'Consistent 1m faceted rock cliffs from valley to summit with triplanar limestone grain, soil toe AO & ground-matched grass rims.' },
+  { id: 'classic', icon: '🪨', label: 'Classic Faceted', shortDesc: 'Original untextured 1m flat-shaded Voronoi rock cliffs & full-detail mountain crust.' },
+  { id: 'textured_limestone', icon: '🏔️', label: 'Textured Limestone', shortDesc: 'Consistent 1m faceted rock cliffs from valley to summit with triplanar limestone grain, soil toe AO & ground-matched grass rims (default).' },
   { id: 'stratified_karst', icon: '⛰️', label: 'Stratified Karst', shortDesc: 'Consistent 1m smooth-welded limestone cliffs with horizontal bedding strata, rich stone grain & feathered grass rims.' },
   { id: 'chiseled_slabs', icon: '📐', label: 'Chiseled Slabs', shortDesc: 'Consistent 1m flat-shaded broad limestone slabs with crisp cleavage planes, subtle stone grain & clean grass rims.' },
   { id: 'painterly_gouache', icon: '🎨', label: 'Painterly Gouache', shortDesc: 'Consistent 1m soft-faceted gouache rock cliffs with warm strata bands, cool crevice shadows & atmospheric high peaks.' },

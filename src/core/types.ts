@@ -112,10 +112,10 @@ export interface GameSettings {
   lighting: LightingPreset; lightingCustom: CustomLightingSettings; lightingCustomized: boolean;
   groundTexturePreset: GroundTexturePreset; groundGrassStyle: GroundGrassStyle; groundRoadStyle: GroundRoadStyle;
   groundPavedStyle: GroundPavedStyle; groundRockStyle: GroundRockStyle; groundMicroDetail: number; groundDefaultsV?: number;
-  rockStyle: RockVisualStyle; mountainRockMode: MountainRockMode;
+  rockStyle: RockVisualStyle; mountainRockMode: MountainRockMode; rockDefaultsV?: number;
   cliffPreset: CliffRockPreset; cliffParams: CliffGeneratorParams; cliffCustomized: boolean;
   waterPreset: WaterStylePreset; waterParams: WaterStyleParams; waterCustomized: boolean; waterDefaultsV?: number;
-  treePreset: TreeStylePreset; treeParams: TreeStyleParams; treeCustomized: boolean;
+  treePreset: TreeStylePreset; treeParams: TreeStyleParams; treeCustomized: boolean; treeDefaultsV?: number;
   showGrid: boolean; showMovementPath: boolean; streetView: boolean; highQualityShadows: boolean; cameraFollowOnMove: boolean;
   graphicsQuality: GraphicsQuality; hideCooldownAbilities: boolean; snowFlurries: boolean;
   uiLayout: UIWorkspaceLayout;

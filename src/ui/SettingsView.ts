@@ -144,7 +144,7 @@ export class SettingsView {
         <div data-settings-pane="trees" style="display:flex;flex-direction:column;gap:12px">
           <section><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><h3 class="font-display" style="font-size:14px;color:var(--accent)">🌲 Tree & Bark Texture Set</h3><span class="badge" id="tree-active-badge"></span></div>
-              <button class="btn btn-sm" id="btn-tree-reset" title="Restore Classic Flock default tree textures">↺ Reset Default</button></div>
+              <button class="btn btn-sm" id="btn-tree-reset" title="Restore Pyrenean Pine & Oak default tree textures">↺ Reset Default</button></div>
             <div class="lighting-preset-grid">${TREE_PRESET_DEFS.map((p) => `<button class="btn btn-sm lighting-preset-btn" data-set-tree-preset="${p.id}"><span>${p.icon} ${p.label}</span></button>`).join('')}</div>
             <div id="tree-preset-desc" style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.35;min-height:2.7em"></div></section>
           <section class="card" style="display:flex;flex-direction:column;gap:10px">
@@ -153,7 +153,7 @@ export class SettingsView {
         <div data-settings-pane="cliffs" style="display:flex;flex-direction:column;gap:12px">
           <section><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><h3 class="font-display" style="font-size:14px;color:var(--accent)">🪨 Rock Shading & Blending Style</h3><span class="badge" id="cliff-active-badge"></span></div>
-              <button class="btn btn-sm" id="btn-cliff-reset" title="Restore Classic Faceted rock cliffs & Regional Geology default">↺ Reset Default</button></div>
+              <button class="btn btn-sm" id="btn-cliff-reset" title="Restore Textured Limestone rock cliffs & Regional Geology default">↺ Reset Default</button></div>
             <div class="lighting-preset-grid">${ROCK_STYLE_DEFS.map((r) => `<button class="btn btn-sm lighting-preset-btn" data-set-rock-style="${r.id}"><span>${r.icon} ${r.label}</span></button>`).join('')}</div>
             <div id="rock-style-desc" style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.35;min-height:2.7em"></div></section>
           <section class="card" style="display:flex;flex-direction:column;gap:10px">
@@ -399,10 +399,10 @@ export class SettingsView {
     }
   }
   private syncCliffSection(container: HTMLElement): void {
-    const s = gameStore.state.settings, rDef = ROCK_STYLE_MAP[s.rockStyle] ?? ROCK_STYLE_MAP.classic, def = CLIFF_PRESET_MAP[s.cliffPreset] ?? CLIFF_PRESET_MAP.auto_regional;
+    const s = gameStore.state.settings, rDef = ROCK_STYLE_MAP[s.rockStyle] ?? ROCK_STYLE_MAP.textured_limestone, def = CLIFF_PRESET_MAP[s.cliffPreset] ?? CLIFF_PRESET_MAP.auto_regional;
     const badge = container.querySelector<HTMLElement>('#cliff-active-badge'), rDesc = container.querySelector<HTMLElement>('#rock-style-desc'), desc = container.querySelector<HTMLElement>('#cliff-preset-desc');
-    const isDefault = s.rockStyle === 'classic' && s.mountainRockMode === 'style' && s.cliffPreset === 'auto_regional' && !s.cliffCustomized;
-    if (badge) badge.textContent = isDefault ? '🪨 Classic (Default)' : `${rDef.icon} ${rDef.label}${s.cliffPreset !== 'auto_regional' ? ` • ${def.label}` : ''}${s.cliffCustomized ? ' (Custom)' : ''}`;
+    const isDefault = s.rockStyle === 'textured_limestone' && s.mountainRockMode === 'style' && s.cliffPreset === 'auto_regional' && !s.cliffCustomized;
+    if (badge) badge.textContent = isDefault ? `${rDef.icon} ${rDef.label} (Default)` : `${rDef.icon} ${rDef.label}${s.cliffPreset !== 'auto_regional' ? ` • ${def.label}` : ''}${s.cliffCustomized ? ' (Custom)' : ''}`;
     if (rDesc) rDesc.textContent = rDef.shortDesc;
     if (desc) desc.textContent = s.cliffCustomized ? `Custom Houdini-style cliff parameters based on ${def.label}. Click ↺ Reset Default to restore.` : def.shortDesc;
     const resetBtn = container.querySelector<HTMLButtonElement>('#btn-cliff-reset');
@@ -435,11 +435,11 @@ export class SettingsView {
     }
   }
   private syncTreeSection(container: HTMLElement): void {
-    const s = gameStore.state.settings, def = TREE_PRESET_MAP[s.treePreset] ?? TREE_PRESET_MAP.classic;
+    const s = gameStore.state.settings, def = TREE_PRESET_MAP[s.treePreset] ?? TREE_PRESET_MAP.pyrenean_pine_oak;
     const badge = container.querySelector<HTMLElement>('#tree-active-badge'), desc = container.querySelector<HTMLElement>('#tree-preset-desc');
-    const isDefault = s.treePreset === 'classic' && !s.treeCustomized, resetBtn = container.querySelector<HTMLButtonElement>('#btn-tree-reset');
+    const isDefault = s.treePreset === 'pyrenean_pine_oak' && !s.treeCustomized, resetBtn = container.querySelector<HTMLButtonElement>('#btn-tree-reset');
     if (badge) badge.textContent = s.treeCustomized ? `✨ Custom (${def.label})` : isDefault ? `${def.icon} ${def.label} (Default)` : `${def.icon} ${def.label}`;
-    if (desc) desc.textContent = s.treeCustomized ? `Custom tree texture parameters based on ${def.label}. Click ↺ Reset Default to restore Classic Flock.` : def.shortDesc;
+    if (desc) desc.textContent = s.treeCustomized ? `Custom tree texture parameters based on ${def.label}. Click ↺ Reset Default to restore Pyrenean Pine & Oak.` : def.shortDesc;
     if (resetBtn) { resetBtn.disabled = isDefault; resetBtn.style.opacity = isDefault ? '0.45' : '1'; }
     container.querySelectorAll<HTMLElement>('[data-set-tree-preset]').forEach((el) => el.classList.toggle('btn-primary', el.dataset.setTreePreset === s.treePreset));
     for (const sl of TREE_SLIDERS) {
