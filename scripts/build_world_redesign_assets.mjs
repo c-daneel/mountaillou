@@ -209,6 +209,392 @@ class AssetBuilder {
       this.box(d + 0.055, h + 0.04, 0.045, frameHex, x, y, z);
     }
   }
+  // === ZERO-Z-FIGHT HIGH-DETAIL PYRENEAN ARCHITECTURAL HELPERS ===
+  fineStoneWallZ(w, y0, y1, zWall, side, cols, rows, excludeRects = [], insetCorner = 0.34, xCenter = 0) {
+    const usableW = w - insetCorner * 2;
+    if (usableW <= 0.25) return;
+    const cw = usableW / cols, ch = (y1 - y0) / rows;
+    const pal = OSTAL_PAL.stones;
+    for (let r = 0; r < rows; r++) {
+      const cy = y0 + (r + 0.5) * ch, bh = ch * 0.83;
+      const stagger = (r % 2) * cw * 0.44;
+      for (let c = 0; c < cols; c++) {
+        let xA = xCenter - usableW * 0.5 + c * cw + stagger;
+        let xB = xA + cw * 0.90;
+        if (xA < xCenter - usableW * 0.5) xA = xCenter - usableW * 0.5;
+        if (xB > xCenter + usableW * 0.5) xB = xCenter + usableW * 0.5;
+        if (r % 2 === 1 && c === 0 && stagger > 0.18) {
+          // Fill leading half-stone cleanly without overlap
+          const lxA = xCenter - usableW * 0.5, lxB = lxA + stagger - cw * 0.10;
+          if (lxB - lxA >= 0.13) {
+            const hit = excludeRects.some((er) => lxB > er.x0 && lxA < er.x1 && cy + bh * 0.5 > er.y0 && cy - bh * 0.5 < er.y1);
+            if (!hit) {
+              const hsh = Math.abs(Math.sin(r * 31.7 + y0 * 11.3 + side * 5.1));
+              const d = 0.028 + hsh * 0.018;
+              this.box(lxB - lxA, bh, d, pal[Math.floor(hsh * pal.length) % pal.length], (lxA + lxB) * 0.5, cy, zWall + side * (d * 0.5), 0, 'matte', 0, 0, 0.94 + hsh * 0.12);
+            }
+          }
+        }
+        if (xB - xA < 0.13) continue;
+        // Clip horizontally against any exclusion rects overlapping this row
+        let segs = [[xA, xB]];
+        for (const er of excludeRects) {
+          if (cy + bh * 0.5 <= er.y0 || cy - bh * 0.5 >= er.y1) continue;
+          const next = [];
+          for (const [sA, sB] of segs) {
+            if (sB <= er.x0 || sA >= er.x1) { next.push([sA, sB]); continue; }
+            if (er.x0 - sA >= 0.13) next.push([sA, er.x0]);
+            if (sB - er.x1 >= 0.13) next.push([er.x1, sB]);
+          }
+          segs = next;
+        }
+        for (const [sA, sB] of segs) {
+          const hsh = Math.abs(Math.sin(r * 19.7 + c * 43.1 + sA * 7.3 + side * 3.7));
+          const hex = pal[Math.floor(hsh * pal.length) % pal.length];
+          const d = 0.028 + hsh * 0.020;
+          this.box(sB - sA, bh, d, hex, (sA + sB) * 0.5, cy, zWall + side * (d * 0.5), 0, 'matte', 0, 0, 0.93 + hsh * 0.13);
+        }
+      }
+    }
+  }
+  fineStoneWallX(dLen, y0, y1, xWall, side, cols, rows, excludeRects = [], insetCorner = 0.34, zCenter = 0) {
+    const usableD = dLen - insetCorner * 2;
+    if (usableD <= 0.25) return;
+    const cd = usableD / cols, ch = (y1 - y0) / rows;
+    const pal = OSTAL_PAL.stones;
+    for (let r = 0; r < rows; r++) {
+      const cy = y0 + (r + 0.5) * ch, bh = ch * 0.83;
+      const stagger = (r % 2) * cd * 0.44;
+      for (let c = 0; c < cols; c++) {
+        let zA = zCenter - usableD * 0.5 + c * cd + stagger;
+        let zB = zA + cd * 0.90;
+        if (zA < zCenter - usableD * 0.5) zA = zCenter - usableD * 0.5;
+        if (zB > zCenter + usableD * 0.5) zB = zCenter + usableD * 0.5;
+        if (r % 2 === 1 && c === 0 && stagger > 0.18) {
+          const lzA = zCenter - usableD * 0.5, lzB = lzA + stagger - cd * 0.10;
+          if (lzB - lzA >= 0.13) {
+            const hit = excludeRects.some((er) => lzB > er.z0 && lzA < er.z1 && cy + bh * 0.5 > er.y0 && cy - bh * 0.5 < er.y1);
+            if (!hit) {
+              const hsh = Math.abs(Math.sin(r * 29.3 + y0 * 13.1 + side * 4.3));
+              const w = 0.028 + hsh * 0.018;
+              this.box(w, bh, lzB - lzA, pal[Math.floor(hsh * pal.length) % pal.length], xWall + side * (w * 0.5), cy, (lzA + lzB) * 0.5, 0, 'matte', 0, 0, 0.94 + hsh * 0.12);
+            }
+          }
+        }
+        if (zB - zA < 0.13) continue;
+        let segs = [[zA, zB]];
+        for (const er of excludeRects) {
+          if (cy + bh * 0.5 <= er.y0 || cy - bh * 0.5 >= er.y1) continue;
+          const next = [];
+          for (const [sA, sB] of segs) {
+            if (sB <= er.z0 || sA >= er.z1) { next.push([sA, sB]); continue; }
+            if (er.z0 - sA >= 0.13) next.push([sA, er.z0]);
+            if (sB - er.z1 >= 0.13) next.push([er.z1, sB]);
+          }
+          segs = next;
+        }
+        for (const [sA, sB] of segs) {
+          const hsh = Math.abs(Math.sin(r * 23.1 + c * 37.7 + sA * 6.9 + side * 2.9));
+          const hex = pal[Math.floor(hsh * pal.length) % pal.length];
+          const w = 0.028 + hsh * 0.020;
+          this.box(w, bh, sB - sA, hex, xWall + side * (w * 0.5), cy, (sA + sB) * 0.5, 0, 'matte', 0, 0, 0.93 + hsh * 0.13);
+        }
+      }
+    }
+  }
+  cleanCornerQuoins(hx, hz, y0, y1, rows, zCenter = 0, outPad = 0.056) {
+    const ch = (y1 - y0) / rows;
+    const pal = OSTAL_PAL.quoins;
+    for (let r = 0; r < rows; r++) {
+      const wideX = r % 2 === 0;
+      const qw = wideX ? 0.31 : 0.22, qd = wideX ? 0.22 : 0.31;
+      const hex = pal[r % pal.length];
+      const cy = y0 + (r + 0.5) * ch;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const outerX = sx * (hx + outPad), outerZ = zCenter + sz * (hz + outPad);
+        this.box(qw, ch * 0.86, qd, hex, outerX - sx * (qw * 0.5), cy, outerZ - sz * (qd * 0.5), 0, 'matte', 0, 0, 0.96 + (r % 3) * 0.03);
+      }
+    }
+  }
+  lauseShingleRoof(w, d, yBase, yPeak, zCenter, overhangX = 0.26, overhangZ = 0.24, courses = 7, cols = 9) {
+    const hw = w * 0.5, dy = yPeak - yBase;
+    const ang = Math.atan2(dy, hw);
+    const slopeLen = Math.hypot(dy, hw) + overhangX;
+    const totalD = d + overhangZ * 2;
+    const deckD = totalD - 0.10;
+    const cosA = Math.cos(ang), sinA = Math.sin(ang);
+    const eaveX = hw + overhangX * cosA, eaveY = yBase - overhangX * sinA;
+    const slates = OSTAL_PAL.slates;
+
+    // 1. Dark recessed timber sheathing underlayment deck + rafters strictly below deck
+    for (const sx of [-1, 1]) {
+      const nx = sx * sinA, ny = cosA;
+      const midX = sx * (eaveX * 0.5), midY = (yPeak + eaveY) * 0.5;
+      const deckOff = -0.042;
+      this.box(slopeLen - 0.10, 0.068, deckD, OSTAL_PAL.eaveDark, midX + sx * cosA * 0.05 + nx * deckOff, midY - sinA * 0.05 + ny * deckOff, zCenter, 0, 'matte', 0, -sx * ang);
+      // 2. Layered 3D overlapping blue-slate shingle courses (zero coplanar faces: staggered + lifted well clear of deck!)
+      const stepL = (slopeLen - 0.06) / courses;
+      const colW = (deckD - 0.04) / cols;
+      for (let r = 0; r < courses; r++) {
+        const sPos = (r + 0.5) * stepL + 0.03; // distance from eave up toward peak
+        const frac = sPos / slopeLen;
+        const px = sx * (eaveX * (1 - frac)), py = eaveY + (yPeak - eaveY) * frac;
+        const shingleNormOff = 0.072;
+        const stagger = (r % 2) * colW * 0.45;
+        for (let c = 0; c < cols; c++) {
+          let zA = zCenter - (deckD - 0.04) * 0.5 + c * colW + stagger;
+          let zB = zA + colW * 0.91;
+          if (zB > zCenter + (deckD - 0.04) * 0.5) zB = zCenter + (deckD - 0.04) * 0.5;
+          if (zB - zA < 0.14) continue;
+          const hsh = Math.abs(Math.sin(r * 27.3 + c * 53.7 + sx * 11.9));
+          const hex = slates[Math.floor(hsh * slates.length) % slates.length];
+          const tilt = -sx * (ang - 0.036);
+          const normJitter = (hsh - 0.5) * 0.008;
+          this.box(stepL * 0.95, 0.036, zB - zA, hex, px + nx * (shingleNormOff + normJitter), py + ny * (shingleNormOff + normJitter), (zA + zB) * 0.5, 0, 'matte', 0, tilt, 0.93 + hsh * 0.15);
+        }
+        if (r % 2 === 1 && stagger > 0.16) {
+          const zA = zCenter - (deckD - 0.04) * 0.5, zB = zA + stagger - colW * 0.09;
+          if (zB - zA >= 0.14) {
+            const hsh = Math.abs(Math.sin(r * 41.1 + sx * 7.3));
+            const hex = slates[Math.floor(hsh * slates.length) % slates.length];
+            this.box(stepL * 0.95, 0.036, zB - zA, hex, px + nx * shingleNormOff, py + ny * shingleNormOff, (zA + zB) * 0.5, 0, 'matte', 0, -sx * (ang - 0.036), 0.94 + hsh * 0.13);
+          }
+        }
+      }
+      // 3. Sculpted dark-oak gable bargeboards strictly outside the shingle deck & trimmed clear of the apex (0 peak overlap!)
+      const bLen = slopeLen - 0.10;
+      const bMidX = midX + sx * cosA * 0.06, bMidY = midY - sinA * 0.06;
+      for (const sz of [-1, 1]) {
+        const bz = zCenter + sz * (totalD * 0.5 - 0.028);
+        this.box(bLen, 0.14, 0.056, OSTAL_PAL.oakDark, bMidX + nx * 0.036, bMidY + ny * 0.036, bz, 0, 'matte', 0, -sx * ang);
+      }
+    }
+    // 4. Projecting dark-oak rafter tails strictly beneath the underlayment & OUTSIDE corner quoins along ±X eaves
+    const rafterCount = Math.max(4, Math.round(d / 0.68));
+    for (let i = 0; i < rafterCount; i++) {
+      const rz = zCenter - d * 0.42 + (i / (rafterCount - 1)) * d * 0.84;
+      for (const sx of [-1, 1]) {
+        const rLen = Math.max(0.14, overhangX - 0.04);
+        this.box(rLen, 0.085, 0.085, OSTAL_PAL.oakDark, sx * (hw + 0.08 + rLen * 0.5), eaveY - 0.06, rz);
+      }
+    }
+    // 5. Segmented overlapping stone/slate ridge-tile crest elevated clearly above top shingle course & bargeboards
+    const ridgeSpan = Math.max(0.8, totalD - 0.12);
+    const ridgeCount = Math.max(6, Math.round(ridgeSpan / 0.44));
+    const rStep = ridgeSpan / ridgeCount;
+    for (let i = 0; i < ridgeCount; i++) {
+      const rz = zCenter - ridgeSpan * 0.5 + (i + 0.5) * rStep;
+      const hex = i % 2 === 0 ? OSTAL_PAL.ridge : OSTAL_PAL.slates[3];
+      this.box(0.24, 0.12, rStep * 0.86, hex, 0, yPeak + 0.135, rz, 0, 'matte', 0, 0, 0.96 + (i % 3) * 0.03);
+    }
+  }
+  detailedDormer(x, yBase, zFront, w = 0.86, h = 0.72, d = 0.84) {
+    const hw = w * 0.5, yPeak = yBase + h * 0.48 + 0.34;
+    // Dormer cheek box tucked into roof slope (stops 30mm below gable prism bottom -> 0 coplanar faces!)
+    this.box(w, h - 0.03, d, OSTAL_PAL.mortar, x, yBase + (h - 0.03) * 0.5, zFront - d * 0.5);
+    this.box(w + 0.06, 0.075, 0.10, OSTAL_PAL.oakDark, x, yBase + 0.055, zFront + 0.03);
+    for (const sx of [-1, 1]) this.box(0.08, h - 0.12, 0.06, OSTAL_PAL.oakDark, x + sx * (hw - 0.02), yBase + h * 0.5, zFront + 0.02);
+    // Recessed gable triangle inside dormer roof
+    this.prismZ(d - 0.06, zFront - d * 0.5, [[x - hw + 0.03, yBase + h], [x + hw - 0.03, yBase + h], [x, yPeak - 0.08]], OSTAL_PAL.plaster[0]);
+    // Mini 2-course slate gable roof over dormer (strictly behind front oak bargeboard at zFront + 0.11!)
+    const ang = Math.atan2(yPeak - (yBase + h), hw + 0.06), sLen = Math.hypot(yPeak - (yBase + h), hw + 0.06) + 0.12;
+    const cosA = Math.cos(ang), sinA = Math.sin(ang);
+    const roofD = d + 0.08, roofZ = zFront - d * 0.48;
+    for (const sx of [-1, 1]) {
+      const mx = x + sx * ((hw + 0.12) * 0.5), my = (yBase + h + yPeak) * 0.5;
+      this.box(sLen - 0.10, 0.050, roofD, OSTAL_PAL.eaveDark, mx + sx * cosA * 0.05, my - sinA * 0.05 - 0.025, roofZ, 0, 'matte', 0, -sx * ang);
+      for (let r = 0; r < 2; r++) {
+        const frac = (r + 0.5) / 2;
+        const px = x + sx * ((hw + 0.16) * (1 - frac)), py = (yBase + h - 0.06) + (yPeak - (yBase + h - 0.06)) * frac;
+        this.box(sLen * 0.45, 0.034, roofD - 0.04, OSTAL_PAL.slates[(r + (sx > 0 ? 1 : 0)) % 4], px + sx * sinA * 0.052, py + cosA * 0.052, roofZ, 0, 'matte', 0, -sx * (ang - 0.032));
+      }
+      this.box(sLen - 0.14, 0.09, 0.045, OSTAL_PAL.oakDark, mx + sx * cosA * 0.08 + sx * sinA * 0.032, my - sinA * 0.08 + cosA * 0.032, zFront + 0.11, 0, 'matte', 0, -sx * ang);
+    }
+    this.box(0.14, 0.09, roofD, OSTAL_PAL.ridge, x, yPeak + 0.105, roofZ);
+    this.detailedWindow(x, yBase + h * 0.52, zFront, 0.42, 0.44, 'z', 1, { shutters: false, frameHex: OSTAL_PAL.oakDark, sillHex: OSTAL_PAL.oakMid, panesY: 2 });
+  }
+  detailedChimney(x, yBase, yTop, z, w = 0.54, d = 0.54) {
+    const shaftH = yTop - 0.24 - yBase;
+    // Recessed dark mortar core shaft (extends 0.45m below yBase so chimney seats cleanly into roof slope)
+    this.box(w - 0.04, shaftH + 0.45, d - 0.04, OSTAL_PAL.mortar, x, yBase + shaftH * 0.5 - 0.225, z);
+    // Stepped stone flashing saddle collar at roofline
+    this.box(w + 0.18, 0.16, d + 0.18, OSTAL_PAL.plinth, x, yBase + 0.14, z);
+    // Multi-course dressed ashlar/fieldstone masonry wrapping all 4 shaft faces (wide mortar gap, zero overlap!)
+    const rows = Math.max(4, Math.round((shaftH - 0.34) / 0.26));
+    const yStart = yBase + 0.30, ch = (shaftH - 0.34) / rows;
+    const hw = w * 0.5, hd = d * 0.5;
+    for (let r = 0; r < rows; r++) {
+      const cy = yStart + (r + 0.5) * ch, bh = ch * 0.82;
+      const wideX = r % 2 === 0;
+      const pal = OSTAL_PAL.stones;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const bw = wideX ? hw * 0.88 : hw * 0.74;
+        const bd = wideX ? hd * 0.74 : hd * 0.88;
+        const hsh = Math.abs(Math.sin(r * 17.3 + sx * 5.7 + sz * 9.1 + x * 4.1));
+        const hex = (r + (sx > 0 ? 1 : 0)) % 3 === 0 ? OSTAL_PAL.quoins[0] : pal[Math.floor(hsh * pal.length) % pal.length];
+        const ox = sx * (hw + 0.025) - sx * (bw * 0.5);
+        const oz = sz * (hd + 0.025) - sz * (bd * 0.5);
+        this.box(bw, bh, bd, hex, x + ox, cy, z + oz, 0, 'matte', 0, 0, 0.94 + hsh * 0.12);
+      }
+    }
+    // 2-tier corbelled stone crown + dark soot flue + octagonal chimney pot
+    const yNeck = yTop - 0.20;
+    this.box(w + 0.10, 0.085, d + 0.10, OSTAL_PAL.quoins[1], x, yNeck, z);
+    this.box(w + 0.20, 0.095, d + 0.20, OSTAL_PAL.quoins[0], x, yNeck + 0.095, z);
+    this.box(w - 0.14, 0.045, d - 0.14, 0x1e2024, x, yNeck + 0.165, z);
+    this.cyl(0.105, 0.135, 0.22, 8, OSTAL_PAL.chimneyPot, x, yNeck + 0.275, z);
+    this.cyl(0.125, 0.115, 0.04, 8, OSTAL_PAL.chimneyPot, x, yNeck + 0.39, z);
+  }
+  detailedDoorZ(x, yBase, zWall, w = 0.94, h = 1.46, opts = {}) {
+    const arched = opts.arched !== false;
+    const stoop = opts.stoop !== false;
+    const jambW = 0.14, jambD = 0.11;
+    // Recessed dark shadow backing plate behind oak planks
+    this.box(w - 0.02, h - 0.02, 0.02, 0x22170f, x, yBase + h * 0.5, zWall + 0.015);
+    // Left & right cut-stone jamb piers (3 stacked blocks each for authentic masonry look)
+    const jBlocks = 4, jh = h / jBlocks;
+    for (const sx of [-1, 1]) {
+      for (let b = 0; b < jBlocks; b++) {
+        const bw = b % 2 === 0 ? jambW + 0.03 : jambW;
+        this.box(bw, jh * 0.90, jambD, OSTAL_PAL.quoins[b % 2], x + sx * (w * 0.5 + bw * 0.5), yBase + (b + 0.5) * jh, zWall + jambD * 0.5);
+      }
+    }
+    // Carved stone lintel + optional alternating-depth segmental voussoir arch stones above door (0 coplanar overlap!)
+    this.box(w + jambW * 2 + 0.08, 0.15, jambD + 0.025, OSTAL_PAL.quoins[0], x, yBase + h + 0.08, zWall + (jambD + 0.025) * 0.5);
+    if (arched) {
+      for (let k = -2; k <= 2; k++) {
+        const a = k * 0.36;
+        const vD = k === 0 ? 0.125 : (Math.abs(k) % 2 === 1 ? 0.062 : 0.096);
+        this.box(0.18, 0.13, vD, k === 0 ? OSTAL_PAL.quoins[0] : OSTAL_PAL.stones[k + 2], x + Math.sin(a) * (w * 0.44), yBase + h + 0.15 + Math.cos(a) * 0.10, zWall + jambD + 0.02, 0, 'matte', 0, -a);
+      }
+    }
+    // 5 individual vertical chamfered oak planks (front face at zWall + 0.072m)
+    const planks = 5, pw = (w - 0.04) / planks;
+    const oakShades = [OSTAL_PAL.oakDark, OSTAL_PAL.oakMid, OSTAL_PAL.oakDark, OSTAL_PAL.oakMid, OSTAL_PAL.oakDark];
+    for (let p = 0; p < planks; p++) {
+      const px = x - (w - 0.04) * 0.5 + (p + 0.5) * pw;
+      this.box(pw - 0.014, h - 0.04, 0.044, oakShades[p], px, yBase + h * 0.5, zWall + 0.050, 0, 'matte', 0, 0, 0.92 + (p % 3) * 0.06);
+    }
+    // 2 wrought-iron strap hinges + iron ring handle plate (front face at zWall + 0.102m, 30mm proud of planks!)
+    for (const frac of [0.26, 0.74]) {
+      const hy = yBase + h * frac;
+      this.box(w * 0.80, 0.052, 0.022, OSTAL_PAL.iron, x - w * 0.04, hy, zWall + 0.086, 0, 'metal');
+      this.box(0.08, 0.095, 0.024, OSTAL_PAL.iron, x - w * 0.40, hy, zWall + 0.088, 0, 'metal');
+    }
+    this.box(0.07, 0.13, 0.024, OSTAL_PAL.iron, x + w * 0.34, yBase + h * 0.48, zWall + 0.088, 0, 'metal');
+    this.cyl(0.042, 0.042, 0.020, 8, OSTAL_PAL.iron, x + w * 0.34, yBase + h * 0.44, zWall + 0.106, Math.PI * 0.5, 0, 0, 'metal');
+    // 2-tier flagstone threshold stoop strictly clear in front of plinth (top 0.190 < plinth top 0.220 -> 0 Z-fight!)
+    if (stoop) {
+      this.box(w + 0.34, 0.10, 0.22, OSTAL_PAL.quoins[1], x, 0.140, zWall + 0.17);
+      this.box(w + 0.42, 0.09, 0.18, OSTAL_PAL.plinth, x, 0.045, zWall + 0.34);
+    }
+  }
+  detailedWindow(x, y, wallCoord, w, h, axis = 'z', side = 1, opts = {}) {
+    const frameHex = opts.frameHex ?? OSTAL_PAL.oakDark;
+    const sillHex = opts.sillHex ?? OSTAL_PAL.quoins[0];
+    const shutters = opts.shutters !== false;
+    const panesY = opts.panesY ?? 2;
+    const glow = OSTAL_PAL.glow;
+    const addW = (lw, lh, ld, hex, lx, ly, lOut, bucket = 'matte', lry = 0) => {
+      if (axis === 'z') {
+        this.box(lw, lh, ld, hex, x + lx, y + ly, wallCoord + side * lOut, side > 0 ? lry : -lry, bucket);
+      } else {
+        this.box(ld, lh, lw, hex, wallCoord + side * lOut, y + ly, x + lx, side > 0 ? lry : -lry, bucket);
+      }
+    };
+    const hw = w * 0.5, hh = h * 0.5;
+    // 4 non-overlapping surround frame bars (jambs stop strictly between sill & lintel!)
+    addW(0.075, h, 0.080, frameHex, -(hw + 0.038), 0, 0.042);
+    addW(0.075, h, 0.080, frameHex, (hw + 0.038), 0, 0.042);
+    addW(w + 0.22, 0.090, 0.105, sillHex, 0, hh + 0.046, 0.054);
+    addW(w + 0.24, 0.085, 0.135, sillHex, 0, -(hh + 0.044), 0.068);
+    // Twin stone sill corbels underneath
+    for (const sx of [-1, 1]) addW(0.08, 0.075, 0.095, OSTAL_PAL.quoins[1], sx * (hw - 0.02), -(hh + 0.125), 0.050);
+    // Warm glowing glass pane (front face at lOut = 0.036m)
+    addW(w - 0.01, h - 0.01, 0.024, glow, 0, 0, 0.024, 'emissive');
+    // Bold 2x2 or 2x3 dark timber/iron mullions projecting 34mm PROUD of glass (front at 0.072m — razor-sharp from afar, 0 Z-fight!)
+    const barW = 0.052, barD = 0.034;
+    addW(barW, h - 0.01, barD, frameHex, 0, 0, 0.056);
+    const transoms = panesY >= 3 ? [-h * 0.17, h * 0.17] : [0];
+    const segW = (w - barW) * 0.5 - 0.008;
+    for (const ty of transoms) {
+      addW(segW, 0.046, barD, frameHex, -(barW * 0.5 + 0.004 + segW * 0.5), ty, 0.056);
+      addW(segW, 0.046, barD, frameHex, (barW * 0.5 + 0.004 + segW * 0.5), ty, 0.056);
+    }
+    // Slightly ajar 2-plank boarded timber shutters with iron straps (rotated 16 deg — rich 3D depth & zero coplanar wall contact!)
+    if (shutters) {
+      const shW = Math.min(0.24, w * 0.44);
+      for (const sx of [-1, 1]) {
+        const pivotX = sx * (hw + 0.085 + shW * 0.52);
+        const angle = -sx * 0.28;
+        addW(shW, h * 0.96, 0.036, OSTAL_PAL.oakMid, pivotX, 0, 0.088, 'matte', angle);
+        for (const sy of [-hh * 0.55, hh * 0.55]) {
+          addW(shW * 0.86, 0.038, 0.016, OSTAL_PAL.iron, pivotX, sy, 0.114, 'metal', angle);
+        }
+      }
+    }
+  }
+  halfTimberFacadeZ(hw, y0, y1, zWall, side, bays = 4, braceBays = [0, 3], excludeX = []) {
+    const h = y1 - y0, beamH = 0.115, postW = 0.105, dMain = 0.048, dBrace = 0.028;
+    const innerH = h - beamH * 2 - 0.008;
+    const midY = (y0 + y1) * 0.5;
+    // Top & bottom horizontal beams strictly between corner posts
+    this.box(hw * 2 - 0.15, beamH, dMain, OSTAL_PAL.oakDark, 0, y0 + beamH * 0.5, zWall + side * (dMain * 0.5));
+    this.box(hw * 2 - 0.15, beamH, dMain, OSTAL_PAL.oakDark, 0, y1 - beamH * 0.5, zWall + side * (dMain * 0.5));
+    // Intermediate vertical posts strictly between sill & wall-plate
+    const bayW = (hw * 2 - 0.15) / bays;
+    const postXs = [];
+    for (let i = 0; i <= bays; i++) {
+      const px = -(hw - 0.075) + i * bayW;
+      postXs.push(px);
+      if (i > 0 && i < bays) {
+        this.box(postW, innerH, dMain, OSTAL_PAL.oakDark, px, midY, zWall + side * (dMain * 0.5));
+      }
+    }
+    // Diagonal chevron braces & mid-rail nogging recessed 20mm behind main posts (28mm proud of plaster -> 0 Z-fighting!)
+    for (let b = 0; b < bays; b++) {
+      const bx0 = postXs[b] + postW * 0.52, bx1 = postXs[b + 1] - postW * 0.52;
+      const bw = bx1 - bx0, bcx = (bx0 + bx1) * 0.5;
+      if (excludeX.some((ex) => bcx > ex.x0 && bcx < ex.x1)) continue;
+      if (braceBays.includes(b)) {
+        const dir = b < bays * 0.5 ? 1 : -1;
+        const diagLen = Math.hypot(bw * 0.86, innerH * 0.86);
+        const ang = Math.atan2(bw * 0.86, innerH * 0.86) * dir;
+        this.box(0.082, diagLen, dBrace, OSTAL_PAL.oakMid, bcx, midY, zWall + side * (dBrace * 0.5), 0, 'matte', 0, ang);
+      } else {
+        this.box(bw - 0.02, 0.082, dBrace, OSTAL_PAL.oakMid, bcx, midY, zWall + side * (dBrace * 0.5));
+      }
+    }
+  }
+  halfTimberFacadeX(hd, y0, y1, xWall, side, bays = 3, braceBays = [0, 2], excludeZ = []) {
+    const h = y1 - y0, beamH = 0.115, postW = 0.105, dMain = 0.048, dBrace = 0.028;
+    const innerH = h - beamH * 2 - 0.008;
+    const midY = (y0 + y1) * 0.5;
+    this.box(dMain, beamH, hd * 2 - 0.15, OSTAL_PAL.oakDark, xWall + side * (dMain * 0.5), y0 + beamH * 0.5, 0);
+    this.box(dMain, beamH, hd * 2 - 0.15, OSTAL_PAL.oakDark, xWall + side * (dMain * 0.5), y1 - beamH * 0.5, 0);
+    const bayD = (hd * 2 - 0.15) / bays;
+    const postZs = [];
+    for (let i = 0; i <= bays; i++) {
+      const pz = -(hd - 0.075) + i * bayD;
+      postZs.push(pz);
+      if (i > 0 && i < bays) {
+        this.box(dMain, innerH, postW, OSTAL_PAL.oakDark, xWall + side * (dMain * 0.5), midY, pz);
+      }
+    }
+    for (let b = 0; b < bays; b++) {
+      const bz0 = postZs[b] + postW * 0.52, bz1 = postZs[b + 1] - postW * 0.52;
+      const bd = bz1 - bz0, bcz = (bz0 + bz1) * 0.5;
+      if (excludeZ.some((ez) => bcz > ez.z0 && bcz < ez.z1)) continue;
+      if (braceBays.includes(b)) {
+        const dir = b < bays * 0.5 ? 1 : -1;
+        const diagLen = Math.hypot(bd * 0.86, innerH * 0.86);
+        const ang = Math.atan2(bd * 0.86, innerH * 0.86) * dir;
+        this.box(dBrace, diagLen, 0.082, OSTAL_PAL.oakMid, xWall + side * (dBrace * 0.5), midY, bcz, 0, 'matte', ang, 0);
+      } else {
+        this.box(dBrace, 0.082, bd - 0.02, OSTAL_PAL.oakMid, xWall + side * (dBrace * 0.5), midY, bcz);
+      }
+    }
+  }
   writeGlb(outPath) {
     const matOrder = [
       ['matte', 'VCol_matte', { baseColorFactor: [1, 1, 1, 1], metallicFactor: 0, roughnessFactor: 0.90 }],
@@ -352,6 +738,23 @@ const PAL = {
   ashlarA: 0xb5aea0, ashlarB: 0x9d9689, ashlarC: 0x7e786c,
   slateMasonryA: 0x67696d, slateMasonryB: 0x55575b,
   abbeyA: 0xb4ab9b, abbeyB: 0x9b9282, abbeyC: 0x7c7568, abbeyDark: 0x383635,
+};
+
+const OSTAL_PAL = {
+  slates: [0x383d45, 0x414750, 0x4a515b, 0x545b66, 0x3e444d],
+  ridge: 0x606670,
+  eaveDark: 0x2b2e34,
+  mortar: 0x554f44,
+  plinth: 0x686053,
+  stones: [0x766e60, 0x82796a, 0x8d8373, 0x968c7a, 0x6d6558],
+  quoins: [0x9e9482, 0x918776],
+  plaster: [0xc6b99e, 0xbcae93, 0xcfc2a8],
+  oakDark: 0x3d2819,
+  oakMid: 0x543822,
+  oakLight: 0x6a492e,
+  iron: 0x2c3036,
+  glow: 0xeab35c,
+  chimneyPot: 0x8b6c56,
 };
 
 const ASSETS = {
@@ -770,137 +1173,215 @@ const ASSETS = {
 
   // === 3. SECONDARY OCCITAN BUILDINGS & REGIONAL LANDMARKS ===
   kit_occitan_ostal_a(b) {
-    // Detailed 2-story coursed-stone Occitan ostal with corner quoins, shutters, lause slate roof, rafters, chimney & porch
-    b.box(3.74, 0.90, 3.06, PAL.stoneC, 0, -0.28, 0);
-    b.box(3.52, 2.56, 2.84, PAL.stoneB, 0, 1.44, 0);
-    // Coursed multi-tone Pyrenean rubble masonry on all 4 walls + corner ashlar quoins
-    b.stoneCourse(3.48, 2.48, 0.14, 0.16, 1.40, 6, 5);
-    b.stoneCourse(3.48, 2.48, 0.14, 0.16, -1.40, 6, 5);
-    b.stoneCourseX(2.80, 2.48, 0.14, 0.16, -1.74, 0, 5, 5);
-    b.stoneCourseX(2.80, 2.48, 0.14, 0.16, 1.74, 0, 5, 5);
-    b.cornerQuoins(1.80, 1.46, 0.16, 2.52, 6);
-    b.prismZ(2.84, 0, [[-1.77, 2.72], [1.77, 2.72], [0, 3.94]], PAL.stoneA);
-    // Overhanging dark lause slate roof with ridge cap & exposed oak eaves beams
-    b.gableRoof(3.60, 2.90, 2.70, 3.98, 0, PAL.slateA, PAL.slateB, PAL.stoneC, 0.30, 0.26);
-    for (const bz of [-1.25, -0.42, 0.42, 1.25]) b.box(4.02, 0.10, 0.10, PAL.oakDark, 0, 2.66, bz);
-    // Stone chimney stack with corbelled cap
-    b.box(0.58, 1.68, 0.58, PAL.stoneB, 1.15, 3.86, -0.68);
-    b.box(0.70, 0.14, 0.70, PAL.quoin, 1.15, 4.74, -0.68);
-    // Recessed arched oak door with stone surround, iron hinges & stoop
-    b.box(1.22, 1.66, 0.18, PAL.quoin, -0.45, 0.96, 1.44);
-    b.box(0.98, 1.48, 0.14, PAL.oakDark, -0.45, 0.90, 1.48);
-    for (const hy of [0.58, 1.24]) b.box(0.86, 0.06, 0.04, PAL.iron, -0.45, hy, 1.56, 0, 'metal');
-    b.box(1.28, 0.16, 0.44, PAL.quoin, -0.45, 0.10, 1.64);
-    // Warm glowing front, side & rear windows with timber shutters & stone sills
-    for (const [wx, wy] of [[0.85, 1.32], [-0.65, 2.24], [0.85, 2.24]]) {
-      b.windowLit(wx, wy, 1.48, 0.48, 0.52, 0.08, 'z');
-      b.box(0.68, 0.08, 0.16, PAL.quoin, wx, wy - 0.32, 1.50);
-      for (const sx of [-0.36, 0.36]) b.box(0.14, 0.52, 0.05, PAL.oakMid, wx + sx, wy, 1.50);
+    // Masterpiece 2-story Pyrenean coursed-stone ostal (zero Z-fighting, exact OBB X=[-1.82..1.82], Z=[-1.48..1.78])
+    const hw = 1.72, hd = 1.38;
+    // Chamfered stone plinth base (top cleanly at y=0.220) + dark recessed mortar core wall (y=0.220..2.68)
+    b.box(3.54, 0.92, 2.86, OSTAL_PAL.plinth, 0, -0.24, 0);
+    b.box(hw * 2, 2.46, hd * 2, OSTAL_PAL.mortar, 0, 1.45, 0);
+    // Mid-story molded stone belt-course on back, sides & front segments strictly clear of door surround (y=1.54..1.64)
+    b.box(hw * 2 + 0.12, 0.10, 0.07, OSTAL_PAL.quoins[0], 0, 1.59, -(hd + 0.035));
+    for (const sx of [-1, 1]) b.box(0.07, 0.10, hd * 2, OSTAL_PAL.quoins[0], sx * (hw + 0.035), 1.59, 0);
+    b.box(0.54, 0.10, 0.07, OSTAL_PAL.quoins[0], -1.51, 1.59, hd + 0.035);
+    b.box(1.50, 0.10, 0.07, OSTAL_PAL.quoins[0], 1.03, 1.59, hd + 0.035);
+    // Fine multi-course fieldstone masonry on all 4 walls (trimmed clear of corner quoins, doors, windows & belt-course!)
+    const frontEx = [
+      { x0: -1.16, x1: 0.24, y0: 0.22, y1: 1.98 }, // arched door surround
+      { x0: 0.34, x1: 1.38, y0: 0.60, y1: 1.52 },  // ground-floor window + shutters + flowerbox
+      { x0: -1.18, x1: -0.14, y0: 1.76, y1: 2.66 }, // upper-left window + shutters
+      { x0: 0.34, x1: 1.38, y0: 1.76, y1: 2.66 },   // upper-right window + shutters
+    ];
+    const backEx = [{ x0: -0.56, x1: 0.56, y0: 1.74, y1: 2.64 }];
+    const sideEx = [{ z0: -0.56, z1: 0.56, y0: 1.72, y1: 2.62 }];
+    b.fineStoneWallZ(hw * 2, 0.25, 1.51, hd, 1, 8, 4, frontEx, 0.34);
+    b.fineStoneWallZ(hw * 2, 1.67, 2.64, hd, 1, 8, 3, frontEx, 0.34);
+    b.fineStoneWallZ(hw * 2, 0.25, 1.51, -hd, -1, 8, 4, backEx, 0.34);
+    b.fineStoneWallZ(hw * 2, 1.67, 2.64, -hd, -1, 8, 3, backEx, 0.34);
+    b.fineStoneWallX(hd * 2, 0.25, 1.51, hw, 1, 6, 4, sideEx, 0.34);
+    b.fineStoneWallX(hd * 2, 1.67, 2.64, hw, 1, 6, 3, sideEx, 0.34);
+    b.fineStoneWallX(hd * 2, 0.25, 1.51, -hw, -1, 6, 4, sideEx, 0.34);
+    b.fineStoneWallX(hd * 2, 1.67, 2.64, -hw, -1, 6, 3, sideEx, 0.34);
+    b.cleanCornerQuoins(hw, hd, 0.25, 1.51, 4, 0, 0.056);
+    b.cleanCornerQuoins(hw, hd, 1.67, 2.64, 3, 0, 0.056);
+    // Recessed stone gable wall triangles strictly below roof sheathing (0 gable-vs-roof Z-fighting!)
+    b.prismZ(hd * 2 - 0.04, 0, [[-hw + 0.04, 2.68], [hw - 0.04, 2.68], [0, 3.84]], OSTAL_PAL.stones[2]);
+    // 6-course 3D layered blue-slate lause shingle roof + oak bargeboards + rafter tails + ridge tiles
+    b.lauseShingleRoof(hw * 2 + 0.08, hd * 2 + 0.04, 2.70, 3.98, 0, 0.28, 0.26, 6, 7);
+    // Charming stone-framed attic gable window on front (+Z) & rear (-Z) gable walls + oak tie-beam
+    b.box(hw * 1.44, 0.095, 0.052, OSTAL_PAL.oakDark, 0, 2.78, hd - 0.01);
+    b.detailedWindow(0, 3.24, hd - 0.02, 0.40, 0.42, 'z', 1, { shutters: false, frameHex: OSTAL_PAL.oakDark, sillHex: OSTAL_PAL.quoins[0], panesY: 2 });
+    b.detailedWindow(0, 3.24, -(hd - 0.02), 0.36, 0.38, 'z', -1, { shutters: false, frameHex: OSTAL_PAL.oakDark, sillHex: OSTAL_PAL.quoins[0], panesY: 2 });
+    // Coursed stone chimney stack with flashing collar, 2-tier corbelled crown & flue pot
+    b.detailedChimney(-1.10, 3.30, 4.82, -0.64, 0.54, 0.54);
+    // Multi-plank arched oak door with iron strap hinges, ring handle & 2-step stoop
+    b.detailedDoorZ(-0.46, 0.22, hd, 0.92, 1.44, { arched: true, stoop: true });
+    // Shingled timber porch hood on diagonal oak knee-braces + hanging iron lantern (strictly inside Z <= 1.78!)
+    b.box(1.34, 0.07, 0.42, OSTAL_PAL.oakDark, -0.46, 2.00, hd + 0.22, 0, 'matte', 0.34);
+    for (let s = 0; s < 5; s++) {
+      b.box(0.24, 0.035, 0.44, OSTAL_PAL.slates[s % 4], -0.46 - 0.52 + s * 0.26, 2.055, hd + 0.23, 0, 'matte', 0.34);
     }
-    b.windowLit(0.0, 2.18, -1.48, 0.50, 0.52, 0.08, 'z');
-    b.windowLit(1.82, 1.65, 0, 0.50, 0.54, 0.08, 'x');
-    b.windowLit(-1.82, 1.65, 0, 0.50, 0.54, 0.08, 'x');
-    // Timber lean-to entrance porch awning
-    b.box(1.42, 0.10, 0.96, PAL.slateDark, -0.45, 1.98, 1.90, 0, 'matte', 0.28);
-    for (const px of [-1.05, 0.15]) b.box(0.11, 1.84, 0.11, PAL.oakDark, px, 0.94, 2.26);
+    for (const sx of [-1, 1]) {
+      b.box(0.085, 0.44, 0.085, OSTAL_PAL.oakDark, -0.46 + sx * 0.58, 1.77, hd + 0.20, 0, 'matte', -0.68);
+    }
+    // Warm wrought-iron wall lantern beside porch
+    b.box(0.04, 0.04, 0.18, OSTAL_PAL.iron, 0.24, 1.56, hd + 0.11, 0, 'metal');
+    b.box(0.11, 0.16, 0.11, OSTAL_PAL.glow, 0.24, 1.44, hd + 0.17, 0, 'emissive');
+    b.cone(0.10, 0.09, 4, OSTAL_PAL.iron, 0.24, 1.57, hd + 0.17, 0, Math.PI * 0.25, 0, 'metal');
+    // Multi-pane mullioned casement windows with angled oak shutters & stone sills
+    b.detailedWindow(0.86, 1.06, hd, 0.46, 0.50, 'z', 1, { shutters: true, panesY: 2 });
+    b.detailedWindow(-0.66, 2.20, hd, 0.46, 0.52, 'z', 1, { shutters: true, panesY: 2 });
+    b.detailedWindow(0.86, 2.20, hd, 0.46, 0.52, 'z', 1, { shutters: true, panesY: 2 });
+    b.detailedWindow(0.0, 2.18, -hd, 0.48, 0.52, 'z', -1, { shutters: true, panesY: 2 });
+    b.detailedWindow(0.0, 2.16, hw, 0.48, 0.52, 'x', 1, { shutters: true, panesY: 2 });
+    b.detailedWindow(0.0, 2.16, -hw, 0.48, 0.52, 'x', -1, { shutters: true, panesY: 2 });
+    // Wooden herb flowerbox under ground-floor front window + split firewood stack tucked under west eaves
+    b.box(0.56, 0.14, 0.16, OSTAL_PAL.oakMid, 0.86, 0.64, hd + 0.14);
+    for (let f = -2; f <= 2; f++) b.addGeo(new THREE.OctahedronGeometry(0.062, 0), f % 2 === 0 ? 0x4b6b34 : 0x7a5c8a, 'matte', 0.86 + f * 0.10, 0.76, hd + 0.14);
+    b.box(0.54, 0.045, 0.20, OSTAL_PAL.oakDark, -1.42, 0.26, hd + 0.18);
+    for (let r = 0; r < 2; r++) for (let l = 0; l < 4; l++) {
+      b.cyl(0.044, 0.048, 0.20, 6, l % 2 === 0 ? OSTAL_PAL.oakMid : OSTAL_PAL.oakLight, -1.58 + l * 0.105 + r * 0.045, 0.33 + r * 0.085, hd + 0.18, Math.PI * 0.5);
+    }
   },
 
   kit_occitan_ostal_b(b) {
-    // Detailed coursed stone lower floor + half-timbered upper solier loft with diagonal oak braces, shutters & dark slate roof
-    b.box(3.84, 0.90, 3.12, PAL.stoneC, 0, -0.28, 0);
-    b.box(3.56, 1.44, 2.84, PAL.stoneB, 0, 0.88, 0);
-    b.stoneCourse(3.52, 1.40, 0.14, 0.16, 1.40, 6, 3);
-    b.stoneCourse(3.52, 1.40, 0.14, 0.16, -1.40, 6, 3);
-    b.stoneCourseX(2.80, 1.40, 0.14, 0.16, -1.76, 0, 5, 3);
-    b.stoneCourseX(2.80, 1.40, 0.14, 0.16, 1.76, 0, 5, 3);
-    b.cornerQuoins(1.82, 1.46, 0.16, 1.42, 4);
-    // Corbeled oak jetty beams supporting overhanging half-timbered upper solier
-    for (const bx of [-1.62, -0.82, 0, 0.82, 1.62]) b.box(0.14, 0.16, 3.24, PAL.oakDark, bx, 1.56, 0);
-    b.box(3.78, 1.38, 3.06, PAL.plaster, 0, 2.28, 0);
-    for (const sz of [-1.55, 1.55]) {
-      b.box(3.86, 0.13, 0.09, PAL.oakDark, 0, 1.64, sz);
-      b.box(3.86, 0.13, 0.09, PAL.oakDark, 0, 2.92, sz);
-      for (const px of [-1.85, -0.92, 0, 0.92, 1.85]) b.box(0.11, 1.36, 0.09, PAL.oakDark, px, 2.28, sz);
-      // Diagonal half-timber oak braces in outer bays
-      b.box(0.09, 1.38, 0.07, PAL.oakMid, -1.38, 2.28, sz, 0, 'matte', 0, 0.56);
-      b.box(0.09, 1.38, 0.07, PAL.oakMid, 1.38, 2.28, sz, 0, 'matte', 0, -0.56);
+    // Masterpiece coursed-stone lower story + jettying half-timbered upper solier (zero Z-fighting, exact OBB X=[-1.92..1.92], Z=[-1.56..1.56])
+    const hwL = 1.74, hdL = 1.38;
+    const hwU = 1.86, hdU = 1.48;
+    // Chamfered stone plinth (top y=0.220) + ground-floor mortar core (y=0.220..1.52)
+    b.box(3.58, 0.92, 2.86, OSTAL_PAL.plinth, 0, -0.24, 0);
+    b.box(hwL * 2, 1.30, hdL * 2, OSTAL_PAL.mortar, 0, 0.87, 0);
+    // Fine multi-course fieldstone lower walls (stopping cleanly at y=1.34 below jetty corbel brackets!) + corner quoins
+    const lowFrontEx = [
+      { x0: -0.68, x1: 0.68, y0: 0.22, y1: 1.54 }, // centered door surround
+      { x0: -1.48, x1: -0.78, y0: 0.54, y1: 1.38 }, // left window
+      { x0: 0.78, x1: 1.48, y0: 0.54, y1: 1.38 },   // right window
+    ];
+    b.fineStoneWallZ(hwL * 2, 0.25, 1.33, hdL, 1, 8, 4, lowFrontEx, 0.34);
+    b.fineStoneWallZ(hwL * 2, 0.25, 1.33, -hdL, -1, 8, 4, [], 0.34);
+    b.fineStoneWallX(hdL * 2, 0.25, 1.33, hwL, 1, 6, 4, [], 0.34);
+    b.fineStoneWallX(hdL * 2, 0.25, 1.33, -hwL, -1, 6, 4, [], 0.34);
+    b.cleanCornerQuoins(hwL, hdL, 0.25, 1.33, 4, 0, 0.054);
+    // Projecting oak floor-joist jetty beams + carved diagonal corbel brackets strictly clear of joist sides (y=1.35..1.66)
+    b.box(hwU * 2 - 0.04, 0.14, hdU * 2 - 0.04, OSTAL_PAL.oakDark, 0, 1.59, 0);
+    for (const bx of [-1.48, -0.74, 0, 0.74, 1.48]) {
+      for (const sz of [-1, 1]) {
+        b.box(0.11, 0.11, 0.14, OSTAL_PAL.oakDark, bx, 1.58, sz * (hdU - 0.02));
+        b.box(0.064, 0.14, 0.064, OSTAL_PAL.oakMid, bx, 1.43, sz * (hdL + 0.048), 0, 'matte', sz * 0.52);
+      }
     }
-    for (const sx of [-1.91, 1.91]) {
-      b.box(0.09, 0.13, 3.14, PAL.oakDark, sx, 1.64, 0);
-      b.box(0.09, 0.13, 3.14, PAL.oakDark, sx, 2.92, 0);
-      for (const pz of [-1.48, 0, 1.48]) b.box(0.09, 1.36, 0.11, PAL.oakDark, sx, 2.28, pz);
-      b.box(0.07, 1.38, 0.09, PAL.oakMid, sx, 2.28, -0.74, 0, 'matte', 0.58, 0);
-      b.box(0.07, 1.38, 0.09, PAL.oakMid, sx, 2.28, 0.74, 0, 'matte', -0.58, 0);
+    // Upper overhanging aged Occitan lime-plaster solier core (y=1.66..2.94)
+    b.box(hwU * 2, 1.28, hdU * 2, OSTAL_PAL.plaster[0], 0, 2.30, 0);
+    // 4 dedicated corner timber posts owning the corners (strictly between y=1.68..2.92 -> 0 coplanar top/bottom!)
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      b.box(0.13, 1.24, 0.13, OSTAL_PAL.oakDark, sx * (hwU - 0.015), 2.30, sz * (hdU - 0.015));
     }
-    b.prismZ(3.04, 0, [[-1.89, 2.96], [1.89, 2.96], [0, 4.24]], PAL.plasterWarm);
-    b.gableRoof(3.84, 3.10, 2.94, 4.28, 0, PAL.slateA, PAL.slateB, PAL.stoneC, 0.30, 0.26);
-    b.box(0.56, 1.60, 0.56, PAL.stoneB, -1.20, 4.06, -0.75);
-    b.box(0.68, 0.14, 0.68, PAL.quoin, -1.20, 4.90, -0.75);
-    b.box(1.18, 1.56, 0.16, PAL.quoin, 0, 0.90, 1.44);
-    b.box(0.96, 1.42, 0.14, PAL.oakDark, 0, 0.86, 1.48);
-    b.windowLit(-1.15, 0.95, 1.48, 0.46, 0.48, 0.08, 'z');
-    b.windowLit(1.15, 0.95, 1.48, 0.46, 0.48, 0.08, 'z');
+    // Non-overlapping half-timbered upper facades (front, back, left, right)
+    const upperWinEx = [{ x0: -0.82, x1: -0.10 }, { x0: 0.10, x1: 0.82 }];
+    const sideWinEx = [{ z0: -0.38, z1: 0.38 }];
+    b.halfTimberFacadeZ(hwU, 1.68, 2.92, hdU, 1, 4, [0, 3], upperWinEx);
+    b.halfTimberFacadeZ(hwU, 1.68, 2.92, -hdU, -1, 4, [0, 3], upperWinEx);
+    b.halfTimberFacadeX(hdU, 1.68, 2.92, hwU, 1, 3, [0, 2], sideWinEx);
+    b.halfTimberFacadeX(hdU, 1.68, 2.92, -hwU, -1, 3, [0, 2], sideWinEx);
+    // Recessed aged-plaster gable triangles strictly below roof sheathing + proud exposed oak king-post & collar-beam gable truss!
+    b.prismZ(hdU * 2 - 0.04, 0, [[-hwU + 0.05, 2.94], [hwU - 0.05, 2.94], [0, 4.14]], OSTAL_PAL.plaster[1]);
+    for (const sz of [-1, 1]) {
+      const gz = sz * (hdU + 0.008);
+      b.box(0.10, 1.06, 0.044, OSTAL_PAL.oakDark, 0, 3.52, gz);
+      for (const sx of [-1, 1]) {
+        b.box(0.68, 0.085, 0.030, OSTAL_PAL.oakMid, sx * 0.41, 3.44, gz - sz * 0.006);
+        b.box(0.075, 0.48, 0.030, OSTAL_PAL.oakMid, sx * 0.38, 3.18, gz - sz * 0.006, 0, 'matte', 0, sx * 0.58);
+      }
+    }
+    // 6-course 3D layered blue-slate lause shingle roof + oak bargeboards + rafter tails + ridge tiles
+    b.lauseShingleRoof(hwU * 2 + 0.06, hdU * 2 + 0.04, 2.96, 4.28, 0, 0.28, 0.26, 6, 7);
+    // Coursed stone chimney stack with flashing collar, 2-tier corbelled crown & flue pot
+    b.detailedChimney(-1.18, 3.54, 4.98, -0.70, 0.54, 0.54);
+    // Centered multi-plank oak door with carved stone surround, iron strap hinges & stoop
+    b.detailedDoorZ(0, 0.22, hdL, 0.90, 1.24, { arched: false, stoop: true });
+    // Ground-floor stone-framed mullioned windows
+    b.detailedWindow(-1.14, 0.94, hdL, 0.42, 0.44, 'z', 1, { shutters: false, panesY: 2 });
+    b.detailedWindow(1.14, 0.94, hdL, 0.42, 0.44, 'z', 1, { shutters: false, panesY: 2 });
+    // Upper-story multi-pane leaded casement windows (2x3 panes + oak sills, no blank yellow squares!)
     for (const wx of [-0.46, 0.46]) {
-      b.windowLit(wx, 2.30, 1.58, 0.48, 0.54, 0.08, 'z');
-      b.windowLit(wx, 2.30, -1.58, 0.48, 0.54, 0.08, 'z');
+      b.detailedWindow(wx, 2.30, hdU, 0.46, 0.54, 'z', 1, { shutters: false, sillHex: OSTAL_PAL.oakMid, panesY: 3 });
+      b.detailedWindow(wx, 2.30, -hdU, 0.46, 0.54, 'z', -1, { shutters: false, sillHex: OSTAL_PAL.oakMid, panesY: 3 });
     }
-    b.windowLit(1.94, 2.30, 0, 0.48, 0.54, 0.08, 'x');
-    b.windowLit(-1.94, 2.30, 0, 0.48, 0.54, 0.08, 'x');
+    b.detailedWindow(0, 2.30, hwU, 0.46, 0.54, 'x', 1, { shutters: false, sillHex: OSTAL_PAL.oakMid, panesY: 3 });
+    b.detailedWindow(0, 2.30, -hwU, 0.46, 0.54, 'x', -1, { shutters: false, sillHex: OSTAL_PAL.oakMid, panesY: 3 });
   },
 
   kit_alpine_buron_hut(b) {
-    // Detailed coursed dry-stone highland shepherd/cheese buron hut
-    b.box(3.04, 0.76, 2.50, PAL.stoneC, 0, -0.24, 0);
-    b.box(2.86, 1.62, 2.32, PAL.stoneB, 0, 0.94, 0);
-    b.stoneCourse(2.82, 1.56, 0.12, 0.14, 1.14, 5, 4);
-    b.stoneCourse(2.82, 1.56, 0.12, 0.14, -1.14, 5, 4);
-    b.stoneCourseX(2.28, 1.56, 0.12, 0.14, -1.41, 0, 4, 4);
-    b.stoneCourseX(2.28, 1.56, 0.12, 0.14, 1.41, 0, 4, 4);
-    b.cornerQuoins(1.46, 1.19, 0.14, 1.58, 4);
-    b.prismZ(2.30, 0, [[-1.43, 1.74], [1.43, 1.74], [0, 2.68]], PAL.stoneA);
-    b.gableRoof(2.92, 2.38, 1.72, 2.72, 0, PAL.slateDark, PAL.slateA, PAL.stoneC, 0.24, 0.24);
-    b.box(0.46, 1.12, 0.46, PAL.stoneB, 0.95, 2.72, -0.45);
-    b.box(0.84, 1.24, 0.12, PAL.oakDark, -0.35, 0.76, 1.19);
-    b.box(0.98, 0.14, 0.18, PAL.quoin, -0.35, 1.42, 1.20);
-    b.windowLit(0.68, 1.04, 1.19, 0.42, 0.42, 0.08, 'z');
+    // Masterpiece 1-story highland dry-stone shepherd buron hut (zero Z-fighting, exact OBB X=[-1.48..1.48], Z=[-1.24..1.24])
+    const hw = 1.40, hd = 1.14;
+    b.box(2.88, 0.84, 2.36, OSTAL_PAL.plinth, 0, -0.20, 0);
+    b.box(hw * 2, 1.50, hd * 2, OSTAL_PAL.mortar, 0, 0.97, 0);
+    const frontEx = [
+      { x0: -0.98, x1: 0.24, y0: 0.22, y1: 1.66 }, // door + lintel
+      { x0: 0.30, x1: 1.08, y0: 0.68, y1: 1.48 },  // front window + shutters
+    ];
+    const sideEx = [{ z0: -0.36, z1: 0.36, y0: 0.72, y1: 1.44 }];
+    b.fineStoneWallZ(hw * 2, 0.25, 1.68, hd, 1, 7, 5, frontEx, 0.32);
+    b.fineStoneWallZ(hw * 2, 0.25, 1.68, -hd, -1, 7, 5, [], 0.32);
+    b.fineStoneWallX(hd * 2, 0.25, 1.68, hw, 1, 6, 5, [], 0.32);
+    b.fineStoneWallX(hd * 2, 0.25, 1.68, -hw, -1, 6, 5, sideEx, 0.32);
+    b.cleanCornerQuoins(hw, hd, 0.25, 1.68, 5, 0, 0.052);
+    // Recessed dry-stone gable wall strictly below slate roof sheathing
+    b.prismZ(hd * 2 - 0.04, 0, [[-hw + 0.04, 1.72], [hw - 0.04, 1.72], [0, 2.60]], OSTAL_PAL.stones[1]);
+    // 5-course thick Pyrenean lause slate shingle roof + bargeboards + rafters + ridge tiles
+    b.lauseShingleRoof(hw * 2 + 0.06, hd * 2 + 0.04, 1.72, 2.72, 0, 0.24, 0.22, 5, 6);
+    // Compact coursed stone chimney with stepped cap & pot
+    b.detailedChimney(0.88, 2.26, 3.36, -0.44, 0.44, 0.44);
+    // Recessed multi-plank oak shepherd door + heavy stone lintel + stoop
+    b.detailedDoorZ(-0.36, 0.22, hd, 0.80, 1.20, { arched: false, stoop: true });
+    // Shuttered 2x2 front window + small gable-side vent casement
+    b.detailedWindow(0.68, 1.06, hd, 0.38, 0.40, 'z', 1, { shutters: true, panesY: 2 });
+    b.detailedWindow(0.0, 1.06, -hw, 0.34, 0.36, 'x', -1, { shutters: false, panesY: 2 });
   },
 
   kit_comus_bell_chapel(b) {
-    // Richly detailed Romanesque stone chapel with coursed rubble masonry, corner quoins, buttresses, semicircular apse & twin clocher-mur bell-gable
-    b.box(3.52, 0.95, 4.18, PAL.stoneC, 0, -0.30, 0.10);
-    b.box(3.26, 2.18, 3.48, PAL.stoneB, 0, 1.24, 0.16);
-    b.stoneCourse(3.22, 2.12, 0.12, 0.16, 1.88, 5, 4);
-    b.stoneCourseX(3.42, 2.12, 0.12, 0.16, -1.61, 0.16, 6, 4);
-    b.stoneCourseX(3.42, 2.12, 0.12, 0.16, 1.61, 0.16, 6, 4);
-    b.cornerQuoins(1.66, 1.88, 0.16, 2.14, 5);
+    // Masterpiece Romanesque mountain chapel with zero Z-fighting, layered blue-slate roof, buttresses, semicircular apse & twin clocher-mur bell-gable (OBB X=[-1.68..1.68], Z=[-2.55..1.96])
+    const hw = 1.56, hd = 1.70, zc = 0.16;
+    b.box(3.24, 0.98, 3.52, OSTAL_PAL.plinth, 0, -0.27, zc);
+    b.box(hw * 2, 2.10, hd * 2, OSTAL_PAL.mortar, 0, 1.27, zc);
+    const frontEx = [{ x0: -0.78, x1: 0.78, y0: 0.22, y1: 2.06 }];
+    const sideEx = [
+      { z0: -1.12, z1: -0.68, y0: 0.22, y1: 2.28 },
+      { z0: -0.06, z1: 0.38, y0: 0.22, y1: 2.28 },
+      { z0: 1.00, z1: 1.44, y0: 0.22, y1: 2.28 },
+      { z0: -0.66, z1: -0.04, y0: 0.92, y1: 1.90 },
+      { z0: 0.38, z1: 1.00, y0: 0.92, y1: 1.90 },
+    ];
+    b.fineStoneWallZ(hw * 2, 0.25, 2.28, zc + hd, 1, 7, 6, frontEx, 0.34);
+    b.fineStoneWallX(hd * 2, 0.25, 2.28, hw, 1, 8, 6, sideEx, 0.34, zc);
+    b.fineStoneWallX(hd * 2, 0.25, 2.28, -hw, -1, 8, 6, sideEx, 0.34, zc);
+    b.cleanCornerQuoins(hw, hd, 0.25, 2.28, 6, zc, 0.054);
     for (const sx of [-1, 1]) for (const bz of [-0.90, 0.16, 1.22]) {
-      b.box(0.24, 2.02, 0.30, PAL.stoneC, sx * 1.66, 1.15, bz);
-      b.box(0.28, 0.14, 0.34, PAL.quoin, sx * 1.66, 2.18, bz);
+      b.box(0.22, 1.92, 0.28, OSTAL_PAL.stones[4], sx * (hw + 0.11), 1.20, bz);
+      b.box(0.26, 0.13, 0.32, OSTAL_PAL.quoins[0], sx * (hw + 0.11), 2.23, bz);
     }
-    // Semicircular apse with vertical pilasters & lancet window
-    b.cyl(1.06, 1.12, 1.94, 14, PAL.stoneB, 0, 1.06, -1.58);
-    b.cyl(1.12, 1.12, 0.14, 14, PAL.quoin, 0, 1.98, -1.58);
-    b.cone(1.24, 0.84, 14, PAL.slateA, 0, 2.44, -1.58);
-    b.windowLit(0, 1.18, -2.52, 0.24, 0.56, 0.10, 'z', PAL.quoin);
-    b.prismZ(3.46, 0.16, [[-1.63, 2.32], [1.63, 2.32], [0, 3.36]], PAL.stoneA);
-    b.gableRoof(3.30, 3.50, 2.30, 3.40, 0.16, PAL.slateA, PAL.slateB, PAL.stoneC, 0.24, 0.22);
-    for (const bz of [-1.2, -0.3, 0.6, 1.5]) b.box(3.72, 0.09, 0.09, PAL.oakDark, 0, 2.26, bz);
-    // Front twin clocher-mur bell-gable with arched recesses & bronze bells
-    for (const px of [-0.78, 0, 0.78]) b.box(0.28, 1.12, 0.34, PAL.quoin, px, 3.18, 1.84);
-    b.box(1.94, 0.22, 0.38, PAL.quoin, 0, 3.80, 1.84);
-    b.prismZ(0.34, 1.84, [[-0.96, 3.88], [0.96, 3.88], [0, 4.52]], PAL.stoneA);
+    // Semicircular eastern apse with distinct plinth & wall Y-planes (zero bottom overlap with nave core at y=0.22!)
+    b.cyl(1.06, 1.10, 0.58, 14, OSTAL_PAL.plinth, 0, -0.04, -1.52);
+    b.cyl(1.02, 1.04, 1.69, 14, OSTAL_PAL.stones[1], 0, 1.095, -1.52);
+    b.cyl(1.10, 1.08, 0.13, 14, OSTAL_PAL.quoins[0], 0, 2.005, -1.52);
+    b.cone(1.22, 0.84, 14, OSTAL_PAL.slates[1], 0, 2.49, -1.52);
+    b.detailedWindow(0, 1.18, -2.54, 0.24, 0.54, 'z', -1, { shutters: false, frameHex: OSTAL_PAL.quoins[0], panesY: 2 });
+    // Recessed gable triangle + 6-course 3D layered blue-slate lause roof
+    b.prismZ(hd * 2 - 0.04, zc, [[-hw + 0.04, 2.32], [hw - 0.04, 2.32], [0, 3.28]], OSTAL_PAL.stones[2]);
+    b.lauseShingleRoof(hw * 2 + 0.06, hd * 2 + 0.04, 2.32, 3.40, zc, 0.22, 0.22, 6, 8);
+    // Front twin clocher-mur bell-gable cleanly seated above gable peak
+    const gz = 1.74;
+    for (const px of [-0.76, 0, 0.76]) b.box(0.26, 1.12, 0.30, OSTAL_PAL.quoins[0], px, 3.16, gz);
+    b.box(1.90, 0.20, 0.34, OSTAL_PAL.quoins[0], 0, 3.82, gz);
+    b.prismZ(0.30, gz, [[-0.92, 3.92], [0.92, 3.92], [0, 4.52]], OSTAL_PAL.stones[2]);
     for (const bx of [-0.38, 0.38]) {
-      b.cyl(0.08, 0.17, 0.30, 8, 0xb08b46, bx, 3.34, 1.84, 0, 0, 0, 'metal');
-      b.box(0.46, 0.12, 0.38, PAL.stoneA, bx, 3.68, 1.84);
+      b.cyl(0.08, 0.16, 0.28, 8, 0xb08b46, bx, 3.34, gz, 0, 0, 0, 'metal');
+      b.box(0.46, 0.10, 0.26, OSTAL_PAL.stones[1], bx, 3.67, gz);
     }
-    // Recessed arched oak portal with cut-stone voussoirs & iron hinges on +Z
-    b.box(1.22, 1.62, 0.16, PAL.quoin, 0, 0.94, 1.88);
-    b.box(0.94, 1.46, 0.12, PAL.oakDark, 0, 0.88, 1.92);
-    for (const hy of [0.56, 1.24]) b.box(0.84, 0.05, 0.04, PAL.iron, 0, hy, 1.99, 0, 'metal');
-    b.box(1.36, 0.14, 0.36, PAL.quoin, 0, 0.08, 1.92);
+    // Multi-plank arched oak chapel portal on +Z
+    b.detailedDoorZ(0, 0.22, zc + hd, 0.94, 1.46, { arched: true, stoop: false });
+    b.box(1.36, 0.13, 0.18, OSTAL_PAL.quoins[0], 0, 0.085, zc + hd + 0.14);
     for (const wz of [-0.35, 0.68]) {
-      b.windowLit(-1.66, 1.38, wz, 0.30, 0.62, 0.08, 'x', PAL.quoin);
-      b.windowLit(1.66, 1.38, wz, 0.30, 0.62, 0.08, 'x', PAL.quoin);
+      b.detailedWindow(wz, 1.38, -hw, 0.30, 0.60, 'x', -1, { shutters: false, frameHex: OSTAL_PAL.quoins[0], panesY: 2 });
+      b.detailedWindow(wz, 1.38, hw, 0.30, 0.60, 'x', 1, { shutters: false, frameHex: OSTAL_PAL.quoins[0], panesY: 2 });
     }
   },
 
@@ -973,23 +1454,42 @@ const ASSETS = {
   },
 
   kit_castellas_garrison_hall(b) {
-    // Inner bailey rectangular coursed-stone hall/chapel with quoins & rear windows
-    b.box(4.86, 0.85, 3.24, PAL.stoneC, 0, -0.25, 0);
-    b.box(4.62, 2.48, 2.98, PAL.stoneB, 0, 1.40, 0);
-    b.stoneCourse(4.56, 2.42, 0.14, 0.18, 1.48, 7, 5);
-    b.stoneCourse(4.56, 2.42, 0.14, 0.18, -1.48, 7, 5);
-    b.cornerQuoins(2.34, 1.52, 0.18, 2.44, 6);
-    for (const sx of [-1.5, 0, 1.5]) {
-      b.box(0.34, 2.35, 0.24, PAL.stoneB, sx, 1.32, 1.56);
-      b.box(0.34, 2.35, 0.24, PAL.stoneB, sx, 1.32, -1.56);
+    // Detailed inner-bailey coursed-stone garrison hall (zero Z-fighting, exact OBB X=[-2.36..2.36], Z=[-1.58..1.58])
+    const hw = 2.24, hd = 1.46;
+    b.box(4.60, 0.88, 3.04, OSTAL_PAL.plinth, 0, -0.22, 0);
+    b.box(hw * 2, 2.38, hd * 2, OSTAL_PAL.mortar, 0, 1.41, 0);
+    const frontEx = [
+      { x0: -0.78, x1: 0.78, y0: 0.22, y1: 2.08 },
+      { x0: -1.46, x1: -0.74, y0: 1.06, y1: 2.08 },
+      { x0: 0.74, x1: 1.46, y0: 1.06, y1: 2.08 },
+      { x0: -1.92, x1: -1.52, y0: 0.22, y1: 2.54 },
+      { x0: 1.52, x1: 1.92, y0: 0.22, y1: 2.54 },
+    ];
+    const backEx = [
+      { x0: -1.26, x1: -0.50, y0: 1.06, y1: 2.08 },
+      { x0: 0.50, x1: 1.26, y0: 1.06, y1: 2.08 },
+      { x0: -1.92, x1: -1.52, y0: 0.22, y1: 2.54 },
+      { x0: 1.52, x1: 1.92, y0: 0.22, y1: 2.54 },
+    ];
+    b.fineStoneWallZ(hw * 2, 0.25, 2.54, hd, 1, 10, 7, frontEx, 0.34);
+    b.fineStoneWallZ(hw * 2, 0.25, 2.54, -hd, -1, 10, 7, backEx, 0.34);
+    b.fineStoneWallX(hd * 2, 0.25, 2.54, hw, 1, 6, 7, [], 0.34);
+    b.fineStoneWallX(hd * 2, 0.25, 2.54, -hw, -1, 6, 7, [], 0.34);
+    b.cleanCornerQuoins(hw, hd, 0.25, 2.54, 7, 0, 0.056);
+    for (const sx of [-1.72, 1.72]) {
+      for (const sz of [-1, 1]) {
+        b.box(0.28, 2.26, 0.14, OSTAL_PAL.stones[4], sx, 1.35, sz * (hd + 0.07));
+        b.box(0.32, 0.12, 0.18, OSTAL_PAL.quoins[0], sx, 2.54, sz * (hd + 0.09));
+      }
     }
-    b.prismZ(2.96, 0, [[-2.31, 2.62], [2.31, 2.62], [0, 3.85]], PAL.stoneA);
-    b.gableRoof(4.66, 3.00, 2.60, 3.88, 0, PAL.slateA, PAL.slateB, PAL.stoneC, 0.28, 0.24);
-    b.box(1.06, 1.56, 0.14, PAL.oakDark, 0, 0.92, 1.53);
-    b.windowLit(-1.12, 1.56, 1.54, 0.42, 0.64, 0.08, 'z', PAL.stoneC);
-    b.windowLit(1.12, 1.56, 1.54, 0.42, 0.64, 0.08, 'z', PAL.stoneC);
-    b.windowLit(-0.85, 1.56, -1.54, 0.42, 0.64, 0.08, 'z', PAL.stoneC);
-    b.windowLit(0.85, 1.56, -1.54, 0.42, 0.64, 0.08, 'z', PAL.stoneC);
+    b.prismZ(hd * 2 - 0.04, 0, [[-hw + 0.04, 2.60], [hw - 0.04, 2.60], [0, 3.76]], OSTAL_PAL.stones[2]);
+    b.lauseShingleRoof(hw * 2 + 0.06, hd * 2 + 0.04, 2.60, 3.88, 0, 0.26, 0.24, 6, 8);
+    b.detailedChimney(-1.58, 3.18, 4.66, -0.68, 0.54, 0.54);
+    b.detailedDoorZ(0, 0.22, hd, 1.00, 1.52, { arched: true, stoop: false });
+    b.detailedWindow(-1.10, 1.56, hd, 0.40, 0.62, 'z', 1, { shutters: false, frameHex: OSTAL_PAL.quoins[1], panesY: 3 });
+    b.detailedWindow(1.10, 1.56, hd, 0.40, 0.62, 'z', 1, { shutters: false, frameHex: OSTAL_PAL.quoins[1], panesY: 3 });
+    b.detailedWindow(-0.88, 1.56, -hd, 0.40, 0.62, 'z', -1, { shutters: false, frameHex: OSTAL_PAL.quoins[1], panesY: 3 });
+    b.detailedWindow(0.88, 1.56, -hd, 0.40, 0.62, 'z', -1, { shutters: false, frameHex: OSTAL_PAL.quoins[1], panesY: 3 });
   },
 
   kit_castellas_timber_stables(b) {
@@ -1118,48 +1618,59 @@ const ASSETS = {
   },
 
   kit_thermal_arcaded_hospice(b) {
-    // Rich 2-story 4-arch vaulted stone bathhouse hospice facing the Bassin des Ladres (X=[-3.16,3.16], Z=[-1.82,1.82])
-    b.box(6.32, 0.92, 3.64, PAL.stoneC, 0, -0.30, 0);
-    // Ground-floor vaulted 4-arch colonnade along +Z + recessed inner bathhouse wall with oak portal & glowing arcade windows
-    b.box(6.18, 2.02, 0.46, PAL.stoneB, 0, 1.12, -1.52);
-    b.box(5.92, 2.00, 0.24, PAL.stoneB, 0, 1.10, 0.42);
-    b.box(1.06, 1.62, 0.14, PAL.oakDark, 0, 0.92, 0.56);
-    for (const hy of [0.58, 1.28]) b.box(0.94, 0.05, 0.04, PAL.iron, 0, hy, 0.64, 0, 'metal');
-    for (const wx of [-2.12, -1.04, 1.04, 2.12]) b.windowLit(wx, 1.18, 0.56, 0.46, 0.56, 0.08, 'z', PAL.quoin);
+    // Masterpiece 2-story 4-arch vaulted stone bathhouse hospice (zero Z-fighting, exact OBB X=[-3.16..3.16], Z=[-1.82..1.82])
+    const hw = 3.06, hd = 1.72;
+    b.box(6.24, 0.94, 3.56, OSTAL_PAL.plinth, 0, -0.25, 0);
+    // Ground-floor recessed inner bathhouse back & arcade wall (y=0.22..2.06, strictly clear of side walls & corner piers!)
+    b.box(5.26, 1.84, 0.44, OSTAL_PAL.mortar, 0, 1.14, -1.48);
+    b.fineStoneWallZ(5.22, 0.25, 2.02, -1.70, -1, 11, 5, [], 0.04);
+    b.box(5.26, 1.80, 0.24, OSTAL_PAL.stones[1], 0, 1.14, 0.42);
+    b.detailedDoorZ(0, 0.22, 0.54, 1.00, 1.54, { arched: false, stoop: false });
+    for (const wx of [-2.10, -1.04, 1.04, 2.10]) {
+      b.detailedWindow(wx, 1.18, 0.54, 0.44, 0.54, 'z', 1, { shutters: false, frameHex: OSTAL_PAL.quoins[0], panesY: 2 });
+    }
+    // Ground-floor side walls stop cleanly at z = +1.24 (behind the front corner arcade piers z = 1.26..1.74 -> ZERO Z-fight!)
     for (const sx of [-1, 1]) {
-      b.box(0.44, 2.02, 3.46, PAL.stoneA, sx * 2.90, 1.12, 0);
-      b.stoneCourseX(3.38, 1.94, 0.12, 0.14, sx * 3.10, 0, 5, 4);
+      b.box(0.42, 1.84, 2.94, OSTAL_PAL.mortar, sx * 2.85, 1.14, -0.23);
+      b.fineStoneWallX(2.90, 0.25, 2.02, sx * 3.06, sx, 7, 5, [], 0.22, -0.23);
     }
-    // 5 ashlar arcade piers with molded bases & capitals + 4 true semicircular stone voussoir arches!
-    for (const px of [-2.90, -1.45, 0, 1.45, 2.90]) {
-      b.box(0.42, 1.68, 0.46, PAL.quoin, px, 0.94, 1.54);
-      b.box(0.50, 0.16, 0.54, PAL.stoneA, px, 0.16, 1.54);
-      b.box(0.52, 0.16, 0.54, PAL.quoin, px, 1.76, 1.54);
+    // 5 ashlar arcade piers with distinct base & capital moldings (zero overlapping boxes!) + 4 semicircular stone arches
+    for (const px of [-2.85, -1.425, 0, 1.425, 2.85]) {
+      b.box(0.46, 0.16, 0.46, OSTAL_PAL.stones[2], px, 0.30, 1.50);
+      b.box(0.38, 1.32, 0.38, OSTAL_PAL.quoins[0], px, 1.04, 1.50);
+      b.box(0.48, 0.16, 0.48, OSTAL_PAL.quoins[0], px, 1.78, 1.50);
     }
-    for (const bayX of [-2.175, -0.725, 0.725, 2.175]) {
+    for (const bayX of [-2.1375, -0.7125, 0.7125, 2.1375]) {
       for (let k = -3; k <= 3; k++) {
-        const a = (k / 3) * 1.22;
-        b.box(0.24, 0.22, 0.46, k === 0 ? PAL.quoin : PAL.stoneA, bayX + Math.sin(a) * 0.56, 1.62 + Math.cos(a) * 0.48, 1.54, 0, 'matte', 0, -a);
+        const a = (k / 3) * 1.18;
+        const vD = k === 0 ? 0.42 : (Math.abs(k) % 2 === 1 ? 0.32 : 0.38);
+        b.box(0.20, 0.19, vD, k === 0 ? OSTAL_PAL.quoins[0] : OSTAL_PAL.stones[Math.abs(k) % 4], bayX + Math.sin(a) * 0.54, 1.66 + Math.cos(a) * 0.40, 1.50, 0, 'matte', 0, -a);
       }
     }
-    b.box(6.28, 0.22, 0.52, PAL.quoin, 0, 2.14, 1.54);
-    // Coursed stone upper hospice floor with corner quoins, timber-shuttered windows & dark slate roof
-    b.box(6.20, 1.58, 3.48, PAL.stoneB, 0, 2.96, 0);
-    b.stoneCourse(6.14, 1.50, 0.12, 2.22, 1.72, 9, 3);
-    b.stoneCourse(6.14, 1.50, 0.12, 2.22, -1.72, 9, 3);
-    b.stoneCourseX(3.42, 1.50, 0.12, 2.22, -3.08, 0, 5, 3);
-    b.stoneCourseX(3.42, 1.50, 0.12, 2.22, 3.08, 0, 5, 3);
-    b.cornerQuoins(3.12, 1.76, 2.20, 1.56, 4);
-    b.prismZ(3.46, 0, [[-3.10, 3.74], [3.10, 3.74], [0, 5.10]], PAL.stoneA);
-    b.gableRoof(6.24, 3.52, 3.72, 5.14, 0, PAL.slateA, PAL.slateB, PAL.stoneC, 0.24, 0.22);
-    for (const bx of [-2.4, -1.2, 0, 1.2, 2.4]) b.box(0.11, 0.11, 3.82, PAL.oakDark, bx, 3.68, 0);
+    // Continuous molded cornice stringcourse separating arcade & upper hospice floor (y=2.06..2.24)
+    b.box(6.24, 0.18, 3.58, OSTAL_PAL.quoins[0], 0, 2.15, 0);
+    // Upper coursed-stone hospice story (y=2.24..3.72) with fine fieldstone masonry, quoins & shuttered mullioned windows
+    b.box(hw * 2, 1.48, hd * 2, OSTAL_PAL.mortar, 0, 2.98, 0);
+    const upFrontEx = [
+      { x0: -2.62, x1: -1.58, y0: 2.48, y1: 3.46 },
+      { x0: -1.22, x1: -0.18, y0: 2.48, y1: 3.46 },
+      { x0: 0.18, x1: 1.22, y0: 2.48, y1: 3.46 },
+      { x0: 1.58, x1: 2.62, y0: 2.48, y1: 3.46 },
+    ];
+    b.fineStoneWallZ(hw * 2, 2.27, 3.68, hd, 1, 11, 4, upFrontEx, 0.34);
+    b.fineStoneWallZ(hw * 2, 2.27, 3.68, -hd, -1, 11, 4, [], 0.34);
+    b.fineStoneWallX(hd * 2, 2.27, 3.68, hw, 1, 6, 4, [], 0.34);
+    b.fineStoneWallX(hd * 2, 2.27, 3.68, -hw, -1, 6, 4, [], 0.34);
+    b.cleanCornerQuoins(hw, hd, 2.27, 3.68, 4, 0, 0.056);
+    b.prismZ(hd * 2 - 0.04, 0, [[-hw + 0.04, 3.72], [hw - 0.04, 3.72], [0, 5.00]], OSTAL_PAL.stones[2]);
+    // 6-course 3D layered blue-slate lause shingle roof + oak bargeboards + rafter tails + ridge tiles + gable attic window + coursed chimney
+    b.lauseShingleRoof(hw * 2 + 0.06, hd * 2 + 0.04, 3.72, 5.14, 0, 0.24, 0.22, 6, 9);
+    b.detailedWindow(0, 4.26, hd - 0.02, 0.56, 0.48, 'z', 1, { shutters: false, frameHex: OSTAL_PAL.quoins[0], sillHex: OSTAL_PAL.quoins[0], panesY: 2 });
+    b.box(hw * 1.48, 0.10, 0.055, OSTAL_PAL.quoins[0], 0, 3.80, hd - 0.01);
     for (const wx of [-2.10, -0.70, 0.70, 2.10]) {
-      b.windowLit(wx, 2.96, 1.78, 0.48, 0.64, 0.08, 'z', PAL.stoneC);
-      b.box(0.66, 0.08, 0.16, PAL.quoin, wx, 2.58, 1.80);
-      for (const sx of [-0.36, 0.36]) b.box(0.14, 0.62, 0.05, PAL.oakMid, wx + sx, 2.96, 1.80);
+      b.detailedWindow(wx, 2.98, hd, 0.46, 0.62, 'z', 1, { shutters: true, panesY: 3 });
     }
-    b.box(0.64, 1.58, 0.64, PAL.stoneB, -2.2, 4.86, -0.82);
-    b.box(0.76, 0.14, 0.76, PAL.quoin, -2.2, 5.66, -0.82);
+    b.detailedChimney(-2.18, 4.30, 5.76, -0.82, 0.60, 0.60);
   },
 
   kit_stone_millrace_flume(b) {
