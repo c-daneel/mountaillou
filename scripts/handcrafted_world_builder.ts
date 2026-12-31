@@ -1064,11 +1064,11 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   const keep = placeInst(ctx, 'bldg_montaillou_chateau', cx - 4.4, cz - 25.4, 0.08, 1.22, 'montaillou', 'Château de Montaillou (Castellan Keep)', { registerDoorway: true, registerChimney: true, occRadius: 2.8, padY: hCrag });
   connectDoorToTarget(ctx, keep, cx - 0.6, cz - 18.8, 6, 1.55);
   ctx.chateauTop = [keep.x, hCrag + 8.0, keep.z];
-  const garr = placeInst(ctx, 'kit_castellas_garrison_hall', cx + 4.2, cz - 26.4, 0, 0.96, 'montaillou', 'Castellas Garrison Hall', { registerDoorway: true, occRadius: 2.4, padY: hCrag });
+  const garr = placeInst(ctx, 'kit_castellas_garrison_hall', cx + 4.2, cz - 26.4, 0, 1.00, 'montaillou', 'Castellas Garrison Hall', { registerDoorway: true, occRadius: 2.4, padY: hCrag });
   connectDoorToTarget(ctx, garr, cx + 4.2, cz - 21.8, 6, 1.45);
   placeBatch(ctx, cx, cz, 'montaillou', [
     ['kit_castellas_cistern', 0.8, -21.8, 0.1, 0.98, 'Le Castellas Vaulted Cistern', { occRadius: 1.25, padY: hCrag }],
-    ['kit_castellas_timber_stables', 6.1, -19.9, Math.PI, 0.86, 'Castellas Bailey Stables', { occRadius: 1.85, padY: hCrag }],
+    ['kit_castellas_timber_stables', 6.1, -20.1, Math.PI, 0.96, 'Castellas Bailey Stables', { occRadius: 1.85, padY: hCrag }],
     ['kit_foix_banner_pole', -6.8, -19.2, 0, 1.0, 'Count of Foix Banner', { occRadius: 0.4 }],
     ['kit_foix_banner_pole', 2.8, -19.2, 0, 1.0, 'Count of Foix Banner', { occRadius: 0.4 }],
     ['terrain_hay_cart', -1.2, -25.4, 0.45, 0.85, undefined, { occRadius: 1.2 }],
@@ -1098,32 +1098,32 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   const ldc: PlaceOpts = { registerDoorway: true, registerChimney: true, padY: hLow }, ldr: PlaceOpts = { registerDoorway: true, padY: hLow };
   const sdr: PlaceOpts = { registerDoorway: true, padY: hSouth };
   for (const [asset, ox, oz, tx, tz, sc, label, opts] of [
-    ['bldg_parish_rectory', 4.8, -8.2, 4.5, -3.6, 1.18, 'Parish Rectory & Chapel House', udc],
-    ['terrain_cottage', -4.4, -7.4, -4.2, -3.6, 1.12, 'Clergue Family Ostal', udc],
-    ['bldg_herbalist_ostal', -10.8, -6.4, -10.2, -3.6, 1.10, 'Planissoles Herbalist Ostal', udc],
-    ['bldg_upper_weaver_ostal', 11.2, -6.5, 10.4, -3.6, 1.08, "Upper Weaver's Ostal", udr],
-    ['bldg_maury_shepherd_ostal', -8.0, 3.0, -7.6, 6.8, 1.08, 'Maury Shepherd Ostal', ldc],
-    ['bldg_woodcutter_cottage', -13.8, 3.8, -13.2, 7.6, 1.06, 'West Lane Woodcutter Cottage', ldr],
-    ['bldg_southwest_ostal', -6.6, 10.6, -6.4, 7.0, 1.06, 'South-West Ostal', ldr],
-    ['bldg_west_pasture_ostal', -14.8, 10.6, -13.8, 7.2, 1.04, 'West Pasture Ostal', ldr],
-    ['bldg_village_bakery', 7.4, 3.6, 7.2, 6.8, 1.12, "Village Baker's Ostal", ldc],
-    ['bldg_east_lane_ostal', 13.4, 3.8, 13.0, 7.2, 1.06, 'East Lane Ostal', ldr],
-    ['bldg_southeast_ostal', 7.2, 10.6, 7.0, 7.0, 1.06, 'South-East Ostal', ldr],
-    ['bldg_east_pasture_ostal', 14.6, 10.6, 13.6, 7.2, 1.04, 'East Pasture Ostal', ldr],
-    ['bldg_southwest_ostal', -12.0, 18.4, -10.8, 15.2, 1.02, "Grazide Lizier's Ostal", sdr],
-    ['bldg_east_lane_ostal', 11.4, 18.4, 10.4, 15.2, 1.03, "Guillaume Fort's Ostal", sdr],
+    ['bldg_parish_rectory', 4.6, -8.2, 4.5, -3.6, 1.20, 'Parish Rectory & Chapel House', udc],
+    ['terrain_cottage', -4.2, -7.6, -4.2, -3.6, 1.32, 'Clergue Family Ostal', udc],
+    ['bldg_herbalist_ostal', -10.1, -6.8, -10.0, -3.6, 1.28, 'Planissoles Herbalist Ostal', udc],
+    ['bldg_upper_weaver_ostal', 10.3, -6.8, 10.2, -3.6, 1.24, "Upper Weaver's Ostal", udr],
+    ['bldg_maury_shepherd_ostal', -7.6, 2.7, -7.6, 6.8, 1.30, 'Maury Shepherd Ostal', ldc],
+    ['bldg_woodcutter_cottage', -14.2, 2.1, -13.6, 7.2, 1.28, 'West Lane Woodcutter Cottage', ldr],
+    ['bldg_southwest_ostal', -8.2, 10.2, -8.0, 6.8, 1.25, 'South-West Ostal', ldr],
+    ['bldg_west_pasture_ostal', -14.8, 10.5, -14.2, 7.0, 1.24, 'West Pasture Ostal', ldr],
+    ['bldg_village_bakery', 7.0, 3.0, 7.0, 6.8, 1.26, "Village Baker's Ostal", ldc],
+    ['bldg_east_lane_ostal', 14.2, 2.5, 13.6, 7.0, 1.26, 'East Lane Ostal', ldr],
+    ['bldg_southeast_ostal', 8.2, 10.2, 8.0, 6.8, 1.22, 'South-East Ostal', ldr],
+    ['bldg_east_pasture_ostal', 15.0, 10.4, 14.2, 7.0, 1.24, 'East Pasture Ostal', ldr],
+    ['bldg_southwest_ostal', -10.0, 18.6, -10.0, 15.2, 1.25, "Grazide Lizier's Ostal", sdr],
+    ['bldg_east_lane_ostal', 10.5, 18.6, 10.4, 15.2, 1.26, "Guillaume Fort's Ostal", sdr],
   ] as Array<[string, number, number, number, number, number, string, PlaceOpts]>) {
     const b = placeInst(ctx, asset, cx + ox, cz + oz, yawToward(cx + ox, cz + oz, cx + tx, cz + tz), sc, 'montaillou', label, opts);
     connectDoorToTarget(ctx, b, cx + tx, cz + tz, 5, 1.35);
   }
   // 6 additional enterable dark-slate Pyrenean stone ostals densifying Montaillou's terraced castrum silhouette (20 total enterable houses!)
   for (const [asset, ox, oz, tx, tz, sc, padY, lbl] of [
-    ['kit_occitan_ostal_a', -15.6, -6.4, -12.6, -3.6, 0.96, hMid, 'Belot Family Ostal'],
-    ['kit_occitan_ostal_b', 15.6, -6.4, 12.4, -3.6, 0.96, hMid, 'Rives Weaver Ostal'],
-    ['kit_occitan_ostal_a', -16.2, 18.2, -13.4, 15.2, 0.94, hSouth, 'Azéma Stone Ostal'],
-    ['kit_occitan_ostal_b', 16.0, 18.2, 13.2, 15.2, 0.94, hSouth, 'Pourcel Hearth Ostal'],
-    ['kit_occitan_ostal_a', -3.4, 18.4, -2.6, 15.2, 0.92, hSouth, 'Fauré Shepherd Ostal'],
-    ['kit_occitan_ostal_b', 6.4, 18.4, 5.4, 15.2, 0.92, hSouth, 'Marty Drover Ostal'],
+    ['kit_occitan_ostal_a', -15.9, -6.6, -12.8, -3.6, 0.96, hMid, 'Belot Family Ostal'],
+    ['kit_occitan_ostal_b', 15.8, -6.6, 12.6, -3.6, 0.96, hMid, 'Rives Weaver Ostal'],
+    ['kit_occitan_ostal_a', -15.4, 18.3, -13.4, 15.2, 0.95, hSouth, 'Azéma Stone Ostal'],
+    ['kit_occitan_ostal_b', 15.2, 18.3, 13.2, 15.2, 0.95, hSouth, 'Pourcel Hearth Ostal'],
+    ['kit_occitan_ostal_a', -3.4, 18.6, -2.8, 15.2, 0.95, hSouth, 'Fauré Shepherd Ostal'],
+    ['kit_occitan_ostal_b', 4.8, 18.6, 4.6, 15.2, 0.95, hSouth, 'Marty Drover Ostal'],
   ] as Array<[string, number, number, number, number, number, number, string]>) {
     const kb = placeInst(ctx, asset, cx + ox, cz + oz, yawToward(cx + ox, cz + oz, cx + tx, cz + tz), sc, 'montaillou', lbl, { registerDoorway: true, padY, occRadius: 2.0, registerChimney: true });
     connectDoorToTarget(ctx, kb, cx + tx, cz + tz, 6, 1.35);
@@ -1158,23 +1158,23 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
 
   // 7. Montaillou Market Plaza, Stalls, Well, Gardens, Livestock & Historical Villagers
   placeBatch(ctx, cx, cz, 'montaillou', [
-    ['tree_blossoming_apple_orchard', 15.8, -3.6, 0.4, 0.88, undefined, { occRadius: 1.6 }],
-    ['tree_alpine_cypress', 8.0, -9.0, 0.2, 0.92, undefined, { occRadius: 1.0 }],
+    ['tree_blossoming_apple_orchard', 15.6, -2.4, 0.4, 0.88, undefined, { occRadius: 1.6 }],
+    ['tree_alpine_cypress', 7.4, -9.4, 0.2, 0.92, undefined, { occRadius: 1.0 }],
     ['terrain_stone_well', 3.4, 6.6, 0.35, 1.02, 'Montaillou Village Well', { occRadius: 1.15 }],
     ['terrain_market_stall', -4.4, 6.4, Math.PI / 2, 0.96, 'Village Produce Stall', { occRadius: 1.45 }],
-    ['kit_market_stall_blue', -4.6, 10.6, 0.45, 0.92, 'Montaillou Wool & Linen Stall', { occRadius: 1.35 }],
-    ['kit_market_stall_green', 5.2, 10.4, -0.45, 0.92, 'Alpine Herb & Cheese Stall', { occRadius: 1.35 }],
+    ['kit_market_stall_blue', -3.5, 9.8, 0.45, 0.92, 'Montaillou Wool & Linen Stall', { occRadius: 1.35 }],
+    ['kit_market_stall_green', 3.6, 9.6, -0.45, 0.92, 'Alpine Herb & Cheese Stall', { occRadius: 1.35 }],
     ['prop_street_lantern_bench', -2.6, 2.8, 0.0, 0.95, undefined, { occRadius: 0.95 }],
-    ['prop_street_lantern_bench', 4.2, 11.8, -1.3, 0.95, undefined, { occRadius: 0.95 }],
-    ['prop_woodpile_shed', -17.2, 7.6, 0.4, 0.96, undefined, { occRadius: 1.2 }],
-    ['prop_laundry_garden_patch', -5.4, 19.2, 0.0, 0.96, undefined, { occRadius: 1.3 }],
-    ['prop_laundry_garden_patch', 5.8, 19.2, 0.0, 0.96, undefined, { occRadius: 1.3 }],
+    ['prop_street_lantern_bench', 3.5, 11.8, -1.3, 0.95, undefined, { occRadius: 0.95 }],
+    ['prop_woodpile_shed', -18.2, 1.8, 0.4, 0.96, undefined, { occRadius: 1.2 }],
+    ['prop_laundry_garden_patch', -6.7, 20.0, 0.0, 0.96, undefined, { occRadius: 1.3 }],
+    ['prop_laundry_garden_patch', 7.7, 20.0, 0.0, 0.96, undefined, { occRadius: 1.3 }],
     ['prop_flowerbed_shrub_planter', 2.0, -4.4, 0.0, 0.92, undefined, { occRadius: 0.9 }],
-    ['prop_crates_barrels_cluster', 10.6, 3.4, -0.4, 0.94, undefined, { occRadius: 1.0 }],
+    ['prop_crates_barrels_cluster', 10.8, 2.8, -0.4, 0.94, undefined, { occRadius: 1.0 }],
     ['npc_sheep_flock', -17.0, -2.0, 0.7, 1.0, 'West Pasture Sheep Flock', { occRadius: 0.7 }],
-    ['npc_sheep_flock', -15.4, -3.6, 1.3, 0.96, 'West Pasture Ewe', { occRadius: 0.7 }],
+    ['npc_sheep_flock', -15.4, -2.6, 1.3, 0.96, 'West Pasture Ewe', { occRadius: 0.7 }],
     ['npc_sheep_flock', 17.0, 0.4, -0.8, 1.0, 'East Meadow Sheep Flock', { occRadius: 0.7 }],
-    ['npc_sheep_flock', 15.6, 2.4, -1.5, 0.96, 'East Meadow Ewe', { occRadius: 0.7 }],
+    ['npc_sheep_flock', 17.4, 3.2, -1.5, 0.96, 'East Meadow Ewe', { occRadius: 0.7 }],
     ['npc_sheep_flock', -18.0, 34.0, 0.5, 1.0, 'South Meadow Ewe', { skipOcc: true }],
     ['npc_sheep_flock', -14.0, 38.0, -0.4, 0.96, 'South Meadow Ram', { skipOcc: true }],
     ['npc_sheep_flock', -10.0, 42.0, 0.9, 0.98, 'Carnesses Pasture Sheep', { skipOcc: true }],
@@ -1193,12 +1193,12 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     ['animal_shepherd_dog', -14.8, -0.8, 0.9, 1.0, 'West Pasture Patou', { skipOcc: true }],
     ['animal_shepherd_dog', 15.0, -1.2, -0.9, 1.0, 'East Meadow Patou', { skipOcc: true }],
     ['animal_pasture_cow', -16.0, 14.0, 0.6, 1.0, 'Montaillou Meadow Cow', { skipOcc: true }],
-    ['animal_pasture_cow', 16.4, 13.4, -0.7, 1.0, 'Gascon Pasture Cow', { skipOcc: true }],
+    ['animal_pasture_cow', 18.6, 14.0, -0.7, 1.0, 'Gascon Pasture Cow', { skipOcc: true }],
     ['animal_mountain_goat', 6.4, -14.6, -0.9, 1.0, 'Château Crag Izard', { skipOcc: true }],
     ['animal_mountain_goat', -7.2, -14.8, 0.8, 1.0, 'Alpine Cliff Goat', { skipOcc: true }],
-    ['animal_red_squirrel', 15.0, -5.0, 0.4, 1.0, 'Orchard Red Squirrel', { skipOcc: true }],
-    ['animal_red_squirrel', -14.8, -6.2, -0.5, 1.0, 'Terrace Red Squirrel', { skipOcc: true }],
-    ['animal_red_squirrel', 9.2, -8.0, 1.1, 1.0, 'Rectory Red Squirrel', { skipOcc: true }],
+    ['animal_red_squirrel', 14.0, -4.4, 0.4, 1.0, 'Orchard Red Squirrel', { skipOcc: true }],
+    ['animal_red_squirrel', -13.0, -4.4, -0.5, 1.0, 'Terrace Red Squirrel', { skipOcc: true }],
+    ['animal_red_squirrel', 7.5, -6.4, 1.1, 1.0, 'Rectory Red Squirrel', { skipOcc: true }],
     ['animal_town_rat', -11.0, 12.2, 0.3, 1.0, 'Woodshed Rat', { skipOcc: true }],
     ['animal_town_rat', 9.0, 7.2, -0.8, 1.0, 'Cellar Rat', { skipOcc: true }],
   ]);
@@ -1208,15 +1208,15 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   ctx.cryptExit = [cryptX + 2.2, cryptZ + 3.4];
   placeBatch(ctx, cx, cz, 'montaillou', [
     ['npc_village_priest', 4.8, -4.0, 0.0, 1.0, 'Father Bernard Clergue', { occRadius: 0.7 }], ['npc_villager_man', -2.4, 5.2, 0.85, 1.0, 'Pierre Maury (Shepherd)', { occRadius: 0.7 }],
-    ['npc_villager_woman', -9.8, -3.6, 0.25, 1.0, 'Beatrice de Planissoles', { occRadius: 0.7 }], ['npc_villager_woman', 5.2, 5.2, -0.5, 1.0, 'Village Baker', { occRadius: 0.7 }],
-    ['npc_villager_man', -10.6, 7.2, 1.1, 1.0, 'Montaillou Woodcutter', { occRadius: 0.7 }], ['npc_villager_man', -4.0, -4.2, 0.2, 1.0, 'Pons Clergue', { skipOcc: true }],
-    ['npc_villager_woman', -6.0, -4.0, 0.6, 1.0, 'Mengarde Clergue', { skipOcc: true }], ['npc_villager_woman', -6.0, 5.0, 0.9, 1.0, 'Guillemette Maury', { skipOcc: true }],
-    ['npc_villager_man', -14.0, 2.0, 0.7, 1.0, 'Jean Maury', { skipOcc: true }], ['npc_villager_man', 9.0, -4.0, -0.4, 1.0, 'Raymond Maury (Parish Weaver)', { skipOcc: true }],
-    ['npc_villager_woman', 6.0, 8.2, -0.8, 1.0, 'Fabrisse Rives', { skipOcc: true }], ['npc_villager_woman', 12.0, -3.0, -0.6, 1.0, 'Grazide Rives', { skipOcc: true }],
+    ['npc_villager_woman', -9.8, -3.6, 0.25, 1.0, 'Beatrice de Planissoles', { occRadius: 0.7 }], ['npc_villager_woman', 5.0, 6.4, -0.5, 1.0, 'Village Baker', { occRadius: 0.7 }],
+    ['npc_villager_man', -11.4, 6.8, 1.1, 1.0, 'Montaillou Woodcutter', { occRadius: 0.7 }], ['npc_villager_man', -4.0, -4.2, 0.2, 1.0, 'Pons Clergue', { skipOcc: true }],
+    ['npc_villager_woman', -6.0, -4.0, 0.6, 1.0, 'Mengarde Clergue', { skipOcc: true }], ['npc_villager_woman', -6.4, 5.8, 0.9, 1.0, 'Guillemette Maury', { skipOcc: true }],
+    ['npc_villager_man', -17.8, 5.4, 0.7, 1.0, 'Jean Maury', { skipOcc: true }], ['npc_villager_man', 9.0, -4.0, -0.4, 1.0, 'Raymond Maury (Parish Weaver)', { skipOcc: true }],
+    ['npc_villager_woman', 5.8, 7.0, -0.8, 1.0, 'Fabrisse Rives', { skipOcc: true }], ['npc_villager_woman', 12.0, -3.0, -0.6, 1.0, 'Grazide Rives', { skipOcc: true }],
     ['npc_villager_woman', 5.0, 7.0, -0.9, 1.0, 'Brune Pourcel', { skipOcc: true }], ['npc_villager_woman', -4.0, 7.2, 1.2, 1.0, 'Alazaïs Azéma', { skipOcc: true }],
-    ['npc_villager_man', -3.0, 4.0, 0.3, 1.0, 'Pierre Azéma', { skipOcc: true }], ['npc_villager_man', 9.0, 13.0, -0.5, 1.0, 'Raymond Belot', { skipOcc: true }],
-    ['npc_villager_woman', 11.0, 8.0, -0.9, 1.0, 'Guillemette Belot', { skipOcc: true }], ['npc_villager_man', -7.0, 14.0, 0.5, 1.0, 'Arnaud Vital (Village Cobbler)', { skipOcc: true }],
-    ['npc_villager_woman', 15.0, 3.0, -1.1, 1.0, 'Alazaïs Fauré', { skipOcc: true }], ['npc_villager_man', -11.0, -11.0, 0.4, 1.0, 'Bernard Marty (Highland Drover)', { skipOcc: true }],
+    ['npc_villager_man', -3.0, 4.0, 0.3, 1.0, 'Pierre Azéma', { skipOcc: true }], ['npc_villager_man', 11.6, 11.0, -0.5, 1.0, 'Raymond Belot', { skipOcc: true }],
+    ['npc_villager_woman', 11.2, 7.2, -0.9, 1.0, 'Guillemette Belot', { skipOcc: true }], ['npc_villager_man', -7.0, 14.0, 0.5, 1.0, 'Arnaud Vital (Village Cobbler)', { skipOcc: true }],
+    ['npc_villager_woman', 12.2, 6.4, -1.1, 1.0, 'Alazaïs Fauré', { skipOcc: true }], ['npc_villager_man', -11.0, -11.0, 0.4, 1.0, 'Bernard Marty (Highland Drover)', { skipOcc: true }],
     ['npc_city_guard', 1.2, -20.2, 0.2, 1.0, 'Le Castellas Garrison Guard', { skipOcc: true }],
   ]);
   site.spawnX = Math.round(cx - 0.5); site.spawnZ = Math.round(cz + 4.8);
@@ -1335,8 +1335,8 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
   paintTileRect(ctx, cx + hw + 2.2, cz + 6.0, 1.4, 5.8, 6);
   const bishHall = placeInst(ctx, 'kit_occitan_ostal_b', cx + hw + 16.0, cz + 8.6, Math.PI, 1.0, 'valfoix', "Bishop's Diocesan Hall", { registerDoorway: true, occRadius: 2.1, padY: hCity });
   connectDoorToTarget(ctx, bishHall, cx + hw + 16.0, cz + 4.8, 4, 1.35);
-  const clerHouse = placeInst(ctx, 'kit_occitan_ostal_a', cx + hw + 11.4, cz + 12.4, Math.PI, 0.94, 'valfoix', 'Clerics Cloister House', { registerDoorway: true, occRadius: 1.9, padY: hCity });
-  connectDoorToTarget(ctx, clerHouse, cx + hw + 11.4, cz + 5.2, 4, 1.35);
+  const clerHouse = placeInst(ctx, 'kit_occitan_ostal_a', cx + hw + 12.3, cz + 12.4, Math.PI, 0.94, 'valfoix', 'Clerics Cloister House', { registerDoorway: true, occRadius: 1.9, padY: hCity });
+  connectDoorToTarget(ctx, clerHouse, cx + hw + 12.3, cz + 5.2, 4, 1.35);
   const canalMill = placeInst(ctx, 'kit_occitan_ostal_a', cx + hw + 2.0, cz - 12.2, 0, 0.88, 'valfoix', 'Canal Millhouse', { registerDoorway: true, occRadius: 1.8, padY: hCity });
   connectDoorToTarget(ctx, canalMill, cx + hw + 2.0, cz - 6.0, 6, 1.35);
   const canalWare = placeInst(ctx, 'kit_occitan_ostal_b', cx + hw + 2.0, cz + 12.2, Math.PI, 0.88, 'valfoix', 'Canal Quay Warehouse', { registerDoorway: true, occRadius: 1.8, padY: hCity });
@@ -1345,58 +1345,58 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
   const dc: PlaceOpts = { registerDoorway: true, registerChimney: true, padY: hCity }, dr: PlaceOpts = { registerDoorway: true, padY: hCity };
   placeBatch(ctx, cx, cz, 'valfoix', [
     ['prop_town_fountain_plaza', 0, 0, 0, 1.08, 'Valfoix Market Fountain', { occRadius: 1.25 }],
-    ['terrain_market_stall', -4.7, -4.5, Math.atan2(4.7, 4.5), 0.96, 'Crimson Cloth Market Stall', { occRadius: 1.35 }],
+    ['terrain_market_stall', -4.3, -4.1, Math.atan2(4.3, 4.1), 0.96, 'Crimson Cloth Market Stall', { occRadius: 1.35 }],
     ['kit_market_stall_green', 4.7, -4.5, Math.atan2(-4.7, 4.5), 0.96, 'Green Herb & Produce Stall', { occRadius: 1.35 }],
-    ['kit_market_stall_blue', 4.7, 4.5, Math.atan2(-4.7, -4.5), 0.96, 'Azure Spice & Wool Stall', { occRadius: 1.35 }],
+    ['kit_market_stall_blue', 4.3, 4.1, Math.atan2(-4.3, -4.1), 0.96, 'Azure Spice & Wool Stall', { occRadius: 1.35 }],
     ['terrain_market_stall', -4.8, 1.2, Math.PI / 2, 0.92, 'Pyrenean Cheese & Grain Stall', { occRadius: 1.3 }],
     ['kit_market_stall_green', 4.8, 0.2, -Math.PI / 2, 0.92, 'Ariège Ironmonger Stall', { occRadius: 1.3 }],
     ['terrain_bounty_board', -4.6, 4.3, 2.35, 1.0, 'Valfoix Market Bounty Board', { occRadius: 0.9 }],
   ]);
   for (const [asset, ox, oz, yaw, sc, label, opts, tx, tz, tt] of [
-    ['terrain_tavern_inn', -7.4, -7.0, 0, 1.18, 'The Golden Fleece Tavern', dc, -7.4, -1.8, 5],
-    ['bldg_valfoix_carters_guildhall', -14.8, -7.0, 0, 1.08, "Carters' Guildhall", dr, -14.8, -1.8, 5],
-    ['bldg_upper_weaver_ostal', -6.6, -13.6, Math.PI / 2, 1.02, 'North Gate Weaver Townhouse', dr, -1.8, -13.6, 6],
-    ['bldg_maury_shepherd_ostal', -14.8, -13.6, Math.PI / 2, 1.0, 'West Rampart Merchant House', dr, -11.2, -13.6, 6],
-    ['terrain_smithy_forge', 7.4, -7.0, 0, 1.18, "Master Guilhem's Forge & Anvil", dc, 7.4, -1.8, 5],
-    ['bldg_valfoix_armorer_house', 14.8, -7.0, 0, 1.08, "Armorer's Townhouse", dr, 14.8, -1.8, 6],
-    ['bldg_valfoix_counting_house', 6.6, -13.6, -Math.PI / 2, 1.06, 'Merchant Counting-House', dr, 1.8, -13.6, 6],
-    ['bldg_village_bakery', 13.6, -13.6, -Math.PI / 2, 1.0, 'NE Rampart Chandler House', dr, 11.2, -13.6, 6],
-    ['bldg_valfoix_apothecary', -7.4, 7.0, Math.PI, 1.14, 'Valfoix Apothecary Shop', dc, -7.4, 1.8, 6],
-    ['bldg_valfoix_silk_weaver', -14.8, 7.0, Math.PI, 1.08, "Silk Weaver's House", dr, -14.8, 1.8, 6],
-    ['bldg_valfoix_south_bakery', -6.6, 13.6, Math.PI / 2, 1.02, 'South Gate Bakery', dr, -1.8, 13.6, 6],
-    ['bldg_southwest_ostal', -14.8, 13.6, Math.PI / 2, 1.0, 'SW Quarter Weaver Ostal', dr, -11.2, 13.6, 6],
-    ['bldg_valfoix_tribunal_courthouse', 7.4, 7.0, Math.PI, 1.18, 'Valfoix Tribunal Courthouse', dr, 7.4, 1.8, 6],
-    ['bldg_valfoix_chancellery', 14.8, 7.0, Math.PI, 1.08, "Magistrate's Chancellery", dr, 14.8, 1.8, 6],
-    ['bldg_valfoix_watch_barracks', 6.6, 13.6, -Math.PI / 2, 1.06, 'Watch Barracks', dr, 1.8, 13.6, 6],
-    ['bldg_herbalist_ostal', 13.6, 13.6, -Math.PI / 2, 1.0, "SE Rampart Scribe's House", dr, 11.2, 13.6, 6],
+    ['terrain_tavern_inn', -7.8, -7.2, 0, 1.24, 'The Golden Fleece Tavern', dc, -7.8, -1.8, 5],
+    ['bldg_valfoix_carters_guildhall', -14.8, -7.2, 0, 1.14, "Carters' Guildhall", dr, -14.8, -1.8, 5],
+    ['bldg_upper_weaver_ostal', -6.8, -13.8, Math.PI / 2, 1.24, 'North Gate Weaver Townhouse', dr, -1.8, -13.8, 6],
+    ['bldg_maury_shepherd_ostal', -15.0, -13.5, Math.PI / 2, 1.30, 'West Rampart Merchant House', dr, -11.2, -13.5, 6],
+    ['terrain_smithy_forge', 7.6, -7.2, 0, 1.42, "Master Guilhem's Forge & Anvil", dc, 7.6, -1.8, 5],
+    ['bldg_valfoix_armorer_house', 14.8, -7.2, 0, 1.18, "Armorer's Townhouse", dr, 14.8, -1.8, 6],
+    ['bldg_valfoix_counting_house', 6.8, -13.8, -Math.PI / 2, 1.18, 'Merchant Counting-House', dr, 1.8, -13.8, 6],
+    ['bldg_village_bakery', 14.0, -13.8, -Math.PI / 2, 1.26, 'NE Rampart Chandler House', dr, 11.2, -13.8, 6],
+    ['bldg_valfoix_apothecary', -7.6, 7.2, Math.PI, 1.18, 'Valfoix Apothecary Shop', dc, -7.6, 1.8, 6],
+    ['bldg_valfoix_silk_weaver', -14.8, 7.2, Math.PI, 1.18, "Silk Weaver's House", dr, -14.8, 1.8, 6],
+    ['bldg_valfoix_south_bakery', -6.8, 13.8, Math.PI / 2, 1.24, 'South Gate Bakery', dr, -1.8, 13.8, 6],
+    ['bldg_southwest_ostal', -15.0, 13.8, Math.PI / 2, 1.25, 'SW Quarter Weaver Ostal', dr, -11.2, 13.8, 6],
+    ['bldg_valfoix_tribunal_courthouse', 7.6, 7.2, Math.PI, 1.18, 'Valfoix Tribunal Courthouse', dr, 7.6, 1.8, 6],
+    ['bldg_valfoix_chancellery', 14.8, 7.2, Math.PI, 1.20, "Magistrate's Chancellery", dr, 14.8, 1.8, 6],
+    ['bldg_valfoix_watch_barracks', 6.8, 13.8, -Math.PI / 2, 1.18, 'Watch Barracks', dr, 1.8, 13.8, 6],
+    ['bldg_herbalist_ostal', 14.0, 13.8, -Math.PI / 2, 1.28, "SE Rampart Scribe's House", dr, 11.2, 13.8, 6],
   ] as Array<[string, number, number, number, number, string, PlaceOpts, number, number, number]>) {
     connectDoorToTarget(ctx, placeInst(ctx, asset, cx + ox, cz + oz, yaw, sc, 'valfoix', label, opts), cx + tx, cz + tz, tt, 1.35);
   }
   placeBatch(ctx, cx, cz, 'valfoix', [
-    ['prop_tavern_tables_patio', -9.6, -4.4, 0, 0.92, 'Tavern Courtyard Tables', { occRadius: 1.0 }],
+    ['prop_tavern_tables_patio', -10.8, -4.1, 0, 0.92, 'Tavern Courtyard Tables', { occRadius: 1.0 }],
     ['terrain_stone_well', -15.8, 0.4, 0.4, 0.96, 'West Quarter Well', { occRadius: 1.05 }],
-    ['terrain_merchant_wagon', -17.4, -3.6, 0.12, 0.94, 'Carters Supply Wagon', { occRadius: 1.4 }],
+    ['terrain_merchant_wagon', -17.6, -3.0, 0.12, 0.94, 'Carters Supply Wagon', { occRadius: 1.4 }],
     ['terrain_hay_cart', 9.5, -4.2, -0.2, 0.92, 'Smithy Coal Cart', { occRadius: 1.25 }],
     ['prop_street_lantern_bench', -3.2, -9.2, Math.PI / 2, 0.92, undefined, { occRadius: 0.85 }],
     ['prop_street_lantern_bench', 3.2, -9.2, -Math.PI / 2, 0.92, undefined, { occRadius: 0.85 }],
     ['prop_street_lantern_bench', -3.2, 9.2, Math.PI / 2, 0.92, undefined, { occRadius: 0.85 }],
     ['prop_street_lantern_bench', 3.2, 9.2, -Math.PI / 2, 0.92, undefined, { occRadius: 0.85 }],
-    ['prop_flowerbed_shrub_planter', -4.6, -9.0, 0, 0.92, undefined, { occRadius: 0.85 }],
-    ['prop_flowerbed_shrub_planter', 4.6, 9.0, 0, 0.92, undefined, { occRadius: 0.85 }],
-    ['prop_flowerbed_shrub_planter', -4.6, 9.0, 0, 0.92, undefined, { occRadius: 0.85 }],
-    ['prop_crates_barrels_cluster', 9.4, -8.8, 0.3, 0.94, undefined, { occRadius: 0.95 }],
-    ['prop_crates_barrels_cluster', -17.4, 10.4, -0.3, 0.94, undefined, { occRadius: 0.95 }],
-    ['prop_laundry_garden_patch', -17.4, -10.4, 0.2, 0.9, undefined, { occRadius: 1.1 }],
-    ['prop_woodpile_shed', 17.4, -10.4, -0.1, 0.92, undefined, { occRadius: 1.1 }],
+    ['prop_flowerbed_shrub_planter', -4.1, -9.2, 0, 0.92, undefined, { occRadius: 0.85 }],
+    ['prop_flowerbed_shrub_planter', 4.1, 9.2, 0, 0.92, undefined, { occRadius: 0.85 }],
+    ['prop_flowerbed_shrub_planter', -4.1, 9.2, 0, 0.92, undefined, { occRadius: 0.85 }],
+    ['prop_crates_barrels_cluster', 10.6, -8.8, 0.3, 0.94, undefined, { occRadius: 0.95 }],
+    ['prop_crates_barrels_cluster', -17.6, 10.0, -0.3, 0.94, undefined, { occRadius: 0.95 }],
+    ['prop_laundry_garden_patch', -17.6, -9.8, 0.2, 0.9, undefined, { occRadius: 1.1 }],
+    ['prop_woodpile_shed', 17.6, -10.0, -0.1, 0.92, undefined, { occRadius: 1.1 }],
   ]);
-  for (const [asset, ox, oz, label, tx, tz] of [
-    ['bldg_east_lane_ostal', hw + 29.0, -6.6, 'East Gate Suburb Cottage', hw + 25.0, -0.8],
-    ['bldg_southeast_ostal', hw + 29.0, 6.8, 'Quarry Road Suburb Ostal', hw + 25.0, 0.8],
-    ['bldg_west_pasture_ostal', -6.8, hd + 6.8, 'South Gate Suburb Cottage', -0.8, hd + 6.4],
-  ] as Array<[string, number, number, string, number, number]>) {
-    const flipS = oz > hd && cz + oz > ctx.D - 15, sx = cx + ox, sz = flipS ? cz - hd - 6.8 : cz + oz, ttz = flipS ? -hd - 6.4 : tz;
+  for (const [asset, ox, oz, sc, label, tx, tz] of [
+    ['bldg_east_lane_ostal', hw + 29.6, -7.2, 1.26, 'East Gate Suburb Cottage', hw + 25.0, -0.8],
+    ['bldg_southeast_ostal', hw + 29.6, 7.4, 1.22, 'Quarry Road Suburb Ostal', hw + 25.0, 0.8],
+    ['bldg_west_pasture_ostal', -7.2, hd + 7.2, 1.24, 'South Gate Suburb Cottage', -0.8, hd + 6.4],
+  ] as Array<[string, number, number, number, string, number, number]>) {
+    const flipS = oz > hd && cz + oz > ctx.D - 15, sx = cx + ox, sz = flipS ? cz - hd - 7.2 : cz + oz, ttz = flipS ? -hd - 6.4 : tz;
     if (ctx.rivers.waterDist(sx, sz) > 6.5) {
-      const sub = placeInst(ctx, asset, sx, sz, yawToward(sx, sz, cx + tx, cz + ttz), 1.02, 'valfoix', flipS ? 'North Gate Suburb Cottage' : label, { registerDoorway: true, padY: hCity });
+      const sub = placeInst(ctx, asset, sx, sz, yawToward(sx, sz, cx + tx, cz + ttz), sc, 'valfoix', flipS ? 'North Gate Suburb Cottage' : label, { registerDoorway: true, padY: hCity });
       connectDoorToTarget(ctx, sub, cx + tx, cz + ttz, 5, 1.35);
     }
   }
@@ -1417,34 +1417,34 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
     ['npc_villager_man', -3.0, -5.0, 0.7, 1.0, 'Master Arnaut the Draper', { skipOcc: true }],
     ['npc_villager_woman', 3.0, -5.0, -0.7, 1.0, 'Sibille the Herb-Wife', { skipOcc: true }],
     ['npc_villager_man', 4.0, 3.0, -2.2, 1.0, 'Raimon of Perpignan (Spice Factor)', { skipOcc: true }],
-    ['npc_villager_man', 6.0, 5.0, -2.6, 1.0, 'Notary Peire de Foix', { skipOcc: true }],
+    ['npc_villager_man', 5.4, 4.0, -2.6, 1.0, 'Notary Peire de Foix', { skipOcc: true }],
     ['npc_villager_man', 1.0, -2.5, 0.2, 1.0, 'Brother Guiraut (Mendicant Friar)', { skipOcc: true }],
     ['npc_villager_woman', -14.0, 1.0, 0.9, 1.0, 'Jacotte the Laundress', { skipOcc: true }],
     ['npc_villager_man', 7.0, -4.0, 0.1, 1.0, 'Apprentice Hugo', { skipOcc: true }],
-    ['npc_villager_man', -13.0, -4.0, 0.4, 1.0, 'Maître Estève (Guild Carter)', { skipOcc: true }],
+    ['npc_villager_man', -13.6, -3.4, 0.4, 1.0, 'Maître Estève (Guild Carter)', { skipOcc: true }],
     ['npc_villager_woman', -12.0, 4.0, 1.2, 1.0, 'Alix the Silk-Spinner', { skipOcc: true }],
-    ['npc_villager_man', 12.0, -11.0, -0.4, 1.0, 'Pons the Chandler', { skipOcc: true }],
-    ['npc_villager_woman', -5.0, 12.0, 0.8, 1.0, "Marguerite the Baker's Daughter", { skipOcc: true }],
-    ['npc_villager_man', 5.0, -12.0, -0.6, 1.0, 'Clerk Bernat (Counting-House)', { skipOcc: true }],
+    ['npc_villager_man', 11.2, -10.8, -0.4, 1.0, 'Pons the Chandler', { skipOcc: true }],
+    ['npc_villager_woman', -3.2, 12.2, 0.8, 1.0, "Marguerite the Baker's Daughter", { skipOcc: true }],
+    ['npc_villager_man', 3.2, -12.2, -0.6, 1.0, 'Clerk Bernat (Counting-House)', { skipOcc: true }],
     ['npc_villager_man', 16.0, 1.0, -1.5, 1.0, 'Old Mason Jordan', { skipOcc: true }],
     ['npc_villager_woman', -6.0, -3.0, 0.5, 1.0, 'Douce of Valfoix', { skipOcc: true }],
     ['npc_villager_man', -10.0, 12.0, 0.2, 1.0, 'Porter Guillem', { skipOcc: true }],
-    ['npc_villager_woman', -5.0, -12.0, 0.6, 1.0, 'Esclarmonde (Retired Midwife)', { skipOcc: true }],
+    ['npc_villager_woman', -3.2, -12.2, 0.6, 1.0, 'Esclarmonde (Retired Midwife)', { skipOcc: true }],
     ['npc_villager_man', 13.0, -4.0, -0.2, 1.0, "Armorer's Journeyman Marc", { skipOcc: true }],
     ['npc_villager_man', hw + 26.0, -4.0, 0.4, 1.0, 'Suburb Cottager Mateu', { skipOcc: true }],
     ['animal_shepherd_dog', -2.0, 1.0, 0.5, 1.0, 'Market Hound', { skipOcc: true }],
     ['animal_shepherd_dog', 13.0, 2.0, -0.9, 1.0, 'East Gate Dog', { skipOcc: true }],
     ['animal_town_rat', -12.0, -10.0, 0.3, 1.0, 'Alley Rat', { skipOcc: true }],
-    ['animal_town_rat', 12.0, -5.0, -0.8, 1.0, 'Forge Alley Rat', { skipOcc: true }],
+    ['animal_town_rat', 11.4, -4.6, -0.8, 1.0, 'Forge Alley Rat', { skipOcc: true }],
     ['animal_town_rat', -12.0, 9.0, 1.2, 1.0, 'Bakery Alley Rat', { skipOcc: true }],
-    ['animal_town_rat', 12.0, 5.0, -1.4, 1.0, 'Courthouse Alley Rat', { skipOcc: true }],
+    ['animal_town_rat', 11.4, 4.6, -1.4, 1.0, 'Courthouse Alley Rat', { skipOcc: true }],
     ['animal_red_squirrel', -11.0, -3.0, 0.4, 1.0, 'Courtyard Squirrel', { skipOcc: true }],
     ['animal_red_squirrel', hw + 27.0, 4.0, -0.7, 1.0, 'Suburb Red Squirrel', { skipOcc: true }],
-    ['npc_tavern_keeper', -8.2, -4.8, 0, 1.0, 'Gaston of the Golden Fleece', { skipOcc: true }],
-    ['npc_bard_troubadour', -7.0, -4.8, 0, 1.0, 'Occitan Tavern Troubadour', { skipOcc: true }],
-    ['npc_blacksmith', 8.2, -4.8, 0, 1.0, 'Master Guilhem the Smith', { skipOcc: true }],
-    ['npc_apothecary', -8.2, 4.8, Math.PI, 1.0, 'Valfoix Master Apothecary', { skipOcc: true }],
-    ['npc_inquisitor', 8.2, 4.8, Math.PI, 1.0, 'Brother Matthieu (Inquisitor)', { skipOcc: true }],
+    ['npc_tavern_keeper', -8.4, -4.2, 0, 1.0, 'Gaston of the Golden Fleece', { skipOcc: true }],
+    ['npc_bard_troubadour', -7.0, -4.2, 0, 1.0, 'Occitan Tavern Troubadour', { skipOcc: true }],
+    ['npc_blacksmith', 8.2, -4.3, 0, 1.0, 'Master Guilhem the Smith', { skipOcc: true }],
+    ['npc_apothecary', -8.2, 4.3, Math.PI, 1.0, 'Valfoix Master Apothecary', { skipOcc: true }],
+    ['npc_inquisitor', 8.2, 4.3, Math.PI, 1.0, 'Brother Matthieu (Inquisitor)', { skipOcc: true }],
   ]);
   addPickup(ctx, { id: 'pk_bounty_valfoix', zone: 'overworld', region: 'valfoix', kind: 'bounty', x: cx - 4.6, z: cz + 4.3, label: 'Valfoix Market Bounty Board' });
   ctx.lightAnchors.push(
@@ -1670,9 +1670,9 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
         const mx = sx + bnx * 0.62, mz = sz + bnz * 0.62;
         if (mx < 10 || mx > ctx.W - 10 || mz < 10 || mz > ctx.D - 10 || ctx.roadDist[Math.round(mz) * ctx.W + Math.round(mx)] < 3.0 || ctx.occ.overlaps(mx, mz, 3.0)) continue;
         const yaw = Math.atan2(bnz, -bnx);
-        const [wheelX, wheelZ] = localToWorld(mx, mz, yaw, 1.08 * 1.12, -0.02 * 1.12);
+        const [wheelX, wheelZ] = localToWorld(mx, mz, yaw, 1.08 * 1.20, -0.02 * 1.20);
         const [dryX, dryZ] = localToWorld(mx, mz, yaw, -0.95, 0);
-        const [doorX, doorZ] = localToWorld(mx, mz, yaw, 0, 2.8);
+        const [doorX, doorZ] = localToWorld(mx, mz, yaw, 0, 3.0);
         const wheelWd = ctx.rivers.waterDist(wheelX, wheelZ);
         if (wheelWd > -0.18 || wheelWd < -2.2 || ctx.rivers.waterDist(dryX, dryZ) < 0.65 || ctx.rivers.waterDist(doorX, doorZ) < 0.25 || ctx.occ.overlaps(doorX, doorZ, 1.35)) continue;
         const score = distToFarm + Math.abs(wheelWd + 0.65) * 8;
@@ -1685,8 +1685,8 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
     for (let gz = Math.max(2, Math.floor(bestMill.z - 8.5)); gz <= Math.min(ctx.D - 3, Math.ceil(bestMill.z + 8.5)); gz++) {
       for (let gx = Math.max(2, Math.floor(bestMill.x - 8.5)); gx <= Math.min(ctx.W - 3, Math.ceil(bestMill.x + 8.5)); gx++) {
         const dx = gx - bestMill.x, dz = gz - bestMill.z, lx = dx * cosY - dz * sinY, lz = dx * sinY + dz * cosY, idx = gz * ctx.W + gx;
-        if (lx >= 0.52 && lx <= 2.45 && lz >= -2.45 && lz <= 1.65) { ctx.height[idx] = Math.min(ctx.height[idx], WATER_LEVEL - 0.78); ctx.tileType[idx] = 8; ctx.padLock[idx] = 2; }
-        else if (lx >= -6.8 && (lx <= 0.48 || (lx <= 1.25 && lz > 1.65)) && Math.abs(lz) <= 6.8) {
+        if (lx >= 0.56 && lx <= 2.60 && lz >= -2.45 && lz <= 1.65) { ctx.height[idx] = Math.min(ctx.height[idx], WATER_LEVEL - 0.78); ctx.tileType[idx] = 8; ctx.padLock[idx] = 2; }
+        else if (lx >= -6.8 && (lx <= 0.52 || (lx <= 1.25 && lz > 1.65)) && Math.abs(lz) <= 6.8) {
           const blend = smoothstep(2.0, 6.6, Math.hypot(Math.max(0, Math.abs(lx + 0.5) - 1.1), Math.max(0, Math.abs(lz - 0.5) - 1.6)));
           if (blend < 1) {
             ctx.height[idx] = Math.max(bankH, lerp(bankH, ctx.height[idx], blend));
@@ -1698,9 +1698,9 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
     }
     const wIdx = Math.round(bestMill.wheelZ) * ctx.W + Math.round(bestMill.wheelX);
     ctx.height[wIdx] = Math.min(ctx.height[wIdx], WATER_LEVEL - 0.78); ctx.tileType[wIdx] = 8; ctx.padLock[wIdx] = 2;
-    placeInst(ctx, 'terrain_watermill', bestMill.x, bestMill.z, bestMill.yaw, 1.12, 'wheat_farms', "L'Hers Countryside Watermill", { yOverride: millY, occRadius: 2.35, registerDoorway: true });
+    placeInst(ctx, 'terrain_watermill', bestMill.x, bestMill.z, bestMill.yaw, 1.20, 'wheat_farms', "L'Hers Countryside Watermill", { yOverride: millY, occRadius: 2.35, registerDoorway: true });
     placeInst(ctx, 'kit_stone_millrace_flume', bestMill.wheelX + Math.sin(bestMill.yaw) * 0.2, bestMill.wheelZ + Math.cos(bestMill.yaw) * 0.2, bestMill.yaw, 1.0, 'wheat_farms', 'Stone Millrace Channel', { yOverride: WATER_LEVEL - 0.04, skipOcc: true });
-    const [doorX, doorZ] = localToWorld(bestMill.x, bestMill.z, bestMill.yaw, 0, 2.8);
+    const [doorX, doorZ] = localToWorld(bestMill.x, bestMill.z, bestMill.yaw, 0, 3.0);
     // Gentle 42m riverside mill lane curving cleanly SOUTH of westFieldPts (z >= cz + 16.5, preserving westFieldPts paddock gate at hBase!) down to bankH!
     const millH = bankH + 0.10;
     const millPts: Array<[number, number, number]> = [
@@ -1764,10 +1764,10 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
       return;
     }
   };
-  tryFarmBldg('bldg_miller_farmhouse', -6.2, -9.0, "Miller's Farmhouse", 1.0, hTop, true);
-  tryFarmBldg('bldg_grain_barn', 6.4, -8.8, 'Grain Barn Cottage', 0.96, hTop, true);
-  tryFarmBldg('bldg_tenant_farm_ostal', -12.6, -5.2, 'Tenant Farm Ostal', 0.95, hBase);
-  tryFarmBldg('bldg_west_field_farmhouse', 16.4, -2.0, 'West Field Farmhouse', 0.94, hBase);
+  tryFarmBldg('bldg_miller_farmhouse', -6.0, -8.8, "Miller's Farmhouse", 1.20, hTop, true);
+  tryFarmBldg('bldg_grain_barn', 6.2, -8.6, 'Grain Barn Cottage', 1.16, hTop, true);
+  tryFarmBldg('bldg_tenant_farm_ostal', -12.6, -5.2, 'Tenant Farm Ostal', 1.22, hBase);
+  tryFarmBldg('bldg_west_field_farmhouse', 16.8, -2.0, 'West Field Farmhouse', 1.24, hBase);
   // Dense golden wheat plots strictly inside the flat West & East enclosed crop fields (ZERO wheat on the central farm lane or cliff slope!)
   for (const [ox, oz] of [
     [-9.5, 4.5], [-7.4, 4.5], [-5.3, 4.5],
@@ -1803,11 +1803,11 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
     ['npc_villager_woman', cx - 5.2, cz - 3.4, 0.3, 1.0, "Miller's Wife", { skipOcc: true, minWater: 2.2 }],
     ['npc_villager_man', cx + 2.4, cz - 3.8, -0.5, 1.0, 'Wheat Harvester', { occRadius: 0.7, minWater: 2.2 }],
     ['npc_villager_woman', cx + 6.0, cz - 2.6, -0.9, 1.0, 'Mengarde Buscailh (Farmhand)', { skipOcc: true, minWater: 2.2 }],
-    ['npc_sheep_flock', cx + 9.2, cz - 8.6, 0.8, 1.0, 'Farmstead Pasture Sheep', { skipOcc: true, minWater: 2.6 }],
-    ['npc_sheep_flock', cx + 10.6, cz - 7.0, 1.4, 0.96, 'Pasture Ewe', { skipOcc: true, minWater: 2.6 }],
-    ['animal_shepherd_dog', cx + 7.5, cz - 7.5, 0.4, 1.0, 'Farmstead Patou', { skipOcc: true, minWater: 2.6 }],
-    ['animal_pasture_cow', cx - 9.0, cz - 8.0, 0.5, 1.0, 'Valley Gascon Cow', { skipOcc: true, minWater: 2.6 }],
-    ['animal_pasture_cow', cx - 6.0, cz - 9.2, -0.4, 1.0, 'Meadow Dairy Cow', { skipOcc: true, minWater: 2.6 }],
+    ['npc_sheep_flock', cx + 9.6, cz - 5.6, 0.8, 1.0, 'Farmstead Pasture Sheep', { skipOcc: true, minWater: 2.6 }],
+    ['npc_sheep_flock', cx + 10.0, cz - 4.8, 1.4, 0.96, 'Pasture Ewe', { skipOcc: true, minWater: 2.6 }],
+    ['animal_shepherd_dog', cx + 2.4, cz - 7.6, 0.4, 1.0, 'Farmstead Patou', { skipOcc: true, minWater: 2.6 }],
+    ['animal_pasture_cow', cx - 9.4, cz - 5.4, 0.5, 1.0, 'Valley Gascon Cow', { skipOcc: true, minWater: 2.6 }],
+    ['animal_pasture_cow', cx - 1.6, cz - 8.4, -0.4, 1.0, 'Meadow Dairy Cow', { skipOcc: true, minWater: 2.6 }],
     ['animal_pasture_cow', cx + 9.0, cz + 7.5, -1.1, 1.0, 'South Field Cow', { skipOcc: true, minWater: 2.6 }],
     ['animal_town_rat', cx + 6.4, cz - 4.0, 0.2, 1.0, 'Grain Barn Rat', { skipOcc: true, minWater: 2.2 }],
     ['animal_town_rat', cx + 4.0, cz + 4.0, -0.6, 1.0, 'Hay Cart Rat', { skipOcc: true, minWater: 2.2 }],
@@ -1903,20 +1903,20 @@ function buildSilverMinesQuarry(ctx: GeneratorContext, site: RegionSite): void {
   placeInst(ctx, 'kit_smelting_furnace_kiln', cx + rightX * 5.8 + fwdX * 7.8, cz + rightZ * 5.8 + fwdZ * 7.8, theta - 0.6, 1.04, 'silver_mines', 'Roman Silver Smelting Kiln', { padY: hMine, occRadius: 1.6, registerChimney: true });
   // Enterable Roman Quarry Assay Hut inside western palisade forecourt (always placed for book_06_roman_quarry_tablet)
   const assayCands: Array<[number, number]> = [
-    [cx - rightX * 5.8 + fwdX * 8.2, cz - rightZ * 5.8 + fwdZ * 8.2],
-    [cx - rightX * 5.6 + fwdX * 6.4, cz - rightZ * 5.6 + fwdZ * 6.4],
+    [cx - rightX * 4.4 + fwdX * 9.8, cz - rightZ * 4.4 + fwdZ * 9.8],
+    [cx - rightX * 5.2 + fwdX * 8.8, cz - rightZ * 5.2 + fwdZ * 8.8],
     [cx + rightX * 6.4 + fwdX * 3.2, cz + rightZ * 6.4 + fwdZ * 3.2],
   ];
   let placedAssay = false;
   for (const [ax, az] of assayCands) {
     if (ax < 8 || ax > ctx.W - 8 || az < 8 || az > ctx.D - 8 || ctx.rivers.waterDist(ax, az) < 4.5 || ctx.occ.overlaps(ax, az, 1.9)) continue;
     const ayaw = yawToward(ax, az, cx + fwdX * 5.2, cz + fwdZ * 5.2);
-    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_tollkeeper_cottage', ax, az, ayaw, 0.94, 'silver_mines', 'Roman Quarry Assay Hut', { registerDoorway: true, occRadius: 2.2, padY: hMine }), cx + fwdX * 5.2, cz + fwdZ * 5.2, 5, 1.35);
+    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_tollkeeper_cottage', ax, az, ayaw, 1.22, 'silver_mines', 'Roman Quarry Assay Hut', { registerDoorway: true, occRadius: 2.2, padY: hMine }), cx + fwdX * 5.2, cz + fwdZ * 5.2, 5, 1.35);
     placedAssay = true; break;
   }
   if (!placedAssay) {
     const [ax, az] = assayCands[0], ayaw = yawToward(ax, az, cx + fwdX * 5.2, cz + fwdZ * 5.2);
-    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_tollkeeper_cottage', ax, az, ayaw, 0.94, 'silver_mines', 'Roman Quarry Assay Hut', { registerDoorway: true, occRadius: 2.2, padY: hMine }), cx + fwdX * 5.2, cz + fwdZ * 5.2, 5, 1.35);
+    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_tollkeeper_cottage', ax, az, ayaw, 1.22, 'silver_mines', 'Roman Quarry Assay Hut', { registerDoorway: true, occRadius: 2.2, padY: hMine }), cx + fwdX * 5.2, cz + fwdZ * 5.2, 5, 1.35);
   }
   ctx.occ.addClearBox(cx, cz, theta, 8.5, 8.5, 'mine_yard');
   const h5X = cx - rightX * 6.4 + fwdX * 5.2, h5Z = cz - rightZ * 6.4 + fwdZ * 5.2;
@@ -1949,14 +1949,14 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     flattenDisc(ctx.height, ctx.W, ctx.D, s.x + 12.5, s.z - 10.8, hS + 4.8, 7.6, 5.5, ctx.rivers, ctx.padLock);
     paintTileDisc(ctx, s.x, s.z, 6.2, 5, true);
     // 4 enterable shepherd cottages arranged along the S-curve road, each with a back/side dry-stone yard (doors open cleanly to the central road!)
-    const cottages: Array<[string, number, number, string]> = [
-      ['bldg_switchback_ostal', -7.4, -5.4, 'Switchback Shepherd Ostal'],
-      ['bldg_tollkeeper_cottage', 7.2, 4.0, "Toll-Keeper's Cottage"],
-      ['kit_occitan_ostal_a', -7.8, 5.8, 'Lower Switchback Cottage'],
-      ['kit_alpine_buron_hut', 1.8, -8.8, 'Upper Hairpin Borde'],
+    const cottages: Array<[string, number, number, number, string]> = [
+      ['bldg_switchback_ostal', -7.8, -5.8, 1.20, 'Switchback Shepherd Ostal'],
+      ['bldg_tollkeeper_cottage', 7.6, 4.4, 1.22, "Toll-Keeper's Cottage"],
+      ['kit_occitan_ostal_a', -8.0, 6.0, 0.96, 'Lower Switchback Cottage'],
+      ['kit_alpine_buron_hut', 2.0, -9.2, 1.14, 'Upper Hairpin Borde'],
     ];
-    for (const [asset, ox, oz, lbl] of cottages) {
-      const bx = s.x + ox, bz = s.z + oz, b = placeInst(ctx, asset, bx, bz, yawToward(bx, bz, s.x, s.z), 0.94, 'hamlet_switchback', lbl, { registerDoorway: true, padY: hS });
+    for (const [asset, ox, oz, sc, lbl] of cottages) {
+      const bx = s.x + ox, bz = s.z + oz, b = placeInst(ctx, asset, bx, bz, yawToward(bx, bz, s.x, s.z), sc, 'hamlet_switchback', lbl, { registerDoorway: true, padY: hS });
       connectDoorToTarget(ctx, b, s.x, s.z, 5, 1.4);
     }
     // Tidy dry-stone grazing paddock tucked neatly on the western meadow outside the cottages (ZERO road/doorway collision!)
@@ -2009,16 +2009,16 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     // 9 Enterable Street-Facing Pyrenean Weaver Ostals & Shepherd Buron (matching imagined_prades_village_concept.jpg!)
     const pradesHouses: Array<[string, number, number, number, number, number, string, boolean]> = [
       // North row facing SE/South onto the High Street & Village Green
-      ['bldg_upper_weaver_ostal', -14.8, -0.6, -13.0, 3.4, 1.06, "Prades Tavernier's Weaver Ostal", true],
-      ['kit_occitan_ostal_b', -8.6, -3.2, -7.2, 2.2, 1.02, 'Tavernier Loom Ostal', true],
-      ['bldg_maury_shepherd_ostal', -1.2, -9.2, 0.2, -3.2, 1.05, 'Maury Kin Transhumance Ostal', true],
-      ['kit_occitan_ostal_b', 10.6, -8.4, 8.8, -2.6, 1.04, 'Belot Wool-Merchant Ostal', true],
+      ['bldg_upper_weaver_ostal', -15.2, -0.8, -13.0, 3.4, 1.24, "Prades Tavernier's Weaver Ostal", true],
+      ['kit_occitan_ostal_b', -8.6, -3.4, -7.2, 2.2, 1.02, 'Tavernier Loom Ostal', true],
+      ['bldg_maury_shepherd_ostal', -0.8, -9.6, 0.2, -3.2, 1.30, 'Maury Kin Transhumance Ostal', true],
+      ['kit_occitan_ostal_b', 10.8, -8.6, 8.8, -2.6, 1.04, 'Belot Wool-Merchant Ostal', true],
       // South row facing NW/North onto the High Street & South Lane
       ['kit_occitan_ostal_a', -11.4, 9.2, -12.6, 3.4, 0.96, "Dyer's Stone Cottage", true],
       ['kit_occitan_ostal_a', -3.6, 6.2, -2.6, 1.6, 1.00, 'Prades Dye-Master Ostal', true],
       ['kit_occitan_ostal_a', 7.4, 4.4, 5.2, 0.2, 0.98, 'Rives Spinner Ostal', true],
       ['kit_occitan_ostal_b', 14.0, 1.2, 12.0, -2.2, 0.98, 'Benet Weaver Ostal', true],
-      ['kit_alpine_buron_hut', 19.6, -1.2, 17.0, -3.8, 0.94, 'Prades Shepherd Buron', false],
+      ['kit_alpine_buron_hut', 19.8, -1.2, 17.0, -3.8, 1.14, 'Prades Shepherd Buron', false],
     ];
     for (const [asset, ox, oz, tx, tz, sc, lbl, chim] of pradesHouses) {
       const b = placeInst(ctx, asset, s.x + ox, s.z + oz, yawToward(s.x + ox, s.z + oz, s.x + tx, s.z + tz), sc, 'prades_village', lbl, { registerDoorway: true, registerChimney: chim, padY: hP });
@@ -2053,7 +2053,7 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       ['kit_wool_drying_rack', -9.4, 13.0, 0.45, 1.0, 'Dyed Wool Drying Rack', { occRadius: 1.2 }],
       ['kit_wool_drying_rack', -3.4, 13.4, -0.35, 0.98, 'Woad & Madder Drying Rack', { occRadius: 1.2 }],
       ['terrain_hay_cart', -13.2, 12.4, -0.5, 0.88, 'Wool Dyer Cart', { occRadius: 1.15 }],
-      ['prop_woodpile_shed', -1.8, 8.2, 0.0, 0.88, undefined, { occRadius: 1.0 }],
+      ['prop_woodpile_shed', -1.2, 9.2, 0.0, 0.88, undefined, { occRadius: 1.0 }],
       // NW sheep paddock haystack & SE kitchen garden patches
       ['prop_haystack_pitchfork', -9.2, -13.4, 0.3, 1.0, undefined, { occRadius: 1.2 }],
       ['prop_laundry_garden_patch', 10.4, 12.6, 0, 1.0, undefined, { occRadius: 1.2 }],
@@ -2086,18 +2086,18 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     // Continuous West lane connecting Comus's central street cleanly to the West gate (Shepherd Passes road) and smooth NW apron at the North gate
     for (let ox = -12.5; ox <= laneXAt(-8.2); ox += 1.0) paintRoadDisc(ctx, s.x + ox, s.z - 8.2, 1.8, 5, true);
     for (let ox = -8.5; ox <= 0.5; ox += 1.0) paintRoadDisc(ctx, s.x + ox, s.z - 16.5, 1.75, 5, true);
-    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_cheesemaker_bothy', s.x - 6.0, s.z - 4.4, yawToward(s.x - 6.0, s.z - 4.4, s.x + laneXAt(-4.4), s.z - 4.4), 1.0, 'comus_pastures', 'Comus High-Meadow Borde', { registerDoorway: true, registerChimney: true, padY: hC }), s.x + laneXAt(-4.4), s.z - 4.4, 5, 1.4);
-    const comChap = placeInst(ctx, 'kit_comus_bell_chapel', s.x + 6.4, s.z - 1.2, -Math.PI / 2, 0.96, 'comus_pastures', 'Comus Plateau Chapel', { registerDoorway: true, padY: hC, occRadius: 2.6 });
+    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_cheesemaker_bothy', s.x - 6.6, s.z - 4.6, yawToward(s.x - 6.6, s.z - 4.6, s.x + laneXAt(-4.6), s.z - 4.6), 1.28, 'comus_pastures', 'Comus High-Meadow Borde', { registerDoorway: true, registerChimney: true, padY: hC }), s.x + laneXAt(-4.6), s.z - 4.6, 5, 1.4);
+    const comChap = placeInst(ctx, 'kit_comus_bell_chapel', s.x + 6.6, s.z - 1.2, -Math.PI / 2, 1.02, 'comus_pastures', 'Comus Plateau Chapel', { registerDoorway: true, padY: hC, occRadius: 2.6 });
     connectDoorToTarget(ctx, comChap, s.x + laneXAt(-1.2), s.z - 1.2, 5, 1.45);
-    for (const [asset, ox, oz, lbl] of [
-      ['kit_occitan_ostal_a', -6.8, 3.6, 'Comus West Stone Ostal'],
-      ['kit_occitan_ostal_a', -6.4, 10.2, 'South Ridge Shepherd Ostal'],
-      ['kit_alpine_buron_hut', 6.2, 7.6, 'East Gorge-Rim Buron'],
-      ['kit_alpine_buron_hut', -6.2, 16.0, 'South-West Pasture Buron'],
-      ['kit_alpine_buron_hut', 5.4, 13.6, 'South Meadow Cheese Hut'],
-    ] as Array<[string, number, number, string]>) {
+    for (const [asset, ox, oz, sc, lbl] of [
+      ['kit_occitan_ostal_a', -6.8, 3.6, 0.96, 'Comus West Stone Ostal'],
+      ['kit_occitan_ostal_a', -6.4, 10.2, 0.96, 'South Ridge Shepherd Ostal'],
+      ['kit_alpine_buron_hut', 6.6, 7.6, 1.14, 'East Gorge-Rim Buron'],
+      ['kit_alpine_buron_hut', -6.4, 16.2, 1.14, 'South-West Pasture Buron'],
+      ['kit_alpine_buron_hut', 5.8, 13.8, 1.14, 'South Meadow Cheese Hut'],
+    ] as Array<[string, number, number, number, string]>) {
       const lx = laneXAt(oz);
-      const cb = placeInst(ctx, asset, s.x + ox, s.z + oz, yawToward(s.x + ox, s.z + oz, s.x + lx, s.z + oz), 0.96, 'comus_pastures', lbl, { registerDoorway: true, padY: hC });
+      const cb = placeInst(ctx, asset, s.x + ox, s.z + oz, yawToward(s.x + ox, s.z + oz, s.x + lx, s.z + oz), sc, 'comus_pastures', lbl, { registerDoorway: true, padY: hC });
       connectDoorToTarget(ctx, cb, s.x + lx, s.z + oz, 5, 1.4);
     }
     // Closed dry-stone sheepfold rings & hay paddocks cleanly BEHIND the street-facing houses (ZERO house/road overlap!)
@@ -2124,7 +2124,7 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       ['npc_sheep_flock', 11.4, -7.8, -1.1, 0.96, 'Alpine Merino Ewe', { skipOcc: true }],
       ['npc_sheep_flock', 12.8, -9.8, 0.5, 0.96, 'Highland Merino Ram', { skipOcc: true }],
       ['animal_pasture_cow', -8.2, -9.6, 0.6, 1.0, 'Comus Alpine Cow', { skipOcc: true }],
-      ['enemy_dire_wolf', 8.4, 12.2, -0.8, 1.0, 'Comus Ridge Stalker Wolf', { occRadius: 0.8 }],
+      ['enemy_dire_wolf', 9.6, 12.6, -0.8, 1.0, 'Comus Ridge Stalker Wolf', { occRadius: 0.8 }],
       ['enemy_dire_wolf', 6.2, 13.6, -0.4, 0.98, 'Pasture Pack Wolf', { occRadius: 0.8 }],
     ]);
     addPickup(ctx, { id: 'pk_gentian_comus', zone: 'overworld', region: 'comus_pastures', kind: 'herb', x: s.x + 4.8, z: s.z + 1.4, label: 'Golden Alpine Gentian', itemId: 'mat_golden_gentian', qty: 2 });
@@ -2147,7 +2147,7 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       region: 'camurac_frontier', padY: hK,
       gates: [{ edge: 0, t: 0.5, asset: 'kit_camurac_wooden_gatehouse', clearHalfW: 2.45, scale: 1.06, label: 'Col de Camurac Toll Gatehouse', roadTile: 5 }],
     });
-    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_valfoix_watch_barracks', s.x + 4.8, s.z - 7.2, yawToward(s.x + 4.8, s.z - 7.2, s.x, s.z), 1.04, 'camurac_frontier', 'Col de Camurac Frontier Post', { registerDoorway: true, registerChimney: true, padY: hK }), s.x, s.z, 4);
+    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_valfoix_watch_barracks', s.x + 5.2, s.z - 7.6, yawToward(s.x + 5.2, s.z - 7.6, s.x, s.z), 1.18, 'camurac_frontier', 'Col de Camurac Frontier Post', { registerDoorway: true, registerChimney: true, padY: hK }), s.x, s.z, 4);
     const camGuard = placeInst(ctx, 'kit_occitan_ostal_b', s.x + 6.4, s.z + 6.8, yawToward(s.x + 6.4, s.z + 6.8, s.x, s.z), 0.96, 'camurac_frontier', 'Camurac Customs Guardhouse', { registerDoorway: true, padY: hK, occRadius: 2.3 });
     connectDoorToTarget(ctx, camGuard, s.x, s.z, 5, 1.4);
     placeBatch(ctx, s.x, s.z, 'camurac_frontier', [
@@ -2390,10 +2390,10 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     });
     placeFramingGrove(ctx, 'montsegur_crag', s.x, s.z, 24, 50, 46, 0.30);
     placeInst(ctx, 'terrain_chateau_ruin', s.x - 2.4, s.z - 7.4, 0.35, 1.28, 'montsegur_crag', 'Château de Montségur (1244 Albigensian Ruin)', { occRadius: 3.1, padY: hSum });
-    const herm = placeInst(ctx, 'bldg_weeping_river_sanctum', s.x - 11.4, s.z + 18.0, yawToward(s.x - 11.4, s.z + 18.0, s.x, s.z + 19.5), 1.0, 'montsegur_crag', 'Pog de Montségur Pilgrim Hermitage', { registerDoorway: true, occRadius: 2.5, padY: hM });
+    const herm = placeInst(ctx, 'bldg_weeping_river_sanctum', s.x - 11.2, s.z + 18.0, yawToward(s.x - 11.2, s.z + 18.0, s.x, s.z + 19.5), 1.26, 'montsegur_crag', 'Pog de Montségur Pilgrim Hermitage', { registerDoorway: true, occRadius: 2.5, padY: hM });
     connectDoorToTarget(ctx, herm, s.x, s.z + 19.5, 5, 1.5);
     placeClosedWallLoop(wh, {
-      points: [[s.x - 15.4, s.z + 14.2], [s.x - 6.4, s.z + 14.2], [s.x - 6.4, s.z + 21.8], [s.x - 15.4, s.z + 21.8]],
+      points: [[s.x - 15.8, s.z + 13.8], [s.x - 6.2, s.z + 13.8], [s.x - 6.2, s.z + 22.2], [s.x - 15.8, s.z + 22.2]],
       closed: true, wallAsset: 'kit_drystone_wall_seg', wallHalfSpan: 2.12, cornerAsset: 'kit_drystone_corner_pier', region: 'montsegur_crag', padY: hM,
       gates: [{ edge: 1, t: 0.5, asset: 'kit_drystone_paddock_gate', clearHalfW: 1.8, scale: 0.94, roadTile: 5 }],
     });
@@ -2436,8 +2436,8 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     placeInst(ctx, 'kit_thermal_stepped_pool', s.x, s.z + 0.8, 0, 1.04, 'ax_les_thermes', 'Bassin des Ladres Thermal Pool', { yOverride: hA, occRadius: 3.2 });
     const hosp = placeInst(ctx, 'kit_thermal_arcaded_hospice', s.x, s.z - 8.2, 0, 1.02, 'ax_les_thermes', 'Hospice of Saint-Louis Arcade', { registerDoorway: true, padY: hA, occRadius: 3.4, registerChimney: true });
     connectDoorToTarget(ctx, hosp, s.x, s.z - 3.6, 4, 1.45);
-    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_valfoix_chancellery', s.x - 8.8, s.z - 4.8, yawToward(s.x - 8.8, s.z - 4.8, s.x, s.z + 1.0), 1.08, 'ax_les_thermes', "Authié Brothers' Notary House", { registerDoorway: true, registerChimney: true, padY: hA }), s.x, s.z + 1.0, 4);
-    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_valfoix_counting_house', s.x + 8.8, s.z - 4.4, yawToward(s.x + 8.8, s.z - 4.4, s.x, s.z + 1.0), 1.08, 'ax_les_thermes', 'Bassin des Ladres Thermal Bathhouse', { registerDoorway: true, registerChimney: true, padY: hA }), s.x, s.z + 1.0, 4);
+    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_valfoix_chancellery', s.x - 9.2, s.z - 5.0, yawToward(s.x - 9.2, s.z - 5.0, s.x, s.z + 1.0), 1.20, 'ax_les_thermes', "Authié Brothers' Notary House", { registerDoorway: true, registerChimney: true, padY: hA }), s.x, s.z + 1.0, 4);
+    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_valfoix_counting_house', s.x + 9.2, s.z - 4.6, yawToward(s.x + 9.2, s.z - 4.6, s.x, s.z + 1.0), 1.18, 'ax_les_thermes', 'Bassin des Ladres Thermal Bathhouse', { registerDoorway: true, registerChimney: true, padY: hA }), s.x, s.z + 1.0, 4);
     // 5 Enterable terraced slate-roofed valley townhouses stepping around the thermal plaza!
     for (const [asset, ox, oz, lbl] of [
       ['kit_occitan_ostal_b', 11.4, 3.6, 'Ax Wool-Factor Townhouse'],
@@ -2488,8 +2488,8 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     paintTileDisc(ctx, p1.x + Math.sin(p1Yaw) * 2.8, p1.z + Math.cos(p1Yaw) * 2.8, 2.5, 5, true);
     ctx.hearthCoords.set(1, [p1.x, p1.y + 1.8, p1.z]);
     ctx.lightAnchors.push({ hex: 0x7dd3fc, x: +(p1.x + Math.sin(p1Yaw) * 2.2).toFixed(2), y: +(p1.y + 2.2).toFixed(2), z: +(p1.z + Math.cos(p1Yaw) * 2.2).toFixed(2), intensity: 11, dist: 12, flicker: false });
-    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_abandoned_shepherd_hut', s.x - 8.2, s.z - 4.4, yawToward(s.x - 8.2, s.z - 4.4, s.x, s.z), 0.94, 'shepherd_passes', 'Abandoned Shepherd Hut', { ...dr, padY: hP }), s.x, s.z, 5);
-    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_cheesemaker_bothy', s.x - 7.8, s.z + 2.4, yawToward(s.x - 7.8, s.z + 2.4, s.x, s.z), 0.90, 'shepherd_passes', "Summer Cheese-Maker's Bothy", { ...dr, padY: hP }), s.x, s.z, 5);
+    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_abandoned_shepherd_hut', s.x - 8.8, s.z - 4.8, yawToward(s.x - 8.8, s.z - 4.8, s.x, s.z), 1.32, 'shepherd_passes', 'Abandoned Shepherd Hut', { ...dr, padY: hP }), s.x, s.z, 5);
+    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_cheesemaker_bothy', s.x - 8.6, s.z + 3.2, yawToward(s.x - 8.6, s.z + 3.2, s.x - 2.2, s.z + 6.2), 1.28, 'shepherd_passes', "Summer Cheese-Maker's Bothy", { ...dr, padY: hP }), s.x - 2.2, s.z + 6.2, 5);
     // 100% closed 10-sided circular dry-stone sheepfold right in the center of the glacial basin!
     placeClosedWallLoop(wh, {
       points: makeRingPoints(s.x + 1.4, s.z + 1.0, 5.2, 5.0, 10, Math.PI * 0.4), closed: true,
@@ -2524,18 +2524,18 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     const s = sites.pine_crossroads, hX = clamp(Math.round(s.h * 2) / 2, 8.0, 48.0);
     const campX = s.x + 2.4, campZ = s.z + 7.2, h2X = s.x + 9.2, h2Z = s.z - 2.6, cabX = s.x - 8.8, cabZ = s.z - 6.8;
     flattenDisc(ctx.height, ctx.W, ctx.D, s.x, s.z, hX, 17.5, 24.0, ctx.rivers, ctx.padLock);
-    flattenDisc(ctx.height, ctx.W, ctx.D, cabX, cabZ, hX + 1.5, 7.2, 5.2, ctx.rivers, ctx.padLock);
+    flattenDisc(ctx.height, ctx.W, ctx.D, cabX, cabZ, hX + 1.5, 7.6, 5.4, ctx.rivers, ctx.padLock);
     paintTileDisc(ctx, s.x, s.z, 5.0, 5, true);
     placeFramingGrove(ctx, 'pine_crossroads', s.x, s.z, 15, 38, 46, 0.24);
     // Oval closed dry-stone fence around raised Forester Cabin knoll!
-    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_forester_cabin', cabX, cabZ, yawToward(cabX, cabZ, s.x, s.z), 0.98, 'pine_crossroads', "Forester's Cabin", { ...dr, padY: hX + 1.4 }), s.x, s.z, 5);
+    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_forester_cabin', cabX, cabZ, yawToward(cabX, cabZ, s.x, s.z), 1.22, 'pine_crossroads', "Forester's Cabin", { ...dr, padY: hX + 1.4 }), s.x, s.z, 5);
     placeClosedWallLoop(wh, {
-      points: makeRingPoints(cabX, cabZ, 6.8, 5.6, 10, 0.25), closed: true,
+      points: makeRingPoints(cabX, cabZ, 7.2, 6.0, 10, 0.25), closed: true,
       wallAsset: 'kit_drystone_wall_seg', wallHalfSpan: 2.12, cornerAsset: 'kit_drystone_corner_pier', region: 'pine_crossroads', padY: hX + 1.4,
-      gates: [{ edge: 1, t: 0.5, asset: 'kit_drystone_paddock_gate', clearHalfW: 1.85, scale: 0.96, roadTile: 5 }],
+      gates: [{ edge: 1, t: 0.5, asset: 'kit_drystone_paddock_gate', clearHalfW: 2.35, scale: 1.0, roadTile: 5 }],
     });
     // Raised rocky knoll under Forester Cabin + mossy forested bluff behind Smugglers' Root-Warren (ZERO repeating cliff stamps!)
-    placeInst(ctx, 'prop_woodpile_shed', cabX + 3.6, cabZ - 2.4, -0.4, 0.92, 'pine_crossroads', undefined, { padY: hX + 1.4, occRadius: 1.0 });
+    placeInst(ctx, 'prop_woodpile_shed', cabX + 4.2, cabZ - 2.6, -0.4, 0.92, 'pine_crossroads', undefined, { padY: hX + 1.4, occRadius: 1.0 });
     // South wayside campfire with naturally spaced benches + brigand camp & mossy cliff cave
     placeBatch(ctx, campX, campZ, 'pine_crossroads', [
       ['prop_campfire_traveler', 0, 0, 0.2, 1.0, 'Crossroads Traveler Campfire', { occRadius: 0.95 }],
@@ -2577,17 +2577,17 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     flattenDisc(ctx.height, ctx.W, ctx.D, sx - 2.0, sz + 20.0, hR + 1.2, 14.0, 26.0, ctx.rivers, ctx.padLock, 0.80);
     paintTileRect(ctx, s.x + 1.0, s.z - 16.5, 17.0, 5.5, 7);
     paintTileDisc(ctx, sx, sz, 7.2, 6, true);
-    const sanc = placeInst(ctx, 'bldg_weeping_river_sanctum', sx, s.z - 4.8, yawToward(sx, s.z - 4.8, sx, s.z + 1.5), 1.12, 'river_shrine', 'Weeping River Sanctum', { ...dr, padY: hR });
+    const sanc = placeInst(ctx, 'bldg_weeping_river_sanctum', sx, s.z - 4.8, yawToward(sx, s.z - 4.8, sx, s.z + 1.5), 1.26, 'river_shrine', 'Weeping River Sanctum', { ...dr, padY: hR });
     connectDoorToTarget(ctx, sanc, sx, s.z + 1.5, 6);
     // 100% closed stone precinct wall enclosing the Weeping River Sanctum & weeping willows on the elevated eastern bluff!
     placeClosedWallLoop(wh, {
-      points: [[s.x + 2.2, s.z - 9.4], [s.x + 12.8, s.z - 9.4], [s.x + 12.8, s.z + 0.6], [s.x + 2.2, s.z + 0.6]],
+      points: [[s.x + 1.8, s.z - 9.8], [s.x + 13.2, s.z - 9.8], [s.x + 13.2, s.z + 0.8], [s.x + 1.8, s.z + 0.8]],
       closed: true, wallAsset: 'kit_drystone_wall_seg', wallHalfSpan: 2.12, cornerAsset: 'kit_drystone_corner_pier', region: 'river_shrine', padY: hR,
       gates: [{ edge: 2, t: 0.5, asset: 'kit_drystone_paddock_gate', clearHalfW: 1.85, scale: 0.96, roadTile: 6 }],
     });
     // Forested gorge mountain hills framing Weeping River Shrine (strictly clear of the river channel & plunge pool — ZERO rock dams!)
     placeFramingGrove(ctx, 'river_shrine', sx, sz, 18, 44, 38, 0.25);
-    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_ferryman_tollhouse', s.x + 10.5, s.z + 6.8, yawToward(s.x + 10.5, s.z + 6.8, sx, s.z + 2.5), 0.92, 'river_shrine', "Ferryman's Tollhouse", { ...dr, padY: hR }), sx, s.z + 2.5, 6);
+    connectDoorToTarget(ctx, placeInst(ctx, 'bldg_ferryman_tollhouse', s.x + 13.4, s.z + 6.4, yawToward(s.x + 13.4, s.z + 6.4, sx, s.z + 2.5), 1.20, 'river_shrine', "Ferryman's Tollhouse", { ...dr, padY: hR }), sx, s.z + 2.5, 6);
     const p4 = placeInst(ctx, 'kit_limestone_cave_den', h4X, h4Z, p4Yaw, 1.08, 'river_shrine', 'Drowned River Grotto (Dungeon)', { occRadius: 2.4, padY: hR });
     placeInst(ctx, 'kit_limestone_cliff_face', h4X - 2.6, h4Z, p4Yaw, 1.08, 'river_shrine', undefined, { yOverride: hR - 1.4, skipOcc: true });
     paintTileDisc(ctx, p4.x + Math.sin(p4Yaw) * 2.8, p4.z + Math.cos(p4Yaw) * 2.8, 2.4, 5, true);
@@ -2628,7 +2628,7 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       if (ctx.rivers.waterDist(fx, fz) >= 0.25) gradeBridgeAbutment(ctx, fx, fz, rwy + 0.24, 2.0, 4.8, true, true);
     }
     placeInst(ctx, 'kit_stepping_stone_ford', fordX, fordZ, fordYaw, 1.25, 'river_shrine', 'Emerald Plunge Stepping Stones', { yOverride: rwy - 0.06, skipOcc: true });
-    for (const [wx, wz] of [[3.4, -7.8], [11.4, -7.6], [3.6, -1.2]] as Array<[number, number]>) placeInst(ctx, 'kit_weeping_willow_tree', s.x + wx, s.z + wz, 0.4, 0.98, 'river_shrine', 'Weeping Sanctuary Willow', { occRadius: 1.5 });
+    for (const [wx, wz] of [[3.0, -8.2], [12.0, -8.0], [3.2, -1.0]] as Array<[number, number]>) placeInst(ctx, 'kit_weeping_willow_tree', s.x + wx, s.z + wz, 0.4, 0.98, 'river_shrine', 'Weeping Sanctuary Willow', { occRadius: 1.5 });
     placeBatch(ctx, sx, s.z + 2.5, 'river_shrine', [
       ['npc_villager_man', 1.2, 1.4, -0.6, 1.0, 'Old River Ferryman', { skipOcc: true }],
       ['npc_villager_woman', -1.8, 2.2, 0.5, 1.0, 'Pilgrim Ermengarde', { skipOcc: true }],
@@ -2685,12 +2685,12 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       ['animal_town_rat', 4.2, 6.2, 0.4, 1.0, 'Crypt Rat', { skipOcc: true }],
     ]);
     // Enterable intact slate-roofed Abbey Scriptorium tucked beside the cloister
-    const sacCands: Array<[number, number]> = [[s.x - 10.6, s.z + 3.8], [s.x + 10.6, s.z - 2.6], [s.x - 10.4, s.z + 7.2]];
+    const sacCands: Array<[number, number]> = [[s.x - 10.8, s.z + 7.4], [s.x + 10.8, s.z - 2.8], [s.x - 10.6, s.z + 3.8]];
     for (let a = 0; a < 16; a++) { const ang = (a / 16) * Math.PI * 2; sacCands.push([s.x + Math.cos(ang) * 10.8, s.z + Math.sin(ang) * 10.8]); }
     for (const [ax, az] of sacCands) {
-      if (ax < 8 || ax > ctx.W - 8 || az < 8 || az > ctx.D - 8 || ctx.rivers.waterDist(ax, az) < 4.5 || ctx.roadDist[Math.round(az) * ctx.W + Math.round(ax)] < 2.2 || ctx.occ.overlaps(ax, az, 2.4)) continue;
+      if (ax < 8 || ax > ctx.W - 8 || az < 8 || az > ctx.D - 8 || ctx.rivers.waterDist(ax, az) < 4.5 || ctx.roadDist[Math.round(az) * ctx.W + Math.round(ax)] < 2.2 || ctx.occ.overlaps(ax, az, 2.6)) continue;
       const ayaw = yawToward(ax, az, s.x + 1.5, s.z + 5.0);
-      connectDoorToTarget(ctx, placeInst(ctx, 'bldg_weeping_river_sanctum', ax, az, ayaw, 1.04, 'sunken_abbey', 'Abbey Scriptorium & Sacristy', { registerDoorway: true, occRadius: 2.4, padY: hAb }), s.x + 1.5, s.z + 5.0, 6, 1.4);
+      connectDoorToTarget(ctx, placeInst(ctx, 'bldg_weeping_river_sanctum', ax, az, ayaw, 1.24, 'sunken_abbey', 'Abbey Scriptorium & Sacristy', { registerDoorway: true, occRadius: 2.6, padY: hAb }), s.x + 1.5, s.z + 5.0, 6, 1.4);
       break;
     }
     s.spawnX = Math.round(s.x + 1.5); s.spawnZ = Math.round(s.z + 7.2);
@@ -2759,7 +2759,7 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     // Central stepped dark-stone beacon plinth with 4 corner braziers + Black Hearth Signal Watchtower seated on deck!
     placeInst(ctx, 'kit_watchtower_beacon_plinth', s.x, s.z - 0.8, 0, 1.06, 'watchtower_ridge', 'Black Hearth Beacon Dais', { padY: hW, skipOcc: true });
     connectDoorToTarget(ctx, placeInst(ctx, 'terrain_watchtower', s.x, s.z - 0.8, 0, 1.24, 'watchtower_ridge', 'Black Hearth Signal Watchtower', { ...dr, padY: hW, yOverride: +(hW + 0.97 * 1.06).toFixed(2) }), s.x, s.z + 6.4, 6);
-    placeInst(ctx, 'kit_castellas_timber_stables', s.x - 6.8, s.z - 4.2, Math.PI * 0.35, 0.84, 'watchtower_ridge', 'Bastion Armory Awning', { padY: hW, occRadius: 1.8 });
+    placeInst(ctx, 'kit_castellas_timber_stables', s.x - 6.8, s.z - 4.2, Math.PI * 0.35, 0.96, 'watchtower_ridge', 'Bastion Armory Awning', { padY: hW, occRadius: 1.8 });
     const h7X = s.x + 5.8, h7Z = s.z + 3.2, p7Yaw = yawToward(h7X, h7Z, s.x - 1.2, s.z + 5.6);
     const p7 = placeInst(ctx, 'kit_cliff_crypt_grate', h7X, h7Z, p7Yaw, 1.04, 'watchtower_ridge', 'Black Hearth Bastion Vaults (Dungeon)', { occRadius: 2.2, padY: hW });
     placeInst(ctx, 'kit_limestone_cliff_face', p7.x - Math.sin(p7Yaw) * 1.9, p7.z - Math.cos(p7Yaw) * 1.9, p7Yaw, 1.12, 'watchtower_ridge', undefined, { skipOcc: true });
@@ -3038,7 +3038,7 @@ function harmonizeTerrainAndSyncInstances(ctx: GeneratorContext): void {
         if ((x - w.x) ** 2 + (z - w.z) ** 2 < 2.25) nearCliff[z * W + x] = 1;
   }
   for (const inst of ctx.instances) {
-    const isPrimary = inst.asset.startsWith('bldg_') || inst.asset === 'terrain_cottage' || inst.asset === 'terrain_tavern_inn' || inst.asset === 'terrain_smithy_forge' || inst.asset === 'terrain_watchtower' || inst.asset === 'terrain_chateau_ruin' || inst.asset === 'kit_abbey_cloister_arcade' || inst.asset === 'kit_abbey_rose_window_wall' || inst.asset === 'kit_watch_chapel_knoll';
+    const isPrimary = isGradedBuilding(inst.asset);
     if (!isPrimary || (inst.asset === 'terrain_watchtower' && inst.region === 'watchtower_ridge')) continue;
     const spec = getAssetFootprint(inst.asset);
     if (!spec || spec.kind !== 'obb') continue;
