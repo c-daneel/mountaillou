@@ -912,6 +912,8 @@ try {
       ['Lower Cliff Ledge', 666, 290],
       ['South Timber Trestle', 666, 295],
       ['South Cliff Ledge', 666, 303],
+      ['Lower Gorge Timber Trestle', 666, 311],
+      ['South Smuggler Lookout', 666, 317],
     ];
     for (const [startLabel, sx, sz] of [['EastBridge', 668, 276], ['WestRim', 644, 276]]) {
       for (const [lbl, gx, gz] of gorgesTargets) {
@@ -1437,10 +1439,25 @@ try {
     }
     assert.ok(gatesChecked >= 24, `Expected >= 24 overworld gates checked, got ${gatesChecked}`);
 
-    const ntPts = phys.findWorldPath(666, 265, 666, 254, 4000);
-    assertIntegerGridPath(ntPts, 'North Gorge Timber Trestle');
-    assert.ok(ntPts.length <= 16 && Math.hypot(ntPts.at(-1).x - 666, ntPts.at(-1).z - 254) <= 1.5, `North Gorge Trestle blocked (len=${ntPts.length})`);
-    assertMove(phys, [{ x: 666, z: 265 }, ...ntPts], 'North Gorge Timber Trestle');
+    const ltPts = phys.findWorldPath(668, 276, 666, 317, 8000);
+    assertIntegerGridPath(ltPts, 'EastBridge -> Twin Gorge Timber Trestles -> South Smuggler Lookout');
+    assert.ok(ltPts.length <= 85 && Math.hypot(ltPts.at(-1).x - 666, ltPts.at(-1).z - 317) <= 1.5, `Twin Gorge Timber Trestle cliffwalk blocked/detoured (len=${ltPts.length}, end=${ltPts.at(-1).x},${ltPts.at(-1).z})`);
+    assertMove(phys, [{ x: 668, z: 276 }, ...ltPts], 'EastBridge -> Twin Gorge Timber Trestles -> South Smuggler Lookout');
+
+    // Every kit_cliff_ledge_terrace platform in the overworld must be A*-reachable from its region's spawn (zero orphaned/inaccessible cliff ledges!)
+    let ledgesChecked = 0;
+    for (const inst of ow.instances) {
+      if (inst.asset !== 'kit_cliff_ledge_terrace') continue;
+      const reg = rMap.get(inst.region);
+      assert.ok(reg, `Missing region ${inst.region} for cliff ledge @(${inst.x},${inst.z})`);
+      ledgesChecked++;
+      const gx = Math.round(inst.x), gz = Math.round(inst.z);
+      const pts = phys.findWorldPath(reg.spawnX, reg.spawnZ, gx, gz, 16000);
+      assertIntegerGridPath(pts, `Cliff Ledge @(${gx},${gz}) from ${reg.id}`);
+      const d = Math.hypot(pts.at(-1).x - gx, pts.at(-1).z - gz);
+      assert.ok(d <= 1.5, `Orphaned/inaccessible cliff ledge @(${gx},${gz}) in ${reg.id}: stopped ${d.toFixed(2)}m short at (${pts.at(-1).x},${pts.at(-1).z})`);
+    }
+    assert.ok(ledgesChecked >= 4, `Expected >= 4 cliff ledge terraces checked, got ${ledgesChecked}`);
 
     // Every overworld bridge crosses cleanly between both abutments + Comus South Gorge Bridge switchback connects directly to Comus South Gate (<= 95 steps vs 522 when severed!)
     const BRIDGE_ASSETS = new Set(['terrain_stone_bridge', 'kit_timber_trestle_bridge', 'kit_canyon_natural_arch_bridge', 'kit_chasm_stone_bridge']);
