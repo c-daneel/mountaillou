@@ -1375,7 +1375,7 @@ try {
       }
     };
 
-    // 22a. Montaillou South Gate -> Chapelle Notre-Dame-de-Carnesses direct road & intermediate clicks
+    // 22a. Montaillou South Gate -> Unified Y-Junction (SW Switchback Road & SE Chapelle Notre-Dame-de-Carnesses)
     for (const [lbl, sx, sz, gx, gz, maxLen] of [
       ['Montaillou South Gate -> Carnesses road', 696, 555, 693, 585, 36],
       ['Montaillou South Gate -> Carnesses chapel', 696, 555, 703, 585, 46],
@@ -1383,6 +1383,9 @@ try {
       ['South Gate -> Mid-road (695,564)', 696, 559, 695, 564, 8],
       ['South Gate -> Mid-road (694,573)', 696, 559, 694, 573, 18],
       ['South Gate -> Lower-road (693,581)', 696, 559, 693, 581, 26],
+      ['South Gate -> Y-Junction -> SW Switchback Road', 696, 559, 672, 567, 30],
+      ['SW Switchback Road -> Y-Junction -> Carnesses Lich-Gate', 672, 567, 693, 585, 42],
+      ['Meadow cross-walk between SW & SE branches', 682, 566, 693, 575, 18],
     ]) {
       const pts = phys.findWorldPath(sx, sz, gx, gz);
       assertIntegerGridPath(pts, lbl);
@@ -1390,6 +1393,11 @@ try {
       assert.ok(Math.hypot(end.x - gx, end.z - gz) <= 2, `${lbl}: stopped short at (${end.x},${end.z})`);
       assert.ok(pts.length <= maxLen, `${lbl}: detoured (${pts.length} steps > ${maxLen})`);
       assertMove(phys, [{ x: sx, z: sz }, ...pts], lbl);
+    }
+    for (let gz = 591; gz <= 596; gz++) {
+      for (let gx = 683; gx <= 695; gx++) {
+        assert.notEqual(ow.tileType[gz * ow.width + gx], 5, `Redundant U-turn road tile found south of Carnesses at (${gx},${gz})`);
+      }
     }
 
     // 22b. All 20 inter-region highway routes (bounded directness ratio <= 2.15 + moveCircle traversal)

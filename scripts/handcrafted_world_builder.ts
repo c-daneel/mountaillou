@@ -650,44 +650,79 @@ function gradeMontaillouEastRidgeTrail(
   }
 }
 
-// Smooth monotonic Montaillou South Gate -> Carnesses road, level Lich-Gate cobblestone forecourt & West Gate threshold ramp
+// Smooth monotonic Montaillou South Gate Y-junction (SW branch -> West/Switchback road & SE branch -> Carnesses Lich-Gate) + West Gate threshold ramp
 function gradeMontaillouGateRoads(
   ctx: GeneratorContext, cx: number, cz: number, hLow: number, hSouth: number, hChap: number, isPostRelax: boolean
 ): void {
-  const hSouthEnd = isPostRelax
-    ? clamp(getH(ctx, cx - 4.5, cz + 62.0), hChap - 2.4, hChap + 1.0)
-    : hChap - 1.5;
-  const southRoadPts: Array<[number, number, number]> = [
+  const yFork = lerp(hSouth, hChap, 0.18);
+  const hSwJoin = isPostRelax
+    ? clamp(getH(ctx, cx - 24.0, cz + 32.0), hChap + 4.5, hSouth + 0.5)
+    : 31.0;
+  const seRoadPts: Array<[number, number, number]> = [
     [cx + 0.6, cz + 21.0, hSouth],
-    [cx + 0.6, cz + 22.8, hSouth],
-    [cx - 0.5, cz + 31.5, lerp(hSouth, hChap, 0.36)],
-    [cx - 2.1, cz + 40.5, lerp(hSouth, hChap, 0.72)],
-    [cx - 2.7, cz + 47.5, hChap],
-    [cx - 2.8, cz + 52.0, hChap],
-    [cx - 4.5, cz + 60.0, hSouthEnd],
+    [cx + 0.6, cz + 23.0, hSouth],
+    [cx + 0.2, cz + 28.0, yFork],
+    [cx - 0.8, cz + 37.0, lerp(yFork, hChap, 0.44)],
+    [cx - 1.8, cz + 46.0, lerp(yFork, hChap, 0.88)],
+    [cx - 2.2, cz + 50.0, hChap],
   ];
-  // Release south-apron padLocks strictly along the South Gate -> Carnesses road corridor (z >= cz + 22.5) so zero +0.84m step forms
-  for (let i = 0; i < southRoadPts.length - 1; i++) {
-    const [ax, az] = southRoadPts[i], [bx, bz] = southRoadPts[i + 1];
-    for (let s = 0; s <= 24; s++) {
-      const t = s / 24, px = lerp(ax, bx, t), pz = lerp(az, bz, t);
-      for (let gz = Math.max(Math.round(cz + 23), Math.floor(pz - 3.6)); gz <= Math.min(ctx.D - 3, Math.ceil(pz + 3.6)); gz++) {
-        for (let gx = Math.max(2, Math.floor(px - 3.6)); gx <= Math.min(ctx.W - 3, Math.ceil(px + 3.6)); gx++) {
-          if (Math.hypot(gx - px, gz - pz) <= 3.4) ctx.padLock[gz * ctx.W + gx] = 0;
+  const swRoadPts: Array<[number, number, number]> = [
+    [cx + 0.2, cz + 28.0, yFork],
+    [cx - 7.5, cz + 29.6, lerp(yFork, hSwJoin, 0.35)],
+    [cx - 16.0, cz + 30.8, lerp(yFork, hSwJoin, 0.72)],
+    [cx - 24.0, cz + 32.0, hSwJoin],
+  ];
+  const allBranches = [seRoadPts, swRoadPts];
+  // Release south-apron & meadow padLocks across both Y-junction branches (z >= cz + 23) so zero vertical cliff steps form between levels
+  for (const pts of allBranches) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
+      for (let s = 0; s <= 24; s++) {
+        const t = s / 24, px = lerp(ax, bx, t), pz = lerp(az, bz, t);
+        for (let gz = Math.max(Math.round(cz + 23), Math.floor(pz - 4.4)); gz <= Math.min(ctx.D - 3, Math.ceil(pz + 4.4)); gz++) {
+          for (let gx = Math.max(2, Math.floor(px - 4.4)); gx <= Math.min(ctx.W - 3, Math.ceil(px + 4.4)); gx++) {
+            if (Math.hypot(gx - px, gz - pz) <= 4.2) ctx.padLock[gz * ctx.W + gx] = 0;
+          }
         }
       }
     }
   }
-  for (let i = 0; i < southRoadPts.length - 1; i++) {
-    const [ax, az, ah] = southRoadPts[i], [bx, bz, bh] = southRoadPts[i + 1];
-    for (let s = 0; s <= 26; s++) {
-      const t = s / 26, px = lerp(ax, bx, t), pz = lerp(az, bz, t), py = lerp(ah, bh, t);
-      gradeBridgeAbutment(ctx, px, pz, py, 3.25, 9.2, pz >= cz + 23.0, true);
-      paintRoadDisc(ctx, px, pz, 2.05, pz <= cz + 24.5 ? 4 : 5, true);
-      for (let gz = Math.max(2, Math.floor(pz - 3.6)); gz <= Math.min(ctx.D - 3, Math.ceil(pz + 3.6)); gz++) {
-        for (let gx = Math.max(2, Math.floor(px - 3.6)); gx <= Math.min(ctx.W - 3, Math.ceil(px + 3.6)); gx++) {
-          const idx = gz * ctx.W + gx;
-          if (Math.hypot(gx - px, gz - pz) <= 3.6 && ctx.tileType[idx] === 7) ctx.tileType[idx] = 0;
+  for (let gz = Math.round(cz + 28); gz <= Math.round(cz + 51); gz++) {
+    const row = gz * ctx.W;
+    for (let gx = Math.round(cx - 20); gx <= Math.round(cx - 1); gx++) {
+      ctx.padLock[row + gx] = 0;
+    }
+  }
+  // Smoothly blend the sunny pasture saddle between SW branch (z≈cz+30, y≈31m) and Carnesses (z≈cz+50, y=24.5m) so players & sheep walk freely between both branches!
+  for (let gz = Math.round(cz + 29); gz <= Math.round(cz + 50); gz++) {
+    const row = gz * ctx.W;
+    const uZ = clamp((gz - (cz + 29.0)) / 21.0, 0, 1);
+    const targetH = lerp(lerp(yFork, hSwJoin, 0.5), hChap, smoothstep(0, 1, uZ));
+    for (let gx = Math.round(cx - 19); gx <= Math.round(cx - 2); gx++) {
+      const idx = row + gx;
+      if (ctx.tileType[idx] === 8) continue;
+      const westFade = smoothstep(cx - 19.5, cx - 15.0, gx);
+      const eastFade = smoothstep(cx - 1.0, cx - 4.0, gx);
+      const wBlend = westFade * eastFade * 0.85;
+      if (wBlend > 0.01) {
+        ctx.height[idx] = lerp(ctx.height[idx], targetH, wBlend);
+        if (ctx.tileType[idx] === 7) ctx.tileType[idx] = 0;
+      }
+    }
+  }
+  // Grade & pave both arms of the unified Y-junction seamlessly
+  for (const pts of allBranches) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, az, ah] = pts[i], [bx, bz, bh] = pts[i + 1];
+      for (let s = 0; s <= 26; s++) {
+        const t = s / 26, px = lerp(ax, bx, t), pz = lerp(az, bz, t), py = lerp(ah, bh, t);
+        gradeBridgeAbutment(ctx, px, pz, py, 3.25, 10.5, pz >= cz + 23.0, true);
+        paintRoadDisc(ctx, px, pz, 2.05, pz <= cz + 24.5 && px >= cx - 2.0 ? 4 : 5, true);
+        for (let gz = Math.max(2, Math.floor(pz - 4.2)); gz <= Math.min(ctx.D - 3, Math.ceil(pz + 4.2)); gz++) {
+          for (let gx = Math.max(2, Math.floor(px - 4.2)); gx <= Math.min(ctx.W - 3, Math.ceil(px + 4.2)); gx++) {
+            const idx = gz * ctx.W + gx;
+            if (Math.hypot(gx - px, gz - pz) <= 4.2 && ctx.tileType[idx] === 7) ctx.tileType[idx] = 0;
+          }
         }
       }
     }
@@ -695,7 +730,7 @@ function gradeMontaillouGateRoads(
   // Dead-level Carnesses Churchyard Lich-Gate cobblestone forecourt spur (0.00m step from road through lich-gate to chapel!)
   for (let gz = Math.round(cz + 48); gz <= Math.round(cz + 52); gz++) {
     const row = gz * ctx.W;
-    for (let gx = Math.round(cx - 4); gx <= Math.round(cx + 7); gx++) {
+    for (let gx = Math.round(cx - 3); gx <= Math.round(cx + 7); gx++) {
       const idx = row + gx;
       if (ctx.tileType[idx] === 8) continue;
       ctx.height[idx] = hChap;
@@ -1268,7 +1303,7 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     region: 'montaillou', padY: hChap,
     gates: [{ edge: 0, t: 0.5, asset: 'kit_churchyard_lich_gate', clearHalfW: 1.75, scale: 1.0, label: 'Carnesses Churchyard Lich-Gate', roadTile: 6 }],
   });
-  connectDoorToTarget(ctx, chap, cx - 2.8, cz + 50.0, 6, 1.65);
+  connectDoorToTarget(ctx, chap, cx - 2.2, cz + 50.0, 6, 1.65);
   placeBatch(ctx, chapX, chapZ, 'montaillou', [
     ['kit_parish_stone_cross', 2.4, -4.8, 0.15, 0.56, 'Carnesses Churchyard Cross', { occRadius: 0.7, padY: hChap }],
     ['kit_parish_stone_cross', -1.2, -5.8, -0.1, 0.48, 'Occitan Memorial Cross', { occRadius: 0.65, padY: hChap }],
@@ -1347,7 +1382,7 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   ]);
   site.spawnX = Math.round(cx - 0.5); site.spawnZ = Math.round(cz + 4.8);
   ctx.lightAnchors.push({ hex: 0xffb454, x: cx, y: hLow + 2.8, z: cz + 6.5, intensity: 18, dist: 24, flicker: true });
-  site.gates = [[cx - 24, cz + 7], [cx + 24, cz + 7], [cx - 4.5, cz + 60.0]];
+  site.gates = [[cx - 24, cz + 7], [cx + 24, cz + 7], [cx - 24.0, cz + 32.0]];
   markNoGoDisc(ctx, cx, cz - 2, 22, 1); markNoGoDisc(ctx, cx, cz + 7.5, 22, 1); markNoGoDisc(ctx, cx, cz - 24, 16, 1);
   for (const [gx, gz] of site.gates) for (let dz = -5; dz <= 5; dz++) for (let dx = -5; dx <= 5; dx++) {
     const ri = clamp(Math.round(gz + dz), 2, ctx.D - 3) * ctx.W + clamp(Math.round(gx + dx), 2, ctx.W - 3);
