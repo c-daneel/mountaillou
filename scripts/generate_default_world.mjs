@@ -15,7 +15,7 @@ const bundled = await build({
   stdin: {
     contents: `export { buildHandcraftedOverworld } from './scripts/handcrafted_world_builder.ts';
 export { getZonePhysics } from './src/world/WorldPhysics.ts';
-export { packZoneTerrain } from './src/world/worldMath.ts';`,
+export { packZoneTerrain } from './scripts/worldBuilderMath.ts';`,
     resolveDir: ROOT,
     loader: 'ts',
   },

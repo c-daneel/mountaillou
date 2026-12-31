@@ -73,12 +73,12 @@ let compositeSig = '', compositeHasDefaultImg = false, fallbackDataTex: THREE.Da
 export function setDefaultBiomeAtlasImage(img: CanvasImageSource | null): void {
   if (img) { defaultAtlasImage = img; compositeHasDefaultImg = false; }
 }
-function hash2i(ix: number, iy: number, seed: number): number {
+export function hash2i(ix: number, iy: number, seed: number): number {
   let h = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
-function pNoiseXY(u: number, v: number, px: number, py: number, seed: number): number {
+export function pNoiseXY(u: number, v: number, px: number, py: number, seed: number): number {
   const mx = px - 1, my = py - 1, fx = u * px, fy = v * py;
   const x0 = Math.floor(fx) & mx, y0 = Math.floor(fy) & my, x1 = (x0 + 1) & mx, y1 = (y0 + 1) & my;
   const tx = fx - Math.floor(fx), ty = fy - Math.floor(fy);
@@ -86,14 +86,14 @@ function pNoiseXY(u: number, v: number, px: number, py: number, seed: number): n
   const a = hash2i(x0, y0, seed), b = hash2i(x1, y0, seed), c = hash2i(x0, y1, seed), d = hash2i(x1, y1, seed);
   return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy;
 }
-const pNoise = (u: number, v: number, period: number, seed: number) => pNoiseXY(u, v, period, period, seed);
-function pFbm(u: number, v: number, basePeriod: number, octaves: number, seed: number): number {
+export const pNoise = (u: number, v: number, period: number, seed: number) => pNoiseXY(u, v, period, period, seed);
+export function pFbm(u: number, v: number, basePeriod: number, octaves: number, seed: number): number {
   let sum = 0, amp = 0.5, norm = 0, p = basePeriod;
   for (let o = 0; o < octaves; o++) { sum += pNoise(u, v, p, seed + o * 31) * amp; norm += amp; amp *= 0.5; p <<= 1; }
   return sum / norm;
 }
 const _vor = { d1: 0, d2: 0, edge: 0, id: 0, dx: 0, dy: 0 };
-function pVoronoi(u: number, v: number, cx: number, cy: number, jitter: number, seed: number) {
+export function pVoronoi(u: number, v: number, cx: number, cy: number, jitter: number, seed: number) {
   const mx = cx - 1, my = cy - 1, gx = u * cx, gy = v * cy, ix = Math.floor(gx), iy = Math.floor(gy);
   let d1 = 9, d2 = 9, id = 0, bdx = 0, bdy = 0;
   for (let oy = -1; oy <= 1; oy++) {
@@ -109,7 +109,7 @@ function pVoronoi(u: number, v: number, cx: number, cy: number, jitter: number, 
   _vor.d1 = s1; _vor.d2 = s2; _vor.edge = s2 - s1; _vor.id = id; _vor.dx = bdx; _vor.dy = bdy;
   return _vor;
 }
-const clamp255 = (v: number) => (v <= 0 ? 0 : v >= 255 ? 255 : v | 0);
+export const clamp255 = (v: number) => (v <= 0 ? 0 : v >= 255 ? 255 : v | 0);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const smooth = (e0: number, e1: number, x: number) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 const setPx = (buf: Uint8ClampedArray, idx: number, r: number, g: number, b: number) => { buf[idx] = clamp255(r); buf[idx + 1] = clamp255(g); buf[idx + 2] = clamp255(b); buf[idx + 3] = 255; };

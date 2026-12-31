@@ -5,6 +5,7 @@ import { CRAFT_RECIPES, getProfessionXpThreshold, isNightCurfew } from '../data/
 import { DUNGEON_PARENT_REGION, getRegionConfig, isDungeonZone } from '../data/regions';
 import { VALID_GROUND_PRESETS, VALID_SURFACE_STYLES } from '../engine/GroundTextureStyles';
 import { clampCliffParams, cloneCliffPresetParams, VALID_CLIFF_PRESETS, VALID_MOUNTAIN_MODES, VALID_ROCK_STYLES } from '../engine/ProceduralCliffBuilder';
+import { clampTreeParams, cloneTreePresetParams, VALID_TREE_PRESETS } from '../engine/TreeTextureStyles';
 import { clampWaterParams, cloneWaterPresetParams, VALID_WATER_PRESETS } from '../engine/WaterStyles';
 import { getZonePhysics } from '../world/WorldPhysics';
 import { CANONICAL_WORLD_SEED, DEFAULT_WORLD_SEED } from '../world/worldMath';
@@ -13,7 +14,7 @@ import { eventBus } from './eventBus';
 import type {
   ActiveModal, CliffGeneratorParams, CliffRockPreset, CombatVictorySummary, CustomLightingSettings, GameMode, GameSettings, GameState,
   GroundGrassStyle, GroundPavedStyle, GroundRoadStyle, GroundRockStyle, GroundTexturePreset,
-  HearthBlessingId, HeroClassId, HeroState, LightingPreset, LootContainerState, MountainRockMode, OstalId, ProfessionId, RockVisualStyle, SaveSlotMeta, ShopId, UIThemeId, WaterStyleParams, WaterStylePreset, WellTarget, WorldZoneData, ZoneId,
+  HearthBlessingId, HeroClassId, HeroState, LightingPreset, LootContainerState, MountainRockMode, OstalId, ProfessionId, RockVisualStyle, SaveSlotMeta, ShopId, TreeStyleParams, TreeStylePreset, UIThemeId, WaterStyleParams, WaterStylePreset, WellTarget, WorldZoneData, ZoneId,
 } from './types';
 
 export function resolveDungeonEntranceExit(ow: WorldZoneData | undefined, dungeonZone: ZoneId): { x: number; z: number; parentRegion: string } {
@@ -51,12 +52,13 @@ export const DEFAULT_SETTINGS: GameSettings = {
   rockStyle: 'classic', mountainRockMode: 'style',
   cliffPreset: 'auto_regional', cliffParams: cloneCliffPresetParams('auto_regional'), cliffCustomized: false,
   waterPreset: 'dark_age_slate', waterParams: cloneWaterPresetParams('dark_age_slate'), waterCustomized: false, waterDefaultsV: 2,
+  treePreset: 'classic', treeParams: cloneTreePresetParams('classic'), treeCustomized: false,
   showGrid: true, showMovementPath: true, streetView: false, highQualityShadows: true, cameraFollowOnMove: true,
   graphicsQuality: 'balanced', hideCooldownAbilities: false, snowFlurries: true,
 };
 
 function normalizeSettings(parsed?: Partial<GameSettings>): GameSettings {
-  if (!parsed) return { ...DEFAULT_SETTINGS, lightingCustom: clonePresetSliders(DEFAULT_SETTINGS.lighting), cliffParams: cloneCliffPresetParams(DEFAULT_SETTINGS.cliffPreset), waterParams: cloneWaterPresetParams(DEFAULT_SETTINGS.waterPreset) };
+  if (!parsed) return { ...DEFAULT_SETTINGS, lightingCustom: clonePresetSliders(DEFAULT_SETTINGS.lighting), cliffParams: cloneCliffPresetParams(DEFAULT_SETTINGS.cliffPreset), waterParams: cloneWaterPresetParams(DEFAULT_SETTINGS.waterPreset), treeParams: cloneTreePresetParams(DEFAULT_SETTINGS.treePreset) };
   const legacyUntouched = parsed.lightingCustom === undefined && parsed.lighting === 'golden';
   const lighting: LightingPreset = legacyUntouched ? 'tabletop' : getLightingPresetDef(parsed.lighting ?? 'tabletop').id;
   const presetSliders = clonePresetSliders(lighting);
@@ -81,18 +83,21 @@ function normalizeSettings(parsed?: Partial<GameSettings>): GameSettings {
   const waterPreset: WaterStylePreset = legacyWaterUntouched ? 'dark_age_slate'
     : VALID_WATER_PRESETS.has(parsed.waterPreset ?? '') ? (parsed.waterPreset as WaterStylePreset) : 'dark_age_slate';
   const waterParams = legacyWaterUntouched ? cloneWaterPresetParams('dark_age_slate') : clampWaterParams(parsed.waterParams, cloneWaterPresetParams(waterPreset));
+  const treePreset: TreeStylePreset = VALID_TREE_PRESETS.has(parsed.treePreset ?? '') ? (parsed.treePreset as TreeStylePreset) : 'classic';
+  const treeParams = clampTreeParams(parsed.treeParams, cloneTreePresetParams(treePreset));
   return {
     ...DEFAULT_SETTINGS, ...parsed, lighting,
     groundTexturePreset: gPreset, groundGrassStyle: gGrass, groundRoadStyle: gRoad,
     groundPavedStyle: gPaved, groundRockStyle: gRock, groundMicroDetail, groundDefaultsV: 2,
     rockStyle, mountainRockMode, cliffPreset, cliffParams, cliffCustomized: Boolean(parsed.cliffCustomized && parsed.cliffParams),
     waterPreset, waterParams, waterCustomized: legacyWaterUntouched ? false : Boolean(parsed.waterCustomized && parsed.waterParams), waterDefaultsV: 2,
+    treePreset, treeParams, treeCustomized: Boolean(parsed.treeCustomized && parsed.treeParams),
     lightingCustom: parsed.lightingCustom ? { ...presetSliders, ...parsed.lightingCustom } : presetSliders,
     lightingCustomized: Boolean(parsed.lightingCustomized && parsed.lightingCustom),
   };
 }
 const cloneSettings = (s: GameSettings): GameSettings => ({
-  ...s, lightingCustom: { ...s.lightingCustom }, cliffParams: { ...s.cliffParams }, waterParams: { ...s.waterParams },
+  ...s, lightingCustom: { ...s.lightingCustom }, cliffParams: { ...s.cliffParams }, waterParams: { ...s.waterParams }, treeParams: { ...s.treeParams },
 });
 function persistSettings(s: GameSettings): void {
   try { if (typeof localStorage !== 'undefined') localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* ignore */ }
@@ -435,6 +440,15 @@ class GameStateStore {
     this.updateSettings({ waterParams: next, waterCustomized: true }, opts);
   }
   public resetWaterSettings(): void { this.selectWaterPreset('dark_age_slate'); }
+  public selectTreePreset(preset: TreeStylePreset, opts?: { silentUi?: boolean }): void {
+    const valid: TreeStylePreset = VALID_TREE_PRESETS.has(preset) ? preset : 'classic';
+    this.updateSettings({ treePreset: valid, treeParams: cloneTreePresetParams(valid), treeCustomized: false }, opts);
+  }
+  public updateTreeParams(patch: Partial<TreeStyleParams>, opts?: { silentUi?: boolean }): void {
+    const next = clampTreeParams({ ...this.state.settings.treeParams, ...patch }, this.state.settings.treeParams);
+    this.updateSettings({ treeParams: next, treeCustomized: true }, opts);
+  }
+  public resetTreeSettings(): void { this.selectTreePreset('classic'); }
   public toggleMusicMute(): void {
     const cur = this.state.settings;
     this.updateSettings(cur.musicMuted ? { musicMuted: false, musicVolume: cur.musicVolume <= 0.01 ? 0.5 : cur.musicVolume } : { musicMuted: true });
@@ -446,6 +460,7 @@ class GameStateStore {
       lightingCustom: patch.lightingCustom ? { ...patch.lightingCustom } : { ...prev.lightingCustom },
       cliffParams: patch.cliffParams ? { ...patch.cliffParams } : { ...prev.cliffParams },
       waterParams: patch.waterParams ? { ...patch.waterParams } : { ...prev.waterParams },
+      treeParams: patch.treeParams ? { ...patch.treeParams } : { ...prev.treeParams },
     };
     this.state.settings = next; persistSettings(next);
     if (patch.theme !== undefined && patch.theme !== prev.theme) { this.applyTheme(patch.theme); eventBus.emit('theme:changed', { theme: patch.theme }); }
@@ -455,8 +470,8 @@ class GameStateStore {
       'graphicsQuality', 'showGrid', 'showMovementPath', 'snowFlurries', 'streetView',
       'highQualityShadows', 'cameraFollowOnMove', 'groundTexturePreset',
       'groundGrassStyle', 'groundRoadStyle', 'groundPavedStyle', 'groundRockStyle', 'groundMicroDetail',
-      'rockStyle', 'mountainRockMode', 'cliffPreset', 'cliffCustomized', 'waterPreset', 'waterCustomized',
-    ]) || patch.cliffParams !== undefined || patch.waterParams !== undefined) eventBus.emit('world:settingsChanged');
+      'rockStyle', 'mountainRockMode', 'cliffPreset', 'cliffCustomized', 'waterPreset', 'waterCustomized', 'treePreset', 'treeCustomized',
+    ]) || patch.cliffParams !== undefined || patch.waterParams !== undefined || patch.treeParams !== undefined) eventBus.emit('world:settingsChanged');
     if (changed(['musicVolume', 'sfxVolume', 'musicMuted', 'ambientAudio', 'autoRegionMusic', 'preferredTrackOverride', 'lighting'])) eventBus.emit('audio:contextChanged');
     if (!opts?.silentUi) this.emitChange();
   }

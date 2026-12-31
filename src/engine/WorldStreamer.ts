@@ -25,6 +25,7 @@ import {
 } from './MaterialEnhancer';
 import { findNearestWalkable, getZoneHeight, isTileWalkable } from './Pathfinding';
 import { buildBatchedMicroFlora, buildTabletopTerrainChunks, getTerrainHeightExact, type MicroFloraBundle, syncTerrainCliffStyle, syncTerrainGroundStyle, type TerrainChunkLOD } from './TabletopTerrain';
+import { getTreeSpeciesKind, syncTreeStyle } from './TreeTextureStyles';
 import { buildCurvedWaterfallGeometry, sharedWaterUniforms, syncWaterAtmosphere, syncWaterStyle } from './WaterStyles';
 
 export type WorldPickupDef = WorldPickupData;
@@ -56,7 +57,7 @@ interface SpawnedProp {
 }
 interface CachedModelTemplate { scene: THREE.Group; animations: THREE.AnimationClip[]; }
 interface StaticPlacement { x: number; y: number; z: number; yaw: number; scale: number; }
-type BatchPoolKey = 'matteShadow' | 'matteNoShadow' | 'flock' | 'flockNoShadow' | 'flag' | 'metal' | 'emissive' | 'water';
+type BatchPoolKey = 'matteShadow' | 'matteNoShadow' | 'bark' | 'flock' | 'flockNoShadow' | 'flag' | 'metal' | 'emissive' | 'water';
 interface BatchedPool {
   key: BatchPoolKey; mesh: THREE.BatchedMesh; fast?: FastStaticBatchedMesh; geoIds: Map<string, number>;
   capInstances: number; capVerts: number; capIndices: number; usedInstances: number; usedVerts: number; usedIndices: number;
@@ -69,7 +70,7 @@ interface InstancedPropBucket {
 }
 interface ExtractedSubmesh {
   subKey: string; geometry: THREE.BufferGeometry; batchedGeo: THREE.BufferGeometry | null;
-  material: THREE.Material | THREE.Material[]; bucket: 'matte' | 'flock' | 'flag' | 'metal' | 'emissive' | 'water' | 'special';
+  material: THREE.Material | THREE.Material[]; bucket: 'matte' | 'bark' | 'flock' | 'flag' | 'metal' | 'emissive' | 'water' | 'special';
   localMatrix: THREE.Matrix4; castShadow: boolean; receiveShadow: boolean;
 }
 interface LightAnchor {
@@ -291,18 +292,21 @@ function mergeWaterGeos(geos: THREE.BufferGeometry[], withNorm = false): THREE.B
   if (nrm) out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   out.setIndex(new THREE.BufferAttribute(idx, 1)); out.computeBoundingSphere(); return out;
 }
-function normalizeGeometryForBatch(src: THREE.BufferGeometry): THREE.BufferGeometry | null {
+function normalizeGeometryForBatch(src: THREE.BufferGeometry, treeMeta?: { species: number; minY: number; invH: number }): THREE.BufferGeometry | null {
   const posAttr = src.getAttribute('position'); if (!posAttr || posAttr.count === 0) return null;
   const vCount = posAttr.count, out = new THREE.BufferGeometry(), posArr = new Float32Array(vCount * 3), normArr = new Float32Array(vCount * 3), colArr = new Float32Array(vCount * 3);
   const normAttr = src.getAttribute('normal'), colAttr = src.getAttribute('color'), hasNorm = Boolean(normAttr && normAttr.count === vCount), hasCol = Boolean(colAttr && colAttr.count === vCount);
+  const metaArr = treeMeta ? new Float32Array(vCount * 2) : null;
   if (!hasCol) colArr.fill(1.0);
   for (let i = 0; i < vCount; i++) {
-    const o = i * 3; posArr[o] = posAttr.getX(i); posArr[o + 1] = posAttr.getY(i); posArr[o + 2] = posAttr.getZ(i);
+    const o = i * 3, py = posAttr.getY(i); posArr[o] = posAttr.getX(i); posArr[o + 1] = py; posArr[o + 2] = posAttr.getZ(i);
     if (hasNorm) { normArr[o] = normAttr.getX(i); normArr[o + 1] = normAttr.getY(i); normArr[o + 2] = normAttr.getZ(i); }
     if (hasCol) { colArr[o] = colAttr.getX(i); colArr[o + 1] = colAttr.getY(i); colArr[o + 2] = colAttr.getZ(i); }
+    if (metaArr && treeMeta) { metaArr[i * 2] = treeMeta.species; metaArr[i * 2 + 1] = Math.max(0, Math.min(1, (py - treeMeta.minY) * treeMeta.invH)); }
   }
   out.setAttribute('position', new THREE.BufferAttribute(posArr, 3)); if (hasNorm) out.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
   out.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+  if (metaArr) out.setAttribute('aTreeMeta', new THREE.BufferAttribute(metaArr, 2));
   const srcIdx = src.getIndex(), idxArr = srcIdx ? Uint32Array.from({ length: srcIdx.count }, (_, i) => srcIdx.getX(i)) : Uint32Array.from({ length: vCount }, (_, i) => i);
   out.setIndex(new THREE.BufferAttribute(idxArr, 1)); if (!hasNorm) out.computeVertexNormals();
   out.computeBoundingBox(); out.computeBoundingSphere(); return out;
@@ -562,10 +566,12 @@ export class WorldStreamer {
     syncTerrainGroundStyle(gameStore.state.settings);
     syncTerrainCliffStyle(gameStore.state.settings);
     syncWaterStyle(gameStore.state.settings);
+    syncTreeStyle(gameStore.state.settings);
     eventBus.on('world:settingsChanged', () => {
       syncTerrainGroundStyle(gameStore.state.settings);
       if (syncTerrainCliffStyle(gameStore.state.settings)) eventBus.emit('scene:shadowsDirty');
       syncWaterStyle(gameStore.state.settings);
+      syncTreeStyle(gameStore.state.settings);
       this.syncWaterfallMode();
       this.setTerrainGridVisible?.(gameStore.state.mode === 'combat' || gameStore.state.settings.showGrid);
       this.snowGroup.visible = gameStore.state.settings.snowFlurries;
@@ -954,17 +960,20 @@ export class WorldStreamer {
     const caps: Record<typeof zoneKind, Array<[BatchPoolKey, THREE.Material, boolean, boolean, number, number, number]>> = {
       overworld: [
         ['matteShadow', mats.matte, true, true, 24576, 524288, 1048576], ['matteNoShadow', mats.matte, false, true, 24576, 262144, 524288],
+        ['bark', mats.bark, true, true, 24576, 262144, 524288],
         ['flock', mats.flock, true, true, 24576, 327680, 786432], ['flockNoShadow', mats.flock, false, true, 16384, 131072, 327680],
         ['flag', mats.flag, false, true, 64, 32768, 65536], ['metal', mats.metal, true, true, 1024, 65536, 131072],
         ['emissive', mats.emissive, false, false, 1024, 49152, 98304], ['water', mats.water, false, true, 192, 32768, 65536],
       ],
       interior: [
         ['matteShadow', mats.matte, true, true, 32, 32768, 65536], ['matteNoShadow', mats.matte, false, true, 16, 8192, 16384],
+        ['bark', mats.bark, false, true, 8, 4096, 8192],
         ['flock', mats.flock, false, true, 8, 4096, 8192], ['flag', mats.flag, false, true, 16, 8192, 16384], ['metal', mats.metal, true, true, 16, 16384, 32768],
         ['emissive', mats.emissive, false, false, 16, 8192, 16384], ['water', mats.water, false, true, 8, 4096, 8192],
       ],
       dungeon: [
         ['matteShadow', mats.matte, true, true, 1200, 262144, 524288], ['matteNoShadow', mats.matte, false, true, 320, 65536, 131072],
+        ['bark', mats.bark, true, true, 160, 32768, 65536],
         ['flock', mats.flock, true, true, 160, 32768, 65536], ['flag', mats.flag, false, true, 16, 8192, 16384], ['metal', mats.metal, true, true, 320, 65536, 131072],
         ['emissive', mats.emissive, false, false, 320, 49152, 98304], ['water', mats.water, false, true, 64, 16384, 32768],
       ],
@@ -2251,12 +2260,18 @@ export class WorldStreamer {
     let p = this.submeshCache.get(assetName);
     if (!p) {
       p = this.loadModelTemplate(assetName).then(({ scene: root }) => {
-        root.updateMatrixWorld(true); const list: ExtractedSubmesh[] = []; let subIdx = 0;
+        root.updateMatrixWorld(true); const list: ExtractedSubmesh[] = []; let subIdx = 0, minY = 1e9, maxY = -1e9;
+        root.traverse((child) => {
+          const m = child as THREE.Mesh; if (!m.isMesh || !m.geometry) return;
+          if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+          if (m.geometry.boundingBox) { minY = Math.min(minY, m.geometry.boundingBox.min.y); maxY = Math.max(maxY, m.geometry.boundingBox.max.y); }
+        });
+        const treeMeta = { species: getTreeSpeciesKind(assetName), minY: minY < 1e8 ? minY : 0, invH: 1 / Math.max(0.8, maxY - minY) };
         root.traverse((child) => {
           const m = child as THREE.Mesh; if (!m.isMesh || !m.geometry) return;
           if (assetName === 'terrain_watermill' && (m.name.includes('Waterwheel_Rotor') || m.parent?.name === 'Waterwheel_Rotor')) return;
           const bucket = classifyMaterialBucket(m.material);
-          list.push({ subKey: `${assetName}#${subIdx++}`, geometry: m.geometry, batchedGeo: bucket !== 'special' ? normalizeGeometryForBatch(m.geometry) : null, material: m.material, bucket, localMatrix: m.matrixWorld.clone(), castShadow: m.castShadow, receiveShadow: m.receiveShadow });
+          list.push({ subKey: `${assetName}#${subIdx++}`, geometry: m.geometry, batchedGeo: bucket !== 'special' ? normalizeGeometryForBatch(m.geometry, bucket === 'flock' || bucket === 'bark' ? treeMeta : undefined) : null, material: m.material, bucket, localMatrix: m.matrixWorld.clone(), castShadow: m.castShadow, receiveShadow: m.receiveShadow });
         });
         this.resolvedSubmeshes.set(assetName, list); return list;
       });

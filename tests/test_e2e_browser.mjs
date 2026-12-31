@@ -1499,6 +1499,29 @@ try {
       return { preset: g.getWaterPreset(), customized: g.store.state.settings.waterCustomized, classicVis: wf.classic?.visible, curvedVis: wf.curved?.visible };
     });
     assert.deepEqual(waterReset, { preset: 'dark_age_slate', customized: false, classicVis: false, curvedVis: true });
+
+    // Also verify the Trees Texture Set Switcher tab live in-game
+    await page.waitForSelector('[data-settings-tab="trees"]', { timeout: 6000 });
+    await page.click('[data-settings-tab="trees"]');
+    const treeLive = await page.evaluate(() => document.querySelector('#modal-backdrop')?.classList.contains('lighting-live-mode'));
+    assert.equal(treeLive, true, 'Trees tab must enable live-preview backdrop (.lighting-live-mode)');
+    assert.equal(await page.evaluate(() => window.__MONT_GAME__.getTreePreset()), 'classic');
+    for (const id of ['pyrenean_pine_oak', 'chiseled_faceted', 'autumn_tapestry']) {
+      await page.click(`[data-settings-pane="trees"] [data-set-tree-preset="${id}"]`);
+      await page.waitForTimeout(80);
+      assert.equal(await page.evaluate(() => window.__MONT_GAME__.getTreePreset()), id);
+    }
+    await page.evaluate(() => { window.__MONT_GAME__.store.updateTreeParams({ macroScale: 1.45 }); });
+    await page.waitForTimeout(80);
+    const customTreeBadge = await page.evaluate(() => document.querySelector('#tree-active-badge')?.textContent || '');
+    assert.ok(customTreeBadge.includes('Custom'), `Expected Custom tree badge, got "${customTreeBadge}"`);
+    await page.click('#btn-tree-reset');
+    await page.waitForTimeout(80);
+    const treeReset = await page.evaluate(() => ({
+      preset: window.__MONT_GAME__.getTreePreset(),
+      customized: window.__MONT_GAME__.store.state.settings.treeCustomized,
+    }));
+    assert.deepEqual(treeReset, { preset: 'classic', customized: false });
     await page.evaluate(() => { window.__MONT_GAME__.store.closeModal(); });
   });
 

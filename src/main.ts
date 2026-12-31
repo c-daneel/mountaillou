@@ -6,7 +6,7 @@ import { getActiveQuadrupedWalkCycle, QUADRUPED_WALK_CYCLES, setActiveQuadrupedW
 import { getCachedGameData, loadAllGameData } from './core/dataLoader';
 import { eventBus } from './core/eventBus';
 import { gameStore } from './core/gameState';
-import type { RockVisualStyle, WaterStylePreset } from './core/types';
+import type { RockVisualStyle, TreeStylePreset, WaterStylePreset } from './core/types';
 import { getRegionConfig } from './data/regions';
 import { CharacterAnimator, characterAnimator } from './engine/CharacterAnimator';
 import { CombatController } from './engine/CombatController';
@@ -16,6 +16,7 @@ import { livingWorld } from './engine/LivingWorldSystem';
 import { getZoneHeight } from './engine/Pathfinding';
 import { ROCK_STYLE_MAP } from './engine/ProceduralCliffBuilder';
 import { SceneManager } from './engine/SceneManager';
+import { TREE_PRESET_MAP } from './engine/TreeTextureStyles';
 import { WATER_PRESET_MAP } from './engine/WaterStyles';
 import { WorldStreamer, type PickedWorldEntity } from './engine/WorldStreamer';
 import { audioSystem } from './systems/AudioSystem';
@@ -130,6 +131,7 @@ async function bootstrap(): Promise<void> {
     animalWalkCycles: QUADRUPED_WALK_CYCLES, getAnimalWalkCycle: getActiveQuadrupedWalkCycle, setAnimalWalkCycle: setActiveQuadrupedWalkCycle,
     waterPresets: WATER_PRESET_MAP, getWaterPreset: () => gameStore.state.settings.waterPreset, setWaterPreset: (id: WaterStylePreset) => gameStore.selectWaterPreset(id),
     rockStyles: ROCK_STYLE_MAP, getRockStyle: () => gameStore.state.settings.rockStyle, setRockStyle: (id: RockVisualStyle) => gameStore.selectRockStyle(id),
+    treePresets: TREE_PRESET_MAP, getTreePreset: () => gameStore.state.settings.treePreset, setTreePreset: (id: TreeStylePreset) => gameStore.selectTreePreset(id),
   };
 
   let lastNow = performance.now();

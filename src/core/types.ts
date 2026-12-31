@@ -15,6 +15,8 @@ export interface WaterStyleParams {
   riverbedCobbles: boolean; wetShoreline: boolean; obstacleWakes: boolean; curvedWaterfalls: boolean;
   flowSpeed: number; foamIntensity: number; reflectionStrength: number; shallowsClarity: number;
 }
+export type TreeStylePreset = 'classic' | 'pyrenean_pine_oak' | 'painterly_gouache' | 'chiseled_faceted' | 'autumn_tapestry' | 'dark_age_chronicle';
+export interface TreeStyleParams { leafDetail: number; macroScale: number; paletteHarmony: number; canopyDepth: number; }
 export type GraphicsQuality = 'performance' | 'balanced' | 'ultra';
 export type GameMode = 'party_select' | 'exploration' | 'combat' | 'dialogue';
 export type ActiveModal = 'none' | 'bag' | 'loot' | 'journal' | 'map' | 'settings' | 'camp' | 'shop' | 'well' | 'blessing' | 'combat_victory' | 'victory';
@@ -105,6 +107,7 @@ export interface GameSettings {
   rockStyle: RockVisualStyle; mountainRockMode: MountainRockMode;
   cliffPreset: CliffRockPreset; cliffParams: CliffGeneratorParams; cliffCustomized: boolean;
   waterPreset: WaterStylePreset; waterParams: WaterStyleParams; waterCustomized: boolean; waterDefaultsV?: number;
+  treePreset: TreeStylePreset; treeParams: TreeStyleParams; treeCustomized: boolean;
   showGrid: boolean; showMovementPath: boolean; streetView: boolean; highQualityShadows: boolean; cameraFollowOnMove: boolean;
   graphicsQuality: GraphicsQuality; hideCooldownAbilities: boolean; snowFlurries: boolean;
 }

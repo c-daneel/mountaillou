@@ -44,6 +44,9 @@ const entryCode = `
     WATER_PRESET_DEFS, sharedWaterUniforms, syncWaterStyle, syncWaterAtmosphere, buildCurvedWaterfallGeometry,
   } from './src/engine/WaterStyles.ts';
   export {
+    TREE_PRESET_DEFS, getTreeStyleTextures, sharedTreeUniforms, syncTreeStyle, isTreeAssetName, getTreeSpeciesKind,
+  } from './src/engine/TreeTextureStyles.ts';
+  export {
     getBatchedWorldMaterials, classifyMaterialBucket, setBatchedWaterTime, getFlagWindDisplacementSample,
   } from './src/engine/MaterialEnhancer.ts';
   export * as THREE from 'three';
@@ -89,6 +92,7 @@ try {
     GROUND_PRESET_DEFS, GROUND_SURFACE_GROUPS, resolveEffectiveSlotVariants, resolveGroundAtlas,
     CLIFF_PRESET_DEFS, ROCK_STYLE_DEFS, MOUNTAIN_MODE_DEFS, cloneCliffPresetParams, selectCliffFaces, generateCliffGeometryFromSelection,
     WATER_PRESET_DEFS, sharedWaterUniforms, syncWaterStyle, syncWaterAtmosphere, buildCurvedWaterfallGeometry,
+    TREE_PRESET_DEFS, getTreeStyleTextures, sharedTreeUniforms, syncTreeStyle, isTreeAssetName, getTreeSpeciesKind,
     getBatchedWorldMaterials, classifyMaterialBucket, setBatchedWaterTime, getFlagWindDisplacementSample, THREE,
   } = mod;
 
@@ -951,6 +955,57 @@ try {
       assert.ok(Math.abs(s.lat) <= 0.32 && Number.isFinite(s.lift), `Unrealistic flag tip amplitude: lat=${s.lat}`);
       if (Math.abs(s.lat) > 0.05) assert.ok(s.along < 0.996, `Curved flag must foreshorten slightly instead of stretching (along=${s.along})`);
     }
+  });
+
+  // 24. Alternate Tree & Bark Texture Sets Switcher (6 presets, procedural 256x256 textures, uniform sync & clamping)
+  check('Tree Texture Switcher defaults to classic, generates all 6 canopy/bark texture sets, syncs uniforms & classifies bark pool', () => {
+    assert.equal(TREE_PRESET_DEFS.length, 6);
+    assert.equal(isTreeAssetName('terrain_pine_cluster'), true);
+    assert.equal(isTreeAssetName('tree_ancient_gnarled_oak'), true);
+    assert.equal(isTreeAssetName('bldg_montaillou_chateau'), false);
+    assert.equal(getTreeSpeciesKind('terrain_pine_cluster'), 0);
+    assert.equal(getTreeSpeciesKind('terrain_oak_wheat'), 1);
+    assert.equal(getTreeSpeciesKind('terrain_autumn_birch'), 2);
+    const mats = getBatchedWorldMaterials();
+    assert.equal(classifyMaterialBucket(mats.bark), 'bark');
+    assert.equal(classifyMaterialBucket(mats.flock), 'flock');
+
+    gameStore.resetTreeSettings();
+    assert.equal(gameStore.state.settings.treePreset, 'classic');
+    assert.equal(gameStore.state.settings.treeCustomized, false);
+    syncTreeStyle(gameStore.state.settings);
+    assert.equal(sharedTreeUniforms.uTreeParamsB.value.w, 1, 'Classic preset must set classicMode = 1');
+
+    let treeEvents = 0;
+    const unsub = eventBus.on('world:settingsChanged', () => { treeEvents++; });
+    for (const def of TREE_PRESET_DEFS) {
+      gameStore.selectTreePreset(def.id);
+      assert.equal(gameStore.state.settings.treePreset, def.id);
+      syncTreeStyle(gameStore.state.settings);
+      const { canopyTex, barkTex } = getTreeStyleTextures(def.id);
+      assert.equal(canopyTex.image.width, 256);
+      assert.equal(barkTex.image.width, 256);
+      assert.equal(sharedTreeUniforms.uTreeCanopyTex.value, canopyTex);
+      assert.equal(sharedTreeUniforms.uTreeBarkTex.value, barkTex);
+      assert.equal(sharedTreeUniforms.uTreeParamsB.value.w, def.id === 'classic' ? 1 : 0);
+    }
+    gameStore.selectTreePreset('chiseled_faceted');
+    syncTreeStyle(gameStore.state.settings);
+    assert.ok(sharedTreeUniforms.uTreeParamsB.value.y >= 0.75, 'Chiseled Faceted must enable strong facetMix');
+
+    gameStore.updateTreeParams({ leafDetail: 9.9, macroScale: 0.1, paletteHarmony: -2, canopyDepth: 5.0 });
+    assert.equal(gameStore.state.settings.treeCustomized, true);
+    assert.equal(gameStore.state.settings.treeParams.leafDetail, 1.8);
+    assert.equal(gameStore.state.settings.treeParams.macroScale, 0.5);
+    assert.equal(gameStore.state.settings.treeParams.paletteHarmony, 0.0);
+    assert.equal(gameStore.state.settings.treeParams.canopyDepth, 1.8);
+
+    gameStore.resetTreeSettings();
+    syncTreeStyle(gameStore.state.settings);
+    assert.equal(gameStore.state.settings.treePreset, 'classic');
+    assert.equal(gameStore.state.settings.treeCustomized, false);
+    assert.ok(treeEvents >= 8, 'Tree preset/param updates must emit world:settingsChanged');
+    unsub();
   });
 
   console.log(`  Summary: ${passed} systems & data regression tests passed.`);

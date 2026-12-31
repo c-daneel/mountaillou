@@ -8,7 +8,7 @@ import {
   buildRiverSystem, CANONICAL_WORLD_SEED, clamp, computeDistanceField, fbm2, flattenDisc, flattenRect, gradeOrientedPad, lerp, localToWorld,
   mulberry32, OccupancyMap, type PlannedBridge, ridged2, type RiverSystem, routeRoadAStar,
   sampleHeightBilinear, smoothRoadPolyline, smoothstep, terrainRoughness, WATER_LEVEL, WORLD_D, WORLD_W,
-} from '../src/world/worldMath';
+} from './worldBuilderMath';
 
 export { CANONICAL_WORLD_SEED };
 export const DEFAULT_WORLD_SEED = CANONICAL_WORLD_SEED;
