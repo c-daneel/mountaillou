@@ -821,11 +821,22 @@ try {
     for (const styleDef of ROCK_STYLE_DEFS) {
       const outS = generateCliffGeometryFromSelection(explicitFaces, baseP, { preset: 'pyrenean_karst', lodTier: 0, rockStyle: styleDef.id });
       const pos = outS.geometry.getAttribute('position').array, nrm = outS.geometry.getAttribute('normal').array;
-      const col = outS.geometry.getAttribute('color').array, meta = outS.geometry.getAttribute('aCliffMeta').array;
+      const tNrm = outS.geometry.getAttribute('aCliffTerrN').array, col = outS.geometry.getAttribute('color').array, meta = outS.geometry.getAttribute('aCliffMeta').array;
       assert.ok(outS.geometry.getIndex().array instanceof Uint32Array, `${styleDef.id} must use Uint32Array indices for BatchedMesh`);
       assert.equal(meta.length, (pos.length / 3) * 4, `${styleDef.id} must attach vec4 aCliffMeta`);
-      for (let i = 0; i < pos.length; i++) assert.ok(Number.isFinite(pos[i]) && Number.isFinite(nrm[i]) && Number.isFinite(col[i]));
+      assert.equal(tNrm.length, pos.length, `${styleDef.id} must attach vec3 aCliffTerrN for seamless grass lighting`);
+      for (let i = 0; i < pos.length; i++) assert.ok(Number.isFinite(pos[i]) && Number.isFinite(nrm[i]) && Number.isFinite(tNrm[i]) && Number.isFinite(col[i]));
+      for (let i = 0; i < pos.length; i += 3) assert.ok(Math.abs(Math.hypot(tNrm[i], tNrm[i + 1], tNrm[i + 2]) - 1) < 1e-3, `${styleDef.id} non-unit aCliffTerrN`);
       for (let i = 0; i < meta.length; i++) assert.ok(Number.isFinite(meta[i]));
+      if (styleDef.id !== 'classic') {
+        let steepPerimBlended = 0, totalBlended = 0;
+        for (let vi = 0; vi < pos.length / 3; vi++) {
+          if (meta[vi * 4] >= 0.65) { totalBlended++; if (nrm[vi * 3 + 1] < 0.35) steepPerimBlended++; }
+        }
+        assert.ok(totalBlended >= 16, `${styleDef.id} must blend perimeter/skirt vertices into grass (got ${totalBlended})`);
+        const minSteep = styleDef.id === 'chiseled_slabs' ? 2 : 6;
+        assert.ok(steepPerimBlended >= minSteep, `${styleDef.id} must blend steep/side perimeter vertices into grass (got ${steepPerimBlended})`);
+      }
       if (styleDef.id === 'chiseled_slabs') assert.ok(outS.triCount < outBase.triCount, `chiseled_slabs must reduce near cliff tris (${outS.triCount} vs ${outBase.triCount})`);
       outS.geometry.dispose();
     }
