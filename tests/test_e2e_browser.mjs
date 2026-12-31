@@ -1523,6 +1523,89 @@ try {
     }));
     assert.deepEqual(treeReset, { preset: 'classic', customized: false });
     await page.evaluate(() => { window.__MONT_GAME__.store.closeModal(); });
+
+    // Verify 60Hz & 144Hz running boneTexture & equipment attachment sync across throttled shadowMap true->false transitions
+    const runSyncCheck = await page.evaluate(() => {
+      const g = window.__MONT_GAME__, { store, explorationCtrl, streamer, characterAnimator, sceneMgr, livingWorld } = g;
+      const reg = streamer.worldData.regions.find((r) => r.id === 'montaillou');
+      store.setZone('overworld', reg?.spawnX ?? 695, reg?.spawnZ ?? 540, 'montaillou');
+      const gy0 = streamer.getHeroGroup(0)?.position.y ?? 34;
+      sceneMgr.focusPoint(reg?.spawnX ?? 695, gy0 + 0.9, reg?.spawnZ ?? 540, true);
+      streamer.forceStreamNow(reg?.spawnX ?? 695, reg?.spawnZ ?? 540, 24);
+      const runBatch = (hz, frames, shadowStride) => {
+        const p0 = store.state.party[0];
+        let pathLen = 0;
+        for (const [dx, dz] of [[0, 10], [0, -10], [10, 0], [-10, 0], [8, 8], [-8, -8]]) {
+          explorationCtrl.handleWorldPick({ kind: 'ground', point: { x: Math.round(p0.gridX) + dx, y: 0, z: Math.round(p0.gridZ) + dz } });
+          pathLen = explorationCtrl.heroPaths?.[0]?.length ?? 0;
+          if (pathLen >= 6) break;
+        }
+        const dt = 1 / hz;
+        let t = performance.now() * 0.001, maxBoneErr = 0, maxCapeErr = 0, maxWpnLag = 0, staleFrames = 0, shTransitions = 0, prevSh = false, backJumps = 0;
+        let prevPos = null, prevDir = null;
+        for (let f = 0; f < frames; f++) {
+          t += dt;
+          explorationCtrl.update(dt, t);
+          livingWorld.update(dt, t, sceneMgr.camState.target.x, sceneMgr.camState.target.z);
+          streamer.syncPartyPositions(t);
+          characterAnimator.update(dt, sceneMgr.camState.target.x, sceneMgr.camState.target.z, t, undefined, sceneMgr.camState.dist);
+          sceneMgr.updateCamera(dt);
+          streamer.cullSceneToCamera(sceneMgr.camera, sceneMgr.getSunDirection(), t);
+          const wantSh = (f % shadowStride) === 0;
+          sceneMgr.renderer.shadowMap.needsUpdate = wantSh;
+          if (prevSh && !wantSh) shTransitions++;
+          prevSh = wantSh;
+          sceneMgr.render();
+          let frameStale = false;
+          for (let i = 0; i < store.state.party.length; i++) {
+            const act = characterAnimator.getActor(`hero_${i}`), bt = act?.mesh?.skeleton?.boneTexture?.image?.data;
+            if (!act || !bt) continue;
+            for (let b = 0; b < act.bones.length; b++) {
+              const exp = act.bones[b].matrixWorld.clone().multiply(act.mesh.skeleton.boneInverses[b]).elements;
+              for (let m = 0; m < 16; m++) {
+                const err = Math.abs(bt[b * 16 + m] - exp[m]);
+                if (b < (act.capeBase || 999)) { if (err > maxBoneErr) maxBoneErr = err; }
+                else if (err > maxCapeErr) maxCapeErr = err;
+                if (err > 1e-3) frameStale = true;
+              }
+            }
+            if (act.weapon?.mesh?.parent) {
+              const expW = act.weapon.mesh.parent.matrixWorld.clone().multiply(act.weapon.mesh.matrix).elements;
+              const wPos = act.weapon.mesh.matrixWorld.elements;
+              const lag = Math.hypot(wPos[12] - expW[12], wPos[13] - expW[13], wPos[14] - expW[14]);
+              if (lag > maxWpnLag) maxWpnLag = lag;
+            }
+          }
+          if (frameStale) staleFrames++;
+          const h0 = streamer.getHeroGroup(0);
+          if (h0 && (explorationCtrl.heroCursors?.[0] ?? 0) < (explorationCtrl.heroPaths?.[0]?.length ?? 0)) {
+            const cur = { x: h0.position.x, z: h0.position.z };
+            if (prevPos) {
+              const vx = cur.x - prevPos.x, vz = cur.z - prevPos.z, vLen = Math.hypot(vx, vz);
+              if (vLen > 1e-4) {
+                const dir = { x: vx / vLen, z: vz / vLen };
+                if (prevDir && dir.x * prevDir.x + dir.z * prevDir.z < -0.25) backJumps++;
+                prevDir = dir;
+              }
+            }
+            prevPos = cur;
+          }
+        }
+        return { hz, pathLen, frames, shTransitions, staleFrames, maxBoneErr, maxCapeErr, maxWpnLag, backJumps };
+      };
+      const r60 = runBatch(60, 28, 2);
+      const r144 = runBatch(144, 39, 3);
+      return { r60, r144 };
+    });
+    for (const r of [runSyncCheck.r60, runSyncCheck.r144]) {
+      assert.ok(r.pathLen >= 6, `Running sync test (${r.hz}Hz) expected >=6 tile path, got ${r.pathLen}`);
+      assert.ok(r.shTransitions >= 12, `Running sync test (${r.hz}Hz) expected >=12 shadow true->false transitions, got ${r.shTransitions}`);
+      assert.equal(r.staleFrames, 0, `Detected ${r.staleFrames} stale boneTexture frames at ${r.hz}Hz (maxBoneErr=${r.maxBoneErr.toFixed(5)}, maxCapeErr=${r.maxCapeErr.toFixed(5)})`);
+      assert.ok(r.maxBoneErr < 1e-3, `Max body boneTexture error too high at ${r.hz}Hz: ${r.maxBoneErr}`);
+      assert.ok(r.maxCapeErr < 1e-3, `Max cape boneTexture error too high at ${r.hz}Hz: ${r.maxCapeErr}`);
+      assert.ok(r.maxWpnLag < 1e-3, `Weapon matrixWorld lagged parent bone at ${r.hz}Hz: ${r.maxWpnLag}`);
+      assert.equal(r.backJumps, 0, `Detected ${r.backJumps} backward hero position jumps while running at ${r.hz}Hz`);
+    }
   });
 
   // 7. Zero errors & Bug #7 Lock (no wasted foe_dwarf/foe_imp/foe_ogre HTTP requests)

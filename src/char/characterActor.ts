@@ -337,11 +337,11 @@ function attachDirtySkeletonUpdate(mesh: THREE.SkinnedMesh): () => void {
   const skel = mesh.skeleton;
   if (!skel) return () => {};
   const origUpdate = skel.update.bind(skel);
-  let dirty = true, lx = NaN, ly = NaN, lz = NaN, lrot = NaN;
+  let dirty = true, lx = NaN, ly = NaN, lz = NaN, lrot = NaN, lsin = NaN;
   skel.update = () => {
     const e = mesh.matrixWorld.elements;
-    if (!dirty && Math.abs(e[12] - lx) < 1e-5 && Math.abs(e[13] - ly) < 1e-5 && Math.abs(e[14] - lz) < 1e-5 && Math.abs(e[0] - lrot) < 1e-5) return;
-    dirty = false; lx = e[12]; ly = e[13]; lz = e[14]; lrot = e[0];
+    if (!dirty && Math.abs(e[12] - lx) < 1e-5 && Math.abs(e[13] - ly) < 1e-5 && Math.abs(e[14] - lz) < 1e-5 && Math.abs(e[0] - lrot) < 1e-5 && Math.abs(e[2] - lsin) < 1e-5) return;
+    dirty = false; lx = e[12]; ly = e[13]; lz = e[14]; lrot = e[0]; lsin = e[2];
     origUpdate();
   };
   return () => { dirty = true; };

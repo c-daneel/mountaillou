@@ -252,7 +252,7 @@ export class SceneManager {
   public isDraggingCamera(): boolean { return this.isPointerDown && (this.dragMode === 'orbit' || this.dragMode === 'pan'); }
   public getSunDirection(): THREE.Vector3 { return this.shadowL; }
   public update(dt: number): void { this.updateCamera(dt); this.render(); }
-  public render(): void { if (this.currentQuality === 'ultra' && this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera); }
+  public render(): void { this.renderer.info.render.frame++; if (this.currentQuality === 'ultra' && this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera); }
   public updateCamera(dt: number): void {
     const s = 1 - Math.exp(-8.5 * dt), cs = this.camState;
     cs.target.lerp(cs.desiredTarget, s); cs.dist += (cs.desiredDist - cs.dist) * s; cs.yaw += (cs.desiredYaw - cs.yaw) * s; cs.pitch += (cs.desiredPitch - cs.pitch) * s;
