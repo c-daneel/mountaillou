@@ -18,7 +18,7 @@ let currentGroundAtlasState: { texture: THREE.Texture | null; customSlotBits: nu
 let currentRockStyle: RockVisualStyle = 'classic', currentMountainRockMode: MountainRockMode = 'style';
 let currentCliffPreset: CliffRockPreset = 'auto_regional', currentCliffParams: CliffGeneratorParams = cloneCliffPresetParams('auto_regional');
 let currentCliffSig = getCliffSettingsSignature(currentCliffPreset, currentCliffParams, currentRockStyle, currentMountainRockMode);
-const rockStyleModeUniform = { value: 0 }, mtnCalmModeUniform = { value: 0 };
+const rockStyleModeUniform = { value: 0 }, mtnCalmModeUniform = { value: 0 }, cliffActiveUniform = { value: 1 };
 const cliffAtlasUniform = { value: null as THREE.Texture | null }, cliffCustomSlotBitsUniform = { value: 0 }, cliffMicroDetailUniform = { value: 1.0 };
 const cliffFallbackTex = (() => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType); t.needsUpdate = true; return t; })();
 const cliffSplatAUniform = { value: cliffFallbackTex as THREE.Texture }, cliffSplatBUniform = { value: cliffFallbackTex as THREE.Texture }, cliffUseSplatUniform = { value: 0 }, cliffZoneSizeUniform = { value: new THREE.Vector2(960, 960) };
@@ -42,17 +42,17 @@ function isSoftwareGlEnv(): boolean {
 function buildCliffRockMaterial(flat: boolean): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: flat }), detailTex = getDetailTexture();
   if (!cliffAtlasUniform.value) cliffAtlasUniform.value = currentGroundAtlasState.texture ?? getBiomeAtlasTexture();
-  mat.customProgramCacheKey = () => `mont_proc_cliff_lambert_v6_${flat ? 'flat' : 'smooth'}`;
+  mat.customProgramCacheKey = () => `mont_proc_cliff_lambert_v7_${flat ? 'flat' : 'smooth'}`;
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uBiomeAtlas: cliffAtlasUniform, uCustomSlotBits: cliffCustomSlotBitsUniform, uMicroDetail: cliffMicroDetailUniform, uSplatA: cliffSplatAUniform, uSplatB: cliffSplatBUniform, uUseSplat: cliffUseSplatUniform, uZoneSize: cliffZoneSizeUniform, uDetailTex: { value: detailTex }, uRockStyleMode: rockStyleModeUniform, ...worldLightFieldUniforms });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aCliffMeta; attribute vec3 aCliffTerrN;\nvarying vec3 vCliffWPos, vCliffWNorm, vCliffViewPos, vCliffTerrViewN; varying vec4 vCliffMeta;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCliffWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvec3 cwn = mat3(modelMatrix) * objectNormal; vCliffWNorm = dot(cwn, cwn) > 1e-6 ? normalize(cwn) : vec3(0.0, 1.0, 0.0);\nvec3 ctn = mat3(modelMatrix) * aCliffTerrN; vCliffTerrViewN = (viewMatrix * vec4(dot(ctn, ctn) > 1e-6 ? normalize(ctn) : vec3(0.0, 1.0, 0.0), 0.0)).xyz; vCliffMeta = aCliffMeta;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aCliffMeta; attribute vec3 aCliffTerrN;\nvarying vec3 vCliffWPos, vCliffWNorm, vCliffViewPos, vCliffTerrWN, vCliffTerrViewN; varying vec4 vCliffMeta;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCliffWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvec3 cwn = mat3(modelMatrix) * objectNormal; vCliffWNorm = dot(cwn, cwn) > 1e-6 ? normalize(cwn) : vec3(0.0, 1.0, 0.0);\nvec3 ctn = mat3(modelMatrix) * aCliffTerrN; vCliffTerrWN = dot(ctn, ctn) > 1e-6 ? normalize(ctn) : vec3(0.0, 1.0, 0.0); vCliffTerrViewN = (viewMatrix * vec4(vCliffTerrWN, 0.0)).xyz; vCliffMeta = aCliffMeta;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvCliffViewPos = -mvPosition.xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D uBiomeAtlas, uDetailTex, uSplatA, uSplatB; uniform vec2 uZoneSize; uniform float uRockStyleMode, uCustomSlotBits, uMicroDetail, uUseSplat;
-        varying vec3 vCliffWPos, vCliffWNorm, vCliffViewPos, vCliffTerrViewN; varying vec4 vCliffMeta;
+        varying vec3 vCliffWPos, vCliffWNorm, vCliffViewPos, vCliffTerrWN, vCliffTerrViewN; varying vec4 vCliffMeta;
         ${WORLD_LIGHT_FIELD_PARS_GLSL}
         float cliffIsCustomSlot(float s) { return mod(floor(uCustomSlotBits / exp2(floor(s + 0.5))), 2.0) > 0.5 ? 1.0 : 0.0; }
         vec3 cliffSampleSlotRaw(float col, float row, vec2 worldUV) { vec2 u = clamp(fract(worldUV), vec2(0.011), vec2(0.989)); return textureLod(uBiomeAtlas, vec2((col + u.x) * 0.25, 1.0 - (row + 1.0 - u.y) * 0.3333333), 0.0).rgb; }
@@ -76,12 +76,13 @@ function buildCliffRockMaterial(flat: boolean): THREE.MeshLambertMaterial {
             if (dryW > 0.01) { vec3 c1 = cliffSampleBiome(1.0, wp.xz, 0.28); gc = mix(gc, mix(c1 * 0.70 + sunM * 0.34, c1 * 0.90 + sunM * 0.10, cliffIsCustomSlot(1.0)), dryW); }
             if (forW > 0.01) { vec3 c2 = cliffSampleBiome(2.0, wp.xz, 0.28); gc = mix(gc, mix(c2 * 0.74 + sunM * 0.24, c2 * 0.92 + sunM * 0.08, cliffIsCustomSlot(2.0)), forW); }
             if (cropW > 0.01) gc = mix(gc, cliffSampleBiome(3.0, wp.xz, 0.42), cropW);
-            if (dirtW > 0.01) { float rN = 0.5 + 0.5 * sin(wp.x * 1.7 + wp.z * 1.5 + mP * 3.0); vec3 dC = cliffSampleBiome(5.0, wp.xz, 0.28) * (0.91 + 0.14 * rN); gc = mix(gc, dC, dirtW); }
+            if (dirtW > 0.01) { float rN = 0.5 + 0.5 * sin(wp.x * 1.7 + wp.z * 1.5 + mP * 3.0), vg = smoothstep(0.18, 0.36, spA.r) * (1.0 - smoothstep(0.48, 0.68, spA.r)); vec3 dC = cliffSampleBiome(5.0, wp.xz, 0.28) * (0.91 + 0.14 * rN); gc = mix(gc, mix(dC, dC * 0.91 + vec3(0.03, 0.025, 0.01), vg * 0.45), dirtW); }
             if (flagW > 0.01) gc = mix(gc, cliffSampleBiome(6.0, wp.xz, 0.54), flagW); if (cobW > 0.01) gc = mix(gc, cliffSampleBiome(4.0, wp.xz, 0.54), cobW);
           }
           return gc * macro;
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+        float gW = clamp(vCliffMeta.x, 0.0, 0.98), toeW = clamp(vCliffMeta.y, 0.0, 0.86);
         if (uRockStyleMode > 0.5) {
           vec3 wn = normalize(vCliffWNorm + vec3(0.0, 1e-5, 0.0)), tw = pow(abs(wn), vec3(4.0)); tw /= max(tw.x + tw.y + tw.z, 1e-4);
           vec3 rockTex = cliffSampleBiome(7.0, vCliffWPos.zy, 0.24) * tw.x + cliffSampleBiome(7.0, vCliffWPos.xz, 0.24) * tw.y + cliffSampleBiome(7.0, vCliffWPos.xy, 0.24) * tw.z;
@@ -94,11 +95,16 @@ function buildCliffRockMaterial(flat: boolean): THREE.MeshLambertMaterial {
           texRock = mix(texRock, matchGrass * 0.92, smoothstep(0.36, 0.78, wn.y) * smoothstep(0.46, 0.80, det.b) * (1.0 - vCliffMeta.w) * 0.28);
           if (uRockStyleMode > 3.5) { float band = smoothstep(0.16, 0.84, 0.5 + 0.5 * sin(vCliffMeta.z * 6.28318 + grain * 1.4)); texRock = mix(mix(texRock * vec3(0.88, 0.92, 1.02), texRock * vec3(1.10, 1.03, 0.90), band), mix(texRock, vec3(0.44, 0.50, 0.62), 0.34), vCliffMeta.w * 0.60); }
           else if (uRockStyleMode > 2.5) texRock *= vec3(1.03, 1.01, 0.96); else if (uRockStyleMode < 1.5) texRock = mix(texRock, texRock * vec3(0.94, 0.96, 1.02), vCliffMeta.w * 0.42);
-          float toeW = clamp(vCliffMeta.y, 0.0, 0.86), gW = clamp(vCliffMeta.x, 0.0, 0.98);
-          float gMix = gW > 0.005 ? smoothstep(0.08, 0.84, clamp(gW + (grain * 0.28 + (det.b - 0.5) * 0.18) * (1.0 - gW * 0.70), 0.0, 1.0)) : 0.0;
-          if (toeW > 0.01) texRock = mix(texRock, mix(texRock * 0.65, matchGrass * 0.60 + cliffSampleBiome(5.0, vCliffWPos.xz, 0.28) * vec3(0.32, 0.30, 0.24), 0.54), toeW * (1.0 - gMix * 0.78) * 0.74);
-          if (gMix > 0.005) { float halo = gMix * (1.0 - gMix) * 4.0; texRock = mix(mix(texRock, texRock * vec3(0.85, 0.89, 0.74) + matchGrass * 0.16, halo * 0.42), matchGrass, gMix); }
+          float gMix = gW > 0.005 ? smoothstep(0.08, 0.86, clamp(gW + (grain * 0.26 + (det.b - 0.5) * 0.16) * (1.0 - gW), 0.0, 1.0)) : 0.0;
+          if (toeW > 0.01) texRock = mix(texRock, mix(texRock * 0.65, matchGrass * 0.60 + cliffSampleBiome(5.0, vCliffWPos.xz, 0.28) * vec3(0.32, 0.30, 0.24), 0.54), toeW * (1.0 - gMix) * 0.72);
+          if (gMix > 0.005) { float halo = gMix * (1.0 - gMix) * 4.0; texRock = mix(mix(texRock, texRock * vec3(0.85, 0.89, 0.74) + matchGrass * 0.16, halo * 0.36), matchGrass, gMix); }
           diffuseColor.rgb = texRock;
+        } else if (gW > 0.005 || toeW > 0.01) {
+          vec3 det = textureLod(uDetailTex, (vCliffWPos.xz + vec2(vCliffWPos.y * 0.68, -vCliffWPos.y * 0.52)) * 0.30, 0.0).rgb, matchGrass = cliffMatchGroundGrass(vCliffWPos), cCol = diffuseColor.rgb;
+          float gMix = gW > 0.005 ? smoothstep(0.06, 0.86, clamp(gW + (det.r - 0.5) * 0.24 * (1.0 - gW), 0.0, 1.0)) : 0.0;
+          if (toeW > 0.01) cCol = mix(cCol, mix(cCol * 0.72, matchGrass * 0.62 + cliffSampleBiome(5.0, vCliffWPos.xz, 0.28) * vec3(0.30, 0.28, 0.22), 0.50), toeW * (1.0 - gMix) * 0.62);
+          if (gMix > 0.005) cCol = mix(cCol, matchGrass, gMix);
+          diffuseColor.rgb = cCol;
         }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
         if (uRockStyleMode > 1.5 && uRockStyleMode < 2.5) {
@@ -106,8 +112,8 @@ function buildCliffRockMaterial(flat: boolean): THREE.MeshLambertMaterial {
           vec3 vSN = normalize((viewMatrix * vec4(normalize(wn + vec3(jointS * 0.16, bedS * 0.26, -jointS * 0.15)), 0.0)).xyz + vec3(0.0, 0.0, 1e-5));
           if (dot(vSN, normal) < 0.0) vSN = -vSN; normal = normalize(mix(normal, vSN, (1.0 - vCliffMeta.x) * 0.62));
         } else if (uRockStyleMode > 3.5) { vec3 faceN = normalize(cross(dFdx(vCliffViewPos), dFdy(vCliffViewPos)) + vec3(0.0, 0.0, 1e-5)); if (dot(faceN, normal) < 0.0) faceN = -faceN; normal = normalize(mix(normal, faceN, 0.36 * (1.0 - vCliffMeta.x))); }
-        if (uRockStyleMode > 0.5) { float rimN = smoothstep(0.10, 0.86, vCliffMeta.x); if (rimN > 0.01) { vec3 tVN = normalize(vCliffTerrViewN + vec3(0.0, 0.0, 1e-5)); if (dot(tVN, normal) < 0.0) tVN = -tVN; normal = normalize(mix(normal, tVN, rimN)); } }`)
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vCliffWPos, normalize(vCliffWNorm), uWorldLightRange.x, uWorldLightRange.y) * mix(0.40, 0.38, smoothstep(0.2, 0.9, vCliffMeta.x));`);
+        float rimN = smoothstep(0.06, 0.84, vCliffMeta.x); if (rimN > 0.01) { vec3 tVN = normalize(vCliffTerrViewN + vec3(0.0, 0.0, 1e-5)); if (dot(tVN, normal) < 0.0) tVN = -tVN; normal = normalize(mix(normal, tVN, rimN)); }`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nvec3 cLightN = normalize(mix(normalize(vCliffWNorm + vec3(0.0, 1e-5, 0.0)), normalize(vCliffTerrWN + vec3(0.0, 1e-5, 0.0)), smoothstep(0.06, 0.84, vCliffMeta.x)));\nreflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vCliffWPos, cLightN, uWorldLightRange.x, uWorldLightRange.y) * mix(0.40, 0.38, smoothstep(0.2, 0.9, vCliffMeta.x));`);
   };
   return mat;
 }
@@ -117,8 +123,7 @@ function getCliffRockMaterial(style: RockVisualStyle = currentRockStyle): THREE.
 
 export function syncTerrainCliffStyle(settings: GameSettings): boolean {
   const sig = getCliffSettingsSignature(settings.cliffPreset, settings.cliffParams, settings.rockStyle, settings.mountainRockMode);
-  rockStyleModeUniform.value = rockStyleToMode(settings.rockStyle);
-  mtnCalmModeUniform.value = mtnModeToCalm(settings.rockStyle, settings.mountainRockMode);
+  rockStyleModeUniform.value = rockStyleToMode(settings.rockStyle); mtnCalmModeUniform.value = mtnModeToCalm(settings.rockStyle, settings.mountainRockMode); cliffActiveUniform.value = settings.cliffPreset === 'terrain_only' ? 0 : 1;
   if (sig === currentCliffSig) return false;
   currentRockStyle = settings.rockStyle; currentMountainRockMode = settings.mountainRockMode;
   currentCliffPreset = settings.cliffPreset; currentCliffParams = { ...settings.cliffParams }; currentCliffSig = sig;
@@ -424,32 +429,18 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   return { group, chunks, setChunkVisible, dispose: () => { floraBatch.dispose(); leafMat.dispose(); } };
 }
 
-function karstHash3(x: number, y: number, z: number): number {
-  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(z | 0, 2147483647)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+function karstHash3(x: number, y: number, z: number): number { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(z | 0, 2147483647)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 function karstNoise2(x: number, z: number): number {
-  const xi = Math.floor(x), zi = Math.floor(z), fx = x - xi, fz = z - zi;
-  const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+  const xi = Math.floor(x), zi = Math.floor(z), fx = x - xi, fz = z - zi, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
   const a = karstHash3(xi, 11, zi), b = karstHash3(xi + 1, 11, zi), c = karstHash3(xi, 11, zi + 1), d = karstHash3(xi + 1, 11, zi + 1);
   return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
 }
-
 const CLIFF_KEEP_CLEAR_PREFIXES = [
-  'bldg_', 'kit_occitan_', 'kit_alpine_', 'kit_comus_', 'kit_valfoix_', 'kit_castellas_', 'kit_thermal_',
-  'kit_abbey_', 'kit_castrum_', 'kit_drystone_', 'kit_palisade_', 'kit_bastion_', 'kit_montsegur_',
-  'kit_city_', 'kit_river_quay', 'kit_churchyard_', 'kit_camurac_', 'kit_cliff_ledge', 'kit_cliff_stone_steps',
-  'kit_cliff_overhang', 'kit_canyon_natural_arch', 'kit_chasm_stone_bridge', 'kit_timber_trestle',
-  'kit_stone_staircase', 'kit_retaining_wall', 'kit_limestone_cave', 'kit_cliff_crypt', 'kit_granary_cellar',
-  'kit_smuggler_cliff', 'kit_mine_', 'kit_quarry_', 'kit_smelting_', 'kit_watchtower_', 'kit_stone_millrace',
-  'kit_toll_gatehouse', 'kit_inquisition_', 'kit_border_watch',
+  'bldg_', 'kit_occitan_', 'kit_alpine_', 'kit_comus_', 'kit_valfoix_', 'kit_castellas_', 'kit_thermal_', 'kit_abbey_', 'kit_castrum_', 'kit_drystone_', 'kit_palisade_', 'kit_bastion_', 'kit_montsegur_', 'kit_city_', 'kit_river_quay', 'kit_churchyard_', 'kit_camurac_', 'kit_cliff_ledge', 'kit_cliff_stone_steps',
+  'kit_cliff_overhang', 'kit_canyon_natural_arch', 'kit_chasm_stone_bridge', 'kit_timber_trestle', 'kit_stone_staircase', 'kit_retaining_wall', 'kit_limestone_cave', 'kit_cliff_crypt', 'kit_granary_cellar', 'kit_smuggler_cliff', 'kit_mine_', 'kit_quarry_', 'kit_smelting_', 'kit_watchtower_', 'kit_stone_millrace', 'kit_toll_gatehouse', 'kit_inquisition_', 'kit_border_watch',
 ];
 const CLIFF_KEEP_CLEAR_EXACT = new Set([
-  'terrain_cottage', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_watermill', 'terrain_watchtower',
-  'terrain_chateau_ruin', 'terrain_mine_entrance', 'terrain_stone_bridge', 'terrain_city_gate',
-  'terrain_city_corner_tower', 'terrain_cliff_arch', 'terrain_stone_well', 'prop_town_fountain_plaza',
-  'kit_watch_chapel_knoll', 'kit_standing_stone_ring', 'prop_wooden_dock_pier', 'kit_stepping_stone_ford',
+  'terrain_cottage', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_watermill', 'terrain_watchtower', 'terrain_chateau_ruin', 'terrain_mine_entrance', 'terrain_stone_bridge', 'terrain_city_gate', 'terrain_city_corner_tower', 'terrain_cliff_arch', 'terrain_stone_well', 'prop_town_fountain_plaza', 'kit_watch_chapel_knoll', 'kit_standing_stone_ring', 'prop_wooden_dock_pier', 'kit_stepping_stone_ford',
 ]);
 
 function buildCliffExcludeMask(zone: WorldZoneData): Uint8Array {
@@ -537,11 +528,11 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
     uBiomeAtlas: { value: currentGroundAtlasState.texture ?? getBiomeAtlasTexture() }, uCustomSlotBits: { value: currentGroundAtlasState.customSlotBits }, uMicroDetail: { value: currentGroundAtlasState.microDetail },
     uBiomeMap: { value: biomeMapTex }, uSplatA: { value: splats.splatA }, uSplatB: { value: splats.splatB }, uRiverMaskTex: { value: riverMaskTex }, uUseSplat: { value: useSplat ? 1.0 : 0.0 },
     uZoneSize: { value: new THREE.Vector2(W, D) }, uGrid: { value: showTileGrid ? 1.0 : 0.0 }, uWaterLevel: { value: zone.waterLevel }, uIsOverworld: { value: isOverworld ? 1.0 : 0.0 },
-    ...worldLightFieldUniforms, uWaterParamsE: sharedWaterUniforms.uWaterParamsE, uBedTintCol: sharedWaterUniforms.uBedTintCol, uRockStyleMode: rockStyleModeUniform, uMtnCalmMode: mtnCalmModeUniform,
+    ...worldLightFieldUniforms, uWaterParamsE: sharedWaterUniforms.uWaterParamsE, uBedTintCol: sharedWaterUniforms.uBedTintCol, uRockStyleMode: rockStyleModeUniform, uMtnCalmMode: mtnCalmModeUniform, uCliffActive: cliffActiveUniform,
   };
   const material = new THREE.MeshLambertMaterial({ color: 0xffffff }); liveTerrainUniforms.add(uniforms);
   material.addEventListener('dispose', () => { liveTerrainUniforms.delete(uniforms); if (riverMaskTex !== dummyTex) riverMaskTex.dispose(); });
-  material.customProgramCacheKey = () => 'mont_terrain_lambert_v18_rock_styles';
+  material.customProgramCacheKey = () => 'mont_terrain_lambert_v19_seamless_cliffs';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -557,45 +548,33 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D uBiomeAtlas, uBiomeMap, uSplatA, uSplatB, uRiverMaskTex; uniform vec2 uZoneSize;
-        uniform float uGrid, uIsOverworld, uUseSplat, uCustomSlotBits, uMicroDetail, uRockStyleMode, uMtnCalmMode;
+        uniform float uGrid, uIsOverworld, uUseSplat, uCustomSlotBits, uMicroDetail, uRockStyleMode, uMtnCalmMode, uCliffActive;
         uniform vec4 uWaterParamsE; uniform vec3 uBedTintCol;
         varying vec3 vWPos, vWNorm, vViewPos; varying vec4 vTData;
         ${WORLD_LIGHT_FIELD_PARS_GLSL}
-        float isCustomSlot(float s) {
-          return mod(floor(uCustomSlotBits / exp2(floor(s + 0.5))), 2.0) > 0.5 ? 1.0 : 0.0;
-        }
-        vec3 sampleSlotLod(float col, float row, vec2 worldUV) {
-          vec2 localUV = clamp(fract(worldUV), vec2(0.011), vec2(0.989));
-          return textureLod(uBiomeAtlas, vec2((col + localUV.x) * 0.25, 1.0 - (row + 1.0 - localUV.y) * 0.3333333), 0.0).rgb;
-        }
+        float isCustomSlot(float s) { return mod(floor(uCustomSlotBits / exp2(floor(s + 0.5))), 2.0) > 0.5 ? 1.0 : 0.0; }
+        vec3 sampleSlotLod(float col, float row, vec2 worldUV) { vec2 localUV = clamp(fract(worldUV), vec2(0.011), vec2(0.989)); return textureLod(uBiomeAtlas, vec2((col + localUV.x) * 0.25, 1.0 - (row + 1.0 - localUV.y) * 0.3333333), 0.0).rgb; }
         vec3 sampleBiomeCol(float slot, vec2 worldXZ) {
-          float s = floor(slot + 0.5), col = mod(s, 4.0), row = floor(s * 0.25);
-          float scale = (s == 4.0 || s == 6.0 || s == 11.0) ? 0.54 : (s == 3.0 ? 0.42 : 0.28);
+          float s = floor(slot + 0.5), col = mod(s, 4.0), row = floor(s * 0.25), scale = (s == 4.0 || s == 6.0 || s == 11.0) ? 0.54 : (s == 3.0 ? 0.42 : 0.28);
           if (isCustomSlot(s) < 0.5) return sampleSlotLod(col, row, worldXZ * scale);
           vec3 baseCol = sampleSlotLod(col, row, worldXZ * (scale * (0.92 + 0.22 * uMicroDetail)));
-          if (s != 3.0 && s != 4.0 && s != 6.0 && s != 11.0 && uMicroDetail > 0.02) {
-            vec2 rotXZ = vec2(worldXZ.x * 0.799 - worldXZ.y * 0.602, worldXZ.x * 0.602 + worldXZ.y * 0.799);
-            baseCol = mix(baseCol, sampleSlotLod(col, row, rotXZ * (scale * 0.29) + vec2(0.37, 0.61)), clamp(uMicroDetail, 0.0, 1.6) * 0.22);
-          }
-          float luma = dot(baseCol, vec3(0.3333));
-          return mix(vec3(luma), baseCol, 0.96 + 0.08 * clamp(uMicroDetail, 0.0, 1.6));
+          if (s != 3.0 && s != 4.0 && s != 6.0 && s != 11.0 && uMicroDetail > 0.02) { vec2 rotXZ = vec2(worldXZ.x * 0.799 - worldXZ.y * 0.602, worldXZ.x * 0.602 + worldXZ.y * 0.799); baseCol = mix(baseCol, sampleSlotLod(col, row, rotXZ * (scale * 0.29) + vec2(0.37, 0.61)), clamp(uMicroDetail, 0.0, 1.6) * 0.22); }
+          return mix(vec3(dot(baseCol, vec3(0.3333))), baseCol, 0.96 + 0.08 * clamp(uMicroDetail, 0.0, 1.6));
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         if (uIsOverworld < 0.5 && vWPos.y < -1.8) discard;
-        vec3 sWN = normalize(vWNorm + vec3(0.0, 1e-5, 0.0));
-        vec3 groundCol = vec3(0.45);
-        float rockMask = vTData.y;
-        float snowMask = vTData.z;
+        vec3 sWN = normalize(vWNorm + vec3(0.0, 1e-5, 0.0)), groundCol = vec3(0.45);
+        float fragSlope = clamp(1.0 - sWN.y, 0.0, 1.0), pureMtn = uMtnCalmMode > 1.5 ? smoothstep(42.0, 54.0, vWPos.y) : 0.0, use3DCliff = uIsOverworld * uCliffActive * (1.0 - pureMtn);
+        float rockMask = mix(smoothstep(0.155, 0.45, fragSlope), smoothstep(0.32, 0.56, fragSlope), use3DCliff) * 0.97, snowMask = vTData.z;
         if (uUseSplat > 0.5) {
           vec2 sUv = (clamp(vWPos.xz, vec2(0.5), uZoneSize - vec2(1.5)) + 0.5) / uZoneSize;
           vec4 spA = textureLod(uSplatA, sUv, 0.0), spB = textureLod(uSplatB, sUv, 0.0);
           float vN = (sin(vWPos.x * 1.9 + cos(vWPos.z * 1.7) * 1.3) * 0.45 + cos(vWPos.z * 3.8 - vWPos.x * 3.2) * 0.33 + sin(vWPos.x * 7.6 + vWPos.z * 6.9) * 0.22) * 0.10;
-          float dryW = smoothstep(0.28, 0.72, spB.g + vN), forW = smoothstep(0.28, 0.72, spB.r + vN);
-          float cropW = smoothstep(0.28, 0.66, spA.a + vN * 0.85), dirtW = smoothstep(0.28, 0.58, spA.r + vN);
-          float flagW = smoothstep(0.30, 0.58, spA.b + vN * 0.52), cobW = smoothstep(0.30, 0.58, spA.g + vN * 0.48);
-          float pavedRoadMask = clamp(max(cobW, max(flagW, dirtW * 0.88)), 0.0, 1.0);
-          float foothillCalm = uMtnCalmMode > 1.5 ? (1.0 - smoothstep(26.0, 44.0, vWPos.y) * (1.0 - smoothstep(0.16, 0.34, 1.0 - sWN.y))) : 1.0;
-          rockMask = clamp(max(vTData.y, smoothstep(0.28, 0.68, spB.b + vN * 0.85) * 0.82 * foothillCalm) * (1.0 - pavedRoadMask * 0.88), 0.0, 1.0);
+          float dryW = smoothstep(0.28, 0.72, spB.g + vN), forW = smoothstep(0.28, 0.72, spB.r + vN), cropW = smoothstep(0.28, 0.66, spA.a + vN * 0.85);
+          float dirtW = smoothstep(0.28, 0.58, spA.r + vN), flagW = smoothstep(0.30, 0.58, spA.b + vN * 0.52), cobW = smoothstep(0.30, 0.58, spA.g + vN * 0.48);
+          float pavedRoadMask = clamp(max(cobW, max(flagW, dirtW * 0.88)), 0.0, 1.0), splatRockGate = mix(1.0, smoothstep(0.28, 0.50, fragSlope), use3DCliff);
+          float foothillCalm = uMtnCalmMode > 1.5 ? (1.0 - smoothstep(26.0, 44.0, vWPos.y) * (1.0 - smoothstep(0.16, 0.34, fragSlope))) : 1.0;
+          rockMask = clamp(max(rockMask, smoothstep(0.28, 0.68, spB.b + vN * 0.85) * 0.82 * foothillCalm * splatRockGate) * (1.0 - pavedRoadMask * 0.88), 0.0, 1.0);
           snowMask = clamp(max(vTData.z, smoothstep(0.34, 0.72, spB.a + vN * 0.6)), 0.0, 1.0);
           if (snowMask < 0.995 && rockMask < 0.995) {
             float mPatch = 0.5 + 0.5 * sin(vWPos.x * 0.11 + vWPos.z * 0.09) * cos(vWPos.x * 0.08 - vWPos.z * 0.13);
@@ -696,7 +675,7 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
           vec3 vStrataN = vSLen > 1e-5 ? vStrataRaw / vSLen : normal;
           if (dot(vStrataN, normal) < 0.0) vStrataN = -vStrataN;
           float pertScale = uMtnCalmMode > 1.5 ? mix(0.86, 0.14, smoothstep(40.0, 58.0, vWPos.y)) : (uMtnCalmMode > 0.5 ? mix(0.86, 0.44, smoothstep(42.0, 70.0, vWPos.y)) : 0.86);
-          normal = normalize(mix(normal, vStrataN, rockMask * pertScale));
+          normal = normalize(mix(normal, vStrataN, smoothstep(0.18, 0.82, rockMask) * pertScale));
         }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         reflectedLight.directDiffuse += diffuseColor.rgb * evalWorldLightField(vWPos, sWN, uWorldLightRange.x, uWorldLightRange.y) * mix(0.68, 0.38, uIsOverworld);`);
@@ -706,22 +685,21 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
   const buildChunkGeo = (cx: number, cz: number, segX: number, segZ: number, step: number, defH = 0) => {
     const cols = Math.max(1, Math.ceil(segX / step)), rows = Math.max(1, Math.ceil(segZ / step)), geo = new THREE.PlaneGeometry(segX, segZ, cols, rows);
     geo.rotateX(-Math.PI / 2); const pos = geo.attributes.position as THREE.BufferAttribute;
+    const slAt = (k: number) => Math.hypot((zone.height[k + 1] - zone.height[k - 1]) * 0.5, (zone.height[k + W] - zone.height[k - W]) * 0.5);
     for (let r = 0; r <= rows; r++) {
       const gz = Math.min(D - 1, cz + Math.round((r / rows) * segZ));
       for (let c = 0; c <= cols; c++) {
-        const gx = Math.min(W - 1, cx + Math.round((c / cols) * segX));
-        const idx = gz * W + gx, h = zone.height[idx] ?? defH;
+        const gx = Math.min(W - 1, cx + Math.round((c / cols) * segX)), idx = gz * W + gx, h = zone.height[idx] ?? defH;
         let vx = gx, vy = h, vz = gz;
-        if (isOverworld && cliffExcludeMask && step <= 2 && r > 0 && r < rows && c > 0 && c < cols && !cliffExcludeMask[idx] && gx > 1 && gx < W - 2 && gz > 1 && gz < D - 2) {
-          const gxH = (zone.height[idx + 1] - zone.height[idx - 1]) * 0.5, gzH = (zone.height[idx + W] - zone.height[idx - W]) * 0.5;
-          const sl = Math.hypot(gxH, gzH), tt = zone.tileType[idx];
+        if (isOverworld && cliffExcludeMask && step <= 2 && r > 0 && r < rows && c > 0 && c < cols && !cliffExcludeMask[idx] && gx > 2 && gx < W - 3 && gz > 2 && gz < D - 3) {
+          const gxH = (zone.height[idx + 1] - zone.height[idx - 1]) * 0.5, gzH = (zone.height[idx + W] - zone.height[idx - W]) * 0.5, sl = Math.hypot(gxH, gzH), tt = zone.tileType[idx];
           if (sl >= 0.38 || ((tt === 7 || tt === 15) && sl >= 0.24)) {
-            const invS = 1 / Math.max(sl, 1e-4), nx = -gxH * invS, nz = -gzH * invS;
-            const rw = Math.min(1, Math.max((sl - 0.34) / 0.48, tt === 7 || tt === 15 ? 0.45 : 0));
-            const strata = Math.sin(h * 1.45 + karstNoise2(gx * 0.08, gz * 0.08) * 3.2) * 0.10;
+            const minNbrSl = Math.min(slAt(idx - 1), slAt(idx + 1), slAt(idx - W), slAt(idx + W)), invS = 1 / Math.max(sl, 1e-4), nx = -gxH * invS, nz = -gzH * invS;
+            const rw = Math.min(1, Math.max((sl - 0.34) / 0.48, tt === 7 || tt === 15 ? 0.45 : 0)), strGate = Math.max(0, Math.min(1, (minNbrSl - 0.45) / 0.45));
+            const strata = Math.sin(h * 1.45 + karstNoise2(gx * 0.08, gz * 0.08) * 3.2) * 0.10, recGate = Math.max(0, Math.min(1, (minNbrSl - 0.88) / 0.40));
             const skipHighRecess = h >= 46 && resolveEffectiveMountainMode(currentRockStyle, currentMountainRockMode) === 'pure_terrain';
-            const recess = sl >= 0.72 && currentCliffPreset !== 'terrain_only' && !skipHighRecess ? -0.42 * rw : 0;
-            const push = Math.max(-0.50, Math.min(0.10, strata * rw + recess));
+            const recess = sl >= 0.96 && recGate > 0 && currentCliffPreset !== 'terrain_only' && !skipHighRecess ? -0.42 * rw * recGate : 0;
+            const push = Math.max(-0.50, Math.min(0.10, strata * rw * strGate + recess));
             vx = gx + nx * push; vz = gz + nz * push;
           }
         }

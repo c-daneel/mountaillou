@@ -1534,6 +1534,38 @@ try {
     assert.equal(dngChecked, 8, `Expected 8 dungeons checked, got ${dngChecked}`);
   });
 
+  // 23. Seamless rock-to-grass cliff perimeter flushness, convex-crest clearance & rim groundBlend lock across all 5 rock styles
+  check('All 5 rock styles tether open cliff perimeters flush (+10..25mm) to terrain with >= 0.92 groundBlend while keeping crisp interior rock faces', () => {
+    const ow = canonicalWorld.zones.overworld;
+    const baseP = cloneCliffPresetParams('auto_regional');
+    const carnessesBounds = { x0: 672, z0: 572, x1: 724, z1: 612 };
+    for (const styleDef of ROCK_STYLE_DEFS) {
+      const faces = selectCliffFaces(ow, { bounds: carnessesBounds, minSlope: baseP.slopeThreshold, rockStyle: styleDef.id, mountainMode: 'style' });
+      assert.ok(faces.length >= 400, `${styleDef.id}: expected >= 400 Carnesses cliff faces, got ${faces.length}`);
+      const cg = generateCliffGeometryFromSelection(faces, baseP, { preset: 'auto_regional', lodTier: 0, zone: ow, rockStyle: styleDef.id, mountainMode: 'style' }).geometry;
+      const pos = cg.getAttribute('position').array, meta = cg.getAttribute('aCliffMeta').array, tNrm = cg.getAttribute('aCliffTerrN').array;
+      let flushPerim = 0, badPerimY = 0, pureRockInterior = 0, flatCrestVerts = 0;
+      for (let i = 0; i < pos.length / 3; i++) {
+        const px = pos[i * 3], py = pos[i * 3 + 1], pz = pos[i * 3 + 2], gB = meta[i * 4], tny = tNrm[i * 3 + 1];
+        const th = getTerrainHeightExact(ow, px, pz), dy = py - th;
+        if (gB >= 0.92 && dy >= -0.05) {
+          flushPerim++;
+          if (dy < 0.008 || dy > 0.032) badPerimY++;
+        }
+        if (gB <= 0.01 && dy > 0.08) pureRockInterior++;
+        if (px >= 686 && px <= 696 && pz >= 605.0 && pz <= 608.2 && py >= 40.0) {
+          flatCrestVerts++;
+          assert.ok(tny >= 0.85, `${styleDef.id}: Carnesses SE brow (${px.toFixed(1)},${pz.toFixed(1)}) has darkened steep tNrm.y=${tny.toFixed(2)} (< 0.85)`);
+        }
+      }
+      assert.ok(flushPerim >= 80, `${styleDef.id}: expected >= 80 flush grass-blended perimeter vertices at Carnesses, got ${flushPerim}`);
+      assert.equal(badPerimY, 0, `${styleDef.id}: found ${badPerimY} grass-blended perimeter vertices outside +8..32mm terrain flushness`);
+      assert.ok(pureRockInterior >= 120, `${styleDef.id}: expected >= 120 crisp unblended interior rock vertices at Carnesses, got ${pureRockInterior}`);
+      assert.ok(flatCrestVerts >= 10, `${styleDef.id}: expected >= 10 Carnesses SE brow vertices verified, got ${flatCrestVerts}`);
+      cg.dispose();
+    }
+  });
+
   console.log(`  Summary: ${passed} world & physics regression checks passed across ${SEEDS.length} seeds + dungeons + interiors.`);
 } finally {
   if (fs.existsSync(tmpBundle)) fs.unlinkSync(tmpBundle);
