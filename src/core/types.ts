@@ -104,7 +104,7 @@ export interface GameSettings {
   groundPavedStyle: GroundPavedStyle; groundRockStyle: GroundRockStyle; groundMicroDetail: number; groundDefaultsV?: number;
   rockStyle: RockVisualStyle; mountainRockMode: MountainRockMode;
   cliffPreset: CliffRockPreset; cliffParams: CliffGeneratorParams; cliffCustomized: boolean;
-  waterPreset: WaterStylePreset; waterParams: WaterStyleParams; waterCustomized: boolean;
+  waterPreset: WaterStylePreset; waterParams: WaterStyleParams; waterCustomized: boolean; waterDefaultsV?: number;
   showGrid: boolean; showMovementPath: boolean; streetView: boolean; highQualityShadows: boolean; cameraFollowOnMove: boolean;
   graphicsQuality: GraphicsQuality; hideCooldownAbilities: boolean; snowFlurries: boolean;
 }

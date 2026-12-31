@@ -1455,9 +1455,19 @@ try {
       const g = window.__MONT_GAME__, wf = g.streamer.getWaterfallGroups();
       return { preset: g.getWaterPreset(), classicVis: wf.classic?.visible, curvedVis: wf.curved?.visible };
     });
-    assert.equal(waterInit.preset, 'classic', `Expected default water preset classic, got ${waterInit.preset}`);
-    assert.equal(waterInit.classicVis, true, 'Classic waterfalls must be visible by default');
-    assert.equal(waterInit.curvedVis, false, 'Curved waterfalls must be hidden under Classic default');
+    assert.equal(waterInit.preset, 'dark_age_slate', `Expected default water preset dark_age_slate, got ${waterInit.preset}`);
+    assert.equal(waterInit.classicVis, false, 'Classic waterfalls must be hidden under Dark-Age Slate default');
+    assert.equal(waterInit.curvedVis, true, '3D curved waterfalls must be visible under Dark-Age Slate default');
+
+    await page.click('[data-settings-pane="water"] [data-set-water-preset="classic"]');
+    await page.waitForTimeout(120);
+    const classicState = await page.evaluate(() => {
+      const g = window.__MONT_GAME__, wf = g.streamer.getWaterfallGroups();
+      return { preset: g.getWaterPreset(), classicVis: wf.classic?.visible, curvedVis: wf.curved?.visible };
+    });
+    assert.equal(classicState.preset, 'classic');
+    assert.equal(classicState.classicVis, true, 'Classic waterfalls must show under Classic');
+    assert.equal(classicState.curvedVis, false, 'Curved waterfalls must hide under Classic');
 
     await page.click('[data-settings-pane="water"] [data-set-water-preset="crystal_jade"]');
     await page.waitForTimeout(120);
@@ -1488,7 +1498,7 @@ try {
       const g = window.__MONT_GAME__, wf = g.streamer.getWaterfallGroups();
       return { preset: g.getWaterPreset(), customized: g.store.state.settings.waterCustomized, classicVis: wf.classic?.visible, curvedVis: wf.curved?.visible };
     });
-    assert.deepEqual(waterReset, { preset: 'classic', customized: false, classicVis: true, curvedVis: false });
+    assert.deepEqual(waterReset, { preset: 'dark_age_slate', customized: false, classicVis: false, curvedVis: true });
     await page.evaluate(() => { window.__MONT_GAME__.store.closeModal(); });
   });
 

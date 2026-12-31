@@ -50,7 +50,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   groundPavedStyle: 'default', groundRockStyle: 'preset', groundMicroDetail: 1.0, groundDefaultsV: 2,
   rockStyle: 'classic', mountainRockMode: 'style',
   cliffPreset: 'auto_regional', cliffParams: cloneCliffPresetParams('auto_regional'), cliffCustomized: false,
-  waterPreset: 'classic', waterParams: cloneWaterPresetParams('classic'), waterCustomized: false,
+  waterPreset: 'dark_age_slate', waterParams: cloneWaterPresetParams('dark_age_slate'), waterCustomized: false, waterDefaultsV: 2,
   showGrid: true, showMovementPath: true, streetView: false, highQualityShadows: true, cameraFollowOnMove: true,
   graphicsQuality: 'balanced', hideCooldownAbilities: false, snowFlurries: true,
 };
@@ -77,14 +77,16 @@ function normalizeSettings(parsed?: Partial<GameSettings>): GameSettings {
   const mountainRockMode: MountainRockMode = VALID_MOUNTAIN_MODES.has(parsed.mountainRockMode ?? '') ? (parsed.mountainRockMode as MountainRockMode) : 'style';
   const cliffPreset: CliffRockPreset = VALID_CLIFF_PRESETS.has(parsed.cliffPreset ?? '') ? (parsed.cliffPreset as CliffRockPreset) : 'auto_regional';
   const cliffParams = clampCliffParams(parsed.cliffParams, cloneCliffPresetParams(cliffPreset));
-  const waterPreset: WaterStylePreset = VALID_WATER_PRESETS.has(parsed.waterPreset ?? '') ? (parsed.waterPreset as WaterStylePreset) : 'classic';
-  const waterParams = clampWaterParams(parsed.waterParams, cloneWaterPresetParams(waterPreset));
+  const legacyWaterUntouched = !parsed.waterDefaultsV && (!parsed.waterPreset || parsed.waterPreset === 'classic') && !parsed.waterCustomized;
+  const waterPreset: WaterStylePreset = legacyWaterUntouched ? 'dark_age_slate'
+    : VALID_WATER_PRESETS.has(parsed.waterPreset ?? '') ? (parsed.waterPreset as WaterStylePreset) : 'dark_age_slate';
+  const waterParams = legacyWaterUntouched ? cloneWaterPresetParams('dark_age_slate') : clampWaterParams(parsed.waterParams, cloneWaterPresetParams(waterPreset));
   return {
     ...DEFAULT_SETTINGS, ...parsed, lighting,
     groundTexturePreset: gPreset, groundGrassStyle: gGrass, groundRoadStyle: gRoad,
     groundPavedStyle: gPaved, groundRockStyle: gRock, groundMicroDetail, groundDefaultsV: 2,
     rockStyle, mountainRockMode, cliffPreset, cliffParams, cliffCustomized: Boolean(parsed.cliffCustomized && parsed.cliffParams),
-    waterPreset, waterParams, waterCustomized: Boolean(parsed.waterCustomized && parsed.waterParams),
+    waterPreset, waterParams, waterCustomized: legacyWaterUntouched ? false : Boolean(parsed.waterCustomized && parsed.waterParams), waterDefaultsV: 2,
     lightingCustom: parsed.lightingCustom ? { ...presetSliders, ...parsed.lightingCustom } : presetSliders,
     lightingCustomized: Boolean(parsed.lightingCustomized && parsed.lightingCustom),
   };
@@ -425,14 +427,14 @@ class GameStateStore {
     this.updateSettings({ rockStyle: 'classic', mountainRockMode: 'style', cliffPreset: 'auto_regional', cliffParams: cloneCliffPresetParams('auto_regional'), cliffCustomized: false });
   }
   public selectWaterPreset(preset: WaterStylePreset, opts?: { silentUi?: boolean }): void {
-    const valid: WaterStylePreset = VALID_WATER_PRESETS.has(preset) ? preset : 'classic';
+    const valid: WaterStylePreset = VALID_WATER_PRESETS.has(preset) ? preset : 'dark_age_slate';
     this.updateSettings({ waterPreset: valid, waterParams: cloneWaterPresetParams(valid), waterCustomized: false }, opts);
   }
   public updateWaterParams(patch: Partial<WaterStyleParams>, opts?: { silentUi?: boolean }): void {
     const next = clampWaterParams({ ...this.state.settings.waterParams, ...patch }, this.state.settings.waterParams);
     this.updateSettings({ waterParams: next, waterCustomized: true }, opts);
   }
-  public resetWaterSettings(): void { this.selectWaterPreset('classic'); }
+  public resetWaterSettings(): void { this.selectWaterPreset('dark_age_slate'); }
   public toggleMusicMute(): void {
     const cur = this.state.settings;
     this.updateSettings(cur.musicMuted ? { musicMuted: false, musicVolume: cur.musicVolume <= 0.01 ? 0.5 : cur.musicVolume } : { musicMuted: true });

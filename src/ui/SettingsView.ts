@@ -146,7 +146,7 @@ export class SettingsView {
         <div data-settings-pane="water" style="display:flex;flex-direction:column;gap:12px">
           <section><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><h3 class="font-display" style="font-size:14px;color:var(--accent)">🌊 Water & Rivers</h3><span class="badge" id="water-active-badge"></span></div>
-              <button class="btn btn-sm" id="btn-water-reset" title="Restore Classic (Current) water">↺ Reset Default</button></div>
+              <button class="btn btn-sm" id="btn-water-reset" title="Restore Dark-Age Slate default water">↺ Reset Default</button></div>
             <div class="lighting-preset-grid">${WATER_PRESET_DEFS.map((p) => `<button class="btn btn-sm lighting-preset-btn" data-set-water-preset="${p.id}"><span>${p.icon} ${p.label}</span></button>`).join('')}</div>
             <div id="water-preset-desc" style="font-size:11px;color:var(--text-secondary);margin-top:6px;line-height:1.35;min-height:2.7em"></div></section>
           <section class="card" style="display:flex;flex-direction:column;gap:10px">
@@ -378,11 +378,11 @@ export class SettingsView {
     }
   }
   private syncWaterSection(container: HTMLElement): void {
-    const s = gameStore.state.settings, def = WATER_PRESET_MAP[s.waterPreset] ?? WATER_PRESET_MAP.classic;
+    const s = gameStore.state.settings, def = WATER_PRESET_MAP[s.waterPreset] ?? WATER_PRESET_MAP.dark_age_slate;
     const badge = container.querySelector<HTMLElement>('#water-active-badge'), desc = container.querySelector<HTMLElement>('#water-preset-desc');
-    if (badge) badge.textContent = s.waterCustomized ? `✨ Custom (${def.label})` : `${def.icon} ${def.label}`;
-    if (desc) desc.textContent = s.waterCustomized ? `Custom water parameters based on ${def.label}. Click ↺ Reset Default to restore Classic.` : def.shortDesc;
-    const isDefault = s.waterPreset === 'classic' && !s.waterCustomized, resetBtn = container.querySelector<HTMLButtonElement>('#btn-water-reset');
+    const isDefault = s.waterPreset === 'dark_age_slate' && !s.waterCustomized, resetBtn = container.querySelector<HTMLButtonElement>('#btn-water-reset');
+    if (badge) badge.textContent = s.waterCustomized ? `✨ Custom (${def.label})` : isDefault ? `${def.icon} ${def.label} (Default)` : `${def.icon} ${def.label}`;
+    if (desc) desc.textContent = s.waterCustomized ? `Custom water parameters based on ${def.label}. Click ↺ Reset Default to restore Dark-Age Slate.` : def.shortDesc;
     if (resetBtn) { resetBtn.disabled = isDefault; resetBtn.style.opacity = isDefault ? '0.45' : '1'; }
     container.querySelectorAll<HTMLElement>('[data-set-water-preset]').forEach((el) => el.classList.toggle('btn-primary', el.dataset.setWaterPreset === s.waterPreset));
     for (const t of WATER_TOGGLES) {

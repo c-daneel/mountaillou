@@ -15,7 +15,7 @@ export interface WaterPresetDef {
 const UPGRADED_BASE = { riverbedCobbles: true, wetShoreline: true, obstacleWakes: true, curvedWaterfalls: true, flowSpeed: 1.0, foamIntensity: 1.0, reflectionStrength: 1.0 };
 
 export const WATER_PRESET_DEFS: WaterPresetDef[] = [
-  { id: 'classic', icon: '🌊', label: 'Classic (Current)', shortDesc: 'Original Montaillou mountain-teal rivers, soft shore foam & double-plane waterfalls (default).',
+  { id: 'classic', icon: '🌊', label: 'Classic', shortDesc: 'Original Montaillou mountain-teal rivers, soft shore foam & double-plane waterfalls.',
     shallowCol: 0x359ea8, midCol: 0x227c8c, deepCol: 0x125a6e, foamCol: 0xf0fbff, causticCol: 0x9decf0, minAlpha: 0.65, deepAlpha: 0.91, depthCurve: 1.0, flowSpeed: 0.40,
     rippleScale: 0.145, normalStrength: 0.26, fresnelPower: 3.4, fresnelStrength: 0.35, specPower: 48.0, specStrength: 0.85, shoreFoamWidth: 0.30, shoreFoamStrength: 0.70,
     obstacleFoamStrength: 0.75, rapidsStrength: 0.58, causticStrength: 0.0, stylizedMode: 0.0, waterfallCoreCol: 0x3dbdd6, waterfallFoamBoost: 1.0, wetBankDarken: 0.42, bedTint: 0x9b927c,
@@ -35,7 +35,7 @@ export const WATER_PRESET_DEFS: WaterPresetDef[] = [
     rippleScale: 0.13, normalStrength: 0.24, fresnelPower: 2.7, fresnelStrength: 0.60, specPower: 30.0, specStrength: 1.0, shoreFoamWidth: 0.42, shoreFoamStrength: 0.90,
     obstacleFoamStrength: 0.84, rapidsStrength: 0.50, causticStrength: 0.52, stylizedMode: 1.0, waterfallCoreCol: 0x48b0d4, waterfallFoamBoost: 1.08, wetBankDarken: 0.32, bedTint: 0xa4997d,
     params: { ...UPGRADED_BASE, shallowsClarity: 0.56 } },
-  { id: 'dark_age_slate', icon: '🪨', label: 'Dark-Age Slate', shortDesc: 'Moody olive-slate Pyrenean rivers with high Fresnel sky/lantern mirror reflections and dark wet banks.',
+  { id: 'dark_age_slate', icon: '🪨', label: 'Dark-Age Slate', shortDesc: 'Moody olive-slate Pyrenean rivers with high Fresnel sky/lantern mirror reflections and dark wet banks (default).',
     shallowCol: 0x567a6c, midCol: 0x254d4c, deepCol: 0x10292f, foamCol: 0xdce7e5, causticCol: 0x90b6aa, minAlpha: 0.32, deepAlpha: 0.93, depthCurve: 1.22, flowSpeed: 0.38,
     rippleScale: 0.22, normalStrength: 0.40, fresnelPower: 2.4, fresnelStrength: 0.78, specPower: 92.0, specStrength: 1.4, shoreFoamWidth: 0.26, shoreFoamStrength: 0.52,
     obstacleFoamStrength: 0.70, rapidsStrength: 0.44, causticStrength: 0.30, stylizedMode: 0.0, waterfallCoreCol: 0x3b6c6a, waterfallFoamBoost: 0.88, wetBankDarken: 0.58, bedTint: 0x6b6860,
@@ -46,7 +46,7 @@ export const WATER_PRESET_MAP: Record<WaterStylePreset, WaterPresetDef> = Object
   WATER_PRESET_DEFS.map((d) => [d.id, d]),
 ) as Record<WaterStylePreset, WaterPresetDef>;
 export const VALID_WATER_PRESETS = new Set<string>(WATER_PRESET_DEFS.map((d) => d.id));
-export const cloneWaterPresetParams = (preset: WaterStylePreset): WaterStyleParams => ({ ...(WATER_PRESET_MAP[preset] ?? WATER_PRESET_MAP.classic).params });
+export const cloneWaterPresetParams = (preset: WaterStylePreset): WaterStyleParams => ({ ...(WATER_PRESET_MAP[preset] ?? WATER_PRESET_MAP.dark_age_slate).params });
 
 export function clampWaterParams(p: Partial<WaterStyleParams> | undefined, base: WaterStyleParams): WaterStyleParams {
   const num = (v: unknown, fb: number, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fb;
@@ -59,7 +59,7 @@ export function clampWaterParams(p: Partial<WaterStyleParams> | undefined, base:
   };
 }
 
-const init = WATER_PRESET_MAP.classic;
+const init = WATER_PRESET_MAP.dark_age_slate;
 export const sharedWaterUniforms = {
   uShallowCol: { value: new THREE.Color(init.shallowCol) }, uMidCol: { value: new THREE.Color(init.midCol) },
   uDeepCol: { value: new THREE.Color(init.deepCol) }, uFoamCol: { value: new THREE.Color(init.foamCol) },
@@ -69,16 +69,16 @@ export const sharedWaterUniforms = {
   uWaterParamsA: { value: new THREE.Vector4(init.minAlpha, init.deepAlpha, init.depthCurve, init.flowSpeed) },
   uWaterParamsB: { value: new THREE.Vector4(init.rippleScale, init.normalStrength, init.fresnelPower, init.fresnelStrength) },
   uWaterParamsC: { value: new THREE.Vector4(init.specPower, init.specStrength, init.shoreFoamWidth, init.shoreFoamStrength) },
-  uWaterParamsD: { value: new THREE.Vector4(0, init.rapidsStrength, init.causticStrength, init.stylizedMode) },
+  uWaterParamsD: { value: new THREE.Vector4(init.obstacleFoamStrength, init.rapidsStrength, init.causticStrength, init.stylizedMode) },
   // (waterfallFoamBoost, wetBankDarken, riverbedCobblesMask, classicModeFlag)
-  uWaterParamsE: { value: new THREE.Vector4(init.waterfallFoamBoost, 0, 0, 1) },
+  uWaterParamsE: { value: new THREE.Vector4(init.waterfallFoamBoost, init.wetBankDarken, 1, 0) },
   // (flowScale, foamScale, reflectionScale, classicAlphaMul)
   uClassicScales: { value: new THREE.Vector4(1, 1, 1, 1) },
   uBedTintCol: { value: new THREE.Color(init.bedTint) },
 };
 
 export function syncWaterStyle(settings: Pick<GameSettings, 'waterPreset' | 'waterParams'>): WaterPresetDef {
-  const s = WATER_PRESET_MAP[settings.waterPreset] ?? WATER_PRESET_MAP.classic;
+  const s = WATER_PRESET_MAP[settings.waterPreset] ?? WATER_PRESET_MAP.dark_age_slate;
   const p = clampWaterParams(settings.waterParams, s.params);
   const isClassic = s.id === 'classic';
   const effMinAlpha = Math.min(s.deepAlpha - 0.05, Math.max(0.08, 1.0 - p.shallowsClarity));

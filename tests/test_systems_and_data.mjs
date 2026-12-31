@@ -870,20 +870,29 @@ try {
     unsub();
   });
 
-  // 22. Water Style Switcher (5 presets, classic default, uniform sync, clamping & 3D curved waterfall mesh)
-  check('Water Style Switcher defaults to classic, syncs all 5 presets, clamps params & builds curved waterfalls', () => {
+  // 22. Water Style Switcher (5 presets, Dark-Age Slate default, uniform sync, clamping & 3D curved waterfall mesh)
+  check('Water Style Switcher defaults to dark_age_slate, syncs all 5 presets, clamps params & builds curved waterfalls', () => {
     assert.equal(WATER_PRESET_DEFS.length, 5);
     gameStore.resetWaterSettings();
-    assert.equal(gameStore.state.settings.waterPreset, 'classic');
+    assert.equal(gameStore.state.settings.waterPreset, 'dark_age_slate');
     assert.equal(gameStore.state.settings.waterCustomized, false);
-    assert.equal(gameStore.state.settings.waterParams.curvedWaterfalls, false);
+    assert.equal(gameStore.state.settings.waterParams.curvedWaterfalls, true);
+    assert.ok(Math.abs(gameStore.state.settings.waterParams.shallowsClarity - 0.68) < 1e-6);
     syncWaterStyle(gameStore.state.settings);
-    assert.equal(sharedWaterUniforms.uWaterParamsE.value.w, 1, 'Classic default must set classicModeFlag = 1');
-    assert.equal(sharedWaterUniforms.uWaterParamsE.value.y, 0, 'Classic default must keep wetShoreline disabled (0)');
-    assert.equal(sharedWaterUniforms.uWaterParamsE.value.z, 0, 'Classic default must keep riverbedCobbles disabled (0)');
+    assert.equal(sharedWaterUniforms.uWaterParamsE.value.w, 0, 'Dark-Age Slate default must set classicModeFlag = 0');
+    assert.ok(sharedWaterUniforms.uWaterParamsE.value.y > 0.5, 'Dark-Age Slate default must enable wetShoreline darken');
+    assert.equal(sharedWaterUniforms.uWaterParamsE.value.z, 1, 'Dark-Age Slate default must enable riverbedCobbles');
 
     let waterEvents = 0;
     const unsub = eventBus.on('world:settingsChanged', () => { waterEvents++; });
+    gameStore.selectWaterPreset('classic');
+    assert.equal(gameStore.state.settings.waterPreset, 'classic');
+    assert.equal(gameStore.state.settings.waterParams.curvedWaterfalls, false);
+    syncWaterStyle(gameStore.state.settings);
+    assert.equal(sharedWaterUniforms.uWaterParamsE.value.w, 1, 'Classic preset must set classicModeFlag = 1');
+    assert.equal(sharedWaterUniforms.uWaterParamsE.value.y, 0, 'Classic preset must keep wetShoreline disabled (0)');
+    assert.equal(sharedWaterUniforms.uWaterParamsE.value.z, 0, 'Classic preset must keep riverbedCobbles disabled (0)');
+
     for (const id of ['crystal_jade', 'glacial_turquoise', 'painterly_storybook', 'dark_age_slate']) {
       gameStore.selectWaterPreset(id);
       assert.equal(gameStore.state.settings.waterPreset, id);
@@ -915,10 +924,10 @@ try {
 
     gameStore.resetWaterSettings();
     syncWaterStyle(gameStore.state.settings);
-    assert.equal(gameStore.state.settings.waterPreset, 'classic');
+    assert.equal(gameStore.state.settings.waterPreset, 'dark_age_slate');
     assert.equal(gameStore.state.settings.waterCustomized, false);
-    assert.equal(sharedWaterUniforms.uWaterParamsE.value.w, 1);
-    assert.ok(waterEvents >= 7, 'Water preset/param updates must emit world:settingsChanged');
+    assert.equal(sharedWaterUniforms.uWaterParamsE.value.w, 0);
+    assert.ok(waterEvents >= 8, 'Water preset/param updates must emit world:settingsChanged');
     unsub();
   });
 
