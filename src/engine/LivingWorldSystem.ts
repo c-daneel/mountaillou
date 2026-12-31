@@ -42,11 +42,11 @@ function resolveWanderSpec(inst: WorldInstance, kind: LivingEntityRef['kind'], i
   if (lbl.includes('rampart') || a === 'enemy_wicker_fiend' || a === 'enemy_coven_warlock') return { radius: 0, speed: 0, canVisit: false, isTown: false };
   if (isInterior) return { radius: /gaston|apothecary|matthieu|bernard|beatrice|baker/.test(lbl) ? 1 : 2, speed: 1.35, canVisit: false, isTown: true };
   if (kind === 'wildlife') {
-    const wMap: Record<string, [number, number]> = { animal_pasture_cow: [4, 1.12], npc_sheep_flock: [5, 1.32], animal_shepherd_dog: [6, 2.05], animal_mountain_goat: [6, 1.95], animal_red_deer: [7, 2.20], animal_red_squirrel: [6, 2.65], animal_town_rat: [5, 2.55] };
-    const [radius, speed] = wMap[a] ?? [4, 2.40]; return { radius, speed, canVisit: false, isTown: false };
+    const wMap: Record<string, [number, number]> = { animal_pasture_cow: [3, 0.54], npc_sheep_flock: [4, 0.42], animal_shepherd_dog: [5, 0.58], animal_mountain_goat: [5, 0.58], animal_red_deer: [6, 0.88], animal_red_squirrel: [4, 0.44], animal_town_rat: [4, 0.40], animal_wood_spider: [3, 0.42] };
+    const [radius, speed] = wMap[a] ?? [4, 0.55]; return { radius, speed, canVisit: false, isTown: false };
   }
   if (kind === 'enemy') {
-    const eMap: Record<string, [number, number]> = { enemy_coven_acolyte: [2, 1.45], enemy_coven_witch: [2, 1.45], enemy_stone_gargoyle: [2, 1.45], enemy_brigand_archer: [3, 1.55], enemy_mountain_bear: [4, 1.55], enemy_skeletal_miner: [4, 1.55], enemy_abbey_penitent: [4, 1.55], enemy_dire_wolf: [6, 2.15], enemy_giant_spider: [5, 2.35], enemy_plague_rat: [5, 2.35] };
+    const eMap: Record<string, [number, number]> = { enemy_coven_acolyte: [2, 1.45], enemy_coven_witch: [2, 1.45], enemy_stone_gargoyle: [2, 1.45], enemy_brigand_archer: [3, 1.55], enemy_mountain_bear: [4, 0.74], enemy_wild_boar: [4, 0.48], enemy_skeletal_miner: [4, 1.55], enemy_abbey_penitent: [4, 1.55], enemy_dire_wolf: [5, 0.68], enemy_giant_spider: [4, 0.70], enemy_plague_rat: [4, 0.50] };
     const [radius, speed] = eMap[a] ?? [5, 1.75]; return { radius, speed, canVisit: false, isTown: false };
   }
   if (ANCHOR_NPC_KEYWORDS.some((k) => lbl.includes(k))) return { radius: 2, speed: 1.55, canVisit: false, isTown: TOWN_REGIONS.has(reg) };

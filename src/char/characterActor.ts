@@ -1034,7 +1034,7 @@ export class QuadrupedActor implements CharacterActorHandle {
   private readonly legs: QuadLegGeom[] = []; private readonly avgLegH: number;
   private readonly cfg: QuadrupedPresetConfig; private readonly seed = Math.random() * 50;
   private phase = Math.random(); private prevX = NaN; private prevZ = NaN;
-  private smoothSpeed = 0; private moveSpeedHint = 2.6; private moving = false; private inCombat = false; private dead = false; private deathT = 0;
+  private smoothSpeed = 0; private moveSpeedHint = 0.75; private moving = false; private inCombat = false; private dead = false; private deathT = 0;
   private oneShotClip: ActorClipName | null = null; private oneShotAge = 0; private oneShotDur = 0.72; private oneShotOnDone?: () => void;
   constructor(cfg: QuadrupedPresetConfig) {
     this.cfg = cfg; const built = buildProceduralAnimal(cfg);
@@ -1060,7 +1060,7 @@ export class QuadrupedActor implements CharacterActorHandle {
     this.avgLegH = Math.max(0.10, sumLegH * 0.25);
   }
   public setCombatMode(c: boolean): void { this.inCombat = c; this.moving = false; this.smoothSpeed = 0; this.prevX = NaN; this.prevZ = NaN; }
-  public setMoving(m: boolean, speedScale = 1): void { this.moving = m; if (m) this.moveSpeedHint = clamp(3.8 * speedScale, 0.4, 5.5); }
+  public setMoving(m: boolean, speedScale = 1): void { this.moving = m; if (m) this.moveSpeedHint = clamp(3.8 * speedScale, 0.25, 3.2); }
   public setDead(d: boolean): void { this.dead = d; if (d) this.deathT = 0; }
   public playOneShot(clip: ActorClipName, onDone?: () => void): void {
     if (clip === 'Death') { this.dead = true; this.deathT = 0; return; }
@@ -1076,13 +1076,13 @@ export class QuadrupedActor implements CharacterActorHandle {
     this.prevX = wx; this.prevZ = wz;
     const fallbackSpd = this.smoothSpeed > 0.2 ? this.smoothSpeed : this.moveSpeedHint;
     this.smoothSpeed = damp(this.smoothSpeed, instSpeed > 0.03 ? instSpeed : this.moving ? fallbackSpd : 0, 14, dt);
-    const spd = Math.max(this.smoothSpeed, instSpeed), mv = smoothstep(0.03, 0.36, spd);
-    const cycle = QUADRUPED_WALK_CYCLES[activeQuadrupedWalkCycle];
-    const spdMul = clamp(0.84 + 0.20 * (spd / Math.max(0.4, 1.4 * this.cfg.scale)), 0.80, 1.18);
+    const spd = Math.max(this.smoothSpeed, instSpeed), mv = smoothstep(0.02, 0.24, spd);
+    const cycle = QUADRUPED_WALK_CYCLES[activeQuadrupedWalkCycle], isTiny = this.cfg.kind === 'rat' || this.cfg.kind === 'squirrel';
+    const spdMul = clamp(0.84 + 0.16 * (spd / Math.max(0.35, 1.1 * this.cfg.scale)), 0.82, 1.10);
     const strideHalfAvg = this.avgLegH * cycle.strideRatio * spdMul;
-    const fullCycleMeters = Math.max(0.08, (2 * strideHalfAvg / cycle.duty) * this.cfg.scale);
+    const fullCycleMeters = Math.max(0.11, (2 * strideHalfAvg / cycle.duty) * this.cfg.scale * (isTiny ? 1.55 : 1.0));
     const moveDs = ds > 0.0002 ? ds : this.moving ? fallbackSpd * dt : 0;
-    if (moveDs > 0) this.phase = (this.phase + moveDs / fullCycleMeters) % 1;
+    if (moveDs > 0) this.phase = (this.phase + Math.min(dt * (isTiny ? 2.6 : 2.1), moveDs / fullCycleMeters)) % 1;
     const B = this.B, body = B.body;
     if (!body) return;
     if (this.dead) {
@@ -1172,7 +1172,7 @@ export class ArachnidActor implements CharacterActorHandle {
   private readonly B: Record<string, THREE.Bone> = {}; private readonly rest: Record<string, THREE.Vector3> = {};
   private readonly cfg: SpiderPresetConfig; private readonly seed = Math.random() * 50;
   private phase = Math.random() * Math.PI * 2; private prevX = NaN; private prevZ = NaN;
-  private smoothSpeed = 0; private moveSpeedHint = 2.6; private moving = false; private inCombat = false; private dead = false; private deathT = 0;
+  private smoothSpeed = 0; private moveSpeedHint = 0.65; private moving = false; private inCombat = false; private dead = false; private deathT = 0;
   private oneShotClip: ActorClipName | null = null; private oneShotAge = 0; private oneShotDur = 0.62; private oneShotOnDone?: () => void;
   constructor(cfg: SpiderPresetConfig) {
     this.cfg = cfg; const built = buildProceduralSpider(cfg);
@@ -1187,7 +1187,7 @@ export class ArachnidActor implements CharacterActorHandle {
     this.root.add(this.mesh); this.root.scale.setScalar(cfg.scale); this.syncRootMatrices = freezeActorSubtree(this.root);
   }
   public setCombatMode(c: boolean): void { this.inCombat = c; this.moving = false; this.smoothSpeed = 0; this.prevX = NaN; this.prevZ = NaN; }
-  public setMoving(m: boolean, speedScale = 1): void { this.moving = m; if (m) this.moveSpeedHint = clamp(3.8 * speedScale, 0.4, 5.5); }
+  public setMoving(m: boolean, speedScale = 1): void { this.moving = m; if (m) this.moveSpeedHint = clamp(3.8 * speedScale, 0.25, 3.2); }
   public setDead(d: boolean): void { this.dead = d; if (d) this.deathT = 0; }
   public playOneShot(clip: ActorClipName, onDone?: () => void): void {
     if (clip === 'Death') { this.dead = true; this.deathT = 0; return; }
@@ -1198,14 +1198,14 @@ export class ArachnidActor implements CharacterActorHandle {
     let instSpeed = 0;
     if (!Number.isNaN(this.prevX) && dt > 1e-4 && dt < 0.25) {
       const ds = Math.hypot(wx - this.prevX, wz - this.prevZ);
-      if (ds < Math.max(0.45, dt * 16.0)) { instSpeed = ds / dt; if (ds > 0.0003) this.phase = (this.phase + (ds * 7.8) / this.cfg.scale) % (Math.PI * 2); }
+      if (ds < Math.max(0.45, dt * 16.0)) { instSpeed = ds / dt; if (ds > 0.0003) this.phase = (this.phase + Math.min(dt * 2.2 * Math.PI * 2, (ds * 7.8) / this.cfg.scale)) % (Math.PI * 2); }
       else this.smoothSpeed = 0;
     }
     this.prevX = wx; this.prevZ = wz;
     const fallbackSpd = this.smoothSpeed > 0.2 ? this.smoothSpeed : this.moveSpeedHint;
-    if (instSpeed <= 0.03 && this.moving) this.phase = (this.phase + (fallbackSpd * 7.8 * dt) / this.cfg.scale) % (Math.PI * 2);
+    if (instSpeed <= 0.03 && this.moving) this.phase = (this.phase + Math.min(dt * 2.2 * Math.PI * 2, (fallbackSpd * 7.8 * dt) / this.cfg.scale)) % (Math.PI * 2);
     this.smoothSpeed = damp(this.smoothSpeed, instSpeed > 0.03 ? instSpeed : this.moving ? fallbackSpd : 0, 14, dt);
-    const mv = smoothstep(0.04, 0.42, Math.max(this.smoothSpeed, instSpeed)), B = this.B, body = B.body;
+    const mv = smoothstep(0.02, 0.24, Math.max(this.smoothSpeed, instSpeed)), B = this.B, body = B.body;
     if (!body) return;
     if (this.dead) {
       this.deathT = Math.min(1, this.deathT + dt * 2.0); const k = smoothstep(0, 1, this.deathT);

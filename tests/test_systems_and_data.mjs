@@ -751,6 +751,35 @@ try {
       }
     }
     setActiveQuadrupedWalkCycle('natural_4beat');
+    // Verify unhurried overworld gait cadences (cycles/sec) at real LivingWorldSystem animal walk speeds
+    const cadenceCases = [
+      { cfg: { kind: 'cow', scale: 1.16, main: [0.55, 0.31, 0.17], dark: [0.26, 0.15, 0.10], light: [0.88, 0.82, 0.72] }, speed: 0.54, minHz: 0.70, maxHz: 1.55 },
+      { cfg: { kind: 'sheep', scale: 0.88, main: [0.92, 0.90, 0.84], dark: [0.18, 0.16, 0.15], light: [0.96, 0.94, 0.90] }, speed: 0.42, minHz: 0.85, maxHz: 1.65 },
+      { cfg: { kind: 'dog', scale: 0.86, main: [0.91, 0.88, 0.81], dark: [0.66, 0.55, 0.42], light: [0.97, 0.95, 0.90] }, speed: 0.58, minHz: 0.90, maxHz: 1.65 },
+      { cfg: { kind: 'deer', scale: 1.08, main: [0.62, 0.38, 0.20], dark: [0.34, 0.20, 0.12], light: [0.90, 0.85, 0.75] }, speed: 0.88, minHz: 0.85, maxHz: 1.65 },
+      { cfg: { kind: 'wolf', scale: 0.96, main: [0.34, 0.33, 0.36], dark: [0.14, 0.14, 0.16], light: [0.68, 0.66, 0.64] }, speed: 0.68, minHz: 0.90, maxHz: 1.65 },
+      { cfg: { kind: 'rat', scale: 0.40, main: [0.38, 0.34, 0.31], dark: [0.20, 0.18, 0.17], light: [0.62, 0.58, 0.54] }, speed: 0.40, minHz: 1.50, maxHz: 2.70 },
+    ];
+    for (const c of cadenceCases) {
+      const actor = new QuadrupedActor(c.cfg);
+      actor.setMoving(true, c.speed / 3.8);
+      const anchor = new THREE.Object3D();
+      let prevP = actor.phase, totalPhase = 0;
+      const dt = 0.025, steps = 80;
+      for (let i = 0; i < steps; i++) {
+        anchor.position.z += c.speed * dt;
+        actor.update(dt, i * dt, anchor);
+        if (i >= 16) {
+          let dp = actor.phase - prevP;
+          if (dp < 0) dp += 1;
+          totalPhase += dp;
+        }
+        prevP = actor.phase;
+      }
+      const hz = totalPhase / ((steps - 16) * dt);
+      assert.ok(hz >= c.minHz && hz <= c.maxHz, `${c.cfg.kind} @ ${c.speed} m/s cadence ${hz.toFixed(2)} Hz outside [${c.minHz}, ${c.maxHz}]`);
+      actor.dispose();
+    }
   });
 
   // 20. Ground Texture Debug Switcher presets, per-surface mix bitmasks & default Golden Autumn + Classic Cobbles

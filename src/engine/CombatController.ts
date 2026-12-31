@@ -1407,9 +1407,11 @@ export class CombatController {
     const waypoints = [startPos, ...(pts.length ? pts.map((p) => new THREE.Vector3(p.x, getZoneHeight(zone, p.x, p.z), p.z)) : [endPos])];
     waypoints[waypoints.length - 1].copy(endPos);
     const dist = Math.max(Math.hypot(newX - oldX, newZ - oldZ), waypoints.length - 1), animKey = this.getUnitAnimKey(unit);
-    if (animKey) characterAnimator.setMoving(animKey, true, 1.35);
+    const isAnimal = !unit.isHero && /^(animal_|npc_sheep|enemy_(dire_wolf|wild_boar|mountain_bear|plague_rat|giant_spider))/.test(unit.asset);
+    if (animKey) characterAnimator.setMoving(animKey, true, isAnimal ? 0.55 : 1.35);
     if (unit.isHero && unit.heroIndex !== undefined) this.streamer.setHeroAnimLock(unit.heroIndex, true);
-    this.animList.push({ obj, animKey, heroIndex: unit.isHero ? unit.heroIndex : undefined, kind: 'hop_walk', startPos, endPos, waypoints, baseRotY: obj.rotation.y, targetYaw: dist > 0.05 ? Math.atan2(newX - oldX, newZ - oldZ) : obj.rotation.y, age: 0, duration: Math.max(0.28, Math.min(0.72, 0.20 + dist * 0.095)), onDone });
+    const dur = isAnimal ? Math.max(0.42, Math.min(0.96, 0.28 + dist * 0.145)) : Math.max(0.28, Math.min(0.72, 0.20 + dist * 0.095));
+    this.animList.push({ obj, animKey, heroIndex: unit.isHero ? unit.heroIndex : undefined, kind: 'hop_walk', startPos, endPos, waypoints, baseRotY: obj.rotation.y, targetYaw: dist > 0.05 ? Math.atan2(newX - oldX, newZ - oldZ) : obj.rotation.y, age: 0, duration: dur, onDone });
     return true;
   }
   private triggerMeleeLungeAnim(unit: CombatUnit, tx: number, tz: number, onImpact?: () => void): void {
