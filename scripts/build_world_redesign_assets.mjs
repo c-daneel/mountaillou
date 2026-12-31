@@ -1570,17 +1570,106 @@ const ASSETS = {
   },
 
   kit_inquisition_pavilion(b) {
-    // Large cream-and-crimson striped Inquisition command pavilion with Foix banners
-    b.cyl(2.26, 2.38, 1.88, 12, PAL.plaster, 0, 0.92, 0);
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2;
-      b.box(0.58, 1.90, 0.12, PAL.foixRed, Math.cos(a) * 2.30, 0.92, Math.sin(a) * 2.30, -a + Math.PI * 0.5);
+    // 16-gore catenary medieval Count of Foix / Inquisition command pavilion (strictly disjoint sectors -> 0 Z-fighting at any zoom distance!)
+    const N = 16;
+    const pt = (a, r, y) => [Math.sin(a) * r, y, Math.cos(a) * r];
+    const emitQuad = (p00, p10, p11, p01, hex, shade = 1, flip = false) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute([...p00, ...p10, ...p11, ...p01], 3));
+      geo.setIndex(flip ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]);
+      geo.computeVertexNormals();
+      b.addGeo(geo, hex, 'matte', 0, 0, 0, 0, 0, 0, 1, 1, 1, shade);
+      geo.dispose();
+    };
+    const emitRingSeg = (a0, a1, r0, y0, r1, y1, hex, shade = 1, flip = false) => {
+      emitQuad(pt(a0, r0, y0), pt(a1, r0, y0), pt(a1, r1, y1), pt(a0, r1, y1), hex, shade, flip);
+    };
+
+    const wallRings = [[2.36, 0.06], [2.27, 0.95], [2.22, 1.84]];
+    const roofRings = [[2.58, 1.91], [1.82, 2.42], [1.06, 2.98], [0.34, 3.60]];
+
+    for (let k = 0; k < N; k++) {
+      const a0 = (k / N) * Math.PI * 2;
+      const a1 = ((k + 1) / N) * Math.PI * 2;
+      const aMid = (a0 + a1) * 0.5;
+      const isCream = k % 2 === 0;
+      const goreHex = isCream ? PAL.plaster : PAL.foixRed;
+      const valHex = isCream ? PAL.foixRed : PAL.plaster;
+      const shade = isCream ? (k % 4 === 0 ? 1.0 : 0.95) : (k % 4 === 1 ? 1.0 : 0.93);
+      const isFrontDoor = k === 0 || k === N - 1;
+
+      if (!isFrontDoor) {
+        // 1. Slope-tolerant dark earth/timber ground skirt (y = -0.18 .. 0.06)
+        emitRingSeg(a0, a1, 2.41, -0.18, 2.36, 0.06, 0x5b4632, 0.94);
+        // 2. Catenary tensioned 16-gore canvas sidewall (y = 0.06 .. 1.84)
+        for (let i = 0; i < wallRings.length - 1; i++) {
+          emitRingSeg(a0, a1, wallRings[i][0], wallRings[i][1], wallRings[i + 1][0], wallRings[i + 1][1], goreHex, shade * (0.95 + i * 0.04));
+        }
+      } else {
+        // Recessed dark interior canvas chamber strictly > 580mm behind outer entrance wall (0 Z-fighting!)
+        emitRingSeg(a0, a1, 1.62, 0.04, 1.62, 1.83, 0x1b1311, 1.0);
+        // Tied-back outer entrance drape framing each side of the +Z doorway
+        const dA0 = k === 0 ? 0.20 : a0;
+        const dA1 = k === 0 ? a1 : -0.20 + Math.PI * 2;
+        emitRingSeg(dA0, dA1, 2.41, -0.18, 2.36, 0.06, 0x5b4632, 0.94);
+        for (let i = 0; i < wallRings.length - 1; i++) {
+          emitRingSeg(dA0, dA1, wallRings[i][0], wallRings[i][1], wallRings[i + 1][0], wallRings[i + 1][1], goreHex, shade);
+        }
+      }
+
+      // 3. Underside dark-oak eave soffit ring closing wall top (r=2.22, y=1.84) out to valance inner face (r=2.55, y=1.85)
+      emitRingSeg(a0, a1, 2.22, 1.84, 2.55, 1.85, PAL.oakDark, 0.88, true);
+
+      // 4. Heraldic gold braid band along eave rim (y = 1.85 .. 1.91, r = 2.58, split at aMid to match valance chord flush)
+      emitRingSeg(a0, aMid, 2.58, 1.85, 2.58, 1.91, PAL.foixGold, 1.0);
+      emitRingSeg(aMid, a1, 2.58, 1.85, 2.58, 1.91, PAL.foixGold, 0.96);
+
+      // 5. Counter-charged pointed medieval dagging valance strictly below gold band (y = 1.54 .. 1.85, outer r=2.58, inner r=2.54 -> 40mm thick)
+      emitQuad(pt(a0, 2.58, 1.68), pt(aMid, 2.58, 1.54), pt(aMid, 2.58, 1.85), pt(a0, 2.58, 1.85), valHex, shade);
+      emitQuad(pt(aMid, 2.58, 1.54), pt(a1, 2.58, 1.68), pt(a1, 2.58, 1.85), pt(aMid, 2.58, 1.85), valHex, shade * 0.94);
+      emitQuad(pt(a0, 2.54, 1.68), pt(aMid, 2.54, 1.54), pt(aMid, 2.54, 1.85), pt(a0, 2.54, 1.85), valHex, shade * 0.72, true);
+      emitQuad(pt(aMid, 2.54, 1.54), pt(a1, 2.54, 1.68), pt(a1, 2.54, 1.85), pt(aMid, 2.54, 1.85), valHex, shade * 0.72, true);
+
+      // 6. 4-ring catenary-curved 16-gore conical roof (y = 1.91 .. 3.60, strictly edge-to-edge -> 0 overlapping cones!)
+      for (let i = 0; i < roofRings.length - 1; i++) {
+        const liftShade = 0.94 + i * 0.04;
+        emitRingSeg(a0, a1, roofRings[i][0], roofRings[i][1], roofRings[i + 1][0], roofRings[i + 1][1], goreHex, shade * liftShade);
+      }
+
+      // 7. Gold royal crown collar (y = 3.60 .. 3.68) & crimson peak cap (y = 3.68 .. 3.84) strictly above main gores
+      emitRingSeg(a0, a1, 0.34, 3.60, 0.28, 3.68, PAL.foixGold, 1.0);
+      emitRingSeg(a0, a1, 0.28, 3.68, 0.05, 3.84, PAL.foixRed, 0.98);
     }
-    b.cone(2.68, 1.95, 12, PAL.plasterWarm, 0, 2.82, 0);
-    b.cone(1.42, 1.05, 12, PAL.foixRed, 0, 3.28, 0);
-    b.foixFlag(0, 3.65, 0, 1.15, 1);
-    b.foixFlag(-2.45, 0, 1.65, 3.15, 1);
-    b.foixFlag(2.45, 0, 1.65, 3.15, -1);
+
+    // Gilded metal finial knop at tent peak
+    b.cyl(0.04, 0.085, 0.11, 12, PAL.foixGold, 0, 3.895, 0, 0, 0, 0, 'metal');
+
+    // Stone entrance threshold & oak tribunal desk glimpse inside the parted +Z entrance (zero coplanar/butt Z-fighting!)
+    b.box(1.74, 0.22, 0.68, PAL.stoneA, 0, -0.07, 2.02);
+    for (const sx of [-1, 1]) {
+      b.box(0.08, 0.52, 0.38, PAL.oakDark, sx * 0.40, 0.30, 1.12);
+    }
+    b.box(0.96, 0.04, 0.46, PAL.oakMid, 0, 0.56, 1.12);
+    b.box(0.42, 0.08, 0.52, PAL.foixRed, 0, 0.56, 1.12);
+
+    // Turned dark-oak entrance frame posts (embedded 40mm into stone threshold & lintel -> 0 flush butt faces!) & hanging lantern
+    for (const sx of [-1, 1]) {
+      b.cyl(0.058, 0.068, 1.78, 8, PAL.oakDark, sx * 0.84, 0.89, 2.16);
+    }
+    b.box(1.82, 0.09, 0.11, PAL.oakDark, 0, 1.75, 2.16);
+    b.box(0.14, 0.05, 0.14, PAL.iron, 0, 1.65, 2.28, 0, 'metal');
+    b.box(0.10, 0.13, 0.10, 0xffc466, 0, 1.54, 2.28, 0, 'emissive');
+
+    // 7 slender dark-oak perimeter eave stanchions strictly between sidewall (r=2.36) and valance (r=2.55)
+    for (const m of [2, 4, 6, 8, 10, 12, 14]) {
+      const a = (m / N) * Math.PI * 2;
+      b.cyl(0.036, 0.044, 1.96, 6, PAL.oakDark, Math.sin(a) * 2.46, 0.84, Math.cos(a) * 2.46);
+    }
+
+    // 3 animated Count of Foix banners (1 peak pennant + 2 flanking entrance standards flying cleanly above eaves)
+    b.foixFlag(0, 3.76, 0, 1.15, 1);
+    b.foixFlag(-2.48, 0, 1.74, 3.45, 1);
+    b.foixFlag(2.48, 0, 1.74, 3.45, -1);
   },
 
   kit_stone_signal_brazier(b) {

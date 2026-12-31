@@ -1224,13 +1224,15 @@ try {
     const bridgeGlbs = [
       'kit_chasm_stone_bridge.glb', 'kit_canyon_natural_arch_bridge.glb', 'kit_timber_trestle_bridge.glb',
       'kit_cliff_ledge_terrace.glb', 'kit_city_watergate_arch.glb', 'dng_prop_wooden_catwalk.glb',
-      'terrain_stone_bridge.glb', 'prop_wooden_dock_pier.glb',
+      'terrain_stone_bridge.glb', 'prop_wooden_dock_pier.glb', 'kit_inquisition_pavilion.glb',
     ];
     for (const f of bridgeGlbs) {
       const buf = fs.readFileSync(path.join(ROOT, 'models', f)), jLen = buf.readUInt32LE(12);
       const gltf = JSON.parse(buf.subarray(20, 20 + jLen).toString('utf8')), bin = buf.subarray(20 + jLen + 8);
       const tris = [];
-      for (const m of gltf.meshes || []) for (const p of m.primitives) {
+      const meshNodes = (gltf.nodes || []).filter((n) => n.mesh != null);
+      const iter = meshNodes.length ? meshNodes.map((n) => ({ m: gltf.meshes[n.mesh], tr: n.translation || [0, 0, 0] })) : (gltf.meshes || []).map((m) => ({ m, tr: [0, 0, 0] }));
+      for (const { m, tr } of iter) for (const p of m.primitives) {
         const pa = gltf.accessors[p.attributes.POSITION], pbv = gltf.bufferViews[pa.bufferView], poff = (pbv.byteOffset || 0) + (pa.byteOffset || 0);
         const ia = gltf.accessors[p.indices], ibv = gltf.bufferViews[ia.bufferView], ioff = (ibv.byteOffset || 0) + (ia.byteOffset || 0);
         const pos = new Float32Array(pa.count * 3);
@@ -1239,7 +1241,7 @@ try {
           const i0 = ia.componentType === 5123 ? bin.readUInt16LE(ioff + t * 2) : bin.readUInt32LE(ioff + t * 4);
           const i1 = ia.componentType === 5123 ? bin.readUInt16LE(ioff + (t + 1) * 2) : bin.readUInt32LE(ioff + (t + 1) * 4);
           const i2 = ia.componentType === 5123 ? bin.readUInt16LE(ioff + (t + 2) * 2) : bin.readUInt32LE(ioff + (t + 2) * 4);
-          const x0 = pos[i0 * 3], y0 = pos[i0 * 3 + 1], z0 = pos[i0 * 3 + 2], x1 = pos[i1 * 3], y1 = pos[i1 * 3 + 1], z1 = pos[i1 * 3 + 2], x2 = pos[i2 * 3], y2 = pos[i2 * 3 + 1], z2 = pos[i2 * 3 + 2];
+          const x0 = pos[i0 * 3] + tr[0], y0 = pos[i0 * 3 + 1] + tr[1], z0 = pos[i0 * 3 + 2] + tr[2], x1 = pos[i1 * 3] + tr[0], y1 = pos[i1 * 3 + 1] + tr[1], z1 = pos[i1 * 3 + 2] + tr[2], x2 = pos[i2 * 3] + tr[0], y2 = pos[i2 * 3 + 1] + tr[1], z2 = pos[i2 * 3 + 2] + tr[2];
           const cx = (y1 - y0) * (z2 - z0) - (z1 - z0) * (y2 - y0), cy = (z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0), cz = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0), len = Math.hypot(cx, cy, cz);
           if (len < 1e-6) continue;
           const nx = cx / len, ny = cy / len, nz = cz / len, d = nx * x0 + ny * y0 + nz * z0;
