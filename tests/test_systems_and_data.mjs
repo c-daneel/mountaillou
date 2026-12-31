@@ -837,7 +837,7 @@ try {
         const minSteep = styleDef.id === 'chiseled_slabs' ? 2 : 6;
         assert.ok(steepPerimBlended >= minSteep, `${styleDef.id} must blend steep/side perimeter vertices into grass (got ${steepPerimBlended})`);
       }
-      if (styleDef.id === 'chiseled_slabs') assert.ok(outS.triCount < outBase.triCount, `chiseled_slabs must reduce near cliff tris (${outS.triCount} vs ${outBase.triCount})`);
+      if (styleDef.id === 'chiseled_slabs') assert.ok(outS.triCount <= outBase.triCount && outS.triCount >= outBase.triCount * 0.85, `chiseled_slabs must preserve unified 1m sheet coverage (${outS.triCount} vs ${outBase.triCount})`);
       outS.geometry.dispose();
     }
     const highFaces = explicitFaces.map((f) => ({ ...f, wy: 60 + (f.gz - 100) * 1.4, yLow: 59, yHigh: 61 }));

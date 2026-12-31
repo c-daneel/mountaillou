@@ -12,7 +12,7 @@ const entryCode = `
   export { buildHandcraftedOverworld, CANONICAL_WORLD_SEED } from './scripts/handcrafted_world_builder.ts';
   export { getZonePhysics, computeSnappedY, HERO_RADIUS, TILE_NAV_RADIUS } from './src/world/WorldPhysics.ts';
   export { getTerrainHeightExact } from './src/engine/TabletopTerrain.ts';
-  export { selectCliffFaces, generateCliffGeometryFromSelection, cloneCliffPresetParams } from './src/engine/ProceduralCliffBuilder.ts';
+  export { ROCK_STYLE_DEFS, selectCliffFaces, generateCliffGeometryFromSelection, cloneCliffPresetParams } from './src/engine/ProceduralCliffBuilder.ts';
   export { buildInteriorZoneData, isEnterableBuildingAsset, getInteriorIdForBuilding } from './src/engine/InteriorZones.ts';
   export { getAssetFootprint } from './src/world/footprints.ts';
 `;
@@ -47,7 +47,7 @@ function assertIntegerGridPath(pts, label) {
 try {
   const {
     buildHandcraftedOverworld, CANONICAL_WORLD_SEED, getZonePhysics, computeSnappedY, HERO_RADIUS, TILE_NAV_RADIUS,
-    getTerrainHeightExact, selectCliffFaces, generateCliffGeometryFromSelection, cloneCliffPresetParams,
+    getTerrainHeightExact, ROCK_STYLE_DEFS, selectCliffFaces, generateCliffGeometryFromSelection, cloneCliffPresetParams,
     buildInteriorZoneData, isEnterableBuildingAsset, getInteriorIdForBuilding, getAssetFootprint,
   } = await import(pathToFileURL(tmpBundle).href);
 
@@ -1309,6 +1309,51 @@ try {
       }
     }
     assert.ok(checkedPlaced >= 24, `Expected >= 24 placed bridges/catwalks audited, got ${checkedPlaced}`);
+  });
+
+  // 21. Watchtower Ridge high-slope consistency & anti-mangling lock across all 5 rock styles
+  check('All 5 rock styles match Classic Faceted full coverage on Watchtower Ridge high slopes with zero mangled spikes', () => {
+    const ow = canonicalWorld.zones.overworld;
+    const baseP = cloneCliffPresetParams('auto_regional');
+    const watchBounds = { x0: 795, z0: 665, x1: 865, z1: 735 };
+    const classicFaces = selectCliffFaces(ow, { bounds: watchBounds, minSlope: baseP.slopeThreshold, rockStyle: 'classic', mountainMode: 'style' });
+    assert.ok(classicFaces.length >= 1200, `Expected >= 1200 Watchtower Ridge cliff faces, got ${classicFaces.length}`);
+    const classicGeo = generateCliffGeometryFromSelection(classicFaces, baseP, { preset: 'auto_regional', lodTier: 0, zone: ow, rockStyle: 'classic', mountainMode: 'style' });
+    const classicTriCount = classicGeo.triCount;
+    assert.ok(classicTriCount >= 2400, `Expected >= 2400 classic Watchtower tris, got ${classicTriCount}`);
+    const measureMaxEdges = (geo) => {
+      const pos = geo.getAttribute('position').array, idx = geo.getIndex().array;
+      let max3D = 0, maxXZ = 0;
+      for (let t = 0; t < idx.length; t += 3) {
+        const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
+        const m3 = Math.max(
+          Math.hypot(pos[b] - pos[a], pos[b + 1] - pos[a + 1], pos[b + 2] - pos[a + 2]),
+          Math.hypot(pos[c] - pos[b], pos[c + 1] - pos[b + 1], pos[c + 2] - pos[b + 2]),
+          Math.hypot(pos[a] - pos[c], pos[a + 1] - pos[c + 1], pos[a + 2] - pos[c + 2]),
+        );
+        const mxz = Math.max(
+          Math.hypot(pos[b] - pos[a], pos[b + 2] - pos[a + 2]),
+          Math.hypot(pos[c] - pos[b], pos[c + 2] - pos[b + 2]),
+          Math.hypot(pos[a] - pos[c], pos[a + 2] - pos[c + 2]),
+        );
+        if (m3 > max3D) max3D = m3;
+        if (mxz > maxXZ) maxXZ = mxz;
+      }
+      return { max3D, maxXZ };
+    };
+    const classicEdges = measureMaxEdges(classicGeo.geometry);
+    assert.ok(classicEdges.maxXZ <= 5.5, `classic Watchtower maxXZ (${classicEdges.maxXZ.toFixed(2)}m) exceeded 5.5m`);
+    classicGeo.geometry.dispose();
+    for (const styleDef of ROCK_STYLE_DEFS) {
+      const faces = selectCliffFaces(ow, { bounds: watchBounds, minSlope: baseP.slopeThreshold, rockStyle: styleDef.id, mountainMode: 'style' });
+      assert.equal(faces.length, classicFaces.length, `${styleDef.id} Watchtower face count (${faces.length}) must match classic (${classicFaces.length})`);
+      const cg = generateCliffGeometryFromSelection(faces, baseP, { preset: 'auto_regional', lodTier: 0, zone: ow, rockStyle: styleDef.id, mountainMode: 'style' });
+      assert.ok(cg.triCount >= classicTriCount * 0.92, `${styleDef.id} Watchtower triCount (${cg.triCount}) dropped below 92% of classic (${classicTriCount})`);
+      const edges = measureMaxEdges(cg.geometry);
+      assert.ok(edges.maxXZ <= classicEdges.maxXZ * 1.05, `${styleDef.id} maxXZ (${edges.maxXZ.toFixed(2)}m) exceeded classic (${classicEdges.maxXZ.toFixed(2)}m) by > 5%`);
+      assert.ok(edges.max3D <= classicEdges.max3D * 1.05, `${styleDef.id} max 3D edge (${edges.max3D.toFixed(2)}m) exceeded classic (${classicEdges.max3D.toFixed(2)}m) by > 5%`);
+      cg.geometry.dispose();
+    }
   });
 
   console.log(`  Summary: ${passed} world & physics regression checks passed across ${SEEDS.length} seeds + dungeons + interiors.`);

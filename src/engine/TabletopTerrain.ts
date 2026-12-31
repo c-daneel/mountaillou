@@ -594,7 +594,7 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
           float cropW = smoothstep(0.28, 0.66, spA.a + vN * 0.85), dirtW = smoothstep(0.28, 0.58, spA.r + vN);
           float flagW = smoothstep(0.30, 0.58, spA.b + vN * 0.52), cobW = smoothstep(0.30, 0.58, spA.g + vN * 0.48);
           float pavedRoadMask = clamp(max(cobW, max(flagW, dirtW * 0.88)), 0.0, 1.0);
-          float foothillCalm = (uMtnCalmMode > 0.5 || uRockStyleMode > 0.5) ? (1.0 - smoothstep(26.0, 44.0, vWPos.y) * (1.0 - smoothstep(0.16, 0.34, 1.0 - sWN.y))) : 1.0;
+          float foothillCalm = uMtnCalmMode > 1.5 ? (1.0 - smoothstep(26.0, 44.0, vWPos.y) * (1.0 - smoothstep(0.16, 0.34, 1.0 - sWN.y))) : 1.0;
           rockMask = clamp(max(vTData.y, smoothstep(0.28, 0.68, spB.b + vN * 0.85) * 0.82 * foothillCalm) * (1.0 - pavedRoadMask * 0.88), 0.0, 1.0);
           snowMask = clamp(max(vTData.z, smoothstep(0.34, 0.72, spB.a + vN * 0.6)), 0.0, 1.0);
           if (snowMask < 0.995 && rockMask < 0.995) {
@@ -719,7 +719,8 @@ export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: bo
             const invS = 1 / Math.max(sl, 1e-4), nx = -gxH * invS, nz = -gzH * invS;
             const rw = Math.min(1, Math.max((sl - 0.34) / 0.48, tt === 7 || tt === 15 ? 0.45 : 0));
             const strata = Math.sin(h * 1.45 + karstNoise2(gx * 0.08, gz * 0.08) * 3.2) * 0.10;
-            const recess = sl >= 0.72 && currentCliffPreset !== 'terrain_only' ? -0.42 * rw : 0;
+            const skipHighRecess = h >= 46 && resolveEffectiveMountainMode(currentRockStyle, currentMountainRockMode) === 'pure_terrain';
+            const recess = sl >= 0.72 && currentCliffPreset !== 'terrain_only' && !skipHighRecess ? -0.42 * rw : 0;
             const push = Math.max(-0.50, Math.min(0.10, strata * rw + recess));
             vx = gx + nx * push; vz = gz + nz * push;
           }

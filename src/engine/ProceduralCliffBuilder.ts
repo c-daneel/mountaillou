@@ -12,17 +12,17 @@ export interface CliffSelectionFilter { bounds?: { x0: number; z0: number; x1: n
 export interface CliffGeometryOutput { geometry: THREE.BufferGeometry; rockCount: number; triCount: number; nearCliffTris?: number; highMountainTris?: number; }
 export const ROCK_STYLE_DEFS: RockStyleDef[] = [
   { id: 'classic', icon: '🪨', label: 'Classic Faceted (Current)', shortDesc: 'Original untextured 1m flat-shaded Voronoi rock cliffs & full-detail mountain crust (default).' },
-  { id: 'textured_limestone', icon: '🏔️', label: 'Textured Limestone', shortDesc: 'Crisp 1m flat facets with triplanar stone grain, warm ochre tint, soil toe AO, ground-matched grass rims & 4m planar peaks.' },
-  { id: 'stratified_karst', icon: '⛰️', label: 'Stratified Karst', shortDesc: 'Smooth welded limestone with horizontal bedding normal strata, rich stone grain, feathered grass caps & calm sculpted terrain peaks.' },
-  { id: 'chiseled_slabs', icon: '📐', label: 'Chiseled 2m Slabs', shortDesc: 'Bold chiseled 2m flat-shaded tabletop rock slabs (-48% cliff tris) with subtle stone grain, crisp grass collar & 6m alpine ridges.' },
-  { id: 'painterly_gouache', icon: '🎨', label: 'Painterly Gouache', shortDesc: 'Hybrid soft-faceted gouache strata ribbons with cool sky crevice shadows, grass-blended shelves & slate-blue atmospheric peaks.' },
+  { id: 'textured_limestone', icon: '🏔️', label: 'Textured Limestone', shortDesc: 'Consistent 1m faceted rock cliffs from valley to summit with triplanar limestone grain, soil toe AO & ground-matched grass rims.' },
+  { id: 'stratified_karst', icon: '⛰️', label: 'Stratified Karst', shortDesc: 'Consistent 1m smooth-welded limestone cliffs with horizontal bedding strata, rich stone grain & feathered grass rims.' },
+  { id: 'chiseled_slabs', icon: '📐', label: 'Chiseled Slabs', shortDesc: 'Consistent 1m flat-shaded broad limestone slabs with crisp cleavage planes, subtle stone grain & clean grass rims.' },
+  { id: 'painterly_gouache', icon: '🎨', label: 'Painterly Gouache', shortDesc: 'Consistent 1m soft-faceted gouache rock cliffs with warm strata bands, cool crevice shadows & atmospheric high peaks.' },
 ];
 export const ROCK_STYLE_MAP: Record<RockVisualStyle, RockStyleDef> = Object.fromEntries(ROCK_STYLE_DEFS.map((d) => [d.id, d])) as Record<RockVisualStyle, RockStyleDef>;
 export const VALID_ROCK_STYLES = new Set<string>(ROCK_STYLE_DEFS.map((d) => d.id));
 export const MOUNTAIN_MODE_DEFS: MountainModeDef[] = [{ id: 'style', label: 'Follow Style' }, { id: 'broad_planar', label: 'Broad Planar Peaks' }, { id: 'pure_terrain', label: 'Pure Terrain Peaks' }, { id: 'full_voronoi', label: 'Full Voronoi Crust' }];
 export const VALID_MOUNTAIN_MODES = new Set<string>(MOUNTAIN_MODE_DEFS.map((d) => d.id));
-export function resolveEffectiveMountainMode(rockStyle: RockVisualStyle, mountainMode: MountainRockMode = 'style'): 'broad_planar' | 'pure_terrain' | 'full_voronoi' {
-  return mountainMode !== 'style' ? mountainMode : rockStyle === 'classic' ? 'full_voronoi' : rockStyle === 'stratified_karst' ? 'pure_terrain' : 'broad_planar';
+export function resolveEffectiveMountainMode(_rockStyle: RockVisualStyle, mountainMode: MountainRockMode = 'style'): 'broad_planar' | 'pure_terrain' | 'full_voronoi' {
+  return mountainMode !== 'style' ? mountainMode : 'full_voronoi';
 }
 const BASE_PARAMS: CliffGeneratorParams = { blockScale: 1.0, density: 1.0, protrusion: 1.0, cleavageSharpness: 0.86, strataStepping: 0.62, strataTilt: 0.08, fissureDepth: 0.56, talusAmount: 0.52, mossCap: 0.50, slopeThreshold: 0.68 };
 const PAL_KARST: CliffPalette = { base: 0xa29b8d, hi: 0xc5beb0, lo: 0x736d62, crevice: 0x4b463e, accent: 0xa39274, turf: 0x67793c, turfHi: 0x7e904a };
@@ -210,19 +210,12 @@ export function getZoneCliffContext(zone: WorldZoneData): ZoneCliffContext {
 
 function evalCornerWeight(
   idx: number, slope: Float32Array, T: Uint8Array | number[], clearance: Float32Array, minSl: number,
-  H?: Float32Array | number[], wallSupport?: Uint8Array, rockStyle: RockVisualStyle = 'classic', effMtn: 'broad_planar' | 'pure_terrain' | 'full_voronoi' = 'full_voronoi',
+  H?: Float32Array | number[], effMtn: 'broad_planar' | 'pure_terrain' | 'full_voronoi' = 'full_voronoi',
 ): number {
   const sl = slope[idx];
-  if (!H || Boolean(wallSupport && wallSupport[idx]) || effMtn === 'full_voronoi') {
-    const effSl = T[idx] === 7 ? Math.max(sl, minSl * 1.14 * smoothstep(minSl * 0.50, minSl * 0.80, sl)) : sl;
-    return smoothstep(minSl * 0.72, minSl * 1.06, effSl) * smoothstep(0.38, 1.75, clearance[idx]);
-  }
-  const h = H[idx] ?? 0, lowBoost = (1 - smoothstep(24, 33, h)) * (T[idx] === 7 ? 1 : 0);
-  const effSl = lowBoost > 0.01 ? Math.max(sl, minSl * 1.06 * smoothstep(minSl * 0.64, minSl * 0.90, sl) * lowBoost) : sl;
-  const foothillHump = smoothstep(28, 38, h) * (1 - smoothstep(46, 56, h)), hiTargetSl = rockStyle === 'chiseled_slabs' ? 0.72 : 0.76;
-  const altMinSl = lerp(minSl, hiTargetSl, smoothstep(42, 56, h)) + foothillHump * 0.18;
-  let w = smoothstep(altMinSl * 0.76, altMinSl * 1.08, effSl) * smoothstep(0.38, 1.75, clearance[idx]);
-  if (effMtn === 'pure_terrain') w *= 1 - smoothstep(38, 52, h);
+  const effSl = T[idx] === 7 ? Math.max(sl, minSl * 1.14 * smoothstep(minSl * 0.50, minSl * 0.80, sl)) : sl;
+  let w = smoothstep(minSl * 0.72, minSl * 1.06, effSl) * smoothstep(0.38, 1.75, clearance[idx]);
+  if (H && effMtn === 'pure_terrain') w *= 1 - smoothstep(44, 55, H[idx] ?? 0);
   return w;
 }
 
@@ -233,7 +226,7 @@ export function selectCliffFaces(zone: WorldZoneData, filter: CliffSelectionFilt
   const H = zone.height, T = zone.tileType, minSl = filter.minSlope ?? 0.68, rockStyle = filter.rockStyle ?? 'classic', effMtn = resolveEffectiveMountainMode(rockStyle, filter.mountainMode ?? 'style');
   const x0 = Math.max(2, Math.floor(filter.bounds?.x0 ?? 2)), x1 = Math.min(W - 3, Math.ceil(filter.bounds?.x1 ?? W - 3)), z0 = Math.max(2, Math.floor(filter.bounds?.z0 ?? 2)), z1 = Math.min(D - 3, Math.ceil(filter.bounds?.z1 ?? D - 3)), out: CliffFaceSample[] = [];
   for (let gz = z0; gz <= z1; gz++) for (let gx = x0, row = gz * W; gx <= x1; gx++) {
-    const i = row + gx, w00 = evalCornerWeight(i, slope, T, clearance, minSl, H, wallSupport, rockStyle, effMtn), w10 = evalCornerWeight(i + 1, slope, T, clearance, minSl, H, wallSupport, rockStyle, effMtn), w01 = evalCornerWeight(i + W, slope, T, clearance, minSl, H, wallSupport, rockStyle, effMtn), w11 = evalCornerWeight(i + W + 1, slope, T, clearance, minSl, H, wallSupport, rockStyle, effMtn);
+    const i = row + gx, w00 = evalCornerWeight(i, slope, T, clearance, minSl, H, effMtn), w10 = evalCornerWeight(i + 1, slope, T, clearance, minSl, H, effMtn), w01 = evalCornerWeight(i + W, slope, T, clearance, minSl, H, effMtn), w11 = evalCornerWeight(i + W + 1, slope, T, clearance, minSl, H, effMtn);
     if (filter.faceMask) { if (!filter.faceMask[i]) continue; } else if (Math.max(w00, w10, w01, w11) < 0.08 || (clearance[i] < 0.45 && Math.max(clearance[i + 1], clearance[i + W], clearance[i + W + 1]) < 0.95)) continue;
     const regId = regionGrid[(gz >> 4) * regCols + (gx >> 4)] ?? 'wild_mountains'; if (filter.regionIds && !filter.regionIds.has(regId)) continue;
     const nx = snx[i], nz = snz[i], sl = slope[i], ny = 1 / Math.sqrt(sl * sl + 1), h00 = H[i], h10 = H[i + 1], h01 = H[i + W], h11 = H[i + W + 1];
@@ -251,7 +244,7 @@ interface SheetLayout { verts: SheetVert[]; quads: SheetQuad[]; skirtEdges: Arra
 interface SheetBuffers { pos: Float32Array; nrm: Float32Array; tNrm: Float32Array; col: Float32Array; meta: Float32Array; idx: Uint32Array; vCount: number; tCount: number; rockCount: number; }
 
 function buildCliffSheetLayout(
-  faces: readonly CliffFaceSample[], params: CliffGeneratorParams, step: number, isHighMtn: boolean,
+  faces: readonly CliffFaceSample[], params: CliffGeneratorParams, step: number,
   rockStyle: RockVisualStyle, effMtn: 'broad_planar' | 'pure_terrain' | 'full_voronoi', preset: CliffRockPreset,
   lodTier: 0 | 1 | 2 | 3, baseSeed: number, zone: WorldZoneData | undefined, zCtx: ZoneCliffContext | null,
 ): SheetLayout {
@@ -283,7 +276,7 @@ function buildCliffSheetLayout(
       const baseY = lerp(lerp(H[i00], H[i10], u), lerp(H[i01], H[i11], u), v), nxRaw = lerp(lerp(zCtx.snx[i00], zCtx.snx[i10], u), lerp(zCtx.snx[i01], zCtx.snx[i11], u), v);
       const nzRaw = lerp(lerp(zCtx.snz[i00], zCtx.snz[i10], u), lerp(zCtx.snz[i01], zCtx.snz[i11], u), v), nLen = Math.hypot(nxRaw, nzRaw) || 1;
       const sl = lerp(lerp(zCtx.slope[i00], zCtx.slope[i10], u), lerp(zCtx.slope[i01], zCtx.slope[i11], u), v), invT = 1 / Math.sqrt(sl * sl + 1), cl = lerp(lerp(zCtx.clearance[i00], zCtx.clearance[i10], u), lerp(zCtx.clearance[i01], zCtx.clearance[i11], u), v);
-      const cw = (k: number) => evalCornerWeight(k, zCtx.slope, T, zCtx.clearance, minSl, H, zCtx.wallSupport, rockStyle, effMtn);
+      const cw = (k: number) => evalCornerWeight(k, zCtx.slope, T, zCtx.clearance, minSl, H, effMtn);
       const w = lerp(lerp(cw(i00), cw(i10), u), lerp(cw(i01), cw(i11), u), v);
       const ceilY = Math.min(zCtx.ceilingY[i00], u > 0 ? zCtx.ceilingY[i10] : 1e4, v > 0 ? zCtx.ceilingY[i01] : 1e4, u > 0 && v > 0 ? zCtx.ceilingY[i11] : 1e4), nx = nxRaw / nLen, nz = nzRaw / nLen;
       sv = { wx, wz, baseY, nx, nz, tnx: nx * sl * invT, tny: invT, tnz: nz * sl * invT, slope: sl, w, clearance: cl, ceilY, regId: zCtx.regionGrid[(gz >> 4) * zCtx.regCols + (gx >> 4)] ?? f.regionId, blkId: 0, macEdge: 1, blkEdge: 1, uBed: 0, px: wx, py: baseY, pz: wz };
@@ -291,17 +284,16 @@ function buildCliffSheetLayout(
     const id = verts.length; verts.push(sv); vertMap.set(key, id); return id;
   };
   const quads: SheetQuad[] = []; for (const q of quadMap.values()) quads.push({ a: getOrCreateVert(q.qx, q.qz, q.f), b: getOrCreateVert(q.qx + 1, q.qz, q.f), c: getOrCreateVert(q.qx, q.qz + 1, q.f), d: getOrCreateVert(q.qx + 1, q.qz + 1, q.f), qx: q.qx, qz: q.qz });
-  const splitY = isChis ? 42 : 44, perimKind = new Uint8Array(verts.length), nearCrest = new Uint8Array(verts.length), nearToe = new Uint8Array(verts.length), skirtEdges: Array<[number, number]> = [];
+  const perimKind = new Uint8Array(verts.length), nearCrest = new Uint8Array(verts.length), nearToe = new Uint8Array(verts.length), skirtEdges: Array<[number, number]> = [];
   const hasWorldQuad = (nqx: number, nqz: number): boolean => {
     if (!zone || !zCtx) return false;
-    const W = zCtx.W, D = zCtx.D, H = zone.height, T = zone.tileType, cw = (k: number) => evalCornerWeight(k, zCtx.slope, T, zCtx.clearance, minSl, H, zCtx.wallSupport, rockStyle, effMtn);
+    const W = zCtx.W, D = zCtx.D, H = zone.height, T = zone.tileType, cw = (k: number) => evalCornerWeight(k, zCtx.slope, T, zCtx.clearance, minSl, H, effMtn);
     for (let dz = 0; dz < stepInt; dz++) for (let dx = 0; dx < stepInt; dx++) {
       const gx = nqx * stepInt + dx, gz = nqz * stepInt + dz; if (gx < 2 || gx > W - 3 || gz < 2 || gz > D - 3) continue;
       const i = gz * W + gx; if (zCtx.clearance[i] < 0.45 && Math.max(zCtx.clearance[i + 1], zCtx.clearance[i + W], zCtx.clearance[i + W + 1]) < 0.95) continue;
       if (Math.max(cw(i), cw(i + 1), cw(i + W), cw(i + W + 1)) < 0.08) continue;
-      if (effMtn === 'full_voronoi') return true;
-      const ws = Boolean(zCtx.wallSupport[i] || zCtx.wallSupport[i + 1] || zCtx.wallSupport[i + W] || zCtx.wallSupport[i + W + 1]), wy = (H[i] + H[i + 1] + H[i + W] + H[i + W + 1]) * 0.25;
-      if (isHighMtn ? (!ws && wy >= splitY) : (ws || wy < splitY)) return true;
+      if (effMtn === 'pure_terrain' && (H[i] + H[i + 1] + H[i + W] + H[i + W + 1]) * 0.25 >= 56) continue;
+      return true;
     }
     return false;
   };
@@ -319,23 +311,24 @@ function buildCliffSheetLayout(
   }
 
   const visitedBlocks = new Set<number>(), densSqrt = Math.sqrt(Math.max(0.35, params.density));
-  const slabScaleMul = isHighMtn ? (isChis ? 4.2 : isPaint ? 3.4 : 3.2) : (isChis ? 1.65 : 1.0);
-  const protMul = isHighMtn ? (isChis ? 0.22 : isPaint ? 0.24 : 0.26) : (isClassic ? 1.0 : rockStyle === 'textured_limestone' ? 0.90 : isStrat ? 0.86 : isChis ? 0.84 : 0.88);
-  const fissOptMul = isHighMtn ? (isChis ? 0.14 : isPaint ? 0.16 : 0.18) : (isStrat ? 0.70 : isChis ? 0.34 : isPaint ? 0.62 : rockStyle === 'textured_limestone' ? 0.86 : 1.0);
-  const strataOptMul = isHighMtn ? (isChis ? 0.22 : isPaint ? 0.46 : 0.38) : (isStrat ? 1.18 : isPaint ? 1.12 : isChis ? 0.72 : 1.0);
-  const basePushOffset = isHighMtn ? 0.14 : 0.42;
+  const baseSlabMul = isChis ? 1.38 : 1.0, baseProtMul = isClassic ? 1.0 : rockStyle === 'textured_limestone' ? 0.96 : isStrat ? 0.92 : 0.94;
+  const baseFissMul = isStrat ? 0.78 : isChis ? 0.56 : isPaint ? 0.72 : rockStyle === 'textured_limestone' ? 0.92 : 1.0;
+  const baseStrataMul = isStrat ? 1.15 : isPaint ? 1.08 : isChis ? 0.85 : 1.0;
   for (let i = 0; i < verts.length; i++) {
     const sv = verts[i], regInfo = preset === 'auto_regional' ? (REGION_STYLE_MAP[sv.regId] ?? REGION_STYLE_MAP.wild_mountains) : null;
+    const hiBroad = effMtn === 'broad_planar' ? smoothstep(46, 82, sv.baseY) : 0;
+    const slabScaleMul = lerp(baseSlabMul, 2.2, hiBroad), protMul = lerp(baseProtMul, 0.58, hiBroad);
+    const fissOptMul = lerp(baseFissMul, 0.42, hiBroad), strataOptMul = lerp(baseStrataMul, 0.55, hiBroad);
     const effScale = params.blockScale * (regInfo ? regInfo.blockScaleMul : 1.0) * slabScaleMul;
-    const effSharp = clamp(params.cleavageSharpness * (regInfo ? regInfo.sharpMul : 1.0) * (isChis ? 1.12 : isStrat ? 0.72 : 1.0), 0.2, 1.0);
+    const effSharp = clamp(params.cleavageSharpness * (regInfo ? regInfo.sharpMul : 1.0) * (isChis ? 1.08 : isStrat ? 0.76 : 1.0), 0.2, 1.0);
     const effTilt = params.strataTilt + (regInfo ? regInfo.tiltAdd : 0);
     const effFiss = clamp(params.fissureDepth * (regInfo ? regInfo.fissMul : 1.0) * fissOptMul, 0, 1.35);
     const effStrata = clamp(params.strataStepping * (regInfo ? regInfo.strataMul : 1.0) * strataOptMul, 0, 1.15);
     const pAsp = regInfo ? regInfo.pillarAspect : (preset === 'alpine_frost' ? 3.1 : preset === 'granite_boulders' ? 1.7 : 2.35);
-    const { wx, baseY, wz, nx, nz, w } = sv, tx = -nz, tz = nx, lowW = fbm3(wx * 0.042, baseY * 0.036, wz * 0.042, baseSeed + 17), warpAmp = isHighMtn ? 0.65 : 1.65;
-    const wxW = wx + lowW * warpAmp, wyW = baseY + fbm3(wx * 0.04, baseY * 0.04, wz * 0.04, baseSeed + 61) * (isHighMtn ? 0.55 : 1.25), wzW = wz + fbm3(wx * 0.042, baseY * 0.036, wz * 0.042, baseSeed + 109) * warpAmp;
+    const { wx, baseY, wz, nx, nz, w } = sv, tx = -nz, tz = nx, lowW = fbm3(wx * 0.042, baseY * 0.036, wz * 0.042, baseSeed + 17), warpAmp = lerp(1.65, 1.05, hiBroad);
+    const wxW = wx + lowW * warpAmp, wyW = baseY + fbm3(wx * 0.04, baseY * 0.04, wz * 0.04, baseSeed + 61) * lerp(1.25, 0.85, hiBroad), wzW = wz + fbm3(wx * 0.042, baseY * 0.036, wz * 0.042, baseSeed + 109) * warpAmp;
     const sMacH = 8.4 * effScale, sMacV = sMacH * pAsp, vMac = voronoi3(wxW / sMacH, wyW / sMacV, wzW / sMacH, baseSeed + 313, _vOutA);
-    const macEdge = clamp((vMac.d2 - vMac.d1) * 1.75, 0, 1), macRelief = 0.28 + hashInt(vMac.id1, 11) * 0.92, macFault = (hashInt(vMac.id1, 19) - 0.5) * (isHighMtn ? 2.4 : 5.2);
+    const macEdge = clamp((vMac.d2 - vMac.d1) * 1.75, 0, 1), macRelief = 0.28 + hashInt(vMac.id1, 11) * 0.92, macFault = (hashInt(vMac.id1, 19) - 0.5) * lerp(5.2, 3.4, hiBroad);
     const dSc = effScale / densSqrt, sBlkH = 3.65 * dSc, sBlkV = 5.75 * dSc, vBlk = voronoi3(wxW / sBlkH, wyW / sBlkV, wzW / sBlkH, baseSeed + 733, _vOutB);
     visitedBlocks.add(vBlk.id1);
     const blkEdge = clamp((vBlk.d2 - vBlk.d1) * 2.25, 0, 1), blkDepth = (hashInt(vBlk.id1, 23) - 0.26) * 0.96;
@@ -343,20 +336,17 @@ function buildCliffSheetLayout(
     const relTang = clamp((wxW - vBlk.cx * sBlkH) * tx + (wzW - vBlk.cz * sBlkH) * tz, -3.2 * dSc, 3.2 * dSc), relVert = clamp(wyW - vBlk.cy * sBlkV, -4.0 * dSc, 4.0 * dSc);
     const planarSlab = (blkDepth + relTang * tiltTang + relVert * tiltVert) * smoothstep(0.0, 0.22, blkEdge);
     const buttressPush = 0.36 + 1.05 * macRelief * smoothstep(0.06, 0.76, macEdge);
-    const bedH = 4.20 * (isHighMtn ? params.blockScale * 2.1 : params.blockScale), bedCoord = (baseY + (wx * 0.82 + wz * 0.57) * effTilt + macFault + lowW * 2.2) / bedH, uBed = bedCoord - Math.floor(bedCoord);
-    const riser = uBed < 0.80 ? (uBed / 0.80) : 1.0 - smoothstep(0.82, 0.98, uBed), strataOut = (riser - 0.34) * effStrata * 1.08 * (isHighMtn ? 0.55 : params.blockScale);
-    const strataY = (0.5 - uBed) * smoothstep(0.76, 0.94, uBed) * effStrata * 0.62 * (isHighMtn ? 0.35 : params.blockScale);
+    const bedH = 4.20 * params.blockScale * lerp(1.0, 1.55, hiBroad), bedCoord = (baseY + (wx * 0.82 + wz * 0.57) * effTilt + macFault + lowW * 2.2) / bedH, uBed = bedCoord - Math.floor(bedCoord);
+    const riser = uBed < 0.80 ? (uBed / 0.80) : 1.0 - smoothstep(0.82, 0.98, uBed), strataOut = (riser - 0.34) * effStrata * 1.08 * params.blockScale;
+    const strataY = (0.5 - uBed) * smoothstep(0.76, 0.94, uBed) * effStrata * 0.62 * params.blockScale;
     const gullyCut = Math.pow(1 - smoothstep(0.0, 0.28, macEdge), 1.50) * effFiss * 1.15, crackCut = Math.pow(1 - smoothstep(0.0, 0.21, blkEdge), 1.55) * effFiss * 0.58;
     const seamCut = smoothstep(0.87, 0.96, uBed) * (1 - smoothstep(0.96, 1.0, uBed)) * effStrata * 0.42;
-    const rawOut = Math.max(isHighMtn ? 0.06 : 0.10, (basePushOffset + (buttressPush + planarSlab * (isHighMtn ? 0.45 : 0.90) + strataOut - gullyCut - crackCut - seamCut) * params.protrusion * protMul) * clamp(0.80 + sv.slope * 0.22, 0.84, 1.52));
-    const safeOut = sv.clearance < 3.0 ? Math.min(rawOut, Math.max(0.08, sv.clearance - 0.55)) : rawOut, pk = perimKind[i];
-    if (isClassic) { const fo = lerp(-0.08, safeOut, w); sv.px = wx + nx * fo; sv.py = Math.min(sv.ceilY, baseY + (strataY + planarSlab * (isHighMtn ? 0.08 : 0.20) * effSharp) * w - (1 - w) * 0.05); sv.pz = wz + nz * fo; }
-    else if (pk === 2) { const fo = 0.015 + safeOut * Math.min(w, 0.06) * 0.35; sv.px = wx + nx * fo; sv.py = Math.min(sv.ceilY, baseY + 0.015); sv.pz = wz + nz * fo; }
-    else if (pk === 1) { const eW = Math.min(w, isChis ? 0.28 : 0.36), fo = lerp(0.02, safeOut, eW); sv.px = wx + nx * fo; sv.py = Math.min(sv.ceilY, baseY + (strataY + planarSlab * 0.12 * effSharp) * eW); sv.pz = wz + nz * fo; }
-    else { const eW = nearCrest[i] ? w * (isChis ? 0.72 : 0.82) : w, fo = lerp(-0.06, safeOut, eW); sv.px = wx + nx * fo; sv.py = Math.min(sv.ceilY, baseY + (strataY + planarSlab * (isHighMtn ? 0.08 : 0.20) * effSharp) * eW - (1 - eW) * 0.04); sv.pz = wz + nz * fo; }
+    const rawOut = Math.max(0.10, (0.42 + (buttressPush + planarSlab * lerp(0.90, 0.65, hiBroad) + strataOut - gullyCut - crackCut - seamCut) * params.protrusion * protMul) * clamp(0.80 + sv.slope * 0.22, 0.84, 1.52));
+    const safeOut = sv.clearance < 3.0 ? Math.min(rawOut, Math.max(0.08, sv.clearance - 0.55)) : rawOut, fo = lerp(-0.08, safeOut, w);
+    sv.px = wx + nx * fo; sv.py = Math.min(sv.ceilY, baseY + (strataY + planarSlab * 0.20 * effSharp) * w - (1 - w) * 0.05); sv.pz = wz + nz * fo;
     sv.blkId = vBlk.id1; sv.macEdge = macEdge; sv.blkEdge = blkEdge; sv.uBed = uBed;
   }
-  const talusJobs: TalusJob[] = [], talusScale = isHighMtn ? 0 : (isChis ? 0.35 : isPaint ? 0.45 : isStrat ? 0.55 : rockStyle === 'textured_limestone' ? 0.65 : 1.0);
+  const talusJobs: TalusJob[] = [], talusScale = isChis ? 0.40 : isPaint ? 0.45 : isStrat ? 0.55 : rockStyle === 'textured_limestone' ? 0.65 : 1.0;
   if (lodTier === 0 && params.talusAmount * talusScale > 0.05) {
     for (let i = 0; i < faces.length; i++) {
       const f = faces[i]; if (!f.isToe || f.clearance < 1.75 || ((f.gx + f.gz) & 1) !== 0 || noise3(f.wx * 0.14, f.wy * 0.14, f.wz * 0.14, baseSeed + 911) < 0.08) continue;
@@ -370,15 +360,15 @@ function buildCliffSheetLayout(
 }
 
 function buildCliffSheetBuffers(
-  faces: readonly CliffFaceSample[], params: CliffGeneratorParams, step: number, isHighMtn: boolean,
+  faces: readonly CliffFaceSample[], params: CliffGeneratorParams, step: number,
   rockStyle: RockVisualStyle, effMtn: 'broad_planar' | 'pure_terrain' | 'full_voronoi', preset: CliffRockPreset,
   lodTier: 0 | 1 | 2 | 3, baseSeed: number, snowY: number, zone: WorldZoneData | undefined, zCtx: ZoneCliffContext | null, defPal: CliffPalette,
 ): SheetBuffers {
   const minSl = params.slopeThreshold, stepInt = Math.max(1, Math.round(step)), isClassic = rockStyle === 'classic';
   const isChis = rockStyle === 'chiseled_slabs', isStrat = rockStyle === 'stratified_karst', isPaint = rockStyle === 'painterly_gouache';
-  const fissOptMul = isHighMtn ? (isChis ? 0.14 : isPaint ? 0.16 : 0.18) : (isStrat ? 0.70 : isChis ? 0.34 : isPaint ? 0.62 : rockStyle === 'textured_limestone' ? 0.86 : 1.0);
-  const strataOptMul = isHighMtn ? (isChis ? 0.22 : isPaint ? 0.46 : 0.38) : (isStrat ? 1.18 : isPaint ? 1.12 : isChis ? 0.72 : 1.0);
-  const { verts, quads, skirtEdges, perimKind, nearCrest, nearToe, talusJobs, rockCount } = buildCliffSheetLayout(faces, params, step, isHighMtn, rockStyle, effMtn, preset, lodTier, baseSeed, zone, zCtx);
+  const fissOptMul = isStrat ? 0.78 : isChis ? 0.56 : isPaint ? 0.72 : rockStyle === 'textured_limestone' ? 0.92 : 1.0;
+  const strataOptMul = isStrat ? 1.15 : isPaint ? 1.08 : isChis ? 0.85 : 1.0;
+  const { verts, quads, skirtEdges, perimKind, nearCrest, nearToe, talusJobs, rockCount } = buildCliffSheetLayout(faces, params, step, rockStyle, effMtn, preset, lodTier, baseSeed, zone, zCtx);
   const skirtVertMap = new Map<number, number>(), skirtBase = verts.length, skirtOrigIdx: number[] = [];
   const getSkirtVert = (vi: number): number => { let si = skirtVertMap.get(vi); if (si === undefined) { si = skirtBase + skirtOrigIdx.length; skirtOrigIdx.push(vi); skirtVertMap.set(vi, si); } return si; };
   for (let i = 0; i < skirtEdges.length; i++) { getSkirtVert(skirtEdges[i][0]); getSkirtVert(skirtEdges[i][1]); }
@@ -389,10 +379,8 @@ function buildCliffSheetBuffers(
   for (let i = 0; i < verts.length; i++) { const sv = verts[i], o = i * 3; posArr[o] = sv.px; posArr[o + 1] = sv.py; posArr[o + 2] = sv.pz; tNrmArr[o] = sv.tnx; tNrmArr[o + 1] = sv.tny; tNrmArr[o + 2] = sv.tnz; }
   const skirtInset = stepInt >= 2 ? 0.65 : 0.42, skirtDrop = stepInt >= 2 ? 0.62 : 0.36;
   for (let i = 0; i < skirtOrigIdx.length; i++) {
-    const srcI = skirtOrigIdx[i], sv = verts[srcI], pk = perimKind[srcI], o = (skirtBase + i) * 3;
-    if (!isClassic && pk === 2) { posArr[o] = sv.wx - sv.nx * 0.24; posArr[o + 1] = sv.baseY - 0.18; posArr[o + 2] = sv.wz - sv.nz * 0.24; }
-    else if (!isClassic && pk === 1) { posArr[o] = sv.wx + sv.nx * 0.06; posArr[o + 1] = sv.baseY - 0.22; posArr[o + 2] = sv.wz + sv.nz * 0.06; }
-    else { posArr[o] = sv.px - sv.nx * skirtInset; posArr[o + 1] = sv.py - skirtDrop; posArr[o + 2] = sv.pz - sv.nz * skirtInset; }
+    const srcI = skirtOrigIdx[i], sv = verts[srcI], o = (skirtBase + i) * 3;
+    posArr[o] = sv.px - sv.nx * skirtInset; posArr[o + 1] = sv.py - skirtDrop; posArr[o + 2] = sv.pz - sv.nz * skirtInset;
     tNrmArr[o] = sv.tnx; tNrmArr[o + 1] = sv.tny; tNrmArr[o + 2] = sv.tnz;
   }
   let idxO = 0;
@@ -420,10 +408,10 @@ function buildCliffSheetBuffers(
     const effFiss = clamp(params.fissureDepth * (regInfo ? regInfo.fissMul : 1.0) * fissOptMul, 0, 1.35), effMoss = clamp(params.mossCap * (regInfo ? regInfo.mossMul : 1.0), 0, 1.15);
     const effStrata = clamp(params.strataStepping * (regInfo ? regInfo.strataMul : 1.0) * strataOptMul, 0, 1.15);
     const cBase = hexRgb(pal.base), cHi = hexRgb(pal.hi), cLo = hexRgb(pal.lo), cCrev = hexRgb(pal.crevice), cAcc = hexRgb(pal.accent), cTurf = hexRgb(pal.turf), cTurfHi = hexRgb(pal.turfHi);
-    const fNoise = fbm3(sv.px * 0.11, sv.py * 0.11, sv.pz * 0.11, baseSeed + 311), blkTone = (hashInt(sv.blkId, 47) - 0.5) * (isHighMtn ? 0.09 : 0.16);
+    const fNoise = fbm3(sv.px * 0.11, sv.py * 0.11, sv.pz * 0.11, baseSeed + 311), blkTone = (hashInt(sv.blkId, 47) - 0.5) * 0.16;
     const sunDot = vnx * 0.36 + vny * 0.62 + vnz * 0.56, tHi = smoothstep(-0.18, 0.66, sunDot * 0.88 + fNoise * 0.09 + blkTone), tLo = smoothstep(-0.88, 0.12, sunDot * 0.58 + vny * 0.38 + 0.28);
     let r = lerp(cLo[0], lerp(cBase[0], cHi[0], tHi), tLo), g = lerp(cLo[1], lerp(cBase[1], cHi[1], tHi), tLo), bl = lerp(cLo[2], lerp(cBase[2], cHi[2], tHi), tLo);
-    const crevW = clamp((1 - smoothstep(0.0, 0.30, sv.macEdge)) * (0.26 + effFiss * 0.26) + (1 - smoothstep(0.0, 0.22, sv.blkEdge)) * (0.16 + effFiss * 0.22) + smoothstep(0.86, 0.96, sv.uBed) * (0.14 + effStrata * 0.20), 0, isHighMtn ? 0.28 : 0.56);
+    const crevW = clamp((1 - smoothstep(0.0, 0.30, sv.macEdge)) * (0.26 + effFiss * 0.26) + (1 - smoothstep(0.0, 0.22, sv.blkEdge)) * (0.16 + effFiss * 0.22) + smoothstep(0.86, 0.96, sv.uBed) * (0.14 + effStrata * 0.20), 0, 0.56);
     const accW = smoothstep(0.16, 0.76, fNoise + 0.18) * (isClassic ? 0.20 : 0.26);
     r = lerp(lerp(r, cCrev[0], crevW), cAcc[0], accW); g = lerp(lerp(g, cCrev[1], crevW), cAcc[1], accW); bl = lerp(lerp(bl, cCrev[2], crevW), cAcc[2], accW);
     const upShelf = smoothstep(isClassic ? 0.73 : 0.70, isClassic ? 0.90 : 0.89, vny), rimTurf = (1 - smoothstep(minSl * 0.72, minSl * 1.04, sv.slope)) * smoothstep(isClassic ? 0.45 : 0.42, isClassic ? 0.85 : 0.84, vny) * (isClassic ? 0.78 : 0.82);
@@ -436,10 +424,11 @@ function buildCliffSheetBuffers(
     } else {
       if (sv.py >= snowY - 4) { const sW = clamp(Math.max(upShelf * 0.94, rimTurf * 0.55, smoothstep(0.48, 0.82, vny) * 0.72) * smoothstep(snowY - 4, snowY + 14, sv.py), 0, 0.90); r = lerp(r, 0.91, sW); g = lerp(g, 0.93, sW); bl = lerp(bl, 0.97, sW); }
       const pk = perimKind[i], shelfTurf = upShelf * effMoss * smoothstep(-0.36, 0.28, fNoise + 0.26) * 0.92;
-      const lowWeightFade = (1 - smoothstep(0.06, 0.56, sv.w)) * smoothstep(-0.05, 0.55, vny);
-      const perimGrass = pk === 2 ? 0.96 : pk === 1 ? (isPaint ? 0.74 : 0.68) : nearCrest[i] ? (isChis ? 0.34 : 0.42) * smoothstep(-0.12, 0.62, vny) + 0.12 : nearToe[i] ? 0.18 * smoothstep(-0.25, 0.45, fNoise) : 0;
-      groundBlend = clamp(Math.max(shelfTurf, rimTurf * 1.06, lowWeightFade * 0.88, perimGrass) * snowFade, 0, 0.98);
-      toeAO = clamp(Math.max((1 - smoothstep(0.06, 0.50, sv.w)) * (1 - smoothstep(0.55, 0.88, vny)) * 0.72, pk === 1 ? 0.80 : nearToe[i] ? 0.34 : 0) * snowFade, 0, 0.86);
+      const lowWeightFade = (1 - smoothstep(0.06, 0.52, sv.w)) * smoothstep(-0.05, 0.55, vny);
+      const gentleRim = !zone ? 0.96 : (1 - smoothstep(minSl * 0.88, minSl * 1.38, sv.slope)) * smoothstep(0.60, 1.75, sv.clearance);
+      const perimGrass = (pk === 2 ? 0.94 : pk === 1 ? (isPaint ? 0.74 : 0.68) : nearCrest[i] ? (isChis ? 0.34 : 0.42) * smoothstep(-0.12, 0.62, vny) + 0.10 : nearToe[i] ? 0.18 * smoothstep(-0.25, 0.45, fNoise) : 0) * gentleRim;
+      groundBlend = clamp(Math.max(shelfTurf, rimTurf * 1.04, lowWeightFade * 0.84, perimGrass) * snowFade, 0, 0.96);
+      toeAO = clamp(Math.max((1 - smoothstep(0.06, 0.50, sv.w)) * (1 - smoothstep(0.55, 0.88, vny)) * 0.72, pk === 1 ? 0.74 : nearToe[i] ? 0.32 : 0) * snowFade, 0, 0.86);
     }
     const sm = clamp(0.97 + blkTone * 0.60 + fNoise * 0.04, 0.76, 1.12);
     colArr[o] = srgbLin(clamp(r * sm, 0, 1)); colArr[o + 1] = srgbLin(clamp(g * sm, 0, 1)); colArr[o + 2] = srgbLin(clamp(bl * sm, 0, 1));
@@ -450,8 +439,8 @@ function buildCliffSheetBuffers(
     nrmArr[dstO] = nrmArr[srcO]; nrmArr[dstO + 1] = nrmArr[srcO + 1]; nrmArr[dstO + 2] = nrmArr[srcO + 2];
     const skDim = !isClassic && pk > 0 ? 1.0 : 0.78;
     colArr[dstO] = colArr[srcO] * skDim; colArr[dstO + 1] = colArr[srcO + 1] * skDim; colArr[dstO + 2] = colArr[srcO + 2] * skDim;
-    const snowFade = 1 - smoothstep(snowY - 6, snowY + 4, sv.py);
-    metaArr[dstM] = isClassic ? 0 : pk > 0 ? 0.98 * snowFade : metaArr[srcI * 4];
+    const snowFade = 1 - smoothstep(snowY - 6, snowY + 4, sv.py), skirtBlend = (!zone || sv.clearance >= 1.15) ? 0.94 : 0.28;
+    metaArr[dstM] = isClassic ? 0 : pk > 0 ? skirtBlend * snowFade : metaArr[srcI * 4];
     metaArr[dstM + 1] = isClassic ? 0 : pk > 0 ? (pk === 1 ? 0.45 : 0.08) * snowFade : metaArr[srcI * 4 + 1];
     metaArr[dstM + 2] = metaArr[srcI * 4 + 2]; metaArr[dstM + 3] = metaArr[srcI * 4 + 3];
   }
@@ -490,15 +479,10 @@ export function bakeChunkProceduralRockMask(
   const cSz0 = cz * chunkSize * 2, cSz1 = Math.min(subD - 1, (cz + 1) * chunkSize * 2 - 1);
   const faces = selectCliffFaces(zone, { bounds: { x0: Math.max(2, cx * chunkSize - 3), z0: Math.max(2, cz * chunkSize - 3), x1: Math.min(W - 3, (cx + 1) * chunkSize + 2), z1: Math.min(D - 3, (cz + 1) * chunkSize + 2) }, minSlope: cfg.params.slopeThreshold, rockStyle: cfg.rockStyle, mountainMode: cfg.mountainMode });
   if (faces.length === 0) return;
-  const zCtx = getZoneCliffContext(zone), effMtn = resolveEffectiveMountainMode(cfg.rockStyle, cfg.mountainMode), lowStep = cfg.rockStyle === 'chiseled_slabs' ? 2.0 : 1.0;
-  const layouts: SheetLayout[] = [];
-  if (effMtn === 'full_voronoi') layouts.push(buildCliffSheetLayout(faces, cfg.params, lowStep, false, cfg.rockStyle, effMtn, cfg.preset, 0, 1310, zone, zCtx));
-  else {
-    const splitY = cfg.rockStyle === 'chiseled_slabs' ? 42 : 44, lowFaces: CliffFaceSample[] = [], highFaces: CliffFaceSample[] = [];
-    for (let i = 0; i < faces.length; i++) { const f = faces[i]; if (f.isWallSupport || f.wy < splitY) lowFaces.push(f); else if (effMtn === 'broad_planar') highFaces.push(f); }
-    if (lowFaces.length > 0) layouts.push(buildCliffSheetLayout(lowFaces, cfg.params, lowStep, false, cfg.rockStyle, effMtn, cfg.preset, 0, 1310, zone, zCtx));
-    if (highFaces.length > 0) layouts.push(buildCliffSheetLayout(highFaces, cfg.params, cfg.rockStyle === 'chiseled_slabs' ? 6.0 : 4.0, true, cfg.rockStyle, effMtn, cfg.preset, 0, 1310, zone, zCtx));
-  }
+  const zCtx = getZoneCliffContext(zone), effMtn = resolveEffectiveMountainMode(cfg.rockStyle, cfg.mountainMode);
+  const activeFaces = effMtn === 'pure_terrain' ? faces.filter((f) => f.wy < 56) : faces;
+  if (activeFaces.length === 0) return;
+  const layouts: SheetLayout[] = [buildCliffSheetLayout(activeFaces, cfg.params, 1.0, cfg.rockStyle, effMtn, cfg.preset, 0, 1310, zone, zCtx)];
   const rasterTri = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx2: number, cy2: number, cz2: number) => {
     const sx0 = Math.max(cSx0, Math.floor(Math.min(ax, bx, cx2) * 2)), sx1 = Math.min(cSx1, Math.floor(Math.max(ax, bx, cx2) * 2));
     const sz0 = Math.max(cSz0, Math.floor(Math.min(az, bz, cz2) * 2)), sz1 = Math.min(cSz1, Math.floor(Math.max(az, bz, cz2) * 2));
@@ -549,31 +533,17 @@ export function generateCliffGeometryFromSelection(
   const preset = opts.preset ?? 'auto_regional';
   if (preset === 'terrain_only' || faces.length === 0) return { geometry: new THREE.BufferGeometry(), rockCount: 0, triCount: 0, nearCliffTris: 0, highMountainTris: 0 };
   const lodTier = opts.lodTier ?? 0, baseSeed = opts.seed ?? 1310, snowY = opts.snowLineY ?? 68.5, rockStyle = opts.rockStyle ?? 'classic', effMtn = resolveEffectiveMountainMode(rockStyle, opts.mountainMode ?? 'style');
+  const activeFaces = effMtn === 'pure_terrain' ? faces.filter((f) => f.wy < 56) : faces;
+  if (activeFaces.length === 0) return { geometry: new THREE.BufferGeometry(), rockCount: 0, triCount: 0, nearCliffTris: 0, highMountainTris: 0 };
   const zone = opts.zone, zCtx = zone ? getZoneCliffContext(zone) : null, defPal = (CLIFF_PRESET_MAP[preset] ?? CLIFF_PRESET_MAP.auto_regional).palette;
-  const lodStep = lodTier <= 1 ? 1.0 : lodTier === 2 ? 2.0 : 4.0, lowStep = rockStyle === 'chiseled_slabs' ? Math.max(2.0, lodStep) : lodStep;
-  const sheets: SheetBuffers[] = []; let nearCliffTris = 0, highMountainTris = 0;
-  if (effMtn === 'full_voronoi') {
-    const s = buildCliffSheetBuffers(faces, params, lowStep, false, rockStyle, effMtn, preset, lodTier, baseSeed, snowY, zone, zCtx, defPal); sheets.push(s);
-    let hiC = 0; for (let i = 0; i < faces.length; i++) if (faces[i].wy >= 44 && !faces[i].isWallSupport) hiC++;
-    highMountainTris = Math.round(s.tCount * (hiC / faces.length)); nearCliffTris = s.tCount - highMountainTris;
-  } else {
-    const splitY = rockStyle === 'chiseled_slabs' ? 42 : 44, lowFaces: CliffFaceSample[] = [], highFaces: CliffFaceSample[] = [];
-    for (let i = 0; i < faces.length; i++) { const f = faces[i]; if (f.isWallSupport || f.wy < splitY) lowFaces.push(f); else if (effMtn === 'broad_planar') highFaces.push(f); }
-    if (lowFaces.length > 0) { const s = buildCliffSheetBuffers(lowFaces, params, lowStep, false, rockStyle, effMtn, preset, lodTier, baseSeed, snowY, zone, zCtx, defPal); sheets.push(s); nearCliffTris += s.tCount; }
-    if (highFaces.length > 0) { const s = buildCliffSheetBuffers(highFaces, params, rockStyle === 'chiseled_slabs' ? Math.max(6.0, lodStep) : Math.max(4.0, lodStep), true, rockStyle, effMtn, preset, lodTier, baseSeed, snowY, zone, zCtx, defPal); sheets.push(s); highMountainTris += s.tCount; }
-  }
-  let totalV = 0, totalI = 0, totalRocks = 0; for (const s of sheets) { totalV += s.vCount; totalI += s.idx.length; totalRocks += s.rockCount; }
-  if (totalV === 0 || totalI === 0) return { geometry: new THREE.BufferGeometry(), rockCount: 0, triCount: 0, nearCliffTris: 0, highMountainTris: 0 };
-  let posOut: Float32Array, nrmOut: Float32Array, tNrmOut: Float32Array, colOut: Float32Array, metaOut: Float32Array, idxOut: Uint32Array;
-  if (sheets.length === 1) ({ pos: posOut, nrm: nrmOut, tNrm: tNrmOut, col: colOut, meta: metaOut, idx: idxOut } = sheets[0]);
-  else {
-    posOut = new Float32Array(totalV * 3); nrmOut = new Float32Array(totalV * 3); tNrmOut = new Float32Array(totalV * 3); colOut = new Float32Array(totalV * 3); metaOut = new Float32Array(totalV * 4); idxOut = new Uint32Array(totalI);
-    let vOff = 0, iOff = 0;
-    for (const s of sheets) { posOut.set(s.pos, vOff * 3); nrmOut.set(s.nrm, vOff * 3); tNrmOut.set(s.tNrm, vOff * 3); colOut.set(s.col, vOff * 3); metaOut.set(s.meta, vOff * 4); for (let k = 0; k < s.idx.length; k++) idxOut[iOff + k] = s.idx[k] + vOff; vOff += s.vCount; iOff += s.idx.length; }
-  }
+  const step = lodTier <= 1 ? 1.0 : lodTier === 2 ? 2.0 : 4.0;
+  const s = buildCliffSheetBuffers(activeFaces, params, step, rockStyle, effMtn, preset, lodTier, baseSeed, snowY, zone, zCtx, defPal);
+  if (s.vCount === 0 || s.idx.length === 0) return { geometry: new THREE.BufferGeometry(), rockCount: 0, triCount: 0, nearCliffTris: 0, highMountainTris: 0 };
+  let hiC = 0; for (let i = 0; i < activeFaces.length; i++) if (activeFaces[i].wy >= 44 && !activeFaces[i].isWallSupport) hiC++;
+  const highMountainTris = Math.round(s.tCount * (hiC / activeFaces.length)), nearCliffTris = s.tCount - highMountainTris;
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(posOut, 3)); geometry.setAttribute('normal', new THREE.BufferAttribute(nrmOut, 3)); geometry.setAttribute('aCliffTerrN', new THREE.BufferAttribute(tNrmOut, 3));
-  geometry.setAttribute('color', new THREE.BufferAttribute(colOut, 3)); geometry.setAttribute('aCliffMeta', new THREE.BufferAttribute(metaOut, 4));
-  geometry.setIndex(new THREE.BufferAttribute(idxOut, 1)); geometry.computeBoundingSphere();
-  return { geometry, rockCount: totalRocks, triCount: idxOut.length / 3, nearCliffTris, highMountainTris };
+  geometry.setAttribute('position', new THREE.BufferAttribute(s.pos, 3)); geometry.setAttribute('normal', new THREE.BufferAttribute(s.nrm, 3)); geometry.setAttribute('aCliffTerrN', new THREE.BufferAttribute(s.tNrm, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(s.col, 3)); geometry.setAttribute('aCliffMeta', new THREE.BufferAttribute(s.meta, 4));
+  geometry.setIndex(new THREE.BufferAttribute(s.idx, 1)); geometry.computeBoundingSphere();
+  return { geometry, rockCount: s.rockCount, triCount: s.idx.length / 3, nearCliffTris, highMountainTris };
 }
