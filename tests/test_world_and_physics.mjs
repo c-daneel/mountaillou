@@ -1442,6 +1442,27 @@ try {
     assert.ok(ntPts.length <= 16 && Math.hypot(ntPts.at(-1).x - 666, ntPts.at(-1).z - 254) <= 1.5, `North Gorge Trestle blocked (len=${ntPts.length})`);
     assertMove(phys, [{ x: 666, z: 265 }, ...ntPts], 'North Gorge Timber Trestle');
 
+    // Every overworld bridge crosses cleanly between both abutments + Comus South Gorge Bridge switchback connects directly to Comus South Gate (<= 95 steps vs 522 when severed!)
+    const BRIDGE_ASSETS = new Set(['terrain_stone_bridge', 'kit_timber_trestle_bridge', 'kit_canyon_natural_arch_bridge', 'kit_chasm_stone_bridge']);
+    let bridgesChecked = 0;
+    for (const b of ow.instances) {
+      if (!BRIDGE_ASSETS.has(b.asset)) continue;
+      bridgesChecked++;
+      const cosY = Math.cos(b.yaw), sinY = Math.sin(b.yaw);
+      const reach = (b.asset === 'terrain_stone_bridge' ? 2.2 * (b.scale || 1) : 2.8) + 2.2;
+      const p1 = phys.findNearestWalkablePoint(b.x - cosY * reach, b.z + sinY * reach, 4);
+      const p2 = phys.findNearestWalkablePoint(b.x + cosY * reach, b.z - sinY * reach, 4);
+      const pts = phys.findWorldPath(p1.x, p1.z, p2.x, p2.z, 4000);
+      assertIntegerGridPath(pts, `Bridge ${b.label || b.asset} @(${b.x.toFixed(0)},${b.z.toFixed(0)})`);
+      assert.ok(pts.length <= 24 && Math.hypot(pts.at(-1).x - p2.x, pts.at(-1).z - p2.z) <= 2.0, `Bridge @(${b.x.toFixed(0)},${b.z.toFixed(0)}) detoured (${pts.length})`);
+      assertMove(phys, [p1, ...pts], `Bridge ${b.label || b.asset} @(${b.x.toFixed(0)},${b.z.toFixed(0)})`);
+    }
+    assert.ok(bridgesChecked >= 10, `Expected >= 10 overworld bridges checked, got ${bridgesChecked}`);
+    const comusBrPts = phys.findWorldPath(631, 382, 624, 355);
+    assertIntegerGridPath(comusBrPts, 'Comus South Gorge Bridge -> Comus South Gate');
+    assert.ok(comusBrPts.length <= 95 && Math.hypot(comusBrPts.at(-1).x - 624, comusBrPts.at(-1).z - 355) <= 2.0, `Comus South Gorge switchback broken/detoured (${comusBrPts.length} > 95)`);
+    assertMove(phys, [{ x: 631, z: 382 }, ...comusBrPts], 'Comus South Gorge Bridge -> Comus South Gate');
+
     const rsReg = rMap.get('river_shrine');
     const pier = ow.instances.find((i) => i.asset === 'prop_wooden_dock_pier' && i.region === 'river_shrine');
     assert.ok(pier, 'Missing River Shrine Ferryman Timber Pier');

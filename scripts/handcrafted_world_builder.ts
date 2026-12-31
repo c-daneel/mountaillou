@@ -894,6 +894,72 @@ function gradeWatermillAndPierRamps(ctx: GeneratorContext, sites: Record<string,
   }
 }
 
+function getComusSouthSwitchbackWaypoints(endPt: [number, number], sites: Record<string, RegionSite>): Array<[number, number]> {
+  const cx = sites.comus_pastures.x, cz = sites.comus_pastures.z;
+  return [
+    [endPt[0] - 4.8, endPt[1] + 2.4],   // lower gorge bench WSW off West abutment
+    [cx - 11.5, cz + 43.8],             // ~(612.5, 382.8)
+    [cx - 21.0, cz + 43.0],             // ~(603.0, 382.0)
+    [cx - 28.5, cz + 38.5],             // ~(595.5, 377.5) western nose approach
+    [cx - 29.5, cz + 31.0],             // ~(594.5, 370.0) wide hairpin apex on open meadow
+    [cx - 23.5, cz + 26.2],             // ~(600.5, 365.2) upper terrace ENE
+    [cx - 14.5, cz + 24.8],             // ~(609.5, 363.8) >= 8.6m south of SW Pasture Buron
+    [cx - 6.0,  cz + 24.2],             // ~(618.0, 363.2) >= 8.0m south of SW Pasture Buron
+    [cx - 0.6,  cz + 21.2],             // ~(623.4, 360.2) aligned with Comus central street
+  ];
+}
+
+// Post-relaxation locked ~78m western hillside switchback connecting Comus South Gorge Bridge (bankY ~10.6m) smoothly up to Comus South Gate (hC ~29m, grade <= 0.24m/m)!
+function gradeComusSouthBridgeSwitchback(ctx: GeneratorContext, sites: Record<string, RegionSite>): void {
+  const co = sites.comus_pastures;
+  const br = ctx.bridges.find((b) => Math.hypot(b.x - 631, b.z - 382) < 18);
+  if (!co || !br) return;
+  const westEnd: [number, number] = br.endA[0] <= br.endB[0] ? br.endA : br.endB;
+  const gatePt: [number, number] = [co.x, co.z + 16.5];
+  const hC = getH(ctx, co.x, co.z + 13.5);
+  const rawPts: Array<[number, number]> = [westEnd, ...getComusSouthSwitchbackWaypoints(westEnd, sites), gatePt];
+  const smoothPts = smoothRoadPolyline(rawPts, new Set([0, rawPts.length - 1]), 3);
+  const cumLen: number[] = [0];
+  for (let k = 1; k < smoothPts.length; k++) {
+    cumLen.push(cumLen[k - 1] + Math.hypot(smoothPts[k][0] - smoothPts[k - 1][0], smoothPts[k][1] - smoothPts[k - 1][1]));
+  }
+  const totalLen = Math.max(1, cumLen[cumLen.length - 1]);
+  // Clear any stray orphaned road paint on the steep bluff between Leg 1 & Leg 2 before stamping the canonical switchback
+  for (let gz = Math.round(co.z + 27); gz <= Math.round(co.z + 39); gz++) {
+    for (let gx = Math.round(co.x - 12); gx <= Math.round(co.x + 6); gx++) {
+      const idx = gz * ctx.W + gx;
+      if (ctx.tileType[idx] === 5 && ctx.rivers.waterDistGrid[idx] > 1.5) {
+        let minD = 1e9;
+        for (const [sx, sz] of smoothPts) { const d = Math.hypot(gx - sx, gz - sz); if (d < minD) minD = d; }
+        if (minD > 3.2) { ctx.tileType[idx] = 0; ctx.roadMask[idx] = 0; }
+      }
+    }
+  }
+  for (let k = 0; k < smoothPts.length - 1; k++) {
+    const [ax, az] = smoothPts[k], [bx, bz] = smoothPts[k + 1];
+    const hA = lerp(br.bankY, hC, cumLen[k] / totalLen), hB = lerp(br.bankY, hC, cumLen[k + 1] / totalLen);
+    const steps = Math.max(8, Math.ceil(Math.hypot(bx - ax, bz - az) * 2.5));
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps, px = lerp(ax, bx, t), pz = lerp(az, bz, t), py = lerp(hA, hB, t);
+      if (ctx.rivers.waterDist(px, pz) < 0.35) continue;
+      for (let gz = Math.max(2, Math.floor(pz - 2.6)); gz <= Math.min(ctx.D - 3, Math.ceil(pz + 2.6)); gz++) {
+        for (let gx = Math.max(2, Math.floor(px - 2.6)); gx <= Math.min(ctx.W - 3, Math.ceil(px + 2.6)); gx++) {
+          const idx = gz * ctx.W + gx;
+          if (Math.hypot(gx - px, gz - pz) <= 2.6 && ctx.padLock[idx] === 1 && ctx.tileType[idx] !== 8) ctx.padLock[idx] = 0;
+        }
+      }
+      gradeBridgeAbutment(ctx, px, pz, py, 2.55, 4.6, true, true, true);
+      paintRoadDisc(ctx, px, pz, 1.90, 5, true);
+      for (let gz = Math.max(2, Math.floor(pz - 2.6)); gz <= Math.min(ctx.D - 3, Math.ceil(pz + 2.6)); gz++) {
+        for (let gx = Math.max(2, Math.floor(px - 2.6)); gx <= Math.min(ctx.W - 3, Math.ceil(px + 2.6)); gx++) {
+          const idx = gz * ctx.W + gx;
+          if (Math.hypot(gx - px, gz - pz) <= 2.6 && ctx.tileType[idx] === 7) ctx.tileType[idx] = ctx.roadMask[idx] ? 5 : 0;
+        }
+      }
+    }
+  }
+}
+
 // Stage 4A: 01 Montaillou Castrum, 01b Intact 1310 Le Castellas & 01c Chapelle Notre-Dame-de-Carnesses
 function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   const { x: cx, z: cz } = site, wh = makeWallHost(ctx);
@@ -1576,9 +1642,27 @@ function buildRoadAndBridgeNetwork(ctx: GeneratorContext, sites: Record<string, 
       const inDx = bridge.x - entryEnd[0], inDz = bridge.z - entryEnd[1], inL = Math.hypot(inDx, inDz) || 1;
       const ux = inDx / inL, uz = inDz / inL;
       // Unlocked approach ramp waypoints (12m -> 7.5m -> 3.5m); if a locked route endpoint sits within 36m & |Δh| > 7m of a bridge bank, add a lateral switchback so grade stays <= 0.25m/m!
+      let replacedToEnd = false;
       const addBankSwitchback = (endPt: [number, number], dirX: number, dirZ: number, anchorPt: [number, number], before: boolean) => {
         const dA = Math.hypot(anchorPt[0] - endPt[0], anchorPt[1] - endPt[1]);
         const dH = Math.abs(getH(ctx, anchorPt[0], anchorPt[1]) - bridge!.bankY);
+        const isComusSouth = Math.hypot(anchorPt[0] - sites.comus_pastures.x, anchorPt[1] - (sites.comus_pastures.z + 16.5)) < 8 && dH > 10.0;
+        if (isComusSouth) {
+          const loop = getComusSouthSwitchbackWaypoints(endPt, sites);
+          if (before) loop.reverse();
+          for (const p of loop) {
+            const px = clamp(p[0], 14, ctx.W - 14), pz = clamp(p[1], 14, ctx.D - 14);
+            for (let gz = Math.max(2, Math.floor(pz - 3.6)); gz <= Math.min(ctx.D - 3, Math.ceil(pz + 3.6)); gz++) {
+              for (let gx = Math.max(2, Math.floor(px - 3.6)); gx <= Math.min(ctx.W - 3, Math.ceil(px + 3.6)); gx++) {
+                const ri = gz * ctx.W + gx;
+                if (Math.hypot(gx - px, gz - pz) <= 3.6 && ctx.padLock[ri] === 1) ctx.padLock[ri] = 0;
+              }
+            }
+            processed.push([px, pz]);
+          }
+          if (!before) { processed.push(anchorPt); replacedToEnd = true; }
+          return true;
+        }
         if (dA < 36 && dH > 7.0) {
           const tx = -dirZ, tz = dirX;
           const c1x = clamp(endPt[0] + dirX * 10 + tx * 16.5, 16, ctx.W - 16), c1z = clamp(endPt[1] + dirZ * 10 + tz * 16.5, 16, ctx.D - 16);
@@ -1613,7 +1697,7 @@ function buildRoadAndBridgeNetwork(ctx: GeneratorContext, sites: Record<string, 
       if (!addBankSwitchback(exitEnd, ux, uz, rt.to, false)) {
         for (const distOut of [3.5, 7.5, 12.0]) processed.push([exitEnd[0] + ux * distOut, exitEnd[1] + uz * distOut]);
       }
-      i = endI;
+      i = replacedToEnd ? raw.length : endI;
       while (i < raw.length && Math.hypot(raw[i][0] - exitEnd[0], raw[i][1] - exitEnd[1]) < 14.0) i++;
     }
     if (!wildEndpoints.has(rt.to)) locked.add(Math.max(0, processed.length - 1));
@@ -1852,7 +1936,7 @@ function buildSilverMinesQuarry(ctx: GeneratorContext, site: RegionSite): void {
       if (w <= 0) continue;
       ctx.height[idx] = Math.max(ctx.height[idx], hMine + 14.5 * w);
       if (w > 0.14) ctx.tileType[idx] = 7;
-      if (w > 0.05) ctx.padLock[idx] = 2;
+      if (w > 0.05) { ctx.padLock[idx] = 2; ctx.roadNoGo[idx] = 2; }
     }
   }
   for (let gz = Math.max(2, Math.floor(cz - 10)); gz <= Math.min(ctx.D - 3, Math.ceil(cz + 10)); gz++) for (let gx = Math.max(2, Math.floor(cx - 10)); gx <= Math.min(ctx.W - 3, Math.ceil(cx + 10)); gx++) if ((gx - cx) ** 2 + (gz - cz) ** 2 <= 100) ctx.padLock[gz * ctx.W + gx] = 2;
@@ -3106,13 +3190,14 @@ export function buildHandcraftedOverworld(existingDungeons?: { zones?: Record<st
   gradeMontaillouGateRoads(ctx, sites.montaillou.x, sites.montaillou.z, 34.2, 32.48, 24.5, true);
   gradeGorgesNorthRimExit(ctx);
   gradeWatermillAndPierRamps(ctx, sites);
+  gradeComusSouthBridgeSwitchback(ctx, sites);
   // Flush-seal every bridge abutment onto bankY with continuous road paving (preserving relaxed bluff approach ramps!)
   for (const b of ctx.bridges) {
     const cosY = Math.cos(b.yaw), sinY = Math.sin(b.yaw), reach = b.halfLen + 0.35;
     const endAX = b.x - cosY * reach, endAZ = b.z + sinY * reach, endBX = b.x + cosY * reach, endBZ = b.z - sinY * reach;
     if (b.riverId !== 'canal') {
-      gradeBridgeAbutment(ctx, endAX, endAZ, b.bankY, 2.4, 6.8, false);
-      gradeBridgeAbutment(ctx, endBX, endBZ, b.bankY, 2.4, 6.8, false);
+      gradeBridgeAbutment(ctx, endAX, endAZ, b.bankY, 2.1, 3.4, false, false, true);
+      gradeBridgeAbutment(ctx, endBX, endBZ, b.bankY, 2.1, 3.4, false, false, true);
       for (const [ex, ez] of [[endAX, endAZ], [endBX, endBZ]] as Array<[number, number]>) {
         if (ctx.rivers.waterDist(ex, ez) >= 0.10) paintRoadDisc(ctx, ex, ez, 1.85, 5, true);
       }
