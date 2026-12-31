@@ -1356,6 +1356,146 @@ try {
     }
   });
 
+  // 22. Comprehensive Pathing & Directness Regression Suite (Montaillou-Carnesses, all 20 highways, gates, trestles/pier, all 90 buildings, NPCs, portals & 8 dungeons)
+  check('Comprehensive overworld & dungeon pathing regression: Montaillou-Carnesses, 20 highways, gates, pier/trestle, all buildings, NPCs, portals & 8 dungeons pass A* + moveCircle', () => {
+    const ow = baseWorld.zones.overworld, phys = getZonePhysics(ow);
+    const rMap = new Map(baseWorld.regions.map((r) => [r.id, r]));
+    const assertMove = (zp, pts, lbl) => {
+      assert.ok(pts && pts.length > 0, `${lbl}: empty path`);
+      let cx = pts[0].x, cz = pts[0].z;
+      for (let i = 1; i < pts.length; i++) {
+        const res = zp.moveCircle(cx, cz, pts[i].x, pts[i].z, HERO_RADIUS);
+        const err = Math.hypot(res.x - pts[i].x, res.z - pts[i].z);
+        assert.ok(err <= 0.28, `${lbl}: moveCircle stuck at step ${i} (${cx},${cz})->(${pts[i].x},${pts[i].z}), landed (${res.x.toFixed(2)},${res.z.toFixed(2)})`);
+        cx = res.x; cz = res.z;
+      }
+    };
+
+    // 22a. Montaillou South Gate -> Chapelle Notre-Dame-de-Carnesses direct road & intermediate clicks
+    for (const [lbl, sx, sz, gx, gz, maxLen] of [
+      ['Montaillou South Gate -> Carnesses road', 696, 555, 693, 585, 36],
+      ['Montaillou South Gate -> Carnesses chapel', 696, 555, 703, 585, 46],
+      ['Carnesses chapel -> Montaillou Market', 703, 585, 695, 542, 58],
+      ['South Gate -> Mid-road (695,564)', 696, 559, 695, 564, 8],
+      ['South Gate -> Mid-road (694,573)', 696, 559, 694, 573, 18],
+      ['South Gate -> Lower-road (693,581)', 696, 559, 693, 581, 26],
+    ]) {
+      const pts = phys.findWorldPath(sx, sz, gx, gz);
+      assertIntegerGridPath(pts, lbl);
+      const end = pts[pts.length - 1];
+      assert.ok(Math.hypot(end.x - gx, end.z - gz) <= 2, `${lbl}: stopped short at (${end.x},${end.z})`);
+      assert.ok(pts.length <= maxLen, `${lbl}: detoured (${pts.length} steps > ${maxLen})`);
+      assertMove(phys, [{ x: sx, z: sz }, ...pts], lbl);
+    }
+
+    // 22b. All 20 inter-region highway routes (bounded directness ratio <= 2.15 + moveCircle traversal)
+    const highwayPairs = [
+      ['montaillou', 'prades_village'], ['montaillou', 'hamlet_switchback'],
+      ['prades_village', 'pine_crossroads'], ['pine_crossroads', 'wheat_farms'],
+      ['wheat_farms', 'valfoix'], ['montaillou', 'camurac_frontier'],
+      ['prades_village', 'hamlet_switchback'], ['hamlet_switchback', 'ax_les_thermes'],
+      ['montaillou', 'comus_pastures'], ['comus_pastures', 'gorges_de_la_frau'],
+      ['gorges_de_la_frau', 'montsegur_crag'], ['montsegur_crag', 'valfoix'],
+      ['comus_pastures', 'shepherd_passes'], ['shepherd_passes', 'river_shrine'],
+      ['river_shrine', 'prades_village'], ['gorges_de_la_frau', 'sunken_abbey'],
+      ['ax_les_thermes', 'silver_mines'], ['silver_mines', 'watchtower_ridge'],
+      ['watchtower_ridge', 'camurac_frontier'], ['sunken_abbey', 'camurac_frontier'],
+    ];
+    for (const [a, b] of highwayPairs) {
+      const ra = rMap.get(a), rb = rMap.get(b);
+      assert.ok(ra && rb, `Missing region ${a} or ${b}`);
+      const direct = Math.hypot(rb.spawnX - ra.spawnX, rb.spawnZ - ra.spawnZ);
+      const pts = phys.findWorldPath(ra.spawnX, ra.spawnZ, rb.spawnX, rb.spawnZ);
+      assertIntegerGridPath(pts, `${a} -> ${b}`);
+      const end = pts[pts.length - 1];
+      assert.ok(Math.hypot(end.x - rb.spawnX, end.z - rb.spawnZ) <= 3, `Highway ${a} -> ${b} stopped at (${end.x},${end.z})`);
+      const ratio = pts.length / Math.max(1, direct);
+      assert.ok(ratio <= 2.15, `Highway ${a} -> ${b} excessive detour ratio=${ratio.toFixed(2)} (${pts.length}/${direct.toFixed(0)})`);
+      assertMove(phys, [{ x: ra.spawnX, z: ra.spawnZ }, ...pts], `Highway ${a} -> ${b}`);
+    }
+
+    // 22c. 100% of non-watergate overworld gates, North Gorge Timber Trestle & Ferryman Timber Pier
+    const GATE_ASSETS = new Set([
+      'kit_castrum_arched_gate', 'kit_castrum_timber_gate', 'kit_carnesses_lich_gate',
+      'kit_valfoix_gatehouse', 'kit_camurac_wooden_gatehouse', 'kit_abbey_gatehouse',
+      'kit_bastion_gatehouse', 'kit_palisade_wall_gate', 'kit_drystone_paddock_gate',
+    ]);
+    let gatesChecked = 0;
+    for (const inst of ow.instances) {
+      if (!GATE_ASSETS.has(inst.asset) || (inst.label || '').toLowerCase().includes('watergate')) continue;
+      gatesChecked++;
+      const fx = Math.sin(inst.yaw), fz = Math.cos(inst.yaw);
+      const p1 = phys.findNearestWalkablePoint(inst.x + fx * 2.6, inst.z + fz * 2.6, 2);
+      const p2 = phys.findNearestWalkablePoint(inst.x - fx * 2.6, inst.z - fz * 2.6, 2);
+      const pts = phys.findWorldPath(p1.x, p1.z, p2.x, p2.z, 4000);
+      assertIntegerGridPath(pts, `Gate ${inst.label || inst.asset}`);
+      const end = pts[pts.length - 1];
+      assert.ok(Math.hypot(end.x - p2.x, end.z - p2.z) <= 1.5, `Gate ${inst.label || inst.asset} blocked`);
+      const maxGateSteps = inst.region === 'montaillou' ? 14 : 16;
+      assert.ok(pts.length <= maxGateSteps, `Gate ${inst.label || inst.asset} detoured (${pts.length} > ${maxGateSteps})`);
+      assertMove(phys, [p1, ...pts], `Gate ${inst.label || inst.asset}`);
+    }
+    assert.ok(gatesChecked >= 24, `Expected >= 24 overworld gates checked, got ${gatesChecked}`);
+
+    const ntPts = phys.findWorldPath(666, 265, 666, 254, 4000);
+    assertIntegerGridPath(ntPts, 'North Gorge Timber Trestle');
+    assert.ok(ntPts.length <= 16 && Math.hypot(ntPts.at(-1).x - 666, ntPts.at(-1).z - 254) <= 1.5, `North Gorge Trestle blocked (len=${ntPts.length})`);
+    assertMove(phys, [{ x: 666, z: 265 }, ...ntPts], 'North Gorge Timber Trestle');
+
+    const rsReg = rMap.get('river_shrine');
+    const pier = ow.instances.find((i) => i.asset === 'prop_wooden_dock_pier' && i.region === 'river_shrine');
+    assert.ok(pier, 'Missing River Shrine Ferryman Timber Pier');
+    const pierTgt = phys.findNearestWalkablePoint(pier.x, pier.z, 3);
+    const pierPts = phys.findWorldPath(rsReg.spawnX, rsReg.spawnZ, pierTgt.x, pierTgt.z);
+    assertIntegerGridPath(pierPts, 'River Shrine -> Ferryman Timber Pier');
+    assert.ok(pierPts.length <= 24 && Math.hypot(pierPts.at(-1).x - pierTgt.x, pierPts.at(-1).z - pierTgt.z) <= 1.5, 'River Shrine Pier unreachable');
+    assertMove(phys, [{ x: rsReg.spawnX, z: rsReg.spawnZ }, ...pierPts], 'River Shrine -> Ferryman Timber Pier');
+
+    // 22d. 100% of enterable overworld buildings (incl. Watermill & Montségur Hermitage), named NPCs & dungeon portals
+    let bldgChecked = 0, npcChecked = 0, portalChecked = 0;
+    for (const inst of ow.instances) {
+      const reg = rMap.get(inst.region) || rMap.get('montaillou');
+      if (isEnterableBuildingAsset(inst.asset)) {
+        bldgChecked++;
+        const spec = getAssetFootprint(inst.asset), sc = inst.scale || 1;
+        const dz = spec && spec.kind === 'obb' ? spec.z1 * sc + 1.35 : 2.8;
+        const doorPt = phys.findNearestWalkablePoint(inst.x + Math.sin(inst.yaw) * dz, inst.z + Math.cos(inst.yaw) * dz, 3);
+        const pts = phys.findWorldPath(reg.spawnX, reg.spawnZ, doorPt.x, doorPt.z);
+        assertIntegerGridPath(pts, `Building ${inst.label || inst.asset}`);
+        assert.ok(Math.hypot(pts.at(-1).x - doorPt.x, pts.at(-1).z - doorPt.z) <= 2.5, `Building ${inst.label || inst.asset} (${inst.region}) unreachable`);
+        assertMove(phys, [{ x: reg.spawnX, z: reg.spawnZ }, ...pts], `Building ${inst.label || inst.asset}`);
+      } else if ((inst.asset.startsWith('npc_') && inst.label && !inst.label.includes('Rampart') && !inst.asset.includes('sheep')) || (inst.label || '').includes('(Dungeon)')) {
+        const isPortal = (inst.label || '').includes('(Dungeon)');
+        if (isPortal) portalChecked++; else npcChecked++;
+        const tgt = phys.findNearestWalkablePoint(inst.x, inst.z, 4);
+        const pts = phys.findWorldPath(reg.spawnX, reg.spawnZ, tgt.x, tgt.z);
+        assertIntegerGridPath(pts, `${isPortal ? 'Portal' : 'NPC'} ${inst.label}`);
+        assert.ok(Math.hypot(pts.at(-1).x - tgt.x, pts.at(-1).z - tgt.z) <= 2.5, `${isPortal ? 'Portal' : 'NPC'} ${inst.label} unreachable`);
+        assertMove(phys, [{ x: reg.spawnX, z: reg.spawnZ }, ...pts], `${isPortal ? 'Portal' : 'NPC'} ${inst.label}`);
+      }
+    }
+    assert.ok(bldgChecked >= 85 && npcChecked >= 70 && portalChecked >= 7, `Expected >=85 bldgs, >=70 NPCs, >=7 portals; got ${bldgChecked}/${npcChecked}/${portalChecked}`);
+
+    // 22e. 100% of Hearth-Stones, enemies & chests across all 8 dungeons (A* + moveCircle)
+    let dngChecked = 0;
+    for (const [zid, zdata] of Object.entries(baseWorld.zones)) {
+      if (zid === 'overworld') continue;
+      dngChecked++;
+      const zp = getZonePhysics(zdata);
+      const reg = baseWorld.regions.find((r) => r.zone === zid || r.id === zid);
+      const start = zp.findNearestWalkablePoint(zdata.spawn?.x ?? reg?.spawnX ?? Math.floor(zdata.width / 2), zdata.spawn?.z ?? reg?.spawnZ ?? Math.floor(zdata.depth / 2), 6);
+      for (const inst of zdata.instances) {
+        if (!inst.asset.startsWith('enemy_') && inst.asset !== 'terrain_loot_chest' && !inst.asset.includes('hearth')) continue;
+        const tgt = zp.findNearestWalkablePoint(inst.x, inst.z, 4);
+        const pts = zp.findWorldPath(start.x, start.z, tgt.x, tgt.z);
+        assertIntegerGridPath(pts, `${zid} -> ${inst.label || inst.asset}`);
+        assert.ok(Math.hypot(pts.at(-1).x - tgt.x, pts.at(-1).z - tgt.z) <= 2.5, `${zid} -> ${inst.label || inst.asset} unreachable`);
+        assertMove(zp, [start, ...pts], `${zid} -> ${inst.label || inst.asset}`);
+      }
+    }
+    assert.equal(dngChecked, 8, `Expected 8 dungeons checked, got ${dngChecked}`);
+  });
+
   console.log(`  Summary: ${passed} world & physics regression checks passed across ${SEEDS.length} seeds + dungeons + interiors.`);
 } finally {
   if (fs.existsSync(tmpBundle)) fs.unlinkSync(tmpBundle);

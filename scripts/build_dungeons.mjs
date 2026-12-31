@@ -1519,7 +1519,7 @@ function buildWatchtowerVault() {
   for (const oz of [70, 80, 90]) { c.add('prop_crypt_wall_alcove', 19.2, oz, Math.PI / 2, 0.98); c.add('prop_crypt_wall_alcove', 148.8, oz, -Math.PI / 2, 0.98); }
   for (const oz of [112, 122]) { c.add('dng_prop_ossuary_niche_wall', 19.2, oz, Math.PI / 2, 0.98); c.add('dng_prop_ossuary_niche_wall', 148.8, oz, -Math.PI / 2, 0.98); }
   c.addRimProps(['rock_jagged_slate_ridge', 'rock_limestone_spire_crag'], 5.6, 0.80, [0.90, 1.22], 77);
-  c.addEdgeDecor(['dng_prop_brazier_pillar', 'dng_prop_ruined_stone_pillar', 'prop_crates_barrels_cluster', 'kit_spike_barricade', 'prop_dungeon_rubble_bones', 'dng_crypt_chained_pillar'], 4.3, 0.82, [0.88, 1.14], 79, 6);
+  c.addEdgeDecor(['dng_prop_brazier_pillar', 'dng_prop_ruined_stone_pillar', 'prop_crates_barrels_cluster', 'prop_dungeon_rubble_bones', 'dng_crypt_chained_pillar'], 4.3, 0.82, [0.88, 1.14], 79, 6);
   c.addHallIslands(['dng_prop_ruined_stone_pillar', 'dng_prop_brazier_pillar', 'dng_crypt_chained_pillar', 'prop_crates_barrels_cluster', 'prop_dungeon_rubble_bones'], 5.4, 0.76, [0.90, 1.12], 81);
 
   return {

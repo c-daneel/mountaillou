@@ -151,7 +151,7 @@ export function getZoneCliffContext(zone: WorldZoneData): ZoneCliffContext {
     snx[i] = ax / len; snz[i] = az / len;
   }
   const blocked = new Uint8Array(N), wallSupport = new Uint8Array(N), ceilingY = new Float32Array(N).fill(1e4);
-  for (let i = 0; i < N; i++) { const tt = T[i]; if (tt === 3 || tt === 8 || tt === 13 || ((tt === 4 || tt === 5 || tt === 6) && slope[i] < 0.72)) blocked[i] = 1; }
+  for (let i = 0; i < N; i++) { const tt = T[i]; if (tt === 3 || tt === 8 || tt === 13 || ((tt === 4 || tt === 5 || tt === 6) && slope[i] < 0.85)) blocked[i] = 1; }
   for (const inst of zone.instances) {
     const a = inst.asset, isBridge = BRIDGE_ARCH_SET.has(a), isWallCrest = !isBridge && WALL_CREST_PREFIXES.some((p) => a.startsWith(p));
     const isBlock = !isBridge && !isWallCrest && (CLEAR_EXACT.has(a) || CLEAR_PREFIXES.some((p) => a.startsWith(p)));
@@ -164,7 +164,7 @@ export function getZoneCliffContext(zone: WorldZoneData): ZoneCliffContext {
     const sc = inst.scale || 1, yaw = inst.yaw || 0, cosY = Math.cos(yaw), sinY = Math.sin(yaw), [bx0, bx1, bz0, bz1] = resolveInstLocalBox(a, sc);
     const isRetain = a.startsWith('kit_retaining_wall'), isGate = isBlock && a.includes('gate');
     const isBldg = isBlock && (a.startsWith('bldg_') || a.startsWith('kit_occitan_') || a.startsWith('kit_alpine_') || a.startsWith('kit_comus_') || a.startsWith('kit_abbey_') || a === 'terrain_cottage' || a === 'terrain_tavern_inn' || a === 'terrain_smithy_forge');
-    const pad = isBridge ? 0.60 : isWallCrest ? 1.45 : isRetain ? 1.65 : isBldg ? 0.70 : 0.28;
+    const pad = a === 'kit_timber_trestle_bridge' ? 1.55 : isBridge ? 0.60 : isWallCrest ? 1.45 : isRetain ? 1.65 : isBldg ? 0.70 : 0.28;
     const x0 = bx0 - pad, x1 = bx1 + pad, z0 = bz0 - pad, z1 = isBldg ? bz1 + 1.65 : bz1 + pad;
     const ri = Math.ceil(Math.hypot(Math.max(Math.abs(x0), Math.abs(x1)), Math.max(Math.abs(z0), Math.abs(z1))));
     const instY = inst.y ?? H[clamp(Math.round(inst.z), 0, D - 1) * W + clamp(Math.round(inst.x), 0, W - 1)];
@@ -174,7 +174,7 @@ export function getZoneCliffContext(zone: WorldZoneData): ZoneCliffContext {
         if (lx < x0 || lx > x1 || lz < z0 || lz > z1) continue;
         const idx = row + x;
         if (a === 'kit_cliff_overhang_alcove') { if (H[idx] <= instY + 1.2) blocked[idx] = 1; if (instY - 0.18 < ceilingY[idx]) ceilingY[idx] = instY - 0.18; }
-        else if (isBridge) { if (instY - 0.18 < ceilingY[idx]) ceilingY[idx] = instY - 0.18; }
+        else if (isBridge) { if (instY - 0.18 < ceilingY[idx]) ceilingY[idx] = instY - 0.18; if (a === 'kit_timber_trestle_bridge' && H[idx] >= instY - 0.20) blocked[idx] = 1; }
         else if (isWallCrest) { if (instY + 0.08 < ceilingY[idx]) ceilingY[idx] = instY + 0.08; if (slope[idx] < 0.62 && H[idx] >= instY - 0.65) blocked[idx] = 1; }
         else if (isGate) { if (H[idx] >= instY - 0.85) blocked[idx] = 1; else if (instY + 0.05 < ceilingY[idx]) ceilingY[idx] = instY + 0.05; }
         else blocked[idx] = 1;
@@ -214,7 +214,7 @@ function evalCornerWeight(
 ): number {
   const sl = slope[idx];
   const effSl = T[idx] === 7 ? Math.max(sl, minSl * 1.14 * smoothstep(minSl * 0.50, minSl * 0.80, sl)) : sl;
-  let w = smoothstep(minSl * 0.72, minSl * 1.06, effSl) * smoothstep(0.38, 1.75, clearance[idx]);
+  let w = smoothstep(minSl * 0.72, minSl * 1.06, effSl) * smoothstep(0.82, 2.20, clearance[idx]);
   if (H && effMtn === 'pure_terrain') w *= 1 - smoothstep(44, 55, H[idx] ?? 0);
   return w;
 }
@@ -341,8 +341,8 @@ function buildCliffSheetLayout(
     const strataY = (0.5 - uBed) * smoothstep(0.76, 0.94, uBed) * effStrata * 0.62 * params.blockScale;
     const gullyCut = Math.pow(1 - smoothstep(0.0, 0.28, macEdge), 1.50) * effFiss * 1.15, crackCut = Math.pow(1 - smoothstep(0.0, 0.21, blkEdge), 1.55) * effFiss * 0.58;
     const seamCut = smoothstep(0.87, 0.96, uBed) * (1 - smoothstep(0.96, 1.0, uBed)) * effStrata * 0.42;
-    const rawOut = Math.max(0.10, (0.42 + (buttressPush + planarSlab * lerp(0.90, 0.65, hiBroad) + strataOut - gullyCut - crackCut - seamCut) * params.protrusion * protMul) * clamp(0.80 + sv.slope * 0.22, 0.84, 1.52));
-    const safeOut = sv.clearance < 3.0 ? Math.min(rawOut, Math.max(0.08, sv.clearance - 0.55)) : rawOut, fo = lerp(-0.08, safeOut, w);
+    const rawOut = clamp((0.42 + (buttressPush + planarSlab * lerp(0.90, 0.65, hiBroad) + strataOut - gullyCut - crackCut - seamCut) * params.protrusion * protMul) * clamp(0.80 + sv.slope * 0.22, 0.84, 1.52), 0.10, 2.72);
+    const safeOut = sv.clearance < 3.5 ? Math.min(rawOut, Math.max(0.04, sv.clearance - 0.98)) : rawOut, fo = lerp(-0.08, safeOut, w);
     sv.px = wx + nx * fo; sv.py = Math.min(sv.ceilY, baseY + (strataY + planarSlab * 0.20 * effSharp) * w - (1 - w) * 0.05); sv.pz = wz + nz * fo;
     sv.blkId = vBlk.id1; sv.macEdge = macEdge; sv.blkEdge = blkEdge; sv.uBed = uBed;
   }

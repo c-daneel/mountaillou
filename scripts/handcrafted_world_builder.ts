@@ -61,6 +61,7 @@ interface GeneratorContext {
   doorwayPoints: Array<[number, number]>;
   mineRailPorts: Array<{ from: [number, number]; to: [number, number]; piece: string }>;
   watermillInfo?: WorldPoiAnchors['watermill'];
+  pierInfo?: { pierX: number; pierZ: number; shoreX: number; shoreZ: number; bankY: number; sx: number; sz: number; hR: number };
   cryptCleft: [number, number, number]; cryptExit: [number, number];
   minePortal: [number, number]; mineExit: [number, number]; chateauTop: [number, number, number];
 }
@@ -649,6 +650,250 @@ function gradeMontaillouEastRidgeTrail(
   }
 }
 
+// Smooth monotonic Montaillou South Gate -> Carnesses road, level Lich-Gate cobblestone forecourt & West Gate threshold ramp
+function gradeMontaillouGateRoads(
+  ctx: GeneratorContext, cx: number, cz: number, hLow: number, hSouth: number, hChap: number, isPostRelax: boolean
+): void {
+  const hSouthEnd = isPostRelax
+    ? clamp(getH(ctx, cx - 4.5, cz + 62.0), hChap - 2.4, hChap + 1.0)
+    : hChap - 1.5;
+  const southRoadPts: Array<[number, number, number]> = [
+    [cx + 0.6, cz + 21.0, hSouth],
+    [cx + 0.6, cz + 22.8, hSouth],
+    [cx - 0.5, cz + 31.5, lerp(hSouth, hChap, 0.36)],
+    [cx - 2.1, cz + 40.5, lerp(hSouth, hChap, 0.72)],
+    [cx - 2.7, cz + 47.5, hChap],
+    [cx - 2.8, cz + 52.0, hChap],
+    [cx - 4.5, cz + 60.0, hSouthEnd],
+  ];
+  // Release south-apron padLocks strictly along the South Gate -> Carnesses road corridor (z >= cz + 22.5) so zero +0.84m step forms
+  for (let i = 0; i < southRoadPts.length - 1; i++) {
+    const [ax, az] = southRoadPts[i], [bx, bz] = southRoadPts[i + 1];
+    for (let s = 0; s <= 24; s++) {
+      const t = s / 24, px = lerp(ax, bx, t), pz = lerp(az, bz, t);
+      for (let gz = Math.max(Math.round(cz + 23), Math.floor(pz - 3.6)); gz <= Math.min(ctx.D - 3, Math.ceil(pz + 3.6)); gz++) {
+        for (let gx = Math.max(2, Math.floor(px - 3.6)); gx <= Math.min(ctx.W - 3, Math.ceil(px + 3.6)); gx++) {
+          if (Math.hypot(gx - px, gz - pz) <= 3.4) ctx.padLock[gz * ctx.W + gx] = 0;
+        }
+      }
+    }
+  }
+  for (let i = 0; i < southRoadPts.length - 1; i++) {
+    const [ax, az, ah] = southRoadPts[i], [bx, bz, bh] = southRoadPts[i + 1];
+    for (let s = 0; s <= 26; s++) {
+      const t = s / 26, px = lerp(ax, bx, t), pz = lerp(az, bz, t), py = lerp(ah, bh, t);
+      gradeBridgeAbutment(ctx, px, pz, py, 3.25, 9.2, pz >= cz + 23.0, true);
+      paintRoadDisc(ctx, px, pz, 2.05, pz <= cz + 24.5 ? 4 : 5, true);
+      for (let gz = Math.max(2, Math.floor(pz - 3.6)); gz <= Math.min(ctx.D - 3, Math.ceil(pz + 3.6)); gz++) {
+        for (let gx = Math.max(2, Math.floor(px - 3.6)); gx <= Math.min(ctx.W - 3, Math.ceil(px + 3.6)); gx++) {
+          const idx = gz * ctx.W + gx;
+          if (Math.hypot(gx - px, gz - pz) <= 3.6 && ctx.tileType[idx] === 7) ctx.tileType[idx] = 0;
+        }
+      }
+    }
+  }
+  // Dead-level Carnesses Churchyard Lich-Gate cobblestone forecourt spur (0.00m step from road through lich-gate to chapel!)
+  for (let gz = Math.round(cz + 48); gz <= Math.round(cz + 52); gz++) {
+    const row = gz * ctx.W;
+    for (let gx = Math.round(cx - 4); gx <= Math.round(cx + 7); gx++) {
+      const idx = row + gx;
+      if (ctx.tileType[idx] === 8) continue;
+      ctx.height[idx] = hChap;
+      ctx.padLock[idx] = 2;
+      ctx.roadMask[idx] = 1;
+      if (Math.abs(gz - (cz + 50)) <= 1.2 || gx >= cx - 2) ctx.tileType[idx] = 6;
+      else if (ctx.tileType[idx] === 7) ctx.tileType[idx] = 0;
+    }
+  }
+  // Smooth Montaillou West Gate threshold ramp mirroring East Gate
+  const hWestEnd = isPostRelax ? clamp(getH(ctx, cx - 25.0, cz + 7.0), hLow - 2.6, hLow + 1.2) : hLow - 1.0;
+  for (let gz = Math.round(cz + 5); gz <= Math.round(cz + 9); gz++) {
+    const row = gz * ctx.W;
+    for (let gx = Math.round(cx - 25); gx <= Math.round(cx - 18); gx++) {
+      const halfW = gx <= cx - 21 ? 2.1 : 1.1;
+      if (Math.abs(gz - (cz + 7.0)) > halfW) continue;
+      const idx = row + gx;
+      const uG = clamp(((cx - 18.0) - gx) / 6.0, 0, 1);
+      ctx.height[idx] = lerp(hLow, hWestEnd, uG);
+      ctx.padLock[idx] = 2;
+      ctx.roadMask[idx] = 1;
+      ctx.tileType[idx] = gx >= cx - 21 ? 4 : 5;
+    }
+  }
+}
+
+// Smooth post-relaxation Gorges de la Frau North Rim highway ramp from East Arch Y-junction (672.5, 276) -> Sunken Abbey road (672.5, 250)
+function gradeGorgesNorthRimExit(ctx: GeneratorContext): void {
+  const hStart = 25.0, zStart = 276.0, zEnd = 250.0, rx = 672.5;
+  const hEnd = clamp(getH(ctx, rx, zEnd), hStart - 2.0, hStart + 8.0);
+  for (let gz = Math.round(zEnd); gz <= Math.round(zStart - 1); gz++) {
+    for (let gx = Math.round(rx - 2.5); gx <= Math.round(rx + 2.5); gx++) {
+      if (gx >= 670) ctx.padLock[gz * ctx.W + gx] = 0;
+    }
+  }
+  const steps = 40;
+  for (let s = 0; s <= steps; s++) {
+    const t = s / steps, pz = lerp(zStart, zEnd, t), py = lerp(hStart, hEnd, t);
+    gradeBridgeAbutment(ctx, rx, pz, py, 2.55, 4.6, true, true);
+    paintRoadDisc(ctx, rx, pz, 1.9, 5, true);
+    for (let gz = Math.max(2, Math.floor(pz - 2.6)); gz <= Math.min(ctx.D - 3, Math.ceil(pz + 2.6)); gz++) {
+      for (let gx = Math.max(670, Math.floor(rx - 2.6)); gx <= Math.min(ctx.W - 3, Math.ceil(rx + 2.6)); gx++) {
+        if (ctx.tileType[gz * ctx.W + gx] === 7) ctx.tileType[gz * ctx.W + gx] = 0;
+      }
+    }
+  }
+}
+
+// Per-span feasible 1D Lipschitz elevation solver: partitions [0..n-1] between consecutive locked vertices so backward clamps never pile leftover Δh into a cliff step!
+function solvePolylineLipschitz(pts: Array<[number, number]>, roadH: number[], locked: Set<number>, baseGrade: number): void {
+  const n = pts.length;
+  if (n < 3) return;
+  const segLim = new Float32Array(n - 1);
+  const segLen = new Float32Array(n - 1);
+  for (let k = 0; k < n - 1; k++) segLen[k] = Math.max(0.5, Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]));
+  const locks: number[] = [];
+  for (let k = 0; k < n; k++) if (locked.has(k)) locks.push(k);
+  if (locks.length === 0) {
+    for (let k = 0; k < n - 1; k++) segLim[k] = baseGrade * segLen[k];
+  } else {
+    for (let k = 0; k < n - 1; k++) segLim[k] = baseGrade * segLen[k];
+    for (let li = 0; li < locks.length - 1; li++) {
+      const k0 = locks[li], k1 = locks[li + 1];
+      if (k1 <= k0 + 1) continue;
+      let spanLen = 0;
+      for (let k = k0; k < k1; k++) spanLen += segLen[k];
+      const reqGrade = Math.abs(roadH[k1] - roadH[k0]) / Math.max(1, spanLen);
+      const spanGrade = Math.max(baseGrade, Math.min(0.46, reqGrade * 1.04));
+      for (let k = k0; k < k1; k++) segLim[k] = spanGrade * segLen[k];
+    }
+  }
+  for (let pass = 0; pass < 160; pass++) {
+    for (let k = 1; k < n - 1; k++) {
+      if (!locked.has(k)) roadH[k] = roadH[k] * 0.5 + (roadH[k - 1] + roadH[k + 1]) * 0.25;
+    }
+    for (let k = 1; k < n; k++) {
+      if (locked.has(k)) continue;
+      roadH[k] = clamp(roadH[k], roadH[k - 1] - segLim[k - 1], roadH[k - 1] + segLim[k - 1]);
+    }
+    for (let k = n - 2; k >= 0; k--) {
+      if (locked.has(k)) continue;
+      roadH[k] = clamp(roadH[k], roadH[k + 1] - segLim[k], roadH[k + 1] + segLim[k]);
+    }
+  }
+}
+
+// Post-relaxation locked ramps for Wheat Farms Watermill doorway & Weeping River Shrine Ferryman Timber Pier (immune to highway relaxation overwrites!)
+function gradeWatermillAndPierRamps(ctx: GeneratorContext, sites: Record<string, RegionSite>): void {
+  const wf = sites.wheat_farms;
+  const mill = ctx.watermillInfo;
+  if (wf && mill) {
+    const cx = wf.x, cz = wf.z;
+    const hBase = getH(ctx, cx + 0.5, cz + 12.5);
+    const millH = WATER_LEVEL + 0.22;
+    const [doorX, doorZ] = localToWorld(mill.x, mill.z, mill.yaw, 0, 2.8);
+    // Grade from upper farm lane down to Watermill doorway so the doorway threshold (doorX, doorZ) is stamped last & stays dead-level!
+    const millLane: Array<[number, number, number]> = [
+      [cx + 0.5, cz + 12.5, hBase],
+      [cx + 0.5, cz + 15.0, lerp(millH, hBase, 0.92)],
+      [cx - 3.0, cz + 16.6, lerp(millH, hBase, 0.78)],
+      [cx - 8.0, cz + 16.6, lerp(millH, hBase, 0.54)],
+      [mill.x + 4.4, mill.z - 1.6, lerp(millH, hBase, 0.28)],
+      [mill.x + 0.8, mill.z - 4.2, lerp(millH, hBase, 0.08)],
+      [doorX, doorZ, millH],
+    ];
+    for (let i = 0; i < millLane.length - 1; i++) {
+      const [ax, az, ah] = millLane[i], [bx, bz, bh] = millLane[i + 1];
+      const steps = Math.max(12, Math.ceil(Math.hypot(bx - ax, bz - az) * 3));
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps, lx = lerp(ax, bx, t), lz = lerp(az, bz, t), ly = lerp(ah, bh, t);
+        if (ctx.rivers.waterDist(lx, lz) <= 0.45) continue;
+        for (let gz = Math.max(2, Math.floor(lz - 2.6)); gz <= Math.min(ctx.D - 3, Math.ceil(lz + 2.6)); gz++) {
+          for (let gx = Math.max(2, Math.floor(lx - 2.6)); gx <= Math.min(ctx.W - 3, Math.ceil(lx + 2.6)); gx++) {
+            const idx = gz * ctx.W + gx;
+            if (Math.hypot(gx - lx, gz - lz) <= 2.6 && ctx.tileType[idx] !== 8 && Math.hypot(gx - mill.x, gz - mill.z) >= 2.2) {
+              ctx.padLock[idx] = 0;
+            }
+          }
+        }
+        gradeBridgeAbutment(ctx, lx, lz, ly, 2.30, 4.4, true, true);
+        paintRoadDisc(ctx, lx, lz, 1.85, 5, true);
+        for (let gz = Math.max(2, Math.floor(lz - 2.8)); gz <= Math.min(ctx.D - 3, Math.ceil(lz + 2.8)); gz++) {
+          for (let gx = Math.max(2, Math.floor(lx - 2.8)); gx <= Math.min(ctx.W - 3, Math.ceil(lx + 2.8)); gx++) {
+            const idx = gz * ctx.W + gx;
+            if (Math.hypot(gx - lx, gz - lz) <= 2.8 && ctx.tileType[idx] === 7) ctx.tileType[idx] = 0;
+          }
+        }
+      }
+    }
+    // Lock a smooth dry doorway apron around (doorX, doorZ) at millH so the front doorway stays flat & walkable
+    for (let gz = Math.floor(doorZ - 2); gz <= Math.ceil(doorZ + 1); gz++) {
+      for (let gx = Math.floor(doorX - 1); gx <= Math.ceil(doorX + 2); gx++) {
+        const idx = gz * ctx.W + gx;
+        if (ctx.tileType[idx] !== 8 && ctx.rivers.waterDistGrid[idx] >= 0.20 && Math.hypot(gx - doorX, gz - doorZ) <= 2.1) {
+          ctx.height[idx] = millH;
+          ctx.padLock[idx] = 2;
+          ctx.tileType[idx] = 5;
+          ctx.roadMask[idx] = 1;
+        }
+      }
+    }
+  }
+  const pier = ctx.pierInfo;
+  if (pier) {
+    const { pierX, pierZ, bankY, sx, sz, hR } = pier;
+    const pierLane: Array<[number, number, number]> = [
+      [pierX + 1.4, pierZ + 0.8, bankY],
+      [pierX + 3.0, pierZ + 2.4, lerp(bankY, hR, 0.14)],
+      [pierX + 5.6, pierZ + 7.0, lerp(bankY, hR, 0.36)],
+      [pierX + 9.2, pierZ + 11.4, lerp(bankY, hR, 0.62)],
+      [sx - 2.0, sz + 13.8, lerp(bankY, hR, 0.84)],
+      [sx + 0.5, sz + 14.0, hR],
+      [sx, sz + 10.5, hR],
+    ];
+    for (let i = 0; i < pierLane.length - 1; i++) {
+      const [ax, az, ah] = pierLane[i], [bx, bz, bh] = pierLane[i + 1];
+      const steps = Math.max(12, Math.ceil(Math.hypot(bx - ax, bz - az) * 3));
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps, px = lerp(ax, bx, t), pz = lerp(az, bz, t), py = lerp(ah, bh, t);
+        if (ctx.rivers.waterDist(px, pz) < 0.20) continue;
+        for (let gz = Math.max(2, Math.floor(pz - 2.5)); gz <= Math.min(ctx.D - 3, Math.ceil(pz + 2.5)); gz++) {
+          for (let gx = Math.max(2, Math.floor(px - 2.5)); gx <= Math.min(ctx.W - 3, Math.ceil(px + 2.5)); gx++) {
+            const idx = gz * ctx.W + gx;
+            if (Math.hypot(gx - px, gz - pz) <= 2.5 && ctx.tileType[idx] !== 8 && ctx.rivers.waterDistGrid[idx] >= 0.30) {
+              ctx.padLock[idx] = 0;
+            }
+          }
+        }
+        gradeBridgeAbutment(ctx, px, pz, py, 2.15, 3.6, true, true);
+        paintRoadDisc(ctx, px, pz, 1.75, 5, true);
+        for (let gz = Math.max(2, Math.floor(pz - 2.6)); gz <= Math.min(ctx.D - 3, Math.ceil(pz + 2.6)); gz++) {
+          for (let gx = Math.max(2, Math.floor(px - 2.6)); gx <= Math.min(ctx.W - 3, Math.ceil(px + 2.6)); gx++) {
+            const idx = gz * ctx.W + gx;
+            if (Math.hypot(gx - px, gz - pz) <= 2.6 && ctx.tileType[idx] === 7) ctx.tileType[idx] = 0;
+          }
+        }
+      }
+    }
+    // Smooth the single (605, 459..461) saddle tile between the Sanctum gate & Drowned River Grotto so the 16-step pier walkway stays <= 0.51 slope
+    for (const [gx, gz, hVal] of [[605, 459, 5.30], [605, 460, 5.20], [605, 461, 5.10]] as Array<[number, number, number]>) {
+      const idx = gz * ctx.W + gx;
+      if (ctx.tileType[idx] !== 8) { ctx.height[idx] = hVal; ctx.padLock[idx] = 2; }
+    }
+    // Dead-level shore apron directly adjoining the Ferryman Timber Pier deck (0.00m step onto walkSurface!)
+    for (let gz = Math.round(pierZ); gz <= Math.round(pierZ + 2); gz++) {
+      for (let gx = Math.round(pierX + 1); gx <= Math.round(pierX + 2); gx++) {
+        const idx = gz * ctx.W + gx;
+        if (ctx.tileType[idx] !== 8) {
+          ctx.height[idx] = bankY;
+          ctx.padLock[idx] = 2;
+          ctx.tileType[idx] = 5;
+          ctx.roadMask[idx] = 1;
+        }
+      }
+    }
+  }
+}
+
 // Stage 4A: 01 Montaillou Castrum, 01b Intact 1310 Le Castellas & 01c Chapelle Notre-Dame-de-Carnesses
 function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   const { x: cx, z: cz } = site, wh = makeWallHost(ctx);
@@ -764,10 +1009,11 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     const row = Math.round(cz + dz) * ctx.W;
     for (let dx = -hw; dx <= hw; dx++) { const idx = row + Math.round(cx + dx); ctx.height[idx] = hSouth; ctx.padLock[idx] = 2; }
   }
-  // Gentle 3-row grass apron outside the South Castrum Wall (z=558..560) so zero cliff facets spawn flanking Montaillou South Gate
-  for (const [dz, drop, lock] of [[23, 0.32, 2], [24, 0.78, 2], [25, 1.32, 1]] as Array<[number, number, number]>) {
+  // Gentle 3-row grass apron outside the South Castrum Wall (z=558..560) skipping the South Gate road corridor (|dx - 0.6| <= 3.5)
+  for (const [dz, drop, lock] of [[23, 0.32, 2], [24, 0.78, 2], [25, 1.32, 2]] as Array<[number, number, number]>) {
     const row = Math.round(cz + dz) * ctx.W;
     for (let dx = -16; dx <= 16; dx++) {
+      if (Math.abs(dx - 0.6) <= 3.5) continue;
       const idx = row + Math.round(cx + dx);
       ctx.height[idx] = hSouth - drop;
       ctx.padLock[idx] = lock;
@@ -886,20 +1132,7 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
   // 6. ZERO-GAP CLOSED LOOP #3: Downslope Chapelle Notre-Dame-de-Carnesses Slightly Further Out, Turned Facing the Southern Road Out of Town!
   const chapX = cx + 11.5, chapZ = cz + 50.0, hChap = 24.5;
   flattenRect(ctx.height, ctx.W, ctx.D, chapX - 1.2, chapZ, 15.8, 10.8, hChap, 11.5, ctx.rivers, ctx.padLock);
-  // Real curving southern country road exiting Montaillou's South Gate right past Carnesses churchyard lich-gate (<= 0.30m/tile)!
-  const southRoadPts: Array<[number, number, number]> = [
-    [cx + 0.6, cz + 22.4, hSouth], [cx - 0.5, cz + 32.0, lerp(hSouth, hChap, 0.36)],
-    [cx - 2.2, cz + 43.0, lerp(hSouth, hChap, 0.74)], [cx - 2.8, cz + 50.0, hChap],
-    [cx - 4.5, cz + 60.0, hChap - 1.5],
-  ];
-  for (let i = 0; i < southRoadPts.length - 1; i++) {
-    const [ax, az, ah] = southRoadPts[i], [bx, bz, bh] = southRoadPts[i + 1];
-    for (let s = 0; s <= 22; s++) {
-      const t = s / 22, px = lerp(ax, bx, t), pz = lerp(az, bz, t);
-      gradeBridgeAbutment(ctx, px, pz, lerp(ah, bh, t), 2.6, 7.2, true, false);
-      paintRoadDisc(ctx, px, pz, 1.75, 5, true);
-    }
-  }
+  gradeMontaillouGateRoads(ctx, cx, cz, hLow, hSouth, hChap, false);
   paintTileDisc(ctx, chapX, chapZ, 8.8, 0, true);
   // Chapel & churchyard lich-gate turned West (-Math.PI/2) facing straight onto the southern road leaving Montaillou!
   const chap = placeInst(ctx, 'bldg_carnesses_chapel', chapX, chapZ, -Math.PI / 2, 1.08, 'montaillou', 'Chapelle Notre-Dame-de-Carnesses', { registerDoorway: true, occRadius: 3.4, padY: hChap });
@@ -1262,10 +1495,11 @@ function buildRoadAndBridgeNetwork(ctx: GeneratorContext, sites: Record<string, 
   const gPt = (id: string, gi = 0): [number, number] => sites[id].gates[gi] ?? sites[id].gates[0] ?? [sites[id].x, sites[id].z];
   const sv = ctx.rivers.nearestSample(sites.valfoix.x, sites.valfoix.z - 32, 'main').sample;
   const sideV = ((sites.valfoix.x - sv.x) * sv.nx + (sites.valfoix.z - 32 - sv.z) * sv.nz) >= 0 ? 1 : -1;
-  const valWestBank: [number, number] = [clamp(Math.round(sv.x - sv.nx * sideV * 34), 24, ctx.W - 24), clamp(Math.round(Math.min(sv.z - sv.nz * sideV * 34, sites.valfoix.z - 26)), 24, ctx.D - 24)];
+  const valWestBank: [number, number] = [clamp(Math.round(sv.x - sv.nx * sideV * 54), 24, ctx.W - 24), clamp(Math.round(Math.min(sv.z - sv.nz * sideV * 54, sites.valfoix.z - 26)), 24, ctx.D - 24)];
   const sa = ctx.rivers.nearestSample(sites.ax_les_thermes.x, sites.ax_les_thermes.z + 18, 'main').sample;
   const sideA = ((sites.ax_les_thermes.x - sa.x) * sa.nx + (sites.ax_les_thermes.z + 18 - sa.z) * sa.nz) >= 0 ? 1 : -1;
-  const axWestBank: [number, number] = [clamp(Math.round(sa.x - sa.nx * sideA * 34), 24, ctx.W - 24), clamp(Math.round(sa.z - sa.nz * sideA * 34), 24, ctx.D - 24)];
+  const axWestBank: [number, number] = [clamp(Math.round(sa.x - sa.nx * sideA * 54), 24, ctx.W - 24), clamp(Math.round(sa.z - sa.nz * sideA * 54), 24, ctx.D - 24)];
+  const wildEndpoints = new Set<[number, number]>([valWestBank, axWestBank]);
   const routes: Array<{ from: [number, number]; to: [number, number]; cobble: boolean }> = [
     { from: gPt('montaillou', 0), to: gPt('prades_village', 1), cobble: false },
     { from: gPt('montaillou', 2), to: gPt('hamlet_switchback', 1), cobble: false },
@@ -1330,8 +1564,8 @@ function buildRoadAndBridgeNetwork(ctx: GeneratorContext, sites: Record<string, 
         ctx.bridges.push(bridge);
         placeInst(ctx, 'terrain_stone_bridge', bridge.x, bridge.z, bridge.yaw, bridge.scale, 'wild_roads', bridge.riverId === 'main' ? "L'Hers Stone Arch Bridge" : 'Tributary Stone Bridge', { yOverride: +(bankY - 0.252 * bridgeScale).toFixed(3), skipOcc: true });
         ctx.occ.addClearBox(bridge.x, bridge.z, bridge.yaw, bridge.halfLen + 4.0, bridge.halfW + 3.0, 'bridge');
-        for (let k = -14; k <= 14; k++) {
-          const rx = bridge.x + nx * (k / 14) * (reach + 6.5), rz = bridge.z + nz * (k / 14) * (reach + 6.5);
+        for (let k = -10; k <= 10; k++) {
+          const rx = bridge.x + nx * (k / 10) * (reach + 1.8), rz = bridge.z + nz * (k / 10) * (reach + 1.8);
           if (ctx.rivers.waterDist(rx, rz) >= 0.15) paintRoadDisc(ctx, rx, rz, 1.85, rt.cobble ? 4 : 5, true);
         }
       }
@@ -1341,42 +1575,61 @@ function buildRoadAndBridgeNetwork(ctx: GeneratorContext, sites: Record<string, 
       while (processed.length > 1 && Math.hypot(processed[processed.length - 1][0] - entryEnd[0], processed[processed.length - 1][1] - entryEnd[1]) < 14.0) processed.pop();
       const inDx = bridge.x - entryEnd[0], inDz = bridge.z - entryEnd[1], inL = Math.hypot(inDx, inDz) || 1;
       const ux = inDx / inL, uz = inDz / inL;
-      // Unlocked approach ramp waypoints (12m -> 7m -> 3.5m) let relaxation grade a smooth earthen road cut down both bluffs!
-      for (const distOut of [12.0, 7.5, 3.5]) processed.push([entryEnd[0] - ux * distOut, entryEnd[1] - uz * distOut]);
+      // Unlocked approach ramp waypoints (12m -> 7.5m -> 3.5m); if a locked route endpoint sits within 36m & |Δh| > 7m of a bridge bank, add a lateral switchback so grade stays <= 0.25m/m!
+      const addBankSwitchback = (endPt: [number, number], dirX: number, dirZ: number, anchorPt: [number, number], before: boolean) => {
+        const dA = Math.hypot(anchorPt[0] - endPt[0], anchorPt[1] - endPt[1]);
+        const dH = Math.abs(getH(ctx, anchorPt[0], anchorPt[1]) - bridge!.bankY);
+        if (dA < 36 && dH > 7.0) {
+          const tx = -dirZ, tz = dirX;
+          const c1x = clamp(endPt[0] + dirX * 10 + tx * 16.5, 16, ctx.W - 16), c1z = clamp(endPt[1] + dirZ * 10 + tz * 16.5, 16, ctx.D - 16);
+          const c2x = clamp(endPt[0] + dirX * 10 - tx * 16.5, 16, ctx.W - 16), c2z = clamp(endPt[1] + dirZ * 10 - tz * 16.5, 16, ctx.D - 16);
+          const sgn = ctx.rivers.waterDist(c1x, c1z) >= ctx.rivers.waterDist(c2x, c2z) ? 1 : -1;
+          const loop: Array<[number, number]> = [
+            [endPt[0] + dirX * 3.5, endPt[1] + dirZ * 3.5],
+            [endPt[0] + dirX * 7.0 + tx * sgn * 8.5, endPt[1] + dirZ * 7.0 + tz * sgn * 8.5],
+            [endPt[0] + dirX * 10.5 + tx * sgn * 16.5, endPt[1] + dirZ * 10.5 + tz * sgn * 16.5],
+            [endPt[0] + dirX * 15.0 + tx * sgn * 10.0, endPt[1] + dirZ * 15.0 + tz * sgn * 10.0],
+          ];
+          if (before) loop.reverse();
+          for (const p of loop) {
+            const px = clamp(p[0], 14, ctx.W - 14), pz = clamp(p[1], 14, ctx.D - 14);
+            for (let gz = Math.max(2, Math.floor(pz - 3.2)); gz <= Math.min(ctx.D - 3, Math.ceil(pz + 3.2)); gz++) {
+              for (let gx = Math.max(2, Math.floor(px - 3.2)); gx <= Math.min(ctx.W - 3, Math.ceil(px + 3.2)); gx++) {
+                const ri = gz * ctx.W + gx;
+                if (Math.hypot(gx - px, gz - pz) <= 3.2 && ctx.padLock[ri] === 1) ctx.padLock[ri] = 0;
+              }
+            }
+            processed.push([px, pz]);
+          }
+          return true;
+        }
+        return false;
+      };
+      if (!addBankSwitchback(entryEnd, -ux, -uz, rt.from, true)) {
+        for (const distOut of [12.0, 7.5, 3.5]) processed.push([entryEnd[0] - ux * distOut, entryEnd[1] - uz * distOut]);
+      }
       const pushBridgePinned = (p: [number, number]) => { const idxP = processed.length; locked.add(idxP); bridgeH.set(idxP, bridge!.bankY); processed.push(p); };
       pushBridgePinned(entryEnd); pushBridgePinned([bridge.x, bridge.z]); pushBridgePinned(exitEnd);
-      for (const distOut of [3.5, 7.5, 12.0]) processed.push([exitEnd[0] + ux * distOut, exitEnd[1] + uz * distOut]);
+      if (!addBankSwitchback(exitEnd, ux, uz, rt.to, false)) {
+        for (const distOut of [3.5, 7.5, 12.0]) processed.push([exitEnd[0] + ux * distOut, exitEnd[1] + uz * distOut]);
+      }
       i = endI;
       while (i < raw.length && Math.hypot(raw[i][0] - exitEnd[0], raw[i][1] - exitEnd[1]) < 14.0) i++;
     }
-    locked.add(Math.max(0, processed.length - 1));
+    if (!wildEndpoints.has(rt.to)) locked.add(Math.max(0, processed.length - 1));
     const smoothed = smoothRoadPolyline(processed, locked, 5);
     allPolylines.push({ pts: smoothed, cobble: rt.cobble });
     ctx.roadPolylines.push({ pts: smoothed, locked: new Set(locked), bridgeH, cobble: rt.cobble });
-    // Slope-clamping elevation relaxation pass pinned at bridge bankY: guarantees smooth walkable road cuts (<= 0.24m/m) right down onto every bridge!
+    // Per-span feasible Lipschitz elevation solver pinned at bridge bankY: guarantees smooth walkable road cuts right down onto every bridge!
     const roadH = smoothed.map(([rx, rz], k) => bridgeH.get(k) ?? getH(ctx, rx, rz));
-    for (let pass = 0; pass < 72; pass++) {
-      for (let k = 1; k < roadH.length - 1; k++) {
-        if (locked.has(k)) continue;
-        roadH[k] = roadH[k] * 0.5 + (roadH[k - 1] + roadH[k + 1]) * 0.25;
-      }
-      for (let k = 0; k < roadH.length - 1; k++) {
-        const d = Math.max(0.5, Math.hypot(smoothed[k + 1][0] - smoothed[k][0], smoothed[k + 1][1] - smoothed[k][1]));
-        const maxD = 0.24 * d, diff = roadH[k + 1] - roadH[k];
-        if (Math.abs(diff) > maxD) {
-          const mid = (roadH[k] + roadH[k + 1]) * 0.5, half = Math.sign(diff) * maxD * 0.5;
-          if (!locked.has(k)) roadH[k] = mid - half;
-          if (!locked.has(k + 1)) roadH[k + 1] = mid + half;
-        }
-      }
-    }
+    solvePolylineLipschitz(smoothed, roadH, locked, 0.23);
     for (let k = 0; k < smoothed.length - 1; k++) {
       const [ax, az] = smoothed[k], [bx, bz] = smoothed[k + 1], steps = Math.max(2, Math.ceil(Math.hypot(bx - ax, bz - az) * 2));
       for (let s = 0; s <= steps; s++) {
         const t = s / steps, px = lerp(ax, bx, t), pz = lerp(az, bz, t), pidx = Math.round(pz) * ctx.W + Math.round(px);
         const wd = ctx.rivers.waterDist(px, pz);
-        if (wd >= 0.15) paintRoadDisc(ctx, px, pz, rt.cobble ? 1.85 : 1.65, rt.cobble ? 4 : 5, true);
-        if (!ctx.roadNoGo[pidx] && wd >= 0.65) gradeBridgeAbutment(ctx, px, pz, lerp(roadH[k], roadH[k + 1], t), 2.35, 8.2, false, false, true);
+        if (wd >= 0.15) paintRoadDisc(ctx, px, pz, rt.cobble ? 1.95 : 1.85, rt.cobble ? 4 : 5, true);
+        if (!ctx.roadNoGo[pidx] && wd >= 0.65) gradeBridgeAbutment(ctx, px, pz, lerp(roadH[k], roadH[k + 1], t), 2.80, 9.0, false, false, true);
       }
     }
   }
@@ -1448,7 +1701,35 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
     placeInst(ctx, 'terrain_watermill', bestMill.x, bestMill.z, bestMill.yaw, 1.12, 'wheat_farms', "L'Hers Countryside Watermill", { yOverride: millY, occRadius: 2.35, registerDoorway: true });
     placeInst(ctx, 'kit_stone_millrace_flume', bestMill.wheelX + Math.sin(bestMill.yaw) * 0.2, bestMill.wheelZ + Math.cos(bestMill.yaw) * 0.2, bestMill.yaw, 1.0, 'wheat_farms', 'Stone Millrace Channel', { yOverride: WATER_LEVEL - 0.04, skipOcc: true });
     const [doorX, doorZ] = localToWorld(bestMill.x, bestMill.z, bestMill.yaw, 0, 2.8);
-    for (let s = 0; s <= 14; s++) { const lx = lerp(doorX, cx, s / 14), lz = lerp(doorZ, cz, s / 14); if (ctx.rivers.waterDist(lx, lz) > 1.0) paintRoadDisc(ctx, lx, lz, 1.35, 5, true); }
+    // Gentle 42m riverside mill lane curving cleanly SOUTH of westFieldPts (z >= cz + 16.5, preserving westFieldPts paddock gate at hBase!) down to bankH!
+    const millH = bankH + 0.10;
+    const millPts: Array<[number, number, number]> = [
+      [cx + 6.5, cz + 14.8, hBase],
+      [cx, cz + 16.8, lerp(hBase, millH, 0.22)],
+      [cx - 8.5, cz + 17.4, lerp(hBase, millH, 0.50)],
+      [cx - 15.2, cz + 16.4, lerp(hBase, millH, 0.78)],
+      [doorX, doorZ, millH],
+    ];
+    for (let i = 0; i < millPts.length - 1; i++) {
+      const [ax, az, ah] = millPts[i], [bx, bz, bh] = millPts[i + 1];
+      for (let s = 0; s <= 24; s++) {
+        const t = s / 24, lx = lerp(ax, bx, t), lz = lerp(az, bz, t), ly = lerp(ah, bh, t);
+        if (ctx.rivers.waterDist(lx, lz) <= 0.65) continue;
+        for (let gz = Math.max(2, Math.floor(lz - 2.8)); gz <= Math.min(ctx.D - 3, Math.ceil(lz + 2.8)); gz++) {
+          for (let gx = Math.max(2, Math.floor(lx - 2.8)); gx <= Math.min(ctx.W - 3, Math.ceil(lx + 2.8)); gx++) {
+            if (Math.hypot(gx - lx, gz - lz) <= 2.6 && (gz >= Math.round(cz + 14.5) || gx <= Math.round(cx - 13.0))) ctx.padLock[gz * ctx.W + gx] = 0;
+          }
+        }
+        gradeBridgeAbutment(ctx, lx, lz, ly, 2.55, 4.8, true, true);
+        paintRoadDisc(ctx, lx, lz, 1.85, 5, true);
+      }
+    }
+    // Smooth link from central south farm lane (cx, cz + 12.5) down to the mill lane fork (cx, cz + 16.8)
+    for (let s = 0; s <= 12; s++) {
+      const t = s / 12, pz = lerp(cz + 12.5, cz + 16.8, t);
+      gradeBridgeAbutment(ctx, cx, pz, lerp(hBase, lerp(hBase, millH, 0.22), t), 2.2, 3.6, true, true);
+      paintRoadDisc(ctx, cx, pz, 1.85, 5, true);
+    }
     ctx.watermillInfo = { x: +bestMill.x.toFixed(2), z: +bestMill.z.toFixed(2), yaw: +bestMill.yaw.toFixed(3), wheelX: +bestMill.wheelX.toFixed(2), wheelZ: +bestMill.wheelZ.toFixed(2), dryX: +bestMill.dryX.toFixed(2), dryZ: +bestMill.dryZ.toFixed(2) };
   }
   // Clean central south farm lane + wide unobstructed western valley lane (ZERO road cutting through upper farmstead north wall!)
@@ -1516,9 +1797,9 @@ function buildWheatFarmsAndWatermill(ctx: GeneratorContext, site: RegionSite): v
   }
   const hearthX = p3 ? p3.x : cx - 4.5, hearthZ = p3 ? p3.z : cz + 1.2;
   for (const [asset, x, z, yaw, sc, lbl, o] of [
-    ['prop_haystack_pitchfork', cx + 14.8, cz - 6.0, 0.4, 0.96, undefined, { occRadius: 1.2, minWater: 2.6 }],
-    ['terrain_hay_cart', cx + 4.8, cz + 3.8, -0.6, 0.96, undefined, { occRadius: 1.4, minWater: 2.6 }],
-    ['prop_livestock_chickens_pigs', cx - 3.6, cz - 5.4, 0.5, 0.95, undefined, { occRadius: 1.0, minWater: 2.6 }],
+    ['prop_haystack_pitchfork', cx + 14.8, cz - 6.0, 0.4, 0.96, undefined, { occRadius: 1.2, minWater: 2.6, minRoad: 2.0 }],
+    ['terrain_hay_cart', cx + 4.8, cz + 3.8, -0.6, 0.96, undefined, { occRadius: 1.4, minWater: 2.6, minRoad: 2.0 }],
+    ['prop_livestock_chickens_pigs', cx - 3.6, cz - 5.4, 0.5, 0.95, undefined, { occRadius: 1.0, minWater: 2.6, minRoad: 2.0 }],
     ['npc_villager_woman', cx - 5.2, cz - 3.4, 0.3, 1.0, "Miller's Wife", { skipOcc: true, minWater: 2.2 }],
     ['npc_villager_man', cx + 2.4, cz - 3.8, -0.5, 1.0, 'Wheat Harvester', { occRadius: 0.7, minWater: 2.2 }],
     ['npc_villager_woman', cx + 6.0, cz - 2.6, -0.9, 1.0, 'Mengarde Buscailh (Farmhand)', { skipOcc: true, minWater: 2.2 }],
@@ -1771,7 +2052,7 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       ['kit_wool_dye_vats', -6.2, 11.4, 0.2, 1.04, 'Prades Wool-Dyeing Vats', { occRadius: 1.45 }],
       ['kit_wool_drying_rack', -9.4, 13.0, 0.45, 1.0, 'Dyed Wool Drying Rack', { occRadius: 1.2 }],
       ['kit_wool_drying_rack', -3.4, 13.4, -0.35, 0.98, 'Woad & Madder Drying Rack', { occRadius: 1.2 }],
-      ['terrain_hay_cart', -2.4, 10.6, -0.5, 0.88, 'Wool Dyer Cart', { occRadius: 1.15 }],
+      ['terrain_hay_cart', -13.2, 12.4, -0.5, 0.88, 'Wool Dyer Cart', { occRadius: 1.15 }],
       ['prop_woodpile_shed', -1.8, 8.2, 0.0, 0.88, undefined, { occRadius: 1.0 }],
       // NW sheep paddock haystack & SE kitchen garden patches
       ['prop_haystack_pitchfork', -9.2, -13.4, 0.3, 1.0, undefined, { occRadius: 1.2 }],
@@ -1942,17 +2223,18 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       }
     }
     // Explicitly carve & lock (padLock=2) the mid-cliff East smuggler bench & narrow trestle chasm notches (strictly under trestle mid-spans!)
-    for (let gz = Math.round(gcZ - 23); gz <= Math.round(gcZ + 30); gz++) {
-      const inArchLanding = gz >= Math.round(gcZ - 4.4) && gz <= Math.round(gcZ + 0.4);
+    for (let gz = Math.round(gcZ - 26); gz <= Math.round(gcZ + 34); gz++) {
+      const inArchLanding = gz >= Math.round(gcZ - 3.4) && gz <= Math.round(gcZ + 0.4);
       const inSouthTrestle = gz >= 294 && gz <= 299;
-      const inNorthTrestle = gz >= 256 && gz <= 261;
-      for (let gx = Math.round(gcX + 9.0); gx <= Math.round(gcX + 11.0); gx++) {
+      const inNorthTrestle = gz >= 257 && gz <= 261;
+      for (let gx = Math.round(gcX + 9.0); gx <= Math.round(gcX + 11.5); gx++) {
         if (inArchLanding) continue;
         const idx = gz * ctx.W + gx;
         if (ctx.tileType[idx] === 8 || ctx.rivers.waterDistGrid[idx] < 1.4) continue;
         const inGap = (inSouthTrestle || inNorthTrestle) && gx <= 666;
         ctx.height[idx] = inGap ? hLedge - 3.6 : hLedge - 0.10;
         ctx.padLock[idx] = 2;
+        if (!inGap && gx >= 665 && gx <= 667) ctx.tileType[idx] = 5;
       }
     }
     // Lock a monotonic, paved junction terrace at z = 291..294, x = 666..677 keeping every |dy| <= 0.53m (< MAX_STEP_DELTA_Y 0.65m) from eastRamp (19.35m) to stair foot & South trestle!
@@ -2108,13 +2390,20 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     });
     placeFramingGrove(ctx, 'montsegur_crag', s.x, s.z, 24, 50, 46, 0.30);
     placeInst(ctx, 'terrain_chateau_ruin', s.x - 2.4, s.z - 7.4, 0.35, 1.28, 'montsegur_crag', 'Château de Montségur (1244 Albigensian Ruin)', { occRadius: 3.1, padY: hSum });
-    const herm = placeInst(ctx, 'bldg_weeping_river_sanctum', s.x - 8.2, s.z + 18.0, yawToward(s.x - 8.2, s.z + 18.0, s.x, s.z + 19.5), 1.0, 'montsegur_crag', 'Pog de Montségur Pilgrim Hermitage', { registerDoorway: true, occRadius: 2.5, padY: hM });
-    connectDoorToTarget(ctx, herm, s.x, s.z + 19.5, 5);
+    const herm = placeInst(ctx, 'bldg_weeping_river_sanctum', s.x - 11.4, s.z + 18.0, yawToward(s.x - 11.4, s.z + 18.0, s.x, s.z + 19.5), 1.0, 'montsegur_crag', 'Pog de Montségur Pilgrim Hermitage', { registerDoorway: true, occRadius: 2.5, padY: hM });
+    connectDoorToTarget(ctx, herm, s.x, s.z + 19.5, 5, 1.5);
     placeClosedWallLoop(wh, {
-      points: [[s.x - 12.2, s.z + 14.2], [s.x - 3.2, s.z + 14.2], [s.x - 3.2, s.z + 21.8], [s.x - 12.2, s.z + 21.8]],
+      points: [[s.x - 15.4, s.z + 14.2], [s.x - 6.4, s.z + 14.2], [s.x - 6.4, s.z + 21.8], [s.x - 15.4, s.z + 21.8]],
       closed: true, wallAsset: 'kit_drystone_wall_seg', wallHalfSpan: 2.12, cornerAsset: 'kit_drystone_corner_pier', region: 'montsegur_crag', padY: hM,
       gates: [{ edge: 1, t: 0.5, asset: 'kit_drystone_paddock_gate', clearHalfW: 1.8, scale: 0.94, roadTile: 5 }],
     });
+    for (let gz = Math.round(s.z + 16); gz <= Math.round(s.z + 20); gz++) {
+      for (let gx = Math.round(s.x - 8); gx <= Math.round(s.x - 1); gx++) {
+        const idx = gz * ctx.W + gx;
+        ctx.height[idx] = hM; ctx.padLock[idx] = 2;
+        if (Math.abs(gz - (s.z + 18)) <= 1.2) { ctx.tileType[idx] = 5; ctx.roadMask[idx] = 1; }
+      }
+    }
     placeBatch(ctx, s.x, s.z, 'montsegur_crag', [
       ['kit_prat_cremats_stele', 5.2, 18.8, 0.2, 1.18, 'Prat dels Cremats Memorial Stele (1244)', { occRadius: 1.0 }],
       ['terrain_loot_chest', 3.4, -5.8, 0.8, 1.0, 'Montségur Relic Coffer', { occRadius: 0.9 }],
@@ -2307,9 +2596,38 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     placeInst(ctx, 'terrain_loot_chest', s.x + 3.8, s.z - 0.8, 0.8, 1.0, 'river_shrine', 'River Sanctum Relic Chest', { occRadius: 0.9 });
     const rs = ctx.rivers.nearestSample(s.x, s.z, 'trib').sample, rwy = rs.y;
     const dLen = Math.hypot(s.x - rs.x, s.z - rs.z) || 1, ux = (s.x - rs.x) / dLen, uz = (s.z - rs.z) / dLen;
-    placeInst(ctx, 'prop_wooden_dock_pier', rs.x + ux * (rs.w - 0.75), rs.z + uz * (rs.w - 0.75), Math.atan2(uz, -ux), 1.05, 'river_shrine', 'Ferryman Timber Pier', { yOverride: +(Math.max(rwy + 0.28, getH(ctx, rs.x + ux * (rs.w + 0.45), rs.z + uz * (rs.w + 0.45)) - 0.437 * 1.05 + 0.04)).toFixed(3), occRadius: 2.2 });
+    const pierX = rs.x + ux * (rs.w - 0.75), pierZ = rs.z + uz * (rs.w - 0.75);
+    const pierShoreX = rs.x + ux * (rs.w + 1.5), pierShoreZ = rs.z + uz * (rs.w + 1.5), pierBankY = rwy + 0.34;
+    // Gentle 26m boat-landing curve from south of Tollhouse plaza down to Ferryman Timber Pier shore abutment (<= 0.28m/tile!)
+    const pierPts: Array<[number, number, number]> = [
+      [sx, s.z + 11.5, hR],
+      [sx - 4.5, s.z + 13.0, lerp(hR, pierBankY, 0.35)],
+      [pierShoreX + 2.5, pierShoreZ + 5.0, lerp(hR, pierBankY, 0.72)],
+      [pierShoreX, pierShoreZ, pierBankY],
+    ];
+    for (let i = 0; i < pierPts.length - 1; i++) {
+      const [ax, az, ah] = pierPts[i], [bx, bz, bh] = pierPts[i + 1];
+      for (let k = 0; k <= 18; k++) {
+        const t = k / 18, px = lerp(ax, bx, t), pz = lerp(az, bz, t);
+        if (ctx.rivers.waterDist(px, pz) < 0.35) continue;
+        for (let gz = Math.max(2, Math.floor(pz - 2.4)); gz <= Math.min(ctx.D - 3, Math.ceil(pz + 2.4)); gz++) {
+          for (let gx = Math.max(2, Math.floor(px - 2.4)); gx <= Math.min(ctx.W - 3, Math.ceil(px + 2.4)); gx++) {
+            if (Math.hypot(gx - px, gz - pz) <= 2.2) ctx.padLock[gz * ctx.W + gx] = 0;
+          }
+        }
+        gradeBridgeAbutment(ctx, px, pz, lerp(ah, bh, t), 2.3, 4.8, true, true);
+        paintRoadDisc(ctx, px, pz, 1.65, 5, true);
+      }
+    }
+    placeInst(ctx, 'prop_wooden_dock_pier', pierX, pierZ, Math.atan2(uz, -ux), 1.05, 'river_shrine', 'Ferryman Timber Pier', { yOverride: +(pierBankY - 0.437 * 1.05 + 0.04).toFixed(3), occRadius: 2.2 });
+    ctx.pierInfo = { pierX, pierZ, shoreX: pierShoreX, shoreZ: pierShoreZ, bankY: pierBankY, sx, sz: s.z, hR };
     placeInst(ctx, 'terrain_river_rowboat', rs.x + ux * (rs.w - 1.1) + rs.tx * 2.2, rs.z + uz * (rs.w - 1.1) + rs.tz * 2.2, Math.atan2(rs.tx, rs.tz), 1.0, 'river_shrine', 'Moored River Rowboat', { yOverride: rwy - 0.04, skipOcc: true });
-    placeInst(ctx, 'kit_stepping_stone_ford', rs.x + rs.tx * 4.2, rs.z + rs.tz * 4.2, Math.atan2(-rs.nz, rs.nx), 1.25, 'river_shrine', 'Emerald Plunge Stepping Stones', { yOverride: rwy - 0.06, skipOcc: true });
+    const fordX = rs.x + rs.tx * 4.2, fordZ = rs.z + rs.tz * 4.2, fordYaw = Math.atan2(-rs.nz, rs.nx);
+    for (const side of [-1, 1]) {
+      const fx = fordX + rs.nx * side * (rs.w + 1.0), fz = fordZ + rs.nz * side * (rs.w + 1.0);
+      if (ctx.rivers.waterDist(fx, fz) >= 0.25) gradeBridgeAbutment(ctx, fx, fz, rwy + 0.24, 2.0, 4.8, true, true);
+    }
+    placeInst(ctx, 'kit_stepping_stone_ford', fordX, fordZ, fordYaw, 1.25, 'river_shrine', 'Emerald Plunge Stepping Stones', { yOverride: rwy - 0.06, skipOcc: true });
     for (const [wx, wz] of [[3.4, -7.8], [11.4, -7.6], [3.6, -1.2]] as Array<[number, number]>) placeInst(ctx, 'kit_weeping_willow_tree', s.x + wx, s.z + wz, 0.4, 0.98, 'river_shrine', 'Weeping Sanctuary Willow', { occRadius: 1.5 });
     placeBatch(ctx, sx, s.z + 2.5, 'river_shrine', [
       ['npc_villager_man', 1.2, 1.4, -0.6, 1.0, 'Old River Ferryman', { skipOcc: true }],
@@ -2597,39 +2915,21 @@ function relaxRoadCorridors(ctx: GeneratorContext, protectMask?: Uint8Array): vo
     for (let k = 0; k < n; k++) {
       if (k === 0 || k === n - 1 || locked.has(k) || bridgeH?.has(k)) { hardLock.add(k); continue; }
       const idx = Math.round(pts[k][1]) * ctx.W + Math.round(pts[k][0]);
-      if (ctx.padLock[idx] === 2 || ctx.roadNoGo[idx] === 2 || protectMask?.[idx]) hardLock.add(k);
+      if (ctx.roadNoGo[idx] === 2 || protectMask?.[idx] || (ctx.padLock[idx] === 2 && ctx.roadNoGo[idx] > 0)) hardLock.add(k);
     }
-    // Exact forward + backward Lipschitz slope clamping + gentle smoothing between hard-locked anchors!
-    const maxGrade = 0.28;
-    for (let pass = 0; pass < 24; pass++) {
-      for (let k = 1; k < n; k++) {
-        if (hardLock.has(k)) continue;
-        const d = Math.max(0.5, Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
-        const lim = maxGrade * d;
-        roadH[k] = clamp(roadH[k], roadH[k - 1] - lim, roadH[k - 1] + lim);
-      }
-      for (let k = n - 2; k >= 0; k--) {
-        if (hardLock.has(k)) continue;
-        const d = Math.max(0.5, Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]));
-        const lim = maxGrade * d;
-        roadH[k] = clamp(roadH[k], roadH[k + 1] - lim, roadH[k + 1] + lim);
-      }
-      for (let k = 1; k < n - 1; k++) {
-        if (hardLock.has(k)) continue;
-        roadH[k] = roadH[k] * 0.5 + (roadH[k - 1] + roadH[k + 1]) * 0.25;
-      }
-    }
+    // Per-span feasible Lipschitz slope solver: guarantees smooth road grades with zero leftover cliff step at locked endpoints!
+    solvePolylineLipschitz(pts, roadH, hardLock, 0.25);
     for (let k = 0; k < n - 1; k++) {
       const [ax, az] = pts[k], [bx, bz] = pts[k + 1], steps = Math.max(2, Math.ceil(Math.hypot(bx - ax, bz - az) * 2));
       for (let s = 0; s <= steps; s++) {
         const t = s / steps, px = lerp(ax, bx, t), pz = lerp(az, bz, t), pidx = Math.round(pz) * ctx.W + Math.round(px);
         if (ctx.roadNoGo[pidx] !== 2 && !protectMask?.[pidx] && ctx.rivers.waterDist(px, pz) >= 0.65) {
-          gradeBridgeAbutment(ctx, px, pz, lerp(roadH[k], roadH[k + 1], t), 2.35, 8.6, false, !protectMask, true);
+          gradeBridgeAbutment(ctx, px, pz, lerp(roadH[k], roadH[k + 1], t), 2.85, 9.2, false, !protectMask, true);
         }
       }
     }
   }
-  // Final tight road-bed leveling pass so every road cross-section stays flat & walkable even near parallel mountain passes
+  // Final tight road-bed leveling pass (preserveOtherRoads=true so hairpin legs never carve cliffs into parallel legs!)
   for (const { pts, bridgeH } of ctx.roadPolylines) {
     if (pts.length < 2) continue;
     const roadH = pts.map(([rx, rz], k) => bridgeH?.get(k) ?? getH(ctx, rx, rz));
@@ -2638,10 +2938,84 @@ function relaxRoadCorridors(ctx: GeneratorContext, protectMask?: Uint8Array): vo
       for (let s = 0; s <= steps; s++) {
         const t = s / steps, px = lerp(ax, bx, t), pz = lerp(az, bz, t), pidx = Math.round(pz) * ctx.W + Math.round(px);
         if (ctx.roadNoGo[pidx] !== 2 && !protectMask?.[pidx] && ctx.rivers.waterDist(px, pz) >= 0.65) {
-          gradeBridgeAbutment(ctx, px, pz, lerp(roadH[k], roadH[k + 1], t), 2.45, 1.6, false, !protectMask, false);
+          gradeBridgeAbutment(ctx, px, pz, lerp(roadH[k], roadH[k + 1], t), 2.65, 2.0, false, !protectMask, true);
+          for (let gz = Math.max(2, Math.floor(pz - 2.4)); gz <= Math.min(ctx.D - 3, Math.ceil(pz + 2.4)); gz++) {
+            for (let gx = Math.max(2, Math.floor(px - 2.4)); gx <= Math.min(ctx.W - 3, Math.ceil(px + 2.4)); gx++) {
+              if (Math.hypot(gx - px, gz - pz) <= 2.4 && ctx.tileType[gz * ctx.W + gx] === 7) ctx.tileType[gz * ctx.W + gx] = 0;
+            }
+          }
         }
       }
     }
+  }
+  smoothRoadGridJunctions(ctx);
+}
+
+// 2D Grid-Space Road-Mask Lipschitz Relaxation: smoothly couples multi-route T-junctions, forks & hairpin shoulders (<= 0.33m/tile) while protecting all bridge decks & building aprons!
+function smoothRoadGridJunctions(ctx: GeneratorContext, bldgMinD?: Float32Array): void {
+  const { W, D, height, padLock, tileType, rivers, roadMask } = ctx, N = W * D;
+  const nearBridge = new Uint8Array(N);
+  for (const b of ctx.bridges) {
+    const rad = b.halfLen + 1.4, r2 = rad * rad;
+    for (let z = Math.max(2, Math.floor(b.z - rad)); z <= Math.min(D - 3, Math.ceil(b.z + rad)); z++) {
+      for (let x = Math.max(2, Math.floor(b.x - rad)); x <= Math.min(W - 3, Math.ceil(b.x + rad)); x++) {
+        if ((x - b.x) ** 2 + (z - b.z) ** 2 <= r2) nearBridge[z * W + x] = 1;
+      }
+    }
+  }
+  const isR = (i: number) => roadMask[i] === 1 || tileType[i] === 4 || tileType[i] === 5 || tileType[i] === 6;
+  const roadUnlock = new Uint8Array(N);
+  const roadIndices: number[] = [];
+  const shoulderIndices: number[] = [];
+  for (let z = 3; z < D - 3; z++) {
+    for (let x = 3, row = z * W; x < W - 3; x++) {
+      const i = row + x;
+      if (padLock[i] === 2 || tileType[i] === 8 || rivers.waterDistGrid[i] < 1.0 || nearBridge[i] || (bldgMinD && bldgMinD[i] === 0)) continue;
+      if (isR(i)) { roadUnlock[i] = 1; roadIndices.push(i); }
+      else if (ctx.roadDist[i] > 0 && ctx.roadDist[i] <= 4.8 && (!bldgMinD || bldgMinD[i] > 6.0)) shoulderIndices.push(i);
+    }
+  }
+  const maxStep = 0.33;
+  for (let pass = 0; pass < 240; pass++) {
+    const rev = (pass & 1) === 1;
+    for (let k = rev ? roadIndices.length - 1 : 0; rev ? k >= 0 : k < roadIndices.length; k += rev ? -1 : 1) {
+      const i = roadIndices[k];
+      let sum = 0, cnt = 0, maxD = 0;
+      for (const n of [i - 1, i + 1, i - W, i + W]) {
+        if (tileType[n] === 8 || rivers.waterDistGrid[n] < 0.7 || !isR(n)) continue;
+        const diff = height[i] - height[n];
+        const ad = Math.abs(diff);
+        if (ad > maxD) maxD = ad;
+        sum += height[n]; cnt++;
+        if (ad > maxStep) {
+          if (roadUnlock[n]) {
+            const corr = (ad - maxStep) * 0.45 * Math.sign(diff);
+            height[i] -= corr;
+            height[n] += corr;
+          } else {
+            height[i] = clamp(height[i], height[n] - maxStep, height[n] + maxStep);
+          }
+        }
+      }
+      if (cnt > 0 && maxD > 0.28) height[i] = height[i] * 0.35 + (sum / cnt) * 0.65;
+    }
+  }
+  for (let pass = 0; pass < 36; pass++) {
+    for (let k = 0; k < shoulderIndices.length; k++) {
+      const i = shoulderIndices[k];
+      let sum = 0, cnt = 0, maxD = 0;
+      for (const n of [i - 1, i + 1, i - W, i + W]) {
+        if (tileType[n] === 8 || rivers.waterDistGrid[n] < 0.7) continue;
+        sum += height[n]; cnt++;
+        const ad = Math.abs(height[i] - height[n]);
+        if (ad > maxD) maxD = ad;
+      }
+      if (cnt > 0 && maxD > 0.38) height[i] = height[i] * 0.40 + (sum / cnt) * 0.60;
+    }
+  }
+  for (let k = 0; k < shoulderIndices.length; k++) {
+    const i = shoulderIndices[k];
+    if (ctx.roadDist[i] <= 2.4 && tileType[i] === 7) tileType[i] = 0;
   }
 }
 
@@ -2698,6 +3072,7 @@ function harmonizeTerrainAndSyncInstances(ctx: GeneratorContext): void {
       if (cnt > 0) height[i] = tmp[i] * 0.35 + (sum / cnt) * 0.65;
     }
   }
+  smoothRoadGridJunctions(ctx, minD);
   for (let z = 2; z < D - 2; z++) for (let x = 2; x < W - 2; x++) {
     const i = z * W + x;
     if (tileType[i] <= 2 && height[i] >= 44 && ctx.roadDist[i] > 2.4 && rivers.waterDistGrid[i] > 2.5) {
@@ -2726,8 +3101,11 @@ export function buildHandcraftedOverworld(existingDungeons?: { zones?: Record<st
   buildMontaillouVillage(ctx, sites.montaillou); buildValfoixCity(ctx, sites.valfoix); buildWheatFarmsAndWatermill(ctx, sites.wheat_farms); buildSilverMinesQuarry(ctx, sites.silver_mines); buildRemainingPois(ctx, sites);
   buildRoadAndBridgeNetwork(ctx, sites);
   relaxRoadCorridors(ctx);
-  // Re-grade Montaillou's Eastern Ridge Trail & East Gate ramp to match post-relaxation Camurac highway elevation with 0 cliff step!
+  // Re-grade Montaillou's Eastern Ridge Trail, South-Carnesses/West Gate ramps & Gorges North Rim exit to match post-relaxation highways!
   gradeMontaillouEastRidgeTrail(ctx, sites.montaillou.x, sites.montaillou.z, 41.05, 35.92, 34.2, true);
+  gradeMontaillouGateRoads(ctx, sites.montaillou.x, sites.montaillou.z, 34.2, 32.48, 24.5, true);
+  gradeGorgesNorthRimExit(ctx);
+  gradeWatermillAndPierRamps(ctx, sites);
   // Flush-seal every bridge abutment onto bankY with continuous road paving (preserving relaxed bluff approach ramps!)
   for (const b of ctx.bridges) {
     const cosY = Math.cos(b.yaw), sinY = Math.sin(b.yaw), reach = b.halfLen + 0.35;
@@ -2754,6 +3132,15 @@ export function buildHandcraftedOverworld(existingDungeons?: { zones?: Record<st
   });
   for (const runGrove of ctx.pendingGroves) runGrove();
   scatterWildernessBiomes(ctx);
+  // Final vegetation cliff-hygiene pass: guarantee zero trees or bushes sit on rock tiles, steep slopes (> 0.44), or 3D procedural rock cliffs
+  ctx.instances = ctx.instances.filter((inst) => {
+    const a = inst.asset;
+    const isTree = a.startsWith('tree_') || a === 'terrain_pine_cluster' || a === 'terrain_autumn_birch' || a === 'terrain_oak_wheat' || a === 'kit_weeping_willow_tree';
+    const isBush = (a.startsWith('foliage_') && a !== 'foliage_river_reeds_lilies') || a === 'prop_wildflower_bush_cluster';
+    if (!isTree && !isBush) return true;
+    const tt = ctx.tileType[Math.round(inst.z) * ctx.W + Math.round(inst.x)];
+    return tt !== 7 && tt !== 15 && getSlopeGrad(ctx, inst.x, inst.z) <= 0.44 && !hitsCliffRock(ctx, inst.x, inst.z, 0.65);
+  });
   const leyNames = ['Stone #1 — High Shepherd Passes', 'Stone #2 — Whispering Pine Crossroads', 'Stone #3 — Golden Wheat Farms & Mill', 'Stone #4 — Weeping River Shrine', 'Stone #5 — Old Roman Silver Mines', 'Stone #6 — Sunken Abbey of Sainte-Croix', 'Stone #7 — Watchtower Ridge'];
   const leyLines: WorldLeyLine[] = leyNames.map((name, i) => {
     const from = ctx.hearthCoords.get(i + 1) ?? [120, 6, 120];

@@ -198,16 +198,16 @@ export class ZonePhysics {
     return null;
   }
   public getTerrainSlopeAt(x: number, z: number): number { return this.zone.id !== 'overworld' ? 0 : Math.hypot(getTerrainHeightExact(this.zone, x + 0.5, z) - getTerrainHeightExact(this.zone, x - 0.5, z), getTerrainHeightExact(this.zone, x, z + 0.5) - getTerrainHeightExact(this.zone, x, z - 0.5)); }
-  public isTerrainSlopeWalkable(x: number, z: number): boolean {
+  public isTerrainSlopeWalkable(x: number, z: number, slopeSlack = 0): boolean {
     if (this.zone.id !== 'overworld') return true;
     const tt = this.zone.tileType[clamp(Math.round(z), 0, this.depth - 1) * this.width + clamp(Math.round(x), 0, this.width - 1)];
-    return this.getTerrainSlopeAt(x, z) <= (tt === 7 ? MAX_WALKABLE_ROCK_SLOPE : tt === 4 || tt === 5 || tt === 6 ? 0.58 : MAX_WALKABLE_TERRAIN_SLOPE);
+    return this.getTerrainSlopeAt(x, z) <= (tt === 7 ? MAX_WALKABLE_ROCK_SLOPE : tt === 4 || tt === 5 || tt === 6 ? 0.58 : MAX_WALKABLE_TERRAIN_SLOPE) + slopeSlack;
   }
-  private isTerrainDryAndLevel(x: number, z: number, waterMargin = 0.08, maxH = 190.0): boolean {
+  private isTerrainDryAndLevel(x: number, z: number, waterMargin = 0.08, maxH = 190.0, slopeSlack = 0): boolean {
     const tt = this.zone.tileType[clamp(Math.round(z), 0, this.depth - 1) * this.width + clamp(Math.round(x), 0, this.width - 1)];
     if (tt === 8) return false;
     const h = getTerrainHeightExact(this.zone, x, z);
-    return this.zone.id === 'overworld' ? h >= this.zone.waterLevel + waterMargin && h <= maxH && this.isTerrainSlopeWalkable(x, z) : tt !== 12 && tt !== 13 && tt !== 15 && h <= (maxH > 5 ? 2.2 : maxH);
+    return this.zone.id === 'overworld' ? h >= this.zone.waterLevel + waterMargin && h <= maxH && this.isTerrainSlopeWalkable(x, z, slopeSlack) : tt !== 12 && tt !== 13 && tt !== 15 && h <= (maxH > 5 ? 2.2 : maxH);
   }
   public resetCliffNav(): void {
     this.cliffSubMask?.fill(0); this.navMask.fill(0); this.surfaceMask.fill(0); this.stepMask.fill(0);
@@ -234,8 +234,11 @@ export class ZonePhysics {
   public isPointWalkable(x: number, z: number, radius = HERO_NAV_RADIUS, surfApron = 0.28): boolean {
     if (x < 1.0 || z < 1.0 || x >= this.width - 1.0 || z >= this.depth - 1.0) return false;
     if (this.isInterior && this.interiorBlocked) { const rx = Math.round(x), rz = Math.round(z); return rx >= 0 && rz >= 0 && rx < this.width && rz < this.depth && this.interiorBlocked[rz * this.width + rx] === 0; }
-    if (this.hitsSolidCollider(x, z, radius) || this.hitsProceduralRock(x, z, radius)) return false;
-    return Boolean(this.sampleWalkSurface(x, z, surfApron)) || this.isTerrainDryAndLevel(x, z, 0.08, 190.0);
+    if (this.hitsSolidCollider(x, z, radius)) return false;
+    const surf = this.sampleWalkSurface(x, z, surfApron);
+    const elevSurf = Boolean(surf && surf.height > getTerrainHeightExact(this.zone, x, z) + 0.25);
+    if (!elevSurf && this.hitsProceduralRock(x, z, radius)) return false;
+    return Boolean(surf) || this.isTerrainDryAndLevel(x, z, 0.08, 190.0);
   }
   private bakeNavChunk(cx: number, cz: number): void {
     const cIdx = cz * this.navChunkW + cx; if (this.bakedChunks[cIdx]) return; this.bakedChunks[cIdx] = 1;
@@ -258,7 +261,8 @@ export class ZonePhysics {
       const surf = hasSurfCell ? this.sampleWalkSurface(gx, gz, 0.28) : null, baseH = this.zone.height[idx] ?? 0;
       if (surf) this.surfaceMask[idx] = 1;
       this.navHeight[idx] = surf ? Math.max(baseH, surf.height) : baseH;
-      const hitCol = (hasColCell && Boolean(this.hitsSolidCollider(gx, gz, TILE_NAV_RADIUS))) || this.hitsProceduralRock(gx, gz, TILE_NAV_RADIUS);
+      const elevSurf = Boolean(surf && surf.height > baseH + 0.25);
+      const hitCol = (hasColCell && Boolean(this.hitsSolidCollider(gx, gz, TILE_NAV_RADIUS))) || (!elevSurf && this.hitsProceduralRock(gx, gz, TILE_NAV_RADIUS));
       this.navMask[idx] = !hitCol && (Boolean(surf) || this.isTerrainDryAndLevel(gx, gz, 0.08, 190.0)) ? 1 : 0;
     }
   }
@@ -330,8 +334,8 @@ export class ZonePhysics {
             }
           }
         }
-        const mask = this.cliffSubMask;
-        if (mask) {
+        const mask = this.cliffSubMask, curSurf = this.sampleWalkSurface(nx, nz, 0.38);
+        if (mask && !(curSurf && curSurf.height > getTerrainHeightExact(this.zone, nx, nz) + 0.25)) {
           this.ensureNavChunksBox(nx, nz, radius);
           const sx0 = clamp(Math.floor((nx - radius) * 2), 0, this.subW - 1), sx1 = clamp(Math.floor((nx + radius) * 2), 0, this.subW - 1);
           const sz0 = clamp(Math.floor((nz - radius) * 2), 0, this.subD - 1), sz1 = clamp(Math.floor((nz + radius) * 2), 0, this.subD - 1), r2 = radius * radius;
@@ -346,10 +350,11 @@ export class ZonePhysics {
         }
       }
       const okAt = (tx: number, tz: number) => {
-        if (this.hitsSolidCollider(tx, tz, radius * 0.96) || this.hitsProceduralRock(tx, tz, radius * 0.96)) return false;
-        const onS = Boolean(this.sampleWalkSurface(tx, tz, 0.28));
-        if (!onS && !this.isTerrainDryAndLevel(tx, tz, 0.05, 190.2)) return false;
-        const maxDh = onS || Boolean(this.sampleWalkSurface(prevStepX, prevStepZ, 0.28)) ? 0.56 : 0.15;
+        if (this.hitsSolidCollider(tx, tz, radius * 0.96)) return false;
+        const surfT = this.sampleWalkSurface(tx, tz, 0.38), elevT = Boolean(surfT && surfT.height > getTerrainHeightExact(this.zone, tx, tz) + 0.25);
+        if (!elevT && this.hitsProceduralRock(tx, tz, radius * 0.96)) return false;
+        if (!surfT && !this.isTerrainDryAndLevel(tx, tz, 0.05, 190.2, 0.03)) return false;
+        const maxDh = surfT || Boolean(this.sampleWalkSurface(prevStepX, prevStepZ, 0.38)) ? 0.65 : 0.17;
         return Math.abs(this.groundH(tx, tz) - prevY) <= maxDh;
       };
       if (!okAt(nx, nz)) { if (okAt(nx, prevStepZ)) nz = prevStepZ; else if (okAt(prevStepX, nz)) nx = prevStepX; else { nx = prevStepX; nz = prevStepZ; } }
@@ -361,7 +366,13 @@ export class ZonePhysics {
     const rx = clamp(Math.round(targetX), 1, this.width - 2), rz = clamp(Math.round(targetZ), 1, this.depth - 2);
     if (this.isTileWalkable(rx, rz)) return { x: rx, z: rz };
     const dx = fromX - targetX, dz = fromZ - targetZ, dist = Math.hypot(dx, dz);
-    if (dist > 0.1) for (let d = 0.5, ux = dx / dist, uz = dz / dist, maxM = Math.min(dist, 8.0); d <= maxM; d += 0.5) {
+    if (dist > 0.1) for (let d = 0.5, ux = dx / dist, uz = dz / dist, maxM = Math.min(dist, 2.0); d <= maxM; d += 0.5) {
+      const mx = clamp(Math.round(targetX + ux * d), 1, this.width - 2), mz = clamp(Math.round(targetZ + uz * d), 1, this.depth - 2);
+      if (this.isTileWalkable(mx, mz)) return { x: mx, z: mz };
+    }
+    const local = this.findNearestWalkablePoint(targetX, targetZ, 3);
+    if (this.isTileWalkable(local.x, local.z)) return local;
+    if (dist > 2.0) for (let d = 2.5, ux = dx / dist, uz = dz / dist, maxM = Math.min(dist, 8.0); d <= maxM; d += 0.5) {
       const mx = clamp(Math.round(targetX + ux * d), 1, this.width - 2), mz = clamp(Math.round(targetZ + uz * d), 1, this.depth - 2);
       if (this.isTileWalkable(mx, mz)) return { x: mx, z: mz };
     }
