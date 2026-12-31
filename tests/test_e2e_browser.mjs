@@ -1522,6 +1522,58 @@ try {
       customized: window.__MONT_GAME__.store.state.settings.treeCustomized,
     }));
     assert.deepEqual(treeReset, { preset: 'classic', customized: false });
+
+    // Live Language Switcher E2E check (while Settings is already open in dungeon_mines before overworld stream)
+    await page.waitForSelector('[data-settings-tab="display"]', { timeout: 6000 });
+    await page.click('[data-settings-tab="display"]');
+    await page.waitForSelector('[data-lang-bar="enm"]', { timeout: 5000 });
+    await page.click('[data-lang-bar="enm"]');
+    await page.waitForTimeout(220);
+    const enmDom = await page.evaluate(() => ({
+      lang: window.__MONT_GAME__.getLanguage(),
+      htmlLang: document.documentElement.lang,
+      settingsTitle: document.querySelector('#settings-modal-root h2')?.textContent || '',
+      hudBag: document.querySelector('[data-open-modal="bag"]')?.textContent || '',
+    }));
+    assert.equal(enmDom.lang, 'enm');
+    assert.equal(enmDom.htmlLang, 'enm');
+    assert.ok(enmDom.settingsTitle.includes('Ordeynaunce'), `Expected Middle English Settings title, got "${enmDom.settingsTitle}"`);
+    assert.ok(enmDom.hudBag.includes('Sachel'), `Expected Middle English HUD Bag button, got "${enmDom.hudBag}"`);
+
+    await page.click('[data-settings-pane="display"] [data-set-lang="oci"]');
+    await page.waitForTimeout(220);
+    const ociDom = await page.evaluate(() => ({
+      lang: window.__MONT_GAME__.getLanguage(),
+      htmlLang: document.documentElement.lang,
+      settingsTitle: document.querySelector('#settings-modal-root h2')?.textContent || '',
+      hudBag: document.querySelector('[data-open-modal="bag"]')?.textContent || '',
+    }));
+    assert.equal(ociDom.lang, 'oci');
+    assert.equal(ociDom.htmlLang, 'oci');
+    assert.ok(ociDom.settingsTitle.includes('Reglatges'), `Expected Occitan Settings title, got "${ociDom.settingsTitle}"`);
+    assert.ok(ociDom.hudBag.includes('Saquet'), `Expected Occitan HUD Bag button, got "${ociDom.hudBag}"`);
+
+    await page.click('#modal-close-btn');
+    await page.click('[data-open-modal="journal"]');
+    await page.waitForSelector('[data-jtab="books"]', { timeout: 5000 });
+    await page.click('[data-jtab="books"]');
+    await page.waitForTimeout(200);
+    const ociBookText = await page.evaluate(() => document.querySelector('.modal-body .font-story')?.textContent || '');
+    assert.ok(ociBookText.length > 60 && !/Winter of 1318|This codex entry has not yet/i.test(ociBookText), `Expected Occitan book text, got "${ociBookText.slice(0, 90)}"`);
+    await page.click('#modal-close-btn');
+
+    await page.evaluate(() => { window.__MONT_GAME__.store.setModal('settings'); });
+    await page.waitForSelector('[data-lang-bar="en"]', { timeout: 5000 });
+    await page.click('[data-lang-bar="en"]');
+    await page.waitForTimeout(200);
+    const restoredEn = await page.evaluate(() => ({
+      lang: window.__MONT_GAME__.getLanguage(),
+      settingsTitle: document.querySelector('#settings-modal-root h2')?.textContent || '',
+      hudBag: document.querySelector('[data-open-modal="bag"]')?.textContent || '',
+    }));
+    assert.equal(restoredEn.lang, 'en');
+    assert.ok(restoredEn.settingsTitle.includes('Settings & Chronicles'), `Expected restored English Settings title, got "${restoredEn.settingsTitle}"`);
+    assert.ok(restoredEn.hudBag.includes('Bag'), `Expected restored English HUD Bag button, got "${restoredEn.hudBag}"`);
     await page.evaluate(() => { window.__MONT_GAME__.store.closeModal(); });
 
     // Verify 60Hz & 144Hz running boneTexture & equipment attachment sync across throttled shadowMap true->false transitions

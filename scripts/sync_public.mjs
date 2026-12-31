@@ -67,6 +67,7 @@ let dataCopied = 0;
 const otherData = [
   [path.join(root, 'world', 'world_data.json'), path.join(pub, 'data', 'world_data.json')],
   [path.join(root, 'story', 'story_data.json'), path.join(pub, 'data', 'story_data.json')],
+  [path.join(root, 'story', 'locales_data.json'), path.join(pub, 'data', 'locales_data.json')],
   [path.join(root, 'audio', 'tracks', 'soundtrack_manifest.json'), path.join(pub, 'data', 'soundtrack_manifest.json')],
 ];
 for (const [src, dst] of otherData) {

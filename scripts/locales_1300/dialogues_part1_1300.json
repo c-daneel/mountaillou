@@ -1,0 +1,1294 @@
+{
+  "enm": {
+    "dlg_bernard_act1": {
+      "npcName": "Faþer Bernard Clergue",
+      "title": "Acte I • Blessing atte Montaillou Welle",
+      "location": "Montaillou Toun-Plaas",
+      "nodes": {
+        "n1": {
+          "speaker": "Faþer Bernard",
+          "mood": "Warm & Faþerly",
+          "text": "\"A, þer standen oure bolde wayfareres—botes y-oiled, steel scharp, and nat a denier among you til ye comen to Valfoix! Abyde—ne steppeþ nat doun þe mountayne-wey empty-honded. Takeþ þis Parisshe Sauf-Conduit. Þe gate-sergeantes at Valfoix stillen holden Montailloues seel in worschip.\"",
+          "choices": [
+            {
+              "label": "\"Gramercy, Faþer. What tydinges comen up fro þe valeye?\""
+            },
+            {
+              "label": "\"Your seel haþ a queynte geometrik bordure—sevene poyntes abouten an herþ?\"",
+              "tag": "Arcaniste"
+            },
+            {
+              "label": "\"Þat is an hevy ryng of silver keyes on your girdel for oon litel stoon-chapel.\"",
+              "tag": "Roge"
+            },
+            {
+              "label": "\"We han y-herd speche of wolves and outlawes. Is Montaillou sauf whiles we ben agon?\""
+            }
+          ]
+        },
+        "n_news": {
+          "speaker": "Faþer Bernard",
+          "mood": "Softely Grave",
+          "text": "\"Oonly soure tydinges, my freendes. Blighted whete doun by þe watermille, wey-theves bold ynow to tollen þe Kynges Hie-Wey, and—werst of alle—þat hauk of an Inquisitour, Broþer Matthieu, scharping his quilles in Valfoix. Holdeþ youre hedes lowe in his plaas. Swiche men sen heresie in everich herþ-fyr.\"",
+          "choices": [
+            {
+              "label": "\"We schullen kepen oure eyen open. Why wolde þe Inquisitour loken toward Montaillou?\""
+            },
+            {
+              "label": "\"We schullen bringen agayn deniers and answeres, Faþer. Fareþ wel.\""
+            }
+          ]
+        },
+        "n_seal": {
+          "speaker": "Faþer Bernard",
+          "mood": "Astoneied — Recovereth Smoþely",
+          "text": "*His þombe bruscheþ swiftly over þe bras claps of þe Parisshe Registre.* \"Scharpe eyen, Mireille! Þat olde figure is eldre þan my grauntfaþeres rectorie. Þe sevene mountayne parisshes—noþing more. Olde erthe-tileres loveden hir lukky nombres. Ne wasteþ nat your witty mynde on mossy meere-stones.\"",
+          "choices": [
+            {
+              "label": "\"Wonderly—sevene poyntes is an odde nombre for sixe parisshes.\""
+            },
+            {
+              "label": "\"Fair ynow. Let us sen what Valfoix haþ to seyen.\""
+            }
+          ]
+        },
+        "n_keys": {
+          "speaker": "Faþer Bernard",
+          "mood": "Feyned Laughtre",
+          "text": "*He clappeþ his hippe—oon litel tarnissched silver keye clinkeþ softely agayn þe yren ones.* \"Tiþe-berne, wyn-celer, bel-tour, and þe olde rectorie-cheste! A preest in a mountayne þorp becometh kepere of half þe parisshes lokkes—and alle its privetes. Beþ war where þo quyke fingres wandren in Valfoix, Corinne.\"",
+          "choices": [
+            {
+              "label": "\"Beþ at ese, Faþer—ich stele oonly fro folk þat it deserven.\""
+            }
+          ]
+        },
+        "n_inquisitor": {
+          "speaker": "Faþer Bernard",
+          "mood": "Fervent",
+          "text": "\"For þat we ben smale, proud, and so heighe in þe Pirenees þat Valfoixes taillages-gadereres haten to clymben oure hil! Last wynter almest sterved þre ostels. If þe Tribunal takeþ oure silver and markeþ oure mydwives as wicches, Montaillou schal nat sen anoþer spryng. Ich wolde don... almest anyþing to kepen þis toun warm.\"",
+          "choices": [
+            {
+              "label": "\"Mercy and herte-strengþe kepen a toun warm, Faþer—nat drede.\"",
+              "tag": "Clerc"
+            },
+            {
+              "label": "\"We schullen wacchen þe weyes and schilden Montaillou.\""
+            }
+          ]
+        },
+        "n_safe": {
+          "speaker": "Faþer Bernard",
+          "mood": "Comforting",
+          "text": "\"Montaillou haþ y-stonden beneþe its hil-top castel þre hundred wyntres, and nat a syngle wolf haþ y-dared passen þe cobbles of þis welle. Goþ wynnen youre los in þe valeye—oonly haldeþ you fer fro þe hinder castel-crag by nyght. Straunge wyndes risen out of þat clif-clefte.\"",
+          "choices": [
+            {
+              "label": "\"Y-understonden. We schullen senden word whan we rechen Valfoix.\""
+            }
+          ]
+        },
+        "end_blessing": {
+          "speaker": "Faþer Bernard",
+          "mood": "Smylyng",
+          "text": "\"Goþ wiþ a warm herþ at youre bakkes, children of Montaillou. Mote þe mountayne-myst hyden you fro folie—and bringen you hom bifore þe firste hevy snow.\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_pierre_shepherd": {
+      "npcName": "Pierre Maury",
+      "title": "Acte I • Lost Flokkes & Þe Sevene Warme Stones",
+      "location": "Montaillou Plaas",
+      "nodes": {
+        "n1": {
+          "speaker": "Pierre þe Schepherde",
+          "mood": "Sorweful & Lening on His Crok",
+          "text": "\"Ho þer! Er ye marchen forþ to Valfoix for lordly coin, spareþ a þoght for an olde mannes ewes. Sixe of my fyneste mountayne scheep vanissheden up in þe Heighe Schepherde-Passes yester-nyght—and my houndes nolde steppen wiþinne a bowe-schot of þe olde stondyng stoon!\"",
+          "choices": [
+            {
+              "label": "\"Stondyng stoon? Meneþ ye þe mos-y-heled boulder up by þe scheep-folde?\""
+            },
+            {
+              "label": "\"Gryme wolves ne drawen nat awey sixe scheep wiþouten blood on þe pas. What affrayed þe houndes?\"",
+              "tag": "Forester"
+            },
+            {
+              "label": "\"We schullen serchen þe Heighe Pas on oure wey out, Pierre.\""
+            }
+          ]
+        },
+        "n_stone": {
+          "speaker": "Pierre þe Schepherde",
+          "mood": "Whispring & Ful of Elde Lore",
+          "text": "\"Ye, þe Herþ-Stoon! My grauntmoþer was wont to syngen a rym whan þe wynd houled of þe castel-crag: 'Sevene warme stones in lymestoon ryng / Kepen þe Holwe Hert fro wakyng.' Ever felt warm to þe palme in wynter, þat stoon dide. Yesterdai? Cold as grave-yren, and hummyng as y-trapped hornettes!\"",
+          "choices": [
+            {
+              "label": "\"An hummyng meere-stoon... Seye ye any oþer folk up on þe pas?\""
+            },
+            {
+              "label": "\"We schullen loken þerto and dryven out þo wolves.\""
+            }
+          ]
+        },
+        "n_dogs": {
+          "speaker": "Pierre þe Schepherde",
+          "mood": "Unesy",
+          "text": "\"A stynk lyk y-brent silver and y-brused nyghtschade—þe same stench þat dreft doun fro Wacchetour-Rigge þre nyghtes agon! And loke, ne telleþ nat Faþer Bernard þat ich seide þis, ac ich swor ich herde a lanterne clinken on þe pas-wey right bifore þe houlyng bigan.\"",
+          "choices": [
+            {
+              "label": "\"Kepeþ your flok wiþinne þe toun-wal to-nyght. We schullen tenden þe pas.\""
+            }
+          ]
+        },
+        "end_accept": {
+          "speaker": "Pierre þe Schepherde",
+          "mood": "Þankful",
+          "text": "\"Blessid ben youre botes! If ye fynden my scheep—or whatso drof þo graye wolves wood—ich have a woven Pirenean wolle-cloke y-leyd in myn ostel wiþ your name þeron.\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_beatrice_herbalist": {
+      "npcName": "Beatrice de Planissoles",
+      "title": "Acte I/II • Y-Stolen Nyghtschade & Knowen Hond-Writyng",
+      "location": "Montaillou Souþ-Cote",
+      "nodes": {
+        "n1": {
+          "speaker": "Beatrice þe Herbere",
+          "mood": "War Yet Scharp",
+          "text": "*Sche setteþ doun hir wiker-baskette of dryed lavendre and blencheþ toward þe rectorie-roof.* \"If ye seken helyng plastres, ich have ynow. If ye ben her to asken why my frost-lavendre welked over-nyght—sum þef brak þe lacche of my dryyng-schede and tok oonly þe bittere nyghtschade and chircheyerd yarwe.\"",
+          "choices": [
+            {
+              "label": "\"Who in Montaillou wolde desiren venym-herbes raþer þan breed or silver?\""
+            },
+            {
+              "label": "\"Lokeþ her—we founden a Covyn Herbe-Bok in þe Whete-Fermes.\"",
+              "tag": "Acte II Cluwe"
+            },
+            {
+              "label": "\"Nedeþ ye help to gaderen fressche frost-lavendre fro þe mountayne-passes?\""
+            }
+          ]
+        },
+        "n_thief": {
+          "speaker": "Beatrice þe Herbere",
+          "mood": "Bitter",
+          "text": "\"Sum oon þat woot how to brewen a corn-blight—and wolde han an esy scapegoot if þe Valfoix Inquisitour comeþ snyffing! Half þe men in þe valeye alredi moteren þat mydwives speken wiþ þe wode. Bringeþ me preve of who venymeþ þe feeldes er þei pinnen it on my dore.\"",
+          "choices": [
+            {
+              "label": "\"Lokeþ her—we founden a Covyn Herbe-Bok in þe Whete-Fermes.\"",
+              "tag": "Acte II Cluwe"
+            },
+            {
+              "label": "\"We schullen nat suffren any man to blamen you, Beatrice. We schullen fynden þe soþe gilty.\""
+            }
+          ]
+        },
+        "n_ledger": {
+          "speaker": "Beatrice þe Herbere",
+          "mood": "Pale wiþ Drede",
+          "text": "*Hir fingres quaken as sche traceþ þe crisp, y-slanted Latyn writ on þe y-smoched parchemin.* \"Nay... nay, þat nis no hegge-wicches scrawl. Lokeþ on þe double-looped 'R' and þe þre-prykke ynke-florissch under þe margyn. Ich have y-sen þat verray hond every Sonday whan oure birþes and tiþes ben y-writen doun... Þat is Faþer Bernardes hond.\"",
+          "choices": [
+            {
+              "label": "\"Holdeþ þis privee, Beatrice. If Bernard woot we ben on his trace, ye ben in peril.\""
+            }
+          ]
+        },
+        "end_side": {
+          "speaker": "Beatrice þe Herbere",
+          "mood": "Warm",
+          "text": "\"Bringeþ me þre unblighted sprigges of alp-frost-lavendre fro þe heighe cragges, and ich schal brewen your felaweschipe helyng draughtes ynow to overcomen an host of bon-gostes.\"",
+          "choices": []
+        },
+        "end_proof": {
+          "speaker": "Beatrice þe Herbere",
+          "mood": "Stedefast as Steel",
+          "text": "\"My lippes ben y-seled. Takeþ þese two y-clensed silver-salt fioles—if Bernard verrayly waked sumþing under þat castel, ye schullen neden more þan preyere to leyen it agayn to slepe.\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_guard_arnaud": {
+      "npcName": "Sergeant Arnaud",
+      "title": "Acte I • Halberdier atte Valfoix Gatehous",
+      "location": "Valfoix Norþ Gatehous",
+      "nodes": {
+        "n1": {
+          "speaker": "Sergeant Arnaud",
+          "mood": "Waccheful — Halberde Y-Set on Grounde",
+          "text": "\"Standeþ stille on þe cobbles! Scheweþ your erande in Valfoix and your parisshe pas—no ragged mountayne outlawes passen my brigge þis day.\"",
+          "choices": [
+            {
+              "label": "\"We beren Faþer Bernardes Montaillou Parisshe Pas. Right now we clensed brigandes fro þe Crosweies.\""
+            },
+            {
+              "label": "\"Softe, Sergeant. Ich wered marche-yren lengre þan þat ketel-helm haþ ben y-polisshed. What makeþ þe wacche so ferd?\"",
+              "tag": "Knyght"
+            }
+          ]
+        },
+        "n_pass": {
+          "speaker": "Sergeant Arnaud",
+          "mood": "Assentyng Gronte",
+          "text": "\"Hmph. Þe wax is clene, and þer is fressch pyn-sap on youre botes—so ye verrayly token þe Crosweies rode. Welcomen to Valfoix, þanne. Sekeþ Gastones Gilden Flees Taverne if ye wilen honeste coin, and kepeþ youre maneres if ye passen Broþer Matthieues courthous.\"",
+          "choices": [
+            {
+              "label": "\"Han any straunge waynes comen up fro þe souþ or y-went toward Montaillou late?\""
+            },
+            {
+              "label": "\"Gramercy, Sergeant. Holdeþ good wacche on þe brigge.\""
+            }
+          ]
+        },
+        "n_watch": {
+          "speaker": "Sergeant Arnaud",
+          "mood": "Loweþ His Voys",
+          "text": "\"Bitwixe men of steel? Two of my laddes vanissheden nygh þe Weping River-Ford þis laste fourtenyght—leften oonly hir botes and a smere of glowyng river-mos bihinde. And þre nyghtes agon, an y-heled carte beryng Montailloues grene bende rolled norþ past corfu, axel gronyng as it bar raw silver barres. Seiden it was 'chirche-leed for þe roof.' Ne semed nat leed to me.\"",
+          "choices": [
+            {
+              "label": "\"We schullen serchen þe river-ford—and we schullen remembren þat carte.\""
+            }
+          ]
+        },
+        "end_enter": {
+          "speaker": "Sergeant Arnaud",
+          "mood": "Saluteþ wiþ Halberde",
+          "text": "\"Þe portcolys is y-reised. Goþ streight in—þe Smiþie on your left, þe Gilden Flees on your right.\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_gaston_tavern": {
+      "npcName": "Gaston of þe Gilden Flees",
+      "title": "Acte I/II • Ales, Tydinges & Þe Bountee-Bord",
+      "location": "Þe Gilden Flees Taverne (Valfoix)",
+      "nodes": {
+        "n1": {
+          "speaker": "Gaston þe Hostiler",
+          "mood": "Mery & Poryng Ale",
+          "text": "*He þompeþ a froþy ook-tankard upon þe bord.* \"Wel, blesse my celer-keyes—fressche faces fro Montaillou! Sitteþ, dryeþ youre clokes, and telleþ me þe mountayne-wey ne swalwed nat myn hervest wyn-wayn wiþ half þe valeyes wit!\"",
+          "choices": [
+            {
+              "label": "\"What covenantes ben y-pinned to your bountee-bord?\""
+            },
+            {
+              "label": "\"Telleþ us of your y-lost wyn-wayn.\""
+            },
+            {
+              "label": "\"What is þe speche aboute þe taverne of þe Valeye Inquisitour?\""
+            }
+          ]
+        },
+        "n_bounties": {
+          "speaker": "Gaston þe Hostiler",
+          "mood": "Tallyng on Fingres",
+          "text": "\"Þre grete payes, if ye han þe stomak for uncouþ werk: First, þe Milleres Wyf swereþ blak blight eteþ þe souþwest whete-feeldes abouten þe Watermille. Secounde, þe conseil payeþ gold to whoso banissheþ þe glowyng myst atte Weping River-Schryne. Þridde, Maister Guilhem nexte dore roreþ of queynte y-stamped silver deniers turnyng up in his smiþie!\"",
+          "choices": [
+            {
+              "label": "\"We schullen taken þe Whete-Mille and River-Schryne covenantes.\""
+            },
+            {
+              "label": "\"Telleþ us of þat y-lost wyn-wayn also.\""
+            }
+          ]
+        },
+        "n_wagon": {
+          "speaker": "Gaston þe Hostiler",
+          "mood": "Wynkyng in Peyne",
+          "text": "\"Brigandes lep upon my cartere at Whispring Pyn-Crosweies—drunken þre tonnels on þe stede and runnen awey wiþ my leþer dette-bok! Lokeþ, half þe aldermen in Valfoix owen me silver in þat bok. Bringeþ it agayn unopen, and your felaweschipe slepeþ and drynkeþ free atte Gilden Flees for lyf.\"",
+          "choices": [
+            {
+              "label": "\"Holdeþ it as y-don, Gaston.\""
+            }
+          ]
+        },
+        "n_inquisitor": {
+          "speaker": "Gaston þe Hostiler",
+          "mood": "Wonderly Þoghtful",
+          "text": "\"Folk schiveren whan Broþer Matthieues furred cloke swopeþ by, soþly—semeþ he cheweþ yren nayles for brekfast. Yet a queynte þing: two wikes agon, a bakere accused an olde widewe of wicching his oven. Matthieu serched þe chimenee, drow out a deed crowe, amerced þe bakere for sclaundre, and sente þe widewe hom wiþ a loof of breed. Hard man, ye—ac he hateþ lesynges more þan wicches.\"",
+          "choices": [
+            {
+              "label": "\"Good to witen er we steppen into his courthous.\""
+            }
+          ]
+        },
+        "end_hub": {
+          "speaker": "Gaston þe Hostiler",
+          "mood": "Warm Smyle",
+          "text": "\"Þe herþ blaseþ ever her, freendes. Comeþ agayn what tyme ye neden bandes, y-spiced cidre, or fressche tydinges!\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_blacksmith_guilhem": {
+      "npcName": "Maister Guilhem",
+      "title": "Acte II • Þe Olde Romayne Silver Denier",
+      "location": "Valfoix Est Smiþie",
+      "nodes": {
+        "n1": {
+          "speaker": "Maister Guilhem",
+          "mood": "Wipyng Soot Fro His Browe",
+          "text": "*He resteþ his hevy hamer over his schuldre, holdyng a glowyng chery-reed blade-blank in his gloved left hond.* \"Nedeþ ye steel y-edged, maile y-riveted, or a dente y-beten out of þat scheld? Spekeþ loude—þe belwes roren!\"",
+          "choices": [
+            {
+              "label": "\"We token þis olde Romayne silver denier fro þe crosweies brigandes.\"",
+              "tag": "Queste Cluwe"
+            },
+            {
+              "label": "\"May ye forgen wepenes þat verrayly wounden gostes and þe un-dede?\""
+            }
+          ]
+        },
+        "n_coin": {
+          "speaker": "Maister Guilhem",
+          "mood": "Peryng Nigh — Leteþ Fallen Tonges",
+          "text": "\"By Seynt Elois stithy... Wher-fro drowen ye þis?! Þat nis no Foix coin—lokeþ on þe feynt bluwissh leed-scheen in þe aloy! Þat silver comeþ oonly fro OON veyne in alle þe Pirenees: þe y-fallen Olde Romayne Silver-Mynes souþest of þe valeye! No man haþ y-dolven þer þese fifty wyntres—yet sum oon haþ ben re-stampyng fressch ore wiþ þis foul brennyng-herþ merk!\"",
+          "choices": [
+            {
+              "label": "\"Why scholde a covyn neden raw Romayne silver?\""
+            }
+          ]
+        },
+        "n_silver": {
+          "speaker": "Maister Guilhem",
+          "mood": "Grymly Wise",
+          "text": "\"Pure mountayne silver holdeþ hete, lightnyng, and elde magik bet þan yren ever myghte. If þei ben hameryng silver-bandes into stoon-menhirs, þei wyren al þe valeye lyk a þonder-rodde! Clenseþ þo bon-myneres out of þe souþest schaftes and bringeþ me two clene ingottes—ich schal inleyen your felaweschipes blades so everich gost and bon-cors schrikeþ whan ye swyngen!\"",
+          "choices": [
+            {
+              "label": "\"Kepeþ þe forge hoot, Guilhem. We wenden souþest.\""
+            }
+          ]
+        },
+        "end_forge": {
+          "speaker": "Maister Guilhem",
+          "mood": "Roryng Laughtre",
+          "text": "\"Haha! Now þat is þe herte! Gardeþ youre schines doun in þe karst-water—and ne leteþ nat þe dede kepen what belongeþ to þe livyng!\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_inquisitor_matthieu": {
+      "npcName": "Broþer Matthieu de Valfoix",
+      "title": "Acte II/III • Audience wiþ þe Valeye Inquisitour",
+      "location": "Valfoix Courthous-Plaas",
+      "nodes": {
+        "n1": {
+          "speaker": "Broþer Matthieu",
+          "mood": "Cold & Mesuryng",
+          "text": "*Þe silver-eyed magistrat smyteþ his yren Yerde of Office ones agayn þe flaggestones.* \"Aventureres of Montaillou. Spareþ me taverne-tales and cherles drede. Ich dele in witnesses, ynke, and yren soþ. Why standen ye bifore þe Tribunal?\"",
+          "choices": [
+            {
+              "label": "\"We enqueren of þe y-corrupted Herþ-Stones—and we wilen witen why ye suspecten Montaillou.\""
+            },
+            {
+              "label": "\"It haþ ben a long wey siþen Foix, Broþer Matthieu. Stillen ye mesuren mercy on bras balaunces?\"",
+              "tag": "Clerc"
+            },
+            {
+              "label": "\"We han preve: þe Parisshe Keye, þe Herbe-Bok, and þe Abbeye Cronicle.\"",
+              "tag": "Alliaunce Preve"
+            }
+          ]
+        },
+        "n_why": {
+          "speaker": "Broþer Matthieu",
+          "mood": "Unflinchyng",
+          "text": "\"For þat fyve sundri mescheves—wolves, blighted corn, venymed water, y-risen myneres, and an unholy bekene-fyr—maken a cleen geometrik ryng whos myddel sitteþ evene on your mountayne þorp. Ich ne WILE nat brennen gilteles schepherdes. Feccheþ þe pre-Inquisicioun Cronicle fro þe Sunken Abbeye of Sainte-Croix þat ich may lerne what elde þing slepeþ beneþe þat cercle.\"",
+          "choices": [
+            {
+              "label": "\"If we bringen you hard preve of þe soþe devisour, schullen ye sparen Montailloues gilteles ostels?\""
+            },
+            {
+              "label": "\"We broghten hard preve of þe Covynes werk þorwout þe province.\"",
+              "tag": "Alliaunce Preve"
+            }
+          ]
+        },
+        "n_tomas": {
+          "speaker": "Broþer Matthieu",
+          "mood": "Schort Softenyng",
+          "text": "\"Broþer Tomas... Þou berest stille þat y-beten bras censer in stede of a bisschopes ryng. Þou yede out of my court sevene yeres agon for þou trowdest my quille was to swyft. Bihold þis valeye now, Tomas—verray derknesse walkeþ þese weyes. Help me kutten out þe rot clenely, þat þe gilteles ne payen nat for þe gilty.\"",
+          "choices": [
+            {
+              "label": "\"Yif me þyn ooþ þat Montailloues toun-folk schullen nat suffren for oon mannes synne.\""
+            }
+          ]
+        },
+        "n_oath": {
+          "speaker": "Broþer Matthieu",
+          "mood": "Solempne",
+          "text": "\"Ye han my seel and my word bifore God and þe Counte of Foix. Bringeþ me þe name of þe hond bihinde þe Sevene Herþes, and nat a syngle herþ-fyr in Montaillou schal ben y-quenched by my court.\"",
+          "choices": [
+            {
+              "label": "\"We schullen holden you þerto, Magistrat.\""
+            }
+          ]
+        },
+        "n_alliance": {
+          "speaker": "Broþer Matthieu",
+          "mood": "Grymly Y-Persuaded",
+          "text": "*He spredeþ þe tarnissched Parisshe Keye, Beatrices hond-writyng macche, and Abbot Arnautes Y-Torn Cronicle across his writ-bord.* \"Faþer Bernard Clergue... Þe parisshe preest hymself. And þe Sevenþe Herþ fedeþ streight beneþe þe Castel of Montaillou. Sergeant Arnaud! Mustre twelve Halberdieres! We ryden norþ at eve—my men schullen kepen Montailloues ostels sauf bihinde scheldes whiles your felaweschipe descendeþ into þat crofte!\"",
+          "choices": []
+        },
+        "end_neutral": {
+          "speaker": "Broþer Matthieu",
+          "mood": "Schort Nod",
+          "text": "\"Bringeþ soþe preves, nat olde wyves tales. Þe Tribunal abydeþ.\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_bernard_climax": {
+      "npcName": "Faþer Bernard Clergue",
+      "title": "Acte III Climax • Confrontacioun Beneþe þe Castel",
+      "location": "Montaillou Castel-Steppes (Sevene Ley-Lynen Meting)",
+      "nodes": {
+        "n1": {
+          "speaker": "Faþer Bernard",
+          "mood": "Y-Haunted & Wery, Holdyng þe Open Parisshe Registre",
+          "text": "*Sevene violet-gold arches of light roren overheed into þe stoon castel-kepe bihinde hym. Bernard semeþ ten yeres eldre, soot y-smoched across his wyn-reed mozette.* \"Ye comen hom to sone... Oonly oon more houre! Oon more vers fro þe Registre, and Montaillou scholde never sterven, never bowen to Valfoixes tax-knyves, never fresen agayn!\"",
+          "choices": [
+            {
+              "label": "\"Bihold doun on þe valeye, Bernard! Blighted whete, y-drowned wacchemen, y-risen dede—þe Schepherde lyed to þe!\""
+            },
+            {
+              "label": "\"Brek þe Parisshe Seel now—er it swalweþ Montaillou al hool!\"",
+              "tag": "Persuasioun / Preve"
+            },
+            {
+              "label": "\"Ynow of lesynges, preest. Steppe asyde fro þe crofte-grate or draw þy steel.\""
+            }
+          ]
+        },
+        "n_truth": {
+          "speaker": "Faþer Bernard",
+          "mood": "Desperat Denyal Crakkyng",
+          "text": "\"Nay! Corvin bihighte þe silver siphon drow oonly streye warmþe fro þe wylde hilles—no man in Montaillou was y-harmed! Bihold oure chimenees, stille smokyng! Abyde... why crepeþ þe frost across þe welle-cobbles? Why gloweþ þe yren grate reed-hoot?!\"",
+          "choices": [
+            {
+              "label": "\"For þat Þe Holwe Schepherde nis no scheld—it is a famyn-gost! Schatre þe Parisshe Seel and feble its warde!\""
+            },
+            {
+              "label": "\"Schryve þy synne, Bernard, and save þe flok þat þou verrayly lovest!\"",
+              "tag": "Clerc"
+            }
+          ]
+        },
+        "n_redeem": {
+          "speaker": "Faþer Bernard",
+          "mood": "Teres & Sodeyn Stedefastnesse",
+          "text": "*Wiþ a chokyng sob, Bernard smyteþ his tarnissched silver Parisshe Seel agayn þe stoon steppes—it crakkeþ clenely in two wiþ a schrik of violet sparkes þat schakeþ þe hil-syde!* \"Foryif me... Pierre, Beatrice, alle of you... Ich have y-broken þe covenantes anker! Its armure bineþe is y-crakked! Goþ—descendeþ into þe crofte and sleþ þe þing ich waked! Ich schal abyde Broþer Matthieues juggement in þe plaas whan dawnyng brekeþ.\"",
+          "choices": []
+        },
+        "n_fight": {
+          "speaker": "Faþer Bernard",
+          "mood": "Tragik Woodnesse",
+          "text": "\"Þanne foryiveþ me, my children—for ich schal nat biholden Montaillou dyen in þe snow! Covyn Acolytes, holdeþ þe steppes! Þe Sevenþe Herþ schal nat failen!\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_hollow_shepherd": {
+      "npcName": "Þe Holwe Schepherde",
+      "title": "Acte III Finale • Voys in þe Sunken Crofte",
+      "location": "Montaillou Sunken Crofte — Deys of Meting",
+      "nodes": {
+        "n1": {
+          "speaker": "Þe Holwe Schepherde",
+          "mood": "Craklyng Herþ-Embres & Bon-Chymes",
+          "text": "*A toureng latys of drye brere and y-bleched hert-hornes riseþ fro þe glowyng cercle, spekyng in þe over-lappyng whispres of an hundred wynter chimenees.* \"LITELE COLES... LITELE STREYE LAMBES... YOUR PREEST REDDE EVERYCH NAME IN HIS BOK. COMEÞ INTO ÞE WARMÞE. WYNTER NEVER TOUCHEÞ WHAT ALREDI BRENNEÞ.\"",
+          "choices": [
+            {
+              "label": "\"Montaillou belongeþ to þe livyng! Reyseþ scheldes—we leyen þis nyghtmare agayn under þe chalk!\"",
+              "tag": "Knyght"
+            },
+            {
+              "label": "\"Þy geometrie is y-flawed, gost. Sevene y-turned stones mowen ben y-turned right agayn!\"",
+              "tag": "Arcaniste"
+            },
+            {
+              "label": "\"Draweþ steel—for Montaillou and þe valeye!\""
+            }
+          ]
+        },
+        "end_boss": {
+          "speaker": "Þe Holwe Schepherde",
+          "mood": "Blasyng Rore",
+          "text": "*Its þre-tyered wiker ribbe-cage bersteþ in blyndyng embre-gold fyr as Y-Risen Penitentes and Maister Corvin spreden across þe crofte-floor.* \"ÞANNE LET ÞE SEVENE HERÞES BEN YOUR PYRE!\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_millers_wife": {
+      "npcName": "Jeanne þe Milleres Wyf",
+      "title": "Acte II • Blighted Hervest at L'Hers Watermille",
+      "location": "Gilden Whete-Fermes & Upland Watermille",
+      "nodes": {
+        "n1": {
+          "speaker": "Jeanne þe Milleres Wyf",
+          "mood": "Wery — Schakyng Y-Blakked Floure Fro Hir Napron",
+          "text": "\"God blesse you—ben ye þe felaweschipe Gaston sente fro þe Gilden Flees? Bihold þis floure! Yesterdai it was swete gilden Pirenean whete; þis morwen þe millestoon ground it gray as herþ-assche, and half þe souþwest feeld turned blak over-nyght!\"",
+          "choices": [
+            {
+              "label": "\"Seye ye any folk nigh þe millestrem or þe stondyng stoon after derk?\""
+            },
+            {
+              "label": "\"Let me biholden þe millestoon-grit—þis nis no comune whete-rust.\"",
+              "tag": "Arcaniste"
+            },
+            {
+              "label": "\"What bifel þe remenaunt of þe hervest in þe berne?\""
+            }
+          ]
+        },
+        "n_culprits": {
+          "speaker": "Jeanne þe Milleres Wyf",
+          "mood": "Schiveryng",
+          "text": "\"Þre y-hoded schadwes passeden þe stoon fote-brigge right after evensong—oon long womman wiþ a croked brere-staf and two yren-masked men beryng oyl-skyn sakkes. Þei casten bittere-smellyng herbes right into oure woden slus-trough, þanne marched souþ toward þe olde meere-stoon!\"",
+          "choices": [
+            {
+              "label": "\"We schullen dryven hem of Herþ-Stoon #3 and sen what þei leften bihinde.\""
+            },
+            {
+              "label": "\"What of þe corn alredi y-grounden in your berne?\""
+            }
+          ]
+        },
+        "n_arcane": {
+          "speaker": "Jeanne þe Milleres Wyf",
+          "mood": "Wyde-Eyed",
+          "text": "*Mireille rubbeþ a pynch of y-blakked mele bitwixe hir fingres—it feyntly sparkeþ violet.* \"Y-brused nyghtschade, lymestoon crofte-assche, and smale filynges of silver! Þei ne venymeden nat oonly your whete, Jeanne—þei turneden your millestrem into a conduyt fedyng lyf-myght streight norþ toward þe mountaynes!\"",
+          "choices": [
+            {
+              "label": "\"Abydeþ wiþinne wiþ þe schuttes y-bolted. We enden þis at Herþ-Stoon #3.\""
+            }
+          ]
+        },
+        "n_grain": {
+          "speaker": "Jeanne þe Milleres Wyf",
+          "mood": "Bisekyng",
+          "text": "\"Twenty sakkes ben y-stakked in þe berne—half Valfoixes wynter breed! If we brennen it, myn ostel sterveþ; if we sellen it y-teynted, þe Consules schullen wallen oure ovenes schut. Paraventure Beatrice up in Montaillou woot a salt-wassch to saven it—if ye mowen clensen þe stondyng stoon first!\"",
+          "choices": [
+            {
+              "label": "\"Clensen þe stoon first, þanne we schullen avysen how to saven þe corn.\""
+            }
+          ]
+        },
+        "end_quest": {
+          "speaker": "Jeanne þe Milleres Wyf",
+          "mood": "Hopeful",
+          "text": "\"My housbondes lukky bras gryndstoon-charme is yours if ye clensen þat wicche out of oure whete. Beþ war of þe wylde bores—þe blake stalkes han y-driven hem fers!\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_river_ferryman": {
+      "npcName": "Olde Mathieu þe Feriman",
+      "title": "Acte II • Myst Over þe Weping Ford",
+      "location": "Weping River-Hethe & Tolhous",
+      "nodes": {
+        "n1": {
+          "speaker": "Olde Mathieu þe Feriman",
+          "mood": "Lening Over His Y-Mored Boot",
+          "text": "\"Ne askeþ me nat to polen you across to-nyght, wayfareres—þe brigge holdeþ stille if youre botes ben bolde, þogh ich nolde taryen over þe water. Ever siþen þo y-hoded cultistes hamered silver into þe river-syde sanctum, L'Hers Water haþ ben whispryng names.\"",
+          "choices": [
+            {
+              "label": "\"Whispryng names? Whos names?\""
+            },
+            {
+              "label": "\"Unresty dede clyngen to y-defouled schrynes. Who bilte þat sanctum across þe brigge?\"",
+              "tag": "Clerc"
+            },
+            {
+              "label": "\"Sergeant Arnaud seide two Valfoix wacchemen vanissheden her. Seye ye what tok hem?\""
+            }
+          ]
+        },
+        "n_names": {
+          "speaker": "Olde Mathieu þe Feriman",
+          "mood": "Y-Haunted",
+          "text": "\"Nat Valfoix names—Montaillou names! Clergue, Maury, Planissoles, Belot... Softe as river-foom under þe brigge-arches, lyk a preest redyng rolle-cal to y-drowned men. Made þe heer on my nekke standen streight up.\"",
+          "choices": [
+            {
+              "label": "\"Who bilte þat y-ruyned stoon schryne on þe west bank?\""
+            },
+            {
+              "label": "\"Abydeþ by your lanterne, Mathieu. We schullen banisshen þe gostes across þe brigge.\""
+            }
+          ]
+        },
+        "n_shrine": {
+          "speaker": "Olde Mathieu þe Feriman",
+          "mood": "Reverent",
+          "text": "\"Olde monkes fro Sainte-Croix, kynredes bifore þe abbeye crummeld. Broþer Eloi was wont to comen doun every wynter solstice to blessen þe water and poren clene herþ-assche on þe stondyng stoon. He drowned assayng to pullen a silver spyke out þerof twenty wyntres agon—never founden his silver lokette.\"",
+          "choices": [
+            {
+              "label": "\"We schullen fynden Elois lokette and leyen þe ford to reste.\""
+            }
+          ]
+        },
+        "n_guards": {
+          "speaker": "Olde Mathieu þe Feriman",
+          "mood": "Grym",
+          "text": "\"Pale blu schapes rosen right of þe water—schroudes weet as pond-weed, eyen lyk wynter sterre-light. Þe laddes swongen yren halberdes streight þorw hem lyk kuttyng myst! If ye passen þat brigge, bringeþ y-blessed fyr or Maister Guilhemes y-silvered steel.\"",
+          "choices": [
+            {
+              "label": "\"Good reed. Kepeþ your boot y-mored til þe myst clereþ.\""
+            }
+          ]
+        },
+        "end_ford": {
+          "speaker": "Olde Mathieu þe Feriman",
+          "mood": "Noddeþ Softely",
+          "text": "\"Mote þe river rennen cleer agayn by morwen, freendes.\"",
+          "choices": []
+        }
+      }
+    }
+  },
+  "oci": {
+    "dlg_bernard_act1": {
+      "npcName": "Paire Bernat Clergue",
+      "title": "Acte I • Benediccion al Potz de Montalhon",
+      "location": "Plaça del Vilatge de Montalhon",
+      "nodes": {
+        "n1": {
+          "speaker": "Paire Bernat",
+          "mood": "Calorós e Pairal",
+          "text": "\"Ah, veiquí nòstres viatjaires arditz—bòtas engraissadas, fèrre agut, e pas un denièr entre vosautres fins a Valfòis! Esperatz—davaletz pas lo camin de la montanha las mans vuèjas. Prenètz aqueste Salconduch Parroquial. Los sergents de la pòrta de Valfòis respèctan encara lo sagèl de Montalhon.\"",
+          "choices": [
+            {
+              "label": "\"Mercés, Paire. Quinas novèlas montan de la val?\""
+            },
+            {
+              "label": "\"Vòstre sagèl pòrta una estranha bordura geometrica—sèt ponchas a l'entorn d'una foganha?\"",
+              "tag": "Arcanista"
+            },
+            {
+              "label": "\"Vaquì un pesuc anèl de claus d'argent a vòstra cencha per una pichòta capèla de pèira.\"",
+              "tag": "Raubaire"
+            },
+            {
+              "label": "\"Avèm ausit parlar de lops e de raubaires. Montalhon es segur mentre que sèm partis?\""
+            }
+          ]
+        },
+        "n_news": {
+          "speaker": "Paire Bernat",
+          "mood": "Doçament Grèu",
+          "text": "\"Non mas de bruts amars, mos amics. Lo blat negrejat aval al molin d'aiga, de raubaires pro arditz per talhar lo Camin del Rei, e—lo pièger de tot—aquel esparvièr d'inquisidor, Fraire Matieu, que talha sas plumas a Valfòis. Baissatz la tèsta sus sa plaça. D'òmes coma el veson l'eretgia dins cada fuòc de foganha.\"",
+          "choices": [
+            {
+              "label": "\"Gardarem los uèlhs dubèrts. Perqué l'Inquisidor gaitariá cap a Montalhon?\""
+            },
+            {
+              "label": "\"Tornarem portar de denièrs e de responsas, Paire. A Dieu siatz.\""
+            }
+          ]
+        },
+        "n_seal": {
+          "speaker": "Paire Bernat",
+          "mood": "Subresaltat — Se Repren Doçament",
+          "text": "*Son poce passa viste sul fermalh de laton del Registre Parroquial.* \"Uèlhs fins, Mirèlha! Aquel vièlh motiu es mai ancian que la rectoriá de mon pepin. Las sèt parròquias de la montanha—pas res mai. Los ancians lauraires aimavan lors nombres uroses. Gastetz pas vòstre esperit brillant sus de bòrnas mofosas.\"",
+          "choices": [
+            {
+              "label": "\"Estranh—sèt ponchas es un nombre impar per sièis parròquias.\""
+            },
+            {
+              "label": "\"Siá. Vegam çò que Valfòis a a dire.\""
+            }
+          ]
+        },
+        "n_keys": {
+          "speaker": "Paire Bernat",
+          "mood": "Rire Forçat",
+          "text": "*Se tusta l'anca—una pichòta clau d'argent ternida tindinha doçament contra las de fèrre.* \"Granier del dème, cava del vin, cloquièr e vièlha caissa de la rectoriá! Un rector dins un vilatge de montanha ven gardian de la mitat dels sarralhs de la parròquia—e de totes sos secrets. Prenètz garda ont corron aqueles dets lèstes a Valfòis, Corina.\"",
+          "choices": [
+            {
+              "label": "\"Siatz tranquil, Paire—raubi pas que los qu'o meritan.\""
+            }
+          ]
+        },
+        "n_inquisitor": {
+          "speaker": "Paire Bernat",
+          "mood": "Apassionat",
+          "text": "\"Perque sèm pichòts, fièrs e pro nauts dins los Pirenèus per que los culhidors de talha de Valfòis òdien montar nòstra còsta! L'ivèrn passat quasi tres ostals moriguèron de fam. Se lo Tribunal nos pren nòstre argent e marca nòstras matronas de mascas, Montalhon veirà pas una autra prima. Fariái... quasi tot per gardar aqueste vilatge caud.\"",
+          "choices": [
+            {
+              "label": "\"La misericòrdia e lo coratge gardan un vilatge caud, Paire—pas la paur.\"",
+              "tag": "Clergue"
+            },
+            {
+              "label": "\"Vigilarèm los camins e apararèm Montalhon.\""
+            }
+          ]
+        },
+        "n_safe": {
+          "speaker": "Paire Bernat",
+          "mood": "Rassegurant",
+          "text": "\"Montalhon se ten jos Lo Castèlas del puèg dempuèi tres cents ivèrns, e pas un sol lop a ausat passar los calhaus d'aqueste potz. Anatz ganhar vòstre renom dins la val—mas tenètz-vos luènh del bauç darrièr lo castèl de nuèch. De bufets estranhs montan d'aquela fendilha.\"",
+          "choices": [
+            {
+              "label": "\"Entendut. Vos rendrem compte un còp a Valfòis.\""
+            }
+          ]
+        },
+        "end_blessing": {
+          "speaker": "Paire Bernat",
+          "mood": "Sorrisent",
+          "text": "\"Anatz amb una foganha cauda darrièr l'esquina, enfants de Montalhon. Que la bruma de la montanha vos amague de la foliá—e vos torne a l'ostal abans la primièra nèu espessa.\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_pierre_shepherd": {
+      "npcName": "Pèire Maury",
+      "title": "Acte I • Tropèls Perduts e Las Sèt Pèiras Caldas",
+      "location": "Plaça de Montalhon",
+      "nodes": {
+        "n1": {
+          "speaker": "Pèire lo Pastre",
+          "mood": "Inquiet e Apiejat sus son Baston",
+          "text": "\"Òh! Abans de marchar cap a Valfòis per de denièrs senhorials, pensatz a las fedas d'un vièlh òme. Sièis de mas mai bèlas fedas de montanha an desaparegut als Nauts Pòrts dels Pastres aquesta nuèch—e mos cans an pas volgut s'aprochar a un tir d'arc de la vièlha pèira drecha!\"",
+          "choices": [
+            {
+              "label": "\"Pèira drecha? Volètz dire lo ròc mofós amont prèp de la jassa?\""
+            },
+            {
+              "label": "\"Los lops fèrs tiran pas sièis fedas sens daissar de sang sul camin. Qu'a espaventat los cans?\"",
+              "tag": "Montanhièr"
+            },
+            {
+              "label": "\"Gaitarem lo Naut Pòrt en passant, Pèire.\""
+            }
+          ]
+        },
+        "n_stone": {
+          "speaker": "Pèire lo Pastre",
+          "mood": "Votz Bassa e Ric de Tradicion",
+          "text": "\"Òc, la Pèira de Foganha! Ma grand cantava un refranh quand lo vent udolava del bauç del Castèlas: 'Sèt pèiras caldas en cèrcla de calcari / Gardan lo Cèrvi Vuèg dins son somni.' Totjorn cauda a la palma en ivèrn, aquela pèira. Ièr? Freja coma fèrre de tomba, e bronzissent coma de cabridans presonièrs!\"",
+          "choices": [
+            {
+              "label": "\"Una bòrna que bronzís... Avètz vist qualqu'un mai amont sul pòrt?\""
+            },
+            {
+              "label": "\"O examinarèm e netejarèm aqueles lops.\""
+            }
+          ]
+        },
+        "n_dogs": {
+          "speaker": "Pèire lo Pastre",
+          "mood": "Malaise",
+          "text": "\"Una pudor coma d'argent cremat e de morèla trissada—la meteissa pudor que davalèt de la Crèsta de la Tor de Gacha fa tres nuèchs! E escotatz, digatz pas a Paire Bernat qu'o ai dich, mas auriái jurat d'ausir una lantèrna tindinhar sul sendièr del pòrt just abans que los udòls comencèsson.\"",
+          "choices": [
+            {
+              "label": "\"Gardatz vòstre tropèl dedins lo mur del vilatge aquesta nuèch. Nos ocupam del pòrt.\""
+            }
+          ]
+        },
+        "end_accept": {
+          "speaker": "Pèire lo Pastre",
+          "mood": "Reconeissent",
+          "text": "\"Beneidas sián vòstras bòtas! Se trobatz mas fedas—o çò qu'a rendut fòls aqueles lops grises—ai una capa de lana dels Pirenèus teissuda dins mon ostal amb vòstre nom dessús.\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_beatrice_herbalist": {
+      "npcName": "Beatriç de Planissòlas",
+      "title": "Acte I/II • Morèla Raubada e Escritura Coneguda",
+      "location": "Cabana del Miegjorn de Montalhon",
+      "nodes": {
+        "n1": {
+          "speaker": "Beatriç l'Erbolièra",
+          "mood": "Mefisenta mas Viva",
+          "text": "*Baisa son panièr de vim de lavanda seca e lanca un agach cap al teulat de la rectoriá.* \"Se cercatz d'emplastres per garir, n'ai a bèles bòts. Se sètz aicí per demandar perqué ma lavanda de gèl s'es marcida en una nuèch—qualque lairon a romput lo cliquèt de mon secador e a pres pas que la morèla amara e la milfuèlha de cementèri.\"",
+          "choices": [
+            {
+              "label": "\"Qual a Montalhon voldriá d'èrbas de verin puslèu que de pan o d'argent?\""
+            },
+            {
+              "label": "\"Gaitatz aquò—avèm trobat un Libre d'Èrbas del Covent dins las Bòrias del Blat.\"",
+              "tag": "Indici Acte II"
+            },
+            {
+              "label": "\"Avètz besonh d'ajuda per culhir de lavanda de gèl fresca als pòrts de montanha?\""
+            }
+          ]
+        },
+        "n_thief": {
+          "speaker": "Beatriç l'Erbolièra",
+          "mood": "Amara",
+          "text": "\"Qualqu'un que sap bolhir una nièla per las culhitas—e que vòl un boc emissari aisit se l'Inquisidor de Valfòis ven flaunar! La mitat dels òmes de la val mormolan ja que las matronas parlan al bòsc. Portatz-me la pròva de qual empoisona los camps abans qu'o clavan sus ma pòrta.\"",
+          "choices": [
+            {
+              "label": "\"Gaitatz aquò—avèm trobat un Libre d'Èrbas del Covent dins las Bòrias del Blat.\"",
+              "tag": "Indici Acte II"
+            },
+            {
+              "label": "\"Daissarem degun vos acusar, Beatriç. Trobarèm lo vertadièr colpable.\""
+            }
+          ]
+        },
+        "n_ledger": {
+          "speaker": "Beatriç l'Erbolièra",
+          "mood": "Palla d'Espavent",
+          "text": "*Sos dets tremòlan mentre que seguís l'escritura latina fina e clinada sul pergamin tacat.* \"Non... non, es pas lo grifonatge d'una masca de bòsc. Gaitatz lo 'R' de dobla bòcla e los tres ponches de tinta jos la marge. Ai vist aquela meteissa man cada dimenge quand s'escrivon nòstras naissenças e nòstres dèmes... Aquò es la man de Paire Bernat.\"",
+          "choices": [
+            {
+              "label": "\"Gardatz-o secret, Beatriç. Se Bernat sap que sèm sus sa pista, sètz en perilh.\""
+            }
+          ]
+        },
+        "end_side": {
+          "speaker": "Beatriç l'Erbolièra",
+          "mood": "Calorosa",
+          "text": "\"Portatz-me tres bròts sans de lavanda de gèl alpenca dels nauts bauces e vos prepararai per vòstra companha pro de bevendas de garison per subreviure a una armada d'esquelets.\"",
+          "choices": []
+        },
+        "end_proof": {
+          "speaker": "Beatriç l'Erbolièra",
+          "mood": "Resolucion d'Acièr",
+          "text": "\"Mas labras son sageladas. Prenètz aquestas doas fiòlas de sal d'argent purificat—se Bernat a vertadièrament desrevelhat quicòm jos aquel castèl, vos caldrà mai que de preguièras per lo tornar endormir.\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_guard_arnaud": {
+      "npcName": "Sergent Arnaut",
+      "title": "Acte I • Alabardièr a la Pòrta de Valfòis",
+      "location": "Pòrta del Nòrd de Valfòis",
+      "nodes": {
+        "n1": {
+          "speaker": "Sergent Arnaut",
+          "mood": "En Alèrta — Alabarda Plantada",
+          "text": "\"Arrestatz-vos suls calhaus! Disètz vòstre afar a Valfòis e mostratz vòstre pas parroquial—pas cap de raubaire pelós de montanha passarà mon pont uèi.\"",
+          "choices": [
+            {
+              "label": "\"Portam lo Pas Parroquial de Montalhon de Paire Bernat. Venèm de netejar los brigands de la Crotz dels Camins.\""
+            },
+            {
+              "label": "\"Plan, Sergent. Ai portat lo fèrre de frontièra mai longtemps qu'aquela capelina es estada forbia. Qu'a la gacha tan inquièta?\"",
+              "tag": "Cavalièr"
+            }
+          ]
+        },
+        "n_pass": {
+          "speaker": "Sergent Arnaut",
+          "mood": "Grunhiment d'Aprovacion",
+          "text": "\"Hmph. La cera es neta, e i a de resina fresca de pin sus vòstras bòtas—doncas avètz ben pres lo camin de la Crotz. Benvenguts a Valfòis, alara. Anatz a l'Ostalariá de la Toison d'Aur de Gaston se volètz de denièrs onèstes, e tengatz-vos plan se passatz davant la cort de Fraire Matieu.\"",
+          "choices": [
+            {
+              "label": "\"De carretas estranhas son pujadas del miegjorn o anadas cap a Montalhon darrièrament?\""
+            },
+            {
+              "label": "\"Mercés, Sergent. Gardatz bon uèlh sul pont.\""
+            }
+          ]
+        },
+        "n_watch": {
+          "speaker": "Sergent Arnaut",
+          "mood": "Baisa la Votz",
+          "text": "\"Entre òmes d'armas? Dos de mos dròlles an desaparegut prèp del Ga del Riu Plorós fa quinze jorns—non daissèron que lors bòtas e una traça de mofa de riu lusenta. E fa tres nuèchs, una carreta cobèrta portant la faissa verda de Montalhon rotlèt cap al nòrd aprèp lo còbrafuòc, l'aissèl gemissent coma se portèsse de barras d'argent brut. Disián qu'èra 'plomb de glèisa pel teulat'. Semblava pas de plomb per ieu.\"",
+          "choices": [
+            {
+              "label": "\"Anarem veire lo ga del riu—e nos remembrarem d'aquela carreta.\""
+            }
+          ]
+        },
+        "end_enter": {
+          "speaker": "Sergent Arnaut",
+          "mood": "Saluda amb l'Alabarda",
+          "text": "\"Lo rastèl es levat. Entratz tot drech—la farga a vòstra esquèrra, la Toison d'Aur a vòstra drecha.\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_gaston_tavern": {
+      "npcName": "Gaston de la Toison d'Aur",
+      "title": "Acte I/II • Cervoisas, Bruts e Tablèu de Prèmis",
+      "location": "Tavèrna de la Toison d'Aur (Valfòis)",
+      "nodes": {
+        "n1": {
+          "speaker": "Gaston l'Ostalier",
+          "mood": "Joiós e Voiant Cervoisa",
+          "text": "*Pausa amb bruch un pichièr de casse escumós sul comptador.* \"E ben, beneidas sián las claus de ma cava—de caras frescas de Montalhon! Assetatz-vos, secatz vòstras capas, e digatz-me que lo camin de la montanha a pas engolit mon carri de vin d'autona amb la mitat del sen de la val!\"",
+          "choices": [
+            {
+              "label": "\"Quins contractes son clavats a vòstre tablèu de prèmis?\""
+            },
+            {
+              "label": "\"Parlatz-nos de vòstre carri de vin perdut.\""
+            },
+            {
+              "label": "\"Que se ditz a la tavèrna de l'Inquisidor de la Val?\""
+            }
+          ]
+        },
+        "n_bounties": {
+          "speaker": "Gaston l'Ostalier",
+          "mood": "Comptant suls Dets",
+          "text": "\"Tres bèlas pagas, se avètz l'estomac pel trabalh estranh: Primièr, la Molinièra jura qu'una nièla negra devora los camps de blat del sud-oèst a l'entorn del Molin d'Aiga. Segond, lo conselh paga en aur qual que siá que fòrabandisca la bruma lusenta al Santuari del Riu Plorós. Tresen, Mèstre Guilhèm just a costat brama per d'estranhs denièrs d'argent marcats qu'aparéisson dins sa farga!\"",
+          "choices": [
+            {
+              "label": "\"Prenèm los contractes del Molin del Blat e del Santuari del Riu.\""
+            },
+            {
+              "label": "\"Parlatz-nos tanben d'aquel carri de vin perdut.\""
+            }
+          ]
+        },
+        "n_wagon": {
+          "speaker": "Gaston l'Ostalier",
+          "mood": "Fasent Grimassa",
+          "text": "\"De brigands sautèron sus mon carretièr a la Crotz dels Pins Chuchaire—beguèron tres barricas sul còp e fugiguèron amb mon libre de deutes de cuèr! Escotatz, la mitat dels cònsols de Valfòis me devon d'argent dins aquel libre. Tornatz-lo sens l'obrir, e vòstra companha dormirà e beurà de badas a la Toison d'Aur per la vida.\"",
+          "choices": [
+            {
+              "label": "\"Coma fach, Gaston.\""
+            }
+          ]
+        },
+        "n_inquisitor": {
+          "speaker": "Gaston l'Ostalier",
+          "mood": "Susprenentament Pensiu",
+          "text": "\"Las gents tremolan quand lo mantèl forrat de Fraire Matieu passa, segur—diriatz que mastega de clavèls de fèrre pel dejunar. Mas causa estranha: fa doas setmanas, un fornièr acusèt una vièlha veusa d'aver enmascat son forn. Matieu examinèt la chaminèia, tirèt un còrb mòrt, condemnèt lo fornièr a l'emenda per calomnia e tornèt la veusa a son ostal amb un pan. Òme dur, òc—mas òdia las messòrgas mai que las mascas.\"",
+          "choices": [
+            {
+              "label": "\"Bon de saber abans d'entrar dins sa cort.\""
+            }
+          ]
+        },
+        "end_hub": {
+          "speaker": "Gaston l'Ostalier",
+          "mood": "Sorire Calorós",
+          "text": "\"La foganha flamba totjorn aicí, amics. Tornatz quand voldretz de bendas, de cidre espiciat o de novèlas frescas!\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_blacksmith_guilhem": {
+      "npcName": "Mèstre Guilhèm",
+      "title": "Acte II • L'Antic Denièr d'Argent Roman",
+      "location": "Farga de l'Èst de Valfòis",
+      "nodes": {
+        "n1": {
+          "speaker": "Mèstre Guilhèm",
+          "mood": "S'Eissugant la Suja del Front",
+          "text": "*Repausa son pesuc martèl sus l'espatla, tenent una lama roja-cerièisa dins sa man esquèrra gantada.* \"Avètz besonh d'amolar l'acièr, de reblar la malha o de redreçar un còp dins aquel escut? Parlatz fòrt—los bofets braman!\"",
+          "choices": [
+            {
+              "label": "\"Avèm pres aqueste antic denièr d'argent roman als brigands de la crotz dels camins.\"",
+              "tag": "Indici de Quèsta"
+            },
+            {
+              "label": "\"Podètz fargar d'armas que nafran vertadièrament los fantasmas e los mòrts-vivents?\""
+            }
+          ]
+        },
+        "n_coin": {
+          "speaker": "Mèstre Guilhèm",
+          "mood": "Gaitant de Prèp — Larga las Tenalhas",
+          "text": "\"Per l'enclutge de Sant Elòi... Ont avètz tirat aquò?! Aquò es pas de moneda de Fois—gaitatz lo feble rebat bluenc de plomb dins l'aliatge! Aquel argent ven pas que d'UNA sola vena dins totes los Pirenèus: las Vièlhas Minas d'Argent Romanas esfondradas al sud-èst de la val! Degun a pas cavat ailà dempuèi cinquanta ans—pasmens qualqu'un torna marcar de minièra fresca amb aquesta laida marca de foganha ardent!\"",
+          "choices": [
+            {
+              "label": "\"Perqué una sècta auriá besonh d'argent roman brut?\""
+            }
+          ]
+        },
+        "n_silver": {
+          "speaker": "Mèstre Guilhèm",
+          "mood": "Severament Practic",
+          "text": "\"L'argent pur de montanha garda la calor, lo liuç e la vièlha magia melhor que lo fèrre o poiriá jamai. Se martèlan de bendas d'argent dins de pèiras drechas, ligon tota la val coma una verga de fòlzer! Netejatz aqueles minaires d'òsses de las galariás del sud-èst e portatz-me dos lingòts nets—incrustarai las lamas de vòstra companha per que cada espectre e esquelet udòle quand tustatz!\"",
+          "choices": [
+            {
+              "label": "\"Gardatz la farga cauda, Guilhèm. Partissèm cap al sud-èst.\""
+            }
+          ]
+        },
+        "end_forge": {
+          "speaker": "Mèstre Guilhèm",
+          "mood": "Rire Tonant",
+          "text": "\"Haha! Vaquì l'esperit! Gardatz vòstras cambas aval dins l'aiga del carst—e daissatz pas los mòrts gardar çò qu'aparten als vivents!\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_inquisitor_matthieu": {
+      "npcName": "Fraire Matieu de Valfòis",
+      "title": "Acte II/III • Audiéncia amb l'Inquisidor de la Val",
+      "location": "Plaça del Tribunal de Valfòis",
+      "nodes": {
+        "n1": {
+          "speaker": "Fraire Matieu",
+          "mood": "Freg e Mesurant",
+          "text": "*Lo magistrat als uèlhs d'argent tusta un còp sa Verga de Fèrre d'Ofici contra las lausas.* \"Aventurièrs de Montalhon. Estalviatz-me los bruts de tavèrna e la panica pagesa. Tracti de testimònis, de tinta e de fachs de fèrre. Perqué vos tenètz davant lo Tribunal?\"",
+          "choices": [
+            {
+              "label": "\"Enquistam sus las Pèiras de Foganha corrompudas—e volèm saber perqué sospiechatz Montalhon.\""
+            },
+            {
+              "label": "\"Lo camin es estat long dempuèi Fois, Fraire Matieu. Mesuratz totjorn la misericòrdia sus de balanças de laton?\"",
+              "tag": "Clergue"
+            },
+            {
+              "label": "\"Avèm de pròvas: la Clau Parroquiala, lo Libre d'Èrbas e la Cronica de l'Abadiá.\"",
+              "tag": "Pròva d'Aliança"
+            }
+          ]
+        },
+        "n_why": {
+          "speaker": "Fraire Matieu",
+          "mood": "Impassible",
+          "text": "\"Perque cinc malastres distinctes—lops, blat nièlat, aiga empoisonada, minaires ressuscitats e un fuòc de senhal impiu—forman un bèl cèrcla geometric que son centre tomba just sus vòstre vilatge de montanha. VÒLI PAS cremar de pastres innocents. Recuperatz la Cronica anteriora a l'Inquisicion a l'Abadiá Engolida de Senta Crotz per que sàpia quina causa anciana dòrm jos aquel cèrcla.\"",
+          "choices": [
+            {
+              "label": "\"Se vos portam la pròva segura del vertadièr malfactor, estalviaretz los ostals innocents de Montalhon?\""
+            },
+            {
+              "label": "\"Avèm portat de pròvas seguras de l'òbra del Covent per tota la província.\"",
+              "tag": "Pròva d'Aliança"
+            }
+          ]
+        },
+        "n_tomas": {
+          "speaker": "Fraire Matieu",
+          "mood": "Adociment Breu",
+          "text": "\"Fraire Tomàs... Pòrtas encara aquel encensièr de laton bosselat al luòc d'un anèl d'avesque. Sortiguères de ma cort fa sèt ans perque creguères que ma pluma èra tròp lèsta. Gaita aquesta val ara, Tomàs—de tenèbras vertadièras caminan per aqueles sendièrs. Ajuda-me a talhar la poiridura netament, per que los innocents paguen pas pels colpables.\"",
+          "choices": [
+            {
+              "label": "\"Dona-me ton jurament que los vilatgeses de Montalhon patiràn pas pel pecat d'un sol òme.\""
+            }
+          ]
+        },
+        "n_oath": {
+          "speaker": "Fraire Matieu",
+          "mood": "Solemnial",
+          "text": "\"Avètz mon sagèl e ma paraula davant Dieu e lo Comte de Fois. Portatz-me lo nom de la man darrièr las Sèt Foganhas, e pas un sol fuòc de foganha a Montalhon serà atudat per ma cort.\"",
+          "choices": [
+            {
+              "label": "\"Vos tenèm per aquela paraula, Magistrat.\""
+            }
+          ]
+        },
+        "n_alliance": {
+          "speaker": "Fraire Matieu",
+          "mood": "Gravament Convencut",
+          "text": "*Estend la Clau Parroquiala ternida, la comparason d'escritura de Beatriç e la Cronica Esquinçada de l'Abat Arnaut sus sa taulèta.* \"Paire Bernat Clergue... Lo rector de la parròquia el meteis. E la Setena Foganha noirís dirèctament jos Lo Castèlas de Montalhon. Sergent Arnaut! Acampatz dotze Alabardièrs! Cavalcam cap al nòrd al luscre—mos òmes gardaràn los ostals de Montalhon en seguretat darrièr los escuts mentre que vòstra companha davala dins aquela cripta!\"",
+          "choices": []
+        },
+        "end_neutral": {
+          "speaker": "Fraire Matieu",
+          "mood": "Còp de Tèsta Sec",
+          "text": "\"Portatz de fachs, pas de contes. Lo Tribunal espèra.\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_bernard_climax": {
+      "npcName": "Paire Bernat Clergue",
+      "title": "Acte III Clímax • Confrontacion Jos Lo Castèlas",
+      "location": "Gras del Castèlas de Montalhon (Sèt Linhas Convergentas)",
+      "nodes": {
+        "n1": {
+          "speaker": "Paire Bernat",
+          "mood": "Tormentat e Las, Tenent lo Registre Parroquial Dubèrt",
+          "text": "*Sèt arcs de lum violèt-aur braman al dessús cap a la tor de pèira del castèl darrièr el. Bernat sembla dètz ans mai vièlh, la suja tacant sa mosseta roja-vin.* \"Sètz tornats tròp lèu... Pas qu'una ora mai! Un vèrs mai del Registre, e Montalhon non moririá jamai de fam, non se plegariá jamai als cotèls de talha de Valfòis, non gelariá jamai mai!\"",
+          "choices": [
+            {
+              "label": "\"Gaita aval cap a la val, Bernat! Blat nièlat, gardas negats, mòrts levats—lo Pastre t'a mentit!\""
+            },
+            {
+              "label": "\"Romp lo Sagèl Parroquial ara—abans qu'engolisca Montalhon tot entièr!\"",
+              "tag": "Persuasion / Pròva"
+            },
+            {
+              "label": "\"Prou de messòrgas, rector. Escarta-te de la grasilha de la cripta o tira ton fèrre.\""
+            }
+          ]
+        },
+        "n_truth": {
+          "speaker": "Paire Bernat",
+          "mood": "Negacion Desesperada que Se Fend",
+          "text": "\"Non! Corvin prometèt que lo sifon d'argent tirava pas que la calor perduda dels puèges salvatges—degun a Montalhon es pas estat nafrat! Gaita nòstras chaminèias, que fuman encara! Espèra... perqué la gelada rampa suls calhaus del potz? Perqué la grasilha de fèrre lusís roja de fuòc?!\"",
+          "choices": [
+            {
+              "label": "\"Perque Lo Pastre Vuèg es pas un escut—es un esperit de famina! Esclapa lo Sagèl Parroquial e afloquís sa garda!\""
+            },
+            {
+              "label": "\"Confèssa ton pecat, Bernat, e salva lo tropèl qu'aimas vertadièrament!\"",
+              "tag": "Clergue"
+            }
+          ]
+        },
+        "n_redeem": {
+          "speaker": "Paire Bernat",
+          "mood": "Lagremas e Subta Resolucion",
+          "text": "*Amb un sanglot ofegat, Bernat tusta son Sagèl Parroquial d'argent ternit contra los gras de pèira—se romp netament en dos amb un crit de belugas violètas que fa tremolar la còsta!* \"Perdonatz-me... Pèire, Beatriç, vosautres totes... Ai romput l'ancora del pacte! Son armadura aval es fenduda! Anatz—davalatz dins la cripta e tuatz la causa qu'ai desrevelhada! Afrentarai lo jutjament de Fraire Matieu sus la plaça a l'alba.\"",
+          "choices": []
+        },
+        "n_fight": {
+          "speaker": "Paire Bernat",
+          "mood": "Fanatisme Tragic",
+          "text": "\"Alara perdonatz-me, mos enfants—car gaitarai pas Montalhon morir dins la nèu! Acolits del Covent, tenètz los gras! La Setena Foganha falhirà pas!\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_hollow_shepherd": {
+      "npcName": "Lo Pastre Vuèg",
+      "title": "Acte III Finala • Votz dins la Cripta Engolida",
+      "location": "Cripta Engolida de Montalhon — Estrad de Convergéncia",
+      "nodes": {
+        "n1": {
+          "speaker": "Lo Pastre Vuèg",
+          "mood": "Brasas de Foganha Crepitantas e Carilhon d'Òsses",
+          "text": "*Un naut trelhatge de romecs secs e de banas de cèrvi blanquidas se lèva del cèrcla lusent, parlant dins los chuchaments mesclats de cent chaminèias d'ivèrn.* \"PICHÒTS CARBONS... PICHÒTS ANHÈLS PERDUTS... VÒSTRE RECTOR A LEGIT CADA NOM DINS SON LIBRE. VENÈTZ DINS LA CALOR. L'IVÈRN TÒCA PAS JAMAIS ÇÒ QUE CREMA JA.\"",
+          "choices": [
+            {
+              "label": "\"Montalhon aparten als vivents! Levatz los escuts—tornam metre aquel cachavièlha jos la greda!\"",
+              "tag": "Cavalièr"
+            },
+            {
+              "label": "\"Ta geometria a una falha, esperit. Sèt pèiras reviradas se pòdon tornar revirar!\"",
+              "tag": "Arcanista"
+            },
+            {
+              "label": "\"Tiratz l'acièr—per Montalhon e per la val!\""
+            }
+          ]
+        },
+        "end_boss": {
+          "speaker": "Lo Pastre Vuèg",
+          "mood": "Bram Flambant",
+          "text": "*Sa gàbia de còstas de vime a tres nivèls esclata d'un fuòc de brasa-aur esbleugissent mentre que Penitents Ressuscitats e Mèstre Corvin s'estendon sul sòl de la catacomba.* \"ALARA QUE LAS SÈT FOGANHAS SIÁN VÒSTRE LENHIÈR!\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_millers_wife": {
+      "npcName": "Joana la Molinièra",
+      "title": "Acte II • Culhita Nièlada al Molin d'Aiga de L'Èrs",
+      "location": "Bòrias del Blat d'Aur e Molin d'Aiga Campèstre",
+      "nodes": {
+        "n1": {
+          "speaker": "Joana la Molinièra",
+          "mood": "Lassa — Esposcant la Farina Negrejada de son Davantal",
+          "text": "\"Dieu vos beneïsca—sètz la companha que Gaston mandèt de la Toison d'Aur? Gaitatz aquesta farina! Ièr èra de doç blat daurat dels Pirenèus; aqueste matin la mòla l'a molguda grisa coma cendre de foganha, e la mitat del camp del sud-oèst a virat al negre en una nuèch!\"",
+          "choices": [
+            {
+              "label": "\"Avètz vist qualqu'un prèp del besal del molin o de la pèira drecha aprèp la nuèch tombada?\""
+            },
+            {
+              "label": "\"Daissatz-me examinar la polvera de la mòla—es pas de rovilh ordinari del blat.\"",
+              "tag": "Arcanista"
+            },
+            {
+              "label": "\"Qu'es arribat a la rèsta de la culhita dins la granja?\""
+            }
+          ]
+        },
+        "n_culprits": {
+          "speaker": "Joana la Molinièra",
+          "mood": "Tremolanta",
+          "text": "\"Tres ombras encapuchonadas passèron lo pontet de pèira just aprèp vespras—una femna nauta amb un baston de romec tòrt e dos òmes amb mascas de fèrre portant de sacs de tela encirada. Voièron d'èrbas d'odor amara drech dins nòstra canal de fusta, puèi marchèron cap al miegjorn cap a la vièlha bòrna!\"",
+          "choices": [
+            {
+              "label": "\"Los caçarem de la Pèira de Foganha #3 e veirem çò qu'an daissat darrièr.\""
+            },
+            {
+              "label": "\"E lo gran ja molgut dins vòstra granja?\""
+            }
+          ]
+        },
+        "n_arcane": {
+          "speaker": "Joana la Molinièra",
+          "mood": "Uèlhs Grands Dubèrts",
+          "text": "*Mirèlha frèta una pinçada de farina negrejada entre sos dets—fa una febla beluga violèta.* \"Morèla trissada, cendre de cripta calcària e limadura fina d'argent! An pas solament empoisonat vòstre blat, Joana—an fach de vòstre besal un conduch que tira la vitalitat tot drech cap al nòrd cap a las montanhas!\"",
+          "choices": [
+            {
+              "label": "\"Demoratz dedins amb los contravents barrats. Acabam aquò a la Pèira de Foganha #3.\""
+            }
+          ]
+        },
+        "n_grain": {
+          "speaker": "Joana la Molinièra",
+          "mood": "Suplicanta",
+          "text": "\"Vint sacs son apielats dins la granja—la mitat del pan d'ivèrn de Valfòis! Se lo cremam, mon ostal morís de fam; se lo vendèm gastat, los Cònsols muraràn nòstres forns. Benlèu que Beatriç amont a Montalhon coneis un lavatge de sal per lo salvar—se podètz purificar la pèira drecha primièr!\"",
+          "choices": [
+            {
+              "label": "\"Purifiquem la pèira primièr, puèi decidirem cossí salvar lo gran.\""
+            }
+          ]
+        },
+        "end_quest": {
+          "speaker": "Joana la Molinièra",
+          "mood": "Plena d'Esperança",
+          "text": "\"Lo pòrta-bòna de mòla de laton de mon òme es vòstre se netejatz aquela masca de nòstre blat. Mefisatz-vos dels singlars—las tijas negras los an renduts furioses!\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_river_ferryman": {
+      "npcName": "Vièlh Matieu lo Passaire",
+      "title": "Acte II • Bruma sul Ga Plorós",
+      "location": "Cai del Riu Plorós e Ostal de Peatge",
+      "nodes": {
+        "n1": {
+          "speaker": "Vièlh Matieu lo Passaire",
+          "mood": "Apiejat sus sa Barca Amarrada",
+          "text": "\"Me demandetz pas de vos passar a la pèrga aquesta nuèch, viatjaires—lo pont ten encara se vòstras bòtas son coratjosas, mas m'arrestariái pas sus l'aiga. Dempuèi qu'aqueles sectaris encapuchonats martelèron d'argent dins lo santuari de la riba, lo Riu de L'Èrs chucha de noms.\"",
+          "choices": [
+            {
+              "label": "\"Chucha de noms? Quins noms?\""
+            },
+            {
+              "label": "\"Los mòrts sens repaus s'arrapan als santuaris profanats. Qual bastiguèt aquel santuari delà lo pont?\"",
+              "tag": "Clergue"
+            },
+            {
+              "label": "\"Sergent Arnaut diguèt que dos gardas de Valfòis desapareguèron aicí. Avètz vist çò que los prenguèt?\""
+            }
+          ]
+        },
+        "n_names": {
+          "speaker": "Vièlh Matieu lo Passaire",
+          "mood": "Tormentat",
+          "text": "\"Pas de noms de Valfòis—de noms de Montalhon! Clergue, Maury, Planissòlas, Belòt... Doç coma l'escuma del riu jos las arcas del pont, coma un rector que legís l'apèl a d'òmes negats. Me faguèt quilhar los pelses del còl.\"",
+          "choices": [
+            {
+              "label": "\"Qual bastiguèt aquel santuari de pèira en roïnas sus la riba d'oèst?\""
+            },
+            {
+              "label": "\"Demoratz prèp de vòstra lantèrna, Matieu. Fòrabandirem los espectres delà lo pont.\""
+            }
+          ]
+        },
+        "n_shrine": {
+          "speaker": "Vièlh Matieu lo Passaire",
+          "mood": "Reverent",
+          "text": "\"De vièlhs monges de Senta Crotz, de generacions abans que l'abadiá s'esfondrèsse. Fraire Elòi davalava cada solstici d'ivèrn per beneïr l'aiga e voiar de cendre neta de foganha sus la pèira drecha. Se neguèt en ensajant de tirar una punta d'argent d'ela fa vint ivèrns—trobèron jamai son medalhon d'argent.\"",
+          "choices": [
+            {
+              "label": "\"Trobarèm lo medalhon d'Elòi e metrem lo ga en repaus.\""
+            }
+          ]
+        },
+        "n_guards": {
+          "speaker": "Vièlh Matieu lo Passaire",
+          "mood": "Grèu",
+          "text": "\"De formas blau-pallas montèron tot drech de l'aiga—de susaris banhats coma d'èrba d'estanh, d'uèlhs coma la lutz de las estelas d'ivèrn. Los dròlles brandiguèron lors alabardas de fèrre a travèrs elas coma per copar la bruma! Se passatz aquel pont, portatz de fuòc beneit o l'acièr argentat de Mèstre Guilhèm.\"",
+          "choices": [
+            {
+              "label": "\"Bon conselh. Gardatz vòstra barca amarrada fins que la bruma s'esclargisca.\""
+            }
+          ]
+        },
+        "end_ford": {
+          "speaker": "Vièlh Matieu lo Passaire",
+          "mood": "Fa un Còp de Tèsta Doç",
+          "text": "\"Que lo riu torne córrer clar deman matin, amics.\"",
+          "choices": []
+        }
+      }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import { getCachedGameData } from '../core/dataLoader';
 import { eventBus } from '../core/eventBus';
 import { gameStore, getXpForNextLevel } from '../core/gameState';
+import { localizeDom, trQuest } from '../core/i18n';
 import { getActiveHeroAbilities, getHeroBand, getHeroFreeAbility, HERO_CLASSES } from '../data/classes';
 import { ITEM_REGISTRY } from '../data/items';
 import { formatTimeOfDay, getSuspicionTier } from '../data/professions';
@@ -35,7 +36,8 @@ export class HudView {
     const region = data?.world.regions.find((r) => r.id === state.currentRegionId), regionCfg = getRegionConfig(state.currentRegionId);
     const interior = data && isInteriorZone(state.zone) ? getInteriorMeta(state.zone, data.world) : null;
     const activeQuestId = Object.keys(state.questProgress).find((id) => state.questProgress[id].status === 'active');
-    const activeQuest = questSystem.getAllQuests().find((q) => q.id === activeQuestId);
+    const activeQuestRaw = questSystem.getAllQuests().find((q) => q.id === activeQuestId);
+    const activeQuest = activeQuestRaw ? trQuest(activeQuestRaw) : undefined;
     const activeProg = activeQuestId ? state.questProgress[activeQuestId] : undefined;
     const nextObj = activeQuest ? activeQuest.objectives.find((_, i) => !activeProg?.completedObjectives.includes(i)) ?? activeQuest.objectives[0] : '';
     const track = audioSystem.getCurrentTrack();
@@ -54,7 +56,10 @@ export class HudView {
       <div class="panel region-pill ui-interactive" id="hud-region-btn" title="Open World Map (M)"><div class="region-name font-display">${interior ? interior.name : region?.name ?? 'Montaillou'}</div><div class="region-meta">${interior ? `Inside • ${region?.name ?? interior.parentRegion}` : regionCfg.dangerLevel} • Hearths ${state.cleansedHearths.length}/7 • 💰 ${state.gold}g</div></div>
       <div class="hud-top-right">
         ${interior ? `<button class="btn btn-sm btn-primary ui-interactive" id="hud-exit-interior-btn" title="Step back outside">🚪 Exit</button>` : ''}
-        ${activeQuest ? `<div class="panel quest-tracker-box ui-interactive" id="hud-quest-box" title="Open Journal (J)"><div style="font-size:10px;text-transform:uppercase;color:var(--accent);font-weight:700">Active Quest</div><div style="font-size:12.5px;font-weight:700;margin-top:2px">${activeQuest.title}</div><div style="font-size:11px;color:var(--text-secondary);margin-top:2px;line-height:1.3">${nextObj || activeQuest.summary.slice(0, 65)}</div></div>` : ''}
+        ${activeQuest ? `<div class="panel quest-tracker-box ui-interactive" id="hud-quest-box" title="Open Journal (J)">
+          <div style="font-size:10px;text-transform:uppercase;color:var(--accent);font-weight:700">Active Quest</div>
+          <div style="font-size:12.5px;font-weight:700;margin-top:2px" data-no-i18n="1">${activeQuest.title}</div>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;line-height:1.3" data-no-i18n="1">${nextObj || activeQuest.summary.slice(0, 65)}</div></div>` : ''}
         <button class="btn btn-sm ui-interactive" id="hud-time-btn" title="${timeInfo.label}${timeInfo.curfew ? ' — Market stalls shuttered; secret foganhos active' : ''} (Click for Camp & Time)">${timeInfo.icon} ${timeInfo.clock}</button>
         <button class="btn btn-sm ui-interactive" id="hud-susp-btn" title="Inquisition Suspicion: ${suspTier.label} — ${suspTier.desc} (Click for Tribunal & Ostals)" style="border-color:${suspTier.color};color:${suspTier.color}">⚖️ ${state.inquisitionSuspicion}%</button>
         <button class="btn btn-sm ui-interactive" id="hud-map-btn" title="Open World Map (M)" aria-label="Open World Map">🗺️</button>
@@ -94,6 +99,7 @@ export class HudView {
     });
     onClick(container, '#desk-camp-btn, #mob-camp-btn', () => { this.mobileMenuOpen = false; gameStore.setModal('camp'); });
     onClick(container, '#mobile-menu-toggle', () => { this.mobileMenuOpen = !this.mobileMenuOpen; this.renderExploration(container); });
+    localizeDom(container);
   }
 
   public renderCombat(container: HTMLElement): void {
@@ -227,5 +233,6 @@ export class HudView {
     onClick(container, '[data-combat-item]', (el) => this.combatCtrl.useCombatConsumable(el.dataset.combatItem!));
     onClick(container, '[data-combat-throw]', (el) => this.combatCtrl.selectThrowable(el.dataset.combatThrow!));
     onClick(container, '#combat-retreat-btn', () => { this.combatCtrl.retreatFromCombat(); });
+    localizeDom(container);
   }
 }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { getCachedGameData } from '../core/dataLoader';
 import { eventBus } from '../core/eventBus';
 import { gameStore, resolveDungeonEntranceExit } from '../core/gameState';
+import { trBanter } from '../core/i18n';
 import type { HeroState } from '../core/types';
 import { getActiveHeroAbilities } from '../data/classes';
 import { ITEM_REGISTRY, REGION_CHEST_LOOT } from '../data/items';
@@ -116,9 +117,9 @@ export class ExplorationController {
     });
     if (!match || match.lines.length === 0) return;
     gameStore.state.seenBanterIds.push(match.id);
-    const lines = match.lines as unknown as Array<{ who?: string; speaker?: string; text: string }>, w1 = lines[0].who ?? lines[0].speaker ?? 'Companion';
+    const locMatch = trBanter(match), lines = locMatch.lines as unknown as Array<{ who?: string; speaker?: string; text: string }>, w1 = lines[0].who ?? lines[0].speaker ?? 'Companion';
     const text = lines[1] ? `${w1}: "${lines[0].text}"  —  ${lines[1].who ?? lines[1].speaker ?? 'Companion'}: "${lines[1].text}"` : `${w1}: "${lines[0].text}"`;
-    eventBus.emit('banter:show', { speaker: match.title || match.trigger || 'Party Banter', text });
+    eventBus.emit('banter:show', { speaker: locMatch.title || match.trigger || 'Party Banter', text });
   }
   private showMarker(dest: GridPoint): void {
     updateTerrainTileOutline(this.markerMesh, this.streamer.activeZone, dest.x, dest.z, 0.485, 0.072);

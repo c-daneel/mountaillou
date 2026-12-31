@@ -12,7 +12,7 @@ import { CANONICAL_WORLD_SEED, DEFAULT_WORLD_SEED } from '../world/worldMath';
 import { getCachedGameData } from './dataLoader';
 import { eventBus } from './eventBus';
 import type {
-  ActiveModal, CliffGeneratorParams, CliffRockPreset, CombatVictorySummary, CustomLightingSettings, GameMode, GameSettings, GameState,
+  ActiveModal, CliffGeneratorParams, CliffRockPreset, CombatVictorySummary, CustomLightingSettings, GameLanguage, GameMode, GameSettings, GameState,
   GroundGrassStyle, GroundPavedStyle, GroundRoadStyle, GroundRockStyle, GroundTexturePreset,
   HearthBlessingId, HeroClassId, HeroState, LightingPreset, LootContainerState, MountainRockMode, OstalId, ProfessionId, RockVisualStyle, SaveSlotMeta, ShopId, TreeStyleParams, TreeStylePreset, UIThemeId, WaterStyleParams, WaterStylePreset, WellTarget, WorldZoneData, ZoneId,
 } from './types';
@@ -44,7 +44,7 @@ const SAVE_PREFIX = 'montaillou_chronicle_slot_', LEGACY_SAVE_KEY = 'montaillou_
 const PARTY_OFFSETS: Array<[number, number]> = [[0, 0], [-1, 1], [1, 1]];
 
 export const DEFAULT_SETTINGS: GameSettings = {
-  theme: 'obsidian', musicVolume: 0.65, sfxVolume: 0.7, musicMuted: false,
+  theme: 'obsidian', language: 'en', musicVolume: 0.65, sfxVolume: 0.7, musicMuted: false,
   autoRegionMusic: true, ambientAudio: true, preferredTrackOverride: null,
   lighting: 'tabletop', lightingCustom: clonePresetSliders('tabletop'), lightingCustomized: false,
   groundTexturePreset: 'autumn_ochre', groundGrassStyle: 'preset', groundRoadStyle: 'preset',
@@ -85,8 +85,9 @@ function normalizeSettings(parsed?: Partial<GameSettings>): GameSettings {
   const waterParams = legacyWaterUntouched ? cloneWaterPresetParams('dark_age_slate') : clampWaterParams(parsed.waterParams, cloneWaterPresetParams(waterPreset));
   const treePreset: TreeStylePreset = VALID_TREE_PRESETS.has(parsed.treePreset ?? '') ? (parsed.treePreset as TreeStylePreset) : 'classic';
   const treeParams = clampTreeParams(parsed.treeParams, cloneTreePresetParams(treePreset));
+  const language: GameLanguage = parsed.language === 'enm' || parsed.language === 'oci' ? parsed.language : 'en';
   return {
-    ...DEFAULT_SETTINGS, ...parsed, lighting,
+    ...DEFAULT_SETTINGS, ...parsed, language, lighting,
     groundTexturePreset: gPreset, groundGrassStyle: gGrass, groundRoadStyle: gRoad,
     groundPavedStyle: gPaved, groundRockStyle: gRock, groundMicroDetail, groundDefaultsV: 2,
     rockStyle, mountainRockMode, cliffPreset, cliffParams, cliffCustomized: Boolean(parsed.cliffCustomized && parsed.cliffParams),
@@ -449,6 +450,7 @@ class GameStateStore {
     this.updateSettings({ treeParams: next, treeCustomized: true }, opts);
   }
   public resetTreeSettings(): void { this.selectTreePreset('classic'); }
+  public setLanguage(language: GameLanguage): void { this.updateSettings({ language: language === 'enm' || language === 'oci' ? language : 'en' }); }
   public toggleMusicMute(): void {
     const cur = this.state.settings;
     this.updateSettings(cur.musicMuted ? { musicMuted: false, musicVolume: cur.musicVolume <= 0.01 ? 0.5 : cur.musicVolume } : { musicMuted: true });

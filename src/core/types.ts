@@ -1,4 +1,5 @@
 export type UIThemeId = 'obsidian' | 'parchment' | 'minimal';
+export type GameLanguage = 'en' | 'enm' | 'oci';
 export type ToneMappingMode = 'neutral' | 'agx' | 'aces';
 export type LightingPreset = 'tabletop' | 'alpine' | 'golden' | 'soft' | 'twilight' | 'clean_tabletop' | 'classic' | 'crypt';
 export type GroundTexturePreset = 'default' | 'pyrenean_detailed' | 'handpainted_storybook' | 'lush_wildflower' | 'autumn_ochre' | 'gritty_dark_age';
@@ -99,7 +100,7 @@ export interface LootContainerState {
 }
 
 export interface GameSettings {
-  theme: UIThemeId; musicVolume: number; sfxVolume: number; musicMuted: boolean;
+  theme: UIThemeId; language: GameLanguage; musicVolume: number; sfxVolume: number; musicMuted: boolean;
   autoRegionMusic: boolean; ambientAudio: boolean; preferredTrackOverride: string | null;
   lighting: LightingPreset; lightingCustom: CustomLightingSettings; lightingCustomized: boolean;
   groundTexturePreset: GroundTexturePreset; groundGrassStyle: GroundGrassStyle; groundRoadStyle: GroundRoadStyle;
@@ -152,8 +153,22 @@ export interface StoryData {
   quests: QuestDef[]; characters: Record<string, unknown>;
   banter: Array<{ id: string; title: string; trigger: string; lines: Array<{ speaker: string; text: string }> }>;
   dialogues: DialogueTree[]; books: LoreBook[];
+  bgDialogues?: Record<string, [string, string, string?, string?]>;
   bestiary: Array<{ id: string; name: string; region: string; threat: string; lore: string; tactics: string }>;
 }
+export interface LocaleBundle {
+  quests: Record<string, { title: string; type: string; giver: string; region: string; summary: string; objectives: string[]; rewards: string }>;
+  dialogues: Record<string, { npcName: string; title: string; location: string; nodes: Record<string, { speaker: string; mood?: string; text: string; clue?: string; choices: Array<{ label: string; tag?: string; clue?: string; reward?: string }> }> }>;
+  bgDialogues: Record<string, [string, string, string?, string?]>;
+  books: Record<string, { title: string; format: string; region: string; clueTag: string; body: string }>;
+  bestiary: Record<string, { name: string; region: string; threat: string; lore: string; tactics: string }>;
+  banter: Record<string, { title: string; lines: Array<{ speaker: string; text: string }> }>;
+  tracks: Record<string, { title: string; category: string; mode: string; where: string; instruments: string[]; desc: string }>;
+  mapShortLabels: Record<string, string>;
+  exact: Record<string, string>;
+  patterns: Array<[string, string, string?]>;
+}
+export interface LocalesData { version: string; enm: LocaleBundle; oci: LocaleBundle; }
 
 export interface SoundtrackTrack {
   id: string; title: string; category: 'village' | 'city' | 'explore' | 'dungeon' | 'combat' | 'boss';

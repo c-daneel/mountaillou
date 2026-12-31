@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
+import { getLang, localizeDom, trText } from '../core/i18n';
 import { getActiveHeroAbilities, getHeroFreeAbility } from '../data/classes';
 import type { CombatController } from '../engine/CombatController';
 import type { ExplorationController } from '../engine/ExplorationController';
@@ -95,7 +96,7 @@ export class UIManager {
 
   public setHoverTooltip(text: string | null, clientX: number, clientY: number): void {
     if (!text) { this.tooltipEl.style.display = 'none'; this.tooltipEl.textContent = ''; return; }
-    this.tooltipEl.textContent = text; this.tooltipEl.style.display = 'block';
+    this.tooltipEl.textContent = trText(text); this.tooltipEl.style.display = 'block';
     const w = this.tooltipEl.offsetWidth || 260;
     this.tooltipEl.style.left = `${Math.max(12, Math.min(window.innerWidth - w - 14, clientX + 14))}px`;
     this.tooltipEl.style.top = `${Math.max(12, clientY - 34)}px`;
@@ -115,7 +116,7 @@ export class UIManager {
       seen.add(b.uid);
       let entry = this.nameplateEls.get(b.uid);
       const pct = Math.max(0, Math.min(100, Math.round((b.hp / b.maxHp) * 100))), barCol = b.isHero ? b.bandColor || '#10b981' : '#ef4444';
-      const sig = `${b.hp}|${b.maxHp}|${barCol}|${b.intentText || ''}|${b.statusesHtml || ''}`;
+      const sig = `${getLang()}|${b.hp}|${b.maxHp}|${barCol}|${b.intentText || ''}|${b.statusesHtml || ''}`;
       if (!entry) {
         const el = document.createElement('div');
         el.className = `combat-unit-plate ${b.isHero ? 'plate-hero' : 'plate-enemy'}`;
@@ -124,8 +125,9 @@ export class UIManager {
       }
       if (entry.sig !== sig) {
         entry.sig = sig;
-        const sub = b.intentText || b.statusesHtml ? `<div style="font-size:9.5px;margin-top:2px;display:flex;gap:4px;justify-content:space-between;white-space:nowrap">${b.intentText ? `<span style="color:#fca5a5">${b.intentText}</span>` : ''}${b.statusesHtml ? `<span>${b.statusesHtml}</span>` : ''}</div>` : '';
-        entry.el.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:10px;font-weight:700"><span>${b.name}</span><span>${b.hp}/${b.maxHp}</span></div><div class="hp-bar-track hp-bar-banded" style="height:4px;margin-top:2px"><div class="hp-bar-fill" style="width:${pct}%;background:${barCol}"></div><i class="hp-notch" style="left:33.3%"></i><i class="hp-notch" style="left:66.6%"></i></div>${sub}`;
+        const sub = b.intentText || b.statusesHtml ? `<div style="font-size:9.5px;margin-top:2px;display:flex;gap:4px;justify-content:space-between;white-space:nowrap">${b.intentText ? `<span style="color:#fca5a5">${trText(b.intentText)}</span>` : ''}${b.statusesHtml ? `<span>${b.statusesHtml}</span>` : ''}</div>` : '';
+        entry.el.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:5px;font-size:10px;font-weight:700"><span>${trText(b.name)}</span><span>${b.hp}/${b.maxHp}</span></div><div class="hp-bar-track hp-bar-banded" style="height:4px;margin-top:2px"><div class="hp-bar-fill" style="width:${pct}%;background:${barCol}"></div><i class="hp-notch" style="left:33.3%"></i><i class="hp-notch" style="left:66.6%"></i></div>${sub}`;
+        localizeDom(entry.el);
       }
       if (b.visible && b.screenY >= minSafeY && b.screenY <= maxSafeY) {
         entry.el.style.display = 'block'; entry.el.style.transform = `translate3d(${Math.round(b.screenX)}px,${Math.round(b.screenY)}px,0) translate(-50%,-100%)`;
@@ -135,7 +137,12 @@ export class UIManager {
   }
 
   public render(): void {
-    const { mode, activeModal } = gameStore.state;
+    const { mode, activeModal } = gameStore.state, lang = getLang();
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = lang;
+      document.title = trText('Montaillou: The Seven Hearths — 3D Tabletop RPG', lang);
+    }
+    this.autosaveBadge.textContent = trText('💾 Saved', lang);
     if (mode !== 'combat') { this.nameplateLayer.innerHTML = ''; this.calloutLayer.innerHTML = ''; }
     if (mode === 'party_select') this.partySelectView.render(this.primaryLayer);
     else if (mode === 'exploration') this.hudView.renderExploration(this.primaryLayer);
@@ -172,6 +179,7 @@ export class UIManager {
       el.querySelector('#dismiss-hint-btn')?.addEventListener('click', () => { gameStore.state.dismissedControlsHint = true; const h = this.hintPillEl; this.hintPillEl = null; if (h) this.removeNotifEl(h); });
       this.hintPillEl = el; this.notifStackLayer.prepend(el);
     } else if (!wantHint && this.hintPillEl) { const h = this.hintPillEl; this.hintPillEl = null; this.removeNotifEl(h); }
+    localizeDom(this.notifStackLayer, lang);
   }
 
   private removeNotifEl(el: HTMLDivElement): void {
@@ -203,16 +211,16 @@ export class UIManager {
 
   private spawnCombatPopup(wx: number, wy: number, wz: number, text: string, tone: 'damage' | 'crit' | 'heal' | 'status'): void {
     const p = new THREE.Vector3(wx, wy, wz).project(this.sceneMgr.camera), el = document.createElement('div');
-    el.className = `combat-float-popup tone-${tone}`; el.textContent = text;
+    el.className = `combat-float-popup tone-${tone}`; el.textContent = trText(text);
     el.style.left = `${(p.x * 0.5 + 0.5) * window.innerWidth}px`; el.style.top = `${(-p.y * 0.5 + 0.5) * window.innerHeight}px`;
     this.popupLayer.appendChild(el); window.setTimeout(() => el.remove(), 1150);
   }
 
   private showBanter(speaker: string, text: string): void {
-    const title = speaker && speaker !== 'undefined' ? speaker : 'Party Banter', body = (text || '').replace(/\bundefined:\s*/g, '');
+    const title = trText(speaker && speaker !== 'undefined' ? speaker : 'Party Banter'), body = trText((text || '').replace(/\bundefined:\s*/g, ''));
     const el = document.createElement('div');
-    el.className = 'panel banter-ribbon ui-interactive'; el.title = 'Tap to dismiss';
-    el.innerHTML = `<div class="banter-header"><strong style="color:var(--accent)">🔥 ${title}</strong><button class="banter-close-btn" aria-label="Close">✕</button></div><div class="font-story banter-body">${body}</div>`;
+    el.className = 'panel banter-ribbon ui-interactive'; el.title = trText('Tap to dismiss');
+    el.innerHTML = `<div class="banter-header"><strong style="color:var(--accent)" data-no-i18n="1">🔥 ${title}</strong><button class="banter-close-btn" aria-label="Close">✕</button></div><div class="font-story banter-body" data-no-i18n="1">${body}</div>`;
     el.querySelector('.banter-close-btn')?.addEventListener('click', (e) => { e.stopPropagation(); this.removeNotifEl(el); });
     el.addEventListener('click', () => this.removeNotifEl(el));
     this.pushNotifEl(el, 6400);
@@ -226,14 +234,14 @@ export class UIManager {
 
   private showCombatCallout(text: string, tone: 'hero' | 'enemy' | 'heal' | 'turn'): void {
     if (this.timers.callout) window.clearTimeout(this.timers.callout);
-    this.calloutLayer.innerHTML = `<div class="panel combat-callout-pill callout-${tone}">${text}</div>`;
+    this.calloutLayer.innerHTML = `<div class="panel combat-callout-pill callout-${tone}">${trText(text)}</div>`;
     this.timers.callout = window.setTimeout(() => { this.calloutLayer.innerHTML = ''; this.timers.callout = 0; }, 2600);
   }
 
   private showToast(text: string): void {
     const el = document.createElement('div');
-    el.className = 'panel toast-banner ui-interactive'; el.title = 'Click to dismiss';
-    el.innerHTML = `<span>${text}</span><button class="banter-close-btn" aria-label="Close">✕</button>`;
+    el.className = 'panel toast-banner ui-interactive'; el.title = trText('Click to dismiss');
+    el.innerHTML = `<span data-no-i18n="1">${trText(text)}</span><button class="banter-close-btn" aria-label="Close">✕</button>`;
     el.querySelector('.banter-close-btn')?.addEventListener('click', (e) => { e.stopPropagation(); this.removeNotifEl(el); });
     el.addEventListener('click', () => this.removeNotifEl(el));
     this.pushNotifEl(el, 3800);

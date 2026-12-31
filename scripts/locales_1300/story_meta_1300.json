@@ -1,0 +1,994 @@
+{
+  "enm": {
+    "quests": {
+      "mq_01_mountain_road": {
+        "title": "Adoun þe Mounteyn Weye",
+        "type": "Heghe Queste • Acte I",
+        "giver": "Fader Bernard (Montaillou Welle)",
+        "region": "Montaillou → Pyn-Crosweyes → Valfoix",
+        "summary": "Gadere þi þre-knyght felaweschipe at þe Montaillou welle, take Fader Bernardes Parisshe-Pas, clere þe brigaund wayte at Whispere-Pyn Crosweyes, and come to þe Walled Chepinge-Citee of Valfoix.",
+        "objectives": [
+          "Speke wiþ Fader Bernard, Piers þe Schepherde, and Beatrice þe Herbere in Montaillou.",
+          "Aske and seke out þe stire at Whispere-Pyn Crosweyes (Herþ-Stoon #2).",
+          "Passe over þe Grete Ryver-Brigge and schewe þi Parisshe-Pas at þe Valfoix Norþ Gatehous."
+        ],
+        "rewards": "120 Silver Deniers • Parisshe Sauf-Condit • Openeþ Valfoix Bountee-Bord"
+      },
+      "mq_02_shepherd_stone": {
+        "title": "Wolves of þe Heghe Pas",
+        "type": "Herþ-Stoon #1 • Acte I",
+        "giver": "Piers þe Schepherde (Montaillou)",
+        "region": "Heghe Schepherde-Passes (NW)",
+        "summary": "Pierses ewes ben y-vanisshed in þe mounteyn miste neygh þe olde stoon schep-folde. Folwe þe youlinge pakke unto þe firste y-mard Herþ-Stoon.",
+        "objectives": [
+          "Folwe þe wolle-tagges up þe NW Schepherde-Paþ to þe forsaken cote.",
+          "Overcome þe Maister Grim-Wolf pakke þat wardeþ Herþ-Stoon #1.",
+          "Recovere þe y-tarnisshed Silver Parisshe-Keye y-wedged in þe stoones cairn."
+        ],
+        "rewards": "85 Silver • Schepherdes Wolle-Cloke (+1 DEF ayeyns Cold) • Keye-Token #1"
+      },
+      "mq_03_blighted_mill": {
+        "title": "Bitter Floure & Blake Stalkes",
+        "type": "Herþ-Stoon #3 • Acte II",
+        "giver": "Gaston þe Osteler / þe Milleres Wyf",
+        "region": "Goldene Whete-Fermes & Mille (SW)",
+        "summary": "Þe sowþ-weste valeyes hervest waxeþ blak fro þe rotes upward, and y-hoded wightes han y-passed over þe mille-stremes footbrigge after sonne-doungang.",
+        "objectives": [
+          "Biholde and serche þe Upondale Watermille sluse wiþ þe Milleres Wyf.",
+          "Wiþstonde þe Hervest-Hex Wycche & Coven Acolites at Herþ-Stoon #3.",
+          "Gadere þe y-smered Coven Herbere-Leger fro þe y-blighted cercle."
+        ],
+        "rewards": "140 Silver • Milleres Gryndstoon-Charme (+1 Hand-Dynt DMG) • Keye-Token #3"
+      },
+      "mq_04_weeping_ford": {
+        "title": "Watres þat Remembren",
+        "type": "Herþ-Stoon #4 • Acte II",
+        "giver": "Valfoix Bountee-Bord",
+        "region": "Wepinge Ryver-Schryne (West)",
+        "summary": "L'Hers Ryver renneþ soure wiþ pale violet miste bineþe þe arched stoon brigge. Weyfareres þat resten at þe ryver-syde halwe heren y-drowned voys callinge hir ostel-names.",
+        "objectives": [
+          "Passe over þe Wepinge Forde Arched Brigge and wynne þe heghe schryne-steyres.",
+          "Dryve awei þe Wepinge Ryver-Gostes þat haunten Herþ-Stoon #4.",
+          "Recovere þe Y-Drowned Penytentes Loket & clense þe stoones ryver-basyn."
+        ],
+        "rewards": "155 Silver • Ryver-Glas Talysman (+2 DEF ayeyns Hex/Magik) • Keye-Token #4"
+      },
+      "mq_05_silver_mines": {
+        "title": "Þe Romayn Veyne",
+        "type": "Herþ-Stoon #5 • Dongeoun Acte II",
+        "giver": "Maister Smiþ Guilhem (Valfoix)",
+        "region": "Olde Romayn Silver-Mynes (Erþe-Top & Karst-Hol)",
+        "summary": "Guilhem knoweþ þe straunge y-stamped silver deniers þat comen into Valfoix: þei spryngen fro þe longe y-seled Romayn quarere in þe sowþ-este clives—now rynginge wiþ untyred pikaxes at mydnyght.",
+        "objectives": [
+          "Clere þe Bon-Skelet Silver-Myneres þat warden Herþ-Stoon #5 at þe quarere-mouþ.",
+          "Descende into þe y-floded Romayn Karst-Hol and fyghte over þe undererþe stoon brigge.",
+          "Sle þe Hol-Overseer Warlok and breke þe undererþe Silver-Veyne Herþ-Stoon."
+        ],
+        "rewards": "240 Silver • Romayn Silver-Y-Layd Blade (+2 ATK ayeyns Undede) • Keye-Token #5"
+      },
+      "mq_06_sunken_abbey": {
+        "title": "Cronicle of Sainte-Croix",
+        "type": "Herþ-Stoon #6 • Acte II",
+        "giver": "Valeye Inquisitour Broþer Matthieu",
+        "region": "Sunken Abbeye of Sainte-Croix (Est)",
+        "summary": "Broþer Matthieu hireþ—or constreyneþ—þi felaweschipe to fecchen þe abbeyes y-lost cronicle bifore þe Inquisicioun fro þe clif-syde ruynes er heretikes brennen it.",
+        "objectives": [
+          "Clymbe þe estrene clif-weye to þe y-broken Gothik cloystre.",
+          "Overcome þe Y-Risen Abbeye Penytentes þat warden þe to-broken relik-schryne and Herþ-Stoon #6.",
+          "Recovere þe Y-Torn Cronicle of Abbot Arnaut þat scheweþ þe Parisshe-Seel ryte."
+        ],
+        "rewards": "210 Silver • Y-Halwed Abbeye Relik (+1 Hele / Smyte) • Keye-Token #6"
+      },
+      "mq_07_beacon_ridge": {
+        "title": "Þe Sevenþe Bekene",
+        "type": "Herþ-Stoon #7 • Acte II Ende",
+        "giver": "Y-stired after fyndinge 3+ Herþ-Stoones",
+        "region": "Wacchetour-Rigge (NE)",
+        "summary": "A piler of elvysshe violet-ambre fyr brenneþ ech nyght upon þe norþ-este bekene-tour. Ech y-mard stoon þorw þe schire beteþ in mesour wiþ his brasier.",
+        "objectives": [
+          "Assayle þe Wacchetour-Rigge cragges and overcome þe Blake Herþ Warlok.",
+          "Quenche þe derke bekene-brasier and rede þe Maister Gader-Charte.",
+          "Se alle sevene leye-lynes schewen hir verray ende: Castel de Montaillou."
+        ],
+        "rewards": "260 Silver • Wacchetour Spye-Glas (+1 Schote-Reche) • Openeþ Acte III Ende"
+      },
+      "mq_08_hollow_shepherd": {
+        "title": "Þe Herþ Bineþe Hoom",
+        "type": "Heghe Queste • Acte III Climax",
+        "giver": "Bi it-self whan ye tornen hoom to Montaillou",
+        "region": "Montaillou Þorp → Castel → Sunken Crypte",
+        "summary": "Þi stille hoom-þorp lyþ in þe dede myddel of a schire-wyde somoninge cercle. Wiþstonde Fader Bernard, unloke þe yren grate bineþe Castel de Montaillou, and make ende of þe wakynge of Þe Holwe Schepherde.",
+        "objectives": [
+          "At þi wille: Schewe þi y-gadered preve to Inquisitour Matthieu in Valfoix to geten Halberdier warde for þe þorp-folk.",
+          "Wiþstonde Fader Bernard bi þe Montaillou Welle or þe Castel steyres.",
+          "Descende into þe Sunken Crypte, wynne þe heghe quere-galeries, and sle Þe Holwe Schepherde & þe Blake Herþ Coven."
+        ],
+        "rewards": "Queste-Ende • Demeþ Valeye-Ende (Warm Herþ / Silver Pees / Blak Embre)"
+      },
+      "sq_01_herbs_for_winter": {
+        "title": "Frost-Lavendre & Yrenrote",
+        "type": "Syde-Covenant",
+        "giver": "Beatrice þe Herbere (Montaillou)",
+        "region": "Heghe Schepherde-Passes & Ryverbank",
+        "summary": "Beatrice haþ nede of unclenched mounteyn herbes er þe firste Pyrenean snowe seleþ þe passes—and stilly preyeþ þe to loken wheþer eny oþer haþ y-gadered nyghtschade.",
+        "objectives": [
+          "Gadere 3 Mounteyn Frost-Lavendre sprigges neygh þe Schepherde-Passes cragges.",
+          "Torne ayeyn to Beatrice in Montaillou for fre hele-draughtes & a keye handwrytinge token."
+        ],
+        "rewards": "3× Herbere Hele-Draught • 60 Silver • Openeþ Beatrices mystrist of þe Rectorye"
+      },
+      "sq_02_gastons_cask": {
+        "title": "Þe Y-Lost Spyced-Wyn Wayn",
+        "type": "Syde-Covenant",
+        "giver": "Gaston þe Osteler (Valfoix)",
+        "region": "Whispere-Pyn Crosweyes",
+        "summary": "Brigaundes reften Gastones hervest-wyn lade along þe wode-weye—wiþ a pryvee leger þat rekeneþ half þe taverne-dettes of Valfoix.",
+        "objectives": [
+          "Recovere Gastones y-seled taverne-leger fro þe Brigaund Capteyn at þe Crosweyes.",
+          "Bringe it ayeyn to þe Goldene Flees Taverne."
+        ],
+        "rewards": "Fre Felaweschipe Reste at þe Goldene Flees everemore • 90 Silver • Tydinge of þe Romayn Mynes"
+      },
+      "sq_03_carnesses_vigil": {
+        "title": "Wacche at Notre-Dame-de-Carnesses",
+        "type": "Ostel & Chapel Queste",
+        "giver": "Sacristeyn Guilhem Benet (Carnesses Chapel)",
+        "region": "Montaillou • Chapel of Notre-Dame-de-Carnesses",
+        "summary": "Bineþe þe twyn-arched belle-gable of Notre-Dame-de-Carnesses lyþ Mengarde Clergues auter-stoon—and whisperes of a y-hid vestrye-ambrye y-bounden to Rectour Clergues double lyf and Beatrice de Planissoleses wacche.",
+        "objectives": [
+          "Speke wiþ Sacristeyn Guilhem Benet wiþinne þe Chapel of Notre-Dame-de-Carnesses.",
+          "Serche þe NE prest-hol ambrye for Mengarde Clergues Auter-Epitaph & Vestrye-Leger.",
+          "Bringe þat þou hast y-founden to Beatrice de Planissoles or Grazide Lizier in Montaillou."
+        ],
+        "rewards": "110 Silver • +20 Planissoles & Lizier Ostel Trist • Openeþ Vestrye-Token"
+      },
+      "sq_04_consolamentum_dawn": {
+        "title": "Consolament Bifore Dawe",
+        "type": "Cathar Herþ-Queste",
+        "giver": "Guillaume Fort / Pierre Maury (Montaillou)",
+        "region": "Montaillou → Comus → Gorges de la Frau",
+        "summary": "A dyynge þorp-mannes kyn beggeþ for þe pryvee Cathar blessinge of þe Consolament. Wynne þe trist of Montailloues osteles and folwe þe mounteyn goot-paþ norþward to Guillaume Belibastes y-hid refut in þe Gorges de la Frau.",
+        "objectives": [
+          "Speke wiþ Guillaume Fort or Prades Tavernier of þe mydnyght foganha-weye.",
+          "Wende þorw Comus Heghe Pastures into þe Gorges de la Frau.",
+          "Mete þe Gode Man Guillaume Belibaste and lerne hou þe Blake Herþ secte y-mard þe olde warde-stoones."
+        ],
+        "rewards": "145 Silver • Gode Cristen Y-Woven Corde • +25 Authié & Maury Trist"
+      },
+      "sq_05_sicre_cipher": {
+        "title": "Þe Souteres Cyfre",
+        "type": "Inquisicioun Pryvete",
+        "giver": "Arnaud Sicre / Authié Notarie-Hous",
+        "region": "Ax-les-Thermes (SW Ariège Valeye)",
+        "summary": "In þe hote-baþ toun of Ax-les-Thermes, souter-spye Arnaud Sicre hireþ benches neygh þe former Authié Notarie-Hous whyl he markeþ Cathar sauf-osteles for Bisshop Fournieres Pamiers registre.",
+        "objectives": [
+          "Entre þe Authié Breþerenes Former Notarie-Hous in Ax-les-Thermes.",
+          "Recovere Arnaud Sicres Souter-Cyfre fro þe notarie bok-schelfe.",
+          "Wiþstonde Arnaud Sicre and chese wheþer to brenne þe cyfre or yiven it to Sub-Inquisitour Gaillard at Col de Camurac."
+        ],
+        "rewards": "150 Silver • +20 Authié Trist or -20 Inquisicioun Suspecioun"
+      },
+      "sq_06_montsegur_flame": {
+        "title": "Asshes of þe Pog",
+        "type": "Olde Relik-Queste",
+        "giver": "Heremyte of þe Pog (Montségur Crag)",
+        "region": "Pog de Montségur Crag (NW)",
+        "summary": "Heghe above þe Gorges de la Frau stonden þe to-caste 1244 ruynes of Castel de Montségur. Recovere þe Authié Gospel of Johan pece fro þe Pilgrym Heremytage to proven þat peesful Cathares haten Corvines blod-silver sorcerye.",
+        "objectives": [
+          "Clymbe to þe 1244 ruynes upon Pog de Montségur Crag.",
+          "Rede þe Authié Gospel of Johan Pece on þe Pilgrym Heremytage lettrun.",
+          "Sle þe Blake Herþ Relik-Sekere þat prouleþ bi þe Prat dels Cremats memorial-stoon."
+        ],
+        "rewards": "185 Silver • Authié Silver-Y-Layd Blade-Patron • Keye Cathar Preve"
+      }
+    },
+    "bestiary": {
+      "enemy_brigand": {
+        "name": "Wode-Brigaund",
+        "region": "Pyn-Crosweyes, Whete-Fermes, Wacchetour",
+        "threat": "Acte I Skirmyschour",
+        "lore": "Wanhope fleeres and mounteyn footpaddes y-paid in olde Romayn silver bi an unseen maister y-cleped \"Þe Belle-Ryngere.\" Bold in gret noumbre, swyfte to flen whan hir capteyn falleþ.",
+        "tactics": "Bereþ woden bokeler for +1 DEF ayeyns forþward hand-dyntes; lyþ in wayte fro weye-syde pyn-schadwe."
+      },
+      "enemy_dire_wolf": {
+        "name": "Pyrenean Grim-Wolf",
+        "region": "Heghe Schepherde-Passes, Pyn-Crosweyes",
+        "threat": "Acte I–II Beste",
+        "lore": "Gret gray-maned mounteyn wolves þat bi kynde dreden stoon þorpes. Þe lowe hummynge of y-mard Herþ-Stoones dryveþ hem into ambre-eyghed woodnesse.",
+        "tactics": "Swyft Gaung (6 tyles) wiþ Lepe/Charge byte; feble ayeyns fyr and syde-flankynge."
+      },
+      "enemy_coven_witch": {
+        "name": "Blake Herþ Wycche",
+        "region": "Pyn-Crosweyes, Whete-Fermes, Sunken Crypte",
+        "threat": "Acte I–III Hex-Wyrkere",
+        "lore": "Upondale hegge-wycches and bittre outcastes y-bounden to þe Blake Herþ bi blod-oþ. Þei weven nyghtschade hexes and embre-sparkes fro y-wryþed brere-staves.",
+        "tactics": "Fer-schote Hex loweþ þe merkies DEF; haste to closen space wiþ Roge or Forestere."
+      },
+      "enemy_coven_acolyte": {
+        "name": "Blake Herþ Acolite",
+        "region": "Whete-Fermes, Ryver-Schryne, Silver-Mynes, Wacchetour",
+        "threat": "Acte II Secte-Man",
+        "lore": "Yren-masked novices swynginge violet-glowinge censers and croked offrynge-sykeles. Manye ben y-fledde prentises y-hight wynter-welþe bi þe Coven.",
+        "tactics": "Censer-miste yiveþ light schroude to neygh secte-men; sore y-smitten bi Bryght Smyte."
+      },
+      "enemy_river_wraith": {
+        "name": "Wepinge Ryver-Gost",
+        "region": "Wepinge Ryver-Schryne, Romayn Silver-Mynes",
+        "threat": "Acte II Gostly",
+        "lore": "Unrestyng gostes y-gadered fro L'Hers Ryver miste wher y-drowned relikes soken in derke bligt. Þei gliden lightly over schalwe water-tyles.",
+        "tactics": "Reccheþ noght of water ne lettynge grounde; styf ayeyns mene stel but silver-y-layd or bryght."
+      },
+      "enemy_skeletal_miner": {
+        "name": "Bon-Skelet Silver-Mynere",
+        "region": "Romayn Silver-Mynes, Sunken Abbeye",
+        "threat": "Acte II Undede",
+        "lore": "Y-bleched bones of olde emperyal quarere-men y-waked bi y-turned silver-veyne leye-myght. Hir rusty pikaxes yit swyngen wiþ grim mesured strengþe.",
+        "tactics": "Armure-percynge pikax-swynge; slow Gaung (4 tyles) — schote fro heghe grounde or to-breke wiþ Clerikes Sonne-Breste."
+      },
+      "enemy_abbey_penitent": {
+        "name": "Y-Risen Abbeye Penytent",
+        "region": "Sunken Abbeye of Sainte-Croix, Sunken Crypte",
+        "threat": "Acte II–III Heghe Undede",
+        "lore": "Former cloystre-knyghtes y-buryed bineþe Sainte-Croix, y-drawen fro stoon tombes to swyngen pyked yren censer-flayles in stille buxomnesse.",
+        "tactics": "Heghe Armure & Kyte-Schield; use Knyght-Schove bak-cast or Roge armure-percynge Bak-Stab."
+      },
+      "enemy_coven_warlock": {
+        "name": "Blake Herþ Warlok",
+        "region": "Wacchetour-Rigge, Silver-Mynes, Sunken Crypte",
+        "threat": "Acte II–III Cheveteyn",
+        "lore": "Hert-horn y-crowned derke maisteres þat leden þe seven-stoon leye-gaderynge. Hir forked blak-stoon staves leden violet-ambre flaume ryght fro þe Herþ bineþe Montaillou.",
+        "tactics": "Fer-reche wyde Cindre-Sigil & strengþeþ neygh secte-men; breke his speche wiþ Clerikes Halwynge."
+      },
+      "enemy_wicker_fiend": {
+        "name": "Þe Holwe Schepherde",
+        "region": "Montaillou Sunken Crypte",
+        "threat": "Acte III Ende-Fend",
+        "lore": "Olde Pyrenean hungre-grys y-woven of hert-bon, drye brere, and quyk herþ-embres. Neiþer fend ne bare beste, it is wynteres hungre y-yiven horned schap.",
+        "tactics": "Many-stounde fend: to-breke his Seven-Herþes Schield þorw y-clensed stoones or Bernardes amendynge, þanne take heghe crypte-galeries to schunne Embre-Swepes."
+      }
+    },
+    "banter": {
+      "banter_01": {
+        "title": "Firste nyght on þe weye after levynge Montaillou",
+        "lines": [
+          {
+            "speaker": "Mireille",
+            "text": "Þou hast noght y-taken þi gaunteletes of siþ we passeden þe þorp-welle, Alaric. Wenest þou wolves schul assaylen oure potage?"
+          },
+          {
+            "speaker": "Alaric",
+            "text": "Wolves tellen hir comynge. It ben stille prestes wiþ to manye keyes on hir gurdeles þat maken my schuldres ycchen."
+          },
+          {
+            "speaker": "Mireille",
+            "text": "Fader Bernard? He y-blessed oure botes and pakked us dryed fyges!"
+          },
+          {
+            "speaker": "Alaric",
+            "text": "Ye. And seye þou hou swyfte his þombe hiled þe wax-seel whan ich loked at his leger? Holde þi lanterne y-lyght to-nyght."
+          }
+        ]
+      },
+      "banter_02": {
+        "title": "Neyghynge þe Walled Citee of Valfoix",
+        "lines": [
+          {
+            "speaker": "Benoit",
+            "text": "To manye chymneys. To manye belles. A man may noght heren a hert breþen wiþinne þre myle of þo walles."
+          },
+          {
+            "speaker": "Corinne",
+            "text": "Merye þing—al þat ich here ben hote flesch-pyes, warme beddes, and wardes þat nevere loken under a hey-wayn."
+          },
+          {
+            "speaker": "Benoit",
+            "text": "Onliche pyke noght þe Inquisitoures purs whyl ich bye bowe-strynges."
+          },
+          {
+            "speaker": "Corinne",
+            "text": "No biheste. His veluet purs semeþ wonder hevy for a man of poverte."
+          }
+        ]
+      },
+      "banter_03": {
+        "title": "Descendynge into þe Olde Romayn Silver-Mynes",
+        "lines": [
+          {
+            "speaker": "Tomas",
+            "text": "Þese Romayns dyeden a þousend yer agon for an empyre y-torned to dust. It is a cruel blasfemye to dryven hir bones ayeyn to þe pikax."
+          },
+          {
+            "speaker": "Mireille",
+            "text": "And biholde þe silver-veynes—þei beren þe same violet soun as þe Herþ-Stoones above. Whoso dyvised þis knew undererþe metal-craft."
+          },
+          {
+            "speaker": "Tomas",
+            "text": "Holde þi lanterne heghe, Mireille. Ich schal holden þe sonne-breste. Let us graunten þese pore myneres hir reste."
+          }
+        ]
+      },
+      "banter_04": {
+        "title": "After fyndynge þe Parisshe-Seel bond in þe Sunken Abbeye",
+        "lines": [
+          {
+            "speaker": "Benoit",
+            "text": "Ich seigh hym. Laste spryng, up neygh þe castel-steyres, berynge a y-hiled brasier. Ich seyde to myself it was onliche Bernard lokynge at þe olde roof."
+          },
+          {
+            "speaker": "Alaric",
+            "text": "Þou were noght blynd, Benoit. No wight wole leven þat þe wolf dwelleþ in his owne parisshe."
+          },
+          {
+            "speaker": "Tomas",
+            "text": "Drede dryveþ mylde men into derke bargaynes. Whan we meten hym, let us bryngen preve—noght onliche cold stel. Peraventure þer is yit a prest y-left bineþe þat hood."
+          }
+        ]
+      }
+    },
+    "tracks": {
+      "01_woodsmoke_montaillou": {
+        "title": "Wode-Smoke Over Montaillou",
+        "category": "Þorp",
+        "mode": "D Dorian • 3/4",
+        "where": "Montaillou Hoom-Þorp (Day)",
+        "instruments": [
+          "Medieval Lute",
+          "Occitan Harpe",
+          "Woden Floyte",
+          "Viola da Gamba",
+          "Bowed Rebek"
+        ],
+        "desc": "Warm mounteyn þorp-daunce þat bryngeþ in þe Montaillou Hoom-Melodie—chymney wode-smoke, stoon cotes, and longing warmþe."
+      },
+      "02_thirty_nine_hearths": {
+        "title": "Þe Þritty-Nyne Herþes",
+        "category": "Þorp",
+        "mode": "A Aeolian • 4/4",
+        "where": "Montaillou Þorp (Even / Pryvete)",
+        "instruments": [
+          "12-Stryng Lute-Gyterne",
+          "Bowed Rebek",
+          "Abbeye-Belle",
+          "Viola da Gamba",
+          "Monastik Quere"
+        ],
+        "desc": "Nere glisterynge 12-stryng arpeggios and sorweful fydel—homely þorp-warmþe y-schadwed bi pryvetees bineþe þe hiltop castel."
+      },
+      "03_market_day_valfoix": {
+        "title": "Chepinge-Day in Valfoix",
+        "category": "Citee",
+        "mode": "G Mixolydian • 6/8",
+        "where": "Walled Citee of Valfoix (Chepinge-Place)",
+        "instruments": [
+          "Medieval Lute",
+          "Woden Floyte",
+          "Medieval Schalmye",
+          "Bodhrán Frame-Drom",
+          "Tabouryn"
+        ],
+        "desc": "Merye medieval 6/8 estampie for Valfoixes sonne-lyght chepinge-place, Maister Guilhemes forge, and besy market-stalles."
+      },
+      "04_golden_fleece_tavern": {
+        "title": "Tonnes of þe Goldene Flees",
+        "category": "Citee",
+        "mode": "D Dorian • 4/4",
+        "where": "Goldene Flees Taverne & Ostel",
+        "instruments": [
+          "Symphonye (Droun & Busse)",
+          "Bowed Folk-Fydel",
+          "Medieval Lute",
+          "Frame-Drom",
+          "Tabouryn"
+        ],
+        "desc": "Stompynge fyr-lyght taverne-daunce y-dryven bi a bussynge symphonye-wheel and lepynge folk-fydel—clene ostel-mirþ."
+      },
+      "05_high_shepherd_passes": {
+        "title": "Þe Heghe Schepherde-Passes",
+        "category": "Weyfaringe",
+        "mode": "E Dorian • 4/4",
+        "where": "Mounteyn Passes & Goldene Whete-Fermes",
+        "instruments": [
+          "Occitan Harpe",
+          "Woden Floyte",
+          "Medieval Lute",
+          "Viola da Gamba",
+          "Monastik Quere"
+        ],
+        "desc": "Wyde swepynge harpe-strynges and heghe-fleeinge mounteyn wode-floyte over wynd-blowen Pyrenean rigges and goldene valeye-fermes."
+      },
+      "06_whispering_pine_road": {
+        "title": "Whispere-Pyn Weye",
+        "category": "Weyfaringe",
+        "mode": "D Aeolian • 6/8",
+        "where": "Whispere-Pyn Wode & Ryver-Weye",
+        "instruments": [
+          "Symphonye-Droun",
+          "Bowed Rebek",
+          "Medieval Lute",
+          "Frame-Drom"
+        ],
+        "desc": "Erþy wode-weye tune wiþ a brodynge symphonye-droun, hors-hoof drom-bete, and hauntynge fydel-lay."
+      },
+      "07_roman_silver_vein": {
+        "title": "Sownes of þe Romayn Silver-Veyne",
+        "category": "Dongeoun",
+        "mode": "E Phrygian • 4/4",
+        "where": "Olde Romayn Silver-Mynes & Karst-Poles",
+        "instruments": [
+          "12-Stryng Lute-Gyterne",
+          "Karst-Belles",
+          "Viola da Gamba",
+          "Holwe Frame-Drom",
+          "Bowed Rebek"
+        ],
+        "desc": "Þinne Phrygian 12-stryng plukkes resownynge þorw y-floded lymestoon hols wiþ fer undede pikax drom-betes."
+      },
+      "08_vespers_sainte_croix": {
+        "title": "Evensong of Sainte-Croix",
+        "category": "Dongeoun",
+        "mode": "D Phrygian • Playnchaunt",
+        "where": "Sunken Abbeye & Wepinge Ryver-Schryne",
+        "instruments": [
+          "Monastik Quere (Organum)",
+          "Y-Cast Bras Abbeye-Belle",
+          "Occitan Harpe",
+          "Viola da Gamba"
+        ],
+        "desc": "Verray medieval fifþe-soun monastik playnchaunt, tollynge bras abbeye-belles, and elynge harpe-teres in þe ruynes."
+      },
+      "09_steel_on_crossroads": {
+        "title": "Stel on þe Crosweyes",
+        "category": "Bataille",
+        "mode": "D Aeolian • 4/4",
+        "where": "Weye-Wayte & Out-of-Dores Skirmysche",
+        "instruments": [
+          "Symphonye (Busse)",
+          "Bowed Folk-Fydel",
+          "Werre-Tapan & Frame-Drom",
+          "Medieval Lute",
+          "Medieval Schalmye"
+        ],
+        "desc": "Fers, blood-stiringe medieval bataille-wode—smytynge fydel-strykes over þondrynge tapan-dromes and symphonye."
+      },
+      "10_shieldwall_valfoix": {
+        "title": "Schieldwal of Valfoix",
+        "category": "Bataille",
+        "mode": "A Aeolian • 3/4",
+        "where": "Tactikal Turn-bi-Turn Skirmysches",
+        "instruments": [
+          "Medieval Schalmye",
+          "Bowed Rebek",
+          "Medieval Lute",
+          "Occitan Harpe",
+          "Werre-Tabor & Tapan"
+        ],
+        "desc": "Wys, hard-smitynge 3/4 medieval werre-marche y-wrought for longe turn-bi-turn bataille wiþouten werynesse."
+      },
+      "11_seventh_beacon_burns": {
+        "title": "Þe Sevenþe Bekene Brenneþ",
+        "category": "Heghe Bataille",
+        "mode": "E Phrygian Dominant • 7/8",
+        "where": "Wacchetour-Rigge Cheveteyn (Maister Corvin)",
+        "instruments": [
+          "Symphonye",
+          "Bowed Rebek",
+          "Monastik Quere",
+          "Werre-Tapan 7/8",
+          "Abbeye-Belle"
+        ],
+        "desc": "Trawncynge 7/8 uneven derke-ryte stryf upon þe brennynge clif-syde wacchetour."
+      },
+      "12_hollow_shepherd_requiem": {
+        "title": "Requiem of þe Holwe Schepherde",
+        "category": "Heghe Bataille",
+        "mode": "D Phrygian • 4/4",
+        "where": "Ende-Fend (Montaillou Sunken Crypte)",
+        "instruments": [
+          "Ful Medieval Mynstralcye",
+          "Cathedral Quere",
+          "Doom Abbeye-Belle",
+          "Symphonye",
+          "Bowed Rebek",
+          "Werre-Tapan"
+        ],
+        "desc": "Gret sorweful ende-fend melodie wevynge a derk Phrygian echo of Montailloues hoom-tune into rorynge quere, belles, and dromes."
+      }
+    }
+  },
+  "oci": {
+    "quests": {
+      "mq_01_mountain_road": {
+        "title": "Aval lo Camin de Montanha",
+        "type": "Quèsta Principala • Acte I",
+        "giver": "Paire Bernat (Potz de Montalhon)",
+        "region": "Montalhon → Crosada dels Pins → Valfoish",
+        "summary": "Assemblatz vòstra companha de tres eròis al potz de Montalhon, prenetz lo Salvecondut Parroquial de Paire Bernat, netejatz l'emboscada dels bregands a la Crosada dels Pins Murmuraires e ganhatz la Ciutat Murada de Valfoish.",
+        "objectives": [
+          "Parlatz ambe Paire Bernat, Pèire lo Pastre e Beatrís l'Erborista a Montalhon.",
+          "Enquestatz sul bruch a la Crosada dels Pins Murmuraires (Pèira-Foguièr #2).",
+          "Traversatz lo Grand Pont del Riu e mostratz vòstre Salvecondut Parroquial a la Pòrta Nòrd de Valfoish."
+        ],
+        "rewards": "120 Denièrs d'Argent • Salvecondut Parroquial • Dòbra lo Tablèu de Prèmis de Valfoish"
+      },
+      "mq_02_shepherd_stone": {
+        "title": "Los Lops dels Nauts Pòrts",
+        "type": "Pèira-Foguièr #1 • Acte I",
+        "giver": "Pèire lo Pastre (Montalhon)",
+        "region": "Nauts Pòrts dels Pastres (NO)",
+        "summary": "Las fedas de Pèire an desparegut dins la nèbla alpenca pròche la vièlha jassa de pèira. Seguitz la banda udolaira fins a la primièra Pèira-Foguièr corrompuda.",
+        "objectives": [
+          "Seguitz los flòcs de lana amont lo Sentièr dels Pastres (NO) fins a la cabana abandonada.",
+          "Vencetz la banda del Grand Lop Mèstre que garda la Pèira-Foguièr #1.",
+          "Recobratz la Clau Parroquiala d'Argent entartada, enfonsada dins lo cairn de la pèira."
+        ],
+        "rewards": "85 Denièrs • Capa de Lana de Pastre (+1 DEF contra Freg) • Indici de Clau #1"
+      },
+      "mq_03_blighted_mill": {
+        "title": "Farina Amara & Espigas Negras",
+        "type": "Pèira-Foguièr #3 • Acte II",
+        "giver": "Gaston l'Ostalièr / La Molinièra",
+        "region": "Bòrias de Blat d'Òr & Molin (SO)",
+        "summary": "La meisson d'autona de la val sud-oèst ven negra dempuèi las rasics, e de figuras encapuchonadas passan la palanca del molin après lo solelh colc.",
+        "objectives": [
+          "Inspectatz la resclausa del Molin d'Aiga ambe la Molinièra.",
+          "Afrontatz la Masca de la Meisson e los Acolits del Còven a la Pèira-Foguièr #3.",
+          "Reculhitz lo Libre d'Erborista tacat del Còven dins lo cercle negrit."
+        ],
+        "rewards": "140 Denièrs • Amuleta de Mòla del Molinièr (+1 DMG Còs a Còs) • Indici de Clau #3"
+      },
+      "mq_04_weeping_ford": {
+        "title": "Las Aigas que se Remembran",
+        "type": "Pèira-Foguièr #4 • Acte II",
+        "giver": "Tablèu de Prèmis de Valfoish",
+        "region": "Santuari del Riu Plorador (Oèst)",
+        "summary": "Lo Riu d'Èrs cor agre d'una nèbla violeta palla jos lo pont de pèira en arc. Los caminaires que s'arrèstan al santuari ribairòl ausisson de voses negadas cridar lo nom de lor ostal.",
+        "objectives": [
+          "Traversatz lo Pont en Arc del Ga Plorador e prenetz los gras nauts del santuari.",
+          "Fòrabanditz los Espectres del Riu Plorador qu'encantan la Pèira-Foguièr #4.",
+          "Recobratz lo Medalhon del Penitent Negat e purificatz lo bacin fluvial de la pèira."
+        ],
+        "rewards": "155 Denièrs • Talisman de Vèire de Riu (+2 DEF contra Mascatge/Magia) • Indici de Clau #4"
+      },
+      "mq_05_silver_mines": {
+        "title": "La Vena Romana",
+        "type": "Pèira-Foguièr #5 • Cròta Acte II",
+        "giver": "Mèstre Faure Guilhem (Valfoish)",
+        "region": "Vièlhas Minas d'Argent Romanas (Surfàcia & Cròta Càrstica)",
+        "summary": "Guilhem reconeis los estranges denièrs d'argent marcats que corron per Valfoish: venon de la peirièra romana barrada fa longtemps dins los bauces del sud-èst—que ara ressona de picas sens relambi a mièjanuèch.",
+        "objectives": [
+          "Netejatz los Minaires d'Argent Esqueletas que gardan la Pèira-Foguièr #5 a la boca de la peirièra.",
+          "Davalatz dins la Cròta Càrstica Romana negada e combatetz sul pont de pèira soterranh.",
+          "Vencetz lo Masquier Cap-Minaire de la Cròta e brisatz la Pèira-Foguièr soterranha de la Vena d'Argent."
+        ],
+        "rewards": "240 Denièrs • Lama Romana Incrustada d'Argent (+2 ATK contra Mòrts-Vivents) • Indici de Clau #5"
+      },
+      "mq_06_sunken_abbey": {
+        "title": "Cronica de Santa Crotz",
+        "type": "Pèira-Foguièr #6 • Acte II",
+        "giver": "Inquisidor de la Val Fraire Matièu",
+        "region": "Abadiá Afondrada de Santa Crotz (Èst)",
+        "summary": "Fraire Matièu lòga—o constrenh—vòstra companha per recobrar la cronica desapareguda de l'abadiá d'abans l'Inquisicion dins las roïnas del bauc, abans que los eretges la cremen.",
+        "objectives": [
+          "Montatz lo camin del bauc oriental cap al clastre gotic arroïnat.",
+          "Vencetz los Penitents Ressuscitats de l'Abadiá que gardan lo reliquiari romput e la Pèira-Foguièr #6.",
+          "Recobratz la Cronica Esquinçada de l'Abat Arnaut que revela lo ritual del Sagèl Parroquial."
+        ],
+        "rewards": "210 Denièrs • Reliquia Sanctificada de l'Abadiá (+1 Garison / Castig) • Indici de Clau #6"
+      },
+      "mq_07_beacon_ridge": {
+        "title": "Lo Seten Fanau",
+        "type": "Pèira-Foguièr #7 • Final Acte II",
+        "giver": "Desencadenat après aver trobat 3+ Pèiras-Foguièrs",
+        "region": "Crèsta de la Torre de Gacha (NE)",
+        "summary": "Un pilar de fuòc violet-ambre estranh crema cada nuèch al cim de la torre de senhal del nòrd-èst. Cada pèira corrompuda per tota la comtat bat al ritme de son brasièr.",
+        "objectives": [
+          "Assaltatz los ròcs de la Crèsta de la Torre de Gacha e vencetz lo Masquier del Foguièr Negre.",
+          "Amortatz lo brasièr de senhal ocult e legitz la Carta Mèstra de Convergéncia.",
+          "Agachatz las sèt linhas telluricas revelar lor vertadièra destinacion: Lo Castèlas de Montalhon."
+        ],
+        "rewards": "260 Denièrs • Luneta de la Torre de Gacha (+1 Portada de Tir) • Dòbra lo Climax Acte III"
+      },
+      "mq_08_hollow_shepherd": {
+        "title": "Lo Foguièr Jos l'Ostal",
+        "type": "Quèsta Principala • Climax Acte III",
+        "giver": "Automatic al retorn a Montalhon",
+        "region": "Vilatge de Montalhon → Lo Castèlas → Cripta Afondrada",
+        "summary": "Vòstre vilatge tranquil jau al còr d'un cercle d'invocacion qu'abrassa tota la comtat. Afrontatz Paire Bernat, desbarratz la grilha de fèrre jos Lo Castèlas de Montalhon e metètz fin al desvelh del Pastre Vuèg.",
+        "objectives": [
+          "Facultatiu: Presentatz vòstras pròvas amassadas a l'Inquisidor Matièu a Valfoish per assegurar la proteccion dels alabardièrs als vilatgeses.",
+          "Afrontatz Paire Bernat al Potz de Montalhon o als gras del Castèlas.",
+          "Davalatz dins la Cripta Afondrada, prenetz las galariás nautas del còr e vencetz Lo Pastre Vuèg e lo Còven del Foguièr Negre."
+        ],
+        "rewards": "Final de Campanha • Decidís del Destin de la Val (Foguièr Caud / Patz d'Argent / Brasa Negra)"
+      },
+      "sq_01_herbs_for_winter": {
+        "title": "Lavanda de Gèl & Rasic de Fèrre",
+        "type": "Contracte Segondari",
+        "giver": "Beatrís l'Erborista (Montalhon)",
+        "region": "Nauts Pòrts dels Pastres & Riba del Riu",
+        "summary": "Beatrís a besonh d'èrbas alpencas sanas abans que la primièra nèu pirenenca barre los pòrts—e vos demanda discretament de verificar se qualqu'un mai cuèlh de morela.",
+        "objectives": [
+          "Culhitz 3 brots de Lavanda de Gèl Alpenca pròche los ròcs dels Pòrts dels Pastres.",
+          "Tornatz veire Beatrís a Montalhon per de bevendas de garison gratuitas e un indici d'escritura essencial."
+        ],
+        "rewards": "3× Bevenda de Garison d'Erborista • 60 Denièrs • Dòbra la sospècha de Beatrís sul Presbitèri"
+      },
+      "sq_02_gastons_cask": {
+        "title": "Lo Carri de Vin Caud Raubat",
+        "type": "Contracte Segondari",
+        "giver": "Gaston l'Ostalièr (Valfoish)",
+        "region": "Crosada dels Pins Murmuraires",
+        "summary": "De bregands an raubat lo carreg de vendémia d'autona de Gaston sul camin del bòsc—ambe un libre secrèt que lista la mitat dels deutes de tavèrna de Valfoish.",
+        "objectives": [
+          "Recobratz lo libre de tavèrna sagelat de Gaston al Capitani Bregand a la Crosada.",
+          "Tornatz-lo a la Tavèrna del Toison d'Òr."
+        ],
+        "rewards": "Repaus de Companha Gratuit al Toison d'Òr per totjorn • 90 Denièrs • Brùit sus las Minas Romanas"
+      },
+      "sq_03_carnesses_vigil": {
+        "title": "Velhada a la Capèla de Carnessas",
+        "type": "Quèsta d'Ostal & Capèla",
+        "giver": "Sacristan Guilhem Benet (Capèla de Carnessas)",
+        "region": "Montalhon • Capèla de Nòstra Dòna de Carnessas",
+        "summary": "Jos lo campanar-mur de dos arcs de la capèla de Carnessas jau la lausa d'autar de Mengarda Clèrgue—e se murmura d'un armari amagat de sacristia ligat a la dobla vida del rector Clèrgue e a la velhada de Beatrís de Planissòlas.",
+        "objectives": [
+          "Parlatz ambe lo Sacristan Guilhem Benet dins la Capèla de Nòstra Dòna de Carnessas.",
+          "Cercatz dins l'armari-amagatall del NE l'Epitafi d'Autar de Mengarda Clèrgue e lo Registre de Sacristia.",
+          "Portatz çò qu'avètz descobèrt a Beatrís de Planissòlas o a Grasida Lisièr a Montalhon."
+        ],
+        "rewards": "110 Denièrs • +20 Fisança dels Ostals Planissòlas & Lisièr • Dòbra l'Indici de Sacristia"
+      },
+      "sq_04_consolamentum_dawn": {
+        "title": "Consolament Abans l'Alba",
+        "type": "Quèsta de Foganha Catara",
+        "giver": "Guilhem Fòrt / Pèire Mauri (Montalhon)",
+        "region": "Montalhon → Comús → Gòrjas de la Frau",
+        "summary": "La familha d'un vilatgés moribond suplica per la benediccion secrèta catara del consolament. Ganhatz la fisança dels ostals de Montalhon e seguitz la dralha de cabras cap al nòrd fins al refugi amagat de Guilhem Belibasta dins las Gòrjas de la Frau.",
+        "objectives": [
+          "Parlatz ambe Guilhem Fòrt o Pradas Tavernièr del camin de foganha de mièjanuèch.",
+          "Passatz pels Nauts Pasturgatges de Comús dins las Gòrjas de la Frau.",
+          "Encontratz lo Bon Òme Guilhem Belibasta e aprenètz cossí la sècta del Foguièr Negre pervertiguèt las ancianas pèiras-gardas."
+        ],
+        "rewards": "145 Denièrs • Cordon Teissut dels Bons Crestians • +25 Fisança Autièr & Mauri"
+      },
+      "sq_05_sicre_cipher": {
+        "title": "La Chifra del Sabatièr",
+        "type": "Intriga de l'Inquisicion",
+        "giver": "Arnaut Sicre / Ostal Notarial Autièr",
+        "region": "Acs-los-Tèrmes (Val d'Arièja SO)",
+        "summary": "Dins la vila termala d'Acs-los-Tèrmes, lo sabatièr-espion Arnaut Sicre lòga de bancs pròche l'ancian Ostal Notarial Autièr tot en marcant los ostals segurs catars pel registre de Pàmias de l'evesque Fornièr.",
+        "objectives": [
+          "Entratz dins l'Ancian Ostal Notarial dels Fraires Autièr a Acs-los-Tèrmes.",
+          "Recobratz la Chifra del Sabatièr d'Arnaut Sicre sus l'estant de libres notarials.",
+          "Afrontatz Arnaut Sicre e deciditz se cal cremar la chifra o la liurar al Sots-Inquisidor Galhard al Còl de Camurac."
+        ],
+        "rewards": "150 Denièrs • +20 Fisança Autièr o -20 Sospècha de l'Inquisicion"
+      },
+      "sq_06_montsegur_flame": {
+        "title": "Cendres del Pòg",
+        "type": "Quèsta de Reliquia Istorica",
+        "giver": "Ermita del Pòg (Ròc de Montsegur)",
+        "region": "Pòg de Montsegur (NO)",
+        "summary": "Naut dessús las Gòrjas de la Frau s'enauçan las roïnas desmanteladas de 1244 del Castèl de Montsegur. Recobratz lo fragment de l'Evangèli de Joan dels Autièr a l'Ermitatge dels Pelegrins per provar que los catars pacifics aborran la sorcelariá de sang e d'argent de Corvin.",
+        "objectives": [
+          "Montatz a las roïnas de 1244 al cim del Pòg de Montsegur.",
+          "Legitz lo Fragment de l'Evangèli de Joan dels Autièr sul legidor de l'Ermitatge dels Pelegrins.",
+          "Vencetz lo Cercaire de Reliquias del Foguièr Negre que ròda pròche l'estèla memoriala del Prat dels Cremats."
+        ],
+        "rewards": "185 Denièrs • Patron de Lama Incrustada d'Argent Autièr • Pròva Catara Essenciala"
+      }
+    },
+    "bestiary": {
+      "enemy_brigand": {
+        "name": "Bregand dels Bòscs",
+        "region": "Crosada dels Pins, Bòrias de Blat, Torre de Gacha",
+        "threat": "Escarmossaire Acte I",
+        "lore": "Deserters desesperats e raubaors de montanha pagats en vièlhs denièrs romans per un mèstre invisible dich \"Lo Sonaire de Campana.\" Ardid en nombre, lèu en fuga quand lor capitani cai.",
+        "tactics": "Emplega un bloquièr de bòsc per +1 DEF contra los còps frontals; embòsca dempuèi los pins del camin."
+      },
+      "enemy_dire_wolf": {
+        "name": "Grand Lop Pirenenc",
+        "region": "Nauts Pòrts dels Pastres, Crosada dels Pins",
+        "threat": "Bèstia Acte I–II",
+        "lore": "Enòrmes lops de montanha de crinièra grisa, de costuma mesfisants dels vilatges de pèira. Lo ronron bas de las Pèiras-Foguièrs corrompudas los mena a una ràbia d'uèlhs d'ambre.",
+        "tactics": "Desplaçament rapid (6 casas) ambe morsura d'assalt/carga; flac contra lo fuòc e los còps de flanc."
+      },
+      "enemy_coven_witch": {
+        "name": "Masca del Foguièr Negre",
+        "region": "Crosada dels Pins, Bòrias de Blat, Cripta Afondrada",
+        "threat": "Lançaira de Mascatges Acte I–III",
+        "lore": "Mascas ruralas e fòrabandidas amaras ligadas al Foguièr Negre per jurament de sang. Teisson de mascatges de morela e d'esbelugas de brasa dempuèi de bastons d'espinas tòrtas.",
+        "tactics": "Lo Mascatge a distància baissa la DEF de la cibla; cercatz lèu lo còs a còs ambe l'Arlot o lo Caçaire."
+      },
+      "enemy_coven_acolyte": {
+        "name": "Acolit del Foguièr Negre",
+        "region": "Bòrias de Blat, Santuari del Riu, Minas d'Argent, Torre de Gacha",
+        "threat": "Sectari Acte II",
+        "lore": "Novicis de masqueta de fèrre qu'abròndan d'encensièrs de lum violet e de falces corbas de sacrifici. Mantuns son d'aprendisses fugits als quals lo Còven prometèt de riquesas d'ivèrn.",
+        "tactics": "La nèbla de l'encensièr dona una cobertura leugièra als sectaris vesins; vulnerable al Castig Radious."
+      },
+      "enemy_river_wraith": {
+        "name": "Espectre del Riu Plorador",
+        "region": "Santuari del Riu Plorador, Minas d'Argent Romanas",
+        "threat": "Espectral Acte II",
+        "lore": "Esperits sens repaus condensats de la nèbla del Riu d'Èrs ont las reliquias negadas trempan dins lo malefici ocult. Esglissan sens esfòrç sus las casas d'aiga bassa.",
+        "tactics": "Ignòra las penalitats d'aiga e de terrenh malaisit; resistent a l'acièr comun levat d'argent incrustat o de lum radious."
+      },
+      "enemy_skeletal_miner": {
+        "name": "Minaire d'Argent Esqueleta",
+        "region": "Minas d'Argent Romanas, Abadiá Afondrada",
+        "threat": "Mòrt-Vivent Acte II",
+        "lore": "Òsses blanquits d'ancians peirièrs imperials reanimats per la fòrça tellurica inversada de la vena d'argent. Lors picas rovilhadas tustan encara ambe una precision sinistra e ritmada.",
+        "tactics": "Còp de pica que trauca l'armadura; desplaçament lent (4 casas) — tiratz dempuèi la nautor o esclafatz-lo ambe l'Esclat Solar del Clergue."
+      },
+      "enemy_abbey_penitent": {
+        "name": "Penitent Ressuscitat de l'Abadiá",
+        "region": "Abadiá Afondrada de Santa Crotz, Cripta Afondrada",
+        "threat": "Mòrt-Vivent d'Elèit Acte II–III",
+        "lore": "Ancians cavalièrs monàstics sebelits jos Santa Crotz, tirats dels tombèls de pèira per brondir de flagèls-encensièrs de fèrre ponchut dins una obesissença silenciosa.",
+        "tactics": "Nauta Armadura e Escut en Amètla; emplegatz l'Empenta del Cavalièr o l'Estocada d'Esquina trauca-armadura de l'Arlot."
+      },
+      "enemy_coven_warlock": {
+        "name": "Masquier del Foguièr Negre",
+        "region": "Crèsta de la Torre de Gacha, Minas d'Argent, Cripta Afondrada",
+        "threat": "Comandant Acte II–III",
+        "lore": "Ierarcas ocults coronats de banas de cèrvi que menan la convergéncia tellurica de las sèt pèiras. Lors bastons d'obsidiana forcats canalizan la flama violet-ambre tot drech del Foguièr jos Montalhon.",
+        "tactics": "Sigil de Cendre de longa portada en zona e refòrça los sectaris pròches; interrompetz-lo ambe la Sanctificacion del Clergue."
+      },
+      "enemy_wicker_fiend": {
+        "name": "Lo Pastre Vuèg",
+        "region": "Cripta Afondrada de Montalhon",
+        "threat": "Cap-Enemic Final Acte III",
+        "lore": "Ancian espavent pirenenc de famina teissut d'òs de cèrvi, d'espina seca e de brasas vivas de foguièr. Ni demòni ni simpla bèstia, es la fam de l'ivèrn vestida de banas.",
+        "tactics": "Cap-enemic de mantuna fasa: brisatz son Escut dels Sèt Foguièrs gràcias a las pèiras purificadas o a la redempcion de Bernat, puèi emplegatz las galariás nautas de la cripta per esquivar los Balajaments de Brasa."
+      }
+    },
+    "banter": {
+      "banter_01": {
+        "title": "Primièra nuèch sul camin après aver daissat Montalhon",
+        "lines": [
+          {
+            "speaker": "Mirèlha",
+            "text": "As pas levat los gantelets dempuèi que passèrem lo potz del vilatge, Alaric. Creses que los lops van atacar nòstra sopa?"
+          },
+          {
+            "speaker": "Alaric",
+            "text": "Los lops s'anóncian. Son los capelans silencioses ambe tròp de claus a la cencha que me fan gratar las espatlas."
+          },
+          {
+            "speaker": "Mirèlha",
+            "text": "Paire Bernat? Nos benesiguèt las bòtas e nos metèt de figas secas al sac!"
+          },
+          {
+            "speaker": "Alaric",
+            "text": "Òc. E vegères cossí son poce tapèt lèu lo sagèl de cera quand agachèri son registre? Garda ta lantèrna alucada aquesta nuèch."
+          }
+        ]
+      },
+      "banter_02": {
+        "title": "En s'aprochant de la Ciutat Murada de Valfoish",
+        "lines": [
+          {
+            "speaker": "Beneset",
+            "text": "Tròp de cheminèias. Tròp de campanas. Un òme pòt pas ausir un cèrvi alenar a mens de tres milas d'aqueles barris."
+          },
+          {
+            "speaker": "Corina",
+            "text": "Estonant—tot çò qu'ausissi son de pastisses de carn cauds, de lièches tebis e de gardas que gaitan jamai jos un carri de fen."
+          },
+          {
+            "speaker": "Beneset",
+            "text": "Tòca pas la borsa de l'Inquisidor mentre que cròmpi de còrdas d'arc."
+          },
+          {
+            "speaker": "Corina",
+            "text": "Prometi pas res. Sa borsa de velors sembla plan pesuga per un òme de pauretat."
+          }
+        ]
+      },
+      "banter_03": {
+        "title": "En davalant dins las Vièlhas Minas d'Argent Romanas",
+        "lines": [
+          {
+            "speaker": "Tomàs",
+            "text": "Aqueles Romans moriguèron fa mila ans per un empèri tornat en polsa. Es un blasfèmi crusèl de forçar lors òsses a tornar a la pica."
+          },
+          {
+            "speaker": "Mirèlha",
+            "text": "E gaita las venas d'argent—menan la meteissa ressonància violeta que las Pèiras-Foguièrs aval naut. Lo qu'ordenèt aquò coneissiá la metallurgia soterranha."
+          },
+          {
+            "speaker": "Tomàs",
+            "text": "Tèn ta lantèrna nauta, Mirèlha. Ieu tendrai l'esclat solar. Acordem lo repaus a aqueles paures minaires."
+          }
+        ]
+      },
+      "banter_04": {
+        "title": "Après aver descobèrt lo ligam del Sagèl Parroquial dins l'Abadiá Afondrada",
+        "lines": [
+          {
+            "speaker": "Beneset",
+            "text": "Lo vegèri. La prima passada, naut pròche los gras del Castèlas, portant un brasièr cobèrt. Me diguèri qu'èra pas que Bernat qu'espiava lo teulat vièlh."
+          },
+          {
+            "speaker": "Alaric",
+            "text": "Èras pas òrb, Beneset. Degun vòl creire que lo lop demòra dins sa pròpria parròquia."
+          },
+          {
+            "speaker": "Tomàs",
+            "text": "La paur mena d'òmes doces a d'acòrdis escurs. Quand l'afrontarem, portem de pròvas—pas sonque d'acièr freg. Benlèu que demòra encara un rector jos aquel capuchon."
+          }
+        ]
+      }
+    },
+    "tracks": {
+      "01_woodsmoke_montaillou": {
+        "title": "Fum de Bòsc sus Montalhon",
+        "category": "Vilatge",
+        "mode": "Re dòric • 3/4",
+        "where": "Vilatge Natal de Montalhon (Jorn)",
+        "instruments": [
+          "Laüt Medieval",
+          "Arpa Occitana",
+          "Flaüta de Bòsc",
+          "Viòla de Gamba",
+          "Rabèc d'Arquet"
+        ],
+        "desc": "Valça doça de vilatge de montanha qu'introdusís lo motiu natal de Montalhon—fum de bòsc de cheminèia, ostals de pèira e calor nostalgica."
+      },
+      "02_thirty_nine_hearths": {
+        "title": "Los Trenta-Nòu Foguièrs",
+        "category": "Vilatge",
+        "mode": "La eolic • 4/4",
+        "where": "Vilatge de Montalhon (Vespre / Mistèri)",
+        "instruments": [
+          "Laüt-Guitarra de 12 Còrdas",
+          "Rabèc d'Arquet",
+          "Campana d'Abadiá",
+          "Viòla de Gamba",
+          "Còr Monàstic"
+        ],
+        "desc": "Arpègis intimes e treslusents de 12 còrdas ambe violon melancolic—calor d'ostal ombrada pels secrèts jos Lo Castèlas del puèg."
+      },
+      "03_market_day_valfoix": {
+        "title": "Jorn de Mercat a Valfoish",
+        "category": "Ciutat",
+        "mode": "Sol mixolidi • 6/8",
+        "where": "Ciutat Murada de Valfoish (Plaça)",
+        "instruments": [
+          "Laüt Medieval",
+          "Flaüta de Bòsc",
+          "Caramèla Medievala",
+          "Tambor de Quadre Bodhrán",
+          "Tamborin"
+        ],
+        "desc": "Estampida festiva medievala en 6/8 per la plaça mercanda solelhosa de Valfoish, la farga de Mèstre Guilhem e las bancas animadas."
+      },
+      "04_golden_fleece_tavern": {
+        "title": "Bòtas del Toison d'Òr",
+        "category": "Ciutat",
+        "mode": "Re dòric • 4/4",
+        "where": "Tavèrna & Ostalariá del Toison d'Òr",
+        "instruments": [
+          "Vièla de Ròda (Bordon + Trompeta)",
+          "Violon Popular d'Arquet",
+          "Laüt Medieval",
+          "Tambor de Quadre",
+          "Tamborin"
+        ],
+        "desc": "Dança de tavèrna tustanta al lum del fuòc, menada pel ronron de la vièla de ròda e lo violon popular—pura vigor d'ostalariá."
+      },
+      "05_high_shepherd_passes": {
+        "title": "Los Nauts Pòrts dels Pastres",
+        "category": "Caminada",
+        "mode": "Mi dòric • 4/4",
+        "where": "Pòrts Alpencs & Bòrias de Blat d'Òr",
+        "instruments": [
+          "Arpa Occitana",
+          "Flaüta de Bòsc",
+          "Laüt Medieval",
+          "Viòla de Gamba",
+          "Còr Monàstic"
+        ],
+        "desc": "Grands arpègis panoramics d'arpa e flaüta de bòsc alpenca s'enauçant per las crèstas pirenencas ventosas e las bòrias dauradas de la val."
+      },
+      "06_whispering_pine_road": {
+        "title": "Camin dels Pins Murmuraires",
+        "category": "Caminada",
+        "mode": "Re eolic • 6/8",
+        "where": "Bòsc dels Pins Murmuraires & Camin del Riu",
+        "instruments": [
+          "Bordon de Vièla de Ròda",
+          "Rabèc d'Arquet",
+          "Laüt Medieval",
+          "Tambor de Quadre"
+        ],
+        "desc": "Tèma terrenal de camin forestièr ambe bordon escur de vièla de ròda, ritme de batement d'onglons al tambor e melodia obsedissenta de rabèc."
+      },
+      "07_roman_silver_vein": {
+        "title": "Ressons de la Vena d'Argent Romana",
+        "category": "Cròta",
+        "mode": "Mi frigian • 4/4",
+        "where": "Vièlhas Minas d'Argent Romanas & Gòrgs Càrstics",
+        "instruments": [
+          "Laüt-Guitarra de 12 Còrdas",
+          "Campanas de Cròta",
+          "Viòla de Gamba",
+          "Tambor de Quadre Vuèg",
+          "Rabèc d'Arquet"
+        ],
+        "desc": "Nòtas esparsas frigianas de 12 còrdas ressonant per las cròtas calcàrias negadas ambe de còps luenchencs de picas de mòrts-vivents."
+      },
+      "08_vespers_sainte_croix": {
+        "title": "Vèspras de Santa Crotz",
+        "category": "Cròta",
+        "mode": "Re frigian • Cant Plan",
+        "where": "Abadiá Afondrada & Santuari del Riu Plorador",
+        "instruments": [
+          "Còr Monàstic (Òrganum)",
+          "Campana d'Abadiá de Bronze Fondut",
+          "Arpa Occitana",
+          "Viòla de Gamba"
+        ],
+        "desc": "Autentic cant plan monàstic medieval en quintas parallèlas, campanas de bronze sonant lo glas e lagremas solitàrias d'arpa dins las roïnas."
+      },
+      "09_steel_on_crossroads": {
+        "title": "Acièr a la Crosada",
+        "category": "Batalha",
+        "mode": "Re eolic • 4/4",
+        "where": "Emboscada sul Camin & Escarmossa a l'Aire Liure",
+        "instruments": [
+          "Vièla de Ròda (Trompeta)",
+          "Violon Popular d'Arquet",
+          "Tapan de Guèrra & Tambor de Quadre",
+          "Laüt Medieval",
+          "Caramèla Medievala"
+        ],
+        "desc": "Fòrça ferotja de batalha medievala plena de fuòc—còps d'arquet talhants sus de tapans tronants e una vièla de ròda gronhanta."
+      },
+      "10_shieldwall_valfoix": {
+        "title": "Mur d'Escuts de Valfoish",
+        "category": "Batalha",
+        "mode": "La eolic • 3/4",
+        "where": "Escarmossas Tacticas Torn per Torn",
+        "instruments": [
+          "Caramèla Medievala",
+          "Rabèc d'Arquet",
+          "Laüt Medieval",
+          "Arpa Occitana",
+          "Tambor Marcial & Tapan"
+        ],
+        "desc": "Marcha de guèrra medievala en 3/4 mesurada e robusta, bastida pels longs combats tactics torn per torn sens fatigar l'ausidor."
+      },
+      "11_seventh_beacon_burns": {
+        "title": "Lo Seten Fanau Crema",
+        "category": "Granda Batalha",
+        "mode": "Mi frigian dominant • 7/8",
+        "where": "Cap-Enemic de la Crèsta de la Torre de Gacha (Mèstre Corvin)",
+        "instruments": [
+          "Vièla de Ròda",
+          "Rabèc d'Arquet",
+          "Còr Monàstic",
+          "Tapan de Guèrra 7/8",
+          "Campana d'Abadiá"
+        ],
+        "desc": "Afrontament ritual ocult ipnotic en 7/8 asimetric al cim de la torre de gacha en flamas sul bauc."
+      },
+      "12_hollow_shepherd_requiem": {
+        "title": "Rèquiem del Pastre Vuèg",
+        "category": "Granda Batalha",
+        "mode": "Re frigian • 4/4",
+        "where": "Cap-Enemic Final (Cripta Afondrada de Montalhon)",
+        "instruments": [
+          "Ensemble Medieval Complet",
+          "Còr de Catedrala",
+          "Campana d'Abadiá del Destin",
+          "Vièla de Ròda",
+          "Rabèc d'Arquet",
+          "Tapan de Guèrra"
+        ],
+        "desc": "Grand tèma tragic del combat final teissent un resson frigian escur de la melodia natala de Montalhon dins lo rugiment del còr, de las campanas e dels tambors."
+      }
+    }
+  }
+}

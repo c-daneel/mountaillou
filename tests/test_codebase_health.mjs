@@ -170,6 +170,7 @@ check('sync_public.mjs copies all 3 data JSONs and every non-draco public/ asset
     let srcRel = rel;
     if (rel === 'data/world_data.json') srcRel = 'world/world_data.json';
     else if (rel === 'data/story_data.json') srcRel = 'story/story_data.json';
+    else if (rel === 'data/locales_data.json') srcRel = 'story/locales_data.json';
     else if (rel === 'data/soundtrack_manifest.json') srcRel = 'audio/tracks/soundtrack_manifest.json';
     else if (rel.startsWith('audio/')) srcRel = `audio/mp3/${rel.slice('audio/'.length)}`;
     if (!tracked.has(srcRel)) untrackedSources.push(`${rel} -> ${srcRel}`);

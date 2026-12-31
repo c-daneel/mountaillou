@@ -6,7 +6,7 @@ import { getActiveQuadrupedWalkCycle, QUADRUPED_WALK_CYCLES, setActiveQuadrupedW
 import { getCachedGameData, loadAllGameData } from './core/dataLoader';
 import { eventBus } from './core/eventBus';
 import { gameStore } from './core/gameState';
-import type { RockVisualStyle, TreeStylePreset, WaterStylePreset } from './core/types';
+import type { GameLanguage, RockVisualStyle, TreeStylePreset, WaterStylePreset } from './core/types';
 import { getRegionConfig } from './data/regions';
 import { CharacterAnimator, characterAnimator } from './engine/CharacterAnimator';
 import { CombatController } from './engine/CombatController';
@@ -132,6 +132,7 @@ async function bootstrap(): Promise<void> {
     waterPresets: WATER_PRESET_MAP, getWaterPreset: () => gameStore.state.settings.waterPreset, setWaterPreset: (id: WaterStylePreset) => gameStore.selectWaterPreset(id),
     rockStyles: ROCK_STYLE_MAP, getRockStyle: () => gameStore.state.settings.rockStyle, setRockStyle: (id: RockVisualStyle) => gameStore.selectRockStyle(id),
     treePresets: TREE_PRESET_MAP, getTreePreset: () => gameStore.state.settings.treePreset, setTreePreset: (id: TreeStylePreset) => gameStore.selectTreePreset(id),
+    getLanguage: () => gameStore.state.settings.language, setLanguage: (id: GameLanguage) => gameStore.setLanguage(id),
   };
 
   let lastNow = performance.now();

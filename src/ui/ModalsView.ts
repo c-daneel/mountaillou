@@ -1,6 +1,7 @@
 import { getCachedGameData } from '../core/dataLoader';
 import { eventBus } from '../core/eventBus';
 import { gameStore, getXpForNextLevel, WELL_ACTIONS } from '../core/gameState';
+import { localizeDom, trBestiary, trBook, trDialogueMeta, trMapPin, trQuest, trText } from '../core/i18n';
 import type { HeroState, HearthBlessingId, ItemDef, LootContainerState, ProfessionId } from '../core/types';
 import { getHeroBand, HERO_CLASSES } from '../data/classes';
 import { BAG_GRID_SLOTS, BREW_RECIPES, computeHeroEquipLoad, computePartyPackWeight, getItemWeight, HEARTH_BLESSING_CHOICES, ITEM_REGISTRY, SHOP_REGISTRY } from '../data/items';
@@ -247,7 +248,7 @@ export class ModalsView {
     const inspEl = container.querySelector<HTMLElement>('#rpg-inspector-card');
     if (inspEl) {
       const insp = this.buildInspectorHtml(hero, heroIdx, qtyMap, activeLoot);
-      inspEl.className = `rpg-inspector-card ${insp.cls}`; inspEl.innerHTML = insp.html;
+      inspEl.className = `rpg-inspector-card ${insp.cls}`; inspEl.innerHTML = insp.html; localizeDom(inspEl);
     }
   }
   private bindInventoryDelegation(container: HTMLElement, box: HTMLElement): void {
@@ -258,7 +259,7 @@ export class ModalsView {
       if (performance.now() < this.suppressClickUntil) { ev.preventDefault(); ev.stopPropagation(); return; }
       const t = ev.target as HTMLElement, hIdx = curHeroIdx();
       const stanceBtn = t.closest<HTMLButtonElement>('#paperdoll-stance-btn');
-      if (stanceBtn) { ev.stopPropagation(); stanceBtn.textContent = armoryPreview3D.toggleStance() === 'combat' ? '⚔️ Combat' : '🏕️ Relaxed'; return; }
+      if (stanceBtn) { ev.stopPropagation(); stanceBtn.textContent = trText(armoryPreview3D.toggleStance() === 'combat' ? '⚔️ Combat' : '🏕️ Relaxed'); return; }
       const heroTab = t.closest<HTMLElement>('[data-bag-hero]');
       if (heroTab) { gameStore.selectHero(Number(heroTab.dataset.bagHero)); return; }
       const mobBtn = t.closest<HTMLElement>('[data-mob-bag-pane]');
@@ -476,6 +477,7 @@ export class ModalsView {
       this.lastPreviewSig = previewSig;
       armoryPreview3D.mount(host, hero, state.temperedLevels, fb, state.party);
     }
+    localizeDom(container);
   }
   public renderLoot(container: HTMLElement): void {
     const state = gameStore.state, heroIdx = Math.max(0, Math.min(state.party.length - 1, state.selectedHeroIndex));
@@ -487,7 +489,7 @@ export class ModalsView {
     const rel = hero.relicId ? ITEM_REGISTRY[hero.relicId] : null, rng = hero.ringId ? ITEM_REGISTRY[hero.ringId] : null;
     const hasLoot = Boolean(c && (c.gold > 0 || c.bookId || c.items.length > 0));
     const goldGain = c && c.gold > 0 ? Math.round(c.gold * (c.kind === 'chest' && gameStore.hasBlessing('prospectors_eye') ? 1.35 : 1)) : 0;
-    const book = c?.bookId ? getCachedGameData()?.story.books.find((b) => b.id === c.bookId) : undefined;
+    const bookRaw = c?.bookId ? getCachedGameData()?.story.books.find((b) => b.id === c.bookId) : undefined, book = bookRaw ? trBook(bookRaw) : undefined;
     const rows: string[] = [];
     if (goldGain > 0) rows.push(`<div class="loot-row-card" data-loot-gold="1"><div class="inv-art-frame inv-art-sm rarity-relic" style="font-size:22px">💰</div><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700;color:var(--accent)">${goldGain} Silver Deniers</div><div style="font-size:11px;color:var(--text-secondary)">Coin purse tucked inside</div></div><button class="btn btn-sm btn-primary" data-loot-gold="1">Take</button></div>`);
     if (c?.bookId) rows.push(`<div class="loot-row-card" data-loot-book="1"><div class="inv-art-frame inv-art-sm rarity-rare" style="font-size:22px">📖</div><div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700;color:#38bdf8">${book?.title ?? 'Recovered Codex'}</div><div style="font-size:11px;color:var(--text-secondary)">Parish Codex Entry</div></div><button class="btn btn-sm btn-primary" data-loot-book="1">Claim</button></div>`);
@@ -527,6 +529,7 @@ export class ModalsView {
       setHtml('rpg-satchel-toolbar', toolbarHtml); setHtml('rpg-item-grid', gridHtml);
       const inspEl = existingBox.querySelector<HTMLElement>('#rpg-inspector-card'); if (inspEl) { inspEl.className = `rpg-inspector-card ${insp.cls}`; inspEl.innerHTML = insp.html; }
     }
+    localizeDom(container);
   }
   public renderJournal(container: HTMLElement): void {
     const state = gameStore.state, data = getCachedGameData(), quests = questSystem.getAllQuests(), books = data?.story.books ?? [], dialogues = dialogueSystem.getAllDialogues();
@@ -541,13 +544,13 @@ export class ModalsView {
           <div style="font-size:12px;color:var(--text-secondary)">${this.spotlightNewlyAdded ? 'The newly posted contracts below have been logged and highlighted in your Journal:' : 'You have already logged these posted contracts — review their objectives below:'}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">${spotQuests.map((q) => `<button class="btn btn-sm btn-primary" data-scroll-quest="${q.id}">${this.spotlightNewlyAdded ? '✨' : '📋'} ${q.title}</button>`).join('')}</div></div>`
         : '';
-      bodyHtml = `${bannerHtml}<div style="display:flex;flex-direction:column;gap:8px">${orderedQuests.map((q) => {
-        const prog = state.questProgress[q.id], badge = prog?.status === 'completed' ? '✓ Completed' : prog?.status === 'active' ? '● Active' : q.type, isSpot = spotSet.has(q.id);
-        const objs = q.objectives.map((o, idx) => `<li style="${prog?.completedObjectives.includes(idx) ? 'text-decoration:line-through;opacity:0.65' : ''}">${o}</li>`).join('');
+      bodyHtml = `${bannerHtml}<div style="display:flex;flex-direction:column;gap:8px">${orderedQuests.map((rawQ) => {
+        const q = trQuest(rawQ), prog = state.questProgress[q.id], badge = prog?.status === 'completed' ? '✓ Completed' : prog?.status === 'active' ? '● Active' : q.type, isSpot = spotSet.has(q.id);
+        const objs = q.objectives.map((o, idx) => `<li data-no-i18n="1" style="${prog?.completedObjectives.includes(idx) ? 'text-decoration:line-through;opacity:0.65' : ''}">${o}</li>`).join('');
         const spotBadge = isSpot ? `<span class="badge quest-new-badge">${this.spotlightNewlyAdded ? '✨ New Bounty' : '📋 Posted Bounty'}</span>` : '';
-        return `<div class="card ${prog?.status === 'active' ? 'highlight' : ''} ${isSpot ? 'quest-card-spotlight' : ''}" data-quest-id="${q.id}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong class="font-display" style="font-size:14px">${q.title}</strong><div style="display:flex;gap:5px;align-items:center">${spotBadge}<span class="badge">${badge}</span></div></div>
-          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">${q.giver} • ${q.region}</div><div class="font-story" style="font-size:14.5px;color:var(--text-secondary);margin-top:6px;line-height:1.45">${q.summary}</div>
-          <ul style="margin:6px 0 0 18px;font-size:12px;color:var(--text-primary);display:flex;flex-direction:column;gap:3px">${objs}</ul><div style="font-size:11px;color:var(--accent);margin-top:6px">Rewards: ${q.rewards}</div></div>`;
+        return `<div class="card ${prog?.status === 'active' ? 'highlight' : ''} ${isSpot ? 'quest-card-spotlight' : ''}" data-quest-id="${q.id}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong class="font-display" style="font-size:14px" data-no-i18n="1">${q.title}</strong><div style="display:flex;gap:5px;align-items:center">${spotBadge}<span class="badge">${badge}</span></div></div>
+          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px" data-no-i18n="1">${q.giver} • ${q.region}</div><div class="font-story" style="font-size:14.5px;color:var(--text-secondary);margin-top:6px;line-height:1.45" data-no-i18n="1">${q.summary}</div>
+          <ul style="margin:6px 0 0 18px;font-size:12px;color:var(--text-primary);display:flex;flex-direction:column;gap:3px">${objs}</ul><div style="font-size:11px;color:var(--accent);margin-top:6px">Rewards: <span data-no-i18n="1">${q.rewards}</span></div></div>`;
       }).join('')}</div>`;
     } else if (this.journalTab === 'tribunal') {
       const disguised = state.party.some((h) => ITEM_REGISTRY[h.armorId]?.passiveId === 'yellow_cross_disguise');
@@ -577,26 +580,26 @@ export class ModalsView {
         return `<div class="card ${clean ? 'highlight' : ''}" style="display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:12.5px;font-weight:600">${name}</span><span class="badge">${clean ? '✨ Cleansed' : '🔥 Cursed'}</span></div>${sub}</div>`;
       }).join('')}</div><div><h3 class="font-display" style="font-size:14px;margin:8px 0;color:var(--accent)">🔍 Investigated Clues (${state.discoveredClues.length})</h3><div style="display:flex;flex-direction:column;gap:6px">${state.discoveredClues.map((c) => `<div class="card font-story" style="font-size:14.5px">• ${c}</div>`).join('')}</div></div>`;
     } else if (this.journalTab === 'books') {
-      const activeBook = books.find((b) => b.id === this.selectedBookId) ?? books[0], unlockedActive = activeBook ? state.unlockedBooks.includes(activeBook.id) : false;
-      const listHtml = books.map((b) => {
-        const unl = state.unlockedBooks.includes(b.id);
-        return `<button class="card ${activeBook?.id === b.id ? 'highlight' : ''}" data-select-book="${b.id}" style="text-align:left;cursor:pointer;color:var(--text-primary);opacity:${unl ? 1 : 0.65}"><div style="font-size:12.5px;font-weight:700">${unl ? '📖' : '🔒'} ${b.title}</div><div style="font-size:11px;color:var(--text-muted)">${b.format} • ${b.region}</div></button>`;
+      const activeBookRaw = books.find((b) => b.id === this.selectedBookId) ?? books[0], activeBook = activeBookRaw ? trBook(activeBookRaw) : undefined, unlockedActive = activeBook ? state.unlockedBooks.includes(activeBook.id) : false;
+      const listHtml = books.map((rawB) => {
+        const b = trBook(rawB), unl = state.unlockedBooks.includes(b.id);
+        return `<button class="card ${activeBook?.id === b.id ? 'highlight' : ''}" data-select-book="${b.id}" data-no-i18n="1" style="text-align:left;cursor:pointer;color:var(--text-primary);opacity:${unl ? 1 : 0.65}"><div style="font-size:12.5px;font-weight:700">${unl ? '📖' : '🔒'} ${b.title}</div><div style="font-size:11px;color:var(--text-muted)">${b.format} • ${b.region}</div></button>`;
       }).join('');
-      const detailHtml = activeBook ? `<div class="card" style="max-height:420px;overflow-y:auto"><span class="badge">${unlockedActive ? activeBook.clueTag : '🔒 Undiscovered'}</span><h3 class="font-display" style="font-size:16px;color:var(--accent);margin-top:6px">${activeBook.title}</h3>
-        <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:10px">${activeBook.format} • Found in ${activeBook.region}</div>
-        <div class="font-story" style="font-size:15.5px;line-height:1.6;white-space:pre-line;color:var(--text-primary)">${unlockedActive ? activeBook.body : `🔒 This codex entry has not yet been recovered.\n\nExplore ${activeBook.region}, inspect strongboxes, or speak with local townsfolk to unlock it (or click "Unlock All ${books.length} Books" above for Review Mode).`}</div></div>` : '';
+      const detailHtml = activeBook ? `<div class="card" style="max-height:420px;overflow-y:auto"><span class="badge" ${unlockedActive ? 'data-no-i18n="1"' : ''}>${unlockedActive ? activeBook.clueTag : '🔒 Undiscovered'}</span><h3 class="font-display" data-no-i18n="1" style="font-size:16px;color:var(--accent);margin-top:6px">${activeBook.title}</h3>
+        <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:10px"><span data-no-i18n="1">${activeBook.format}</span> • Found in <span data-no-i18n="1">${activeBook.region}</span></div>
+        <div class="font-story" ${unlockedActive ? 'data-no-i18n="1"' : ''} style="font-size:15.5px;line-height:1.6;white-space:pre-line;color:var(--text-primary)">${unlockedActive ? activeBook.body : `🔒 This codex entry has not yet been recovered.\n\nExplore ${activeBook.region}, inspect strongboxes, or speak with local townsfolk to unlock it (or click "Unlock All ${books.length} Books" above for Review Mode).`}</div></div>` : '';
       bodyHtml = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><span style="font-size:12px;color:var(--text-secondary)">Unlocked ${state.unlockedBooks.length} of ${books.length} collectible books & notes</span><button class="btn btn-sm" id="btn-unlock-all-books">📖 Unlock All ${books.length} Books (Review Mode)</button></div>
         <div class="grid-2" style="align-items:start"><div style="display:flex;flex-direction:column;gap:6px;max-height:420px;overflow-y:auto;padding-right:4px">${listHtml}</div>${detailHtml}</div>`;
     } else if (this.journalTab === 'bestiary') {
-      bodyHtml = `<div class="grid-2">${(data?.story.bestiary ?? []).map((b) => `<div class="card" style="display:flex;flex-direction:column;gap:4px">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><strong class="font-display" style="font-size:14px;color:var(--accent)">${b.name}</strong><span class="badge">${b.threat}</span></div>
-        <div style="font-size:11px;color:var(--text-muted)">${b.region}</div><div class="font-story" style="font-size:14px;color:var(--text-secondary);line-height:1.4">${b.lore}</div>
-        <div style="font-size:11.5px;color:var(--text-primary);margin-top:3px">⚔️ <strong>Tactics:</strong> ${b.tactics}</div></div>`).join('')}</div>`;
+      bodyHtml = `<div class="grid-2">${(data?.story.bestiary ?? []).map((rawB) => { const b = trBestiary(rawB); return `<div class="card" style="display:flex;flex-direction:column;gap:4px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><strong class="font-display" data-no-i18n="1" style="font-size:14px;color:var(--accent)">${b.name}</strong><span class="badge" data-no-i18n="1">${b.threat}</span></div>
+        <div style="font-size:11px;color:var(--text-muted)" data-no-i18n="1">${b.region}</div><div class="font-story" data-no-i18n="1" style="font-size:14px;color:var(--text-secondary);line-height:1.4">${b.lore}</div>
+        <div style="font-size:11.5px;color:var(--text-primary);margin-top:3px">⚔️ <strong>Tactics:</strong> <span data-no-i18n="1">${b.tactics}</span></div></div>`; }).join('')}</div>`;
     } else {
       bodyHtml = `<div style="font-size:12px;color:var(--text-secondary)">Play through any of the ${dialogues.length} written branching NPC dialogues directly in-game:</div>
-        <div class="grid-2">${dialogues.map((d) => `<button class="card" data-launch-dlg="${d.id}" style="text-align:left;cursor:pointer;color:var(--text-primary)">
-        <div style="font-size:13px;font-weight:700;color:var(--accent)">💬 ${d.npcName}</div><div style="font-size:11.5px;color:var(--text-secondary)">${d.title}</div>
-        <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px">${d.location}</div></button>`).join('')}</div>`;
+        <div class="grid-2">${dialogues.map((d) => { const m = trDialogueMeta(d); return `<button class="card" data-launch-dlg="${d.id}" data-no-i18n="1" style="text-align:left;cursor:pointer;color:var(--text-primary)">
+        <div style="font-size:13px;font-weight:700;color:var(--accent)">💬 ${m.npcName}</div><div style="font-size:11.5px;color:var(--text-secondary)">${m.title}</div>
+        <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px">${m.location}</div></button>`; }).join('')}</div>`;
     }
     const tabs: Array<[typeof this.journalTab, string]> = [['quests', `⚔️ Quests (${quests.length})`], ['tribunal', '⚖️ Tribunal & Ostals'], ['hearths', `🔥 Seven Hearths (${state.cleansedHearths.length}/7)`], ['books', `📚 Books (${books.length})`], ['bestiary', '🐺 Bestiary'], ['dialogues', `💬 Dialogues (${dialogues.length})`]];
     container.innerHTML = modalShell('<h2 class="font-display" style="font-size:18px;color:var(--accent)">📜 Parish Journal & Lore Codex</h2>', `<div class="tabs-row">${tabs.map(([k, l]) => `<button class="btn btn-sm ${this.journalTab === k ? 'btn-primary' : ''}" data-jtab="${k}">${l}</button>`).join('')}</div>${bodyHtml}`);
@@ -612,13 +615,14 @@ export class ModalsView {
       audioSystem.playSfx('page'); gameStore.notifyToast(`All ${books.length} books unlocked for reading!`, 'clue'); this.renderJournal(container);
     });
     container.querySelectorAll<HTMLElement>('[data-launch-dlg]').forEach((el) => el.addEventListener('click', () => { gameStore.closeModal(); eventBus.emit('dialogue:open', { dialogueId: el.dataset.launchDlg! }); }));
+    localizeDom(container);
   }
   public renderWorldMap(container: HTMLElement): void {
     const state = gameStore.state, regions = getCachedGameData()?.world.regions ?? [];
     const cardsHtml = regions.map((r) => {
       const cfg = getRegionConfig(r.id), isCur = state.currentRegionId === r.id;
       return `<div class="card ${isCur ? 'highlight' : ''}" style="display:flex;flex-direction:column;gap:5px"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><strong class="font-display" style="font-size:13.5px">${r.name}</strong><span class="badge">${cfg.dangerLevel}</span></div>
-        <div style="font-size:11px;color:var(--text-muted)">${r.badge} • ${r.zone === 'overworld' ? 'Overworld' : 'Underground Dungeon'}</div><div style="font-size:12px;color:var(--text-secondary);line-height:1.35">${r.summary.slice(0, 118)}…</div>
+        <div style="font-size:11px;color:var(--text-muted)">${r.badge} • ${r.zone === 'overworld' ? 'Overworld' : 'Underground Dungeon'}</div><div style="font-size:12px;color:var(--text-secondary);line-height:1.35" data-no-i18n="1">${trText(r.summary).slice(0, 118)}…</div>
         <div style="margin-top:auto;padding-top:6px;display:flex;justify-content:flex-end"><button class="btn btn-sm ${isCur ? '' : 'btn-primary'}" data-travel-region="${r.id}">${isCur ? '📍 Here — Center' : '🧭 Fast Travel →'}</button></div></div>`;
     }).join('');
     const ow = getCachedGameData()?.world.zones.overworld;
@@ -650,6 +654,7 @@ export class ModalsView {
       for (const r of regions.filter((x) => x.zone === 'overworld')) { const d = Math.hypot(r.cam.x - wx, r.cam.z - wz); if (d < bestD) { bestD = d; best = r; } }
       if (best) travel(best.id);
     });
+    localizeDom(container);
   }
   private drawWorldMapCanvas(canvas: HTMLCanvasElement | null, regions: Array<{ id: string; zone: string; name: string; cam: { x: number; z: number } }>): void {
     const ctx = canvas?.getContext('2d'), ow = getCachedGameData()?.world.zones.overworld;
@@ -704,7 +709,7 @@ export class ModalsView {
     const plz = hasPlayer ? ((inDng && parentReg ? parentReg.cam.z : leader!.gridZ) / mapD) * 384 : -999;
     ctx.font = 'bold 10px Inter, sans-serif'; ctx.textAlign = 'center';
     for (const r of regions.filter((x) => x.zone === 'overworld')) {
-      const rx = (r.cam.x / mapW) * 384, rz = (r.cam.z / mapD) * 384, label = MAP_SHORT_LABELS[r.id] || r.name.split(' ')[0];
+      const rx = (r.cam.x / mapW) * 384, rz = (r.cam.z / mapD) * 384, label = trMapPin(r.id, MAP_SHORT_LABELS[r.id] || r.name.split(' ')[0]);
       const w = Math.max(54, label.length * 6.2 + 10);
       let top = rz + 7;
       if (hasPlayer && Math.abs(plx - rx) < w / 2 + 8 && plz >= top - 8 && plz <= top + 20) top = plz + 10;
@@ -784,6 +789,7 @@ export class ModalsView {
     container.querySelectorAll<HTMLElement>('[data-temper-id]').forEach((el) => el.addEventListener('click', () => { if (gameStore.temperItem(el.dataset.temperId!)) audioSystem.playSfx('bell'); }));
     container.querySelectorAll<HTMLElement>('[data-brew-id]').forEach((el) => el.addEventListener('click', () => { if (gameStore.brewRecipe(el.dataset.brewId!)) audioSystem.playSfx('heal'); }));
     container.querySelector('#btn-tavern-feast')?.addEventListener('click', () => { if (gameStore.buyTavernFeast()) audioSystem.playSfx('hearth'); });
+    localizeDom(container);
   }
   public renderWell(container: HTMLElement): void {
     const state = gameStore.state, well = state.activeWell;
@@ -808,6 +814,7 @@ export class ModalsView {
     this.bindModalClose(container);
     container.querySelectorAll<HTMLElement>('[data-well-hero]').forEach((el) => el.addEventListener('click', () => { gameStore.selectHero(Number(el.dataset.wellHero)); }));
     container.querySelectorAll<HTMLElement>('[data-well-action]').forEach((el) => el.addEventListener('click', () => { gameStore.runWellAction(el.dataset.wellAction!, heroIdx); }));
+    localizeDom(container);
   }
   public renderHearthBlessing(container: HTMLElement): void {
     const num = gameStore.state.pendingBlessingHearth, cfg = num ? HEARTH_BLESSING_CHOICES[num] : undefined;
@@ -830,6 +837,7 @@ export class ModalsView {
       );
       container.querySelector('#blessing-return-entrance-btn')?.addEventListener('click', () => { audioSystem.playSfx('magic'); gameStore.returnToDungeonEntrance(); });
       container.querySelector('#blessing-stay-dungeon-btn')?.addEventListener('click', () => { gameStore.closeModal(); });
+      localizeDom(container);
       return;
     }
     if (!num || !cfg) return;
@@ -841,6 +849,7 @@ export class ModalsView {
       { boxStyle: 'max-width:620px', backdropId: false, closeBtn: '' }
     );
     container.querySelectorAll<HTMLElement>('[data-choose-blessing]').forEach((el) => el.addEventListener('click', () => { audioSystem.playSfx('hearth'); gameStore.chooseHearthBlessing(num, el.dataset.chooseBlessing as HearthBlessingId); }));
+    localizeDom(container);
   }
   public renderCombatVictory(container: HTMLElement): void {
     const sum = gameStore.state.combatVictorySummary;
@@ -864,10 +873,11 @@ export class ModalsView {
     this.bindModalClose(container);
     container.querySelectorAll<HTMLElement>('[data-take-loot]').forEach((el) => el.addEventListener('click', () => { gameStore.claimVictoryLoot(Number(el.dataset.takeLoot), 'take'); }));
     container.querySelectorAll<HTMLElement>('[data-quick-equip]').forEach((el) => el.addEventListener('click', () => { gameStore.claimVictoryLoot(Number(el.dataset.quickEquip), 'equip', gameStore.state.selectedHeroIndex); }));
+    localizeDom(container);
   }
   public renderVictory(container: HTMLElement): void {
     const state = gameStore.state, completedQuests = Object.values(state.questProgress).filter((q) => q.status === 'completed').length;
-    const ending = state.endingChoice, epilogueBook = getCachedGameData()?.story.books.find((b) => b.id === 'book_22_epilogue_decree');
+    const ending = state.endingChoice, epRaw = getCachedGameData()?.story.books.find((b) => b.id === 'book_22_epilogue_decree'), epilogueBook = epRaw ? trBook(epRaw) : undefined;
     const moralEntries = Object.entries(state.moralFlags).filter(([k]) => !k.startsWith('met_'));
     const storyHtml = !ending
       ? `<div class="card font-story" style="font-size:16.5px;line-height:1.6">The wicker colossus collapses in a shower of violet sparks before the Seventh-Hearth Obelisk. Beneath the hilltop Château de Montaillou, the ley-lines of the Pyrenees pulse awaiting your hand. Choose the fate of Montaillou:</div>
@@ -880,7 +890,7 @@ export class ModalsView {
       : `<div class="card highlight font-story" style="font-size:16px;line-height:1.6">${ending === 'rekindle'
           ? 'Golden fire races outward from the Sunken Crypt along all seven ley-lines. Above in Montaillou, Father Bernard rings the parish bell as snow melts from the eaves and every hearth burns warm once more.'
           : 'Violet-gold fire coils around your gauntlet as the Seven Hearths bow to a new master. From Valfoix to the high snowline, the Pyrenees will remember the night Montaillou changed hands.'}</div>
-        ${epilogueBook ? `<div class="card font-story" style="font-size:14.5px;line-height:1.5;max-height:160px;overflow-y:auto"><strong class="font-display" style="color:var(--accent)">📜 ${epilogueBook.title}</strong><div style="margin-top:5px;white-space:pre-line">${epilogueBook.body}</div></div>` : ''}`;
+        ${epilogueBook ? `<div class="card font-story" data-no-i18n="1" style="font-size:14.5px;line-height:1.5;max-height:160px;overflow-y:auto"><strong class="font-display" style="color:var(--accent)">📜 ${epilogueBook.title}</strong><div style="margin-top:5px;white-space:pre-line">${epilogueBook.body}</div></div>` : ''}`;
     container.innerHTML = modalShell(
       `<div><span class="badge">Climax of Montaillou</span><h2 class="font-display" style="font-size:22px;color:var(--accent);margin-top:4px">${ending ? (ending === 'rekindle' ? '🔥 The Seven Hearths Rekindled' : '🌑 Sovereign of the Black Ember') : '⚔️ The Hollow Shepherd Vanquished!'}</h2></div>`,
       `${storyHtml}<div class="card"><strong class="font-display" style="font-size:14px;color:var(--accent)">📜 Chronicle Summary</strong><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:8px;font-size:12.5px">
@@ -896,6 +906,7 @@ export class ModalsView {
     container.querySelector('#ending-ember-btn')?.addEventListener('click', () => { audioSystem.playSfx('magic'); gameStore.chooseEnding('black_ember'); });
     container.querySelector('#victory-explore-btn')?.addEventListener('click', () => { gameStore.closeModal(); });
     container.querySelector('#victory-newgame-btn')?.addEventListener('click', () => { gameStore.closeModal(); gameStore.setMode('party_select'); });
+    localizeDom(container);
   }
   public renderCamp(container: HTMLElement, onCampBanter?: () => void): void {
     const state = gameStore.state, tInfo = formatTimeOfDay(state.timeOfDayHours), curfew = isNightCurfew(state.timeOfDayHours);
@@ -946,6 +957,7 @@ export class ModalsView {
     container.querySelector('#camp-night-btn')?.addEventListener('click', () => { audioSystem.playSfx('magic'); gameStore.advanceTimeTo(21.5); this.renderCamp(container, onCampBanter); });
     container.querySelectorAll<HTMLElement>('[data-camp-prof]').forEach((el) => el.addEventListener('click', () => { this.campProfTab = el.dataset.campProf as ProfessionId; this.renderCamp(container, onCampBanter); }));
     container.querySelectorAll<HTMLElement>('[data-craft-recipe]').forEach((el) => el.addEventListener('click', () => { if (gameStore.craftProfessionRecipe(el.dataset.craftRecipe!)) { audioSystem.playSfx('hearth'); this.renderCamp(container, onCampBanter); } }));
+    localizeDom(container);
   }
   private bindModalClose(container: HTMLElement): void {
     container.querySelector('#modal-close-btn')?.addEventListener('click', () => { gameStore.closeModal(); });

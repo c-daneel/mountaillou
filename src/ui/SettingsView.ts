@@ -1,6 +1,7 @@
 import { gameStore } from '../core/gameState';
+import { LANGUAGE_DEFS, localizeDom, trTrack } from '../core/i18n';
 import type {
-  CliffGeneratorParams, CliffRockPreset, CustomLightingSettings, GraphicsQuality,
+  CliffGeneratorParams, CliffRockPreset, CustomLightingSettings, GameLanguage, GraphicsQuality,
   GroundTexturePreset, LightingPreset, MountainRockMode, RockVisualStyle, ToneMappingMode, TreeStyleParams, TreeStylePreset, UIThemeId, WaterStyleParams, WaterStylePreset,
 } from '../core/types';
 import { getLightingPresetDef, LIGHTING_PRESET_ORDER, LIGHTING_PRESETS } from '../data/lightingPresets';
@@ -116,6 +117,10 @@ export class SettingsView {
         <button class="btn btn-sm" data-settings-tab="audio">🎻 Audio</button>
         <button class="btn btn-sm" data-settings-tab="saves">💾 Saves</button>
       </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:6px 14px;border-bottom:1px solid var(--border-muted);background:rgba(0,0,0,0.12)">
+        <span style="font-size:11.5px;color:var(--text-secondary);font-weight:600">🌐 Tongue:</span>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">${LANGUAGE_DEFS.map((l) => `<button class="btn btn-sm" data-lang-bar="${l.id}" data-set-lang="${l.id}" data-no-i18n="1" title="${l.label}">${l.flag} ${l.short}</button>`).join('')}</div>
+      </div>
       <div class="modal-body" id="settings-scroll-body">
         <div data-settings-pane="lighting" style="display:flex;flex-direction:column;gap:12px">
           <section><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><h3 class="font-display" style="font-size:14px;color:var(--accent)">☀️ Lighting Style</h3><span class="badge" id="lighting-active-badge"></span></div><button class="btn btn-sm" id="btn-lighting-reset" title="Reset sliders to selected preset">↺ Reset</button></div>
@@ -172,6 +177,10 @@ export class SettingsView {
             <div style="font-size:10.5px;color:var(--text-muted);padding-top:4px;border-top:1px solid var(--border-muted)">Changes hot-swap live in 0 ms across rivers, canals & waterfalls</div></section>
         </div>
         <div data-settings-pane="display" style="display:flex;flex-direction:column;gap:14px">
+          <section><h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🌐 Language / Chronicle Tongue (c. 1300)</h3>
+            <div class="grid-3">${LANGUAGE_DEFS.map((l) => `<button class="card" data-set-lang="${l.id}" style="text-align:left;cursor:pointer;color:var(--text-primary)">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px"><span class="badge" data-no-i18n="1">${l.era}</span><span style="font-size:18px">${l.flag}</span></div>
+              <div style="font-size:13px;font-weight:700" data-no-i18n="1">${l.label}</div><div style="font-size:11px;color:var(--text-secondary);margin-top:3px;line-height:1.35" data-no-i18n="1">${l.desc}</div><div data-lang-status="${l.id}" style="font-size:11px;font-weight:700;margin-top:6px"></div></button>`).join('')}</div></section>
           <section><h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🎨 Interface Theme</h3>
             <div class="grid-3">${THEMES.map((t) => `<button class="card" data-set-theme="${t.id}" style="text-align:left;cursor:pointer;color:var(--text-primary)">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px"><span class="badge">${t.badge}</span><span style="width:18px;height:18px;border-radius:50%;background:${t.swatch};border:1px solid var(--border-strong);flex-shrink:0"></span></div>
@@ -193,8 +202,8 @@ export class SettingsView {
                 <label style="font-size:12px;color:var(--text-secondary);display:flex;flex-direction:column;gap:6px"><span>SFX Volume: <strong id="sfx-vol-pct" style="color:var(--accent)"></strong></span><input type="range" min="0" max="100" id="slider-sfx-vol" style="width:100%;accent-color:var(--accent);cursor:pointer" /></label></div>
               <div id="active-track-banner" style="font-size:12px;color:var(--text-secondary)"></div></div>
             <div class="grid-2" id="settings-track-list">${tracks.map((tr) => `<button class="card" data-play-track="${tr.id}" style="text-align:left;cursor:pointer;color:var(--text-primary);display:flex;flex-direction:column;gap:3px">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><strong style="font-size:12.5px" data-track-title="${tr.id}">${tr.title}</strong><span class="badge" style="text-transform:capitalize">${tr.category}</span></div>
-              <div style="font-size:11px;color:var(--text-secondary)">${tr.where}</div><div style="font-size:10.5px;color:var(--text-muted)">${tr.instruments.slice(0, 3).join(' • ')}</div></button>`).join('')}</div></section></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><strong style="font-size:12.5px" data-track-title="${tr.id}">${tr.title}</strong><span class="badge" style="text-transform:capitalize" data-track-cat="${tr.id}">${tr.category}</span></div>
+              <div style="font-size:11px;color:var(--text-secondary)" data-track-where="${tr.id}">${tr.where}</div><div style="font-size:10.5px;color:var(--text-muted)" data-track-inst="${tr.id}">${tr.instruments.slice(0, 3).join(' • ')}</div></button>`).join('')}</div></section></div>
         <div data-settings-pane="saves" style="display:flex;flex-direction:column;gap:14px">
           <section><h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">💾 Chronicle Save Slots (Auto-Save Enabled)</h3>
             <div class="grid-3" id="settings-save-slots"></div>
@@ -295,6 +304,7 @@ export class SettingsView {
       inp.addEventListener('change', () => { this.isDraggingSlider = false; gameStore.emitChange(); });
     }
     onAll('[data-set-theme]', (el) => { gameStore.updateSettings({ theme: el.dataset.setTheme as UIThemeId }); });
+    onAll('[data-set-lang]', (el) => { gameStore.setLanguage(el.dataset.setLang as GameLanguage); });
     onAll('[data-set-quality]', (el) => { const q = el.dataset.setQuality as GraphicsQuality; gameStore.updateSettings({ graphicsQuality: q, highQualityShadows: q !== 'performance' }); });
     onAll('[data-set-lighting]', (el) => { gameStore.selectLightingPreset(el.dataset.setLighting as LightingPreset); });
     onAll('[data-set-tonemap]', (el) => { gameStore.updateCustomLighting({ toneMapping: el.dataset.setTonemap as ToneMappingMode }); });
@@ -455,6 +465,14 @@ export class SettingsView {
       const st = el.querySelector<HTMLElement>(`[data-theme-status="${el.dataset.setTheme}"]`);
       if (st) { st.style.color = active ? 'var(--accent)' : 'var(--text-muted)'; st.textContent = active ? '✓ Active Theme' : 'Click to Apply'; }
     });
+    container.querySelectorAll<HTMLElement>('[data-set-lang]').forEach((el) => {
+      const active = el.dataset.setLang === s.language;
+      if (el.classList.contains('card')) {
+        el.classList.toggle('highlight', active);
+        const st = el.querySelector<HTMLElement>(`[data-lang-status="${el.dataset.setLang}"]`);
+        if (st) { st.style.color = active ? 'var(--accent)' : 'var(--text-muted)'; st.textContent = active ? '✓ Active Tongue' : 'Click to Apply'; }
+      } else el.classList.toggle('btn-primary', active);
+    });
     container.querySelectorAll<HTMLElement>('[data-set-quality]').forEach((el) => el.classList.toggle('btn-primary', el.dataset.setQuality === s.graphicsQuality));
     for (const t of TOGGLE_DEFS) {
       const el = container.querySelector(`#${t.id}`);
@@ -468,13 +486,15 @@ export class SettingsView {
       const ms = container.querySelector<HTMLInputElement>('#slider-music-vol'), ss = container.querySelector<HTMLInputElement>('#slider-sfx-vol');
       if (ms) ms.value = String(mVal); if (ss) ss.value = String(sVal);
     }
-    const activeTrack = audioSystem.getCurrentTrack(), banner = container.querySelector<HTMLElement>('#active-track-banner');
-    if (banner) banner.innerHTML = activeTrack ? `Now Active: <strong style="color:var(--accent)">${activeTrack.title}</strong> (${activeTrack.mode}) — ${activeTrack.where}` : 'Select any track below to audition, or enable Auto-Region Music.';
-    for (const tr of audioSystem.getTracks()) {
-      const playing = activeTrack?.id === tr.id;
+    const activeTrackRaw = audioSystem.getCurrentTrack(), activeTrack = activeTrackRaw ? trTrack(activeTrackRaw) : null, banner = container.querySelector<HTMLElement>('#active-track-banner');
+    if (banner) banner.innerHTML = activeTrack ? `Now Active: <strong style="color:var(--accent)" data-no-i18n="1">${activeTrack.title}</strong> (<span data-no-i18n="1">${activeTrack.mode}</span>) — <span data-no-i18n="1">${activeTrack.where}</span>` : 'Select any track below to audition, or enable Auto-Region Music.';
+    for (const rawTr of audioSystem.getTracks()) {
+      const tr = trTrack(rawTr), playing = activeTrack?.id === tr.id;
       container.querySelector<HTMLElement>(`[data-play-track="${tr.id}"]`)?.classList.toggle('highlight', playing);
-      const tEl = container.querySelector<HTMLElement>(`[data-track-title="${tr.id}"]`);
-      if (tEl) tEl.textContent = `${playing ? '▶ ' : ''}${tr.title}`;
+      const tEl = container.querySelector<HTMLElement>(`[data-track-title="${tr.id}"]`); if (tEl) { tEl.dataset.noI18n = '1'; tEl.textContent = `${playing ? '▶ ' : ''}${tr.title}`; }
+      const cEl = container.querySelector<HTMLElement>(`[data-track-cat="${tr.id}"]`); if (cEl) { cEl.dataset.noI18n = '1'; cEl.textContent = tr.category; }
+      const wEl = container.querySelector<HTMLElement>(`[data-track-where="${tr.id}"]`); if (wEl) { wEl.dataset.noI18n = '1'; wEl.textContent = tr.where; }
+      const iEl = container.querySelector<HTMLElement>(`[data-track-inst="${tr.id}"]`); if (iEl) { iEl.dataset.noI18n = '1'; iEl.textContent = tr.instruments.slice(0, 3).join(' • '); }
     }
     const slotsWrap = container.querySelector<HTMLElement>('#settings-save-slots');
     if (slotsWrap) {
@@ -487,5 +507,6 @@ export class SettingsView {
       slotsWrap.querySelectorAll<HTMLElement>('[data-load-slot]').forEach((el) => el.addEventListener('click', () => { if (gameStore.load(Number(el.dataset.loadSlot))) { gameStore.closeModal(); gameStore.setMode('exploration'); } }));
       slotsWrap.querySelectorAll<HTMLElement>('[data-del-slot]').forEach((el) => el.addEventListener('click', () => { gameStore.deleteSaveSlot(Number(el.dataset.delSlot)); this.sync(container); }));
     }
+    localizeDom(container);
   }
 }

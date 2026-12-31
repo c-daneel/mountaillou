@@ -26,6 +26,7 @@ const entryCode = `
   export { gameStore, WELL_ACTIONS, BASE_OOC_HP_REGEN, getXpForNextLevel } from './src/core/gameState.ts';
   export { eventBus } from './src/core/eventBus.ts';
   export { getCachedGameData, loadAllGameData } from './src/core/dataLoader.ts';
+  export { LANGUAGE_DEFS, initLocales, trText, trQuest, trBook, trDialogueView, trTrack, trMapPin } from './src/core/i18n.ts';
   export { HERO_CLASSES, HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility } from './src/data/classes.ts';
   export { BAG_GRID_SLOTS, ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad } from './src/data/items.ts';
   export { CRAFT_RECIPES, OSTAL_DEFS, PROFESSION_DEFS, getOstalTierLabel, getSuspicionTier, isNightCurfew } from './src/data/professions.ts';
@@ -73,15 +74,17 @@ try {
   const worldJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'world/world_data.json'), 'utf8'));
   const storyJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'story/story_data.json'), 'utf8'));
   const soundJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/soundtrack_manifest.json'), 'utf8'));
+  const localesJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'story/locales_data.json'), 'utf8'));
   globalThis.fetch = async (url) => {
     const u = String(url);
-    const body = u.includes('world_data') ? worldJson : u.includes('story_data') ? storyJson : soundJson;
+    const body = u.includes('world_data') ? worldJson : u.includes('story_data') ? storyJson : u.includes('locales_data') ? localesJson : soundJson;
     return { ok: true, status: 200, json: async () => body };
   };
 
   const mod = await import(pathToFileURL(tmpBundle).href);
   const {
     gameStore, WELL_ACTIONS, BASE_OOC_HP_REGEN, getXpForNextLevel, eventBus, loadAllGameData, getCachedGameData,
+    LANGUAGE_DEFS, initLocales, trText, trQuest, trBook, trDialogueView, trTrack, trMapPin,
     HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility,
     BAG_GRID_SLOTS, ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad, ENEMY_REGISTRY,
     CRAFT_RECIPES, OSTAL_DEFS, PROFESSION_DEFS, getOstalTierLabel, getSuspicionTier, isNightCurfew,
@@ -1006,6 +1009,97 @@ try {
     assert.equal(gameStore.state.settings.treeCustomized, false);
     assert.ok(treeEvents >= 8, 'Tree preset/param updates must emit world:settingsChanged');
     unsub();
+  });
+
+  // 25. c. 1300 Middle English (enm) & Medieval Occitan (oci) full localization coverage & live switcher
+  check('c. 1300 Middle English (enm) & Occitan (oci) cover 100% of game data, switch cleanly & keep gameplay logic intact', () => {
+    initLocales(localesJson);
+    assert.deepEqual(LANGUAGE_DEFS.map((d) => d.id), ['en', 'enm', 'oci']);
+    assert.equal(gameStore.state.settings.language, 'en', 'Default language must remain Modern English (en)');
+
+    for (const lang of ['enm', 'oci']) {
+      const b = localesJson[lang];
+      assert.ok(b, `Missing locale bundle ${lang}`);
+      for (const q of storyJson.quests) {
+        const tq = b.quests[q.id];
+        assert.ok(tq && tq.title && tq.summary && tq.objectives.length === q.objectives.length, `${lang}: missing/mismatched quest ${q.id}`);
+        assert.notEqual(tq.summary, q.summary, `${lang}: quest ${q.id} summary untranslated`);
+      }
+      for (const d of storyJson.dialogues) {
+        const td = b.dialogues[d.id];
+        assert.ok(td, `${lang}: missing dialogue ${d.id}`);
+        for (const [nid, node] of Object.entries(d.nodes)) {
+          const tn = td.nodes[nid];
+          assert.ok(tn && tn.text && tn.choices.length === node.choices.length, `${lang}: missing/mismatched dialogue ${d.id}.${nid}`);
+          assert.notEqual(tn.text, node.text, `${lang}: dialogue ${d.id}.${nid} text untranslated`);
+        }
+      }
+      assert.equal(Object.keys(b.bgDialogues).length, Object.keys(storyJson.bgDialogues).length, `${lang}: bgDialogues count mismatch`);
+      for (const bk of storyJson.books) {
+        const tb = b.books[bk.id];
+        assert.ok(tb && tb.title && tb.body && tb.body.length > 60, `${lang}: missing/short book ${bk.id}`);
+        assert.notEqual(tb.body, bk.body, `${lang}: book ${bk.id} body untranslated`);
+      }
+      for (const be of storyJson.bestiary) assert.ok(b.bestiary[be.id]?.lore && b.bestiary[be.id].lore !== be.lore, `${lang}: bestiary ${be.id}`);
+      for (const bn of storyJson.banter) assert.equal(b.banter[bn.id]?.lines.length, bn.lines.length, `${lang}: banter ${bn.id}`);
+      for (const tr of soundJson.tracks) assert.ok(b.tracks[tr.id]?.title && b.tracks[tr.id].where, `${lang}: track ${tr.id}`);
+      for (const hc of HERO_CLASS_LIST) {
+        assert.ok(b.exact[hc.title] && b.exact[hc.passiveDesc], `${lang}: hero class ${hc.id}`);
+        for (const ab of [...hc.abilities, hc.freeAbility, hc.bloodiedAbility, hc.lastStandAbility]) {
+          assert.ok(b.exact[ab.name] && b.exact[ab.description], `${lang}: ability ${ab.id}`);
+        }
+      }
+      for (const it of Object.values(ITEM_REGISTRY)) assert.ok(b.exact[it.name] && b.exact[it.description], `${lang}: item ${it.id}`);
+      for (const sh of Object.values(SHOP_REGISTRY)) assert.ok(b.exact[sh.name] && b.exact[sh.greeting], `${lang}: shop ${sh.id}`);
+      for (const hb of Object.values(HEARTH_BLESSING_CHOICES)) for (const o of hb.options) assert.ok(b.exact[o.name] && b.exact[o.effect], `${lang}: blessing ${o.id}`);
+      for (const en of Object.values(ENEMY_REGISTRY)) assert.ok(b.exact[en.name] && b.exact[en.role], `${lang}: enemy ${en.asset}`);
+      for (const pr of PROFESSION_DEFS) assert.ok(b.exact[pr.name] && b.exact[pr.subtitle], `${lang}: profession ${pr.id}`);
+      for (const os of OSTAL_DEFS) assert.ok(b.exact[os.name] && b.exact[os.perkDesc], `${lang}: ostal ${os.id}`);
+      for (const r of worldJson.regions) assert.ok(b.exact[r.name] && b.exact[r.summary] && b.mapShortLabels[r.id], `${lang}: region ${r.id}`);
+      for (const z of Object.values(worldJson.zones)) {
+        if (z.name) assert.ok(b.exact[z.name], `${lang}: zone ${z.id}`);
+        for (const inst of z.instances || []) if (inst.label?.trim()) assert.ok(b.exact[inst.label.trim()], `${lang}: instance "${inst.label}"`);
+        for (const pk of z.pickups || []) if (pk.label?.trim()) assert.ok(b.exact[pk.label.trim()], `${lang}: pickup "${pk.label}"`);
+      }
+    }
+
+    // Historical authenticity checks (c. 1300 Middle English thorn & c. 1300 Occitan lexicon)
+    const enmSample = Object.values(localesJson.enm.books).map((x) => x.body).join('\n');
+    const ociSample = Object.values(localesJson.oci.books).map((x) => x.body).join('\n');
+    assert.ok((enmSample.match(/[þÞ]/g) || []).length >= 100, 'enm books must authentically use c. 1300 thorn (þ/Þ)');
+    assert.ok(/ostal|foganha|Bons Òmes|denièrs/i.test(ociSample), 'oci books must use authentic c. 1300 Foix/Languedocian Occitan lexicon');
+
+    // Runtime switching, dynamic patterns, structured views, and canonical moral-choice preservation
+    gameStore.setLanguage('enm');
+    assert.equal(gameStore.state.settings.language, 'enm');
+    assert.ok(trText('Montaillou: The Seven Hearths').includes('þ') || trText('Montaillou: The Seven Hearths').includes('Þ'));
+    assert.ok(trText('💬 Father Bernard Clergue — Click to Speak').includes('Speke'));
+    assert.notEqual(trQuest(storyJson.quests[0]).title, storyJson.quests[0].title);
+    assert.notEqual(trBook(storyJson.books[0]).title, storyJson.books[0].title);
+    assert.notEqual(trTrack(soundJson.tracks[0]).title, soundJson.tracks[0].title);
+    assert.ok(trMapPin('silver_mines', 'Silver Mines').length > 0);
+
+    // Ensure dialogue moral choices still trigger canonical flags while in Occitan mode!
+    gameStore.setLanguage('oci');
+    assert.equal(gameStore.state.settings.language, 'oci');
+    const dlgTree = dialogueSystem.byId('dlg_inquisitor_matthieu');
+    assert.ok(dlgTree);
+    const ociView = trDialogueView(dlgTree, dlgTree.startNode, dlgTree.nodes[dlgTree.startNode]);
+    assert.notEqual(ociView.text, dlgTree.nodes[dlgTree.startNode].text);
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+    assert.equal(gameStore.state.settings.language, 'oci', 'resetNewGame must preserve selected language');
+    dialogueSystem.openDialogue('dlg_grazide_lizier', 'n0');
+    const preLizier = gameStore.state.ostalTrust.lizier;
+    const swearIdx = dialogueSystem.getCurrent().node.choices.findIndex((c) => /swear|defend/i.test(c.label));
+    if (swearIdx >= 0) {
+      dialogueSystem.selectChoice(swearIdx);
+      assert.ok(gameStore.state.ostalTrust.lizier > preLizier, 'Canonical moral choice must still work when language is oci');
+    }
+    dialogueSystem.closeDialogue();
+
+    gameStore.setLanguage('en');
+    assert.equal(gameStore.state.settings.language, 'en');
+    assert.equal(trText('Montaillou: The Seven Hearths'), 'Montaillou: The Seven Hearths');
   });
 
   console.log(`  Summary: ${passed} systems & data regression tests passed.`);

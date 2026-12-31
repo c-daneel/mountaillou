@@ -19,77 +19,39 @@ export class StatusSystem {
   public apply(unit: CombatUnit, id: StatusEffectId, turns = 2, potency = 3, immuneTo: StatusEffectId[] = []): boolean {
     if (immuneTo.includes(id)) return false;
     const ex = unit.statuses.find((s) => s.id === id);
-    if (ex) { ex.turns = Math.max(ex.turns, turns); ex.potency = Math.max(ex.potency, potency); }
-    else unit.statuses.push({ id, turns, potency });
+    if (ex) { ex.turns = Math.max(ex.turns, turns); ex.potency = Math.max(ex.potency, potency); } else unit.statuses.push({ id, turns, potency });
     return true;
   }
-
-  public has(unit: CombatUnit, id: StatusEffectId): boolean {
-    return unit.statuses.some((s) => s.id === id && s.turns > 0);
-  }
-
-  public remove(unit: CombatUnit, id: StatusEffectId): boolean {
-    const before = unit.statuses.length;
-    unit.statuses = unit.statuses.filter((s) => s.id !== id);
-    return unit.statuses.length < before;
-  }
-
+  public has(unit: CombatUnit, id: StatusEffectId): boolean { return unit.statuses.some((s) => s.id === id && s.turns > 0); }
+  public remove(unit: CombatUnit, id: StatusEffectId): boolean { const n = unit.statuses.length; unit.statuses = unit.statuses.filter((s) => s.id !== id); return unit.statuses.length < n; }
   public cleanseNegative(unit: CombatUnit, only?: StatusEffectId[]): number {
-    const before = unit.statuses.length;
+    const n = unit.statuses.length;
     unit.statuses = unit.statuses.filter((s) => (only ? !only.includes(s.id) : !STATUS_META[s.id]?.negative));
-    return before - unit.statuses.length;
+    return n - unit.statuses.length;
   }
-
-  public getMovePenalty(unit: CombatUnit, ignoreSlow = false): number {
-    return !ignoreSlow && this.has(unit, 'chilled') ? -2 : 0;
-  }
-
-  public getDefenseDelta(unit: CombatUnit): number {
-    return (this.has(unit, 'chilled') ? -2 : 0) + (this.has(unit, 'guarded') ? 3 : 0);
-  }
-
-  public getOutgoingDamageMultiplier(unit: CombatUnit): number {
-    return this.has(unit, 'hexed') ? 0.75 : 1.0;
-  }
-
+  public getMovePenalty(unit: CombatUnit, ignoreSlow = false): number { return !ignoreSlow && this.has(unit, 'chilled') ? -2 : 0; }
+  public getDefenseDelta(unit: CombatUnit): number { return (this.has(unit, 'chilled') ? -2 : 0) + (this.has(unit, 'guarded') ? 3 : 0); }
+  public getOutgoingDamageMultiplier(unit: CombatUnit): number { return this.has(unit, 'hexed') ? 0.75 : 1.0; }
   public filterIncomingDamage(victim: CombatUnit, rawDamage: number, isFireOrRadiant = false): { finalDamage: number; guardedProc: boolean } {
-    let dmg = rawDamage + (isFireOrRadiant && this.has(victim, 'hexed') ? 3 : 0);
-    let guardedProc = false;
-    if (this.has(victim, 'guarded')) {
-      dmg = Math.max(1, Math.round(dmg * 0.5));
-      this.remove(victim, 'guarded');
-      guardedProc = true;
-    }
+    let dmg = rawDamage + (isFireOrRadiant && this.has(victim, 'hexed') ? 3 : 0), guardedProc = false;
+    if (this.has(victim, 'guarded')) { dmg = Math.max(1, Math.round(dmg * 0.5)); this.remove(victim, 'guarded'); guardedProc = true; }
     return { finalDamage: Math.max(1, dmg), guardedProc };
   }
-
   public triggerBleedOnAction(unit: CombatUnit): number {
     const bleed = unit.statuses.find((s) => s.id === 'bleeding' && s.turns > 0);
     if (!bleed || unit.hp <= 0) return 0;
-    const dmg = Math.max(2, bleed.potency || 3);
-    unit.hp = Math.max(0, unit.hp - dmg);
-    return dmg;
+    const dmg = Math.max(2, bleed.potency || 3); unit.hp = Math.max(0, unit.hp - dmg); return dmg;
   }
-
   public tickTurnStatuses(unit: CombatUnit): Array<{ id: StatusEffectId; damage: number }> {
     const events: Array<{ id: StatusEffectId; damage: number }> = [];
     for (const s of unit.statuses) {
-      if (s.id === 'burning' && unit.hp > 0) {
-        const dmg = Math.max(3, s.potency || 4);
-        unit.hp = Math.max(0, unit.hp - dmg);
-        events.push({ id: 'burning', damage: dmg });
-      }
+      if (s.id === 'burning' && unit.hp > 0) { const dmg = Math.max(3, s.potency || 4); unit.hp = Math.max(0, unit.hp - dmg); events.push({ id: 'burning', damage: dmg }); }
       s.turns -= 1;
     }
-    unit.statuses = unit.statuses.filter((s) => s.turns > 0);
-    return events;
+    unit.statuses = unit.statuses.filter((s) => s.turns > 0); return events;
   }
-
   public renderBadgesHtml(statuses: ActiveStatus[]): string {
-    return (statuses ?? []).map((s) => {
-      const m = STATUS_META[s.id];
-      return m ? `<span title="${m.label} (${s.turns}t): ${m.description}" style="color:${m.color}">${m.icon}${s.turns}</span>` : '';
-    }).join(' ');
+    return (statuses ?? []).map((s) => { const m = STATUS_META[s.id]; return m ? `<span title="${m.label} (${s.turns}t): ${m.description}" style="color:${m.color}">${m.icon}${s.turns}</span>` : ''; }).join(' ');
   }
 }
 
