@@ -811,8 +811,8 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
       { edge: 1, t: 0.5, asset: 'kit_castellas_gatehouse', clearHalfW: 2.22, scale: 1.0, label: 'Le Castellas NE Ditch Gate', roadTile: 6 },
     ],
   });
-  // NE dry-ditch piered timber trestle bridge aligned dead-center & deck-flush with Le Castellas NE Ditch Gate (z = cz - 24.0 = 511.0, deck = hCrag)!
-  placeInst(ctx, 'kit_timber_trestle_bridge', cx + 14.9, cz - 24.0, 0, 1.16, 'montaillou', 'Le Castellas Ditch Bridge', { yOverride: +(hCrag - 0.24 * 1.16).toFixed(3), skipOcc: true });
+  // NE dry-ditch piered timber trestle bridge aligned dead-center & +36mm proud over stone landings (0 terrain Z-fighting!)
+  placeInst(ctx, 'kit_timber_trestle_bridge', cx + 14.9, cz - 24.0, 0, 1.16, 'montaillou', 'Le Castellas Ditch Bridge', { yOverride: +(hCrag - 0.24 * 1.16 + 0.036).toFixed(3), skipOcc: true });
   ctx.occ.addClearBox(cx + 14.9, cz - 24.0, 0, 3.6, 1.6, 'bridge');
   for (let bx = cx + 2.0; bx <= cx + 12.2; bx += 1.0) paintRoadDisc(ctx, bx, cz - 24.0, 1.45, 6, true);
   const keep = placeInst(ctx, 'bldg_montaillou_chateau', cx - 4.4, cz - 25.4, 0.08, 1.22, 'montaillou', 'Château de Montaillou (Castellan Keep)', { registerDoorway: true, registerChimney: true, occRadius: 2.8, padY: hCrag });
@@ -1079,7 +1079,7 @@ function buildValfoixCity(ctx: GeneratorContext, site: RegionSite): void {
     endA: [canalBx - canalHalfLen, canalBz], endB: [canalBx + canalHalfLen, canalBz], riverId: 'canal',
   };
   ctx.bridges.push(canalBridge);
-  placeInst(ctx, 'terrain_stone_bridge', canalBx, canalBz, 0, canalScale, 'valfoix', 'Valfoix Inner Canal Bridge', { yOverride: hCity - 0.30 * canalScale, skipOcc: true });
+  placeInst(ctx, 'terrain_stone_bridge', canalBx, canalBz, 0, canalScale, 'valfoix', 'Valfoix Inner Canal Bridge', { yOverride: +(hCity - 0.252 * canalScale).toFixed(3), skipOcc: true });
   ctx.occ.addClearBox(canalBx, canalBz, 0, canalHalfLen + 2.4, canalBridge.halfW + 1.8, 'bridge');
   paintTileRect(ctx, canalBx - 4.4, cz, 2.2, 2.0, 4);
   paintTileRect(ctx, canalBx + 4.4, cz, 2.2, 2.0, 4);
@@ -1328,7 +1328,7 @@ function buildRoadAndBridgeNetwork(ctx: GeneratorContext, sites: Record<string, 
         gradeBridgeAbutment(ctx, endB[0], endB[1], bankY, 3.0, 10.5, true);
         bridge = { x: bcx, z: bcz, yaw: Math.atan2(-nz, nx), scale: bridgeScale, bankY, halfLen, halfW: 1.15 * bridgeScale, endA, endB, riverId: s.riverId };
         ctx.bridges.push(bridge);
-        placeInst(ctx, 'terrain_stone_bridge', bridge.x, bridge.z, bridge.yaw, bridge.scale, 'wild_roads', bridge.riverId === 'main' ? "L'Hers Stone Arch Bridge" : 'Tributary Stone Bridge', { yOverride: bankY - 0.30 * bridgeScale, skipOcc: true });
+        placeInst(ctx, 'terrain_stone_bridge', bridge.x, bridge.z, bridge.yaw, bridge.scale, 'wild_roads', bridge.riverId === 'main' ? "L'Hers Stone Arch Bridge" : 'Tributary Stone Bridge', { yOverride: +(bankY - 0.252 * bridgeScale).toFixed(3), skipOcc: true });
         ctx.occ.addClearBox(bridge.x, bridge.z, bridge.yaw, bridge.halfLen + 4.0, bridge.halfW + 3.0, 'bridge');
         for (let k = -14; k <= 14; k++) {
           const rx = bridge.x + nx * (k / 14) * (reach + 6.5), rz = bridge.z + nz * (k / 14) * (reach + 6.5);
@@ -1942,10 +1942,10 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       }
     }
     // Explicitly carve & lock (padLock=2) the mid-cliff East smuggler bench & narrow trestle chasm notches (strictly under trestle mid-spans!)
-    for (let gz = Math.round(gcZ - 21); gz <= Math.round(gcZ + 30); gz++) {
+    for (let gz = Math.round(gcZ - 23); gz <= Math.round(gcZ + 30); gz++) {
       const inArchLanding = gz >= Math.round(gcZ - 4.4) && gz <= Math.round(gcZ + 0.4);
-      const inSouthTrestle = gz >= 295 && gz <= 298;
-      const inNorthTrestle = gz >= 257 && gz <= 260;
+      const inSouthTrestle = gz >= 294 && gz <= 299;
+      const inNorthTrestle = gz >= 256 && gz <= 261;
       for (let gx = Math.round(gcX + 9.0); gx <= Math.round(gcX + 11.0); gx++) {
         if (inArchLanding) continue;
         const idx = gz * ctx.W + gx;
@@ -1988,9 +1988,20 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       flattenDisc(ctx.height, ctx.W, ctx.D, gcX + dx, gcZ - 2.0, hRim, 2.2, 3.5, ctx.rivers, ctx.padLock);
       paintRoadDisc(ctx, gcX + dx, gcZ - 2.0, 1.65, 5, true);
     }
-    // 2. Massive Walkable High Natural Limestone Rock Arch Bridge spanning high across the top of the canyon!
+    // 2. Massive Walkable High Natural Limestone Rock Arch Bridge spanning high across the top of the canyon (+38mm proud rim threshold, 0 rim poke!)
     const archX = gcX + 0.5, archZ = gcZ - 2.0, archSc = 1.12;
-    placeInst(ctx, 'kit_canyon_natural_arch_bridge', archX, archZ, 0, archSc, 'gorges_de_la_frau', 'Gorges de la Frau Natural Rock Arch Bridge', { yOverride: hRim - 0.12, skipOcc: true });
+    for (let gz = Math.round(archZ - 2); gz <= Math.round(archZ + 2); gz++) {
+      for (let gx = Math.round(archX - 10); gx <= Math.round(archX + 10); gx++) {
+        const idx = gz * ctx.W + gx;
+        if (ctx.tileType[idx] === 8 || ctx.rivers.waterDistGrid[idx] < 1.4) continue;
+        if (gx <= 648 || gx >= 665) {
+          ctx.height[idx] = hRim; ctx.padLock[idx] = 2;
+        } else if (ctx.height[idx] > hRim - 0.35) {
+          ctx.height[idx] = hRim - 0.35; ctx.padLock[idx] = 2;
+        }
+      }
+    }
+    placeInst(ctx, 'kit_canyon_natural_arch_bridge', archX, archZ, 0, archSc, 'gorges_de_la_frau', 'Gorges de la Frau Natural Rock Arch Bridge', { yOverride: +(hRim - 0.10 * archSc + 0.038).toFixed(3), skipOcc: true });
     ctx.occ.addClearBox(archX, archZ, 0, 11.2, 2.6, 'bridge');
     // Dense Pyrenean pine & autumn shrub groves crowning West rim and strictly EAST of the canyon/ramp plateau (ZERO trees on ledges, stairs or trails!)
     placeFramingGrove(ctx, 'gorges_de_la_frau', gcX - 18, gcZ - 14, 3, 28, 36, 0.18);
@@ -2296,7 +2307,7 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     placeInst(ctx, 'terrain_loot_chest', s.x + 3.8, s.z - 0.8, 0.8, 1.0, 'river_shrine', 'River Sanctum Relic Chest', { occRadius: 0.9 });
     const rs = ctx.rivers.nearestSample(s.x, s.z, 'trib').sample, rwy = rs.y;
     const dLen = Math.hypot(s.x - rs.x, s.z - rs.z) || 1, ux = (s.x - rs.x) / dLen, uz = (s.z - rs.z) / dLen;
-    placeInst(ctx, 'prop_wooden_dock_pier', rs.x + ux * (rs.w + 0.5), rs.z + uz * (rs.w + 0.5), Math.atan2(uz, -ux), 1.05, 'river_shrine', 'Ferryman Timber Pier', { yOverride: rwy + 0.25, occRadius: 2.2 });
+    placeInst(ctx, 'prop_wooden_dock_pier', rs.x + ux * (rs.w - 0.75), rs.z + uz * (rs.w - 0.75), Math.atan2(uz, -ux), 1.05, 'river_shrine', 'Ferryman Timber Pier', { yOverride: +(Math.max(rwy + 0.28, getH(ctx, rs.x + ux * (rs.w + 0.45), rs.z + uz * (rs.w + 0.45)) - 0.437 * 1.05 + 0.04)).toFixed(3), occRadius: 2.2 });
     placeInst(ctx, 'terrain_river_rowboat', rs.x + ux * (rs.w - 1.1) + rs.tx * 2.2, rs.z + uz * (rs.w - 1.1) + rs.tz * 2.2, Math.atan2(rs.tx, rs.tz), 1.0, 'river_shrine', 'Moored River Rowboat', { yOverride: rwy - 0.04, skipOcc: true });
     placeInst(ctx, 'kit_stepping_stone_ford', rs.x + rs.tx * 4.2, rs.z + rs.tz * 4.2, Math.atan2(-rs.nz, rs.nx), 1.25, 'river_shrine', 'Emerald Plunge Stepping Stones', { yOverride: rwy - 0.06, skipOcc: true });
     for (const [wx, wz] of [[3.4, -7.8], [11.4, -7.6], [3.6, -1.2]] as Array<[number, number]>) placeInst(ctx, 'kit_weeping_willow_tree', s.x + wx, s.z + wz, 0.4, 0.98, 'river_shrine', 'Weeping Sanctuary Willow', { occRadius: 1.5 });
@@ -2382,17 +2393,19 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     gradeBridgeAbutment(ctx, brX + outUx * 6.8, brZ + outUz * 6.8, hW, 3.8, 12.0, false, false);
     paintTileDisc(ctx, s.x, s.z, 17.5, 7, true);
     paintTileDisc(ctx, s.x, s.z, 10.4, 6, true);
-    // Lock NE gatehouse & SW spur bridge abutment lips flat at hW (only under bridge piers so the approach road ramps smoothly down from hW!)
+    // Lock NE gatehouse & SW spur bridge abutment lips flat at hW; recess terrain strictly under bridge end ramps (|along| in [4.65, 6.55]) by -0.06m (0 Z-fighting!)
     for (let gz = Math.round(brZ - 12); gz <= Math.round(brZ + 12); gz++) {
       for (let gx = Math.round(brX - 12); gx <= Math.round(brX + 12); gx++) {
         const dx = gx - brX, dz = gz - brZ;
         const along = dx * outUx + dz * outUz, lat = Math.abs(-dx * outUz + dz * outUx);
         if (lat > 3.2) continue;
         const idx = gz * ctx.W + gx;
-        if (along >= -8.4 && along <= -4.9) {
+        if (along >= -8.4 && along <= -6.6) {
           ctx.height[idx] = hW; ctx.padLock[idx] = 2; ctx.tileType[idx] = 6; ctx.roadMask[idx] = 1;
-        } else if (along >= 4.9 && along <= 6.6) {
+        } else if (along >= 6.6 && along <= 7.4) {
           ctx.height[idx] = hW; ctx.padLock[idx] = 2; ctx.tileType[idx] = 5; ctx.roadMask[idx] = 1;
+        } else if (Math.abs(along) >= 4.65 && Math.abs(along) < 6.6 && lat <= 2.4) {
+          ctx.height[idx] = hW - 0.06; ctx.padLock[idx] = 2; ctx.tileType[idx] = along < 0 ? 6 : 5; ctx.roadMask[idx] = 1;
         }
       }
     }
@@ -2412,7 +2425,7 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     // Paint continuous cobbles through the gatehouse & continuous mountain road right onto the SW bridge lip (zero grass gap!)
     for (let d = -9.5; d <= -5.0; d += 1.1) paintRoadDisc(ctx, brX + outUx * d, brZ + outUz * d, 2.35, 6, true);
     for (let d = 5.0; d <= 9.6; d += 1.1) paintRoadDisc(ctx, brX + outUx * d, brZ + outUz * d, 2.25, 5, true);
-    placeInst(ctx, 'kit_chasm_stone_bridge', brX, brZ, brYaw, 1.24, 'watchtower_ridge', 'Watchtower Chasm Viaduct Bridge', { yOverride: +(hW - 0.15).toFixed(2), skipOcc: true });
+    placeInst(ctx, 'kit_chasm_stone_bridge', brX, brZ, brYaw, 1.24, 'watchtower_ridge', 'Watchtower Chasm Viaduct Bridge', { yOverride: +(hW - 0.115).toFixed(3), skipOcc: true });
     ctx.occ.addClearBox(brX, brZ, brYaw, 8.0, 2.8, 'bridge');
     // 100% closed octagonal dark-stone crenellated bastion wall + widened square bastion gatehouse for wide 2-tile diagonal A*!
     placeClosedWallLoop(wh, {
@@ -2727,7 +2740,7 @@ export function buildHandcraftedOverworld(existingDungeons?: { zones?: Record<st
       }
     }
     const bInst = ctx.instances.find((inst) => inst.asset === 'terrain_stone_bridge' && Math.hypot(inst.x - b.x, inst.z - b.z) < 0.25);
-    if (bInst) bInst.y = +(b.bankY - 0.30 * b.scale).toFixed(2);
+    if (bInst) bInst.y = +(b.bankY - 0.252 * b.scale).toFixed(3);
   }
   ctx.roadDist = computeDistanceField(ctx.roadMask, ctx.W, ctx.D);
   harmonizeTerrainAndSyncInstances(ctx);

@@ -1189,6 +1189,128 @@ try {
     checkWalk(696, 560, 695, 542, 22, 'Montaillou South Gate -> Lower Road -> Lower Terrace Stairs -> Market');
   });
 
+  // 20. Zero coplanar Z-fighting across all 8 bridge/catwalk/ledge/watergate/pier GLBs and all overworld/dungeon bridge abutments
+  check('All 8 bridge/catwalk/ledge/watergate/pier GLBs have 0 coplanar Z-fighting pairs and >= 22mm terrain clearance on every placed bridge', () => {
+    const tri2DOv = (ax0, ay0, ax1, ay1, ax2, ay2, bx0, by0, bx1, by1, bx2, by2) => {
+      let poly = [[ax0, ay0], [ax1, ay1], [ax2, ay2]];
+      const aA = 0.5 * ((ax1 - ax0) * (ay2 - ay0) - (ax2 - ax0) * (ay1 - ay0));
+      if (Math.abs(aA) < 1e-6) return 0;
+      if (aA < 0) poly.reverse();
+      let clip = [[bx0, by0], [bx1, by1], [bx2, by2]];
+      const aB = 0.5 * ((bx1 - bx0) * (by2 - by0) - (bx2 - bx0) * (by1 - by0));
+      if (Math.abs(aB) < 1e-6) return 0;
+      if (aB < 0) clip.reverse();
+      for (let e = 0; e < 3; e++) {
+        const p1 = clip[e], p2 = clip[(e + 1) % 3], ex = p2[0] - p1[0], ey = p2[1] - p1[1], next = [];
+        for (let i = 0; i < poly.length; i++) {
+          const cur = poly[i], prev = poly[(i + poly.length - 1) % poly.length];
+          const dC = ex * (cur[1] - p1[1]) - ey * (cur[0] - p1[0]), dP = ex * (prev[1] - p1[1]) - ey * (prev[0] - p1[0]);
+          if (dC >= -1e-6) {
+            if (dP < -1e-6) { const t = dP / (dP - dC); next.push([prev[0] + (cur[0] - prev[0]) * t, prev[1] + (cur[1] - prev[1]) * t]); }
+            next.push(cur);
+          } else if (dP >= -1e-6) {
+            const t = dP / (dP - dC); next.push([prev[0] + (cur[0] - prev[0]) * t, prev[1] + (cur[1] - prev[1]) * t]);
+          }
+        }
+        poly = next;
+        if (poly.length < 3) return 0;
+      }
+      let a = 0;
+      for (let i = 1; i + 1 < poly.length; i++) a += 0.5 * Math.abs((poly[i][0] - poly[0][0]) * (poly[i + 1][1] - poly[0][1]) - (poly[i + 1][0] - poly[0][0]) * (poly[i][1] - poly[0][1]));
+      return a;
+    };
+    const bridgeGlbs = [
+      'kit_chasm_stone_bridge.glb', 'kit_canyon_natural_arch_bridge.glb', 'kit_timber_trestle_bridge.glb',
+      'kit_cliff_ledge_terrace.glb', 'kit_city_watergate_arch.glb', 'dng_prop_wooden_catwalk.glb',
+      'terrain_stone_bridge.glb', 'prop_wooden_dock_pier.glb',
+    ];
+    for (const f of bridgeGlbs) {
+      const buf = fs.readFileSync(path.join(ROOT, 'models', f)), jLen = buf.readUInt32LE(12);
+      const gltf = JSON.parse(buf.subarray(20, 20 + jLen).toString('utf8')), bin = buf.subarray(20 + jLen + 8);
+      const tris = [];
+      for (const m of gltf.meshes || []) for (const p of m.primitives) {
+        const pa = gltf.accessors[p.attributes.POSITION], pbv = gltf.bufferViews[pa.bufferView], poff = (pbv.byteOffset || 0) + (pa.byteOffset || 0);
+        const ia = gltf.accessors[p.indices], ibv = gltf.bufferViews[ia.bufferView], ioff = (ibv.byteOffset || 0) + (ia.byteOffset || 0);
+        const pos = new Float32Array(pa.count * 3);
+        for (let i = 0; i < pos.length; i++) pos[i] = bin.readFloatLE(poff + i * 4);
+        for (let t = 0; t < ia.count; t += 3) {
+          const i0 = ia.componentType === 5123 ? bin.readUInt16LE(ioff + t * 2) : bin.readUInt32LE(ioff + t * 4);
+          const i1 = ia.componentType === 5123 ? bin.readUInt16LE(ioff + (t + 1) * 2) : bin.readUInt32LE(ioff + (t + 1) * 4);
+          const i2 = ia.componentType === 5123 ? bin.readUInt16LE(ioff + (t + 2) * 2) : bin.readUInt32LE(ioff + (t + 2) * 4);
+          const x0 = pos[i0 * 3], y0 = pos[i0 * 3 + 1], z0 = pos[i0 * 3 + 2], x1 = pos[i1 * 3], y1 = pos[i1 * 3 + 1], z1 = pos[i1 * 3 + 2], x2 = pos[i2 * 3], y2 = pos[i2 * 3 + 1], z2 = pos[i2 * 3 + 2];
+          const cx = (y1 - y0) * (z2 - z0) - (z1 - z0) * (y2 - y0), cy = (z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0), cz = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0), len = Math.hypot(cx, cy, cz);
+          if (len < 1e-6) continue;
+          const nx = cx / len, ny = cy / len, nz = cz / len, d = nx * x0 + ny * y0 + nz * z0;
+          tris.push({ x0, y0, z0, x1, y1, z1, x2, y2, z2, nx, ny, nz, d, minX: Math.min(x0, x1, x2), maxX: Math.max(x0, x1, x2), minY: Math.min(y0, y1, y2), maxY: Math.max(y0, y1, y2), minZ: Math.min(z0, z1, z2), maxZ: Math.max(z0, z1, z2) });
+        }
+      }
+      assert.ok(tris.length > 100, `${f} unexpectedly empty (${tris.length} tris)`);
+      const buckets = new Map();
+      for (let i = 0; i < tris.length; i++) {
+        const t = tris[i];
+        const flip = (t.nx < -0.01) || (Math.abs(t.nx) <= 0.01 && (t.ny < -0.01 || (Math.abs(t.ny) <= 0.01 && t.nz < 0)));
+        const s = flip ? -1 : 1;
+        const pk = `${Math.round(t.nx * s * 10)},${Math.round(t.ny * s * 10)},${Math.round(t.nz * s * 10)},${Math.round(t.d * s * 32)}`;
+        let b = buckets.get(pk); if (!b) { b = []; buckets.set(pk, b); } b.push(i);
+      }
+      let zPairs = 0;
+      for (const list of buckets.values()) {
+        if (list.length < 2 || list.length > 420) continue;
+        for (let i = 0; i < list.length; i++) {
+          const A = tris[list[i]];
+          for (let j = i + 1; j < list.length; j++) {
+            const B = tris[list[j]];
+            const dot = A.nx * B.nx + A.ny * B.ny + A.nz * B.nz;
+            if (Math.abs(dot) < 0.96) continue;
+            const dDiff = dot >= 0 ? Math.abs(A.d - B.d) : Math.abs(A.d + B.d);
+            if (dDiff > 0.012) continue;
+            if (A.maxX < B.minX - 0.005 || B.maxX < A.minX - 0.005 || A.maxY < B.minY - 0.005 || B.maxY < A.minY - 0.005 || A.maxZ < B.minZ - 0.005 || B.maxZ < A.minZ - 0.005) continue;
+            const ax = Math.abs(A.nx), ay = Math.abs(A.ny), az = Math.abs(A.nz);
+            const ov = ay >= ax && ay >= az
+              ? tri2DOv(A.x0, A.z0, A.x1, A.z1, A.x2, A.z2, B.x0, B.z0, B.x1, B.z1, B.x2, B.z2)
+              : ax >= az
+                ? tri2DOv(A.y0, A.z0, A.y1, A.z1, A.y2, A.z2, B.y0, B.z0, B.y1, B.z1, B.y2, B.z2)
+                : tri2DOv(A.x0, A.y0, A.x1, A.y1, A.x2, A.y2, B.x0, B.y0, B.x1, B.y1, B.x2, B.y2);
+            if (ov > 0.0005) zPairs++;
+          }
+        }
+      }
+      assert.equal(zPairs, 0, `${f} has ${zPairs} coplanar Z-fighting triangle pairs`);
+    }
+
+    // Verify every placed walkable bridge & catwalk in overworld + all 8 dungeons has >= 22mm deck-to-terrain clearance & 0 terrain pokes
+    const bridgeSpecs = {
+      kit_chasm_stone_bridge: { type: 'arch', x0: -5.5, x1: 5.5, z0: -1.25, z1: 1.25, endY: 0.12, crownY: 0.68 },
+      kit_canyon_natural_arch_bridge: { type: 'arch', x0: -8.0, x1: 8.0, z0: -1.35, z1: 1.35, endY: 0.10, crownY: 1.35 },
+      terrain_stone_bridge: { type: 'arch', x0: -2.23, x1: 2.23, z0: -0.72, z1: 0.72, endY: 0.272, crownY: 0.593 },
+      kit_timber_trestle_bridge: { type: 'flat', x0: -2.78, x1: 2.78, z0: -0.86, z1: 0.86, deckY: 0.24 },
+      dng_prop_wooden_catwalk: { type: 'flat', x0: -2.6, x1: 2.6, z0: -1.1, z1: 1.1, deckY: 0.24 },
+    };
+    let checkedPlaced = 0;
+    for (const [zName, zData] of Object.entries(baseWorld.zones)) {
+      for (const inst of zData.instances || []) {
+        const sp = bridgeSpecs[inst.asset];
+        if (!sp) continue;
+        checkedPlaced++;
+        const sc = inst.scale || 1, c = Math.cos(inst.yaw || 0), s = Math.sin(inst.yaw || 0);
+        for (let u = 0; u <= 20; u++) {
+          const lx = (sp.x0 + (sp.x1 - sp.x0) * (u / 20)) * sc;
+          const uNorm = sp.type === 'arch' ? Math.min(1, Math.abs(lx / sc) / (Math.max(Math.abs(sp.x0), Math.abs(sp.x1)) * 0.96)) : 0;
+          const localDeckY = sp.type === 'arch' ? (sp.endY + (sp.crownY - sp.endY) * (1 - uNorm * uNorm)) : sp.deckY;
+          const deckY = inst.y + localDeckY * sc;
+          for (const vz of [-0.8, 0, 0.8]) {
+            const lz = (sp.z0 + (sp.z1 - sp.z0) * (vz * 0.5 + 0.5)) * sc;
+            const wx = inst.x + lx * c + lz * s, wz = inst.z - lx * s + lz * c;
+            const ty = getTerrainHeightExact(zData, wx, wz);
+            const diff = deckY - ty;
+            assert.ok(diff >= 0.022, `${zName} ${inst.asset} "${inst.label || ''}" at u=${u} (${wx.toFixed(1)},${wz.toFixed(1)}) has deck-terrain diff=${(diff * 1000).toFixed(1)}mm (< 22mm)`);
+          }
+        }
+      }
+    }
+    assert.ok(checkedPlaced >= 24, `Expected >= 24 placed bridges/catwalks audited, got ${checkedPlaced}`);
+  });
+
   console.log(`  Summary: ${passed} world & physics regression checks passed across ${SEEDS.length} seeds + dungeons + interiors.`);
 } finally {
   if (fs.existsSync(tmpBundle)) fs.unlinkSync(tmpBundle);

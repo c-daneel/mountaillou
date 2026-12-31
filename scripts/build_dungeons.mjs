@@ -271,16 +271,16 @@ function createCanvas(id, name, seed, waterLevel = -2.0) {
     lightAnchors.push({ hex, x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), intensity, dist, flicker });
   }
 
-  // Stone arch bridge (yaw=0 spans East-West along X; yaw=PI/2 spans North-South along Z)
+  // Stone arch bridge (yaw=0 spans East-West along X; yaw=PI/2 spans North-South along Z; +36mm proud threshold!)
   function addBridge(cx, cz, yaw, scale = 1.35, label = 'Subterranean Stone Bridge', bankH = FLOOR_H) {
     markClearDisc(cx, cz, 4.2);
-    return add('terrain_stone_bridge', cx, cz, yaw, scale, label, bankH - 0.272 * scale);
+    return add('terrain_stone_bridge', cx, cz, yaw, scale, label, +(bankH - 0.272 * scale + 0.036).toFixed(3));
   }
 
-  // Heavy oak chasm/sump catwalk (5.2m span along local X; yaw=0 spans E-W, yaw=PI/2 spans N-S)
+  // Heavy oak chasm/sump catwalk (5.2m span along local X; yaw=0 spans E-W, yaw=PI/2 spans N-S; +36mm proud threshold!)
   function addCatwalk(cx, cz, yaw, scale = 1.08, label = 'Subterranean Timber Catwalk', bankH = FLOOR_H) {
     markClearDisc(cx, cz, 3.8);
-    return add('dng_prop_wooden_catwalk', cx, cz, yaw, scale, label, bankH - 0.24 * scale);
+    return add('dng_prop_wooden_catwalk', cx, cz, yaw, scale, label, +(bankH - 0.24 * scale + 0.036).toFixed(3));
   }
 
   // Lived-in subterranean expedition/smuggler/miner campfire vignette

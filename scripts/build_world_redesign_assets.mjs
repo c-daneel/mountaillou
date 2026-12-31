@@ -561,28 +561,41 @@ const ASSETS = {
   },
 
   kit_timber_trestle_bridge(b) {
-    // Walkable oak trestle bridge spanning x in [-2.75..2.75], deckY = 0.22, with battered central masonry pier descending to -5.80m (media_1798584406976_3ef21a40.jpg!)
-    b.box(5.54, 0.22, 1.98, PAL.oakMid, 0, 0.11, 0);
-    for (let i = -8; i <= 8; i++) b.box(0.28, 0.04, 1.92, i % 2 === 0 ? PAL.oakLight : PAL.oakMid, i * 0.32, 0.23, 0);
-    // Side railings & diagonal braces
-    for (const sz of [-0.94, 0.94]) {
-      b.box(5.46, 0.10, 0.10, PAL.oakDark, 0, 0.98, sz);
-      b.box(5.46, 0.08, 0.08, PAL.oakMid, 0, 0.58, sz);
-      for (const px of [-2.55, -1.28, 0, 1.28, 2.55]) b.box(0.14, 1.08, 0.14, PAL.oakDark, px, 0.56, sz);
-      for (const bx of [-1.92, -0.64, 0.64, 1.92]) b.box(1.26, 0.07, 0.07, PAL.oakMid, bx, 0.58, sz, 0, 'matte', 0, bx < 0 ? 0.42 : -0.42);
+    // Walkable oak trestle bridge spanning x in [-2.77..2.77], deckY = 0.24 exact, battered central stone pier to -5.88m (0 coplanar Z-fighting!)
+    // Twin longitudinal oak girders under deck planks (y in [0.00, 0.18], |z| in [0.55, 0.77])
+    for (const sz of [-0.66, 0.66]) {
+      b.box(5.50, 0.18, 0.22, PAL.oakDark, 0, 0.09, sz);
     }
-    // Deep trestle legs & X-braces + battered coursed-stone central ditch pier descending to -5.80m
+    // 17 bevel-spaced heavy oak deck planks (top = 0.24 exact, 39mm gaps, 30mm embedded below girder top)
+    for (let i = -8; i <= 8; i++) {
+      b.box(0.285, 0.09, 1.94, i % 2 === 0 ? PAL.oakLight : PAL.oakMid, i * 0.324, 0.195, 0);
+    }
+    // Side railings at z = ±0.95 (stepped >= 30mm from posts/rails/girders)
+    for (const sz of [-1, 1]) {
+      b.box(5.46, 0.09, 0.08, PAL.oakDark, 0, 0.98, sz * 0.95);
+      b.box(5.46, 0.08, 0.08, PAL.oakMid, 0, 0.58, sz * 0.95);
+      for (const px of [-2.55, -1.28, 0, 1.28, 2.55]) {
+        b.box(0.14, 1.06, 0.14, PAL.oakDark, px, 0.57, sz * 0.95);
+      }
+      for (const bx of [-1.92, -0.64, 0.64, 1.92]) {
+        b.box(1.06, 0.07, 0.06, PAL.oakMid, bx, 0.58, sz * 0.82, 0, 'matte', 0, bx < 0 ? 0.42 : -0.42);
+      }
+    }
+    // 3 deep timber trestle bents with bolted lap-joint X-braces (offset ±55mm in X => 30mm clearance!)
     for (const px of [-1.75, 0, 1.75]) {
-      for (const sz of [-0.82, 0.82]) b.box(0.22, 3.80, 0.22, PAL.oakDark, px, -1.82, sz);
-      b.box(0.14, 0.16, 1.80, PAL.oakMid, px, -1.10, 0);
-      b.box(0.12, 2.40, 0.12, PAL.oakMid, px, -1.20, 0, 0, 'matte', 0.65);
-      b.box(0.12, 2.40, 0.12, PAL.oakMid, px, -1.20, 0, 0, 'matte', -0.65);
+      const legH = px === 0 ? 2.50 : 3.84;
+      const legCY = px === 0 ? -1.13 : -1.80;
+      for (const sz of [-0.80, 0.80]) b.box(0.28, legH, 0.24, PAL.oakDark, px, legCY, sz);
+      b.box(0.24, 0.16, 1.32, PAL.oakMid, px, -1.08, 0);
+      b.box(0.08, 2.25, 0.10, PAL.oakMid, px - 0.055, -1.20, 0, 0, 'matte', 0.65);
+      b.box(0.08, 2.25, 0.10, PAL.oakMid, px + 0.055, -1.20, 0, 0, 'matte', -0.65);
     }
-    // Battered central stone ditch pier supporting the middle timber bent
-    b.box(1.28, 1.45, 2.18, PAL.stoneB, 0, -3.20, 0);
-    b.box(1.52, 2.25, 2.42, PAL.stoneC, 0, -4.75, 0);
-    b.box(1.36, 0.18, 2.26, PAL.quoin, 0, -2.42, 0);
-    b.stoneCourse(1.30, 1.35, 2.22, -3.85, 0, 3, 3);
+    // Battered central stone ditch pier supporting the middle timber bent (stepped ashlar courses, 0 Z-fighting)
+    b.box(1.44, 0.20, 2.32, PAL.quoin, 0, -2.40, 0);
+    b.box(1.22, 1.50, 2.10, PAL.stoneB, 0, -3.20, 0);
+    b.box(1.54, 2.02, 2.42, PAL.stoneC, 0, -4.87, 0);
+    b.box(1.32, 0.34, 2.20, PAL.stoneA, 0, -2.86, 0);
+    b.box(1.32, 0.34, 2.20, PAL.quoin, 0, -3.48, 0);
   },
 
   kit_churchyard_lich_gate(b) {
@@ -661,23 +674,23 @@ const ASSETS = {
   },
 
   kit_city_watergate_arch(b) {
-    // Fortified river watergate wall-bridge (x: -3.4..3.4) with twin flanking turrets & iron portcullis
+    // Fortified river watergate wall-bridge (x: -3.4..3.4) with twin flanking turrets & iron portcullis (0 Z-fighting!)
     for (const sx of [-1, 1]) {
       b.box(1.56, 6.65, 2.15, PAL.greyA, sx * 2.65, 1.25, 0);
-      b.box(1.68, 0.24, 2.26, PAL.quoin, sx * 2.65, 4.62, 0);
+      b.box(1.68, 0.24, 2.26, PAL.quoin, sx * 2.65, 4.65, 0);
       for (const mx of [-0.55, 0.55]) {
-        b.box(0.42, 0.46, 0.28, PAL.quoin, sx * 2.65 + mx, 4.95, 0.96);
-        b.box(0.42, 0.46, 0.28, PAL.quoin, sx * 2.65 + mx, 4.95, -0.96);
+        b.box(0.42, 0.46, 0.28, PAL.quoin, sx * 2.65 + mx, 4.95, 0.93);
+        b.box(0.42, 0.46, 0.28, PAL.quoin, sx * 2.65 + mx, 4.95, -0.93);
       }
     }
-    b.box(3.92, 1.75, 1.65, PAL.greyA, 0, 3.10, 0);
+    b.box(3.82, 1.76, 1.65, PAL.greyA, 0, 3.10, 0);
     for (const mx of [-1.45, -0.48, 0.48, 1.45]) {
-      b.box(0.52, 0.55, 0.34, PAL.quoin, mx, 4.24, 0.65);
-      b.box(0.52, 0.55, 0.34, PAL.quoin, mx, 4.24, -0.65);
+      b.box(0.52, 0.56, 0.32, PAL.quoin, mx, 4.22, 0.61);
+      b.box(0.52, 0.56, 0.32, PAL.quoin, mx, 4.22, -0.61);
     }
-    // Iron river portcullis bars descending above the water surface
-    for (let i = -5; i <= 5; i++) b.box(0.06, 2.25, 0.06, PAL.iron, i * 0.34, 1.38, 0, 0, 'metal');
-    for (const hy of [0.55, 1.35, 2.05]) b.box(3.75, 0.08, 0.08, PAL.iron, 0, hy, 0, 0, 'metal');
+    // Iron river portcullis bars descending above the water surface (horizontal bars 30mm proud in Z of verticals)
+    for (let i = -5; i <= 5; i++) b.box(0.06, 2.24, 0.06, PAL.iron, i * 0.34, 1.26, 0, 0, 'metal');
+    for (const hy of [0.55, 1.35, 2.00]) b.box(3.78, 0.08, 0.12, PAL.iron, 0, hy, 0, 0, 'metal');
   },
 
   kit_river_quay_wall(b) {
@@ -1480,7 +1493,7 @@ const ASSETS = {
 
   kit_canyon_natural_arch_bridge(b) {
     // Hero Gorges de la Frau weathered warm-grey limestone natural rock arch bridge (05_gorges_frau_angled.jpg)
-    // ZERO castle-battlement teeth! Continuous low organic rugged limestone rim curbs bordering a smooth dusty-tan dirt track!
+    // ZERO castle-battlement teeth, ZERO coplanar clamp planes or overlapping roadway segments!
     // Visual bounds: X=[-10.80, 10.80], Z=[-3.25, 3.25], Y=[-12.50, 1.86]
     // PRESERVES EXACT WalkSurfaceSpec: arch_bridge x0=-8.0, x1=8.0, z0=-1.35, z1=1.35, endY=0.10, crownY=1.35
     const bounds = { minX: -10.80, maxX: 10.80, minY: -12.50, maxY: 1.86, minZ: -3.25, maxZ: 3.25 };
@@ -1488,91 +1501,99 @@ const ASSETS = {
       const u = Math.min(1, Math.abs(lx) / (8.0 * 0.96));
       return 0.10 + (1.35 - 0.10) * (1 - u * u);
     };
-    const underDeckBounds = { ...bounds, maxYFn: (vx) => evalDeckY(vx) - 0.07 };
+    const mkUnderBounds = (yOff, minY, zPad = 0, xPad = 0) => ({
+      minX: -10.80 + xPad, maxX: 10.80 - xPad,
+      minY, maxY: 1.86,
+      minZ: -3.25 + zPad, maxZ: 3.25 - zPad,
+      maxYFn: (vx) => evalDeckY(vx) - yOff,
+    });
     const k = new KarstCluster(4411, { bounds, turfBlend: 0.55, turfMinY: 0.55, ochre: 0.18, strataFreq: 1.65 });
 
-    // MASSIVE FLARING WEATHERED BLOCKY LIMESTONE CANYON ABUTMENTS (fuse 100% seamlessly into gorge walls!)
+    // MASSIVE FLARING WEATHERED BLOCKY LIMESTONE CANYON ABUTMENTS (all rock strictly <= evalDeckY - 0.44 => 0 roadway collisions!)
     for (const sx of [-1, 1]) {
-      // Outer deep cliff-wall anchor massif descending cleanly to y = -12.50
+      const si = sx > 0 ? 0.06 : 0;
+      // Outer deep cliff-wall anchor massif descending cleanly to y = -12.50 (d = 5.20 clear of outer cheek shelves!)
       k.slab({
-        x: sx * 9.05, y: -6.10, z: 0.0,
-        w: 3.65, h: 12.80, d: 6.10,
+        x: sx * 9.05, y: -6.30, z: 0.0,
+        w: 3.65, h: 12.40, d: 5.20,
         segX: 2, segY: 4, segZ: 2,
-        taperBotX: 1.08, taperBotZ: 1.08, taperTopX: 0.96, taperTopZ: 0.94,
+        taperBotX: 1.08, taperBotZ: 1.06, taperTopX: 0.96, taperTopZ: 0.94,
         shearX: sx * 0.04, shearZ: 0.0, topSlopeX: 0, topSlopeZ: 0,
         strataStep: 0.10, fissure: 0.08, chisel: 0.14,
         turfBlend: 0.0,
-        bounds: underDeckBounds,
+        bounds: mkUnderBounds(0.46 + si, -12.50, 0.28, 0.0),
       });
       // Inner massive canyon buttress pier flaring downward & outward into gorge walls (x ~ ±6.90)
       k.slab({
-        x: sx * 6.90, y: -6.05, z: 0.04 * sx,
-        w: 3.35, h: 12.90, d: 5.45,
+        x: sx * 6.90, y: -6.30, z: 0.08 * sx,
+        w: 3.15, h: 12.40, d: 5.10,
         segX: 2, segY: 4, segZ: 2,
-        taperBotX: 1.16, taperBotZ: 1.12, taperTopX: 0.93, taperTopZ: 0.90,
+        taperBotX: 1.16, taperBotZ: 1.10, taperTopX: 0.93, taperTopZ: 0.90,
         shearX: -sx * 0.05, shearZ: 0.0, topSlopeX: 0, topSlopeZ: 0,
         strataStep: 0.11, fissure: 0.09, chisel: 0.15,
         turfBlend: 0.0,
-        bounds: underDeckBounds,
+        bounds: mkUnderBounds(0.56 + si, -12.34, 0.36, 0.10),
       });
-      // Layered overhanging haunch ledges clinging organically beneath the arch springers
+      // Layered overhanging haunch ledges clinging organically beneath the arch springers (d=3.85 inset inside inner pier!)
       k.slab({
-        x: sx * 5.35, y: -2.55, z: 0.0,
-        w: 2.95, h: 4.40, d: 4.90,
+        x: sx * 5.35, y: -2.90, z: 0.0,
+        w: 2.75, h: 3.90, d: 3.85,
         segX: 2, segY: 2, segZ: 2,
         rotZ: sx * 0.30,
         taperTopX: 0.92, taperTopZ: 0.92, shearZ: 0, topSlopeZ: 0,
         strataStep: 0.09, fissure: 0.07, chisel: 0.15,
         turfBlend: 0.0,
-        bounds: underDeckBounds,
+        bounds: mkUnderBounds(0.68 + si, -12.18, 0.44, 0.20),
       });
-      // Flanking rocky canyon-rim cheek shelves outside walkable roadway (|z| >= 1.44, flush top olive-turf tint)
+      // Flanking rocky canyon-rim cheek shelves outside walkable roadway (|z| >= 1.54, flush top olive-turf tint)
       for (const sz of [-1, 1]) {
         k.slab({
-          x: sx * 9.25, y: 0.30, z: sz * 2.38,
-          w: 3.15, h: 2.05, d: 1.68,
+          x: sx * 9.25, y: 0.30, z: sz * 2.42,
+          w: 3.10, h: 2.05, d: 1.54,
           segX: 2, segY: 1, segZ: 2,
           taperTopX: 0.88, taperTopZ: 0.84, shearZ: 0, topSlopeZ: -sz * 0.10, chisel: 0.16,
           turfBlend: 0.68, turfMinY: 0.85,
-          bounds: { minX: -10.75, maxX: 10.75, minY: -2.0, maxY: 1.55, minZ: sz > 0 ? 1.44 : -3.22, maxZ: sz > 0 ? 3.22 : -1.44 },
+          bounds: { minX: -10.72, maxX: 10.72, minY: -2.0, maxY: 1.55, minZ: sz > 0 ? 1.56 : -3.22, maxZ: sz > 0 ? 3.22 : -1.56 },
         });
       }
     }
 
-    // CONTINUOUS ORGANICALLY SCULPTED NATURAL LIMESTONE ARCH VAULT SPAN (curves ruggedly across the gorge!)
+    // CONTINUOUS ORGANICALLY SCULPTED NATURAL LIMESTONE ARCH VAULT SPAN (top <= evalDeckY - 0.38 => >= 180mm clear of deck/curb bottoms!)
+    const evalVaultDeckY = (lx) => evalDeckY(lx) - 0.30;
     k.archVault({
       seed: 4421,
-      x0: -7.25,
-      x1: 7.25,
-      depth: 4.34,
+      x0: -7.15,
+      x1: 7.15,
+      depth: 3.96,
       segX: 16,
       segY: 2,
       segZ: 2,
-      evalDeckY,
-      crownThick: 1.85,
-      midThick: 1.04,
-      springerThick: 3.65,
-      depthFlare: 0.28,
-      noiseAmp: 0.38,
-      bounds: underDeckBounds,
+      evalDeckY: evalVaultDeckY,
+      crownThick: 1.80,
+      midThick: 1.02,
+      springerThick: 3.55,
+      depthFlare: 0.24,
+      noiseAmp: 0.30,
+      bounds: mkUnderBounds(0.38, -12.02, 0.20, 0.35),
     });
-    // 8 asymmetric craggy grey limestone arch ribs & haunch boulders across both +Z/-Z faces (chisel 0.24, fissure 0.14)
+    // 8 asymmetric craggy grey limestone arch ribs & haunch boulders across both +Z/-Z faces (stepped proud of vault!)
     const archCrags = [
-      { ax: -5.45, sz: 1, w: 2.35, h: 2.85, d: 1.95, yOff: 1.55, rotZ: -0.22, rotY: 0.14 },
-      { ax: -5.15, sz: -1, w: 2.45, h: 3.05, d: 1.85, yOff: 1.65, rotZ: -0.26, rotY: -0.11 },
-      { ax: -2.85, sz: 1, w: 2.25, h: 1.62, d: 1.80, yOff: 0.96, rotZ: -0.14, rotY: -0.09 },
-      { ax: -2.55, sz: -1, w: 2.15, h: 1.55, d: 1.86, yOff: 0.92, rotZ: -0.12, rotY: 0.12 },
-      { ax: 0.18, sz: 1, w: 2.45, h: 1.48, d: 1.72, yOff: 0.88, rotZ: 0.04, rotY: 0.08 },
-      { ax: -0.35, sz: -1, w: 2.30, h: 1.42, d: 1.78, yOff: 0.84, rotZ: -0.05, rotY: -0.10 },
-      { ax: 2.95, sz: 1, w: 2.28, h: 1.74, d: 1.88, yOff: 1.02, rotZ: 0.16, rotY: -0.13 },
-      { ax: 5.20, sz: -1, w: 2.55, h: 3.15, d: 1.98, yOff: 1.68, rotZ: 0.25, rotY: 0.10 },
+      { ax: -5.45, sz: 1, w: 2.15, h: 2.55, d: 1.58, yOff: 1.85, rotZ: -0.22, rotY: 0.14 },
+      { ax: -5.15, sz: -1, w: 2.25, h: 2.75, d: 1.52, yOff: 1.95, rotZ: -0.26, rotY: -0.11 },
+      { ax: -2.85, sz: 1, w: 2.05, h: 1.42, d: 1.48, yOff: 1.28, rotZ: -0.14, rotY: -0.09 },
+      { ax: -2.55, sz: -1, w: 1.98, h: 1.36, d: 1.52, yOff: 1.24, rotZ: -0.12, rotY: 0.12 },
+      { ax: 0.18, sz: 1, w: 2.25, h: 1.32, d: 1.44, yOff: 1.20, rotZ: 0.04, rotY: 0.08 },
+      { ax: -0.35, sz: -1, w: 2.10, h: 1.28, d: 1.48, yOff: 1.16, rotZ: -0.05, rotY: -0.10 },
+      { ax: 2.95, sz: 1, w: 2.08, h: 1.52, d: 1.54, yOff: 1.34, rotZ: 0.16, rotY: -0.13 },
+      { ax: 5.20, sz: -1, w: 2.35, h: 2.85, d: 1.62, yOff: 1.98, rotZ: 0.25, rotY: 0.10 },
     ];
-    for (const c of archCrags) {
+    for (let ci = 0; ci < archCrags.length; ci++) {
+      const c = archCrags[ci];
       const dy = evalDeckY(c.ax);
       k.slab({
         x: c.ax,
         y: dy - c.yOff,
-        z: c.sz * 1.95,
+        z: c.sz * 2.18,
         w: c.w,
         h: c.h,
         d: c.d,
@@ -1582,32 +1603,31 @@ const ASSETS = {
         taperTopX: 0.86, taperTopZ: 0.84, shearZ: -c.sz * 0.12, topSlopeZ: -c.sz * 0.10,
         strataStep: 0.14, fissure: 0.14, chisel: 0.24,
         turfBlend: 0.0,
-        bounds: underDeckBounds,
+        bounds: mkUnderBounds(0.72 + ci * 0.05, -11.90 + ci * 0.08, 0.08 + (ci % 3) * 0.05, 0.45),
       });
     }
 
-    // CONTINUOUS, LOW, UNBROKEN ORGANIC RUGGED LIMESTONE RIM CURBS ALONG BOTH EDGES (ZERO castle battlements!)
-    // Strictly outside walkable z in [-1.35, 1.35], height 0.20..0.40m above road deck, maxY <= 1.84m!
+    // CONTINUOUS, LOW, UNBROKEN ORGANIC RUGGED LIMESTONE RIM CURBS ALONG BOTH EDGES (depthBelow = 0.22 => >= 140mm above archVault!)
     for (const sz of [-1, 1]) {
       k.archCurb({
         seed: sz > 0 ? 4461 : 4483,
         x0: -8.35,
         x1: 8.35,
-        zCenter: sz * 1.74,
+        zCenter: sz * 1.84,
         zSign: sz,
-        width: 0.78,
+        width: 0.62,
         segX: 16,
         evalDeckY,
         minAbove: 0.20,
         maxAbove: 0.40,
-        depthBelow: 0.44,
+        depthBelow: 0.22,
         turfBlend: 0.24,
         turfMinY: 0.25,
         bounds: {
           minX: -8.40, maxX: 8.40,
           minY: -1.0, maxY: 1.84,
-          minZ: sz > 0 ? 1.38 : -2.28,
-          maxZ: sz > 0 ? 2.28 : -1.38,
+          minZ: sz > 0 ? 1.50 : -2.24,
+          maxZ: sz > 0 ? 2.24 : -1.50,
         },
       });
     }
@@ -1629,64 +1649,84 @@ const ASSETS = {
       b.addGeo(new THREE.DodecahedronGeometry(0.32, 0), i % 2 === 0 ? 0x6c7d3c : 0x8d4c24, 'matte', sx + 0.28, sy - 0.04, sz + (sz > 0 ? 0.12 : -0.12), 0.4, 0.9 * i, 0, rx * 1.4, ry * 1.4, rz * 1.4);
     }
 
-    // Rugged narrow alpine goat-path across the arch crown (2.35m dirt core + irregular limestone shoulder slabs, ZERO Roman bridge lines!)
-    const deckSegs = 16;
-    const segW = 16.4 / deckSegs;
-    for (let i = 0; i < deckSegs; i++) {
-      const x0 = -8.2 + i * segW;
-      const x1 = x0 + segW;
-      const xm = (x0 + x1) * 0.5;
-      const y0 = evalDeckY(x0);
-      const y1 = evalDeckY(x1);
+    // Monolithic continuous alpine dirt goat-path (bottom -0.14) + stepped limestone rock shoulders (bottom -0.20, x in [-8.08..8.08]) + proud flagstones
+    const nDeck = 24;
+    const dirtPts = [];
+    const shPts = [];
+    for (let i = 0; i <= nDeck; i++) {
+      const lx = -8.22 + (16.44 * i) / nDeck;
+      dirtPts.push([lx, evalDeckY(lx) - 0.032]);
+      const sx = -8.08 + (16.16 * i) / nDeck;
+      shPts.push([sx, evalDeckY(sx) - 0.068]);
+    }
+    for (let i = nDeck; i >= 0; i--) {
+      const lx = -8.22 + (16.44 * i) / nDeck;
+      dirtPts.push([lx, evalDeckY(lx) - 0.14]);
+      const sx = -8.08 + (16.16 * i) / nDeck;
+      shPts.push([sx, evalDeckY(sx) - 0.22]);
+    }
+    b.prismZ(2.24, 0, dirtPts, PAL.dirtA);
+    for (const sz of [-1, 1]) {
+      b.prismZ(0.42, sz * 1.24, shPts, sz > 0 ? PAL.karstMid : PAL.karstLo);
+    }
+    // 12 non-overlapping proud bedrock flagstones aligned strictly within single dirtPts segments (Δnx=0 => >=34mm plane sep!)
+    const segW = 16.44 / nDeck;
+    for (let kIdx = 0; kIdx < 12; kIdx++) {
+      const s = 1 + kIdx * 2;
+      const lx0 = -8.22 + s * segW, lx1 = lx0 + segW;
+      const xm = (lx0 + lx1) * 0.5;
+      const y0 = evalDeckY(lx0) - 0.032, y1 = evalDeckY(lx1) - 0.032;
       const ym = (y0 + y1) * 0.5;
-      const ang = Math.atan2(y1 - y0, x1 - x0);
-      const len = Math.hypot(x1 - x0, y1 - y0) + 0.08;
-      const zShift = Math.sin(i * 1.35) * 0.11;
-      // Narrow 2.35m winding alpine dirt goat-track
-      b.box(len, 0.26, 2.35, i % 2 === 0 ? PAL.dirtA : PAL.dirtB, xm, ym - 0.14, zShift, 0, 'matte', 0, ang);
-      // Irregular grey weathered limestone rock shoulder slabs flanking the narrow dirt track
-      for (const sz of [-1, 1]) {
-        const slabW = len * (0.72 + ((i * 7 + (sz > 0 ? 3 : 1)) % 4) * 0.10);
-        const slabD = 0.52 + ((i * 5 + (sz > 0 ? 2 : 0)) % 3) * 0.10;
-        b.box(slabW, 0.22, slabD, (i + (sz > 0 ? 1 : 0)) % 2 === 0 ? PAL.karstMid : PAL.karstLo, xm, ym - 0.125, sz * 1.24 + zShift * 0.35, 0, 'matte', 0, ang);
-      }
-      // Occasional exposed limestone bedrock cobbles peeking through the dirt track
-      const fz = ((i % 3) - 1) * 0.46;
-      b.box(len * 0.42, 0.03, 0.46, i % 2 === 0 ? PAL.karstHi : PAL.dirtDark, xm, ym - 0.014, fz, 0, 'matte', 0, ang);
+      const ang = Math.atan2(y1 - y0, lx1 - lx0);
+      const segLen = Math.hypot(lx1 - lx0, y1 - y0);
+      const nx = -(y1 - y0) / segLen, ny = (lx1 - lx0) / segLen;
+      const fz = ((kIdx % 3) - 1) * 0.40;
+      b.box(segW - 0.14, 0.072, 0.52, kIdx % 2 === 0 ? PAL.karstHi : PAL.dirtDark, xm - nx * 0.002, ym - ny * 0.002, fz, 0, 'matte', 0, ang);
     }
   },
 
   kit_cliff_ledge_terrace(b) {
-    // Carved 4.9m walkable cliffside ledge pathway + blocky weathered warm-grey limestone cliff base + dry-stone parapet
+    // Carved 4.9m walkable cliffside ledge pathway + blocky weathered warm-grey limestone cliff base + dry-stone parapet (0 Z-fighting!)
     // Exact bounds: X=[-2.45, 2.45], Z=[-1.45, 1.55], Y=[-6.80, 1.15]
     // Matches WalkSurfaceSpec: flat_deck x0=-2.45, x1=2.45, z0=-1.10, z1=1.10, deckY=0.18
-    const rockBounds = { minX: -2.45, maxX: 2.45, minY: -6.80, maxY: 0.14, minZ: -1.45, maxZ: 1.54 };
-    const k = new KarstCluster(4513, { bounds: rockBounds, turfBlend: 0.0, ochre: 0.16, strataFreq: 1.85 });
-    // Massive horizontally-stratified weathered warm-grey limestone cliff blocks under the ledge
-    k.slab({ x: 0.0, y: -3.35, z: -0.25, w: 4.90, h: 6.95, d: 2.40, taperTopX: 0.99, taperTopZ: 0.96, shearZ: -0.04, topSlopeZ: 0, strataStep: 0.10, fissure: 0.08, chisel: 0.12 });
-    k.slab({ x: -1.18, y: -1.65, z: 0.88, w: 2.55, h: 3.55, d: 1.32, taperTopX: 0.96, taperTopZ: 0.92, shearZ: -0.06, topSlopeZ: 0, strataStep: 0.11, fissure: 0.09, chisel: 0.15 });
-    k.slab({ x: 1.22, y: -1.72, z: 0.86, w: 2.50, h: 3.65, d: 1.30, taperTopX: 0.96, taperTopZ: 0.92, shearZ: -0.06, topSlopeZ: 0, strataStep: 0.11, fissure: 0.08, chisel: 0.15 });
-    k.slab({ x: -0.85, y: -4.95, z: 0.92, w: 3.05, h: 3.70, d: 1.28, taperTopX: 0.96, taperTopZ: 0.90, shearZ: -0.05, topSlopeZ: -0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.15 });
-    k.slab({ x: 1.15, y: -5.05, z: 0.90, w: 2.65, h: 3.55, d: 1.26, taperTopX: 0.95, taperTopZ: 0.90, shearZ: -0.05, topSlopeZ: -0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.15 });
+    const mkRockB = (maxY, minY, padX, padZ) => ({
+      minX: -2.45 + padX, maxX: 2.45 - padX, minY, maxY, minZ: -1.45 + padZ, maxZ: 1.54 - padZ,
+    });
+    const k = new KarstCluster(4513, { bounds: mkRockB(-0.08, -6.80, 0, 0), turfBlend: 0.0, ochre: 0.16, strataFreq: 1.85 });
+    // Massive horizontally-stratified weathered warm-grey limestone cliff blocks under the ledge (distinct non-overlapping Z/X planes!)
+    k.slab({ x: 0.0, y: -3.45, z: -0.35, w: 4.90, h: 6.75, d: 2.15, taperTopX: 0.99, taperTopZ: 0.96, shearZ: -0.04, topSlopeZ: 0, strataStep: 0.10, fissure: 0.08, chisel: 0.12, bounds: mkRockB(-0.08, -6.80, 0.00, 0.00) });
+    k.slab({ x: -1.32, y: -1.72, z: 0.96, w: 2.25, h: 3.35, d: 1.16, taperTopX: 0.96, taperTopZ: 0.92, shearZ: -0.06, topSlopeZ: 0, strataStep: 0.11, fissure: 0.09, chisel: 0.15, bounds: mkRockB(-0.12, -6.68, 0.04, 0.03) });
+    k.slab({ x: 1.32, y: -1.78, z: 0.94, w: 2.25, h: 3.45, d: 1.14, taperTopX: 0.96, taperTopZ: 0.92, shearZ: -0.06, topSlopeZ: 0, strataStep: 0.11, fissure: 0.08, chisel: 0.15, bounds: mkRockB(-0.16, -6.56, 0.08, 0.06) });
+    k.slab({ x: -1.25, y: -5.02, z: 0.92, w: 2.35, h: 3.55, d: 1.18, taperTopX: 0.96, taperTopZ: 0.90, shearZ: -0.05, topSlopeZ: -0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.15, bounds: mkRockB(-0.20, -6.44, 0.12, 0.09) });
+    k.slab({ x: 1.25, y: -5.08, z: 0.90, w: 2.35, h: 3.45, d: 1.16, taperTopX: 0.95, taperTopZ: 0.90, shearZ: -0.05, topSlopeZ: -0.08, strataStep: 0.10, fissure: 0.08, chisel: 0.15, bounds: mkRockB(-0.24, -6.32, 0.16, 0.12) });
     k.emitTo(b, 'matte');
 
-    // Walkable compacted warm dusty-tan & flagstone canyon trail (deckY = 0.18 exact across z in [-1.10..1.10])
-    b.box(4.90, 0.22, 2.66, PAL.dirtA, 0, 0.07, -0.06);
+    // Walkable compacted warm dusty-tan trail bed (y in [-0.065, 0.155]) + 7 proud flagstones (top = 0.18 exact!)
+    b.box(4.88, 0.22, 2.56, PAL.dirtA, 0, 0.045, -0.06);
     for (let i = -3; i <= 3; i++) {
       const fx = i * 0.68;
       const fz = ((i * 3) % 2 === 0 ? 0.24 : -0.28);
-      b.box(0.54, 0.04, 0.52, i % 2 === 0 ? PAL.karstHi : PAL.karstMid, fx, 0.165, fz, (i % 3 - 1) * 0.08);
+      b.box(0.54, 0.06, 0.52, i % 2 === 0 ? PAL.karstHi : PAL.karstMid, fx, 0.15, fz, (i % 3 - 1) * 0.08);
     }
-    // Inner trail-edge weathered limestone curb stones (z in [-1.42..-1.14], outside walkable [-1.10..1.10])
+    // Inner trail-edge weathered limestone curb stones (z in [-1.41..-1.15], 100mm X gaps!)
     for (let i = 0; i < 6; i++) {
-      b.box(0.76, 0.24, 0.28, i % 2 === 0 ? PAL.karstMid : PAL.karstLo, -2.02 + i * 0.81, 0.20, -1.28);
+      b.box(0.72, 0.22, 0.26, i % 2 === 0 ? PAL.karstMid : PAL.karstLo, -2.05 + i * 0.82, 0.21, -1.28);
     }
-    // Coursed weathered warm-grey dry-stone limestone parapet wall along outer +Z canyon edge (z in [1.14..1.52], y = 0.18..1.12)
-    b.box(4.88, 0.84, 0.34, PAL.karstLo, 0, 0.56, 1.33);
-    b.stoneCourse(4.84, 0.82, 0.38, 0.16, 1.33, 8, 3, [PAL.karstHi, PAL.karstMid, PAL.ashlarA, PAL.ashlarB]);
+    // Coursed weathered warm-grey dry-stone limestone parapet wall along outer +Z canyon edge (z in [1.13..1.55], 0 Z-fighting!)
+    b.box(4.86, 0.915, 0.28, PAL.karstLo, 0, 0.5575, 1.34);
+    const paraPal = [PAL.karstHi, PAL.karstMid, PAL.ashlarA, PAL.ashlarB];
+    for (let r = 0; r < 2; r++) {
+      const ry = r === 0 ? 0.36 : 0.74;
+      const cols = r === 0 ? 7 : 6;
+      const pitch = 4.68 / cols;
+      for (let c = 0; c < cols; c++) {
+        const bx = -2.34 + (c + 0.5) * pitch;
+        b.box(pitch - 0.045, 0.30, 0.36, paraPal[(r * 3 + c) % paraPal.length], bx, ry, 1.34);
+      }
+    }
     for (let i = 0; i < 8; i++) {
-      const sx = -2.12 + i * 0.605;
-      b.box(0.56, 0.16, 0.40, i % 2 === 0 ? PAL.karstHi : PAL.karstMid, sx, 1.04 + (i % 3) * 0.015, 1.33);
+      const sx = -2.1175 + i * 0.605;
+      b.box(0.55, 0.16, 0.42, i % 2 === 0 ? PAL.karstHi : PAL.karstMid, sx, 1.03 + (i % 3) * 0.015, 1.34);
     }
   },
 
@@ -1816,6 +1856,7 @@ const ASSETS = {
 
   kit_chasm_stone_bridge(b) {
     // Bright sunlit karst-limestone & dark-grey slate medieval arch stone viaduct bridge (Watchtower Ridge)
+    // Monolithic extruded profiles + strictly stepped Z/Y planes (>= 25mm separation everywhere => 0 Z-fighting!)
     // Exact bounds: X=[-5.60, 5.60], Z=[-1.85, 1.85], Y=[-7.50, 1.45]
     // Matches WalkSurfaceSpec: arch_bridge x0=-5.5, x1=5.5, z0=-1.25, z1=1.25, endY=0.12, crownY=0.68
     const evalDeckY = (lx) => {
@@ -1823,74 +1864,137 @@ const ASSETS = {
       return 0.12 + (0.68 - 0.12) * (1 - u * u);
     };
 
-    // Massive tall battered sunlit karst-limestone piers descending to -7.50 with slate stringcourses & moss ledges
-    for (const sx of [-1, 1]) {
-      b.box(2.04, 7.62, 3.60, PAL.ashlarB, sx * 4.56, -3.69, 0);
-      b.box(2.14, 0.24, 3.68, PAL.slateMasonryA, sx * 4.56, -1.65, 0);
-      b.box(2.14, 0.24, 3.68, PAL.slateMasonryB, sx * 4.56, -4.25, 0);
-      // Sunlit karst pier pilasters & clean olive-moss tufts along pier stringcourses
-      for (const sz of [-1, 1]) {
-        b.box(0.86, 7.45, 0.22, PAL.ashlarA, sx * 4.15, -3.72, sz * 1.74);
-        b.box(0.92, 0.14, 0.18, PAL.turfOlive, sx * 4.56, -1.48, sz * 1.76);
-      }
-    }
-
-    // Semicircular medieval stone arch vault + protruding cut-stone karst & slate voussoirs (x in [-3.75..3.75])
-    const archR = 3.72;
     const archCY = -3.78;
-    const vCount = 15;
-    for (let i = 0; i < vCount; i++) {
-      const t = i / (vCount - 1);
-      const a = -1.12 + t * 2.24;
-      const vx = Math.sin(a) * archR;
-      const vy = archCY + Math.cos(a) * archR;
-      b.box(0.68, 0.72, 3.46, i % 2 === 0 ? PAL.ashlarB : PAL.ashlarC, vx, vy, 0, 0, 'matte', 0, -a);
+    const archRIn = 3.16;
+    const archROut = 3.56;
+    const archSpanAng = 1.12;
+
+    // 1. Massive tall battered sunlit karst-limestone piers descending to -7.50 (|x| in [3.56, 5.52], z in [-1.78, +1.78])
+    for (const sx of [-1, 1]) {
+      b.box(1.96, 7.40, 3.56, PAL.ashlarB, sx * 4.54, -3.80, 0);
+      b.box(2.08, 0.24, 3.68, PAL.slateMasonryA, sx * 4.54, -1.65, 0);
+      b.box(2.08, 0.24, 3.68, PAL.slateMasonryB, sx * 4.54, -4.25, 0);
       for (const sz of [-1, 1]) {
-        b.box(0.56, 0.78, 0.16, i === 7 ? PAL.karstHi : (i % 2 === 0 ? PAL.ashlarA : PAL.slateMasonryA), vx, vy + 0.02, sz * 1.76, 0, 'matte', 0, -a);
-      }
-      const deckY = evalDeckY(vx);
-      const spTop = deckY - 0.10;
-      const spBot = vy + 0.18;
-      if (spTop > spBot + 0.05) {
-        b.box(0.82, spTop - spBot, 3.48, i % 2 === 0 ? PAL.ashlarA : PAL.ashlarB, vx, (spTop + spBot) * 0.5, 0);
+        // Sunlit karst pier pilaster (|z| in [1.74, 1.81], 30mm proud of pier 1.78 & 30mm inset from stringcourse 1.84)
+        b.box(0.82, 7.24, 0.07, PAL.ashlarA, sx * 4.20, -3.80, sz * 1.775);
+        // Clean olive-moss stringcourse ledge tuft embedded 20mm into stringcourse top -1.53 (0 floating islands!)
+        b.box(0.74, 0.16, 0.065, PAL.turfOlive, sx * 5.05, -1.47, sz * 1.7825);
       }
     }
 
-    // Arched warm dusty-tan cobbled/flagged roadway deck + sunlit karst parapets with slate coping & moss mortar accents
-    const segs = 12;
-    const segW = 11.08 / segs;
-    for (let i = 0; i < segs; i++) {
-      const x0 = -5.54 + i * segW;
-      const x1 = x0 + segW;
-      const xm = (x0 + x1) * 0.5;
-      const y0 = evalDeckY(x0);
-      const y1 = evalDeckY(x1);
-      const ym = (y0 + y1) * 0.5;
-      const ang = Math.atan2(y1 - y0, x1 - x0);
-      const len = Math.hypot(x1 - x0, y1 - y0) + 0.04;
+    // 2. Monolithic watertight arched spandrel core (d = 3.32, z in [-1.66, +1.66], bottom at r=3.40 well inside arch barrel [3.16,3.56])
+    const nSp = 22;
+    const spPts = [];
+    for (let i = 0; i <= nSp; i++) {
+      const a = -archSpanAng + (2 * archSpanAng * i) / nSp;
+      const sx = Math.max(-3.66, Math.min(3.66, Math.sin(a) * 3.80));
+      spPts.push([sx, evalDeckY(sx) - 0.16]);
+    }
+    for (let i = nSp; i >= 0; i--) {
+      const a = -archSpanAng + (2 * archSpanAng * i) / nSp;
+      const sx = Math.max(-3.66, Math.min(3.66, Math.sin(a) * 3.40));
+      const sy = archCY + Math.cos(a) * 3.40;
+      spPts.push([sx, sy]);
+    }
+    b.prismZ(3.32, 0, spPts, PAL.ashlarB);
 
-      b.box(len, 0.24, 2.58, PAL.ashlarB, xm, ym - 0.12, 0, 0, 'matte', 0, ang);
-      b.box(len * 0.92, 0.04, 1.92, i % 2 === 0 ? PAL.dirtA : PAL.dirtB, xm, ym - 0.01, 0, 0, 'matte', 0, ang);
-      for (const fz of [-0.62, 0.04, 0.66]) {
-        b.box(len * 0.52, 0.035, 0.44, (i + Math.round(fz * 3)) % 2 === 0 ? PAL.karstHi : PAL.ashlarA, xm, ym - 0.004, fz, 0, 'matte', 0, ang);
-      }
-
-      for (const sz of [-1, 1]) {
-        b.box(len, 0.66, 0.48, i % 2 === 0 ? PAL.ashlarA : PAL.ashlarB, xm, ym + 0.28, sz * 1.53, 0, 'matte', 0, ang);
-        // Dark-grey weathered slate coping slab on top
-        b.box(len + 0.02, 0.14, 0.56, PAL.slateMasonryA, xm, ym + 0.64, sz * 1.53, 0, 'matte', 0, ang);
-        // Clean olive-moss mortar accents along outer parapet ledge every 3rd segment
-        if (i % 3 === 1) {
-          b.box(len * 0.55, 0.09, 0.12, PAL.turfOlive, xm, ym + 0.06, sz * 1.78, 0, 'matte', 0, ang);
+    // Non-overlapping proud dressed-stone vertical spandrel courses on ±Z (|z| in [1.62, 1.69], >= 80mm X gaps)
+    for (let i = -3; i <= 3; i++) {
+      const vx = i * 0.96;
+      const archY = archCY + Math.sqrt(Math.max(0.01, archROut * archROut - vx * vx));
+      const topY = evalDeckY(vx) - 0.24;
+      const botY = archY + 0.16;
+      if (topY - botY >= 0.22) {
+        for (const sz of [-1, 1]) {
+          b.box(0.68, topY - botY, 0.07, i % 2 === 0 ? PAL.ashlarA : PAL.karstMid, vx, (topY + botY) * 0.5, sz * 1.655);
         }
       }
     }
-    // End newel parapet piers & mid-span stone buttress caps (capped <= 1.45)
-    for (const px of [-5.26, -2.65, 0, 2.65, 5.26]) {
-      const py = evalDeckY(px);
+
+    // 3. Monolithic semicircular stone arch barrel (d = 3.44, z in [-1.72, +1.72]) + 13 non-overlapping proud radial voussoirs (r in [3.08, 3.64]!)
+    const archPts = [];
+    for (let i = 0; i <= nSp; i++) {
+      const a = -archSpanAng + (2 * archSpanAng * i) / nSp;
+      archPts.push([Math.sin(a) * archROut, archCY + Math.cos(a) * archROut]);
+    }
+    for (let i = nSp; i >= 0; i--) {
+      const a = -archSpanAng + (2 * archSpanAng * i) / nSp;
+      archPts.push([Math.sin(a) * archRIn, archCY + Math.cos(a) * archRIn]);
+    }
+    b.prismZ(3.44, 0, archPts, PAL.ashlarC);
+
+    const vCount = 13;
+    const vRad = (archRIn + archROut) * 0.5;
+    for (let i = 0; i < vCount; i++) {
+      const a = -0.96 + (1.92 * i) / (vCount - 1);
+      const vx = Math.sin(a) * vRad;
+      const vy = archCY + Math.cos(a) * vRad;
+      const vCol = i === 6 ? PAL.karstHi : (i % 2 === 0 ? PAL.ashlarA : PAL.slateMasonryA);
       for (const sz of [-1, 1]) {
-        b.box(0.54, 0.78, 0.56, PAL.karstHi, px, Math.min(1.04, py + 0.36), sz * 1.53);
-        b.box(0.60, 0.12, 0.62, PAL.slateMasonryA, px, Math.min(1.39, py + 0.72), sz * 1.53);
+        b.box(0.36, 0.56, 0.09, vCol, vx, vy, sz * 1.725, 0, 'matte', 0, -a);
+      }
+    }
+
+    // 4. Monolithic arched roadway bed (d = 2.64, flat horizontal bottom y = -0.35 well below paraPts lowest Y -0.10!) + 11×3 proud flagstones
+    const nDk = 24;
+    const deckPts = [];
+    for (let i = 0; i <= nDk; i++) {
+      const lx = -5.54 + (11.08 * i) / nDk;
+      deckPts.push([lx, evalDeckY(lx) - 0.032]);
+    }
+    deckPts.push([5.54, -0.35], [-5.54, -0.35]);
+    b.prismZ(2.64, 0, deckPts, PAL.dirtA);
+
+    for (let i = 0; i < 11; i++) {
+      const xm = -4.90 + i * 0.98;
+      const y0 = evalDeckY(xm - 0.31), y1 = evalDeckY(xm + 0.31), ym = (y0 + y1) * 0.5;
+      const ang = Math.atan2(y1 - y0, 0.62);
+      for (const fz of [-0.66, 0.0, 0.66]) {
+        const col = (i + Math.round(fz * 3)) % 2 === 0 ? PAL.karstHi : PAL.ashlarA;
+        b.box(0.62, 0.072, 0.48, col, xm, ym - 0.036, fz, 0, 'matte', 0, ang);
+      }
+    }
+
+    // 5. Monolithic arched parapet walls (x in [-5.36, 5.36] embedded cleanly inside end newels ±5.48!) & continuous dark-slate coping
+    const paraPts = [];
+    const copePts = [];
+    for (let i = 0; i <= nDk; i++) {
+      const lx = -5.36 + (10.72 * i) / nDk;
+      const dy = evalDeckY(lx);
+      paraPts.push([lx, dy + 0.54]);
+      const cx = -5.42 + (10.84 * i) / nDk;
+      const cdy = evalDeckY(cx);
+      copePts.push([cx, cdy + 0.64]);
+    }
+    for (let i = nDk; i >= 0; i--) {
+      const lx = -5.36 + (10.72 * i) / nDk;
+      const dy = evalDeckY(lx);
+      paraPts.push([lx, dy - 0.22]);
+      const cx = -5.42 + (10.84 * i) / nDk;
+      const cdy = evalDeckY(cx);
+      copePts.push([cx, cdy + 0.50]);
+    }
+    for (const sz of [-1, 1]) {
+      b.prismZ(0.44, sz * 1.50, paraPts, PAL.ashlarA);
+      b.prismZ(0.54, sz * 1.50, copePts, PAL.slateMasonryA);
+      // 4 subtle outer olive-moss ledge accents cleanly inside each bay between newel piers (|z| in [1.68, 1.745])
+      for (const mx of [-3.92, -1.31, 1.31, 3.92]) {
+        const y0 = evalDeckY(mx - 0.35), y1 = evalDeckY(mx + 0.35), ym = (y0 + y1) * 0.5;
+        const ang = Math.atan2(y1 - y0, 0.70);
+        b.box(0.70, 0.09, 0.065, PAL.turfOlive, mx, ym + 0.08, sz * 1.7125, 0, 'matte', 0, ang);
+      }
+    }
+
+    // 6. Five proud vertical newel piers (|z| in [1.21, 1.79]) & overhanging dark-slate caps (|z| in [1.18, 1.82], maxY <= 1.445)
+    for (const px of [-5.22, -2.62, 0, 2.62, 5.22]) {
+      const py = evalDeckY(px);
+      const shaftBot = py - 0.18;
+      const shaftTop = py + 0.695;
+      const capBot = py + 0.665;
+      const capTop = py + 0.765;
+      for (const sz of [-1, 1]) {
+        b.box(0.52, shaftTop - shaftBot, 0.58, PAL.karstHi, px, (shaftTop + shaftBot) * 0.5, sz * 1.50);
+        b.box(0.60, capTop - capBot, 0.64, PAL.slateMasonryA, px, (capTop + capBot) * 0.5, sz * 1.50);
       }
     }
   },

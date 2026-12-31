@@ -315,42 +315,42 @@ const PROPS = {
     b.octa(0.12, 0xffb838, -0.10, 1.61, 0.08, -0.1, 0.5, 0.14, 0.72, 1.25, 0.72, 'emissive');
   },
 
-  // 7. Heavy oak-plank chasm/water catwalk footbridge (5.2m span X × 2.64m wide Z, deckY = 0.24)
+  // 7. Heavy oak-plank chasm/water catwalk footbridge (5.2m span X × 2.54m wide Z, deckY = 0.24 exact, 0 Z-fighting!)
   dng_prop_wooden_catwalk(b) {
     const oak = 0x6f4a2a, darkOak = 0x4d311a, plankA = 0x7e5633, plankB = 0x6b4728, iron = 0x30353d, rope = 0x9c8258;
-    // 6 submerged timber pilings extending down to y = -1.65 so it NEVER floats over water/chasms
+    // 6 submerged timber pilings extending down to y = -1.65 (top at y = 0.10, embedded in cross-bearers)
     for (const px of [-2.10, 0.0, 2.10]) {
-      for (const pz of [-1.06, 1.06]) {
-        b.cyl(0.11, 0.12, 1.82, 7, darkOak, px, -0.74, pz);
+      for (const pz of [-1.02, 1.02]) {
+        b.cyl(0.11, 0.12, 1.75, 7, darkOak, px, -0.775, pz);
       }
-      // Cross-bearer beam under deck
-      b.box(0.22, 0.18, 2.48, darkOak, px, 0.06, 0);
+      // Cross-bearer beam under stringers (y in [-0.06, +0.12], 30mm below plank bottom 0.15)
+      b.box(0.24, 0.18, 2.44, darkOak, px, 0.03, 0);
     }
-    // Twin longitudinal stringers
-    for (const sz of [-0.94, 0.94]) {
-      b.box(5.16, 0.16, 0.18, darkOak, 0, 0.10, sz);
+    // Twin longitudinal stringers (y in [0.00, +0.18], 30mm above plank bottom 0.15)
+    for (const sz of [-0.86, 0.86]) {
+      b.box(5.16, 0.18, 0.18, darkOak, 0, 0.09, sz);
     }
-    // 16 individually bevel-spaced deck planks (top surface at y = 0.24)
+    // 16 individually bevel-spaced deck planks (y in [0.15, 0.24], |z| <= 1.11, 36mm X gaps!)
     const nPlanks = 16, pW = 5.14 / nPlanks;
     for (let i = 0; i < nPlanks; i++) {
       const px = -2.57 + (i + 0.5) * pW;
       const col = i % 2 === 0 ? plankA : plankB;
-      b.box(pW - 0.032, 0.08, 2.34, col, px, 0.20, 0);
+      b.box(pW - 0.036, 0.09, 2.22, col, px, 0.195, 0);
     }
-    // Side balustrade posts & handrails at z = ±1.19
-    for (const sz of [-1.19, 1.19]) {
+    // Side balustrade posts & handrails at z = ±1.20 (|z| in [1.13, 1.27], >= 20mm clear of planks 1.11)
+    for (const sz of [-1.20, 1.20]) {
       for (const px of [-2.38, -0.82, 0.82, 2.38]) {
-        b.box(0.13, 0.94, 0.13, darkOak, px, 0.67, sz);
-        b.box(0.16, 0.08, 0.16, iron, px, 0.26, sz, 0, 'metal');
+        b.box(0.14, 0.98, 0.14, darkOak, px, 0.65, sz);
+        b.box(0.19, 0.08, 0.19, iron, px, 0.30, sz, 0, 'metal');
       }
-      b.box(5.06, 0.08, 0.10, oak, 0, 1.06, sz);
+      b.box(5.06, 0.08, 0.08, oak, 0, 1.04, sz);
       b.box(4.92, 0.05, 0.06, rope, 0, 0.68, sz);
     }
-    // Warm end-post lanterns on opposite diagonal corners
-    for (const [lx, lz] of [[-2.38, -1.19], [2.38, 1.19]]) {
-      b.box(0.15, 0.05, 0.15, iron, lx, 1.16, lz, 0, 'metal');
-      b.cyl(0.06, 0.06, 0.14, 6, 0xffbe55, lx, 1.25, lz, 0, 0, 0, 'emissive');
-      b.cone(0.10, 0.08, 6, iron, lx, 1.36, lz, 0, 0, 0, 'metal');
+    // Warm end-post lanterns firmly socketed onto opposite diagonal post tops (y in [1.11, 1.39])
+    for (const [lx, lz] of [[-2.38, -1.20], [2.38, 1.20]]) {
+      b.box(0.18, 0.06, 0.18, iron, lx, 1.14, lz, 0, 'metal');
+      b.cyl(0.06, 0.06, 0.16, 6, 0xffbe55, lx, 1.23, lz, 0, 0, 0, 'emissive');
+      b.cone(0.11, 0.10, 6, iron, lx, 1.34, lz, 0, 0, 0, 'metal');
     }
   },
 
