@@ -2313,29 +2313,28 @@ const ASSETS = {
   },
 
   kit_cliff_overhang_alcove(b) {
-    // Deep carved weathered warm-grey limestone cave overhang alcove (05_gorges_frau_angled.jpg)
-    // ZERO floating turf strips! Flush olive-turf ONLY on top plateau brow faces (ny > 0.72).
-    // Exact bounds: X=[-3.60, 3.60], Z=[-2.40, 1.60], Y=[-3.50, 6.80]
-    // Central alcove x in [-2.10, 2.10], z in [-1.02, 1.55], y in [0.05..3.55] completely open!
-    const allBounds = { minX: -3.60, maxX: 3.60, minY: -3.50, maxY: 6.80, minZ: -2.40, maxZ: 1.60 };
-    const k = new KarstCluster(4723, { bounds: allBounds, turfBlend: 0.68, turfMinY: 5.8, ochre: 0.17, strataFreq: 1.75 });
+    // Organic stepped weathered warm-grey limestone cave overhang alcove (blends smoothly into cliff slope — no flat cube lid!)
+    // Exact footprint bounds preserved: X=[-3.60, 3.60], Z=[-2.40, 1.60], Y=[-3.50, 5.15]
+    // Central alcove x in [-2.10, 2.10], z in [-1.02, 1.55], y in [0.05..3.45] completely open!
+    const allBounds = { minX: -3.60, maxX: 3.60, minY: -3.50, maxY: 5.15, minZ: -2.40, maxZ: 1.60 };
+    const k = new KarstCluster(4723, { bounds: allBounds, turfBlend: 0.42, turfMinY: 4.35, ochre: 0.17, strataFreq: 1.85 });
 
-    // Solid horizontally-stratified rear cave wall (z strictly <= -1.08)
+    // Solid horizontally-stratified rear cave wall tapering organically upward (z strictly <= -1.08)
     const rearBounds = { ...allBounds, maxZ: -1.08 };
-    k.slab({ x: -1.78, y: 1.65, z: -1.75, w: 3.70, h: 10.20, d: 1.38, taperTopX: 0.96, taperTopZ: 0.94, shearZ: 0, topSlopeZ: -0.06, strataStep: 0.10, fissure: 0.08, chisel: 0.14, turfBlend: 0.72, turfMinY: 6.0, bounds: rearBounds });
-    k.slab({ x: 1.78, y: 1.65, z: -1.75, w: 3.70, h: 10.20, d: 1.38, taperTopX: 0.96, taperTopZ: 0.94, shearZ: 0, topSlopeZ: -0.06, strataStep: 0.10, fissure: 0.08, chisel: 0.14, turfBlend: 0.72, turfMinY: 6.0, bounds: rearBounds });
+    k.slab({ x: -1.68, y: 1.15, z: -1.75, w: 3.50, h: 8.60, d: 1.38, taperTopX: 0.80, taperTopZ: 0.78, shearZ: 0, topSlopeZ: -0.14, strataStep: 0.14, fissure: 0.11, chisel: 0.22, turfBlend: 0.38, turfMinY: 4.4, bounds: rearBounds });
+    k.slab({ x: 1.68, y: 1.15, z: -1.75, w: 3.50, h: 8.60, d: 1.38, taperTopX: 0.80, taperTopZ: 0.78, shearZ: 0, topSlopeZ: -0.14, strataStep: 0.14, fissure: 0.11, chisel: 0.22, turfBlend: 0.38, turfMinY: 4.4, bounds: rearBounds });
 
-    // Massive blocky stratified limestone cave-mouth buttresses (x <= -2.18 and x >= 2.18, z in [-1.25..1.12])
+    // Sculpted tapering stratified limestone cave-mouth buttresses (x <= -2.18 and x >= 2.18, z in [-1.25..1.12])
     const leftBounds = { ...allBounds, maxX: -2.18, maxZ: 1.12 };
     const rightBounds = { ...allBounds, minX: 2.18, maxZ: 1.12 };
-    k.slab({ x: -2.88, y: 1.55, z: -0.10, w: 1.48, h: 10.10, d: 2.42, taperTopX: 0.94, taperTopZ: 0.90, shearZ: -0.04, topSlopeZ: -0.08, strataStep: 0.11, fissure: 0.09, chisel: 0.15, turfBlend: 0.65, turfMinY: 5.9, bounds: leftBounds });
-    k.slab({ x: 2.88, y: 1.55, z: -0.10, w: 1.48, h: 10.10, d: 2.42, taperTopX: 0.94, taperTopZ: 0.90, shearZ: -0.04, topSlopeZ: -0.08, strataStep: 0.11, fissure: 0.09, chisel: 0.15, turfBlend: 0.65, turfMinY: 5.9, bounds: rightBounds });
+    k.slab({ x: -2.86, y: 1.05, z: -0.12, w: 1.44, h: 8.20, d: 2.38, taperTopX: 0.74, taperTopZ: 0.72, shearZ: -0.06, topSlopeX: 0.14, topSlopeZ: -0.16, strataStep: 0.14, fissure: 0.11, chisel: 0.22, turfBlend: 0.30, turfMinY: 4.3, bounds: leftBounds });
+    k.slab({ x: 2.86, y: 1.05, z: -0.12, w: 1.44, h: 8.20, d: 2.38, taperTopX: 0.74, taperTopZ: 0.72, shearZ: -0.06, topSlopeX: -0.14, topSlopeZ: -0.16, strataStep: 0.14, fissure: 0.11, chisel: 0.22, turfBlend: 0.30, turfMinY: 4.3, bounds: rightBounds });
 
-    // Massive projecting horizontally-stratified blocky limestone overhang brow overhead (y in [3.62..6.80])
-    const roofBounds = { ...allBounds, minY: 3.62 };
-    k.slab({ x: -1.90, y: 5.08, z: 0.14, w: 3.45, h: 2.90, d: 3.05, segX: 2, segY: 2, segZ: 2, rotY: 0.04, taperTopX: 0.92, taperTopZ: 0.86, shearZ: -0.08, topSlopeX: 0.06, topSlopeZ: -0.09, strataStep: 0.11, fissure: 0.08, chisel: 0.16, turfBlend: 0.76, turfMinY: 5.8, bounds: roofBounds });
-    k.slab({ x: 0.08, y: 5.22, z: 0.28, w: 3.35, h: 3.12, d: 2.96, segX: 2, segY: 2, segZ: 2, rotY: -0.03, taperTopX: 0.92, taperTopZ: 0.86, shearZ: -0.08, topSlopeX: -0.04, topSlopeZ: -0.09, strataStep: 0.11, fissure: 0.09, chisel: 0.16, turfBlend: 0.78, turfMinY: 6.0, bounds: roofBounds });
-    k.slab({ x: 1.95, y: 5.02, z: 0.12, w: 3.35, h: 2.80, d: 3.00, segX: 2, segY: 2, segZ: 2, rotY: 0.05, taperTopX: 0.92, taperTopZ: 0.86, shearZ: -0.08, topSlopeX: -0.07, topSlopeZ: -0.09, strataStep: 0.11, fissure: 0.08, chisel: 0.16, turfBlend: 0.76, turfMinY: 5.7, bounds: roofBounds });
+    // Tapered, organically stepped karst crag brow overhead (y in [3.52..5.15], NO flat square tabletop!)
+    const roofBounds = { ...allBounds, minY: 3.52 };
+    k.slab({ x: -1.78, y: 4.18, z: -0.06, w: 3.10, h: 1.38, d: 2.75, segX: 3, segY: 2, segZ: 3, rotY: 0.08, taperTopX: 0.72, taperTopZ: 0.68, shearZ: -0.12, topSlopeX: 0.16, topSlopeZ: -0.18, strataStep: 0.15, fissure: 0.12, chisel: 0.24, turfBlend: 0.42, turfMinY: 4.35, bounds: roofBounds });
+    k.slab({ x: 0.06, y: 4.34, z: 0.04, w: 3.15, h: 1.62, d: 2.82, segX: 3, segY: 2, segZ: 3, rotY: -0.05, taperTopX: 0.68, taperTopZ: 0.66, shearZ: -0.10, topSlopeX: -0.05, topSlopeZ: -0.16, strataStep: 0.15, fissure: 0.12, chisel: 0.25, turfBlend: 0.45, turfMinY: 4.45, bounds: roofBounds });
+    k.slab({ x: 1.82, y: 4.12, z: -0.08, w: 3.05, h: 1.32, d: 2.70, segX: 3, segY: 2, segZ: 3, rotY: 0.07, taperTopX: 0.72, taperTopZ: 0.68, shearZ: -0.12, topSlopeX: -0.16, topSlopeZ: -0.18, strataStep: 0.15, fissure: 0.11, chisel: 0.24, turfBlend: 0.40, turfMinY: 4.30, bounds: roofBounds });
 
     // Deep blocky limestone apron below alcove floor (y in [-3.50..0.02]) so cave never floats
     const floorBounds = { ...allBounds, maxY: 0.02 };

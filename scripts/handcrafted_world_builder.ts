@@ -722,24 +722,100 @@ function gradeMontaillouGateRoads(
   }
 }
 
-// Smooth post-relaxation Gorges de la Frau North Rim highway ramp from East Arch Y-junction (672.5, 276) -> Sunken Abbey road (672.5, 250)
+// Smooth post-relaxation Gorges de la Frau North Rim highway ramp + continuous multi-tiered karst rock walls on BOTH sides of the causeway & gorge!
 function gradeGorgesNorthRimExit(ctx: GeneratorContext): void {
-  const hStart = 25.0, zStart = 276.0, zEnd = 250.0, rx = 672.5;
-  const hEnd = clamp(getH(ctx, rx, zEnd), hStart - 2.0, hStart + 8.0);
-  for (let gz = Math.round(zEnd); gz <= Math.round(zStart - 1); gz++) {
-    for (let gx = Math.round(rx - 2.5); gx <= Math.round(rx + 2.5); gx++) {
-      if (gx >= 670) ctx.padLock[gz * ctx.W + gx] = 0;
+  const hStart = 25.0, zStart = 276.0, zEnd = 238.0, hLedge = 17.8;
+  const hEnd = clamp(getH(ctx, 673.0, zEnd), 29.0, 34.0);
+  // Gently bow North Rim highway slightly East (673.2 -> 676.6 -> 673.0) so a full ~6.5m sculpted rock cliff rises between the mid-cliff smuggler ledge (x=666) & upper road!
+  const rxAt = (pz: number) => {
+    const belly = smoothstep(276.0, 267.0, pz) * smoothstep(238.0, 248.0, pz);
+    return 673.1 + 3.5 * belly;
+  };
+  const pyAt = (pz: number) => lerp(hStart, hEnd, clamp((zStart - pz) / (zStart - zEnd), 0, 1));
+  // Clear old pre-relaxation road paint / soft locks across the shifted corridor before stamping the canonical road & cliff walls
+  for (let gz = Math.round(zEnd); gz <= Math.round(zStart - 2); gz++) {
+    const rx = rxAt(gz);
+    for (let gx = 668; gx <= Math.round(rx + 3.5); gx++) {
+      const idx = gz * ctx.W + gx;
+      if (ctx.tileType[idx] === 8) continue;
+      ctx.padLock[idx] = 0;
+      if (gx < rx - 2.2) { ctx.roadMask[idx] = 0; if (ctx.tileType[idx] === 5) ctx.tileType[idx] = 7; }
     }
   }
-  const steps = 40;
+  const steps = 64;
   for (let s = 0; s <= steps; s++) {
-    const t = s / steps, pz = lerp(zStart, zEnd, t), py = lerp(hStart, hEnd, t);
-    gradeBridgeAbutment(ctx, rx, pz, py, 2.55, 4.6, true, true);
-    paintRoadDisc(ctx, rx, pz, 1.9, 5, true);
-    for (let gz = Math.max(2, Math.floor(pz - 2.6)); gz <= Math.min(ctx.D - 3, Math.ceil(pz + 2.6)); gz++) {
-      for (let gx = Math.max(670, Math.floor(rx - 2.6)); gx <= Math.min(ctx.W - 3, Math.ceil(rx + 2.6)); gx++) {
-        if (ctx.tileType[gz * ctx.W + gx] === 7) ctx.tileType[gz * ctx.W + gx] = 0;
+    const t = s / steps, pz = lerp(zStart, zEnd, t), rx = rxAt(pz), py = pyAt(pz);
+    gradeBridgeAbutment(ctx, rx, pz, py, 2.35, 2.8, true, true, true);
+    paintRoadDisc(ctx, rx, pz, 1.85, 5, true);
+    for (let gz = Math.max(2, Math.floor(pz - 2.4)); gz <= Math.min(ctx.D - 3, Math.ceil(pz + 2.4)); gz++) {
+      for (let gx = Math.max(669, Math.floor(rx - 2.3)); gx <= Math.min(ctx.W - 3, Math.ceil(rx + 2.3)); gx++) {
+        if (ctx.tileType[gz * ctx.W + gx] === 7) ctx.tileType[gz * ctx.W + gx] = ctx.roadMask[gz * ctx.W + gx] ? 5 : 0;
       }
+    }
+  }
+  // 1. Left / Inner East Canyon Rock Wall (z = 238..273, between river/mid-cliff ledge & North Rim road — ZERO razor fin, ZERO bare terrain!)
+  for (let gz = 238; gz <= 273; gz++) {
+    const rx = rxAt(gz), py = pyAt(gz), xRoadW = rx - 2.4;
+    if (gz >= 253) {
+      // Mid-cliff ledge (x=666, h=17.8m) -> Upper North Rim road (xRoadW ~ 674.2, py = 25..30.5m) across ~6.5m sloped karst rock!
+      const idx667 = gz * ctx.W + 667;
+      if (ctx.tileType[idx667] !== 8 && ctx.rivers.waterDistGrid[idx667] >= 1.2) {
+        ctx.height[idx667] = hLedge + 0.12; ctx.padLock[idx667] = 2;
+      }
+      for (let gx = 668; gx <= Math.floor(xRoadW); gx++) {
+        const idx = gz * ctx.W + gx;
+        if (ctx.tileType[idx] === 8 || ctx.rivers.waterDistGrid[idx] < 1.2) continue;
+        const u = clamp((gx - 667.4) / Math.max(1.5, xRoadW - 667.4), 0, 1);
+        ctx.height[idx] = lerp(hLedge + 0.55, py - 0.30, u);
+        ctx.tileType[idx] = 7; ctx.roadMask[idx] = 0; ctx.padLock[idx] = 2;
+      }
+    } else {
+      // North of North Gorge Timber Trestle landing (z = 238..252): smooth transition into full-height ~13m-wide canyon cliff plunging to river!
+      const ledgeFade = smoothstep(246.5, 252.5, gz);
+      const bankFloor = ctx.rivers.nearestSample(656, gz).sample.y + 0.85;
+      for (let gx = 659; gx <= Math.floor(xRoadW); gx++) {
+        const idx = gz * ctx.W + gx;
+        if (ctx.tileType[idx] === 8) continue;
+        const uFull = clamp((gx - 659.2) / Math.max(2.0, xRoadW - 659.2), 0, 1);
+        const hFull = lerp(bankFloor, py - 0.30, uFull);
+        let hTier = hFull;
+        if (gx <= 665) hTier = lerp(bankFloor, hLedge - 0.10, clamp((gx - 659.2) / 5.5, 0, 1));
+        else if (gx <= 667) hTier = hLedge;
+        else hTier = lerp(hLedge + 0.55, py - 0.30, clamp((gx - 667.4) / Math.max(1.5, xRoadW - 667.4), 0, 1));
+        ctx.height[idx] = lerp(hFull, hTier, ledgeFade);
+        ctx.tileType[idx] = 7; ctx.roadMask[idx] = 0; ctx.padLock[idx] = 2;
+      }
+    }
+  }
+  // 2. Right / Outer East Mountain Rock Wall (z = 236..298, rising ~14-16m horizontally at slope ~1.45m/m — ZERO sunken moat, ZERO 10m stretched curtain!)
+  for (let gz = 236; gz <= 298; gz++) {
+    const xToe = gz <= 276 ? rxAt(gz) + 2.5 : 679.4;
+    const hToe = gz <= 276 ? pyAt(gz) : Math.max(19.5, getH(ctx, 677.2, gz));
+    const xCrest = 696.5;
+    const hCrest = Math.max(hToe + 16.5, getH(ctx, 697, gz));
+    for (let gx = Math.ceil(xToe); gx <= Math.floor(xCrest); gx++) {
+      const idx = gz * ctx.W + gx;
+      if (ctx.tileType[idx] === 8 || ctx.roadMask[idx]) continue;
+      const u = clamp((gx - xToe) / Math.max(4.0, xCrest - xToe), 0, 1);
+      const uMod = clamp(u + 0.035 * Math.sin(u * Math.PI * 2 + gz * 0.14), 0, 1);
+      ctx.height[idx] = lerp(hToe + 0.15, hCrest, uMod);
+      ctx.padLock[idx] = 2;
+      if (gx >= Math.ceil(xToe + 1.3)) ctx.tileType[idx] = 7;
+    }
+  }
+  // 3. West Canyon Rim Cliff Face (z = 236..302, x = 643..653 — ~8m horizontal karst slope down to river, preserving West Arch Promontory at z=274..278!)
+  for (let gz = 236; gz <= 302; gz++) {
+    const archKeep = 1 - smoothstep(2.2, 5.5, Math.abs(gz - 276.0));
+    const xRim = lerp(643.5, 648.2, archKeep);
+    const hRimLocal = Math.max(25.0, getH(ctx, 640, gz));
+    const bankFloor = ctx.rivers.nearestSample(656, gz).sample.y + 0.85;
+    for (let gx = Math.ceil(xRim); gx <= 654; gx++) {
+      const idx = gz * ctx.W + gx;
+      if (ctx.tileType[idx] === 8) continue;
+      if (archKeep > 0.75 && gx <= 648) continue;
+      const u = clamp((gx - xRim) / Math.max(2.0, 653.5 - xRim), 0, 1);
+      ctx.height[idx] = lerp(hRimLocal, bankFloor, u);
+      ctx.tileType[idx] = 7; ctx.roadMask[idx] = 0; ctx.padLock[idx] = 2;
     }
   }
 }
@@ -2255,9 +2331,8 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
   {
     const s = sites.gorges_de_la_frau;
     const gcX = 656.0, gcZ = 278.0, hRim = 25.0, hLedge = 17.8, hAlcove = 19.65;
-    // 1. Sculpt sheer West & East canyon rims rising above the foaming river floor (East rim set back at gcX+26.0 so mid-cliff ledges & eastRamp stay 100% unburied!)
-    flattenRect(ctx.height, ctx.W, ctx.D, gcX - 18.0, gcZ, 9.0, 32.0, hRim, 7.5, ctx.rivers, ctx.padLock);
-    flattenRect(ctx.height, ctx.W, ctx.D, gcX + 26.0, gcZ - 8.0, 7.5, 24.0, hRim, 4.8, ctx.rivers, ctx.padLock);
+    // 1. Sculpt sheer West canyon rim (pulled back to gcX-23 so a full ~8m sculpted karst wall drops to the river) — no sunken East moat!
+    flattenRect(ctx.height, ctx.W, ctx.D, gcX - 23.0, gcZ, 7.5, 32.0, hRim, 5.0, ctx.rivers, ctx.padLock);
     // East Arch Bridge landing pad + Y-junction apron connecting the East end of the arch bridge (x=665.5, z=276) seamlessly to the North rim trail & eastRamp
     flattenRect(ctx.height, ctx.W, ctx.D, gcX + 14.5, gcZ - 2.0, 5.5, 2.4, hRim, 3.2, ctx.rivers, ctx.padLock);
     flattenRect(ctx.height, ctx.W, ctx.D, gcX + 16.5, gcZ - 5.0, 2.6, 3.6, hRim, 3.0, ctx.rivers, ctx.padLock);
@@ -2306,19 +2381,28 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
         paintRoadDisc(ctx, px, pz, 1.7, 5, true);
       }
     }
-    // Explicitly carve & lock (padLock=2) the mid-cliff East smuggler bench & narrow trestle chasm notches (strictly under trestle mid-spans!)
+    // Explicitly carve & lock (padLock=2) the lower East canyon rock wall (x=660..664, eliminating the 29m freestanding fin!) + mid-cliff smuggler bench & trestle chasm notches!
     for (let gz = Math.round(gcZ - 26); gz <= Math.round(gcZ + 34); gz++) {
       const inArchLanding = gz >= Math.round(gcZ - 3.4) && gz <= Math.round(gcZ + 0.4);
       const inSouthTrestle = gz >= 294 && gz <= 299;
       const inNorthTrestle = gz >= 257 && gz <= 261;
-      for (let gx = Math.round(gcX + 9.0); gx <= Math.round(gcX + 11.5); gx++) {
+      for (let gx = Math.round(gcX + 3.0); gx <= Math.round(gcX + 11.5); gx++) {
         if (inArchLanding) continue;
         const idx = gz * ctx.W + gx;
-        if (ctx.tileType[idx] === 8 || ctx.rivers.waterDistGrid[idx] < 1.4) continue;
+        if (ctx.tileType[idx] === 8) continue;
         const inGap = (inSouthTrestle || inNorthTrestle) && gx <= 666;
-        ctx.height[idx] = inGap ? hLedge - 3.6 : hLedge - 0.10;
-        ctx.padLock[idx] = 2;
-        if (!inGap && gx >= 665 && gx <= 667) ctx.tileType[idx] = 5;
+        if (gx <= 664) {
+          const u = clamp((gx - 659.5) / 5.0, 0, 1);
+          const bankFloor = ctx.rivers.nearestSample(656, gz).sample.y + 0.85;
+          const topH = inGap ? hLedge - 3.8 : hLedge - 0.15;
+          ctx.height[idx] = lerp(bankFloor, topH, u);
+          ctx.tileType[idx] = 7; ctx.roadMask[idx] = 0; ctx.padLock[idx] = 2;
+        } else {
+          if (ctx.rivers.waterDistGrid[idx] < 1.4) continue;
+          ctx.height[idx] = inGap ? hLedge - 3.6 : hLedge - 0.10;
+          ctx.padLock[idx] = 2;
+          if (!inGap && gx >= 665 && gx <= 667) ctx.tileType[idx] = 5;
+        }
       }
     }
     // Lock a monotonic, paved junction terrace at z = 291..294, x = 666..677 keeping every |dy| <= 0.53m (< MAX_STEP_DELTA_Y 0.65m) from eastRamp (19.35m) to stair foot & South trestle!
@@ -2349,9 +2433,9 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
       }
     }
     // Grade West Arch Rim approach & trail along West Rim up to x = 648.0 (meeting West deck of natural arch bridge)
-    for (let dz = -18; dz <= 18; dz += 2) paintRoadDisc(ctx, gcX - 13.5, gcZ + dz, 1.5, 5, true);
-    for (let dx = -14; dx <= -8; dx += 1) {
-      flattenDisc(ctx.height, ctx.W, ctx.D, gcX + dx, gcZ - 2.0, hRim, 2.2, 3.5, ctx.rivers, ctx.padLock);
+    for (let dz = -18; dz <= 18; dz += 2) paintRoadDisc(ctx, gcX - 15.0, gcZ + dz, 1.5, 5, true);
+    for (let dx = -15; dx <= -8; dx += 1) {
+      flattenDisc(ctx.height, ctx.W, ctx.D, gcX + dx, gcZ - 2.0, hRim, 2.2, 3.2, ctx.rivers, ctx.padLock);
       paintRoadDisc(ctx, gcX + dx, gcZ - 2.0, 1.65, 5, true);
     }
     // 2. Massive Walkable High Natural Limestone Rock Arch Bridge spanning high across the top of the canyon (+38mm proud rim threshold, 0 rim poke!)
@@ -2369,10 +2453,10 @@ function buildRemainingPois(ctx: GeneratorContext, sites: Record<string, RegionS
     }
     placeInst(ctx, 'kit_canyon_natural_arch_bridge', archX, archZ, 0, archSc, 'gorges_de_la_frau', 'Gorges de la Frau Natural Rock Arch Bridge', { yOverride: +(hRim - 0.10 * archSc + 0.038).toFixed(3), skipOcc: true });
     ctx.occ.addClearBox(archX, archZ, 0, 11.2, 2.6, 'bridge');
-    // Dense Pyrenean pine & autumn shrub groves crowning West rim and strictly EAST of the canyon/ramp plateau (ZERO trees on ledges, stairs or trails!)
-    placeFramingGrove(ctx, 'gorges_de_la_frau', gcX - 18, gcZ - 14, 3, 28, 36, 0.18);
-    placeFramingGrove(ctx, 'gorges_de_la_frau', gcX - 18, gcZ + 14, 3, 24, 28, 0.22);
-    placeFramingGrove(ctx, 'gorges_de_la_frau', gcX + 28, gcZ - 10, 4, 24, 34, 0.16, -Math.PI * 0.45, Math.PI * 0.45);
+    // Dense Pyrenean pine & autumn shrub groves crowning West rim and strictly EAST of the mountain crest (ZERO trees on ledges, cliffs or trails!)
+    placeFramingGrove(ctx, 'gorges_de_la_frau', gcX - 20, gcZ - 14, 3, 28, 36, 0.18);
+    placeFramingGrove(ctx, 'gorges_de_la_frau', gcX - 20, gcZ + 14, 3, 24, 28, 0.22);
+    placeFramingGrove(ctx, 'gorges_de_la_frau', gcX + 42, gcZ - 10, 4, 22, 32, 0.16, -Math.PI * 0.45, Math.PI * 0.45);
     // 4. Multi-Tiered Walkable Cliffside Smuggler Ledge Pathway, Stone Steps, Timber Trestle Footbridges & Recessed Cave Alcove!
     // Mid-cliff walkable ledges aligned at x = gcX + 10.0 (666.0) facing west over the foaming river (+Z parapet turned toward -X via yaw = -Math.PI/2)
     for (const lz of [gcZ - 14.0, gcZ - 9.2, gcZ + 13.2, gcZ + 23.6, gcZ + 28.4]) {
