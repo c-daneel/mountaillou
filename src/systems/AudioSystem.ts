@@ -141,7 +141,7 @@ export class AudioSystem {
       else { oldAudio?.pause(); this.fadingAudio = null; this.fadeRaf = 0; }
     };
     this.fadeRaf = requestAnimationFrame(step);
-    if (gameStore.state.activeModal === 'settings') gameStore.emitChange();
+    if (gameStore.isWindowOpen('settings')) gameStore.emitChange();
   }
   public playSfx(kind: SfxKind): void {
     if (kind === 'click') return;

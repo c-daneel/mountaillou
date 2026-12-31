@@ -15,6 +15,8 @@ import { questSystem } from '../systems/QuestSystem';
 import { statusSystem } from '../systems/StatusSystem';
 import { renderInlineItemThumb } from './itemIcon';
 import { shortItemName, shortUnitName } from './nameFormat';
+import { HUD_DOCK_ZONES, type WorkspaceLayoutManager } from './WorkspaceLayout';
+import type { HudDockSlot, HudGroupId } from '../core/types';
 
 const shortHero = (name: string) => shortUnitName(name, true);
 const onClick = (root: HTMLElement, sel: string, fn: (el: HTMLElement) => void) =>
@@ -28,10 +30,11 @@ const toggleCameraFollow = () => {
 export class HudView {
   private mobileMenuOpen = false; private mobileCombatTab: 'skills' | 'items' | 'party' = 'skills';
   private mobileBoardPeek = false; private mobileFoesOpen = false;
-  constructor(private readonly combatCtrl: CombatController, private readonly explorationCtrl: ExplorationController, private readonly streamer: WorldStreamer) {}
+  constructor(private readonly combatCtrl: CombatController, private readonly explorationCtrl: ExplorationController, private readonly streamer: WorldStreamer, private readonly workspace: WorkspaceLayoutManager) {}
   public closeMobileMenu(): void { this.mobileMenuOpen = false; }
 
   public renderExploration(container: HTMLElement): void {
+    if (this.workspace.isDraggingHud()) return;
     const state = gameStore.state, data = getCachedGameData();
     const region = data?.world.regions.find((r) => r.id === state.currentRegionId), regionCfg = getRegionConfig(state.currentRegionId);
     const interior = data && isInteriorZone(state.zone) ? getInteriorMeta(state.zone, data.world) : null;
@@ -44,6 +47,7 @@ export class HudView {
     const timeInfo = formatTimeOfDay(state.timeOfDayHours);
     const disguised = state.party.some((h) => ITEM_REGISTRY[h.armorId]?.passiveId === 'yellow_cross_disguise');
     const suspTier = getSuspicionTier(state.inquisitionSuspicion, disguised);
+    const openSet = new Set(state.openWindows);
     const partyHtml = state.party.map((h, i) => {
       const pct = Math.max(0, Math.min(100, Math.round((h.hp / h.maxHp) * 100))), band = getHeroBand(h.hp, h.maxHp, h.classId);
       const xpNext = getXpForNextLevel(h.level), xpPct = h.level >= 5 ? 100 : Math.max(0, Math.min(100, Math.round((h.xp / Math.max(1, xpNext)) * 100)));
@@ -52,32 +56,55 @@ export class HudView {
         <div style="display:flex;align-items:center;justify-content:space-between;gap:4px"><span style="font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${HERO_CLASSES[h.classId].portraitEmoji} ${shortHero(h.name)}${h.wellFed ? '🍖' : ''}</span><span class="party-chip-lvl" title="${xpTip}"><b>Lv${h.level}</b><span class="party-chip-xp-track"><i class="party-chip-xp-fill" style="width:${xpPct}%"></i></span></span></div>
         <div class="hp-bar-track hp-bar-banded"><div class="hp-bar-fill" style="width:${pct}%;background:${band.badgeColor}"></div><i class="hp-notch" style="left:33.3%"></i><i class="hp-notch" style="left:66.6%"></i></div><div class="party-chip-meta"><span>${h.hp}/${h.maxHp}</span><span class="party-chip-vigor" style="color:${band.badgeColor};font-weight:700">${band.label}</span></div></div>`;
     }).join('');
-    container.innerHTML = `<div class="hud-top">
-      <div class="panel region-pill ui-interactive" id="hud-region-btn" title="Open World Map (M)"><div class="region-name font-display">${interior ? interior.name : region?.name ?? 'Montaillou'}</div><div class="region-meta">${interior ? `Inside • ${region?.name ?? interior.parentRegion}` : regionCfg.dangerLevel} • Hearths ${state.cleansedHearths.length}/7 • 💰 ${state.gold}g</div></div>
-      <div class="hud-top-right">
-        ${interior ? `<button class="btn btn-sm btn-primary ui-interactive" id="hud-exit-interior-btn" title="Step back outside">🚪 Exit</button>` : ''}
-        ${activeQuest ? `<div class="panel quest-tracker-box ui-interactive" id="hud-quest-box" title="Open Journal (J)">
-          <div style="font-size:10px;text-transform:uppercase;color:var(--accent);font-weight:700">Active Quest</div>
-          <div style="font-size:12.5px;font-weight:700;margin-top:2px" data-no-i18n="1">${activeQuest.title}</div>
-          <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;line-height:1.3" data-no-i18n="1">${nextObj || activeQuest.summary.slice(0, 65)}</div></div>` : ''}
-        <button class="btn btn-sm ui-interactive" id="hud-time-btn" title="${timeInfo.label}${timeInfo.curfew ? ' — Market stalls shuttered; secret foganhos active' : ''} (Click for Camp & Time)">${timeInfo.icon} ${timeInfo.clock}</button>
-        <button class="btn btn-sm ui-interactive" id="hud-susp-btn" title="Inquisition Suspicion: ${suspTier.label} — ${suspTier.desc} (Click for Tribunal & Ostals)" style="border-color:${suspTier.color};color:${suspTier.color}">⚖️ ${state.inquisitionSuspicion}%</button>
-        <button class="btn btn-sm ui-interactive" id="hud-map-btn" title="Open World Map (M)" aria-label="Open World Map">🗺️</button>
-        <button class="btn btn-sm ui-interactive" id="hud-focus-btn" title="Center Camera on Party (Space)" aria-label="Center Camera on Party">🧭</button>
-        <button class="btn btn-sm ${state.settings.cameraFollowOnMove ? 'btn-primary' : ''} ui-interactive" id="hud-cam-follow-btn" title="Recenter Camera on Move: ${state.settings.cameraFollowOnMove ? 'ON' : 'OFF'} (Click to toggle)" aria-label="Toggle Recenter Camera on Move" aria-pressed="${state.settings.cameraFollowOnMove ? 'true' : 'false'}">${state.settings.cameraFollowOnMove ? '🎯' : '🔓'}</button>
-        <button class="btn btn-sm ui-interactive" id="hud-save-btn" title="Save Chronicle">💾</button>
-        <button class="btn btn-sm ui-interactive" id="hud-mute-btn" title="${track ? `Now Playing: ${track.title}` : 'Toggle Music'}">${state.settings.musicMuted ? '🔇' : '🎵'}</button>
-      </div></div>
-      <div class="hud-bottom">
-        <div class="party-strip ui-interactive">${partyHtml}</div>
-        <div class="panel desktop-action-dock ui-interactive">
-          <button class="btn btn-sm" data-open-modal="bag" title="Bag & Party (I / B)">🎒 Bag</button><button class="btn btn-sm" data-open-modal="journal" title="Journal & Codex (J)">📜 Journal</button><button class="btn btn-sm" data-open-modal="map" title="World Map (M)">🗺️ Map</button>
-          <button class="btn btn-sm" id="desk-skirmish-btn" title="Start Nearest Skirmish">⚔️ Fight</button><button class="btn btn-sm" id="desk-camp-btn" title="Rest at Camp & Campfire Banter">🔥 Rest</button><button class="btn btn-sm" data-open-modal="settings" title="Settings & Themes">⚙️ Settings</button></div>
-        <div class="mobile-menu-wrap ui-interactive">${this.mobileMenuOpen ? `<div class="panel mobile-menu-popover" id="mobile-menu-popover">
-          <button class="btn" data-open-modal="bag">🎒 Party & Bag</button><button class="btn" data-open-modal="journal">📜 Journal, Bestiary & Books</button><button class="btn" data-open-modal="map">🗺️ World Map & Travel</button>
-          <button class="btn" id="mob-skirmish-btn">⚔️ Engage Nearby Foe</button><button class="btn" id="mob-camp-btn">🔥 Camp & Rest</button><button class="btn" id="mob-save-btn">💾 Save Chronicle</button><button class="btn btn-primary" data-open-modal="settings">⚙️ Settings & Themes</button></div>` : ''}
-          <button class="btn btn-primary mobile-menu-trigger" id="mobile-menu-toggle" aria-expanded="${this.mobileMenuOpen ? 'true' : 'false'}">${this.mobileMenuOpen ? '✕' : '☰ Menu'}</button></div>
-      </div>`;
+    const wrapWidget = (id: HudGroupId, inner: string, extraCls = '') => {
+      const place = state.settings.uiLayout.hud[id];
+      const freeStyle = place?.zone === 'free' ? ` style="position:fixed;left:${Math.round((place.xPct ?? 0.5) * 1000) / 10}%;top:${Math.round((place.yPct ?? 0.5) * 1000) / 10}%"` : '';
+      return `<div class="hud-widget ${extraCls} ui-interactive" data-hud-group="${id}"${freeStyle}><button type="button" class="hud-drag-grip" data-hud-grip="${id}" title="Drag to move or click to dock">⋮⋮</button>${inner}</div>`;
+    };
+    const widgets: Array<[HudGroupId, string]> = [
+      ['region', wrapWidget('region', `<div style="display:flex;align-items:center;gap:6px"><div class="panel region-pill" id="hud-region-btn" title="Open World Map (M)">
+        <div class="region-name font-display">${interior ? interior.name : region?.name ?? 'Montaillou'}</div>
+        <div class="region-meta">${interior ? `Inside • ${region?.name ?? interior.parentRegion}` : regionCfg.dangerLevel} • Hearths ${state.cleansedHearths.length}/7 • 💰 ${state.gold}g</div></div>
+        ${interior ? '<button class="btn btn-sm btn-primary" id="hud-exit-interior-btn" title="Step back outside">🚪 Exit</button>' : ''}</div>`)],
+      ['quest', activeQuest ? wrapWidget('quest', `<div class="panel quest-tracker-box" id="hud-quest-box" title="Open Journal (J)">
+        <div style="font-size:10px;text-transform:uppercase;color:var(--accent);font-weight:700">Active Quest</div>
+        <div style="font-size:12.5px;font-weight:700;margin-top:2px" data-no-i18n="1">${activeQuest.title}</div>
+        <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;line-height:1.3" data-no-i18n="1">${nextObj || activeQuest.summary.slice(0, 65)}</div></div>`)
+        : (state.hudEditMode ? wrapWidget('quest', '<div class="panel quest-tracker-box" id="hud-quest-box"><div style="font-size:10px;text-transform:uppercase;color:var(--accent);font-weight:700">Active Quest</div><div style="font-size:11px;color:var(--text-muted)">No active quest</div></div>') : '')],
+      ['status', wrapWidget('status', `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <button class="btn btn-sm ${openSet.has('camp') ? 'btn-primary' : ''}" id="hud-time-btn" title="${timeInfo.label}${timeInfo.curfew ? ' — Market stalls shuttered; secret foganhos active' : ''} (Click for Camp & Time)">${timeInfo.icon} ${timeInfo.clock}</button>
+        <button class="btn btn-sm" id="hud-susp-btn" title="Inquisition Suspicion: ${suspTier.label} — ${suspTier.desc} (Click for Tribunal & Ostals)" style="border-color:${suspTier.color};color:${suspTier.color}">⚖️ ${state.inquisitionSuspicion}%</button>
+        <button class="btn btn-sm ${openSet.has('map') ? 'btn-primary' : ''}" id="hud-map-btn" title="Open World Map (M)" aria-label="Open World Map">🗺️</button>
+        <button class="btn btn-sm" id="hud-focus-btn" title="Center Camera on Party (Space)" aria-label="Center Camera on Party">🧭</button>
+        <button class="btn btn-sm ${state.settings.cameraFollowOnMove ? 'btn-primary' : ''}" id="hud-cam-follow-btn" title="Recenter Camera on Move: ${state.settings.cameraFollowOnMove ? 'ON' : 'OFF'} (Click to toggle)" aria-label="Toggle Recenter Camera on Move" aria-pressed="${state.settings.cameraFollowOnMove ? 'true' : 'false'}">${state.settings.cameraFollowOnMove ? '🎯' : '🔓'}</button>
+        <button class="btn btn-sm" id="hud-save-btn" title="Save Chronicle">💾</button>
+        <button class="btn btn-sm" id="hud-mute-btn" title="${track ? `Now Playing: ${track.title}` : 'Toggle Music'}">${state.settings.musicMuted ? '🔇' : '🎵'}</button>
+        <button class="btn btn-sm ${state.hudEditMode ? 'btn-primary' : ''}" id="hud-layout-edit-btn" title="Customize HUD & Notification Layout" aria-label="Edit HUD Layout">📐</button></div>`)],
+      ['party', wrapWidget('party', `<div class="party-strip">${partyHtml}</div>`)],
+      ['actions', wrapWidget('actions', `<div class="panel desktop-action-dock">
+        <button class="btn btn-sm ${openSet.has('bag') ? 'btn-primary' : ''}" data-open-modal="bag" title="Bag & Party (I / B)">🎒 Bag</button>
+        <button class="btn btn-sm ${openSet.has('journal') ? 'btn-primary' : ''}" data-open-modal="journal" title="Journal & Codex (J)">📜 Journal</button>
+        <button class="btn btn-sm ${openSet.has('map') ? 'btn-primary' : ''}" data-open-modal="map" title="World Map (M)">🗺️ Map</button>
+        <button class="btn btn-sm" id="desk-skirmish-btn" title="Start Nearest Skirmish">⚔️ Fight</button>
+        <button class="btn btn-sm ${openSet.has('camp') ? 'btn-primary' : ''}" id="desk-camp-btn" title="Rest at Camp & Campfire Banter">🔥 Rest</button>
+        <button class="btn btn-sm ${openSet.has('settings') ? 'btn-primary' : ''}" data-open-modal="settings" title="Settings & Themes">⚙️ Settings</button></div>`)],
+    ];
+    const zoneBuckets = Object.fromEntries(HUD_DOCK_ZONES.map((z) => [z, [] as string[]])) as Record<HudDockSlot, string[]>;
+    const freeItems: string[] = [];
+    for (const [id, html] of widgets) {
+      if (!html) continue;
+      const z = state.settings.uiLayout.hud[id]?.zone ?? 'top-left';
+      if (z === 'free') freeItems.push(html); else (zoneBuckets[z] ?? zoneBuckets['top-left']).push(html);
+    }
+    const mobileMenuHtml = `<div class="mobile-menu-wrap ui-interactive">${this.mobileMenuOpen ? `<div class="panel mobile-menu-popover" id="mobile-menu-popover">
+      <button class="btn" data-open-modal="bag">🎒 Party & Bag</button><button class="btn" data-open-modal="journal">📜 Journal, Bestiary & Books</button><button class="btn" data-open-modal="map">🗺️ World Map & Travel</button>
+      <button class="btn" id="mob-skirmish-btn">⚔️ Engage Nearby Foe</button><button class="btn" id="mob-camp-btn">🔥 Camp & Rest</button><button class="btn" id="mob-save-btn">💾 Save Chronicle</button><button class="btn btn-primary" data-open-modal="settings">⚙️ Settings & Themes</button></div>` : ''}
+      <button class="btn btn-primary mobile-menu-trigger" id="mobile-menu-toggle" aria-expanded="${this.mobileMenuOpen ? 'true' : 'false'}">${this.mobileMenuOpen ? '✕' : '☰ Menu'}</button></div>`;
+    zoneBuckets['bottom-right'].push(mobileMenuHtml);
+    const editBannerHtml = state.hudEditMode ? `<div class="panel hud-edit-banner ui-interactive" id="hud-edit-banner"><span>📐 <strong>HUD Layout Mode</strong> — Drag any block or click ⋮⋮ to dock (including 🔔 Notifications)</span>
+      <div style="display:flex;gap:5px;flex-wrap:wrap"><button class="btn btn-sm" id="hud-edit-test-notif-btn">🔔 Test Popup</button><button class="btn btn-sm" id="hud-edit-reset-btn">↺ Reset All</button><button class="btn btn-sm btn-primary" id="hud-edit-done-btn">✓ Done</button></div></div>` : '';
+    container.innerHTML = `<div class="hud-grid-root ${state.hudEditMode ? 'hud-edit-active' : ''}">${HUD_DOCK_ZONES.map((z) => `<div class="hud-dock-zone" data-hud-zone="${z}">${zoneBuckets[z].join('')}</div>`).join('')}<div class="hud-free-layer">${freeItems.join('')}</div>${editBannerHtml}</div>`;
+    container.querySelectorAll<HTMLElement>('.hud-widget[data-hud-group]').forEach((el) => this.workspace.bindHudWidgetDrag(el, el.dataset.hudGroup as HudGroupId));
     onClick(container, '#hud-exit-interior-btn', () => { if (!interior) return; gameStore.setZone('overworld', interior.exitX, interior.exitZ, interior.parentRegion); gameStore.notifyToast('Stepped back outside.', 'info'); });
     onClick(container, '#hud-region-btn, #hud-map-btn', () => { gameStore.setModal('map'); });
     onClick(container, '#hud-time-btn', () => { gameStore.setModal('camp'); });
@@ -87,6 +114,10 @@ export class HudView {
     onClick(container, '#hud-cam-follow-btn', toggleCameraFollow);
     onClick(container, '#hud-save-btn, #mob-save-btn', () => { this.mobileMenuOpen = false; audioSystem.playSfx('hearth'); gameStore.save(); });
     onClick(container, '#hud-mute-btn', () => gameStore.toggleMusicMute());
+    onClick(container, '#hud-layout-edit-btn', () => gameStore.setHudEditMode(!gameStore.state.hudEditMode));
+    onClick(container, '#hud-edit-done-btn', () => gameStore.setHudEditMode(false));
+    onClick(container, '#hud-edit-reset-btn', () => gameStore.resetUiWorkspaceLayout());
+    onClick(container, '#hud-edit-test-notif-btn', () => gameStore.notifyToast('🔔 Notification popup preview — dock anywhere!', 'quest'));
     onClick(container, '[data-party-idx]', (el) => { gameStore.selectHero(Number(el.dataset.partyIdx)); });
     onClick(container, '[data-open-modal]', (el) => { this.mobileMenuOpen = false; gameStore.setModal(el.dataset.openModal as 'bag' | 'journal' | 'map' | 'settings'); });
     onClick(container, '#desk-skirmish-btn, #mob-skirmish-btn', () => {

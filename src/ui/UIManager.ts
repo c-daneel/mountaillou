@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { eventBus } from '../core/eventBus';
-import { gameStore } from '../core/gameState';
+import { gameStore, isWindowPanel } from '../core/gameState';
 import { getLang, localizeDom, trText } from '../core/i18n';
+import type { WindowPanelId } from '../core/types';
 import { getActiveHeroAbilities, getHeroFreeAbility } from '../data/classes';
 import type { CombatController } from '../engine/CombatController';
 import type { ExplorationController } from '../engine/ExplorationController';
@@ -14,6 +15,7 @@ import { HudView } from './HudView';
 import { ModalsView } from './ModalsView';
 import { PartySelectView } from './PartySelectView';
 import { SettingsView } from './SettingsView';
+import { WorkspaceLayoutManager } from './WorkspaceLayout';
 
 function makeLayer(root: HTMLElement, className?: string, hidden = false): HTMLDivElement {
   const el = document.createElement('div');
@@ -30,17 +32,19 @@ export class UIManager {
   private readonly autosaveBadge: HTMLDivElement; private readonly popupLayer: HTMLDivElement;
   private readonly calloutLayer: HTMLDivElement; private readonly tooltipEl: HTMLDivElement;
   private readonly partySelectView = new PartySelectView(); private readonly hudView: HudView;
+  private readonly workspace: WorkspaceLayoutManager;
   private readonly dialogueView = new DialogueView(); private readonly modalsView = new ModalsView();
   private readonly settingsView = new SettingsView(); private timers = { callout: 0, autosave: 0 };
   private notifTimers = new Map<HTMLElement, number>(); private hintPillEl: HTMLDivElement | null = null;
-  private lastNameplateMs = 0; private lastRenderedModal = 'none';
+  private lastNameplateMs = 0; private lastMapSyncMs = 0; private lastMapHeroKey = '';
   private nameplateEls = new Map<string, { el: HTMLDivElement; sig: string }>();
 
   constructor(root: HTMLElement, combatCtrl: CombatController, explorationCtrl: ExplorationController, streamer: WorldStreamer, sceneMgr: SceneManager) {
     this.sceneMgr = sceneMgr; this.combatCtrl = combatCtrl; this.explorationCtrl = explorationCtrl;
-    this.hudView = new HudView(combatCtrl, explorationCtrl, streamer);
     this.nameplateLayer = makeLayer(root, 'combat-nameplate-layer'); this.primaryLayer = makeLayer(root);
     this.popupLayer = makeLayer(root, 'combat-popup-layer'); this.calloutLayer = makeLayer(root);
+    this.workspace = new WorkspaceLayoutManager(root);
+    this.hudView = new HudView(combatCtrl, explorationCtrl, streamer, this.workspace);
     this.modalLayer = makeLayer(root); this.notifStackLayer = makeLayer(root, 'center-notif-stack');
     this.autosaveBadge = makeLayer(root, 'panel autosave-pill', true); this.autosaveBadge.textContent = '💾 Saved';
     this.tooltipEl = makeLayer(root, 'panel world-hover-tooltip', true);
@@ -51,16 +55,10 @@ export class UIManager {
     eventBus.on('banter:show', ({ speaker, text }) => this.showBanter(speaker, text));
     eventBus.on('combat:popup', ({ worldX, worldY, worldZ, text, tone }) => this.spawnCombatPopup(worldX, worldY, worldZ, text, tone));
     eventBus.on('combat:callout', ({ text, tone }) => this.showCombatCallout(text, tone ?? 'hero'));
-    eventBus.on('journal:openBook', ({ bookId }) => { this.modalsView.openJournalBook(bookId); gameStore.setModal('journal'); });
-    eventBus.on('journal:openTribunal', () => {
-      this.modalsView.openJournalTribunal();
-      if (gameStore.state.activeModal !== 'journal') gameStore.setModal('journal'); else this.render();
-    });
+    eventBus.on('journal:openBook', ({ bookId }) => { this.modalsView.openJournalBook(bookId); gameStore.openWindow('journal'); });
+    eventBus.on('journal:openTribunal', () => { this.modalsView.openJournalTribunal(); gameStore.openWindow('journal'); });
     eventBus.on('time:changed', () => { if (gameStore.state.mode === 'exploration') this.render(); });
-    eventBus.on('journal:openQuests', ({ questIds, newlyAdded, sourceLabel }) => {
-      this.modalsView.openJournalQuests(questIds, newlyAdded, sourceLabel);
-      if (gameStore.state.activeModal !== 'journal') gameStore.setModal('journal'); else this.render();
-    });
+    eventBus.on('journal:openQuests', ({ questIds, newlyAdded, sourceLabel }) => { this.modalsView.openJournalQuests(questIds, newlyAdded, sourceLabel); gameStore.openWindow('journal'); });
     window.addEventListener('keydown', (e) => this.handleKeydown(e));
     this.render();
   }
@@ -68,15 +66,15 @@ export class UIManager {
   private handleKeydown(e: KeyboardEvent): void {
     const st = gameStore.state;
     if (e.key === 'Escape') {
-      if (st.activeModal !== 'none') gameStore.closeModal();
-      else if (st.mode === 'dialogue') eventBus.emit('dialogue:close');
+      if (gameStore.closeTopEscapeTarget()) return;
+      if (st.mode === 'dialogue') eventBus.emit('dialogue:close');
       return;
     }
-    if (st.mode === 'party_select' || st.mode === 'dialogue') return;
+    if (st.mode === 'party_select' || st.mode === 'dialogue' || (e.target as HTMLElement | null)?.matches?.('input,textarea,select')) return;
     const k = e.key.toLowerCase(), modalMap: Record<string, 'bag' | 'journal' | 'map'> = { b: 'bag', i: 'bag', j: 'journal', m: 'map' };
     if (st.activeModal === 'loot' && (k === ' ' || k === 'e')) { e.preventDefault(); audioSystem.playSfx('coin'); gameStore.takeAllLoot(); return; }
     if (modalMap[k]) { gameStore.setModal(modalMap[k]); return; }
-    if (st.activeModal !== 'none') return;
+    if (gameStore.isWorldInputBlocked()) return;
     if (e.key === 'Tab') {
       e.preventDefault();
       if (st.mode === 'combat') this.combatCtrl.cycleReadyHero(); else gameStore.selectHero((st.selectedHeroIndex + 1) % st.party.length);
@@ -103,6 +101,13 @@ export class UIManager {
   }
 
   public updateCombatNameplates(nowMs: number): void {
+    if (gameStore.isWindowOpen('map') && nowMs - this.lastMapSyncMs >= 160) {
+      const lead = gameStore.state.party[0], key = lead ? `${gameStore.state.zone}:${Math.round(lead.gridX * 2)},${Math.round(lead.gridZ * 2)}` : '';
+      if (key && key !== this.lastMapHeroKey) {
+        this.lastMapHeroKey = key; this.lastMapSyncMs = nowMs;
+        this.modalsView.refreshWorldMapLive(this.workspace.getOrCreateWindow('map'));
+      }
+    }
     if (gameStore.state.mode !== 'combat' || !gameStore.state.combat?.active) {
       if (this.nameplateEls.size > 0) { this.nameplateLayer.innerHTML = ''; this.nameplateEls.clear(); }
       return;
@@ -137,7 +142,7 @@ export class UIManager {
   }
 
   public render(): void {
-    const { mode, activeModal } = gameStore.state, lang = getLang();
+    const { mode, activeModal, openWindows } = gameStore.state, lang = getLang();
     if (typeof document !== 'undefined') {
       document.documentElement.lang = lang;
       document.title = trText('Montaillou: The Seven Hearths — 3D Tabletop RPG', lang);
@@ -148,30 +153,38 @@ export class UIManager {
     else if (mode === 'exploration') this.hudView.renderExploration(this.primaryLayer);
     else if (mode === 'combat') this.hudView.renderCombat(this.primaryLayer);
     else if (mode === 'dialogue') this.dialogueView.render(this.primaryLayer);
-    const sameModal = activeModal === this.lastRenderedModal;
-    const savedScroll = sameModal ? (this.modalLayer.querySelector<HTMLElement>('.modal-body')?.scrollTop ?? 0) : 0;
-    if (activeModal !== 'settings') this.settingsView.unmount();
-    if (activeModal !== 'bag') armoryPreview3D.unmount();
-    if (activeModal !== 'shop') this.modalsView.resetShopSession();
-    if (activeModal !== 'journal') this.modalsView.resetQuestSpotlight();
-    const modalMap: Record<string, () => void> = {
-      none: () => { this.modalLayer.innerHTML = ''; }, settings: () => this.settingsView.render(this.modalLayer),
-      bag: () => this.modalsView.renderBag(this.modalLayer), loot: () => this.modalsView.renderLoot(this.modalLayer),
-      journal: () => this.modalsView.renderJournal(this.modalLayer), map: () => this.modalsView.renderWorldMap(this.modalLayer),
-      shop: () => this.modalsView.renderShop(this.modalLayer), well: () => this.modalsView.renderWell(this.modalLayer),
-      camp: () => this.modalsView.renderCamp(this.modalLayer, () => this.explorationCtrl.tryTriggerContextualBanter(undefined, true)),
-      blessing: () => this.modalsView.renderHearthBlessing(this.modalLayer), combat_victory: () => this.modalsView.renderCombatVictory(this.modalLayer),
+    const visibleWins: WindowPanelId[] = mode === 'party_select' ? openWindows.filter((w) => w === 'settings') : openWindows;
+    if (!visibleWins.includes('settings')) this.settingsView.unmount();
+    if (!visibleWins.includes('bag')) armoryPreview3D.unmount();
+    if (!visibleWins.includes('shop')) this.modalsView.resetShopSession();
+    if (!visibleWins.includes('journal')) this.modalsView.resetQuestSpotlight();
+    const blockingModal = activeModal !== 'none' && !isWindowPanel(activeModal) ? activeModal : 'none';
+    const winRenderers: Record<WindowPanelId, (c: HTMLElement) => void> = {
+      settings: (c) => this.settingsView.render(c), bag: (c) => this.modalsView.renderBag(c),
+      loot: (c) => this.modalsView.renderLoot(c), journal: (c) => this.modalsView.renderJournal(c),
+      map: (c) => this.modalsView.renderWorldMap(c), shop: (c) => this.modalsView.renderShop(c),
+      camp: (c) => this.modalsView.renderCamp(c, () => this.explorationCtrl.tryTriggerContextualBanter(undefined, true)),
+    };
+    for (const id of visibleWins) {
+      const contentEl = this.workspace.getOrCreateWindow(id);
+      if (this.workspace.isInteractingWindow(id)) continue;
+      const savedScroll = contentEl.querySelector<HTMLElement>('.modal-body')?.scrollTop ?? 0;
+      winRenderers[id](contentEl);
+      if (id !== 'settings' && savedScroll > 0) {
+        const nextScrollEl = contentEl.querySelector<HTMLElement>('.modal-body');
+        if (nextScrollEl) nextScrollEl.scrollTop = savedScroll;
+      }
+    }
+    this.workspace.syncWindows(visibleWins, blockingModal !== 'none');
+    const blockMap: Record<string, () => void> = {
+      none: () => { this.modalLayer.innerHTML = ''; }, well: () => this.modalsView.renderWell(this.modalLayer),
+      blessing: () => this.modalsView.renderHearthBlessing(this.modalLayer),
+      combat_victory: () => this.modalsView.renderCombatVictory(this.modalLayer),
       victory: () => this.modalsView.renderVictory(this.modalLayer),
     };
-    modalMap[activeModal]?.();
-    if (sameModal && activeModal !== 'settings' && savedScroll > 0) {
-      const nextScrollEl = this.modalLayer.querySelector<HTMLElement>('.modal-body');
-      if (nextScrollEl) nextScrollEl.scrollTop = savedScroll;
-    }
-    this.lastRenderedModal = activeModal;
-    const liftCls = mode === 'combat' ? ' above-combat' : (mode === 'dialogue' || activeModal === 'well') ? ' above-dialogue' : '';
-    this.notifStackLayer.className = `center-notif-stack${liftCls}`;
-    const wantHint = mode === 'exploration' && activeModal === 'none' && !gameStore.state.dismissedControlsHint;
+    blockMap[blockingModal]?.();
+    this.workspace.applyNotificationPlacement(this.notifStackLayer, mode, activeModal);
+    const wantHint = mode === 'exploration' && !gameStore.isWorldInputBlocked() && !gameStore.state.dismissedControlsHint;
     if (wantHint && !this.hintPillEl) {
       const el = document.createElement('div');
       el.className = 'panel controls-hint-pill ui-interactive'; el.id = 'controls-hint-pill';

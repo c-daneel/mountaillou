@@ -83,6 +83,9 @@ function modalShell(headerHtml: string, bodyHtml: string, opts?: { boxCls?: stri
   const closeHtml = opts?.closeBtn !== undefined ? opts.closeBtn : '<button class="btn btn-sm" id="modal-close-btn">✕ Close</button>';
   return `<div class="modal-backdrop"${opts?.backdropId === false ? '' : ' id="modal-backdrop"'}><div class="panel modal-box ${opts?.boxCls ?? ''}"${opts?.boxStyle ? ` style="${opts.boxStyle}"` : ''}><div class="modal-header">${headerHtml}${closeHtml}</div><div class="modal-body">${bodyHtml}</div></div></div>`;
 }
+function windowShell(subHtml: string, bodyHtml: string): string {
+  return `<div class="wm-panel-inner">${subHtml ? `<div class="wm-subbar">${subHtml}</div>` : ''}<div class="modal-body">${bodyHtml}</div></div>`;
+}
 
 const isGearSlot = (s: ItemDef['slot']): s is 'weapon' | 'armor' | 'relic' | 'ring' => s === 'weapon' || s === 'armor' || s === 'relic' || s === 'ring';
 type BagSource = { kind: 'satchel'; itemId: string } | { kind: 'equipped'; slot: 'weapon' | 'armor' | 'relic' | 'ring'; itemId: string } | { kind: 'loot'; itemId: string };
@@ -224,11 +227,11 @@ export class ModalsView {
       ${selItem.passiveText ? `<div class="rpg-inspector-passive">★ ${selItem.passiveText}</div>` : ''}<div class="rpg-inspector-desc">${selItem.description}</div></div></div><div class="rpg-inspector-actions">${actions}</div>`;
     return { cls: rarityClass(selItem.rarity), html };
   }
-  private selectSourceInPlace(container: HTMLElement, src: BagSource): void {
+  private selectSourceInPlace(container: HTMLElement, src: BagSource, kind: 'bag' | 'loot'): void {
     this.selectedBagSource = src;
     const state = gameStore.state, heroIdx = Math.max(0, Math.min(state.party.length - 1, state.selectedHeroIndex));
     const hero = state.party[heroIdx] ?? state.party[0]; if (!hero) return;
-    const activeLoot = state.activeModal === 'loot' && state.activeLootKey ? state.lootContainers[state.activeLootKey] : undefined;
+    const activeLoot = kind === 'loot' && state.activeLootKey ? state.lootContainers[state.activeLootKey] : undefined;
     const qtyMap = new Map(state.inventory.filter((e) => e.qty > 0).map((e) => [e.itemId, e.qty]));
     container.querySelectorAll<HTMLElement>('[data-satchel-item]').forEach((el) => {
       const sel = src.kind === 'satchel' && el.dataset.satchelItem === src.itemId;
@@ -251,10 +254,9 @@ export class ModalsView {
       inspEl.className = `rpg-inspector-card ${insp.cls}`; inspEl.innerHTML = insp.html; localizeDom(inspEl);
     }
   }
-  private bindInventoryDelegation(container: HTMLElement, box: HTMLElement): void {
-    this.bindModalClose(container);
+  private bindInventoryDelegation(container: HTMLElement, box: HTMLElement, kind: 'bag' | 'loot'): void {
     const curHeroIdx = () => Math.max(0, Math.min(gameStore.state.party.length - 1, gameStore.state.selectedHeroIndex));
-    const refreshCur = () => (gameStore.state.activeModal === 'loot' ? this.renderLoot(container) : this.renderBag(container));
+    const refreshCur = () => (kind === 'loot' ? this.renderLoot(container) : this.renderBag(container));
     box.addEventListener('click', (ev) => {
       if (performance.now() < this.suppressClickUntil) { ev.preventDefault(); ev.stopPropagation(); return; }
       const t = ev.target as HTMLElement, hIdx = curHeroIdx();
@@ -289,11 +291,11 @@ export class ModalsView {
       const eqBtn = t.closest<HTMLElement>('[data-equip-item]');
       if (eqBtn) { const th = eqBtn.dataset.equipHero !== undefined ? Number(eqBtn.dataset.equipHero) : hIdx, id = eqBtn.dataset.equipItem!, it = ITEM_REGISTRY[id]; if (gameStore.equipItem(id, th) && it && th === hIdx && isGearSlot(it.slot)) this.selectedBagSource = { kind: 'equipped', slot: it.slot, itemId: id }; return; }
       const satEl = t.closest<HTMLElement>('[data-satchel-item]');
-      if (satEl?.dataset.satchelItem) { this.selectSourceInPlace(container, { kind: 'satchel', itemId: satEl.dataset.satchelItem }); return; }
+      if (satEl?.dataset.satchelItem) { this.selectSourceInPlace(container, { kind: 'satchel', itemId: satEl.dataset.satchelItem }, kind); return; }
       const slotEl = t.closest<HTMLElement>('[data-equip-slot]');
-      if (slotEl?.dataset.equipSlotItem) { this.selectSourceInPlace(container, { kind: 'equipped', slot: slotEl.dataset.equipSlot as 'weapon' | 'armor' | 'relic' | 'ring', itemId: slotEl.dataset.equipSlotItem }); if (window.innerWidth <= 880) { this.bagMobilePane = 'satchel'; refreshCur(); } return; }
+      if (slotEl?.dataset.equipSlotItem) { this.selectSourceInPlace(container, { kind: 'equipped', slot: slotEl.dataset.equipSlot as 'weapon' | 'armor' | 'relic' | 'ring', itemId: slotEl.dataset.equipSlotItem }, kind); if (container.clientWidth <= 740) { this.bagMobilePane = 'satchel'; refreshCur(); } return; }
       const lootEl = t.closest<HTMLElement>('[data-loot-item]');
-      if (lootEl?.dataset.lootItem) { this.selectSourceInPlace(container, { kind: 'loot', itemId: lootEl.dataset.lootItem }); }
+      if (lootEl?.dataset.lootItem) { this.selectSourceInPlace(container, { kind: 'loot', itemId: lootEl.dataset.lootItem }, kind); }
     });
     box.addEventListener('dblclick', (ev) => {
       const t = ev.target as HTMLElement, hIdx = curHeroIdx();
@@ -440,9 +442,8 @@ export class ModalsView {
     const previewSig = `${hero.classId}|${hero.weaponId}:${state.temperedLevels[hero.weaponId] ?? 0}|${hero.armorId}:${state.temperedLevels[hero.armorId] ?? 0}|${hero.relicId ?? ''}|${hero.ringId ?? ''}`;
     if (!existingBox) {
       const fbDisp = armoryPreview3D.isAvailable() ? 'none' : 'block';
-      container.innerHTML = `<div class="modal-backdrop" id="modal-backdrop"><div class="panel modal-box modal-box-rpg" data-modal-kind="bag">
-        <div class="modal-header rpg-inv-header"><div class="rpg-inv-title-wrap"><h2 class="font-display" style="font-size:18px;color:var(--accent);line-height:1.1">⚔️ Company Armory & Satchel</h2>
-          <div class="rpg-inv-meta" id="rpg-inv-meta">${metaHtml}</div></div><button class="btn btn-sm" id="modal-close-btn">✕ Close</button></div>
+      container.innerHTML = `<div class="wm-panel-inner" data-modal-kind="bag">
+        <div class="wm-subbar"><div class="rpg-inv-meta" id="rpg-inv-meta">${metaHtml}</div></div>
         <div class="rpg-hero-switcher" id="rpg-hero-switcher">${heroTabsHtml}</div>
         <div class="rpg-mobile-toggle" id="rpg-mobile-toggle">${mobToggleHtml}</div>
         <div class="rpg-inv-workspace" id="rpg-inv-workspace" data-mob-pane="${this.bagMobilePane}"><section class="rpg-loadout-pane">
@@ -456,9 +457,9 @@ export class ModalsView {
           <div class="rpg-stats-grid" id="rpg-stats-grid">${statsHtml}</div>
           <div class="rpg-passive-box" id="rpg-passive-box">${passiveHtml}</div></section>
           <section class="rpg-satchel-pane"><div class="rpg-satchel-toolbar" id="rpg-satchel-toolbar">${toolbarHtml}</div>
-            <div class="rpg-item-grid" id="rpg-item-grid">${gridHtml}</div><div class="rpg-inspector-card ${insp.cls}" id="rpg-inspector-card">${insp.html}</div></section></div></div></div>`;
+            <div class="rpg-item-grid" id="rpg-item-grid">${gridHtml}</div><div class="rpg-inspector-card ${insp.cls}" id="rpg-inspector-card">${insp.html}</div></section></div></div>`;
       const box = container.querySelector<HTMLElement>('[data-modal-kind="bag"]')!;
-      this.bindInventoryDelegation(container, box);
+      this.bindInventoryDelegation(container, box, 'bag');
       this.lastPreviewSig = '';
     } else {
       const setHtml = (id: string, html: string) => { const el = existingBox.querySelector<HTMLElement>(`#${id}`); if (el) el.innerHTML = html; };
@@ -512,16 +513,15 @@ export class ModalsView {
     const insp = this.buildInspectorHtml(hero, heroIdx, qtyMap, c);
     const existingBox = container.querySelector<HTMLElement>('[data-modal-kind="loot"]');
     if (!existingBox) {
-      container.innerHTML = `<div class="modal-backdrop" id="modal-backdrop"><div class="panel modal-box modal-box-rpg modal-box-loot" data-modal-kind="loot">
-        <div class="modal-header rpg-inv-header"><div class="rpg-inv-title-wrap"><h2 class="font-display" id="loot-modal-title" style="font-size:18px;color:var(--accent);line-height:1.1">${c?.kind === 'chest' ? '📦' : '🔍'} ${c?.title ?? 'Searched Container'}</h2>
-          <div class="rpg-inv-meta" id="rpg-inv-meta">${metaHtml}</div></div><button class="btn btn-sm" id="modal-close-btn">✕ Close</button></div>
+      container.innerHTML = `<div class="wm-panel-inner" data-modal-kind="loot">
+        <div class="wm-subbar"><strong class="font-display" id="loot-modal-title" style="font-size:13.5px;color:var(--accent)">${c?.kind === 'chest' ? '📦' : '🔍'} ${c?.title ?? 'Searched Container'}</strong><div class="rpg-inv-meta" id="rpg-inv-meta">${metaHtml}</div></div>
         <div class="rpg-hero-switcher" id="rpg-hero-switcher">${heroTabsHtml}</div>
         <div class="rpg-inv-workspace"><section class="loot-container-pane" id="loot-container-body">${lootBodyHtml}</section>
           <section class="rpg-satchel-pane"><div class="loot-equip-strip" id="loot-equip-strip">${equipStripHtml}</div>
             <div class="rpg-satchel-toolbar" id="rpg-satchel-toolbar">${toolbarHtml}</div>
-            <div class="rpg-item-grid" id="rpg-item-grid">${gridHtml}</div><div class="rpg-inspector-card ${insp.cls}" id="rpg-inspector-card">${insp.html}</div></section></div></div></div>`;
+            <div class="rpg-item-grid" id="rpg-item-grid">${gridHtml}</div><div class="rpg-inspector-card ${insp.cls}" id="rpg-inspector-card">${insp.html}</div></section></div></div>`;
       const box = container.querySelector<HTMLElement>('[data-modal-kind="loot"]')!;
-      this.bindInventoryDelegation(container, box);
+      this.bindInventoryDelegation(container, box, 'loot');
     } else {
       const setHtml = (id: string, html: string) => { const el = existingBox.querySelector<HTMLElement>(`#${id}`); if (el) el.innerHTML = html; };
       setHtml('rpg-inv-meta', metaHtml); setHtml('rpg-hero-switcher', heroTabsHtml);
@@ -602,8 +602,7 @@ export class ModalsView {
         <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px">${m.location}</div></button>`; }).join('')}</div>`;
     }
     const tabs: Array<[typeof this.journalTab, string]> = [['quests', `⚔️ Quests (${quests.length})`], ['tribunal', '⚖️ Tribunal & Ostals'], ['hearths', `🔥 Seven Hearths (${state.cleansedHearths.length}/7)`], ['books', `📚 Books (${books.length})`], ['bestiary', '🐺 Bestiary'], ['dialogues', `💬 Dialogues (${dialogues.length})`]];
-    container.innerHTML = modalShell('<h2 class="font-display" style="font-size:18px;color:var(--accent)">📜 Parish Journal & Lore Codex</h2>', `<div class="tabs-row">${tabs.map(([k, l]) => `<button class="btn btn-sm ${this.journalTab === k ? 'btn-primary' : ''}" data-jtab="${k}">${l}</button>`).join('')}</div>${bodyHtml}`);
-    this.bindModalClose(container);
+    container.innerHTML = windowShell('', `<div class="tabs-row">${tabs.map(([k, l]) => `<button class="btn btn-sm ${this.journalTab === k ? 'btn-primary' : ''}" data-jtab="${k}">${l}</button>`).join('')}</div>${bodyHtml}`);
     container.querySelectorAll<HTMLElement>('[data-jtab]').forEach((el) => el.addEventListener('click', () => { this.journalTab = el.dataset.jtab as typeof this.journalTab; this.renderJournal(container); }));
     container.querySelectorAll<HTMLElement>('[data-scroll-quest]').forEach((el) => el.addEventListener('click', () => {
       container.querySelector<HTMLElement>(`[data-quest-id="${el.dataset.scrollQuest}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -614,8 +613,12 @@ export class ModalsView {
       for (const b of books) if (!state.unlockedBooks.includes(b.id)) state.unlockedBooks.push(b.id);
       audioSystem.playSfx('page'); gameStore.notifyToast(`All ${books.length} books unlocked for reading!`, 'clue'); this.renderJournal(container);
     });
-    container.querySelectorAll<HTMLElement>('[data-launch-dlg]').forEach((el) => el.addEventListener('click', () => { gameStore.closeModal(); eventBus.emit('dialogue:open', { dialogueId: el.dataset.launchDlg! }); }));
+    container.querySelectorAll<HTMLElement>('[data-launch-dlg]').forEach((el) => el.addEventListener('click', () => { gameStore.closeWindow('journal'); eventBus.emit('dialogue:open', { dialogueId: el.dataset.launchDlg! }); }));
     localizeDom(container);
+  }
+  public refreshWorldMapLive(container: HTMLElement): void {
+    const canvas = container.querySelector<HTMLCanvasElement>('#world-map-canvas');
+    if (canvas) this.drawWorldMapCanvas(canvas, getCachedGameData()?.world.regions ?? []);
   }
   public renderWorldMap(container: HTMLElement): void {
     const state = gameStore.state, regions = getCachedGameData()?.world.regions ?? [];
@@ -626,12 +629,11 @@ export class ModalsView {
         <div style="margin-top:auto;padding-top:6px;display:flex;justify-content:flex-end"><button class="btn btn-sm ${isCur ? '' : 'btn-primary'}" data-travel-region="${r.id}">${isCur ? '📍 Here — Center' : '🧭 Fast Travel →'}</button></div></div>`;
     }).join('');
     const ow = getCachedGameData()?.world.zones.overworld;
-    container.innerHTML = modalShell(
-      `<div><h2 class="font-display" style="font-size:18px;color:var(--accent)">🗺️ Pays d’Aillou, Montaillou & Valfoix</h2><div style="font-size:11.5px;color:var(--text-muted)">Illustrated ${ow?.width ?? 960}×${ow?.depth ?? 960} Pyrenean Topographic Map — Click any pin or region card to Fast Travel</div></div>`,
+    container.innerHTML = windowShell(
+      `<span style="font-size:11.5px;color:var(--text-muted)">Illustrated ${ow?.width ?? 960}×${ow?.depth ?? 960} Pyrenean Topographic Map — Click any pin or region card to Fast Travel</span>`,
       `<div class="card" style="padding:8px;display:flex;flex-direction:column;gap:6px;align-items:center"><div style="position:relative;width:100%;max-width:460px;aspect-ratio:1/1;border-radius:10px;overflow:hidden;border:1px solid var(--border-strong)"><canvas id="world-map-canvas" width="384" height="384" style="width:100%;height:100%;display:block;cursor:pointer"></canvas></div>
         <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;font-size:11px;color:var(--text-secondary)"><span><strong style="color:#facc15">●</strong> Your Company</span><span><strong style="color:#f97316">◆</strong> Hearth Dungeon</span><span><strong style="color:#38bdf8">◆</strong> Cleansed Hearth</span><span><strong style="color:#34d399">★</strong> Active Quest</span></div></div><div class="grid-2">${cardsHtml}</div>`
     );
-    this.bindModalClose(container);
     const canvas = container.querySelector<HTMLCanvasElement>('#world-map-canvas');
     this.drawWorldMapCanvas(canvas, regions);
     const travel = (regId: string) => {
@@ -640,8 +642,9 @@ export class ModalsView {
       if (reg.id === 'dungeon_crypt' && !gameStore.isCryptUnlocked()) {
         gameStore.notifyToast(`Cleanse all 7 Hearth-Stones to unseal the Montaillou Sunken Catacombs (${gameStore.state.cleansedHearths.length}/7).`, 'clue'); return;
       }
-      const cfg = getRegionConfig(reg.id);
-      audioSystem.playSfx('magic'); gameStore.closeModal();
+      const cfg = getRegionConfig(reg.id), winL = gameStore.state.settings.uiLayout.windows.map;
+      audioSystem.playSfx('magic');
+      if (!winL?.pinned && (winL?.dock ?? 'center') === 'center') gameStore.closeWindow('map');
       if (reg.zone !== gameStore.state.zone) gameStore.setZone(reg.zone, cfg.spawnX, cfg.spawnZ, reg.id);
       else eventBus.emit('party:teleported', { x: cfg.spawnX, z: cfg.spawnZ });
       gameStore.notifyToast(`Arrived at ${reg.name}`, 'info');
@@ -771,8 +774,8 @@ export class ModalsView {
           return `<div class="card shop-item-card">${renderItemArtBox(res, { size: 'sm', qty: rec.qty })}<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700">${res.name} ×${rec.qty}</div><div style="font-size:11px;color:var(--accent)">Requires: ${rec.goldCost}g + ${mats}</div></div><button class="btn btn-sm ${can ? 'btn-primary' : ''}" data-brew-id="${rec.id}" ${can ? '' : 'disabled'}>🧪 Brew</button></div>`;
         }).join('')}</div>`;
     }
-    container.innerHTML = modalShell(
-      `<div><h2 class="font-display" style="font-size:18px;color:var(--accent)">🛒 ${shop.name}</h2><div style="font-size:11.5px;color:var(--text-muted)">${shop.keeper} • ${shop.location} • Your Treasury: 💰 <strong style="color:var(--accent)">${state.gold}g</strong></div></div>`,
+    container.innerHTML = windowShell(
+      `<div style="font-size:11.5px;color:var(--text-muted)"><strong style="color:var(--accent)">${shop.name}</strong> • ${shop.keeper} • ${shop.location} • Treasury: 💰 <strong style="color:var(--accent)">${state.gold}g</strong></div>`,
       `<div class="card font-story" style="font-size:15px;color:var(--text-secondary);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><span>"${shop.greeting}"</span>${shop.hasFeast ? `<button class="btn btn-sm btn-primary" id="btn-tavern-feast" ${state.gold < 25 ? 'disabled' : ''}>🍖 Pyrenean Hearth-Feast (25g)</button>` : ''}</div>
       <div class="tabs-row">
         <button class="btn btn-sm ${this.shopTab === 'buy' ? 'btn-primary' : ''}" data-stab="buy">🪙 Buy (${shop.stock.length})</button>
@@ -781,7 +784,6 @@ export class ModalsView {
         ${shop.hasBrewing ? `<button class="btn btn-sm ${this.shopTab === 'brew' ? 'btn-primary' : ''}" data-stab="brew">🧪 Herbal Brewing</button>` : ''}
       </div>${tabBody}`
     );
-    this.bindModalClose(container);
     container.querySelectorAll<HTMLElement>('[data-stab]').forEach((el) => el.addEventListener('click', () => { this.shopTab = el.dataset.stab as typeof this.shopTab; this.renderShop(container); }));
     container.querySelectorAll<HTMLElement>('[data-buy-id]').forEach((el) => el.addEventListener('click', () => { if (gameStore.buyItem(el.dataset.buyId!)) audioSystem.playSfx('coin'); }));
     container.querySelectorAll<HTMLElement>('[data-sell-id]').forEach((el) => el.addEventListener('click', () => { if (gameStore.sellItem(el.dataset.sellId!)) audioSystem.playSfx('coin'); }));
@@ -932,9 +934,8 @@ export class ModalsView {
         <div style="font-size:11px;margin-top:3px">💰 ${rec.goldCost}g • ${matsHtml} • <span style="color:var(--accent)">+${rec.xpReward} XP</span></div></div>
         <button class="btn btn-sm ${canCraft ? 'btn-primary' : ''}" data-craft-recipe="${rec.id}" ${canCraft ? '' : 'disabled'}>${locked ? `Requires Lv${rec.minLevel}` : '🔨 Craft'}</button></div>`;
     }).join('');
-    container.innerHTML = modalShell(
-      `<div><h2 class="font-display" style="font-size:18px;color:var(--accent)">🔥 Hearth Camp, Time & Pyrenean Professions</h2>
-      <div style="font-size:11.5px;color:var(--text-muted)">${tInfo.icon} ${tInfo.clock} (${tInfo.label}${curfew ? ' — Night Curfew: Stalls Closed, Secret Foganhos Active' : ' — Daytime Markets Open'}) • Treasury: 💰 <strong>${state.gold}g</strong></div></div>`,
+    container.innerHTML = windowShell(
+      `<div style="font-size:11.5px;color:var(--text-muted)">${tInfo.icon} ${tInfo.clock} (${tInfo.label}${curfew ? ' — Night Curfew: Stalls Closed, Secret Foganhos Active' : ' — Daytime Markets Open'}) • Treasury: 💰 <strong>${state.gold}g</strong></div>`,
       `<div class="card highlight" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
         <div><strong class="font-display" style="font-size:14.5px">🏕️ Rest & Pyrenean Timekeeping</strong>
         <div style="font-size:12px;color:var(--text-secondary);margin-top:2px">Restore full HP, hear companion campfire banter, or pass time between daytime markets and midnight Cathar <em>foganha</em> vigils.</div></div>
@@ -951,7 +952,6 @@ export class ModalsView {
       </div>
       <div class="grid-2">${recHtml}</div>`
     );
-    this.bindModalClose(container);
     container.querySelector('#camp-rest-btn')?.addEventListener('click', () => { audioSystem.playSfx('hearth'); gameStore.restAtCamp(); onCampBanter?.(); this.renderCamp(container, onCampBanter); });
     container.querySelector('#camp-dawn-btn')?.addEventListener('click', () => { audioSystem.playSfx('bell'); gameStore.advanceTimeTo(7.5); this.renderCamp(container, onCampBanter); });
     container.querySelector('#camp-night-btn')?.addEventListener('click', () => { audioSystem.playSfx('magic'); gameStore.advanceTimeTo(21.5); this.renderCamp(container, onCampBanter); });

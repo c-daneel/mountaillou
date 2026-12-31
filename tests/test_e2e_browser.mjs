@@ -1658,6 +1658,91 @@ try {
       assert.ok(r.maxWpnLag < 1e-3, `Weapon matrixWorld lagged parent bone at ${r.hz}Hz: ${r.maxWpnLag}`);
       assert.equal(r.backJumps, 0, `Detected ${r.backJumps} backward hero position jumps while running at ${r.hz}Hz`);
     }
+
+    // Multi-window movable/dockable/resizable gameplay + customizable HUD & Notification Popups E2E verification
+    await page.evaluate(() => {
+      const s = window.__MONT_GAME__.store;
+      s.closeModal();
+      s.resetUiWorkspaceLayout();
+      s.openWindow('map');
+      s.openWindow('journal');
+      s.openWindow('camp');
+      s.openWindow('bag');
+      s.updateWindowLayout('map', { dock: 'left', w: 360, h: 500, pinned: true });
+      s.updateWindowLayout('journal', { dock: 'right', w: 360, h: 500 });
+      s.updateWindowLayout('camp', { dock: 'bottom-left', w: 360, h: 280 });
+      s.updateWindowLayout('bag', { dock: 'float', x: 0.30, y: 0.14, w: 460, h: 380 });
+    });
+    await page.waitForTimeout(180);
+    const wmSnap = await page.evaluate(() => {
+      const wins = Array.from(document.querySelectorAll('.wm-window'));
+      const mapEl = document.querySelector('.wm-window[data-win-id="map"]');
+      const jrnEl = document.querySelector('.wm-window[data-win-id="journal"]');
+      const bagEl = document.querySelector('.wm-window[data-win-id="bag"]');
+      return {
+        count: wins.length,
+        mapLeft: mapEl?.getBoundingClientRect().left ?? -1,
+        jrnRight: jrnEl?.getBoundingClientRect().right ?? -1,
+        bagW: Math.round(bagEl?.getBoundingClientRect().width ?? 0),
+        vw: window.innerWidth,
+        blocked: window.__MONT_GAME__.store.isWorldInputBlocked(),
+      };
+    });
+    assert.equal(wmSnap.count, 4, `Expected 4 simultaneous open windows, got ${wmSnap.count}`);
+    assert.ok(wmSnap.mapLeft <= 24, `Left-docked Map should sit near left edge, got ${wmSnap.mapLeft}`);
+    assert.ok(wmSnap.jrnRight >= wmSnap.vw - 24, `Right-docked Journal should sit near right edge, got ${wmSnap.jrnRight}/${wmSnap.vw}`);
+    assert.ok(Math.abs(wmSnap.bagW - 460) <= 6, `Resized Bag width should match ~460px, got ${wmSnap.bagW}`);
+    assert.equal(wmSnap.blocked, false, 'Open docked/floating windows must not block 3D world interaction');
+
+    // Verify player can walk in 3D world while windows stay open!
+    const walkWhileOpen = await page.evaluate(() => {
+      const g = window.__MONT_GAME__, p0 = g.store.state.party[0], startX = p0.gridX, startZ = p0.gridZ;
+      for (const [dx, dz] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) {
+        g.explorationCtrl.handleWorldPick({ kind: 'ground', point: { x: Math.round(startX) + dx, y: 0, z: Math.round(startZ) + dz } });
+        if ((g.explorationCtrl.heroPaths?.[0]?.length ?? 0) >= 2) break;
+      }
+      for (let i = 0; i < 20; i++) g.explorationCtrl.update(0.05, performance.now() * 0.001 + i * 0.05);
+      return { moved: Math.hypot(p0.gridX - startX, p0.gridZ - startZ), openCount: g.store.state.openWindows.length };
+    });
+    assert.ok(walkWhileOpen.moved > 0.5, `Hero must walk in 3D world while windows stay open (moved=${walkWhileOpen.moved.toFixed(2)})`);
+    assert.equal(walkWhileOpen.openCount, 4, 'Walking in 3D world must keep all 4 open windows visible');
+
+    // Verify HUD Layout Editor + moving HUD groups & Notification Popups
+    await page.evaluate(() => { window.__MONT_GAME__.store.closeModal(); });
+    await page.click('#hud-layout-edit-btn');
+    await page.waitForSelector('#hud-edit-banner', { timeout: 5000 });
+    await page.waitForSelector('#hud-notif-anchor', { timeout: 5000 });
+    await page.evaluate(() => {
+      const s = window.__MONT_GAME__.store;
+      s.dockHudGroup('region', { zone: 'bottom-center' });
+      s.dockHudGroup('party', { zone: 'top-left' });
+      s.dockHudGroup('notifications', { zone: 'top-right' });
+      s.notifyToast('Dock test notification', 'quest');
+    });
+    await page.waitForTimeout(160);
+    const hudSnap = await page.evaluate(() => {
+      const reg = document.querySelector('.hud-widget[data-hud-group="region"]')?.getBoundingClientRect();
+      const party = document.querySelector('.hud-widget[data-hud-group="party"]')?.getBoundingClientRect();
+      const notif = document.querySelector('.center-notif-stack')?.getBoundingClientRect();
+      return {
+        regTop: reg?.top ?? -1, partyTop: party?.top ?? -1, notifTop: notif?.top ?? -1, notifRight: notif?.right ?? -1,
+        notifZone: document.querySelector('.center-notif-stack')?.getAttribute('data-hud-zone'),
+        vw: window.innerWidth, vh: window.innerHeight,
+      };
+    });
+    assert.ok(hudSnap.regTop > hudSnap.vh * 0.65, `Region docked to bottom-center must move to bottom half (top=${hudSnap.regTop})`);
+    assert.ok(hudSnap.partyTop < hudSnap.vh * 0.30, `Party docked to top-left must move to top half (top=${hudSnap.partyTop})`);
+    assert.equal(hudSnap.notifZone, 'top-right');
+    assert.ok(hudSnap.notifTop < hudSnap.vh * 0.35 && hudSnap.notifRight > hudSnap.vw * 0.65, `Notifications docked top-right must appear in top-right (top=${hudSnap.notifTop}, right=${hudSnap.notifRight})`);
+
+    await page.click('#hud-edit-reset-btn');
+    await page.waitForTimeout(120);
+    const resetCheck = await page.evaluate(() => ({
+      editMode: window.__MONT_GAME__.store.state.hudEditMode,
+      notifZone: window.__MONT_GAME__.store.state.settings.uiLayout.hud.notifications.zone,
+      regionZone: window.__MONT_GAME__.store.state.settings.uiLayout.hud.region.zone,
+    }));
+    assert.deepEqual(resetCheck, { editMode: false, notifZone: 'bottom-center', regionZone: 'top-left' });
   });
 
   // 7. Zero errors & Bug #7 Lock (no wasted foe_dwarf/foe_imp/foe_ogre HTTP requests)

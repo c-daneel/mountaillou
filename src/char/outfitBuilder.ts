@@ -30,17 +30,14 @@ class Piece {
   hoseTop: number | null = null; cape: { rest: Float32Array; NR: number; NC: number } | null = null;
   private vMap = new Map<string, number>();
   v(p: number[], uv: [number, number], ao: number, reg: number, det: number, bones: Array<[number, number]>, nrm: number[] | null = null): number {
-    const us = det === DET.quilt ? 2 : 1;
-    const colVal = this.colFn ? this.colFn(p[1]) : 0;
+    const us = det === DET.quilt ? 2 : 1, colVal = this.colFn ? this.colFn(p[1]) : 0;
     let key: string | null = null;
     if (nrm) {
       key = `${Math.round(p[0] * 10000)}_${Math.round(p[1] * 10000)}_${Math.round(p[2] * 10000)}_${Math.round(nrm[0] * 200)}_${Math.round(nrm[1] * 200)}_${Math.round(nrm[2] * 200)}_${Math.round(uv[0] * us * 1000)}_${Math.round(uv[1] * us * 1000)}_${reg}_${det}_${Math.round(colVal * 50)}`;
-      const existing = this.vMap.get(key);
-      if (existing !== undefined) return existing;
+      const existing = this.vMap.get(key); if (existing !== undefined) return existing;
     }
     const k = this.p.length / 3;
-    this.p.push(p[0], p[1], p[2]); this.u.push(uv[0] * us, uv[1] * us);
-    this.ao.push(ao); this.reg.push(reg); this.det.push(det); this.col.push(colVal);
+    this.p.push(p[0], p[1], p[2]); this.u.push(uv[0] * us, uv[1] * us); this.ao.push(ao); this.reg.push(reg); this.det.push(det); this.col.push(colVal);
     this.n.push(nrm ? nrm[0] : NaN, nrm ? nrm[1] : 0, nrm ? nrm[2] : 0);
     const b = bones.slice(0, 4); while (b.length < 4) b.push([0, 0]);
     const tot = b.reduce((s, x) => s + x[1], 0) || 1;
@@ -52,15 +49,13 @@ class Piece {
     const n = this.p.length / 3, pos = new Float32Array(this.p), nrm = new Float32Array(n * 3), idx = new Uint32Array(this.i);
     for (let t = 0; t < idx.length; t += 3) {
       const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
-      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
-      const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+      const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       for (const k of [a, b, c]) { nrm[k] += nx; nrm[k + 1] += ny; nrm[k + 2] += nz; }
     }
     for (let i = 0; i < n; i++) {
       if (!Number.isNaN(this.n[i * 3])) { nrm[i * 3] = this.n[i * 3]; nrm[i * 3 + 1] = this.n[i * 3 + 1]; nrm[i * 3 + 2] = this.n[i * 3 + 2]; }
-      const l = Math.hypot(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]) || 1;
-      nrm[i * 3] /= l; nrm[i * 3 + 1] /= l; nrm[i * 3 + 2] /= l;
+      const l = Math.hypot(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]) || 1; nrm[i * 3] /= l; nrm[i * 3 + 1] /= l; nrm[i * 3 + 2] /= l;
     }
     return { n, pos, nrm, uv: new Float32Array(this.u), ao: new Float32Array(this.ao), reg: new Float32Array(this.reg), det: new Float32Array(this.det), col: new Float32Array(this.col), si: new Uint16Array(this.si), sw: new Float32Array(this.sw), index: idx };
   }
@@ -110,10 +105,7 @@ function emitRim(pc: Piece, a: Corner, b: Corner, t0: number, t1: number, reg: n
   const i2 = pc.v(at(b, t1), [u, t1 - t0], b.ao, reg, det, b.w), i3 = pc.v(at(a, t1), [0, t1 - t0], a.ao, reg, det, a.w);
   pc.i.push(i0, i1, i2, i0, i2, i3);
 }
-function emitClippedTris(
-  pc: Piece, body: BodyData, g: (v: number) => number[], offAt: number | ((c: Corner) => number),
-  reg: number, det: number, rimLo: number, rimRegFn: (f: number) => number = () => reg, hideUnder = false
-): void {
+function emitClippedTris(pc: Piece, body: BodyData, g: (v: number) => number[], offAt: number | ((c: Corner) => number), reg: number, det: number, rimLo: number, rimRegFn: (f: number) => number = () => reg, hideUnder = false): void {
   const I = body.index;
   for (let k = 0; k < I.length; k += 3) {
     const tri = [I[k], I[k + 1], I[k + 2]], gs = tri.map(g), nf = gs[0].length;
@@ -123,12 +115,10 @@ function emitClippedTris(
     const full = cs;
     for (let f = 0; f < nf && cs.length >= 3; f++) cs = clipPoly(cs, f);
     emitPoly(pc, cs, offAt, reg, det);
-    if (cs.length >= 3 && gs.some((q) => q.some((x) => x < 0))) {
-      for (let f = 0; f < nf; f++) {
-        let q = full; for (let o = 0; o < nf && q.length >= 3; o++) if (o !== f) q = clipPoly(q, o);
-        const e = q.length >= 3 ? edgeOf(q, f) : null;
-        if (e) emitRim(pc, e[0], e[1], rimLo, typeof offAt === 'function' ? offAt(e[0]) : offAt, rimRegFn(f), det);
-      }
+    if (cs.length >= 3 && gs.some((q) => q.some((x) => x < 0))) for (let f = 0; f < nf; f++) {
+      let q = full; for (let o = 0; o < nf && q.length >= 3; o++) if (o !== f) q = clipPoly(q, o);
+      const e = q.length >= 3 ? edgeOf(q, f) : null;
+      if (e) emitRim(pc, e[0], e[1], rimLo, typeof offAt === 'function' ? offAt(e[0]) : offAt, rimRegFn(f), det);
     }
   }
 }
@@ -144,23 +134,18 @@ function buildNeckUpperField(body: BodyData, hHi: number, hLo: number): Float32A
 }
 function sampleConvexHull(pts: Array<[number, number]>, seg: number, th0: number, fixedCenter?: [number, number | null]): { cx: number; cz: number; rad: Float32Array } {
   pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cr = (o: [number, number], a: [number, number], b: [number, number]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lo: Array<[number, number]> = [], up: Array<[number, number]> = [];
+  const cr = (o: [number, number], a: [number, number], b: [number, number]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo: Array<[number, number]> = [], up: Array<[number, number]> = [];
   for (const p of pts) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
   for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
   const H = lo.slice(0, -1).concat(up.slice(0, -1));
   let x0 = 9, x1 = -9, z0 = 9, z1 = -9;
   for (const [x, z] of H) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
-  const cx = fixedCenter ? fixedCenter[0] : (x0 + x1) / 2, cz = fixedCenter && fixedCenter[1] !== null ? fixedCenter[1] : (z0 + z1) / 2;
-  const nRad = th0 === 0 ? seg + 1 : seg, rad = new Float32Array(nRad);
+  const cx = fixedCenter ? fixedCenter[0] : (x0 + x1) / 2, cz = fixedCenter && fixedCenter[1] !== null ? fixedCenter[1] : (z0 + z1) / 2, nRad = th0 === 0 ? seg + 1 : seg, rad = new Float32Array(nRad);
   for (let i = 0; i < nRad; i++) {
-    const th = th0 + (i / seg) * Math.PI * 2, dx = Math.sin(th), dz = Math.cos(th);
-    let best = 0;
+    const th = th0 + (i / seg) * Math.PI * 2, dx = Math.sin(th), dz = Math.cos(th); let best = 0;
     for (let k = 0; k < H.length; k++) {
-      const A = H[k], B = H[(k + 1) % H.length], ex = B[0] - A[0], ez = B[1] - A[1], den = dx * ez - dz * ex;
-      if (Math.abs(den) < 1e-9) continue;
-      const ax = A[0] - cx, az = A[1] - cz, t = (ax * ez - az * ex) / den, u = (ax * dz - az * dx) / den;
-      if (t > 0 && u >= -1e-6 && u <= 1 + 1e-6 && t > best) best = t;
+      const A = H[k], B = H[(k + 1) % H.length], ex = B[0] - A[0], ez = B[1] - A[1], den = dx * ez - dz * ex; if (Math.abs(den) < 1e-9) continue;
+      const ax = A[0] - cx, az = A[1] - cz, t = (ax * ez - az * ex) / den, u = (ax * dz - az * dx) / den; if (t > 0 && u >= -1e-6 && u <= 1 + 1e-6 && t > best) best = t;
     }
     rad[i] = best;
   }
@@ -168,26 +153,17 @@ function sampleConvexHull(pts: Array<[number, number]>, seg: number, th0: number
 }
 function hullRing(body: BodyData, yc: number, bones: Set<number>, seg: number, cz: number | null = null, dy = 0.022): { cz: number; rad: Float32Array } | null {
   const { pos: P, si: S } = body, pts: Array<[number, number]> = [];
-  for (let i = 0; i < body.n; i++) {
-    if (Math.abs(P[i * 3 + 1] - yc) > dy || !bones.has(S[i * 4])) continue;
-    const x = Math.abs(P[i * 3]), z = P[i * 3 + 2]; pts.push([x, z], [-x, z]);
-  }
+  for (let i = 0; i < body.n; i++) { if (Math.abs(P[i * 3 + 1] - yc) <= dy && bones.has(S[i * 4])) { const x = Math.abs(P[i * 3]), z = P[i * 3 + 2]; pts.push([x, z], [-x, z]); } }
   if (pts.length < 12) return null;
-  const res = sampleConvexHull(pts, seg, 0, [0, cz]);
-  return { cz: res.cz, rad: res.rad };
+  const res = sampleConvexHull(pts, seg, 0, [0, cz]); return { cz: res.cz, rad: res.rad };
 }
 
 function skinNear(body: BodyData, bones: Set<number>, r = 0.05) {
-  const { pos: P, si: S, sw: W } = body;
-  const vs: number[] = [];
+  const { pos: P, si: S, sw: W } = body, vs: number[] = [];
   for (let v = 0; v < body.n; v++) if (bones.has(S[v * 4])) vs.push(v);
   return (x: number, y: number, z: number): Array<[number, number]> => {
-    let bd = 1e9;
-    const d2 = new Float32Array(vs.length);
-    for (let k = 0; k < vs.length; k++) {
-      const v = vs[k], d = (P[v * 3] - x) ** 2 + (P[v * 3 + 1] - y) ** 2 + (P[v * 3 + 2] - z) ** 2;
-      d2[k] = d; if (d < bd) bd = d;
-    }
+    let bd = 1e9; const d2 = new Float32Array(vs.length);
+    for (let k = 0; k < vs.length; k++) { const v = vs[k], d = (P[v * 3] - x) ** 2 + (P[v * 3 + 1] - y) ** 2 + (P[v * 3 + 2] - z) ** 2; d2[k] = d; if (d < bd) bd = d; }
     const lim = (Math.sqrt(bd) + r) ** 2, m = new Map<number, number>();
     for (let k = 0; k < vs.length; k++) {
       if (d2[k] > lim) continue;
@@ -198,63 +174,38 @@ function skinNear(body: BodyData, bones: Set<number>, r = 0.05) {
   };
 }
 
-function loft(
-  pc: Piece, rings: Array<{ y: number; cz: number; rad: Float32Array; f?: number; reg?: number }>, seg: number, reg: number, det: number,
-  weights: (x: number, y: number, z: number) => Array<[number, number]>, aoFn: (y: number, j: number) => number, jag = 0
-): void {
+function loft(pc: Piece, rings: Array<{ y: number; cz: number; rad: Float32Array; f?: number; reg?: number }>, seg: number, reg: number, det: number, weights: (x: number, y: number, z: number) => Array<[number, number]>, aoFn: (y: number, j: number) => number, jag = 0): void {
   const rm = rings.reduce((s, r) => s + r.rad[0], 0) / Math.max(1, rings.length);
-  const W = seg + 1;
   const emitRing = (r: { y: number; cz: number; rad: Float32Array; reg?: number }, j: number, rg: number) => {
     const start = pc.p.length / 3;
     for (let i = 0; i <= seg; i++) {
-      const th = (i / seg) * Math.PI * 2;
-      const y = r.y + (jag && j === rings.length - 1 ? (hash(i * 1.37 + 3) - 0.5) * jag + (i % 2 ? jag * 0.3 : 0) : 0);
-      const x = r.rad[i] * Math.sin(th), z = r.cz + r.rad[i] * Math.cos(th);
-      pc.v([x, y, z], [th * rm, y], aoFn(y, j), rg, det, weights(x, y, z));
+      const th = (i / seg) * Math.PI * 2, y = r.y + (jag && j === rings.length - 1 ? (hash(i * 1.37 + 3) - 0.5) * jag + (i % 2 ? jag * 0.3 : 0) : 0);
+      const x = r.rad[i] * Math.sin(th), z = r.cz + r.rad[i] * Math.cos(th); pc.v([x, y, z], [th * rm, y], aoFn(y, j), rg, det, weights(x, y, z));
     }
     return start;
   };
-  // Share rings across same-region bands; only split at a region seam (zero sawtooth + lean vertex count!)
   let prevRow = -1, prevReg = -999;
   for (let j = 0; j < rings.length - 1; j++) {
-    const bandReg = rings[j + 1].reg ?? reg;
-    const rA = j > 0 && bandReg === prevReg ? prevRow : emitRing(rings[j], j, bandReg);
-    const rB = emitRing(rings[j + 1], j + 1, bandReg);
+    const bandReg = rings[j + 1].reg ?? reg, rA = j > 0 && bandReg === prevReg ? prevRow : emitRing(rings[j], j, bandReg), rB = emitRing(rings[j + 1], j + 1, bandReg);
     prevRow = rB; prevReg = bandReg;
-    for (let i = 0; i < seg; i++) {
-      const a = rA + i, b = a + 1, c = rB + i, d = c + 1;
-      pc.i.push(a, c, b, b, c, d);
-    }
+    for (let i = 0; i < seg; i++) { const a = rA + i, b = a + 1, c = rB + i, d = c + 1; pc.i.push(a, c, b, b, c, d); }
   }
 }
 
-function skirt(
-  pc: Piece, body: BodyData, top: number, hem: number,
-  o: { off?: number; flare?: number; reg?: number; trimReg?: number; det?: number; jag?: number; hide?: boolean } = {}
-): void {
-  const off = (o.off ?? 0.02) * 0.68, flare = o.flare ?? 0.03, SEG = 26;
-  const BONES_SET = new Set<number>([...LEGS, ...TORSO]);
-  const n = Math.max(4, Math.round((top - hem) / 0.055));
-  const cz = hullRing(body, 0.93, BONES_SET, SEG)?.cz ?? 0;
+function skirt(pc: Piece, body: BodyData, top: number, hem: number, o: { off?: number; flare?: number; reg?: number; trimReg?: number; det?: number; jag?: number; hide?: boolean } = {}): void {
+  const off = (o.off ?? 0.02) * 0.68, flare = o.flare ?? 0.03, SEG = 26, BONES_SET = new Set<number>([...LEGS, ...TORSO]);
+  const n = Math.max(4, Math.round((top - hem) / 0.055)), cz = hullRing(body, 0.93, BONES_SET, SEG)?.cz ?? 0;
   const rings: Array<{ y: number; cz: number; rad: Float32Array; f: number; reg?: number }> = [];
   let last: { y: number; cz: number; rad: Float32Array; f: number; reg?: number } | null = null;
   for (let k = 0; k <= n; k++) {
-    const y = top - ((top - hem) * k) / n, h = hullRing(body, y, BONES_SET, SEG, cz) || last;
-    if (!h) continue;
+    const y = top - ((top - hem) * k) / n, h = hullRing(body, y, BONES_SET, SEG, cz) || last; if (!h) continue;
     const t = k / n, f = off + flare * t * t, rad = new Float32Array(SEG + 1);
-    for (let i = 0; i <= SEG; i++) {
-      rad[i] = h.rad[i] + f;
-      if (last && y < 1.0) rad[i] = Math.max(rad[i], last.rad[i] * 0.99 + (f - last.f));
-    }
-    const ringReg = o.trimReg !== undefined && k === n ? o.trimReg : undefined;
-    last = { y, cz, rad, f, reg: ringReg }; rings.push(last);
+    for (let i = 0; i <= SEG; i++) { rad[i] = h.rad[i] + f; if (last && y < 1.0) rad[i] = Math.max(rad[i], last.rad[i] * 0.99 + (f - last.f)); }
+    last = { y, cz, rad, f, reg: o.trimReg !== undefined && k === n ? o.trimReg : undefined }; rings.push(last);
   }
   const longSkirt = hem < 0.45;
   const weights = (x: number, y: number): Array<[number, number]> => {
-    const t = Math.min(1, Math.max(0, (0.95 - y) / 0.25));
-    const w = Math.min(1, Math.max(0, (x / (longSkirt ? 0.095 : 0.14)) * 0.5 + 0.5));
-    const shMax = longSkirt ? 0.86 : 0.5;
-    const sh = Math.min(shMax, Math.max(0, (0.52 - y) / 0.32) * shMax);
+    const t = Math.min(1, Math.max(0, (0.95 - y) / 0.25)), w = Math.min(1, Math.max(0, (x / (longSkirt ? 0.095 : 0.14)) * 0.5 + 0.5)), shMax = longSkirt ? 0.86 : 0.5, sh = Math.min(shMax, Math.max(0, (0.52 - y) / 0.32) * shMax);
     if (longSkirt && sh > 0.01) return [[BI.lTh, w * (1 - sh)], [BI.rTh, (1 - w) * (1 - sh)], [BI.lSh, w * sh], [BI.rSh, (1 - w) * sh]];
     return [[BI.hips, 1 - t], [BI.lTh, t * w * (1 - sh)], [BI.rTh, t * (1 - w) * (1 - sh)], [x > 0 ? BI.lSh : BI.rSh, t * sh]];
   };
@@ -436,53 +387,33 @@ function buildArmoredArms(pc: Piece, body: BodyData, sh: number, shDy: number, p
   }
 }
 
-/** Anatomical overlapping medieval steel pauldrons/spaulders hugging shoulder joint & outer deltoid cylinder. */
 function buildPauldrons(pc: Piece, body: BodyData, sh: number, shDy: number, tier: 1 | 2 | 3, hasCloak: boolean): void {
   const { pos: P, si: S } = body, D = Math.PI / 180, NI = 14, lames = tier + 1;
   for (const s of [1, -1]) {
-    const bUA = s > 0 ? BI.lUA : BI.rUA;
-    let armMaxX = sh + 0.048, armSumZ = 0, armN = 0, shTopY = 1.525 + shDy;
+    const bUA = s > 0 ? BI.lUA : BI.rUA; let armMaxX = sh + 0.048, armSumZ = 0, armN = 0, shTopY = 1.525 + shDy;
     for (let v = 0; v < body.n; v++) {
       const x = P[v * 3] * s, y = P[v * 3 + 1], z = P[v * 3 + 2], b = S[v * 4];
       if ((b === bUA || b === BI.chest) && x > sh - 0.03 && y > 1.34 + shDy && y < 1.56 + shDy) {
-        if (x > armMaxX) armMaxX = x;
-        if (b === bUA && y < 1.48 + shDy) { armSumZ += z; armN++; }
-        if (x > sh - 0.035 && x < sh + 0.035 && y > shTopY) shTopY = y;
+        if (x > armMaxX) armMaxX = x; if (b === bUA && y < 1.48 + shDy) { armSumZ += z; armN++; } if (x > sh - 0.035 && x < sh + 0.035 && y > shTopY) shTopY = y;
       }
     }
-    const cz = armN ? armSumZ / armN : -0.008;
-    const armR = Math.max(0.054, Math.min(0.072, armMaxX - sh)) + 0.014;
-    const wts = skinNear(body, new Set([BI.chest, bUA]), 0.058);
-    const rMain = armR + (tier === 3 ? 0.024 : tier === 2 ? 0.019 : 0.014);
-    const cx = sh - 0.006, cy = shTopY - 0.042;
-    const Rx = rMain + 0.008, Ry = tier === 3 ? 0.084 : tier === 2 ? 0.078 : 0.070, Rz = rMain + 0.004;
-    // Strictly convex tilted-ellipsoid upper pauldron dome wrapping shoulder seam & entire deltoid cap
+    const cz = armN ? armSumZ / armN : -0.008, armR = Math.max(0.054, Math.min(0.072, armMaxX - sh)) + 0.014, wts = skinNear(body, new Set([BI.chest, bUA]), 0.058);
+    const rMain = armR + (tier === 3 ? 0.024 : tier === 2 ? 0.019 : 0.014), cx = sh - 0.006, cy = shTopY - 0.042, Rx = rMain + 0.008, Ry = tier === 3 ? 0.084 : tier === 2 ? 0.078 : 0.070, Rz = rMain + 0.004;
     const copRows: number[][][] = [];
     for (let j = 0; j <= 5; j++) {
-      const isLip = j === 5, u = isLip ? 1 : j / 4, lip = isLip ? 0.90 : 1;
-      const phi = 0.20 + u * 1.34, sinP = Math.sin(phi), cosP = Math.cos(phi), arc = (70 + 34 * u) * D;
-      const row: number[][] = [];
+      const isLip = j === 5, u = isLip ? 1 : j / 4, lip = isLip ? 0.90 : 1, phi = 0.20 + u * 1.34, sinP = Math.sin(phi), cosP = Math.cos(phi), arc = (70 + 34 * u) * D, row: number[][] = [];
       for (let i = 0; i <= NI; i++) {
-        const t = ((i / NI) * 2 - 1) * -s, ang = t * arc;
-        const ridge = Math.exp(-((t * 3.6) ** 2)) * (tier >= 2 ? 0.006 : 0.003) * (isLip ? 0 : 1);
-        const px = s * (cx + sinP * Math.cos(ang) * Rx * lip + ridge - cosP * 0.034);
-        const py = cy + cosP * Ry - (1 - Math.cos(ang)) * 0.012 * sinP - (isLip ? 0.002 : 0);
-        row.push([px, py, cz + sinP * Math.sin(ang) * Rz * lip, t * 0.85]);
+        const t = ((i / NI) * 2 - 1) * -s, ang = t * arc, ridge = Math.exp(-((t * 3.6) ** 2)) * (tier >= 2 ? 0.006 : 0.003) * (isLip ? 0 : 1);
+        row.push([s * (cx + sinP * Math.cos(ang) * Rx * lip + ridge - cosP * 0.034), cy + cosP * Ry - (1 - Math.cos(ang)) * 0.012 * sinP - (isLip ? 0.002 : 0), cz + sinP * Math.sin(ang) * Rz * lip, t * 0.85]);
       }
       copRows.push(row);
     }
     clothGrid(pc, copRows, (j) => (tier === 3 && (j === 0 || j >= 4) ? REG.brass : tier === 3 ? REG.body : REG.metal), DET.plate, wts, (j) => (j === 0 ? 0.85 : j >= 4 ? 0.76 : 0.98), cz);
-    // Articulated overlapping downward arm lames centered on (cx + 0.004, cz) strictly outside mail sleeve
     for (let k = 1; k < lames; k++) {
-      const y0 = cy + 0.012 - (k - 1) * 0.036, y1 = y0 - 0.044, rk = Rx - 0.005 * k, arc = (98 - k * 5) * D;
-      const rows: number[][][] = [];
+      const y0 = cy + 0.012 - (k - 1) * 0.036, y1 = y0 - 0.044, rk = Rx - 0.005 * k, arc = (98 - k * 5) * D, rows: number[][][] = [];
       for (let j = 0; j <= 4; j++) {
-        const isLip = j === 4, u = isLip ? 1 : j / 3, r = (rk + Math.sin(u * Math.PI) * 0.005) * (isLip ? 0.90 : 1);
-        const y = y0 + (y1 - y0) * u - (isLip ? 0.002 : 0), row: number[][] = [];
-        for (let i = 0; i <= NI; i++) {
-          const t = ((i / NI) * 2 - 1) * -s, ang = t * arc, ridge = Math.exp(-((t * 3.6) ** 2)) * (isLip ? 0 : 0.005);
-          row.push([s * (cx + 0.004 + Math.cos(ang) * r + ridge), y, cz + Math.sin(ang) * r, t * 0.8]);
-        }
+        const isLip = j === 4, u = isLip ? 1 : j / 3, r = (rk + Math.sin(u * Math.PI) * 0.005) * (isLip ? 0.90 : 1), y = y0 + (y1 - y0) * u - (isLip ? 0.002 : 0), row: number[][] = [];
+        for (let i = 0; i <= NI; i++) { const t = ((i / NI) * 2 - 1) * -s, ang = t * arc, ridge = Math.exp(-((t * 3.6) ** 2)) * (isLip ? 0 : 0.005); row.push([s * (cx + 0.004 + Math.cos(ang) * r + ridge), y, cz + Math.sin(ang) * r, t * 0.8]); }
         rows.push(row);
       }
       const rg = k % 2 === 1 ? REG.metal : REG.body;
@@ -494,30 +425,19 @@ function buildPauldrons(pc: Piece, body: BodyData, sh: number, shDy: number, tie
   }
 }
 
-/** Diagonal cross-chest leather baldric strap with brass chest buckle for rangers & rogues. */
 function buildChestBaldric(pc: Piece, body: BodyData, off = 0.042): void {
-  const SEG = 24, cz = hullRing(body, 1.30, TORSO, SEG)?.cz ?? 0;
-  const N = 13, rows: number[][][] = [];
+  const SEG = 24, cz = hullRing(body, 1.30, TORSO, SEG)?.cz ?? 0, N = 13, rows: number[][][] = [];
   for (let k = 0; k <= N; k++) {
-    const t = k / N, y = 1.51 - 0.48 * t, thC = -0.56 + 1.14 * t;
-    const h = hullRing(body, y, TORSO, SEG, cz, 0.026);
-    if (!h) continue;
+    const t = k / N, y = 1.51 - 0.48 * t, thC = -0.56 + 1.14 * t, h = hullRing(body, y, TORSO, SEG, cz, 0.026); if (!h) continue;
     const row: number[][] = [];
     for (const dth of [-0.145, -0.072, 0, 0.072, 0.145]) {
-      const th = thC + dth;
-      const u = ((((th % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2)) * SEG;
-      const i0 = Math.floor(u) % SEG, i1 = (i0 + 1) % SEG, f = u - Math.floor(u);
-      const rHull = h.rad[i0] * (1 - f) + h.rad[i1] * f;
-      const rr = rHull + off + Math.exp(-(((y - 1.36) / 0.15) ** 2)) * 0.011;
+      const th = thC + dth, u = ((((th % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2)) * SEG, i0 = Math.floor(u) % SEG, f = u - Math.floor(u);
+      const rr = h.rad[i0] * (1 - f) + h.rad[(i0 + 1) % SEG] * f + off + Math.exp(-(((y - 1.36) / 0.15) ** 2)) * 0.011;
       row.push([Math.sin(th) * rr, y, cz + Math.cos(th) * rr, th]);
     }
     rows.push(row);
   }
-  if (rows.length >= 2) {
-    clothGrid(pc, rows, () => REG.leather, DET.leather, drapeWeights, () => 0.94, cz);
-    const mid = rows[Math.floor(rows.length * 0.42)][2];
-    box(pc, [mid[0], mid[1], mid[2] + 0.007], [0.024, 0.024, 0.009], BI.chest, REG.brass, DET.brass);
-  }
+  if (rows.length >= 2) { clothGrid(pc, rows, () => REG.leather, DET.leather, drapeWeights, () => 0.94, cz); const mid = rows[Math.floor(rows.length * 0.42)][2]; box(pc, [mid[0], mid[1], mid[2] + 0.007], [0.024, 0.024, 0.009], BI.chest, REG.brass, DET.brass); }
 }
 
 function cloakPad(eq: OutfitEquipment, y: number): number {
@@ -731,58 +651,29 @@ function hoodCapelet(pc: Piece, body: BodyData, eq: OutfitEquipment): void {
 }
 
 function cloakGarment(pc: Piece, body: BodyData, cloakKey: string, eq: OutfitEquipment, capeBase: number | null): void {
-  const C = CLOAKS[cloakKey];
-  if (!C) return;
+  const C = CLOAKS[cloakKey]; if (!C) return;
   if (capeBase !== null) capePanel(pc, body, capeBase, C, eq);
-  const clasp = cloakMantle(pc, body, C, eq);
-  const D = Math.PI / 180, SEG = 48, cz = hullRing(body, 1.35, TORSO, SEG)?.cz ?? 0;
+  const clasp = cloakMantle(pc, body, C, eq), D = Math.PI / 180, SEG = 48, cz = hullRing(body, 1.35, TORSO, SEG)?.cz ?? 0;
   if (C.collar === 'fur') {
-    // Plush 5-row tufted wolf/bear pelt mantle draping wide over both shoulders & upper back
-    const MANT = new Set<number>([BI.chest, BI.spine, BI.lUA, BI.rUA, BI.head]);
-    const weights = skinNear(body, new Set<number>([BI.chest, BI.spine, BI.lUA, BI.rUA]), 0.11);
-    const spec: Array<[number, number, number]> = [[1.622, 0.016, 0], [1.600, 0.042, 0.18], [1.568, 0.054, 0.42], [1.522, 0.050, 0.70], [1.462, 0.032, 0.96]];
-    const rows: number[][][] = [];
+    const MANT = new Set<number>([BI.chest, BI.spine, BI.lUA, BI.rUA, BI.head]), weights = skinNear(body, new Set<number>([BI.chest, BI.spine, BI.lUA, BI.rUA]), 0.11);
+    const spec: Array<[number, number, number]> = [[1.622, 0.016, 0], [1.600, 0.042, 0.18], [1.568, 0.054, 0.42], [1.522, 0.050, 0.70], [1.462, 0.032, 0.96]], rows: number[][][] = [];
     for (let j = 0; j < spec.length; j++) {
-      const [y, o, k] = spec[j], h = hullRing(body, y, MANT, SEG, cz, 0.028);
-      if (!h) continue;
+      const [y, o, k] = spec[j], h = hullRing(body, y, MANT, SEG, cz, 0.028); if (!h) continue;
       const A = (24 + 26 * k) * D, row: number[][] = [];
       for (let i = 0; i <= 28; i++) {
-        const th = A + ((Math.PI * 2 - 2 * A) * i) / 28, i0 = Math.floor(((th / (Math.PI * 2)) * SEG) % SEG);
-        const tuft = j >= 3 ? (i % 2 ? 0.012 : -0.006) : 0;
-        const rr = h.rad[i0] + cloakPad(eq, y) * 0.78 + o + tuft;
-        const py = y + (j === spec.length - 1 ? (hash(i * 2.3) - 0.5) * 0.028 - (i % 2 ? 0.016 : 0) : 0);
-        row.push([Math.sin(th) * rr, py, cz + Math.cos(th) * rr, th]);
+        const th = A + ((Math.PI * 2 - 2 * A) * i) / 28, i0 = Math.floor(((th / (Math.PI * 2)) * SEG) % SEG), rr = h.rad[i0] + cloakPad(eq, y) * 0.78 + o + (j >= 3 ? (i % 2 ? 0.012 : -0.006) : 0);
+        row.push([Math.sin(th) * rr, y + (j === spec.length - 1 ? (hash(i * 2.3) - 0.5) * 0.028 - (i % 2 ? 0.016 : 0) : 0), cz + Math.cos(th) * rr, th]);
       }
       rows.push(row);
     }
     if (rows.length >= 2) clothGrid(pc, rows, (j, i) => (j >= 3 && i % 3 === 0 ? REG.cuff : REG.cloak2), DET.rope, weights, (j) => (j === 0 ? 0.72 : 0.96), cz, 4, 0.05);
   } else if (C.collar === 'cowl' && eq.head?.t !== 'hood') {
-    const spec: Array<[number, number, number, number, number]> = [
-      [1.602, 0.098, 0.006, 0, 0.70], [1.582, 0.114, 0.022, -0.008, 0.62], [1.552, 0.116, 0.036, -0.014, 0.92],
-      [1.500, 0.102, 0.032, -0.014, 0.92], [1.448, 0.064, 0.018, -0.008, 0.82], [1.420, 0.032, 0.002, 0, 0.68],
-    ];
-    const NI = 12, cr = pc.cape?.rest;
+    const spec: Array<[number, number, number, number, number]> = [[1.602, 0.098, 0.006, 0, 0.70], [1.582, 0.114, 0.022, -0.008, 0.62], [1.552, 0.116, 0.036, -0.014, 0.92], [1.500, 0.102, 0.032, -0.014, 0.92], [1.448, 0.064, 0.018, -0.008, 0.82], [1.420, 0.032, 0.002, 0, 0.68]], NI = 12, cr = pc.cape?.rest;
     const baseZ = (y: number) => {
-      if (cr) {
-        const mid = (CAPE.NC - 1) >> 1;
-        for (let j = 0; j < CAPE.NR - 1; j++) {
-          const yA = cr[(j * CAPE.NC + mid) * 3 + 1], yB = cr[((j + 1) * CAPE.NC + mid) * 3 + 1];
-          if (y <= yA && y >= yB) {
-            const t = (yA - y) / Math.max(1e-4, yA - yB);
-            return cr[(j * CAPE.NC + mid) * 3 + 2] + (cr[((j + 1) * CAPE.NC + mid) * 3 + 2] - cr[(j * CAPE.NC + mid) * 3 + 2]) * t - CAPE_T;
-          }
-        }
-      }
+      if (cr) { const mid = (CAPE.NC - 1) >> 1; for (let j = 0; j < CAPE.NR - 1; j++) { const yA = cr[(j * CAPE.NC + mid) * 3 + 1], yB = cr[((j + 1) * CAPE.NC + mid) * 3 + 1]; if (y <= yA && y >= yB) return cr[(j * CAPE.NC + mid) * 3 + 2] + (cr[((j + 1) * CAPE.NC + mid) * 3 + 2] - cr[(j * CAPE.NC + mid) * 3 + 2]) * ((yA - y) / Math.max(1e-4, yA - yB)) - CAPE_T; } }
       return -0.115 - cloakPad(eq, y);
     };
-    const rows = spec.map(([y0, hw, bulge, yDip]) => {
-      const row: number[][] = [];
-      for (let i = 0; i <= NI; i++) {
-        const u = i / NI, e = u * 2 - 1, c = 1 - e * e;
-        row.push([e * hw, y0 + yDip * c, baseZ(y0) - 0.009 - bulge * (0.3 + 0.7 * Math.sin(u * Math.PI)), Math.PI + e * 0.45]);
-      }
-      return row;
-    });
+    const rows = spec.map(([y0, hw, bulge, yDip]) => Array.from({ length: NI + 1 }, (_, i) => { const u = i / NI, e = u * 2 - 1; return [e * hw, y0 + yDip * (1 - e * e), baseZ(y0) - 0.009 - bulge * (0.3 + 0.7 * Math.sin(u * Math.PI)), Math.PI + e * 0.45]; }));
     clothGrid(pc, rows, (j) => (j === 1 ? REG.cloak2 : REG.cloak), C.det ?? DET.cloth, () => [[BI.chest, 1]], (j) => spec[j][4], cz);
   }
   const [rg, dt] = C.clasp === 'brass' ? [REG.brass, DET.brass] : [REG.metal, DET.plate];
@@ -800,57 +691,35 @@ const SHOE: Record<string, ShoeSpec> = {
 };
 const SHOE_SEG = 10;
 
-function tube(
-  pc: Piece, rings: number[][][], reg: number, det: number,
-  wts: (p: number[]) => Array<[number, number]>, ao: (j: number) => number, close: [number | false, number | false] = [false, false]
-): void {
-  const R = rings.length, M = rings[0].length;
-  const C = rings.map((r) => [0, 1, 2].map((k) => r.reduce((s, p) => s + p[k], 0) / M));
+function tube(pc: Piece, rings: number[][][], reg: number, det: number, wts: (p: number[]) => Array<[number, number]>, ao: (j: number) => number, close: [number | false, number | false] = [false, false]): void {
+  const R = rings.length, M = rings[0].length, C = rings.map((r) => [0, 1, 2].map((k) => r.reduce((s, p) => s + p[k], 0) / M));
   const N = rings.map((r, j) => r.map((_p, i) => norm3(cross3(sub3(r[(i + 1) % M], r[(i + M - 1) % M]), sub3(rings[Math.min(R - 1, j + 1)][i], rings[Math.max(0, j - 1)][i])))));
-  let sg = 0;
-  rings.forEach((r, j) => r.forEach((p, i) => { sg += dot3(N[j][i], sub3(p, C[j])); }));
-  sg = sg < 0 ? -1 : 1;
+  let sg = 0; rings.forEach((r, j) => r.forEach((p, i) => { sg += dot3(N[j][i], sub3(p, C[j])); })); sg = sg < 0 ? -1 : 1;
   const ids: number[][] = [], pos: number[][] = [], nrm: number[][] = [];
-  let v = 0;
-  for (let j = 0; j < R; j++) {
+  for (let j = 0, v = 0; j < R; j++) {
     if (j) v += Math.hypot(...sub3(C[j], C[j - 1]));
-    let u = 0;
     const row: number[] = [];
-    for (let i = 0; i <= M; i++) {
-      const p = rings[j][i % M], n = N[j][i % M].map((x) => x * sg);
-      if (i) u += Math.hypot(...sub3(p, rings[j][i - 1]));
-      const id = pc.v(p, [u, v], ao(j), reg, det, wts(p), n);
-      row.push(id); pos[id] = p; nrm[id] = n;
+    for (let i = 0, u = 0; i <= M; i++) {
+      const p = rings[j][i % M], n = N[j][i % M].map((x) => x * sg); if (i) u += Math.hypot(...sub3(p, rings[j][i - 1]));
+      const id = pc.v(p, [u, v], ao(j), reg, det, wts(p), n); row.push(id); pos[id] = p; nrm[id] = n;
     }
     ids.push(row);
   }
-  const tri = (a: number, b: number, c: number) => {
-    const g = cross3(sub3(pos[b], pos[a]), sub3(pos[c], pos[a]));
-    if (dot3(g, nrm[a]) + dot3(g, nrm[b]) + dot3(g, nrm[c]) >= 0) pc.i.push(a, b, c); else pc.i.push(a, c, b);
-  };
-  for (let j = 0; j < R - 1; j++) for (let i = 0; i < M; i++) {
-    const a = ids[j][i], b = ids[j][i + 1], c = ids[j + 1][i], d = ids[j + 1][i + 1];
-    tri(a, b, c); tri(b, d, c);
-  }
+  const tri = (a: number, b: number, c: number) => { if (dot3(cross3(sub3(pos[b], pos[a]), sub3(pos[c], pos[a])), nrm[a]) + dot3(cross3(sub3(pos[b], pos[a]), sub3(pos[c], pos[a])), nrm[b]) + dot3(cross3(sub3(pos[b], pos[a]), sub3(pos[c], pos[a])), nrm[c]) >= 0) pc.i.push(a, b, c); else pc.i.push(a, c, b); };
+  for (let j = 0; j < R - 1; j++) for (let i = 0; i < M; i++) { const a = ids[j][i], b = ids[j][i + 1], c = ids[j + 1][i], d = ids[j + 1][i + 1]; tri(a, b, c); tri(b, d, c); }
   for (const e of [0, 1] as const) {
     if (close[e] === false) continue;
-    const j = e ? R - 1 : 0, n = norm3(sub3(C[j], C[e ? R - 2 : 1]));
-    const c = C[j].map((x, k) => x + n[k] * (close[e] || 0));
-    const m = pc.v(c, [0, v * e], ao(j), reg, det, wts(c), n);
-    pos[m] = c; nrm[m] = n;
-    for (let i = 0; i < M; i++) tri(m, ids[j][i], ids[j][i + 1]);
+    const j = e ? R - 1 : 0, n = norm3(sub3(C[j], C[e ? R - 2 : 1])), c = C[j].map((x, k) => x + n[k] * (close[e] || 0)), m = pc.v(c, [0, e], ao(j), reg, det, wts(c), n);
+    pos[m] = c; nrm[m] = n; for (let i = 0; i < M; i++) tri(m, ids[j][i], ids[j][i + 1]);
   }
 }
 
 function legHull(body: BodyData, yc: number, bone: number, seg: number): { cx: number; cz: number; rad: Float32Array } | null {
   const { pos: P, si: S, index: I } = body, pts: Array<[number, number]> = [];
   for (let k = 0; k < I.length; k += 3) for (let e = 0; e < 3; e++) {
-    const a = I[k + e], b = I[k + (e + 1) % 3];
-    if (S[a * 4] !== bone && S[b * 4] !== bone) continue;
-    const ya = P[a * 3 + 1] - yc, yb = P[b * 3 + 1] - yc;
-    if ((ya < 0) === (yb < 0)) continue;
-    const t = ya / (ya - yb);
-    pts.push([P[a * 3] + (P[b * 3] - P[a * 3]) * t, P[a * 3 + 2] + (P[b * 3 + 2] - P[a * 3 + 2]) * t]);
+    const a = I[k + e], b = I[k + (e + 1) % 3]; if (S[a * 4] !== bone && S[b * 4] !== bone) continue;
+    const ya = P[a * 3 + 1] - yc, yb = P[b * 3 + 1] - yc; if ((ya < 0) === (yb < 0)) continue;
+    const t = ya / (ya - yb); pts.push([P[a * 3] + (P[b * 3] - P[a * 3]) * t, P[a * 3 + 2] + (P[b * 3 + 2] - P[a * 3 + 2]) * t]);
   }
   return pts.length < 8 ? null : sampleConvexHull(pts, seg, Math.PI);
 }
@@ -858,35 +727,21 @@ function legHull(body: BodyData, yc: number, bone: number, seg: number): { cx: n
 function shoe(pc: Piece, body: BodyData, o: ShoeSpec, bone: number, thigh: number, side: number): void {
   const { pos: P, si: S, index: I } = body, CAP = 0.074, M = SHOE_SEG, vs: number[] = [];
   let y0 = 9, z0 = 9, z1 = -9;
-  for (let v = 0; v < body.n; v++) {
-    const y = P[v * 3 + 1];
-    if (S[v * 4] !== bone || P[v * 3] * side <= 0 || y > CAP) continue;
-    vs.push(v); y0 = Math.min(y0, y); z0 = Math.min(z0, P[v * 3 + 2]); z1 = Math.max(z1, P[v * 3 + 2]);
-  }
+  for (let v = 0; v < body.n; v++) { const y = P[v * 3 + 1]; if (S[v * 4] === bone && P[v * 3] * side > 0 && y <= CAP) { vs.push(v); y0 = Math.min(y0, y); z0 = Math.min(z0, P[v * 3 + 2]); z1 = Math.max(z1, P[v * 3 + 2]); } }
   if (vs.length < 8) return;
-  const len = z1 - z0, W: Array<[number, number]> = [[bone, 1]], foot = () => W, pad = o.pad, yb = y0;
-  const dz = vs.length < 40 ? 0.036 : 0.015;
+  const len = z1 - z0, W: Array<[number, number]> = [[bone, 1]], foot = () => W, pad = o.pad, yb = y0, dz = vs.length < 40 ? 0.036 : 0.015;
   const slice = (z: number) => {
     let xl = 9, xr = -9, yt = -9;
-    for (const v of vs) {
-      if (Math.abs(P[v * 3 + 2] - z) > dz) continue;
-      const x = P[v * 3]; xl = Math.min(xl, x); xr = Math.max(xr, x); yt = Math.max(yt, P[v * 3 + 1]);
-    }
+    for (const v of vs) { if (Math.abs(P[v * 3 + 2] - z) > dz) continue; const x = P[v * 3]; xl = Math.min(xl, x); xr = Math.max(xr, x); yt = Math.max(yt, P[v * 3 + 1]); }
     return xl < xr ? { cx: (xl + xr) / 2, a: (xr - xl) / 2, top: yt } : null;
   };
-  const HB = 0.3, us = [0, 0.14, 0.28, 0.46, 0.64, 0.80, 0.92, 1];
-  if (o.heel) us.push(HB, HB + 0.02);
-  us.sort((a, b) => a - b);
+  const HB = 0.3, us = o.heel ? [0, 0.14, 0.28, HB, HB + 0.02, 0.46, 0.64, 0.80, 0.92, 1] : [0, 0.14, 0.28, 0.46, 0.64, 0.80, 0.92, 1];
   const st: Array<{ u: number; z: number; cx: number; a: number; top: number }> = [];
   for (const u of us) { const q = slice(z0 + len * u); if (q) st.push({ u, z: z0 + len * u, ...q }); }
   if (st.length < 4) return;
   const sm = st.map((q, i) => {
     const a = st[Math.max(0, i - 1)], b = st[Math.min(st.length - 1, i + 1)];
-    return {
-      ...q,
-      a: Math.max(q.a - 0.002, (a.a + 2 * q.a + b.a) / 4),
-      top: Math.max(Math.min(q.top, CAP) - 0.002, (Math.min(a.top, CAP) + 2 * Math.min(q.top, CAP) + Math.min(b.top, CAP)) / 4),
-    };
+    return { ...q, a: Math.max(q.a - 0.002, (a.a + 2 * q.a + b.a) / 4), top: Math.max(Math.min(q.top, CAP) - 0.002, (Math.min(a.top, CAP) + 2 * Math.min(q.top, CAP) + Math.min(b.top, CAP)) / 4) };
   });
   const up = sm.map((q) => ({ z: q.z, u: q.u, cx: q.cx, a: q.a + pad, h: Math.max(0.032, (q.top + pad * 0.85 - yb) * (1 - 0.1 * smoothstep(0.7, 1, q.u))) }));
   const t0 = up[0], t1 = up[up.length - 1];
@@ -894,74 +749,43 @@ function shoe(pc: Piece, body: BodyData, o: ShoeSpec, bone: number, thigh: numbe
   for (const [t, fw, fh] of [[0.42, 0.88, 0.84], [0.82, 0.54, 0.52]]) up.push({ z: t1.z + o.toe * t, u: 1 + (t * o.toe) / len, cx: t1.cx, a: t1.a * fw, h: t1.h * fh });
   const ring = (q: { cx: number; z: number }, a: number, ylo: number, yhi: number, nt: number, nb: number, k = 0.5, m = M) => {
     const yk = ylo + (yhi - ylo) * k, r: number[][] = [];
-    for (let i = 0; i < m; i++) {
-      const th = Math.PI + (i / m) * Math.PI * 2, s = Math.sin(th), c = Math.cos(th);
-      r.push(c > 0 ? [q.cx + a * se(s, nt), yk + (yhi - yk) * se(c, nt), q.z] : [q.cx + a * se(s, nb), yk + (yk - ylo) * se(c, nb), q.z]);
-    }
+    for (let i = 0; i < m; i++) { const th = Math.PI + (i / m) * Math.PI * 2, s = Math.sin(th), c = Math.cos(th); r.push(c > 0 ? [q.cx + a * se(s, nt), yk + (yhi - yk) * se(c, nt), q.z] : [q.cx + a * se(s, nb), yk + (yk - ylo) * se(c, nb), q.z]); }
     return r;
   };
   const sd = o.det ?? DET.leather, upperReg = o.sabaton ? REG.metal : REG.feet;
   tube(pc, up.map((q) => ring(q, q.a, yb, yb + q.h, 2.1, 5, 0.3)), upperReg, sd, foot, () => 0.95, [pad * 0.2, o.toe * 0.22]);
-  // Articulated overlapping steel foot-lames & brass instep rivets on sabatons
-  if (o.sabaton) {
-    for (const uLame of [0.40, 0.58, 0.76]) {
-      const q = up.find((x) => x.u >= uLame);
-      if (!q) continue;
-      const rs = [-0.011, 0, 0.011].map((dz) => ring({ cx: q.cx, z: q.z + dz }, q.a + 0.0045, yb + 0.004, yb + q.h + 0.0045, 2.1, 5, 0.3));
-      tube(pc, rs, REG.body, DET.plate, foot, (j) => (j === 1 ? 1.0 : 0.84), [false, false]);
-      box(pc, [q.cx + side * (q.a + 0.005), yb + q.h * 0.55, q.z], [0.004, 0.005, 0.005], bone, REG.brass, DET.brass);
-    }
+  if (o.sabaton) for (const uLame of [0.40, 0.58, 0.76]) {
+    const q = up.find((x) => x.u >= uLame); if (!q) continue;
+    tube(pc, [-0.011, 0, 0.011].map((dz2) => ring({ cx: q.cx, z: q.z + dz2 }, q.a + 0.0045, yb + 0.004, yb + q.h + 0.0045, 2.1, 5, 0.3)), REG.body, DET.plate, foot, (j) => (j === 1 ? 1.0 : 0.84), [false, false]);
+    box(pc, [q.cx + side * (q.a + 0.005), yb + q.h * 0.55, q.z], [0.004, 0.005, 0.005], bone, REG.brass, DET.brass);
   }
-  // Stitched welt + contoured arch-heel sole
   const ends = <T extends { z: number; a: number }>(rs: T[]) => [{ ...rs[0], z: rs[0].z - 0.004, a: rs[0].a * 0.5 }, ...rs, { ...rs[rs.length - 1], z: rs[rs.length - 1].z + 0.004, a: rs[rs.length - 1].a * 0.5 }];
-  const wide = ends(up.map((q) => ({ ...q, a: q.a + 0.004 })));
-  const arch = (u: number) => (u <= HB ? 0 : o.heel * Math.min(1, (u - HB) / 0.02) * (1 - smoothstep(0.47, 0.63, u)));
+  const wide = ends(up.map((q) => ({ ...q, a: q.a + 0.004 }))), arch = (u: number) => (u <= HB ? 0 : o.heel * Math.min(1, (u - HB) / 0.02) * (1 - smoothstep(0.47, 0.63, u)));
   tube(pc, wide.map((q) => ring(q, q.a - 0.001, yb - 0.001, yb + 0.006, 8, 8, 0.5, 8)), o.sabaton ? REG.metal : REG.cuff, o.sabaton ? DET.plate : DET.rope, foot, () => 0.9, [0.002, 0.002]);
   tube(pc, wide.map((q) => ring(q, q.a, yb - o.sole + arch(q.u), yb - 0.0005, 8, 8, 0.5, 8)), REG.feet, DET.sole, foot, () => 0.78, [0.002, 0.002]);
   if (o.strap) {
     const q = up.find((x) => x.u >= 0.45);
-    if (q) {
-      const bs = [-0.008, 0, 0.008].map((dz) => ring({ cx: q.cx, z: q.z + dz }, q.a + 0.0038, yb + 0.002, yb + q.h + 0.0038, 2.1, 5, 0.3));
-      tube(pc, bs, REG.cuff, DET.leather, foot, () => 1, [false, false]);
-      box(pc, [q.cx + side * (q.a + 0.005), yb + q.h * 0.62, q.z], [0.004, 0.008, 0.007], bone, REG.brass, DET.brass);
-    }
+    if (q) { tube(pc, [-0.008, 0, 0.008].map((dz2) => ring({ cx: q.cx, z: q.z + dz2 }, q.a + 0.0038, yb + 0.002, yb + q.h + 0.0038, 2.1, 5, 0.3)), REG.cuff, DET.leather, foot, () => 1, [false, false]); box(pc, [q.cx + side * (q.a + 0.005), yb + q.h * 0.62, q.z], [0.004, 0.008, 0.007], bone, REG.brass, DET.brass); }
   }
-  // Leg-fitted boot shaft + turned-down cuff
   const [tf, tb] = o.top, tm = (tf + tb) / 2, slant = (i: number) => (1 + Math.cos(Math.PI + (i / M) * Math.PI * 2)) / 2;
   const hulls = new Map<number, { cx: number; cz: number; rad: Float32Array } | null>();
   const hull = (y: number) => { const k = Math.round(Math.max(y, 0.09) * 200); if (!hulls.has(k)) hulls.set(k, legHull(body, k / 200, bone, M)); return hulls.get(k); };
   const tops = [tb - o.rim - 0.01, (tb - o.rim + tm) / 2, tm, tf + 0.005].map(hull).filter((q): q is { cx: number; cz: number; rad: Float32Array } => Boolean(q));
   if (tops.length >= 2) {
     const top = { cx: tops.reduce((a, q) => a + q.cx, 0) / tops.length, cz: tops.reduce((a, q) => a + q.cz, 0) / tops.length, rad: new Float32Array(M) };
-    for (let i = 0; i < M; i++) {
-      const th = Math.PI + (i / M) * Math.PI * 2;
-      top.rad[i] = Math.max(...tops.map((q) => q.rad[i] + (q.cx - top.cx) * Math.sin(th) + (q.cz - top.cz) * Math.cos(th)));
-    }
-    const hs: number[] = [];
-    for (let y = tb - o.rim - 0.01; y > 0.13; y -= 0.055) hs.push(y);
-    for (const y of [0.12, 0.09, yb + 0.05, yb + 0.028]) if (y < tb - o.rim - 0.005) hs.push(y);
+    for (let i = 0; i < M; i++) { const th = Math.PI + (i / M) * Math.PI * 2; top.rad[i] = Math.max(...tops.map((q) => q.rad[i] + (q.cx - top.cx) * Math.sin(th) + (q.cz - top.cz) * Math.cos(th))); }
+    const hs: number[] = []; for (let y = tb - o.rim - 0.01; y > 0.13; y -= 0.055) hs.push(y); for (const y of [0.12, 0.09, yb + 0.05, yb + 0.028]) if (y < tb - o.rim - 0.005) hs.push(y);
     const legW = skinNear(body, new Set([bone, thigh]), 0.04);
     const shaft = (q: { cx: number; cz: number; rad: Float32Array }, y: number | ((i: number) => number), off: (yv: number) => number) => {
-      const r: number[][] = [];
-      for (let i = 0; i < M; i++) {
-        const th = Math.PI + (i / M) * Math.PI * 2, yv = typeof y === 'function' ? y(i) : y, rr = q.rad[i] + off(yv);
-        r.push([q.cx + rr * Math.sin(th), yv, q.cz + rr * Math.cos(th)]);
-      }
-      return r;
+      const r: number[][] = []; for (let i = 0; i < M; i++) { const th = Math.PI + (i / M) * Math.PI * 2, yv = typeof y === 'function' ? y(i) : y, rr = q.rad[i] + off(yv); r.push([q.cx + rr * Math.sin(th), yv, q.cz + rr * Math.cos(th)]); } return r;
     };
-    const tapered = (y: number) => pad * (y < 0.09 ? 0.4 + 0.6 * smoothstep(yb + 0.028, 0.09, y) : 1);
-    const rings = [shaft(top, (i) => tb + (tf - tb) * slant(i) - o.rim + 0.004, () => pad)];
+    const tapered = (y: number) => pad * (y < 0.09 ? 0.4 + 0.6 * smoothstep(yb + 0.028, 0.09, y) : 1), rings = [shaft(top, (i) => tb + (tf - tb) * slant(i) - o.rim + 0.004, () => pad)];
     for (const y of hs) { const q = hull(y); if (q) rings.push(shaft(q, y, tapered)); }
     tube(pc, rings, upperReg, sd, (p) => legW(p[0], p[1], p[2]), () => 0.95);
     const at = (dy: number) => (i: number) => tb + (tf - tb) * slant(i) + dy;
-    tube(pc, [
-      shaft(top, at(0.001), () => 0.003), shaft(top, at(0.004), () => pad + o.out * 0.6), shaft(top, at(-0.004), () => pad + o.out),
-      shaft(top, at(-o.rim), () => pad + o.out), shaft(top, at(-o.rim - 0.004), () => pad - 0.002),
-    ], o.sabaton ? REG.metal : REG.cuff, sd, (p) => legW(p[0], p[1], p[2]), (j) => (j === 0 ? 0.72 : 1));
+    tube(pc, [shaft(top, at(0.001), () => 0.003), shaft(top, at(0.004), () => pad + o.out * 0.6), shaft(top, at(-0.004), () => pad + o.out), shaft(top, at(-o.rim), () => pad + o.out), shaft(top, at(-o.rim - 0.004), () => pad - 0.002)], o.sabaton ? REG.metal : REG.cuff, sd, (p) => legW(p[0], p[1], p[2]), (j) => (j === 0 ? 0.72 : 1));
   }
-  // Drop 100% of underlying foot, toe, and lower-shin skin triangles so bare toes NEVER appear!
-  const hideTop = tb - 0.015;
-  const under = (v: number) => P[v * 3] * side > 0 && P[v * 3 + 1] < hideTop && (S[v * 4] === bone || S[v * 4] === thigh);
+  const hideTop = tb - 0.015, under = (v: number) => P[v * 3] * side > 0 && P[v * 3 + 1] < hideTop && (S[v * 4] === bone || S[v * 4] === thigh);
   for (let k = 0; k < I.length; k += 3) if (under(I[k]) && under(I[k + 1]) && under(I[k + 2])) pc.hide.add(k / 3);
 }
 

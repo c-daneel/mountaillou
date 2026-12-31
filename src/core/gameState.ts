@@ -14,8 +14,53 @@ import { eventBus } from './eventBus';
 import type {
   ActiveModal, CliffGeneratorParams, CliffRockPreset, CombatVictorySummary, CustomLightingSettings, GameLanguage, GameMode, GameSettings, GameState,
   GroundGrassStyle, GroundPavedStyle, GroundRoadStyle, GroundRockStyle, GroundTexturePreset,
-  HearthBlessingId, HeroClassId, HeroState, LightingPreset, LootContainerState, MountainRockMode, OstalId, ProfessionId, RockVisualStyle, SaveSlotMeta, ShopId, TreeStyleParams, TreeStylePreset, UIThemeId, WaterStyleParams, WaterStylePreset, WellTarget, WorldZoneData, ZoneId,
+  HearthBlessingId, HeroClassId, HeroState, HudDockSlot, HudGroupId, HudWidgetPlacement, LightingPreset, LootContainerState, MountainRockMode, OstalId, ProfessionId, RockVisualStyle, SaveSlotMeta, ShopId, TreeStyleParams, TreeStylePreset, UIThemeId, UIWorkspaceLayout, WaterStyleParams, WaterStylePreset, WellTarget, WindowDockSlot, WindowLayoutState, WindowPanelId, WorldZoneData, ZoneId,
 } from './types';
+
+export const WINDOW_PANEL_IDS: readonly WindowPanelId[] = ['bag', 'loot', 'journal', 'map', 'settings', 'camp', 'shop'];
+const WINDOW_PANEL_SET = new Set<string>(WINDOW_PANEL_IDS);
+export const isWindowPanel = (modal: ActiveModal): modal is WindowPanelId => WINDOW_PANEL_SET.has(modal);
+export const VALID_WINDOW_DOCKS = new Set<WindowDockSlot>(['float', 'center', 'left', 'right', 'top', 'bottom', 'top-left', 'top-right', 'bottom-left', 'bottom-right', 'left-top', 'left-bottom', 'right-top', 'right-bottom']);
+export const HUD_GROUP_IDS: readonly HudGroupId[] = ['region', 'quest', 'status', 'party', 'actions', 'notifications'];
+export const VALID_HUD_DOCKS = new Set<HudDockSlot>(['top-left', 'top-center', 'top-right', 'left-center', 'right-center', 'bottom-left', 'bottom-center', 'bottom-right', 'free']);
+export const DEFAULT_UI_LAYOUT: UIWorkspaceLayout = {
+  windows: {},
+  hud: {
+    region: { zone: 'top-left' }, quest: { zone: 'top-right' }, status: { zone: 'top-right' },
+    party: { zone: 'bottom-left' }, actions: { zone: 'bottom-right' }, notifications: { zone: 'bottom-center' },
+  },
+};
+const cloneUiLayout = (l: UIWorkspaceLayout): UIWorkspaceLayout => ({
+  windows: Object.fromEntries(Object.entries(l.windows ?? {}).map(([k, v]) => [k, v ? { ...v } : v])) as UIWorkspaceLayout['windows'],
+  hud: Object.fromEntries(HUD_GROUP_IDS.map((id) => [id, { ...(l.hud?.[id] ?? DEFAULT_UI_LAYOUT.hud[id]) }])) as UIWorkspaceLayout['hud'],
+});
+function normalizeUiLayout(raw?: Partial<UIWorkspaceLayout>): UIWorkspaceLayout {
+  const out = cloneUiLayout(DEFAULT_UI_LAYOUT);
+  if (!raw) return out;
+  if (raw.windows && typeof raw.windows === 'object') {
+    for (const id of WINDOW_PANEL_IDS) {
+      const w = raw.windows[id];
+      if (!w || typeof w !== 'object') continue;
+      const dock = VALID_WINDOW_DOCKS.has(w.dock) ? w.dock : 'float';
+      out.windows[id] = {
+        dock, x: Number.isFinite(w.x) ? w.x : 0.12, y: Number.isFinite(w.y) ? w.y : 0.12,
+        w: Number.isFinite(w.w) ? Math.max(280, Math.min(1600, w.w)) : 520, h: Number.isFinite(w.h) ? Math.max(220, Math.min(1200, w.h)) : 460,
+        pinned: Boolean(w.pinned), collapsed: Boolean(w.collapsed),
+      };
+    }
+  }
+  if (raw.hud && typeof raw.hud === 'object') {
+    for (const id of HUD_GROUP_IDS) {
+      const h = raw.hud[id];
+      if (!h || typeof h !== 'object') continue;
+      const zone = VALID_HUD_DOCKS.has(h.zone) ? h.zone : DEFAULT_UI_LAYOUT.hud[id].zone;
+      out.hud[id] = zone === 'free'
+        ? { zone, xPct: Math.max(0.01, Math.min(0.95, Number.isFinite(h.xPct) ? h.xPct! : 0.5)), yPct: Math.max(0.01, Math.min(0.95, Number.isFinite(h.yPct) ? h.yPct! : 0.5)) }
+        : { zone };
+    }
+  }
+  return out;
+}
 
 export function resolveDungeonEntranceExit(ow: WorldZoneData | undefined, dungeonZone: ZoneId): { x: number; z: number; parentRegion: string } {
   const parentRegion = DUNGEON_PARENT_REGION[dungeonZone] ?? 'montaillou';
@@ -54,11 +99,11 @@ export const DEFAULT_SETTINGS: GameSettings = {
   waterPreset: 'dark_age_slate', waterParams: cloneWaterPresetParams('dark_age_slate'), waterCustomized: false, waterDefaultsV: 2,
   treePreset: 'classic', treeParams: cloneTreePresetParams('classic'), treeCustomized: false,
   showGrid: true, showMovementPath: true, streetView: false, highQualityShadows: true, cameraFollowOnMove: true,
-  graphicsQuality: 'balanced', hideCooldownAbilities: false, snowFlurries: true,
+  graphicsQuality: 'balanced', hideCooldownAbilities: false, snowFlurries: true, uiLayout: cloneUiLayout(DEFAULT_UI_LAYOUT),
 };
 
 function normalizeSettings(parsed?: Partial<GameSettings>): GameSettings {
-  if (!parsed) return { ...DEFAULT_SETTINGS, lightingCustom: clonePresetSliders(DEFAULT_SETTINGS.lighting), cliffParams: cloneCliffPresetParams(DEFAULT_SETTINGS.cliffPreset), waterParams: cloneWaterPresetParams(DEFAULT_SETTINGS.waterPreset), treeParams: cloneTreePresetParams(DEFAULT_SETTINGS.treePreset) };
+  if (!parsed) return { ...DEFAULT_SETTINGS, lightingCustom: clonePresetSliders(DEFAULT_SETTINGS.lighting), cliffParams: cloneCliffPresetParams(DEFAULT_SETTINGS.cliffPreset), waterParams: cloneWaterPresetParams(DEFAULT_SETTINGS.waterPreset), treeParams: cloneTreePresetParams(DEFAULT_SETTINGS.treePreset), uiLayout: cloneUiLayout(DEFAULT_UI_LAYOUT) };
   const legacyUntouched = parsed.lightingCustom === undefined && parsed.lighting === 'golden';
   const lighting: LightingPreset = legacyUntouched ? 'tabletop' : getLightingPresetDef(parsed.lighting ?? 'tabletop').id;
   const presetSliders = clonePresetSliders(lighting);
@@ -95,10 +140,11 @@ function normalizeSettings(parsed?: Partial<GameSettings>): GameSettings {
     treePreset, treeParams, treeCustomized: Boolean(parsed.treeCustomized && parsed.treeParams),
     lightingCustom: parsed.lightingCustom ? { ...presetSliders, ...parsed.lightingCustom } : presetSliders,
     lightingCustomized: Boolean(parsed.lightingCustomized && parsed.lightingCustom),
+    uiLayout: normalizeUiLayout(parsed.uiLayout),
   };
 }
 const cloneSettings = (s: GameSettings): GameSettings => ({
-  ...s, lightingCustom: { ...s.lightingCustom }, cliffParams: { ...s.cliffParams }, waterParams: { ...s.waterParams }, treeParams: { ...s.treeParams },
+  ...s, lightingCustom: { ...s.lightingCustom }, cliffParams: { ...s.cliffParams }, waterParams: { ...s.waterParams }, treeParams: { ...s.treeParams }, uiLayout: cloneUiLayout(s.uiLayout),
 });
 function persistSettings(s: GameSettings): void {
   try { if (typeof localStorage !== 'undefined') localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* ignore */ }
@@ -132,7 +178,7 @@ export function createInitialState(selectedClasses: HeroClassId[] = ['knight', '
   ];
   const bagSlots: Array<string | null> = Array.from({ length: BAG_GRID_SLOTS }, (_, i) => initInv[i]?.itemId ?? null);
   return {
-    worldSeed, mode: 'party_select', activeModal: 'none', zone: 'overworld', currentRegionId: 'montaillou',
+    worldSeed, mode: 'party_select', activeModal: 'none', openWindows: [], hudEditMode: false, zone: 'overworld', currentRegionId: 'montaillou',
     party: selectedClasses.slice(0, 3).map((cid, i) => createHeroFromClass(cid, Math.round(m.spawnX) + PARTY_OFFSETS[i][0], Math.round(m.spawnZ) + PARTY_OFFSETS[i][1])),
     selectedHeroIndex: 0, gold: 65, inventory: initInv, bagSlots,
     temperedLevels: {}, discoveredRegions: ['montaillou'], cleansedHearths: [], hearthBlessings: {},
@@ -194,7 +240,7 @@ class GameStateStore {
   }
   private buildSerializable(slot: number) {
     return {
-      ...this.state, _mapDim: 960, activeSaveSlot: slot, activeModal: 'none' as ActiveModal, activeDialogueId: null, activeDialogueNodeId: null, activeWell: null, activeLootKey: null,
+      ...this.state, _mapDim: 960, activeSaveSlot: slot, activeModal: 'none' as ActiveModal, openWindows: [] as WindowPanelId[], hudEditMode: false, activeDialogueId: null, activeDialogueNodeId: null, activeWell: null, activeLootKey: null,
       combatVictorySummary: null, combat: null, mode: (this.state.mode === 'party_select' ? 'party_select' : 'exploration') as GameMode,
       _savedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
@@ -216,7 +262,7 @@ class GameStateStore {
     const prevMode = this.state.mode, base = createInitialState(undefined, CANONICAL_WORLD_SEED);
     const isLegacyMap = ((parsed as { _mapDim?: number })._mapDim !== 960 && (parsed.party?.every((h) => (h.gridX ?? 0) < 245 && (h.gridZ ?? 0) < 245) ?? false)) || prevSeed !== CANONICAL_WORLD_SEED;
     this.state = {
-      ...base, ...parsed, worldSeed: CANONICAL_WORLD_SEED, activeSaveSlot: slot, activeModal: 'none', activeDialogueId: null,
+      ...base, ...parsed, worldSeed: CANONICAL_WORLD_SEED, activeSaveSlot: slot, activeModal: 'none', openWindows: [], hudEditMode: false, activeDialogueId: null,
       activeDialogueNodeId: null, activeWell: null, activeLootKey: null, pendingDungeonExitPrompt: null, lootContainers: isLegacyMap ? {} : (parsed.lootContainers ?? {}),
       defeatedEnemyKeys: isLegacyMap ? [] : (parsed.defeatedEnemyKeys ?? []),
       openedChestKeys: isLegacyMap ? [] : (parsed.openedChestKeys ?? []),
@@ -287,18 +333,96 @@ class GameStateStore {
     if (mode !== 'combat') this.state.combat = null; else this.regenCarry = [];
     this.state.mode = mode; this.emitChange(); eventBus.emit('mode:changed', { mode }); eventBus.emit('audio:contextChanged');
   }
+  public isWorldInputBlocked(): boolean {
+    const { mode, activeModal } = this.state;
+    return mode === 'party_select' || activeModal === 'blessing' || activeModal === 'combat_victory' || activeModal === 'victory';
+  }
+  public isWindowOpen(id: WindowPanelId): boolean { return this.state.openWindows.includes(id); }
+  private syncTopActiveModal(): void {
+    const cur = this.state.activeModal;
+    if (cur !== 'none' && !isWindowPanel(cur)) return;
+    const top = this.state.openWindows[this.state.openWindows.length - 1] ?? 'none';
+    this.state.activeModal = top;
+  }
+  public openWindow(id: WindowPanelId): void {
+    const cur = this.state.activeModal;
+    if (cur !== 'none' && !isWindowPanel(cur)) { this.state.activeWell = null; this.state.combatVictorySummary = null; this.state.pendingDungeonExitPrompt = null; this.state.activeModal = 'none'; }
+    this.state.openWindows = [...this.state.openWindows.filter((w) => w !== id), id];
+    this.state.activeModal = id;
+    this.emitChange(); eventBus.emit('modal:changed', { modal: this.state.activeModal });
+  }
+  public focusWindow(id: WindowPanelId): void {
+    if (!this.state.openWindows.includes(id)) return;
+    if (this.state.openWindows[this.state.openWindows.length - 1] === id && this.state.activeModal === id) return;
+    this.state.openWindows = [...this.state.openWindows.filter((w) => w !== id), id];
+    if (this.state.activeModal === 'none' || isWindowPanel(this.state.activeModal)) this.state.activeModal = id;
+    this.emitChange(); eventBus.emit('modal:changed', { modal: this.state.activeModal });
+  }
+  public closeWindow(id: WindowPanelId): void {
+    if (!this.state.openWindows.includes(id)) {
+      if (this.state.activeModal === id) { this.state.activeModal = 'none'; this.emitChange(); eventBus.emit('modal:changed', { modal: 'none' }); }
+      return;
+    }
+    this.state.openWindows = this.state.openWindows.filter((w) => w !== id);
+    if (id === 'shop') this.state.activeShopId = null;
+    if (id === 'loot') this.state.activeLootKey = null;
+    if (this.state.activeModal === id) this.state.activeModal = this.state.openWindows[this.state.openWindows.length - 1] ?? 'none';
+    else this.syncTopActiveModal();
+    this.emitChange(); eventBus.emit('modal:changed', { modal: this.state.activeModal });
+  }
+  public closeTopEscapeTarget(): boolean {
+    if (this.state.hudEditMode) { this.setHudEditMode(false); return true; }
+    const cur = this.state.activeModal;
+    if (cur !== 'none' && !isWindowPanel(cur)) {
+      this.state.activeWell = null; this.state.combatVictorySummary = null; this.state.pendingDungeonExitPrompt = null;
+      this.state.activeModal = this.state.openWindows[this.state.openWindows.length - 1] ?? 'none';
+      this.emitChange(); eventBus.emit('modal:changed', { modal: this.state.activeModal }); return true;
+    }
+    if (this.state.openWindows.length > 0) { this.closeWindow(this.state.openWindows[this.state.openWindows.length - 1]); return true; }
+    return false;
+  }
   public setModal(modal: ActiveModal): void {
-    this.state.activeModal = this.state.activeModal === modal ? 'none' : modal;
-    if (this.state.activeModal !== 'loot') this.state.activeLootKey = null;
+    if (modal === 'none') { this.closeModal(); return; }
+    if (isWindowPanel(modal)) { if (this.isWindowOpen(modal)) this.closeWindow(modal); else this.openWindow(modal); return; }
+    this.state.activeModal = this.state.activeModal === modal ? (this.state.openWindows[this.state.openWindows.length - 1] ?? 'none') : modal;
     this.emitChange(); eventBus.emit('modal:changed', { modal: this.state.activeModal });
   }
   public closeModal(): void {
-    if (this.state.activeModal === 'none') return;
-    this.state.activeModal = 'none'; this.state.activeShopId = null; this.state.activeWell = null; this.state.activeLootKey = null; this.state.combatVictorySummary = null; this.state.pendingDungeonExitPrompt = null;
+    const cur = this.state.activeModal;
+    if (cur !== 'none' && !isWindowPanel(cur)) {
+      this.state.activeWell = null; this.state.combatVictorySummary = null; this.state.pendingDungeonExitPrompt = null;
+      this.state.activeModal = this.state.openWindows[this.state.openWindows.length - 1] ?? 'none';
+      this.emitChange(); eventBus.emit('modal:changed', { modal: this.state.activeModal }); return;
+    }
+    if (cur === 'none' && this.state.openWindows.length === 0) return;
+    this.state.openWindows = []; this.state.activeModal = 'none'; this.state.activeShopId = null; this.state.activeWell = null; this.state.activeLootKey = null; this.state.combatVictorySummary = null; this.state.pendingDungeonExitPrompt = null;
     this.emitChange(); eventBus.emit('modal:changed', { modal: 'none' });
   }
-  public openShop(shopId: ShopId): void { this.state.activeShopId = shopId; this.state.activeModal = 'shop'; this.emitChange(); eventBus.emit('modal:changed', { modal: 'shop' }); }
+  public openShop(shopId: ShopId): void { this.state.activeShopId = shopId; this.openWindow('shop'); }
   public openWell(well: WellTarget): void { this.state.activeWell = well; this.state.activeModal = 'well'; this.emitChange(); eventBus.emit('modal:changed', { modal: 'well' }); }
+  public updateWindowLayout(id: WindowPanelId, patch: Partial<WindowLayoutState>, opts?: { silentUi?: boolean }): void {
+    const cur = this.state.settings.uiLayout, prev = cur.windows[id] ?? { dock: 'center' as WindowDockSlot, x: 0.12, y: 0.12, w: 540, h: 480 };
+    const nextWin: WindowLayoutState = { ...prev, ...patch };
+    const nextLayout: UIWorkspaceLayout = { hud: cur.hud, windows: { ...cur.windows, [id]: nextWin } };
+    this.updateSettings({ uiLayout: nextLayout }, opts);
+  }
+  public dockHudGroup(id: HudGroupId, placement: HudWidgetPlacement, opts?: { silentUi?: boolean }): void {
+    const cur = this.state.settings.uiLayout;
+    const norm: HudWidgetPlacement = placement.zone === 'free'
+      ? { zone: 'free', xPct: Math.max(0.01, Math.min(0.95, placement.xPct ?? 0.5)), yPct: Math.max(0.01, Math.min(0.95, placement.yPct ?? 0.5)) }
+      : { zone: VALID_HUD_DOCKS.has(placement.zone) ? placement.zone : DEFAULT_UI_LAYOUT.hud[id].zone };
+    this.updateSettings({ uiLayout: { windows: cur.windows, hud: { ...cur.hud, [id]: norm } } }, opts);
+  }
+  public resetUiWorkspaceLayout(): void {
+    this.state.hudEditMode = false;
+    this.updateSettings({ uiLayout: cloneUiLayout(DEFAULT_UI_LAYOUT) });
+    this.notifyToast('📐 Workspace windows & HUD layout reset to defaults.', 'info');
+  }
+  public setHudEditMode(on: boolean): void {
+    if (this.state.hudEditMode === on) return;
+    this.state.hudEditMode = on;
+    this.emitChange();
+  }
   public getWellDrinkHeal(hero: HeroState): number { return Math.round(Math.max(10, Math.round(hero.maxHp * 0.35)) * (this.hasBlessing('benediction') ? 1.25 : 1.0)); }
   public runWellAction(actionId: string, heroIndex = this.state.selectedHeroIndex): boolean {
     const well = this.state.activeWell, hero = this.state.party[heroIndex], act = well && hero ? WELL_ACTIONS.find((a) => a.id === actionId && (!a.isAvailable || a.isAvailable(hero, well))) : undefined;
@@ -463,6 +587,7 @@ class GameStateStore {
       cliffParams: patch.cliffParams ? { ...patch.cliffParams } : { ...prev.cliffParams },
       waterParams: patch.waterParams ? { ...patch.waterParams } : { ...prev.waterParams },
       treeParams: patch.treeParams ? { ...patch.treeParams } : { ...prev.treeParams },
+      uiLayout: patch.uiLayout ? cloneUiLayout(patch.uiLayout) : cloneUiLayout(prev.uiLayout),
     };
     this.state.settings = next; persistSettings(next);
     if (patch.theme !== undefined && patch.theme !== prev.theme) { this.applyTheme(patch.theme); eventBus.emit('theme:changed', { theme: patch.theme }); }
@@ -571,7 +696,7 @@ class GameStateStore {
     let c = this.state.lootContainers[init.key];
     if (!c) { c = { ...init, items: init.items.filter((e) => e.qty > 0 && ITEM_REGISTRY[e.itemId]).map((e) => ({ ...e })), xpGranted: false }; this.state.lootContainers[init.key] = c; }
     if (init.discoveryXp && !c.xpGranted) { c.xpGranted = true; this.grantXpAndGold(init.discoveryXp, 0); }
-    this.state.activeLootKey = c.key; this.state.activeModal = 'loot'; this.emitChange(); eventBus.emit('modal:changed', { modal: 'loot' }); return c;
+    this.state.activeLootKey = c.key; this.openWindow('loot'); return c;
   }
   private finalizeLootContainerIfEmpty(c: LootContainerState): boolean {
     if (c.gold > 0 || c.bookId || c.items.length > 0) return false;
@@ -617,7 +742,7 @@ class GameStateStore {
       }
     }
     c.items = []; this.finalizeLootContainerIfEmpty(c);
-    if (this.state.activeModal === 'loot' && this.state.activeLootKey === c.key) this.closeModal();
+    if (this.isWindowOpen('loot') && this.state.activeLootKey === c.key) this.closeWindow('loot');
     if (parts.length) this.notifyToast(`📦 Looted ${c.title}: ${parts.join(' • ')}.`, 'quest'); return true;
   }
   public recomputeHeroStats(hero: HeroState): void {
@@ -706,7 +831,7 @@ class GameStateStore {
   }
   private lastTimeEmitHour = 10.5;
   public tickTimeOfDay(dt: number): void {
-    if (this.state.mode !== 'exploration' || this.state.activeModal !== 'none' || this.state.zone !== 'overworld' || dt <= 0) return;
+    if (this.state.mode !== 'exploration' || this.isWorldInputBlocked() || this.state.zone !== 'overworld' || dt <= 0) return;
     this.state.timeOfDayHours = (this.state.timeOfDayHours + Math.min(dt, 0.2) * 0.05) % 24;
     if (Math.abs(this.state.timeOfDayHours - this.lastTimeEmitHour) >= 0.08) { this.lastTimeEmitHour = this.state.timeOfDayHours; eventBus.emit('time:changed', { hours: this.state.timeOfDayHours }); }
   }

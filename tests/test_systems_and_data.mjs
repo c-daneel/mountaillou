@@ -1102,6 +1102,73 @@ try {
     assert.equal(trText('Montaillou: The Seven Hearths'), 'Montaillou: The Seven Hearths');
   });
 
+  // 26. Multi-window workspace, docking/resizing, non-blocking input & customizable 6-group HUD/notification layout
+  check('Multi-window gameplay menus, non-blocking input & 6-group HUD/notification docking persist and reset cleanly', () => {
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+    gameStore.resetUiWorkspaceLayout();
+    assert.deepEqual(gameStore.state.openWindows, []);
+    assert.equal(gameStore.isWorldInputBlocked(), false);
+
+    // Open 4 gameplay windows simultaneously without closing one another
+    gameStore.openWindow('bag');
+    gameStore.openWindow('journal');
+    gameStore.openWindow('map');
+    gameStore.openWindow('camp');
+    assert.deepEqual(gameStore.state.openWindows, ['bag', 'journal', 'map', 'camp']);
+    assert.equal(gameStore.state.activeModal, 'camp');
+    assert.equal(gameStore.isWorldInputBlocked(), false, 'Open gameplay windows must not block 3D world input');
+
+    // Focus order, single-window close, and top-escape close
+    gameStore.focusWindow('journal');
+    assert.equal(gameStore.state.activeModal, 'journal');
+    assert.equal(gameStore.state.openWindows[gameStore.state.openWindows.length - 1], 'journal');
+    gameStore.closeWindow('map');
+    assert.deepEqual(gameStore.state.openWindows, ['bag', 'camp', 'journal']);
+    assert.equal(gameStore.closeTopEscapeTarget(), true);
+    assert.deepEqual(gameStore.state.openWindows, ['bag', 'camp']);
+    assert.equal(gameStore.state.activeModal, 'camp');
+
+    // Blocking modal blocks 3D world input and closes back to remaining windows
+    gameStore.setModal('blessing');
+    assert.equal(gameStore.isWorldInputBlocked(), true);
+    gameStore.closeModal();
+    assert.equal(gameStore.isWorldInputBlocked(), false);
+    assert.equal(gameStore.state.activeModal, 'camp');
+
+    // Window docking, resizing, pinning & collapsing
+    gameStore.updateWindowLayout('map', { dock: 'left', w: 420, h: 520, pinned: true, collapsed: false });
+    gameStore.updateWindowLayout('bag', { dock: 'float', x: 0.18, y: 0.15, w: 680, h: 480, collapsed: true });
+    assert.equal(gameStore.state.settings.uiLayout.windows.map?.dock, 'left');
+    assert.equal(gameStore.state.settings.uiLayout.windows.map?.pinned, true);
+    assert.equal(gameStore.state.settings.uiLayout.windows.bag?.dock, 'float');
+    assert.equal(gameStore.state.settings.uiLayout.windows.bag?.collapsed, true);
+
+    // Dock all 6 HUD groups including notification popups (both perimeter zones and free coordinates)
+    gameStore.setHudEditMode(true);
+    assert.equal(gameStore.state.hudEditMode, true);
+    gameStore.dockHudGroup('region', { zone: 'bottom-center' });
+    gameStore.dockHudGroup('quest', { zone: 'left-center' });
+    gameStore.dockHudGroup('status', { zone: 'top-left' });
+    gameStore.dockHudGroup('party', { zone: 'top-right' });
+    gameStore.dockHudGroup('actions', { zone: 'right-center' });
+    gameStore.dockHudGroup('notifications', { zone: 'top-center' });
+    assert.equal(gameStore.state.settings.uiLayout.hud.region.zone, 'bottom-center');
+    assert.equal(gameStore.state.settings.uiLayout.hud.notifications.zone, 'top-center');
+    gameStore.dockHudGroup('notifications', { zone: 'free', xPct: 0.72, yPct: 0.18 });
+    assert.equal(gameStore.state.settings.uiLayout.hud.notifications.zone, 'free');
+    assert.ok(Math.abs((gameStore.state.settings.uiLayout.hud.notifications.xPct ?? 0) - 0.72) < 1e-6);
+
+    // Escape exits HUD edit mode first, and reset restores defaults
+    assert.equal(gameStore.closeTopEscapeTarget(), true);
+    assert.equal(gameStore.state.hudEditMode, false);
+    gameStore.resetUiWorkspaceLayout();
+    assert.equal(gameStore.state.settings.uiLayout.hud.region.zone, 'top-left');
+    assert.equal(gameStore.state.settings.uiLayout.hud.notifications.zone, 'bottom-center');
+    assert.deepEqual(gameStore.state.settings.uiLayout.windows, {});
+    gameStore.closeModal();
+    assert.deepEqual(gameStore.state.openWindows, []);
+  });
+
   console.log(`  Summary: ${passed} systems & data regression tests passed.`);
 } finally {
   if (fs.existsSync(tmpBundle)) fs.unlinkSync(tmpBundle);

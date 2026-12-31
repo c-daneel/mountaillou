@@ -20,7 +20,14 @@ export type TreeStylePreset = 'classic' | 'pyrenean_pine_oak' | 'painterly_gouac
 export interface TreeStyleParams { leafDetail: number; macroScale: number; paletteHarmony: number; canopyDepth: number; }
 export type GraphicsQuality = 'performance' | 'balanced' | 'ultra';
 export type GameMode = 'party_select' | 'exploration' | 'combat' | 'dialogue';
-export type ActiveModal = 'none' | 'bag' | 'loot' | 'journal' | 'map' | 'settings' | 'camp' | 'shop' | 'well' | 'blessing' | 'combat_victory' | 'victory';
+export type WindowPanelId = 'bag' | 'loot' | 'journal' | 'map' | 'settings' | 'camp' | 'shop';
+export type ActiveModal = 'none' | WindowPanelId | 'well' | 'blessing' | 'combat_victory' | 'victory';
+export type WindowDockSlot = 'float' | 'center' | 'left' | 'right' | 'top' | 'bottom' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'left-top' | 'left-bottom' | 'right-top' | 'right-bottom';
+export interface WindowLayoutState { dock: WindowDockSlot; x: number; y: number; w: number; h: number; pinned?: boolean; collapsed?: boolean; }
+export type HudGroupId = 'region' | 'quest' | 'status' | 'party' | 'actions' | 'notifications';
+export type HudDockSlot = 'top-left' | 'top-center' | 'top-right' | 'left-center' | 'right-center' | 'bottom-left' | 'bottom-center' | 'bottom-right' | 'free';
+export interface HudWidgetPlacement { zone: HudDockSlot; xPct?: number; yPct?: number; }
+export interface UIWorkspaceLayout { windows: Partial<Record<WindowPanelId, WindowLayoutState>>; hud: Record<HudGroupId, HudWidgetPlacement>; }
 export type HeroClassId = 'knight' | 'mage' | 'ranger' | 'cleric' | 'rogue';
 export type ZoneId = 'overworld' | 'dungeon_pass_cavern' | 'dungeon_crossroads_hideout' | 'dungeon_mill_cellars' | 'dungeon_river_grotto' | 'dungeon_mines' | 'dungeon_abbey_crypt' | 'dungeon_watchtower_vault' | 'dungeon_crypt' | (string & {});
 export type VitalityBand = 'stalwart' | 'bloodied' | 'last_stand';
@@ -111,6 +118,7 @@ export interface GameSettings {
   treePreset: TreeStylePreset; treeParams: TreeStyleParams; treeCustomized: boolean;
   showGrid: boolean; showMovementPath: boolean; streetView: boolean; highQualityShadows: boolean; cameraFollowOnMove: boolean;
   graphicsQuality: GraphicsQuality; hideCooldownAbilities: boolean; snowFlurries: boolean;
+  uiLayout: UIWorkspaceLayout;
 }
 
 export interface WellTarget { wellKey: string; label: string; region: string; instanceIndex: number; x: number; baseY: number; z: number; }
@@ -221,7 +229,7 @@ export interface SaveSlotMeta {
 }
 
 export interface GameState {
-  worldSeed: number; mode: GameMode; activeModal: ActiveModal; zone: ZoneId; currentRegionId: string;
+  worldSeed: number; mode: GameMode; activeModal: ActiveModal; openWindows: WindowPanelId[]; hudEditMode: boolean; zone: ZoneId; currentRegionId: string;
   party: HeroState[]; selectedHeroIndex: number; gold: number; inventory: InventoryEntry[]; bagSlots: Array<string | null>;
   temperedLevels: Record<string, number>; discoveredRegions: string[]; cleansedHearths: number[];
   hearthBlessings: Record<number, HearthBlessingId>; pendingBlessingHearth: number | null;

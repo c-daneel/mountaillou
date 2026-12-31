@@ -130,6 +130,10 @@ class ArmoryPreview3DController {
     this.lastTs = performance.now();
     const tick = (now: number) => {
       if (!this.mountedHost || !this.renderer || !this.renderer.domElement.isConnected) { this.rafId = null; return; }
+      const rect = this.mountedHost.getBoundingClientRect(), w = Math.max(120, Math.round(rect.width)), h = Math.max(140, Math.round(rect.height));
+      if (w > 0 && h > 0 && (Math.abs(w - this.lastW) > 1 || Math.abs(h - this.lastH) > 1)) {
+        this.lastW = w; this.lastH = h; this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTs) / 1000)); this.lastTs = now;
       this.heroPivot.rotation.y = this.dragging ? this.yaw : this.yaw + Math.sin(now * 0.0007) * 0.14;
       if (this.activeClassId) this.actorPool.get(this.activeClassId)?.actor.update(dt, now * 0.001, this.heroPivot);

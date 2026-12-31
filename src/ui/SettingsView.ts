@@ -2,7 +2,7 @@ import { gameStore } from '../core/gameState';
 import { LANGUAGE_DEFS, localizeDom, trTrack } from '../core/i18n';
 import type {
   CliffGeneratorParams, CliffRockPreset, CustomLightingSettings, GameLanguage, GraphicsQuality,
-  GroundTexturePreset, LightingPreset, MountainRockMode, RockVisualStyle, ToneMappingMode, TreeStyleParams, TreeStylePreset, UIThemeId, WaterStyleParams, WaterStylePreset,
+  GroundTexturePreset, HudDockSlot, LightingPreset, MountainRockMode, RockVisualStyle, ToneMappingMode, TreeStyleParams, TreeStylePreset, UIThemeId, WaterStyleParams, WaterStylePreset,
 } from '../core/types';
 import { getLightingPresetDef, LIGHTING_PRESET_ORDER, LIGHTING_PRESETS } from '../data/lightingPresets';
 import {
@@ -104,9 +104,8 @@ export class SettingsView {
     window.addEventListener('pointerup', this.handlePointerEnd, { passive: true });
     window.addEventListener('pointercancel', this.handlePointerEnd, { passive: true });
     const tracks = audioSystem.getTracks();
-    container.innerHTML = `<div class="modal-backdrop" id="modal-backdrop"><div class="panel modal-box" id="settings-modal-root">
-      <div class="modal-header"><div><h2 class="font-display" style="font-size:17px;color:var(--accent)">⚙️ Settings & Chronicles</h2>
-        <div id="settings-header-sub" style="font-size:11px;color:var(--text-muted)">Live preview — middle-drag to rotate, Shift+drag to pan, scroll to zoom</div></div><button class="btn btn-sm" id="modal-close-btn">✕ Close</button></div>
+    container.innerHTML = `<div class="wm-settings-wrap" id="modal-backdrop"><div class="wm-panel-inner" id="settings-modal-root">
+      <div class="wm-subbar"><h2 class="font-display" style="font-size:13px;color:var(--accent)">⚙️ Settings & Chronicles</h2><div id="settings-header-sub" style="font-size:11px;color:var(--text-muted)">Live preview — middle-drag to rotate, Shift+drag to pan, scroll to zoom</div></div>
       <div class="settings-tab-bar">
         <button class="btn btn-sm" data-settings-tab="lighting">☀️ Lighting</button>
         <button class="btn btn-sm" data-settings-tab="ground">🌿 Ground</button>
@@ -193,7 +192,16 @@ export class SettingsView {
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Water:</span>${WATER_PRESET_DEFS.map((p) => `<button class="btn btn-sm" data-set-water-preset="${p.id}">${p.icon} ${p.label}</button>`).join('')}<button class="btn btn-sm" id="btn-open-water-tab">🌊 Tune Water →</button></div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Rocks:</span>${ROCK_STYLE_DEFS.map((r) => `<button class="btn btn-sm" data-set-rock-style="${r.id}">${r.icon} ${r.label}</button>`).join('')}<button class="btn btn-sm" id="btn-open-cliffs-tab">🪨 Tune Rocks →</button></div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span style="font-size:12px;color:var(--text-secondary);margin-right:4px">Trees:</span>${TREE_PRESET_DEFS.map((p) => `<button class="btn btn-sm" data-set-tree-preset="${p.id}">${p.icon} ${p.label}</button>`).join('')}<button class="btn btn-sm" id="btn-open-trees-tab">🌲 Tune Trees →</button></div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap">${TOGGLE_DEFS.map((t) => `<button class="btn btn-sm" id="${t.id}" data-toggle-key="${t.key}"></button>`).join('')}</div></div></section></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">${TOGGLE_DEFS.map((t) => `<button class="btn btn-sm" id="${t.id}" data-toggle-key="${t.key}"></button>`).join('')}</div></div></section>
+          <section><h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🪟 Workspace Windows & HUD Layout</h3>
+            <div class="card" style="display:flex;flex-direction:column;gap:9px">
+              <div style="font-size:11.5px;color:var(--text-secondary)">Drag any menu titlebar to float or snap-dock it, drag any edge/corner to resize, and move HUD blocks or Notification Popups anywhere around the viewport.</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span style="font-size:12px;color:var(--text-secondary)">🔔 Notifications:</span>${(['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'] as HudDockSlot[]).map((z) => `<button class="btn btn-sm" data-notif-dock="${z}">${z.replace('-', ' ')}</button>`).join('')}</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="btn btn-sm btn-primary" id="btn-toggle-hud-edit">📐 Edit HUD Layout</button>
+                <button class="btn btn-sm" id="btn-test-notif">🔔 Test Notification</button>
+                <button class="btn btn-sm" id="btn-reset-ui-layout">↺ Reset Windows & HUD</button>
+              </div></div></section></div>
         <div data-settings-pane="audio" style="display:flex;flex-direction:column;gap:14px">
           <section><div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px"><h3 class="font-display" style="font-size:14px;color:var(--accent)">🎻 Medieval Soundtrack (${tracks.length} Tracks)</h3>
               <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-sm" id="toggle-automusic-btn"></button><button class="btn btn-sm" id="toggle-mute-btn"></button></div></div>
@@ -219,9 +227,11 @@ export class SettingsView {
       this.sync(container);
     };
     const onAll = (sel: string, fn: (el: HTMLElement) => void) => container.querySelectorAll<HTMLElement>(sel).forEach((el) => el.addEventListener('click', () => fn(el)));
-    container.querySelector('#modal-close-btn')?.addEventListener('click', () => { gameStore.closeModal(); });
-    container.querySelector('#modal-backdrop')?.addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'modal-backdrop') gameStore.closeModal(); });
     onAll('[data-settings-tab]', (b) => { switchTab(b.dataset.settingsTab as SettingsTab); });
+    container.querySelector('#btn-toggle-hud-edit')?.addEventListener('click', () => { gameStore.setHudEditMode(!gameStore.state.hudEditMode); });
+    container.querySelector('#btn-test-notif')?.addEventListener('click', () => { gameStore.notifyToast('🔔 Sample notification — drag or dock popups anywhere in the viewport!', 'quest'); });
+    container.querySelector('#btn-reset-ui-layout')?.addEventListener('click', () => { gameStore.resetUiWorkspaceLayout(); });
+    onAll('[data-notif-dock]', (el) => { gameStore.dockHudGroup('notifications', { zone: el.dataset.notifDock as HudDockSlot }); });
     container.querySelector('#btn-open-lighting-tab')?.addEventListener('click', () => { switchTab('lighting'); });
     container.querySelector('#btn-open-ground-tab')?.addEventListener('click', () => { switchTab('ground'); });
     container.querySelector('#btn-open-trees-tab')?.addEventListener('click', () => { switchTab('trees'); });
@@ -478,6 +488,10 @@ export class SettingsView {
       const el = container.querySelector(`#${t.id}`);
       if (el) { const on = Boolean(s[t.key]); el.classList.toggle('btn-primary', on); el.textContent = `${on ? '✓' : '○'} ${t.label}`; }
     }
+    const editHudBtn = container.querySelector<HTMLElement>('#btn-toggle-hud-edit');
+    if (editHudBtn) { editHudBtn.classList.toggle('btn-primary', !gameStore.state.hudEditMode); editHudBtn.textContent = gameStore.state.hudEditMode ? '✓ Finish Editing HUD' : '📐 Edit HUD Layout'; }
+    const notifZone = s.uiLayout.hud.notifications?.zone ?? 'bottom-center';
+    container.querySelectorAll<HTMLElement>('[data-notif-dock]').forEach((el) => el.classList.toggle('btn-primary', el.dataset.notifDock === notifZone));
     this.syncAudioButtons(container);
     const mVal = Math.round(s.musicVolume * 100), sVal = Math.round(s.sfxVolume * 100);
     const mPct = container.querySelector<HTMLElement>('#music-vol-pct'), sPct = container.querySelector<HTMLElement>('#sfx-vol-pct');

@@ -69,24 +69,13 @@ export function preloadCharacterAssets(): Promise<CharAssetBundle> {
       fetch(assetUrl('./chars/foes.json')).then((r) => r.json()), fetch(assetUrl('./chars/foes.bin')).then((r) => r.arrayBuffer()),
     ]);
     const humanMeshes: Record<string, UnpackedMesh> = {};
-    for (const [name, entry] of Object.entries(charJson.meshes as Record<string, Record<string, unknown>>)) {
-      humanMeshes[name] = unpackEntry(entry, charBin);
-    }
+    for (const [name, entry] of Object.entries(charJson.meshes as Record<string, Record<string, unknown>>)) humanMeshes[name] = unpackEntry(entry, charBin);
     const foeMeshes: Record<string, UnpackedMesh> = {}, foeBones: Record<string, BoneTuple[]> = {}, foeTex: Record<string, THREE.Texture | null> = {};
-    await Promise.all(
-      USED_FOES.filter((n) => foeJson.meshes?.[n]).map(async (name) => {
-        foeMeshes[name] = unpackEntry(foeJson.meshes[name], foeBin);
-        foeBones[name] = withAnkles(foeJson.bones[name]);
-        foeTex[name] = await loadRawDataTexture(assetUrl(`./chars/foe_${name}.png`));
-      })
-    );
-    const fallbackWhite = new THREE.DataTexture(new Uint8Array([128, 0, 32, 255]), 1, 1, THREE.RGBAFormat);
-    fallbackWhite.needsUpdate = true;
-    loadedBundle = {
-      humanMeshes, bodyTex: bodyTex ?? fallbackWhite, bodyOldTex: bodyOldTex ?? bodyTex ?? fallbackWhite,
-      noiseTex: createNoiseTexture(), jointsF: charJson.jointsF || null, neckCache: {}, bodyCache: {},
-      foeMeshes, foeBones, foeTex, foeInfo: foeJson.info || {},
-    };
+    await Promise.all(USED_FOES.filter((n) => foeJson.meshes?.[n]).map(async (name) => {
+      foeMeshes[name] = unpackEntry(foeJson.meshes[name], foeBin); foeBones[name] = withAnkles(foeJson.bones[name]); foeTex[name] = await loadRawDataTexture(assetUrl(`./chars/foe_${name}.png`));
+    }));
+    const fallbackWhite = new THREE.DataTexture(new Uint8Array([128, 0, 32, 255]), 1, 1, THREE.RGBAFormat); fallbackWhite.needsUpdate = true;
+    loadedBundle = { humanMeshes, bodyTex: bodyTex ?? fallbackWhite, bodyOldTex: bodyOldTex ?? bodyTex ?? fallbackWhite, noiseTex: createNoiseTexture(), jointsF: charJson.jointsF || null, neckCache: {}, bodyCache: {}, foeMeshes, foeBones, foeTex, foeInfo: foeJson.info || {} };
     return loadedBundle;
   })();
   return bundlePromise;
@@ -145,17 +134,14 @@ export function neckFieldFor(bundle: CharAssetBundle, lift = 0): Float32Array {
 }
 
 export function buildRigSpec(bundle: CharAssetBundle, look: CharacterLook): { bones: BoneTuple[]; f: boolean } {
-  if (look.kind && bundle.foeBones[look.kind]) {
-    return { bones: bundle.foeBones[look.kind].map(([n, p, pos]) => [n, p, [...pos] as [number, number, number]]), f: false };
-  }
+  if (look.kind && bundle.foeBones[look.kind]) return { bones: bundle.foeBones[look.kind].map(([n, p, pos]) => [n, p, [...pos] as [number, number, number]]), f: false };
   const f = look.sex === 'f', sh = f ? 0.19 : MALE_SHAPE.sh, shY = f ? 0.22 : 0.22 + MALE_SHAPE.shDrop, thx = f ? 0.105 : MALE_SHAPE.thx;
   const bones: BoneTuple[] = BONES.map(([n, p, pos]) => [n, p, [...pos] as [number, number, number]]);
   const setB = (n: string, pos: [number, number, number]) => { bones[BI[n]][2] = pos; };
   setB('lUA', [sh, shY, 0]); setB('rUA', [-sh, shY, 0]); setB('lTh', [thx, -0.04, 0]); setB('rTh', [-thx, -0.04, 0]);
   if (!f) {
     const toY = (y: number) => plerp1(y, M_LAND, MALE_LAND);
-    const hipsY = toY(0.95), spineY = toY(1.05), chestY = toY(1.30), headY = toY(1.60), ySh1 = toY(1.52) + MALE_SHAPE.shDrop;
-    const thY = toY(0.91), shinY = toY(0.48), ftY = toY(0.085);
+    const hipsY = toY(0.95), spineY = toY(1.05), chestY = toY(1.30), headY = toY(1.60), ySh1 = toY(1.52) + MALE_SHAPE.shDrop, thY = toY(0.91), shinY = toY(0.48), ftY = toY(0.085);
     setB('hips', [0, hipsY, 0]); setB('spine', [0, spineY - hipsY, 0]); setB('chest', [0, chestY - spineY, 0]); setB('head', [0, headY - chestY, 0]);
     for (const s of ['l', 'r'] as const) {
       const sg = s === 'l' ? 1 : -1;
@@ -163,14 +149,11 @@ export function buildRigSpec(bundle: CharAssetBundle, look: CharacterLook): { bo
       setB(s + 'Th', [sg * thx, thY - hipsY, 0]); setB(s + 'Sh', [0, shinY - thY, 0]); setB(s + 'Foot', [0, ftY - shinY, 0]);
     }
   } else if (bundle.jointsF) {
-    const jf = bundle.jointsF;
-    const rel = (a: string, b: string): [number, number, number] => [jf[a][0] - jf[b][0], jf[a][1] - jf[b][1], jf[a][2] - jf[b][2]];
+    const jf = bundle.jointsF, rel = (a: string, b: string): [number, number, number] => [jf[a][0] - jf[b][0], jf[a][1] - jf[b][1], jf[a][2] - jf[b][2]], dFoot = rel('lAnkle', 'lSh');
     setB('hips', [0, jf.hips[1], 0]); setB('spine', rel('spine', 'hips')); setB('chest', rel('chest', 'spine')); setB('head', rel('head', 'chest'));
-    const dFoot = rel('lAnkle', 'lSh');
     for (const s of ['l', 'r'] as const) {
       setB(s + 'UA', rel(s + 'UA', 'chest')); setB(s + 'FA', rel(s + 'FA', s + 'UA')); setB(s + 'Hand', rel(s + 'Hand', s + 'FA'));
-      setB(s + 'Th', rel(s + 'Th', 'hips')); setB(s + 'Sh', rel(s + 'Sh', s + 'Th'));
-      setB(s + 'Foot', s === 'r' ? [-dFoot[0], dFoot[1], dFoot[2]] : dFoot);
+      setB(s + 'Th', rel(s + 'Th', 'hips')); setB(s + 'Sh', rel(s + 'Sh', s + 'Th')); setB(s + 'Foot', s === 'r' ? [-dFoot[0], dFoot[1], dFoot[2]] : dFoot);
     }
   }
   return { bones, f };
@@ -178,28 +161,20 @@ export function buildRigSpec(bundle: CharAssetBundle, look: CharacterLook): { bo
 
 function addNormalDelta(nrm: Float32Array, sn0: Float32Array, sn1: Float32Array): void {
   for (let i = 0; i < nrm.length; i += 3) {
-    const nx = nrm[i] + sn1[i] - sn0[i], ny = nrm[i + 1] + sn1[i + 1] - sn0[i + 1], nz = nrm[i + 2] + sn1[i + 2] - sn0[i + 2];
-    const l = Math.hypot(nx, ny, nz) || 1;
+    const nx = nrm[i] + sn1[i] - sn0[i], ny = nrm[i + 1] + sn1[i + 1] - sn0[i + 1], nz = nrm[i + 2] + sn1[i + 2] - sn0[i + 2], l = Math.hypot(nx, ny, nz) || 1;
     nrm[i] = nx / l; nrm[i + 1] = ny / l; nrm[i + 2] = nz / l;
   }
 }
 
 function applyMaleShape(b: UnpackedMesh, pos: Float32Array, nrm: Float32Array): void {
-  const cfg = MALE_SHAPE, n = b.count, S = b.si!, W = b.sw!, w8 = 1 / 255;
-  const sn0 = smoothNormals(pos, b.index, b.src), G1 = (d: number, r: number) => Math.exp(-((d / r) ** 2));
+  const cfg = MALE_SHAPE, n = b.count, S = b.si!, W = b.sw!, w8 = 1 / 255, sn0 = smoothNormals(pos, b.index, b.src), G1 = (d: number, r: number) => Math.exp(-((d / r) ** 2));
   for (let v = 0; v < n; v++) {
-    let x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
+    let x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2], wCore = 0, wHead = 0, wArmL = 0, wArmR = 0, wLegL = 0, wLegR = 0, wHand = 0;
     const ax = Math.abs(x);
-    let wCore = 0, wHead = 0, wArmL = 0, wArmR = 0, wLegL = 0, wLegR = 0, wHand = 0;
     for (let k = 0; k < 4; k++) {
-      const bi = S[v * 4 + k], w = W[v * 4 + k] * w8;
-      if (w <= 0) continue;
-      if (bi <= BI.chest) wCore += w;
-      else if (bi === BI.head) wHead += w;
-      else if (bi <= BI.lHand) { wArmL += w; if (bi === BI.lHand) wHand += w; }
-      else if (bi <= BI.rHand) { wArmR += w; if (bi === BI.rHand) wHand += w; }
-      else if (bi <= BI.lSh) wLegL += w;
-      else if (bi <= BI.rSh) wLegR += w;
+      const bi = S[v * 4 + k], w = W[v * 4 + k] * w8; if (w <= 0) continue;
+      if (bi <= BI.chest) wCore += w; else if (bi === BI.head) wHead += w; else if (bi <= BI.lHand) { wArmL += w; if (bi === BI.lHand) wHand += w; }
+      else if (bi <= BI.rHand) { wArmR += w; if (bi === BI.rHand) wHand += w; } else if (bi <= BI.lSh) wLegL += w; else if (bi <= BI.rSh) wLegR += w;
     }
     const wArm = wArmL + wArmR, wLeg = wLegL + wLegR, torsoMask = (wCore + wLeg * 0.25) * (1 - smoothstep(1.59, 1.635, y)) * (1 - wArm * 0.55);
     if (torsoMask > 1e-4 && y > 0.78 && y < 1.62) {
@@ -212,21 +187,16 @@ function applyMaleShape(b: UnpackedMesh, pos: Float32Array, nrm: Float32Array): 
     if (y > 1.46 && y < 1.635) {
       const nkW = G1(y - 1.585, 0.042) * (1 - smoothstep(0.055, 0.105, ax)) * (1 - wArm);
       if (nkW > 1e-4) { x += x * (cfg.neckW - 1) * nkW; z += (z + 0.01) * (cfg.neckW - 1) * 0.75 * nkW; }
-      y += cfg.trapLift * smoothstep(0.045, 0.085, ax) * (1 - smoothstep(0.115, 0.185, ax)) * G1(y - 1.545, 0.05) * (1 - wHead * 0.5);
-      y += cfg.shDrop * smoothstep(0.125, 0.195, ax) * G1(y - 1.525, 0.065) * (1 - wArm);
+      y += cfg.trapLift * smoothstep(0.045, 0.085, ax) * (1 - smoothstep(0.115, 0.185, ax)) * G1(y - 1.545, 0.05) * (1 - wHead * 0.5) + cfg.shDrop * smoothstep(0.125, 0.195, ax) * G1(y - 1.525, 0.065) * (1 - wArm);
     }
     if (wArm > 1e-4) {
-      const side = wArmL >= wArmR ? 1 : -1, dxArm = x - side * 0.21, notHand = smoothstep(0.985, 1.045, y) * (1 - wHand);
-      const gD = G1(y - 1.465, 0.07), gB = G1(y - 1.32, 0.1), gF = G1(y - 1.12, 0.095);
-      x += (side * cfg.sh + dxArm * (1 + ((cfg.deltX - 1) * gD + (cfg.armX - 1) * gB + (cfg.foreScale - 1) * gF) * notHand) - x) * wArm;
-      y += cfg.shDrop * wArm;
+      const side = wArmL >= wArmR ? 1 : -1, dxArm = x - side * 0.21, notHand = smoothstep(0.985, 1.045, y) * (1 - wHand), gD = G1(y - 1.465, 0.07), gB = G1(y - 1.32, 0.1), gF = G1(y - 1.12, 0.095);
+      x += (side * cfg.sh + dxArm * (1 + ((cfg.deltX - 1) * gD + (cfg.armX - 1) * gB + (cfg.foreScale - 1) * gF) * notHand) - x) * wArm; y += cfg.shDrop * wArm;
       z += (z * (1 + ((cfg.deltZ - 1) * gD + (cfg.armZ - 1) * gB + (cfg.foreScale - 1) * gF) * notHand) - z) * wArm;
     }
     if (wLeg > 1e-4) {
-      const side = wLegL >= wLegR ? 1 : -1, notFoot = smoothstep(0.085, 0.165, y);
-      const sLeg = 1 + ((cfg.thighScale - 1) * G1(y - 0.72, 0.19) + ((cfg.thighScale + cfg.calfScale) * 0.5 - 1) * 0.55 * G1(y - 0.49, 0.065) + (cfg.calfScale - 1) * G1(y - 0.34, 0.13)) * notFoot;
-      x += (side * cfg.thx + (x - side * 0.1) * sLeg - x) * wLeg;
-      z += (z * sLeg - z) * wLeg;
+      const side = wLegL >= wLegR ? 1 : -1, notFoot = smoothstep(0.085, 0.165, y), sLeg = 1 + ((cfg.thighScale - 1) * G1(y - 0.72, 0.19) + ((cfg.thighScale + cfg.calfScale) * 0.5 - 1) * 0.55 * G1(y - 0.49, 0.065) + (cfg.calfScale - 1) * G1(y - 0.34, 0.13)) * notFoot;
+      x += (side * cfg.thx + (x - side * 0.1) * sLeg - x) * wLeg; z += (z * sLeg - z) * wLeg;
     }
     pos[v * 3] = x; pos[v * 3 + 1] = y; pos[v * 3 + 2] = z;
   }
@@ -359,40 +329,27 @@ uniform vec2 uFist; varying vec4 vNeckP; varying vec2 vCUv; varying float vAO; f
 export function createCharDepthMaterial(uniforms: CharMaterialUniforms): THREE.MeshDepthMaterial {
   const mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uFist = uniforms.uFist;
-    sh.uniforms.uLegP = uniforms.uLegP;
-    sh.uniforms.uLegR = uniforms.uLegR;
+    sh.uniforms.uFist = uniforms.uFist; sh.uniforms.uLegP = uniforms.uLegP; sh.uniforms.uLegR = uniforms.uLegR;
     sh.vertexShader = (`attribute float aCol; attribute vec4 aFist; uniform vec2 uFist;\n` + sh.vertexShader)
       .replace('#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + CHAR_LEGS_GLSL)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat fistK = aFist.w > 0.5 ? uFist.x : aFist.w < -0.5 ? uFist.y : 0.0;\ntransformed += aFist.xyz * fistK;')
       .replace('#include <skinning_vertex>', '#include <skinning_vertex>\nif (aCol > 0.0) transformed = mix(transformed, legPush(transformed), aCol);');
   };
-  mat.customProgramCacheKey = () => 'montaillou_char_depth_v1';
-  return mat;
+  mat.customProgramCacheKey = () => 'montaillou_char_depth_v1'; return mat;
 }
 
-export function paintCharMaterial(
-  mat: CharSkinnedMaterial,
-  cols: Partial<Record<keyof typeof REG | 'mouth' | 'eye' | 'beard', [number, number, number]>>,
-  look: CharacterLook
-): void {
-  const T = mat.charUniforms.uTint.value;
-  const skin = cols.skin || [0.87, 0.70, 0.57], hair = cols.hair || [0.22, 0.16, 0.11], body = cols.body || skin, feet = cols.feet || [0.26, 0.18, 0.12];
+export function paintCharMaterial(mat: CharSkinnedMaterial, cols: Partial<Record<keyof typeof REG | 'mouth' | 'eye' | 'beard', [number, number, number]>>, look: CharacterLook): void {
+  const T = mat.charUniforms.uTint.value, skin = cols.skin || [0.87, 0.70, 0.57], hair = cols.hair || [0.22, 0.16, 0.11], body = cols.body || skin, feet = cols.feet || [0.26, 0.18, 0.12];
   const mul = (c: [number, number, number], k: number): [number, number, number] => [c[0] * k, c[1] * k, c[2] * k];
   const mixc = (a: [number, number, number], b: [number, number, number], k: number): [number, number, number] => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
   const trim = cols.trim || mul(body, 0.82), cloak = cols.cloak || trim;
   const v: Record<string, [number, number, number]> = {
-    skin, hair, body, arms: cols.arms || body, fore: cols.fore || body,
-    legs: cols.legs || [0.24, 0.21, 0.19], legs2: cols.legs2 || cols.legs || [0.24, 0.21, 0.19], feet,
+    skin, hair, body, arms: cols.arms || body, fore: cols.fore || body, legs: cols.legs || [0.24, 0.21, 0.19], legs2: cols.legs2 || cols.legs || [0.24, 0.21, 0.19], feet,
     leather: cols.leather || [0.30, 0.20, 0.12], metal: cols.metal || [0.66, 0.68, 0.72], brass: cols.brass || [0.76, 0.60, 0.28],
-    lips: cols.mouth || [skin[0] * 0.9 + 0.04, skin[1] * 0.74, skin[2] * 0.72],
-    stubble: look.sex === 'f' ? skin : mixc(skin, hair, look.beard && look.beard !== 'none' ? 0.26 : 0.06),
+    lips: cols.mouth || [skin[0] * 0.9 + 0.04, skin[1] * 0.74, skin[2] * 0.72], stubble: look.sex === 'f' ? skin : mixc(skin, hair, look.beard && look.beard !== 'none' ? 0.26 : 0.06),
     brow: cols.brow || mul(hair, 0.85), iris: cols.eye || [0.16, 0.12, 0.08], eyewhite: cols.eyewhite || [0.88, 0.86, 0.82],
     hood: cols.hood || body, cuff: cols.cuff || mixc(feet, [0.78, 0.64, 0.46], 0.55), trim, rope: cols.rope || [0.60, 0.53, 0.39],
     cloak, cloak2: cols.cloak2 || mul(cloak, 0.72), cloak3: cols.cloak3 || mul(cloak, 0.52),
   };
-  for (const [k, idx] of Object.entries(REG)) {
-    const c = v[k] || [0.7, 0.7, 0.7];
-    T[idx].setRGB(srgbLin(c[0]), srgbLin(c[1]), srgbLin(c[2]));
-  }
+  for (const [k, idx] of Object.entries(REG)) { const c = v[k] || [0.7, 0.7, 0.7]; T[idx].setRGB(srgbLin(c[0]), srgbLin(c[1]), srgbLin(c[2])); }
 }

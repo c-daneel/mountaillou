@@ -98,7 +98,7 @@ export class ExplorationController {
       characterAnimator.playItemUse(`hero_${heroIndex}`, hm, actionId === 'drink' ? 'water' : 'pickup');
     });
     window.addEventListener('keydown', (e) => {
-      if (gameStore.state.activeModal !== 'none' || gameStore.state.mode === 'party_select' || (e.target as HTMLElement | null)?.matches?.('input,textarea')) return;
+      if (gameStore.isWorldInputBlocked() || (e.target as HTMLElement | null)?.matches?.('input,textarea,select')) return;
       const k = e.key.toLowerCase(); if (PAN_KEYS.has(k)) { if (k.startsWith('arrow')) e.preventDefault(); this.heldKeys.add(k); }
     });
     window.addEventListener('keyup', (e) => this.heldKeys.delete(e.key.toLowerCase()));
@@ -484,7 +484,7 @@ export class ExplorationController {
   }
   public update(dt: number, timeSec: number): void {
     if (this.aggroCooldown > 0) this.aggroCooldown -= dt;
-    if (this.heldKeys.size > 0 && gameStore.state.activeModal === 'none') {
+    if (this.heldKeys.size > 0 && !gameStore.isWorldInputBlocked()) {
       const cam = this.sceneMgr.camState, sinY = Math.sin(cam.yaw), cosY = Math.cos(cam.yaw);
       let mx = 0, mz = 0;
       if (this.heldKeys.has('w')) { mx -= sinY; mz -= cosY; }
@@ -542,7 +542,7 @@ export class ExplorationController {
       if (leaderMoving && this.followingMove && gameStore.state.settings.cameraFollowOnMove) this.sceneMgr.focusPoint(leader.gridX, getZoneHeight(zone, leader.gridX, leader.gridZ), leader.gridZ, false);
       const reg = this.streamer.findRegionForPoint(leader.gridX, leader.gridZ);
       if (reg && reg.id !== gameStore.state.currentRegionId) gameStore.setRegion(reg.id, reg.name);
-      if (this.aggroCooldown <= 0 && gameStore.state.activeModal === 'none') {
+      if (this.aggroCooldown <= 0 && !gameStore.isWorldInputBlocked()) {
         const aggroRad = party.some((h) => h.classId === 'rogue') ? 2.1 : 3.4;
         if (this.streamer.findNearbyEnemies(leader.gridX, leader.gridZ, aggroRad).length > 0) {
           this.clearAllPaths(true); this.pendingInteraction = null; this.aggroCooldown = 4.0;

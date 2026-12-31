@@ -104,7 +104,7 @@ async function bootstrap(): Promise<void> {
   const ensureWorldInit = () => { if (worldInited) return; worldInited = true; streamer.init(getCachedGameData()?.world ?? data.world); };
   eventBus.on('zone:changed', () => ensureWorldInit());
   sceneMgr.onTapWorld = (ndcX, ndcY) => {
-    if (!worldInited || gameStore.state.activeModal !== 'none') return;
+    if (!worldInited || gameStore.isWorldInputBlocked()) return;
     const pick = streamer.pickAtNDC(ndcX, ndcY, sceneMgr.camera); if (!pick) return;
     if (gameStore.state.mode === 'dialogue') {
       const prevNpcIdx = livingWorld.getDialogueNpc(); dialogueSystem.closeDialogue();
@@ -116,7 +116,7 @@ async function bootstrap(): Promise<void> {
   uiRoot.innerHTML = ''; const uiMgr = new UIManager(uiRoot, combatCtrl, explorationCtrl, streamer, sceneMgr);
   const clearHover = (resetPointer = false) => { if (resetPointer) hasPointer = false; streamer.clearHoverHighlight(); combatCtrl.clearHoverPreview(); canvas.style.cursor = 'default'; uiMgr.setHoverTooltip(null, 0, 0); };
   const runHoverPick = (ndcX: number, ndcY: number) => {
-    if (!worldInited || gameStore.state.activeModal !== 'none' || gameStore.state.mode === 'party_select') { clearHover(); return; }
+    if (!worldInited || gameStore.isWorldInputBlocked()) { clearHover(); return; }
     const pick = streamer.pickAtNDC(ndcX, ndcY, sceneMgr.camera);
     if (gameStore.state.mode === 'combat') combatCtrl.handleWorldHover(pick); else combatCtrl.clearHoverPreview();
     if (pick) { streamer.setHoverPick(pick); canvas.style.cursor = pick.kind === 'ground' ? 'default' : 'pointer'; uiMgr.setHoverTooltip(formatHoverTooltip(pick, streamer), lastMouseX, lastMouseY); } else clearHover();
@@ -146,7 +146,7 @@ async function bootstrap(): Promise<void> {
     sceneMgr.updateCamera(dt); streamer.cullSceneToCamera(sceneMgr.camera, sceneMgr.getSunDirection(), timeSec);
     const cp = sceneMgr.camera.position, cq = sceneMgr.camera.quaternion;
     if (Math.abs(cp.x - lastCamX) > 1e-4 || Math.abs(cp.y - lastCamY) > 1e-4 || Math.abs(cp.z - lastCamZ) > 1e-4 || Math.abs(cq.x - lastCamQx) > 1e-4 || Math.abs(cq.y - lastCamQy) > 1e-4) { lastCamX = cp.x; lastCamY = cp.y; lastCamZ = cp.z; lastCamQx = cq.x; lastCamQy = cq.y; hoverDirty = true; }
-    if (hasPointer && worldInited && !sceneMgr.isDraggingCamera() && gameStore.state.activeModal === 'none' && gameStore.state.mode !== 'party_select' && now - lastHoverMs >= (hoverDirty ? 40 : 240)) { hoverDirty = false; lastHoverMs = now; runHoverPick(lastNdcX, lastNdcY); }
+    if (hasPointer && worldInited && !sceneMgr.isDraggingCamera() && !gameStore.isWorldInputBlocked() && now - lastHoverMs >= (hoverDirty ? 40 : 240)) { hoverDirty = false; lastHoverMs = now; runHoverPick(lastNdcX, lastNdcY); }
     streamer.syncHoverOutline(timeSec); sceneMgr.render(); uiMgr.updateCombatNameplates(now); requestAnimationFrame(loop);
   };
   window.setTimeout(() => { ensureWorldInit(); lastNow = performance.now(); requestAnimationFrame(loop); }, 16);

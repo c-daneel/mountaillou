@@ -1,19 +1,8 @@
 import * as THREE from 'three';
-import type {
-  GameSettings, GroundGrassStyle, GroundPavedStyle,
-  GroundRoadStyle, GroundRockStyle, GroundTexturePreset,
-} from '../core/types';
-
-export interface GroundPresetDef {
-  id: GroundTexturePreset; icon: string; label: string; shortDesc: string;
-  grass: Exclude<GroundGrassStyle, 'preset'>; road: Exclude<GroundRoadStyle, 'preset'>;
-  paved: Exclude<GroundPavedStyle, 'preset'>; rock: Exclude<GroundRockStyle, 'preset'>;
-}
+import type { GameSettings, GroundGrassStyle, GroundPavedStyle, GroundRoadStyle, GroundRockStyle, GroundTexturePreset } from '../core/types';
+export interface GroundPresetDef { id: GroundTexturePreset; icon: string; label: string; shortDesc: string; grass: Exclude<GroundGrassStyle, 'preset'>; road: Exclude<GroundRoadStyle, 'preset'>; paved: Exclude<GroundPavedStyle, 'preset'>; rock: Exclude<GroundRockStyle, 'preset'>; }
 export interface GroundSurfaceOption { id: string; label: string; }
-export interface GroundSurfaceGroup {
-  key: 'groundGrassStyle' | 'groundRoadStyle' | 'groundPavedStyle' | 'groundRockStyle';
-  title: string; hint: string; options: GroundSurfaceOption[];
-}
+export interface GroundSurfaceGroup { key: 'groundGrassStyle' | 'groundRoadStyle' | 'groundPavedStyle' | 'groundRockStyle'; title: string; hint: string; options: GroundSurfaceOption[]; }
 
 export const GROUND_PRESET_DEFS: GroundPresetDef[] = [
   { id: 'default', icon: '🗺️', label: 'Classic Original', shortDesc: 'Original soft-blended Montaillou ground textures.', grass: 'default', road: 'default', paved: 'default', rock: 'default' },
@@ -54,60 +43,35 @@ export const VALID_SURFACE_STYLES: Record<GroundSurfaceGroup['key'], Set<string>
 
 export function resolveEffectiveSlotVariants(settings: GameSettings): { slots: string[]; customSlotBits: number; signature: string } {
   const def = GROUND_PRESET_MAP[settings.groundTexturePreset] ?? GROUND_PRESET_MAP.default;
-  const grass = settings.groundGrassStyle === 'preset' ? def.grass : settings.groundGrassStyle;
-  const road = settings.groundRoadStyle === 'preset' ? def.road : settings.groundRoadStyle;
-  const paved = settings.groundPavedStyle === 'preset' ? def.paved : settings.groundPavedStyle;
-  const rock = settings.groundRockStyle === 'preset' ? def.rock : settings.groundRockStyle;
+  const grass = settings.groundGrassStyle === 'preset' ? def.grass : settings.groundGrassStyle, road = settings.groundRoadStyle === 'preset' ? def.road : settings.groundRoadStyle;
+  const paved = settings.groundPavedStyle === 'preset' ? def.paved : settings.groundPavedStyle, rock = settings.groundRockStyle === 'preset' ? def.rock : settings.groundRockStyle;
   const slots = [grass, grass, grass, rock, paved, road, paved, rock, rock, rock, rock, paved];
-  let customSlotBits = 0;
-  for (let i = 0; i < 12; i++) if (slots[i] !== 'default') customSlotBits += 2 ** i;
+  let customSlotBits = 0; for (let i = 0; i < 12; i++) if (slots[i] !== 'default') customSlotBits += 2 ** i;
   return { slots, customSlotBits, signature: slots.join('|') };
 }
-
-const TILE = 512, ATLAS_W = TILE * 4, ATLAS_H = TILE * 3;
-const tileCache = new Map<string, Uint8ClampedArray>();
-let defaultAtlasImage: CanvasImageSource | null = null, compositeCanvas: HTMLCanvasElement | null = null;
-let compositeCtx: CanvasRenderingContext2D | null = null, compositeTex: THREE.CanvasTexture | null = null;
-let compositeSig = '', compositeHasDefaultImg = false, fallbackDataTex: THREE.DataTexture | null = null;
-
-export function setDefaultBiomeAtlasImage(img: CanvasImageSource | null): void {
-  if (img) { defaultAtlasImage = img; compositeHasDefaultImg = false; }
-}
-export function hash2i(ix: number, iy: number, seed: number): number {
-  let h = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+const TILE = 512, ATLAS_W = TILE * 4, ATLAS_H = TILE * 3, tileCache = new Map<string, Uint8ClampedArray>();
+let defaultAtlasImage: CanvasImageSource | null = null, compositeCanvas: HTMLCanvasElement | null = null, compositeCtx: CanvasRenderingContext2D | null = null;
+let compositeTex: THREE.CanvasTexture | null = null, compositeSig = '', compositeHasDefaultImg = false, fallbackDataTex: THREE.DataTexture | null = null;
+export function setDefaultBiomeAtlasImage(img: CanvasImageSource | null): void { if (img) { defaultAtlasImage = img; compositeHasDefaultImg = false; } }
+export function hash2i(ix: number, iy: number, seed: number): number { let h = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 export function pNoiseXY(u: number, v: number, px: number, py: number, seed: number): number {
-  const mx = px - 1, my = py - 1, fx = u * px, fy = v * py;
-  const x0 = Math.floor(fx) & mx, y0 = Math.floor(fy) & my, x1 = (x0 + 1) & mx, y1 = (y0 + 1) & my;
-  const tx = fx - Math.floor(fx), ty = fy - Math.floor(fy);
-  const sx = tx * tx * tx * (tx * (tx * 6 - 15) + 10), sy = ty * ty * ty * (ty * (ty * 6 - 15) + 10);
-  const a = hash2i(x0, y0, seed), b = hash2i(x1, y0, seed), c = hash2i(x0, y1, seed), d = hash2i(x1, y1, seed);
+  const mx = px - 1, my = py - 1, fx = u * px, fy = v * py, x0 = Math.floor(fx) & mx, y0 = Math.floor(fy) & my, x1 = (x0 + 1) & mx, y1 = (y0 + 1) & my, tx = fx - Math.floor(fx), ty = fy - Math.floor(fy);
+  const sx = tx * tx * tx * (tx * (tx * 6 - 15) + 10), sy = ty * ty * ty * (ty * (ty * 6 - 15) + 10), a = hash2i(x0, y0, seed), b = hash2i(x1, y0, seed), c = hash2i(x0, y1, seed), d = hash2i(x1, y1, seed);
   return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy;
 }
 export const pNoise = (u: number, v: number, period: number, seed: number) => pNoiseXY(u, v, period, period, seed);
 export function pFbm(u: number, v: number, basePeriod: number, octaves: number, seed: number): number {
-  let sum = 0, amp = 0.5, norm = 0, p = basePeriod;
-  for (let o = 0; o < octaves; o++) { sum += pNoise(u, v, p, seed + o * 31) * amp; norm += amp; amp *= 0.5; p <<= 1; }
-  return sum / norm;
+  let sum = 0, amp = 0.5, norm = 0, p = basePeriod; for (let o = 0; o < octaves; o++) { sum += pNoise(u, v, p, seed + o * 31) * amp; norm += amp; amp *= 0.5; p <<= 1; } return sum / norm;
 }
 const _vor = { d1: 0, d2: 0, edge: 0, id: 0, dx: 0, dy: 0 };
 export function pVoronoi(u: number, v: number, cx: number, cy: number, jitter: number, seed: number) {
   const mx = cx - 1, my = cy - 1, gx = u * cx, gy = v * cy, ix = Math.floor(gx), iy = Math.floor(gy);
   let d1 = 9, d2 = 9, id = 0, bdx = 0, bdy = 0;
-  for (let oy = -1; oy <= 1; oy++) {
-    const ny = (iy + oy) & my;
-    for (let ox = -1; ox <= 1; ox++) {
-      const nx = (ix + ox) & mx, rx = 0.5 + (hash2i(nx, ny, seed) - 0.5) * jitter, ry = 0.5 + (hash2i(nx, ny, seed + 17) - 0.5) * jitter;
-      const dx = (ix + ox + rx) - gx, dy = (iy + oy + ry) - gy, dd = dx * dx + dy * dy;
-      if (dd < d1) { d2 = d1; d1 = dd; bdx = dx; bdy = dy; id = hash2i(nx, ny, seed + 53); }
-      else if (dd < d2) d2 = dd;
-    }
+  for (let oy = -1; oy <= 1; oy++) for (let ox = -1, ny = (iy + oy) & my; ox <= 1; ox++) {
+    const nx = (ix + ox) & mx, dx = (ix + ox + 0.5 + (hash2i(nx, ny, seed) - 0.5) * jitter) - gx, dy = (iy + oy + 0.5 + (hash2i(nx, ny, seed + 17) - 0.5) * jitter) - gy, dd = dx * dx + dy * dy;
+    if (dd < d1) { d2 = d1; d1 = dd; bdx = dx; bdy = dy; id = hash2i(nx, ny, seed + 53); } else if (dd < d2) d2 = dd;
   }
-  const s1 = Math.sqrt(d1), s2 = Math.sqrt(d2);
-  _vor.d1 = s1; _vor.d2 = s2; _vor.edge = s2 - s1; _vor.id = id; _vor.dx = bdx; _vor.dy = bdy;
-  return _vor;
+  const s1 = Math.sqrt(d1), s2 = Math.sqrt(d2); _vor.d1 = s1; _vor.d2 = s2; _vor.edge = s2 - s1; _vor.id = id; _vor.dx = bdx; _vor.dy = bdy; return _vor;
 }
 export const clamp255 = (v: number) => (v <= 0 ? 0 : v >= 255 ? 255 : v | 0);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -248,17 +212,12 @@ function paintRockSoilTile(buf: Uint8ClampedArray, slot: number, style: string):
 }
 
 function getOrBuildTilePixels(slot: number, style: string): Uint8ClampedArray {
-  const key = `${slot}:${style}`, cached = tileCache.get(key);
-  if (cached) return cached;
+  const key = `${slot}:${style}`, cached = tileCache.get(key); if (cached) return cached;
   const buf = new Uint8ClampedArray(TILE * TILE * 4);
-  if (slot <= 2) paintGrassTile(buf, slot, style);
-  else if (slot === 5) paintRoadTile(buf, style);
-  else if (slot === 4 || slot === 6 || slot === 11) paintPavedTile(buf, slot, style);
-  else paintRockSoilTile(buf, slot, style);
-  tileCache.set(key, buf);
-  return buf;
+  if (slot <= 2) paintGrassTile(buf, slot, style); else if (slot === 5) paintRoadTile(buf, style);
+  else if (slot === 4 || slot === 6 || slot === 11) paintPavedTile(buf, slot, style); else paintRockSoilTile(buf, slot, style);
+  tileCache.set(key, buf); return buf;
 }
-
 export function resolveGroundAtlas(settings: GameSettings, defaultAtlasTex: THREE.Texture): { texture: THREE.Texture; customSlotBits: number; microDetail: number } {
   const { slots, customSlotBits, signature } = resolveEffectiveSlotVariants(settings);
   const microDetail = Math.max(0, Math.min(1.6, Number.isFinite(settings.groundMicroDetail) ? settings.groundMicroDetail : 1.0));
@@ -275,18 +234,13 @@ export function resolveGroundAtlas(settings: GameSettings, defaultAtlasTex: THRE
   }
   const hasDefImg = Boolean(defaultAtlasImage);
   if (compositeCtx && compositeTex && (compositeSig !== signature || (hasDefImg && !compositeHasDefaultImg))) {
-    const srcW = (defaultAtlasImage as HTMLImageElement | null)?.width || 1280, srcH = (defaultAtlasImage as HTMLImageElement | null)?.height || 960;
-    const srcTileW = srcW / 4, srcTileH = srcH / 3;
+    const srcW = (defaultAtlasImage as HTMLImageElement | null)?.width || 1280, srcH = (defaultAtlasImage as HTMLImageElement | null)?.height || 960, srcTileW = srcW / 4, srcTileH = srcH / 3;
     for (let slot = 0; slot < 12; slot++) {
       const col = slot % 4, row = Math.floor(slot / 4), dx = col * TILE, dy = row * TILE;
       if (slots[slot] === 'default') {
         if (defaultAtlasImage) compositeCtx.drawImage(defaultAtlasImage, col * srcTileW, row * srcTileH, srcTileW, srcTileH, dx, dy, TILE, TILE);
         else { compositeCtx.fillStyle = '#6f7c4f'; compositeCtx.fillRect(dx, dy, TILE, TILE); }
-      } else {
-        const imgData = compositeCtx.createImageData(TILE, TILE);
-        imgData.data.set(getOrBuildTilePixels(slot, slots[slot]));
-        compositeCtx.putImageData(imgData, dx, dy);
-      }
+      } else { const imgData = compositeCtx.createImageData(TILE, TILE); imgData.data.set(getOrBuildTilePixels(slot, slots[slot])); compositeCtx.putImageData(imgData, dx, dy); }
     }
     compositeSig = signature; compositeHasDefaultImg = hasDefImg; compositeTex.needsUpdate = true;
   }

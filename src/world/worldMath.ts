@@ -4,17 +4,11 @@ export const WORLD_W = 960, WORLD_D = 960, WATER_LEVEL = 0.08, CANONICAL_WORLD_S
 
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 export function hash2(x: number, z: number, seed: number): number {
   let h = (Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263) + Math.imul(seed | 0, 1442695041)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -24,9 +18,7 @@ export function valueNoise2(x: number, z: number, seed: number): number {
   return lerp(lerp(hash2(xi, zi, seed), hash2(xi + 1, zi, seed), u), lerp(hash2(xi, zi + 1, seed), hash2(xi + 1, zi + 1, seed), u), v);
 }
 export function fbm2(x: number, z: number, seed: number, octaves = 4): number {
-  let sum = 0, amp = 0.5, freq = 1, norm = 0;
-  for (let i = 0; i < octaves; i++) { sum += valueNoise2(x * freq, z * freq, seed + i * 1013) * amp; norm += amp; amp *= 0.5; freq *= 2.02; }
-  return sum / norm;
+  let sum = 0, amp = 0.5, freq = 1, norm = 0; for (let i = 0; i < octaves; i++) { sum += valueNoise2(x * freq, z * freq, seed + i * 1013) * amp; norm += amp; amp *= 0.5; freq *= 2.02; } return sum / norm;
 }
 export function ridged2(x: number, z: number, seed: number, octaves = 3): number {
   let sum = 0, amp = 0.5, freq = 1, norm = 0;
@@ -84,38 +76,12 @@ export function buildRiverSystem(seed: number, W = WORLD_W, D = WORLD_D): RiverS
   const sx = W / 960, sz = D / 960, sw = Math.max(0.75, Math.min(1.45, Math.sqrt(sx * sz)));
   const pt = (x: number, z: number, w: number, y = WATER_LEVEL): [number, number, number, number] => [x * sx, z * sz, w * sw, y];
   // Main river (Ariège): flows north-northwest from Ax-les-Thermes peninsula through Pine Crossroads & Wheat Farms past Valfoix
-  const main = sampleCatmullRom([
-    pt(492 + j(8), 968, 4.6), pt(444, 836, 4.8), pt(418, 796, 4.8), pt(382 + j(8), 690 + j(8), 4.9),
-    pt(318 + j(8), 545 + j(8), 5.0), pt(222 + j(8), 430 + j(8), 5.2), pt(168 + j(6), 315 + j(6), 5.3),
-    pt(146, 224, 5.3), pt(124, 110, 5.1), pt(96 + j(8), -12, 4.9),
-  ], 72, 'main', seed);
+  const main = sampleCatmullRom([pt(492 + j(8), 968, 4.6), pt(444, 836, 4.8), pt(418, 796, 4.8), pt(382 + j(8), 690 + j(8), 4.9), pt(318 + j(8), 545 + j(8), 5.0), pt(222 + j(8), 430 + j(8), 5.2), pt(168 + j(6), 315 + j(6), 5.3), pt(146, 224, 5.3), pt(124, 110, 5.1), pt(96 + j(8), -12, 4.9)], 72, 'main', seed);
   const conf = main[Math.min(main.length - 1, Math.max(12, Math.round(main.length * (0.41 + rng() * 0.05))))];
   // Tributary (Hers-Vif / Lasset): cuts deep straight canyon through Gorges de la Frau (x~656, z=215..365), plunges down 2-tier waterfalls at River Shrine (x~592, z=426..456), joins Ariège
-  const trib = sampleCatmullRom([
-    pt(732, 64, 3.0, 15.5),
-    pt(668, 178, 3.2, 11.2),
-    pt(656, 266, 3.5, 8.8),
-    pt(654, 342, 3.6, 8.4),
-    pt(608, 412, 3.9, 8.2),
-    pt(595, 432, 4.5, 4.4),
-    pt(585, 454, 6.2, WATER_LEVEL),
-    pt(486, 502, 4.0, WATER_LEVEL),
-    [conf.x + 26 * sx, conf.z - 16 * sz, 4.1 * sw, WATER_LEVEL],
-    [conf.x, conf.z, 4.3 * sw, WATER_LEVEL],
-  ], 72, 'trib', seed);
+  const trib = sampleCatmullRom([pt(732, 64, 3.0, 15.5), pt(668, 178, 3.2, 11.2), pt(656, 266, 3.5, 8.8), pt(654, 342, 3.6, 8.4), pt(608, 412, 3.9, 8.2), pt(595, 432, 4.5, 4.4), pt(585, 454, 6.2, WATER_LEVEL), pt(486, 502, 4.0, WATER_LEVEL), [conf.x + 26 * sx, conf.z - 16 * sz, 4.1 * sw, WATER_LEVEL], [conf.x, conf.z, 4.3 * sw, WATER_LEVEL]], 72, 'trib', seed);
   // Engineered medieval Valfoix Eastern Canal: branches from Ariège north of Valfoix, drops through North Watergate weir -> Inner Canal Bridge -> South Watergate rapids (x=237, z=198..234)
-  const canal = sampleCatmullRom([
-    pt(132, 138, 2.8, WATER_LEVEL),
-    pt(198, 152, 2.7, 0.9),
-    pt(237, 182, 2.6, 1.3),
-    pt(237, 200, 2.6, 1.25),
-    pt(237, 210, 2.7, 0.55),
-    pt(237, 224, 2.7, 0.52),
-    pt(237, 236, 2.8, WATER_LEVEL),
-    pt(237, 256, 2.8, WATER_LEVEL),
-    pt(214, 282, 2.8, WATER_LEVEL),
-    pt(166, 304, 2.9, WATER_LEVEL),
-  ], 36, 'canal', seed);
+  const canal = sampleCatmullRom([pt(132, 138, 2.8, WATER_LEVEL), pt(198, 152, 2.7, 0.9), pt(237, 182, 2.6, 1.3), pt(237, 200, 2.6, 1.25), pt(237, 210, 2.7, 0.55), pt(237, 224, 2.7, 0.52), pt(237, 236, 2.8, WATER_LEVEL), pt(237, 256, 2.8, WATER_LEVEL), pt(214, 282, 2.8, WATER_LEVEL), pt(166, 304, 2.9, WATER_LEVEL)], 36, 'canal', seed);
   const all = [...main, ...trib, ...canal], waterDistGrid = new Float32Array(W * D).fill(1e5), waterYGrid = new Float32Array(W * D).fill(WATER_LEVEL);
   const waterfallDrops: WaterfallDrop[] = [];
   // Stamp EXACT point-to-segment capsule distance (100% continuous channel, zero beaded puddles!)
@@ -129,51 +95,32 @@ export function buildRiverSystem(seed: number, W = WORLD_W, D = WORLD_D): RiverS
       for (let z = z0; z <= z1; z++) {
         const row = z * W;
         for (let x = x0; x <= x1; x++) {
-          const t = clamp(((x - a.x) * abx + (z - a.z) * abz) / ab2, 0, 1);
-          const cx = a.x + abx * t, cz = a.z + abz * t;
-          const d = Math.hypot(x - cx, z - cz) - lerp(a.w, b.w, t);
+          const t = clamp(((x - a.x) * abx + (z - a.z) * abz) / ab2, 0, 1), d = Math.hypot(x - (a.x + abx * t), z - (a.z + abz * t)) - lerp(a.w, b.w, t);
           if (d < waterDistGrid[row + x]) { waterDistGrid[row + x] = d; waterYGrid[row + x] = lerp(a.y, b.y, t); }
         }
       }
     }
-    // Detect waterfall drops along chain where water elevation falls sharply over a cliff ledge
     let i = 0;
     while (i < chain.length - 16) {
       const a = chain[i], b = chain[Math.min(chain.length - 1, i + 18)];
-      if (a.y - b.y >= 1.05) {
-        const mid = chain[Math.min(chain.length - 1, i + 9)];
-        waterfallDrops.push({ x: mid.x, z: mid.z, yaw: Math.atan2(mid.tx, mid.tz), yTop: a.y, yBot: b.y, w: mid.w * 2.15 });
-        i += 26;
-      } else i++;
+      if (a.y - b.y >= 1.05) { const mid = chain[Math.min(chain.length - 1, i + 9)]; waterfallDrops.push({ x: mid.x, z: mid.z, yaw: Math.atan2(mid.tx, mid.tz), yTop: a.y, yBot: b.y, w: mid.w * 2.15 }); i += 26; } else i++;
     }
   };
   stampChain(main); stampChain(trib); stampChain(canal);
-  for (let z = 0; z < D; z++) {
-    const row = z * W;
-    for (let x = 0; x < W; x++) {
-      let d = waterDistGrid[row + x];
-      if (d <= 16) continue;
-      if (x > 0) d = Math.min(d, waterDistGrid[row + x - 1] + 1);
-      if (z > 0) { d = Math.min(d, waterDistGrid[row - W + x] + 1); if (x > 0) d = Math.min(d, waterDistGrid[row - W + x - 1] + 1.4142); if (x < W - 1) d = Math.min(d, waterDistGrid[row - W + x + 1] + 1.4142); }
-      waterDistGrid[row + x] = d;
-    }
+  for (let z = 0; z < D; z++) for (let x = 0, row = z * W; x < W; x++) {
+    let d = waterDistGrid[row + x]; if (d <= 16) continue;
+    if (x > 0) d = Math.min(d, waterDistGrid[row + x - 1] + 1);
+    if (z > 0) { d = Math.min(d, waterDistGrid[row - W + x] + 1); if (x > 0) d = Math.min(d, waterDistGrid[row - W + x - 1] + 1.4142); if (x < W - 1) d = Math.min(d, waterDistGrid[row - W + x + 1] + 1.4142); }
+    waterDistGrid[row + x] = d;
   }
-  for (let z = D - 1; z >= 0; z--) {
-    const row = z * W;
-    for (let x = W - 1; x >= 0; x--) {
-      let d = waterDistGrid[row + x];
-      if (d <= 16) continue;
-      if (x < W - 1) d = Math.min(d, waterDistGrid[row + x + 1] + 1);
-      if (z < D - 1) { d = Math.min(d, waterDistGrid[row + W + x] + 1); if (x < W - 1) d = Math.min(d, waterDistGrid[row + W + x + 1] + 1.4142); if (x > 0) d = Math.min(d, waterDistGrid[row + W + x - 1] + 1.4142); }
-      waterDistGrid[row + x] = d;
-    }
+  for (let z = D - 1; z >= 0; z--) for (let x = W - 1, row = z * W; x >= 0; x--) {
+    let d = waterDistGrid[row + x]; if (d <= 16) continue;
+    if (x < W - 1) d = Math.min(d, waterDistGrid[row + x + 1] + 1);
+    if (z < D - 1) { d = Math.min(d, waterDistGrid[row + W + x] + 1); if (x < W - 1) d = Math.min(d, waterDistGrid[row + W + x + 1] + 1.4142); if (x > 0) d = Math.min(d, waterDistGrid[row + W + x - 1] + 1.4142); }
+    waterDistGrid[row + x] = d;
   }
-  const GCELL = 32, gw = Math.ceil(W / GCELL) + 1, gd = Math.ceil(D / GCELL) + 1;
-  const gridAll: RiverSample[][] = Array.from({ length: gw * gd }, () => []);
-  for (const s of all) {
-    const gx = clamp(Math.floor(s.x / GCELL), 0, gw - 1), gz = clamp(Math.floor(s.z / GCELL), 0, gd - 1);
-    gridAll[gz * gw + gx].push(s);
-  }
+  const GCELL = 32, gw = Math.ceil(W / GCELL) + 1, gd = Math.ceil(D / GCELL) + 1, gridAll: RiverSample[][] = Array.from({ length: gw * gd }, () => []);
+  for (const s of all) gridAll[clamp(Math.floor(s.z / GCELL), 0, gd - 1) * gw + clamp(Math.floor(s.x / GCELL), 0, gw - 1)].push(s);
   cachedRiverKey = cacheKey;
   return (cachedRiverSys = {
     main, trib, canal, all, confluence: [conf.x, conf.z], waterDistGrid, waterYGrid, waterfallDrops,
@@ -220,24 +167,11 @@ export function ensureZoneTerrainUnpacked(zone: WorldZoneData): void {
   const bytes = base64ToBytes(zone.packedTerrain), dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const W = dv.getUint16(4, true), D = dv.getUint16(6, true), rleLen = dv.getUint32(8, true), N = W * D;
   const tileType = new Uint8Array(N), height = new Float32Array(N);
-  let tp = 0;
-  for (let i = 12, end = 12 + rleLen; i + 1 < end && tp < N; i += 2) {
-    const run = bytes[i], v = bytes[i + 1];
-    tileType.fill(v, tp, Math.min(N, tp + run)); tp += run;
-  }
-  let hp = 12 + rleLen, prevQ = 0;
-  for (let i = 0; i < N && hp < bytes.length; i++) {
+  for (let i = 12, end = 12 + rleLen, tp = 0; i + 1 < end && tp < N; i += 2) { const run = bytes[i]; tileType.fill(bytes[i + 1], tp, Math.min(N, tp + run)); tp += run; }
+  for (let i = 0, hp = 12 + rleLen, prevQ = 0; i < N && hp < bytes.length; i++) {
     const b = bytes[hp++];
-    let q: number;
-    if (b === 0x80) {
-      const raw = bytes[hp] | (bytes[hp + 1] << 8); hp += 2;
-      q = raw >= 0x8000 ? raw - 0x10000 : raw;
-    } else {
-      const d = b >= 128 ? b - 256 : b;
-      q = prevQ + d;
-    }
+    const q = b === 0x80 ? ((bytes[hp] | (bytes[hp + 1] << 8)) >= 0x8000 ? (bytes[hp++] | (bytes[hp++] << 8)) - 0x10000 : (bytes[hp++] | (bytes[hp++] << 8))) : prevQ + (b >= 128 ? b - 256 : b);
     prevQ = q; height[i] = q * 0.01;
   }
-  zone.height = height as unknown as number[];
-  zone.tileType = tileType as unknown as number[];
+  zone.height = height as unknown as number[]; zone.tileType = tileType as unknown as number[];
 }
