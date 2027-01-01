@@ -265,7 +265,7 @@ function buildInteriorPoiInstances(meta: InteriorMeta, W: number, blockedSet: Se
   if (!wanted.length) return [];
   const used: Array<[number, number]> = pickups.map((p) => [p.x, p.z]);
   const out: WorldInstance[] = [];
-  const cands: Array<[number, number]> = [[4, 4], [10, 4], [4, 5], [10, 5], [4, 8], [10, 8], [5, 4], [9, 4], [5, 5], [9, 5], [4, 6], [10, 6], [4, 7], [10, 7], [5, 9], [9, 9], [3, 6], [11, 6]];
+  const cands: Array<[number, number, number]> = [[4, 4, 0], [10, 4, 0], [5, 4, 0], [9, 4, 0], [4, 5, Math.PI / 2], [10, 5, -Math.PI / 2], [4, 6, Math.PI / 2], [10, 6, -Math.PI / 2], [4, 7, Math.PI / 2], [10, 7, -Math.PI / 2], [4, 8, Math.PI / 2], [10, 8, -Math.PI / 2], [3, 6, Math.PI / 2], [11, 6, -Math.PI / 2], [5, 9, Math.PI], [9, 9, Math.PI]];
   const keepsReachable = (tx: number, tz: number): boolean => {
     const blocked = new Set(blockedSet); blocked.add(tz * W + tx);
     const vis = new Set<number>([10 * W + 7]), q: Array<[number, number]> = [[7, 10]];
@@ -294,9 +294,9 @@ function buildInteriorPoiInstances(meta: InteriorMeta, W: number, blockedSet: Se
       return keepsReachable(tx, tz);
     });
     if (!slot) continue;
-    used.push(slot);
+    used.push([slot[0], slot[1]]);
     blockedSet.add(slot[1] * W + slot[0]);
-    out.push({ asset: w.asset, x: slot[0], y: 0, z: slot[1], yaw: +Math.atan2(7 - slot[0], 7 - slot[1]).toFixed(3), scale: 0.88, region: meta.parentRegion, label: w.label });
+    out.push({ asset: w.asset, x: slot[0], y: 0, z: slot[1], yaw: +slot[2].toFixed(3), scale: 0.88, region: meta.parentRegion, label: w.label });
   }
   return out;
 }

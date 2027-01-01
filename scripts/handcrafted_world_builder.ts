@@ -1327,11 +1327,11 @@ function buildMontaillouVillage(ctx: GeneratorContext, site: RegionSite): void {
     ['kit_market_stall_green', 3.6, 9.6, -0.45, 0.92, 'Alpine Herb & Cheese Stall', { occRadius: 1.35 }],
     ['prop_street_lantern_bench', -2.6, 2.8, 0.0, 0.95, undefined, { occRadius: 0.95 }],
     ['prop_street_lantern_bench', 3.5, 11.8, -1.3, 0.95, undefined, { occRadius: 0.95 }],
-    ['prop_woodpile_shed', -18.2, 1.8, 0.4, 0.96, undefined, { occRadius: 1.2 }],
+    ['prop_woodpile_shed', -18.2, -2.2, 0.4, 0.96, undefined, { occRadius: 1.1 }],
     ['prop_laundry_garden_patch', -6.7, 20.0, 0.0, 0.96, undefined, { occRadius: 1.3 }],
     ['prop_laundry_garden_patch', 7.7, 20.0, 0.0, 0.96, undefined, { occRadius: 1.3 }],
     ['prop_flowerbed_shrub_planter', 2.0, -4.4, 0.0, 0.92, undefined, { occRadius: 0.9 }],
-    ['prop_crates_barrels_cluster', 10.8, 2.8, -0.4, 0.94, undefined, { occRadius: 1.0 }],
+    ['prop_crates_barrels_cluster', 10.0, 0.6, -0.4, 0.94, undefined, { occRadius: 0.95 }],
     ['npc_sheep_flock', -17.0, -2.0, 0.7, 1.0, 'West Pasture Sheep Flock', { occRadius: 0.7 }],
     ['npc_sheep_flock', -15.4, -2.6, 1.3, 0.96, 'West Pasture Ewe', { occRadius: 0.7 }],
     ['npc_sheep_flock', 17.0, 0.4, -0.8, 1.0, 'East Meadow Sheep Flock', { occRadius: 0.7 }],
@@ -3317,37 +3317,33 @@ function harmonizeTerrainAndSyncInstances(ctx: GeneratorContext): void {
 
 function placeApprovedInteractivePois(ctx: GeneratorContext, sites: Record<string, RegionSite>): void {
   const placedPois: Array<[number, number]> = [];
-  const nearPoi = (x: number, z: number, minDist = 8.5) => placedPois.some(([px, pz]) => Math.hypot(x - px, z - pz) < minDist);
+  const nearPoi = (x: number, z: number, minDist = 18.0) => placedPois.some(([px, pz]) => Math.hypot(x - px, z - pz) < minDist);
   const nearDoor = (x: number, z: number, minDist: number) => ctx.doorwayPoints.some(([dx, dz]) => Math.hypot(x - dx, z - dz) < minDist);
-  const nearBridge = (x: number, z: number, minDist = 11) => ctx.bridges.some((b) => Math.hypot(x - b.x, z - b.z) < b.halfLen + minDist);
-  const dryGentle = (x: number, z: number, rad: number, maxSlope: number) => {
+  const nearBridge = (x: number, z: number, minDist = 10) => ctx.bridges.some((b) => Math.hypot(x - b.x, z - b.z) < b.halfLen + minDist);
+  const dryGentle = (x: number, z: number, rad: number, maxSlope: number, minWater = 3.2) => {
     const gx = Math.round(x), gz = Math.round(z);
     if (gx < 18 || gx > ctx.W - 19 || gz < 18 || gz > ctx.D - 19) return false;
     const tt = ctx.tileType[gz * ctx.W + gx];
     if (tt === 7 || tt === 8 || tt === 15) return false;
-    if (ctx.rivers.waterDist(x, z) < 3.2 || getSlopeGrad(ctx, x, z) > maxSlope) return false;
-    if (hitsCliffRock(ctx, x, z, rad + 0.75)) return false;
+    if (ctx.rivers.waterDist(x, z) < minWater || getSlopeGrad(ctx, x, z) > maxSlope) return false;
+    if (hitsCliffRock(ctx, x, z, rad + 0.65)) return false;
     return true;
   };
-  const findSpot = (cx: number, cz: number, minR: number, maxR: number, roadMin: number, roadMax: number, rad: number, maxSlope: number, minDoorDist: number): [number, number] | null => {
-    for (let r = minR; r <= maxR; r += 2.2) {
-      for (let k = 0; k < 24; k++) {
-        const a = (k / 24) * Math.PI * 2 + (r * 0.17);
-        const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
-        if (!dryGentle(x, z, rad, maxSlope)) continue;
-        const rd = ctx.roadDist[Math.round(z) * ctx.W + Math.round(x)];
-        if (rd < roadMin || rd > roadMax) continue;
-        if (nearDoor(x, z, minDoorDist) || nearBridge(x, z, 10) || nearPoi(x, z, 9.0)) continue;
-        if (ctx.occ.overlaps(x, z, rad, 0.35)) continue;
-        return [x, z];
-      }
-    }
-    return null;
+  const frontApproachOk = (x: number, z: number, yaw: number, frontDist: number, minWater = 2.0): boolean => {
+    const fx = x + Math.sin(yaw) * frontDist, fz = z + Math.cos(yaw) * frontDist;
+    const gx = Math.round(fx), gz = Math.round(fz);
+    if (gx < 16 || gx > ctx.W - 17 || gz < 16 || gz > ctx.D - 17) return false;
+    const tt = ctx.tileType[gz * ctx.W + gx];
+    if (tt === 7 || tt === 8 || tt === 15) return false;
+    if (ctx.rivers.waterDist(fx, fz) < minWater || getSlopeGrad(ctx, fx, fz) > 0.44) return false;
+    if (hitsCliffRock(ctx, fx, fz, 0.55)) return false;
+    if (ctx.occ.overlaps(fx, fz, 0.52, 0.05)) return false;
+    return true;
   };
   const yawTowardRoad = (x: number, z: number, fallback: number): number => {
     let bestD = 99, bx = x, bz = z;
     const cx = Math.round(x), cz = Math.round(z);
-    for (let dz = -8; dz <= 8; dz++) for (let dx = -8; dx <= 8; dx++) {
+    for (let dz = -10; dz <= 10; dz++) for (let dx = -10; dx <= 10; dx++) {
       const gx = cx + dx, gz = cz + dz;
       if (gx < 2 || gx >= ctx.W - 2 || gz < 2 || gz >= ctx.D - 2) continue;
       if (ctx.roadMask[gz * ctx.W + gx] !== 1) continue;
@@ -3356,9 +3352,57 @@ function placeApprovedInteractivePois(ctx: GeneratorContext, sites: Record<strin
     }
     return bestD < 90 ? Math.atan2(bx - x, bz - z) : fallback;
   };
-  // #5 Inquisition Road-Cordons (3 highway checkpoints with open 2.7m center carriageway!)
+  const gradePoiPad = (x: number, z: number, rad: number, opts?: { fixedY?: number; skipFlatten?: boolean; apronYaw?: number; apronDist?: number; apronTile?: number }): number => {
+    const padY = opts?.fixedY ?? getH(ctx, x, z);
+    if (!opts?.skipFlatten) {
+      flattenDisc(ctx.height, ctx.W, ctx.D, x, z, padY, rad + 0.75, rad + 3.0, ctx.rivers, ctx.padLock);
+      const rLock = Math.ceil(rad + 0.85);
+      for (let gz = Math.max(2, Math.round(z - rLock)); gz <= Math.min(ctx.D - 3, Math.round(z + rLock)); gz++) {
+        for (let gx = Math.max(2, Math.round(x - rLock)); gx <= Math.min(ctx.W - 3, Math.round(x + rLock)); gx++) {
+          if ((gx - x) ** 2 + (gz - z) ** 2 <= (rad + 0.8) ** 2 && ctx.rivers.waterDist(gx, gz) >= 1.2) {
+            ctx.height[gz * ctx.W + gx] = padY;
+            ctx.padLock[gz * ctx.W + gx] = 2;
+          }
+        }
+      }
+    }
+    if (opts?.apronTile !== undefined) {
+      paintTileDisc(ctx, x, z, Math.max(1.4, rad + 0.15), opts.apronTile, true);
+      if (opts.apronYaw !== undefined && (opts.apronDist ?? 0) > 0) {
+        const steps = Math.max(3, Math.ceil((opts.apronDist ?? 0) * 1.4));
+        for (let k = 1; k <= steps; k++) {
+          const d = (opts.apronDist! * k) / steps;
+          const ax = x + Math.sin(opts.apronYaw) * d, az = z + Math.cos(opts.apronYaw) * d;
+          if (ctx.rivers.waterDist(ax, az) >= 1.6 && ctx.tileType[Math.round(az) * ctx.W + Math.round(ax)] !== 7) {
+            paintRoadDisc(ctx, ax, az, 1.25, opts.apronTile, true);
+          }
+        }
+      }
+    }
+    return padY;
+  };
+  const commitPoi = (
+    asset: string, siteId: string, label: string, x: number, z: number, yaw: number, rad: number,
+    opts?: { fixedY?: number; skipFlatten?: boolean; apronTile?: number; apronDist?: number; lightHex?: number; lightY?: number; skipOcc?: boolean }
+  ) => {
+    const padY = gradePoiPad(x, z, rad, {
+      fixedY: opts?.fixedY,
+      skipFlatten: opts?.skipFlatten,
+      apronYaw: yaw,
+      apronDist: opts?.apronDist,
+      apronTile: opts?.apronTile,
+    });
+    const inst = placeInst(ctx, asset, x, z, yaw, 1.0, siteId, label, opts?.skipOcc ? { yOverride: +padY.toFixed(2), skipOcc: true } : { yOverride: +padY.toFixed(2), occRadius: rad + 0.2 });
+    placedPois.push([x, z]);
+    if (opts?.lightHex) {
+      ctx.lightAnchors.push({ hex: opts.lightHex, x: +x.toFixed(2), y: +(padY + (opts.lightY ?? 1.2)).toFixed(2), z: +z.toFixed(2), intensity: 12, dist: 13, flicker: true });
+    }
+    return inst;
+  };
+
+  // #5 Inquisition Road-Cordons (3 highway checkpoints with level graded booth pads & open 2.7m center carriageway!)
   const cordonTargets: Array<{ region: string; siteId: string; label: string; prefDir: [number, number] }> = [
-    { region: 'valfoix', siteId: 'valfoix', label: 'Valfoix East Road-Cordon', prefDir: [1, 0.6] },
+    { region: 'valfoix', siteId: 'valfoix', label: 'Valfoix East Road-Cordon', prefDir: [1, 0.5] },
     { region: 'camurac_frontier', siteId: 'camurac_frontier', label: 'Camurac Frontier Road-Cordon', prefDir: [-1, 0.1] },
     { region: 'ax_les_thermes', siteId: 'ax_les_thermes', label: 'Ax-les-Thermes Road-Cordon', prefDir: [0.1, -1] },
   ];
@@ -3369,7 +3413,7 @@ function placeApprovedInteractivePois(ctx: GeneratorContext, sites: Record<strin
       for (let i = 5; i < pl.pts.length - 5; i++) {
         const [px, pz] = pl.pts[i];
         const distSite = Math.hypot(px - s.x, pz - s.z);
-        if (distSite < 24 || distSite > 92) continue;
+        if (distSite < 28 || distSite > 92) continue;
         const [p0x, p0z] = pl.pts[i - 2], [p2x, p2z] = pl.pts[i + 2];
         const tx = p2x - p0x, tz = p2z - p0z, tl = Math.hypot(tx, tz);
         if (tl < 1.5) continue;
@@ -3382,12 +3426,13 @@ function placeApprovedInteractivePois(ctx: GeneratorContext, sites: Record<strin
         if (!dryGentle(lx, lz, 1.2, 0.26) || !dryGentle(rx, rz, 1.2, 0.26)) continue;
         if (ctx.occ.overlaps(lx, lz, 1.15, 0.2) || ctx.occ.overlaps(rx, rz, 1.15, 0.2)) continue;
         const dirDot = ((px - s.x) * ct.prefDir[0] + (pz - s.z) * ct.prefDir[1]) / (distSite * Math.hypot(ct.prefDir[0], ct.prefDir[1]));
-        const score = Math.abs(distSite - 44) - dirDot * 14;
+        const score = Math.abs(distSite - 46) - dirDot * 14;
         if (!best || score < best.score) best = { x: px, z: pz, yaw, score };
       }
     }
     if (best) {
-      const inst = placeInst(ctx, 'poi_inquisition_cordon', best.x, best.z, best.yaw, 1.0, ct.region, ct.label, { skipOcc: true });
+      const padY = gradePoiPad(best.x, best.z, 2.5);
+      const inst = placeInst(ctx, 'poi_inquisition_cordon', best.x, best.z, best.yaw, 1.0, ct.region, ct.label, { yOverride: +padY.toFixed(2), skipOcc: true });
       const [lx, lz] = localToWorld(best.x, best.z, best.yaw, -1.95, 0), [rx, rz] = localToWorld(best.x, best.z, best.yaw, 1.95, 0);
       ctx.occ.addCircle(lx, lz, 1.15, 'poi_cordon_booth'); ctx.occ.addCircle(rx, rz, 1.15, 'poi_cordon_booth');
       const [bx, bz] = localToWorld(best.x, best.z, best.yaw, -1.46, 0.66);
@@ -3395,56 +3440,272 @@ function placeApprovedInteractivePois(ctx: GeneratorContext, sites: Record<strin
       placedPois.push([best.x, best.z]);
     }
   }
-  const addPoi = (asset: string, siteId: string, label: string, minR: number, maxR: number, roadMin: number, roadMax: number, rad: number, maxSlope: number, minDoor: number, faceRoad: boolean, lightHex?: number, lightY = 1.2) => {
-    const s = sites[siteId]; if (!s) return;
-    let pt = findSpot(s.x, s.z, minR, maxR, roadMin, roadMax, rad, maxSlope, minDoor);
-    if (!pt) pt = findSpot(s.x, s.z, minR, maxR + 24, Math.max(3.6, roadMin - 1.5), roadMax + 18, rad, Math.min(0.34, maxSlope + 0.06), Math.max(4.8, minDoor - 1));
-    if (!pt) return;
-    const yaw = faceRoad ? yawTowardRoad(pt[0], pt[1], Math.atan2(s.x - pt[0], s.z - pt[1])) : Math.atan2(s.x - pt[0], s.z - pt[1]);
-    const inst = placeInst(ctx, asset, pt[0], pt[1], yaw, 1.0, siteId, label, { occRadius: rad + 0.25 });
-    placedPois.push(pt);
-    if (lightHex) ctx.lightAnchors.push({ hex: lightHex, x: +pt[0].toFixed(2), y: +(inst.y + lightY).toFixed(2), z: +pt[1].toFixed(2), intensity: 12, dist: 13, flicker: true });
+
+  // Helper 1: Curated architectural town/precinct placements (tries exact hand-picked slots first, preserving terrace walls & streets!)
+  const placeCuratedTownPoi = (
+    asset: string, siteId: string, label: string, rad: number,
+    candidates: Array<{ x: number; z: number; yaw: number; fixedY?: number; skipFlatten?: boolean; apronTile?: number; apronDist?: number; minDoor?: number; minWater?: number; verified?: boolean }>,
+    opts?: { lightHex?: number; lightY?: number; minPoiDist?: number }
+  ): boolean => {
+    const minPoiDist = opts?.minPoiDist ?? 13.5;
+    for (const c of candidates) {
+      if (!c.verified) {
+        const minW = c.minWater ?? 2.8;
+        const minD = c.minDoor ?? 2.6;
+        if (!dryGentle(c.x, c.z, rad * 0.55, 0.28, minW)) continue;
+        if (nearDoor(c.x, c.z, minD) || nearBridge(c.x, c.z, 6.5) || nearPoi(c.x, c.z, minPoiDist)) continue;
+        if (ctx.occ.overlaps(c.x, c.z, rad * 0.62, 0.04)) continue;
+        if (!frontApproachOk(c.x, c.z, c.yaw, Math.max(1.65, rad + 0.25), 1.6)) continue;
+      }
+      commitPoi(asset, siteId, label, c.x, c.z, c.yaw, rad * (c.verified ? 0.68 : 0.80), {
+        fixedY: c.fixedY, skipFlatten: c.skipFlatten, apronTile: c.apronTile, apronDist: c.apronDist,
+        lightHex: opts?.lightHex, lightY: opts?.lightY,
+      });
+      return true;
+    }
+    return false;
   };
-  // #1-#4 Forest & Alpine Wilds POIs (3 each)
-  addPoi('poi_charcoal_kiln', 'pine_crossroads', 'Crossroads Charcoal Kiln', 16, 48, 8.5, 28, 1.8, 0.28, 7, false, 0xff7626, 1.3);
-  addPoi('poi_charcoal_kiln', 'comus_pastures', 'Comus Beechwood Charcoal Kiln', 18, 52, 8.5, 28, 1.8, 0.28, 7, false, 0xff7626, 1.3);
-  addPoi('poi_charcoal_kiln', 'gorges_de_la_frau', 'Gorges Charcoal-Burner Kiln', 16, 52, 8.5, 28, 1.8, 0.28, 7, false, 0xff7626, 1.3);
-  addPoi('poi_hollow_beech_cache', 'shepherd_passes', 'Shepherd Pass Hollow Beech', 16, 48, 8.5, 28, 1.8, 0.28, 7, false);
-  addPoi('poi_hollow_beech_cache', 'pine_crossroads', 'Pine Crossroads Hollow Beech', 18, 50, 8.5, 28, 1.8, 0.28, 7, false);
-  addPoi('poi_hollow_beech_cache', 'montsegur_crag', 'Montségur Parfait Hollow Beech', 16, 48, 8.5, 28, 1.8, 0.28, 7, false);
-  addPoi('poi_fairy_moss_dolmen', 'river_shrine', 'Font de las Fadas Dolmen', 16, 48, 8.5, 28, 1.8, 0.28, 7, false, 0xffe08a, 1.5);
-  addPoi('poi_fairy_moss_dolmen', 'comus_pastures', 'Comus Fairy Moss-Spring', 18, 52, 8.5, 28, 1.8, 0.28, 7, false, 0xffe08a, 1.5);
-  addPoi('poi_fairy_moss_dolmen', 'gorges_de_la_frau', 'Frau Glen Dolmen Spring', 18, 52, 8.5, 28, 1.8, 0.28, 7, false, 0xffe08a, 1.5);
-  addPoi('poi_poacher_deadfall', 'shepherd_passes', 'High-Pass Poacher Deadfall', 16, 50, 8.5, 28, 1.8, 0.28, 7, false);
-  addPoi('poi_poacher_deadfall', 'watchtower_ridge', 'Watchtower Crag Bear-Hollow', 16, 50, 8.5, 28, 1.8, 0.28, 7, false);
-  addPoi('poi_poacher_deadfall', 'pine_crossroads', 'Crossroads Timber Deadfall', 20, 54, 8.5, 28, 1.8, 0.28, 7, false);
-  // #6-#8 Wayside Path & Pass POIs (3 each)
-  addPoi('poi_wayside_oratoire', 'hamlet_switchback', 'Switchback Wayside Oratoire', 14, 48, 4.2, 8.0, 1.7, 0.26, 7, true, 0xffd274, 1.4);
-  addPoi('poi_wayside_oratoire', 'prades_village', 'Prades Pilgrim Oratoire', 16, 48, 4.2, 8.0, 1.7, 0.26, 7, true, 0xffd274, 1.4);
-  addPoi('poi_wayside_oratoire', 'sunken_abbey', 'Sainte-Croix Road Oratoire', 16, 50, 4.2, 8.0, 1.7, 0.26, 7, true, 0xffd274, 1.4);
-  addPoi('poi_smuggler_cart', 'camurac_frontier', 'Camurac Overturned Salt Cart', 16, 52, 4.2, 8.5, 1.8, 0.26, 7, true);
-  addPoi('poi_smuggler_cart', 'gorges_de_la_frau', 'Gorges Sabotaged Salt Cart', 16, 52, 4.2, 8.5, 1.8, 0.26, 7, true);
-  addPoi('poi_smuggler_cart', 'hamlet_switchback', 'Switchback Wrecked Mule Cart', 18, 52, 4.2, 8.5, 1.8, 0.26, 7, true);
-  addPoi('poi_shepherd_trough_cairn', 'shepherd_passes', 'Transhumance Spring-Trough', 14, 46, 4.2, 8.5, 1.7, 0.26, 7, true);
-  addPoi('poi_shepherd_trough_cairn', 'comus_pastures', 'Comus Shepherd Tally Cairn', 14, 46, 4.2, 8.5, 1.7, 0.26, 7, true);
-  addPoi('poi_shepherd_trough_cairn', 'montaillou', 'Montaillou Upper Drove Trough', 18, 46, 4.2, 8.5, 1.7, 0.26, 7, true);
-  // #9-#12 Town & Courtyard POIs (3 each, clear of roads & doorways!)
-  addPoi('poi_communal_bread_oven', 'montaillou', 'Montaillou Communal Bread Oven', 8, 36, 3.8, 18, 1.9, 0.24, 5.8, false, 0xff8432, 1.2);
-  addPoi('poi_communal_bread_oven', 'prades_village', 'Prades Communal Bread Oven', 8, 34, 3.8, 18, 1.9, 0.24, 5.8, false, 0xff8432, 1.2);
-  addPoi('poi_communal_bread_oven', 'ax_les_thermes', 'Ax-les-Thermes Communal Oven', 10, 38, 3.8, 18, 1.9, 0.24, 5.8, false, 0xff8432, 1.2);
-  addPoi('poi_roofed_lavoir', 'valfoix', 'Valfoix Roofed Wash-House', 12, 42, 3.8, 22, 2.0, 0.24, 5.8, false);
-  addPoi('poi_roofed_lavoir', 'wheat_farms', 'Millstream Wool-Fulling Lavoir', 10, 38, 3.8, 22, 2.0, 0.24, 5.8, false);
-  addPoi('poi_roofed_lavoir', 'ax_les_thermes', 'Ax Thermal Wash-House', 12, 40, 3.8, 22, 2.0, 0.24, 5.8, false);
-  addPoi('poi_confiscated_ostal', 'montaillou', 'Montaillou Confiscated Ostal', 12, 38, 3.8, 18, 1.8, 0.24, 5.8, false);
-  addPoi('poi_confiscated_ostal', 'valfoix', 'Valfoix Sealed Heretic Yard', 12, 42, 3.8, 18, 1.8, 0.24, 5.8, false);
-  addPoi('poi_confiscated_ostal', 'prades_village', 'Prades Boarded Heretic Ostal', 10, 36, 3.8, 18, 1.8, 0.24, 5.8, false);
-  addPoi('poi_colombier_apiary', 'montaillou', 'Montaillou Colombier & Apiary', 12, 40, 3.8, 20, 1.9, 0.24, 5.8, false);
-  addPoi('poi_colombier_apiary', 'wheat_farms', 'Wheat Farms Dovecote & Skeps', 12, 40, 3.8, 20, 1.9, 0.24, 5.8, false);
-  addPoi('poi_colombier_apiary', 'prades_village', 'Prades Stone Colombier & Apiary', 12, 38, 3.8, 20, 1.9, 0.24, 5.8, false);
-  // #15 Exterior Ravine Smuggler Hatches (3 two-way bypass tunnel exits outside Valfoix, Montaillou & Camurac walls!)
-  addPoi('poi_smuggler_cellar', 'valfoix', 'Valfoix Ravine Smuggler Hatch', 38, 66, 4.5, 28, 1.4, 0.28, 8, false, 0xffc864, 0.6);
-  addPoi('poi_smuggler_cellar', 'montaillou', 'Montaillou Ravine Smuggler Hatch', 38, 66, 4.5, 28, 1.4, 0.28, 8, false, 0xffc864, 0.6);
-  addPoi('poi_smuggler_cellar', 'camurac_frontier', 'Camurac Frontier Smuggler Hatch', 32, 62, 4.5, 28, 1.4, 0.28, 8, false, 0xffc864, 0.6);
+
+  // Helper 2: Streamside Lavoir finder (curated canal/river spots first, then genuine riverside bank search waterDist in [3.6, 8.2]!)
+  const placeStreamsideLavoir = (
+    siteId: string, label: string,
+    curated: Array<{ x: number; z: number; yaw: number; fixedY?: number; skipFlatten?: boolean; apronTile?: number; apronDist?: number; minWater?: number; verified?: boolean }>,
+    minR: number, maxR: number
+  ) => {
+    if (placeCuratedTownPoi('poi_roofed_lavoir', siteId, label, 1.85, curated, { minPoiDist: 14.0 })) return;
+    const s = sites[siteId]; if (!s) return;
+    let best: { x: number; z: number; yaw: number; score: number } | null = null;
+    for (let r = minR; r <= maxR; r += 2.0) {
+      for (let k = 0; k < 32; k++) {
+        const a = (k / 32) * Math.PI * 2;
+        const x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r;
+        const wd = ctx.rivers.waterDist(x, z);
+        if (wd < 3.6 || wd > 8.6) continue;
+        if (!dryGentle(x, z, 1.9, 0.28, 3.6)) continue;
+        const rd = ctx.roadDist[Math.round(z) * ctx.W + Math.round(x)];
+        if (rd < 3.4 || rd > 24) continue;
+        if (nearDoor(x, z, 5.2) || nearBridge(x, z, 10.5) || nearPoi(x, z, 18.0)) continue;
+        if (ctx.occ.overlaps(x, z, 1.95, 0.25)) continue;
+        const yaw = yawTowardRoad(x, z, Math.atan2(s.x - x, s.z - z));
+        if (!frontApproachOk(x, z, yaw, 2.4, 2.2)) continue;
+        const score = Math.abs(wd - 5.2) * 2.5 + Math.abs(rd - 6.5) * 0.9 + r * 0.25;
+        if (!best || score < best.score) best = { x, z, yaw, score };
+      }
+    }
+    if (best) commitPoi('poi_roofed_lavoir', siteId, label, best.x, best.z, best.yaw, 1.85, { apronTile: 6, apronDist: 2.8 });
+  };
+
+  // Helper 3: Wayside roadside turnout finder (#6 Oratoires, #7 Smuggler Carts, #8 Shepherd Troughs)
+  const placeRoadsideTurnoutPoi = (
+    asset: string, siteId: string, label: string, rad: number,
+    minSiteR: number, maxSiteR: number,
+    opts?: { prefDir?: [number, number]; lightHex?: number; lightY?: number; apronTile?: number; minWallClear?: number }
+  ) => {
+    const s = sites[siteId]; if (!s) return;
+    let best: { x: number; z: number; yaw: number; score: number } | null = null;
+    const wallClear = opts?.minWallClear ?? 8.5;
+    for (const pl of ctx.roadPolylines) {
+      for (let i = 3; i < pl.pts.length - 3; i += 2) {
+        const [px, pz] = pl.pts[i];
+        const dSite = Math.hypot(px - s.x, pz - s.z);
+        if (dSite < minSiteR || dSite > maxSiteR) continue;
+        const [p0x, p0z] = pl.pts[i - 2], [p2x, p2z] = pl.pts[i + 2];
+        const tx = p2x - p0x, tz = p2z - p0z, tl = Math.hypot(tx, tz);
+        if (tl < 1.2) continue;
+        const nx = -tz / tl, nz = tx / tl;
+        for (const side of [-1, 1]) {
+          for (const off of [4.8, 5.8]) {
+            const x = px + nx * side * off, z = pz + nz * side * off;
+            if (!dryGentle(x, z, rad, 0.27, 3.6)) continue;
+            const rd = ctx.roadDist[Math.round(z) * ctx.W + Math.round(x)];
+            if (rd < 3.6 || rd > 7.4) continue;
+            if (nearDoor(x, z, wallClear) || nearBridge(x, z, 11.5) || nearPoi(x, z, 24.0)) continue;
+            if (ctx.occ.overlaps(x, z, rad + 0.45, 0.35)) continue;
+            // Ensure no nearby wall/building collider within 4.2m so wayside props never hug fort/town/abbey walls
+            let nearStruct = false;
+            for (const inst of ctx.instances) {
+              if (!inst.asset.startsWith('bldg_') && !inst.asset.startsWith('kit_') && !inst.asset.startsWith('terrain_city')) continue;
+              if (Math.hypot(inst.x - x, inst.z - z) < 7.8) { nearStruct = true; break; }
+            }
+            if (nearStruct) continue;
+            const yaw = Math.atan2(px - x, pz - z);
+            if (!frontApproachOk(x, z, yaw, rad + 1.2, 2.4)) continue;
+            const dirBonus = opts?.prefDir
+              ? (((x - s.x) * opts.prefDir[0] + (z - s.z) * opts.prefDir[1]) / (dSite * Math.hypot(opts.prefDir[0], opts.prefDir[1]))) * 14
+              : 0;
+            const score = Math.abs(dSite - (minSiteR + maxSiteR) * 0.48) + getSlopeGrad(ctx, x, z) * 24 - dirBonus;
+            if (!best || score < best.score) best = { x, z, yaw, score };
+          }
+        }
+      }
+    }
+    if (best) {
+      commitPoi(asset, siteId, label, best.x, best.z, best.yaw, rad, {
+        apronTile: opts?.apronTile ?? 5, apronDist: 3.4, lightHex: opts?.lightHex, lightY: opts?.lightY,
+      });
+    }
+  };
+
+  // Helper 4: Quadrant-separated Forest / Wilds / Ravine POI finder (#1-#4 & #15)
+  const placeQuadrantWildPoi = (
+    asset: string, siteId: string, label: string, rad: number,
+    minR: number, maxR: number, angCenter: number, angHalfSpan: number,
+    opts?: { roadMin?: number; roadMax?: number; minPoiDist?: number; frontDist?: number; lightHex?: number; lightY?: number; maxSlope?: number; avoidSheep?: boolean }
+  ) => {
+    const s = sites[siteId]; if (!s) return;
+    const roadMin = opts?.roadMin ?? 8.0, roadMax = opts?.roadMax ?? 36.0;
+    const minPoiDist = opts?.minPoiDist ?? 26.0, frontDist = opts?.frontDist ?? (rad + 1.2);
+    const search = (halfSpan: number, maxR2: number, maxSl: number, minRd: number): { x: number; z: number; yaw: number; score: number } | null => {
+      let best: { x: number; z: number; yaw: number; score: number } | null = null;
+      for (let r = minR; r <= maxR2; r += 2.2) {
+        const steps = Math.max(12, Math.ceil((halfSpan * 2 * r) / 3.5));
+        for (let k = 0; k <= steps; k++) {
+          const a = angCenter - halfSpan + (k / steps) * (halfSpan * 2);
+          const x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r;
+          if (!dryGentle(x, z, rad, maxSl, 3.8)) continue;
+          const rd = ctx.roadDist[Math.round(z) * ctx.W + Math.round(x)];
+          if (rd < minRd || rd > roadMax) continue;
+          if (nearDoor(x, z, 8.5) || nearBridge(x, z, 11.5) || nearPoi(x, z, minPoiDist)) continue;
+          if (ctx.occ.overlaps(x, z, rad + 0.4, 0.35)) continue;
+          let nearBad = false;
+          for (const inst of ctx.instances) {
+            if (inst.asset.startsWith('bldg_') || inst.asset.startsWith('kit_castrum') || inst.asset.startsWith('kit_valfoix') || inst.asset.startsWith('kit_abbey')) {
+              if (Math.hypot(inst.x - x, inst.z - z) < 9.5) { nearBad = true; break; }
+            }
+            if (opts?.avoidSheep && inst.asset === 'npc_sheep_flock' && Math.hypot(inst.x - x, inst.z - z) < 9.5) { nearBad = true; break; }
+          }
+          if (nearBad) continue;
+          const yaw = yawTowardRoad(x, z, Math.atan2(s.x - x, s.z - z));
+          if (!frontApproachOk(x, z, yaw, frontDist, 2.5)) continue;
+          const angPen = Math.abs(a - angCenter) * 4.0;
+          const score = Math.abs(r - (minR + maxR) * 0.5) + getSlopeGrad(ctx, x, z) * 26 + angPen;
+          if (!best || score < best.score) best = { x, z, yaw, score };
+        }
+      }
+      return best;
+    };
+    const picked = search(angHalfSpan, maxR, opts?.maxSlope ?? 0.25, roadMin)
+      ?? search(Math.PI, maxR + 18, (opts?.maxSlope ?? 0.25) + 0.08, Math.max(4.5, roadMin - 2.5));
+    if (picked) {
+      commitPoi(asset, siteId, label, picked.x, picked.z, picked.yaw, rad, {
+        lightHex: opts?.lightHex, lightY: opts?.lightY,
+      });
+    }
+  };
+
+  // === #9-#12 TOWN & COURTYARD POIs (Handcrafted inside actual town walls, plazas, canals & farmsteads!) ===
+  const m = sites.montaillou;
+  const hMidM = 35.92, hLowM = 34.20, hSouthM = 32.48;
+  // #9 Montaillou Communal Bread Oven: inside fortified Market Terrace right beside Village Baker's Ostal, facing South onto Market Street!
+  placeCuratedTownPoi('poi_communal_bread_oven', 'montaillou', 'Montaillou Communal Bread Oven', 1.70, [
+    { x: m.x + 11.0, z: m.z + 4.4, yaw: 0, fixedY: hLowM, skipFlatten: true, apronTile: 4, apronDist: 2.6, minDoor: 2.4 },
+    { x: m.x + 11.0, z: m.z + 5.2, yaw: 0, fixedY: hLowM, skipFlatten: true, apronTile: 4, apronDist: 2.0, minDoor: 2.2 },
+    { x: m.x + 11.2, z: m.z + 9.4, yaw: Math.PI, fixedY: hLowM, skipFlatten: true, apronTile: 4, apronDist: 2.6, minDoor: 2.2 },
+  ], { lightHex: 0xff8432, lightY: 1.2, minPoiDist: 10.0 });
+  // #11 Montaillou Confiscated Ostal: aligned in West Market Row inside West Gate, facing South onto cobbled Market Street!
+  placeCuratedTownPoi('poi_confiscated_ostal', 'montaillou', 'Montaillou Confiscated Ostal', 1.60, [
+    { x: m.x - 11.0, z: m.z + 4.8, yaw: 0, fixedY: hLowM, skipFlatten: true, apronTile: 4, apronDist: 2.2, verified: true },
+  ], { minPoiDist: 10.0 });
+  // #12 Montaillou Colombier & Apiary: sunlit Upper Parish Terrace lawn between Parish Rectory & Upper Weaver (3.76m clear, 0.00m drop, 7.2m east of Castle Stairs!)
+  placeCuratedTownPoi('poi_colombier_apiary', 'montaillou', 'Montaillou Colombier & Apiary', 1.55, [
+    { x: m.x + 7.2, z: m.z - 5.2, yaw: 0, fixedY: hMidM, skipFlatten: true, apronTile: 6, apronDist: 1.8, verified: true },
+  ], { minPoiDist: 9.5 });
+
+  const v = sites.valfoix;
+  const hCityV = 3.6, hwV = 20.0;
+  // #10 Valfoix Roofed Wash-House: inside walled Bishop's Ward right on the Eastern Canal stone quay (5.0m from canal, clear of Clerics Cloister House!)
+  placeStreamsideLavoir('valfoix', 'Valfoix Roofed Wash-House', [
+    { x: v.x + hwV + 14.2, z: v.z + 4.4, yaw: Math.PI, fixedY: hCityV, skipFlatten: true, apronTile: 4, apronDist: 2.0, verified: true },
+  ], 16, 44);
+  // #11 Valfoix Sealed Heretic Yard: inside Valfoix's fortified residential quarter facing the cobbled street!
+  placeCuratedTownPoi('poi_confiscated_ostal', 'valfoix', 'Valfoix Sealed Heretic Yard', 1.60, [
+    { x: v.x - 11.0, z: v.z + 10.8, yaw: Math.PI / 2, fixedY: hCityV, skipFlatten: true, apronTile: 4, apronDist: 2.8, minDoor: 2.4 },
+    { x: v.x + 11.0, z: v.z + 10.4, yaw: -Math.PI / 2, fixedY: hCityV, skipFlatten: true, apronTile: 4, apronDist: 2.8, minDoor: 2.4 },
+    { x: v.x + 13.0, z: v.z + 1.0, yaw: -Math.PI / 2, fixedY: hCityV, skipFlatten: true, apronTile: 4, apronDist: 2.8, minDoor: 2.4 },
+  ], { minPoiDist: 10.0 });
+
+  const pr = sites.prades_village;
+  const hPr = clamp(Math.round(pr.h * 2) / 2, 15.0, 52.0);
+  // #9 Prades Communal Bread Oven: cobbled north edge of Prades Village Green facing South onto the plaza!
+  placeCuratedTownPoi('poi_communal_bread_oven', 'prades_village', 'Prades Communal Bread Oven', 1.75, [
+    { x: pr.x + 4.6, z: pr.z - 8.4, yaw: -0.25, fixedY: hPr, skipFlatten: true, apronTile: 4, apronDist: 3.8, minDoor: 3.0 },
+    { x: pr.x - 4.8, z: pr.z - 6.2, yaw: 0.45, fixedY: hPr, skipFlatten: true, apronTile: 4, apronDist: 3.6, minDoor: 3.0 },
+    { x: pr.x + 6.4, z: pr.z - 5.2, yaw: -0.6, fixedY: hPr, skipFlatten: true, apronTile: 4, apronDist: 3.2, minDoor: 3.0 },
+  ], { lightHex: 0xff8432, lightY: 1.2, minPoiDist: 10.0 });
+  // #11 Prades Boarded Heretic Ostal: street-facing along South Lane inside Prades (well separated from Village Green Oven)!
+  placeCuratedTownPoi('poi_confiscated_ostal', 'prades_village', 'Prades Boarded Heretic Ostal', 1.65, [
+    { x: pr.x + 7.4, z: pr.z + 18.8, yaw: -Math.PI / 2, fixedY: hPr, skipFlatten: true, apronTile: 5, apronDist: 3.4, minDoor: 3.0 },
+    { x: pr.x - 16.4, z: pr.z + 9.2, yaw: 0.25, fixedY: hPr, skipFlatten: true, apronTile: 5, apronDist: 3.8, minDoor: 3.0 },
+    { x: pr.x + 15.8, z: pr.z - 7.8, yaw: -0.35, fixedY: hPr, skipFlatten: true, apronTile: 5, apronDist: 3.6, minDoor: 3.0 },
+  ], { minPoiDist: 14.0 });
+  // #12 Prades Stone Colombier & Apiary: sunny garden edge beside the village paddocks (level graded pad)!
+  placeCuratedTownPoi('poi_colombier_apiary', 'prades_village', 'Prades Stone Colombier & Apiary', 1.70, [
+    { x: pr.x - 19.6, z: pr.z - 3.6, yaw: Math.PI * 0.65, apronTile: 6, apronDist: 3.4, minDoor: 3.0 },
+    { x: pr.x + 20.6, z: pr.z + 5.6, yaw: -Math.PI * 0.45, apronTile: 6, apronDist: 3.4, minDoor: 3.0 },
+    { x: pr.x - 1.4, z: pr.z + 18.6, yaw: Math.PI * 0.5, apronTile: 6, apronDist: 3.4, minDoor: 3.0 },
+  ], { minPoiDist: 10.0 });
+
+  const ax = sites.ax_les_thermes;
+  const hAx = clamp(Math.round(ax.h * 2) / 2, 4.0, 22.0);
+  // #9 Ax-les-Thermes Communal Oven: inside the thermal town square / upper lane facing the plaza!
+  placeCuratedTownPoi('poi_communal_bread_oven', 'ax_les_thermes', 'Ax-les-Thermes Communal Oven', 1.75, [
+    { x: ax.x + 11.4, z: ax.z + 8.6, yaw: -Math.PI * 0.65, fixedY: hAx, skipFlatten: true, apronTile: 4, apronDist: 3.4, minDoor: 3.0 },
+    { x: ax.x + 14.8, z: ax.z + 0.6, yaw: -Math.PI * 0.5, fixedY: hAx, skipFlatten: true, apronTile: 4, apronDist: 3.2, minDoor: 3.0 },
+    { x: ax.x - 0.4, z: ax.z - 15.2, yaw: 0, fixedY: hAx, skipFlatten: true, apronTile: 4, apronDist: 3.4, minDoor: 3.0 },
+  ], { lightHex: 0xff8432, lightY: 1.2, minPoiDist: 10.0 });
+  // #10 Ax Thermal Wash-House: genuinely streamside along the Ariège river bank!
+  placeStreamsideLavoir('ax_les_thermes', 'Ax Thermal Wash-House', [
+    { x: ax.x - 17.5, z: ax.z + 7.5, yaw: Math.PI * 0.4, apronTile: 6, apronDist: 3.0, minWater: 3.4 },
+    { x: ax.x - 14.5, z: ax.z + 15.0, yaw: Math.PI * 0.8, apronTile: 6, apronDist: 3.0, minWater: 3.4 },
+  ], 14, 44);
+
+  const wf = sites.wheat_farms;
+  // #10 Millstream Wool-Fulling Lavoir: genuinely streamside along L'Hers millstream bank!
+  placeStreamsideLavoir('wheat_farms', 'Millstream Wool-Fulling Lavoir', [], 14, 42);
+  // #12 Wheat Farms Dovecote & Skeps: sunny east farmstead orchard corner facing the farm lane!
+  if (!placeCuratedTownPoi('poi_colombier_apiary', 'wheat_farms', 'Wheat Farms Dovecote & Skeps', 1.70, [
+    { x: wf.x + 15.8, z: wf.z - 9.2, yaw: -Math.PI * 0.45, apronTile: 6, apronDist: 3.2, minDoor: 3.2 },
+    { x: wf.x + 17.4, z: wf.z + 5.8, yaw: -Math.PI * 0.5, apronTile: 6, apronDist: 3.2, minDoor: 3.2 },
+    { x: wf.x + 14.6, z: wf.z + 15.4, yaw: -Math.PI * 0.75, apronTile: 6, apronDist: 3.2, minDoor: 3.2 },
+  ], { minPoiDist: 14.0 })) {
+    placeQuadrantWildPoi('poi_colombier_apiary', 'wheat_farms', 'Wheat Farms Dovecote & Skeps', 1.75, 16, 36, 0.2, 1.1, { roadMin: 3.8, roadMax: 20, minPoiDist: 18 });
+  }
+
+  // === #6-#8 WAYSIDE PATH & PASS POIs (Level roadside turnouts facing squarely onto the road, >= 8m clear of walls!) ===
+  placeRoadsideTurnoutPoi('poi_wayside_oratoire', 'hamlet_switchback', 'Switchback Wayside Oratoire', 1.65, 18, 46, { prefDir: [0, -1], lightHex: 0xffd274, lightY: 1.4, apronTile: 6 });
+  placeRoadsideTurnoutPoi('poi_wayside_oratoire', 'prades_village', 'Prades Pilgrim Oratoire', 1.65, 25, 52, { prefDir: [-1, 0.2], lightHex: 0xffd274, lightY: 1.4, apronTile: 6 });
+  placeRoadsideTurnoutPoi('poi_wayside_oratoire', 'sunken_abbey', 'Sainte-Croix Road Oratoire', 1.65, 22, 54, { prefDir: [0, 1], lightHex: 0xffd274, lightY: 1.4, apronTile: 6 });
+  placeRoadsideTurnoutPoi('poi_smuggler_cart', 'camurac_frontier', 'Camurac Overturned Salt Cart', 1.75, 20, 52, { prefDir: [-1, 0.15], apronTile: 5 });
+  placeRoadsideTurnoutPoi('poi_smuggler_cart', 'gorges_de_la_frau', 'Gorges Sabotaged Salt Cart', 1.75, 22, 58, { prefDir: [1, -0.3], apronTile: 5 });
+  placeRoadsideTurnoutPoi('poi_smuggler_cart', 'hamlet_switchback', 'Switchback Wrecked Mule Cart', 1.75, 22, 54, { prefDir: [0.3, 1], apronTile: 5 });
+  placeRoadsideTurnoutPoi('poi_shepherd_trough_cairn', 'shepherd_passes', 'Transhumance Spring-Trough', 1.65, 18, 48, { prefDir: [0, 1], apronTile: 5 });
+  placeRoadsideTurnoutPoi('poi_shepherd_trough_cairn', 'comus_pastures', 'Comus Shepherd Tally Cairn', 1.65, 20, 48, { prefDir: [0, 1], apronTile: 5 });
+  // Montaillou Upper Drove Trough: along the South-West shepherd drove trail outside the South Gate (clear of walls & Carnesses churchyard!)
+  placeRoadsideTurnoutPoi('poi_shepherd_trough_cairn', 'montaillou', 'Montaillou Upper Drove Trough', 1.65, 28, 56, { prefDir: [-0.65, 0.75], apronTile: 5, minWallClear: 10.0 });
+
+  // === #1-#4 DEEP FOREST & ALPINE WILDS POIs (Well-separated across distinct regional quadrants, >= 26m apart!) ===
+  // Pine Crossroads: 3 distinct quadrants (SW Kiln, NW Beech, SE Deadfall — zero clumping!)
+  placeQuadrantWildPoi('poi_charcoal_kiln', 'pine_crossroads', 'Crossroads Charcoal Kiln', 1.75, 24, 48, 2.35, 0.65, { lightHex: 0xff7626, lightY: 1.3 });
+  placeQuadrantWildPoi('poi_hollow_beech_cache', 'pine_crossroads', 'Pine Crossroads Hollow Beech', 1.75, 24, 50, -2.20, 0.65);
+  placeQuadrantWildPoi('poi_poacher_deadfall', 'pine_crossroads', 'Crossroads Timber Deadfall', 1.75, 26, 54, 0.65, 0.65);
+  // Comus Pastures: NW Charcoal Kiln & SW Moss-Spring (distinct from South drove trail Trough!)
+  placeQuadrantWildPoi('poi_charcoal_kiln', 'comus_pastures', 'Comus Beechwood Charcoal Kiln', 1.75, 24, 52, -2.35, 0.70, { lightHex: 0xff7626, lightY: 1.3 });
+  placeQuadrantWildPoi('poi_fairy_moss_dolmen', 'comus_pastures', 'Comus Fairy Moss-Spring', 1.75, 24, 54, 2.45, 0.70, { lightHex: 0xffe08a, lightY: 1.5 });
+  // Gorges de la Frau: SW West-Rim Kiln & NW Mossy Glen Dolmen (distinct from East/North road Salt Cart!)
+  placeQuadrantWildPoi('poi_charcoal_kiln', 'gorges_de_la_frau', 'Gorges Charcoal-Burner Kiln', 1.75, 28, 56, 2.65, 0.55, { lightHex: 0xff7626, lightY: 1.3 });
+  placeQuadrantWildPoi('poi_fairy_moss_dolmen', 'gorges_de_la_frau', 'Frau Glen Dolmen Spring', 1.75, 28, 56, -2.45, 0.55, { lightHex: 0xffe08a, lightY: 1.5 });
+  // Shepherd Passes: SW Hollow Beech & SE Bear-Hollow Deadfall
+  placeQuadrantWildPoi('poi_hollow_beech_cache', 'shepherd_passes', 'Shepherd Pass Hollow Beech', 1.75, 22, 50, 2.35, 0.75);
+  placeQuadrantWildPoi('poi_poacher_deadfall', 'shepherd_passes', 'High-Pass Poacher Deadfall', 1.75, 22, 52, 0.70, 0.75);
+  // Single-wilderness regions
+  placeQuadrantWildPoi('poi_hollow_beech_cache', 'montsegur_crag', 'Montségur Parfait Hollow Beech', 1.75, 26, 52, 1.35, 1.0);
+  placeQuadrantWildPoi('poi_fairy_moss_dolmen', 'river_shrine', 'Font de las Fadas Dolmen', 1.75, 22, 48, 0.65, 1.1, { lightHex: 0xffe08a, lightY: 1.5 });
+  placeQuadrantWildPoi('poi_poacher_deadfall', 'watchtower_ridge', 'Watchtower Crag Bear-Hollow', 1.75, 24, 52, 2.15, 1.0);
+
+  // === #15 EXTERIOR RAVINE SMUGGLER HATCHES (Covert wooded hollows outside walls, +2.2m +Z exit guaranteed flat & walkable!) ===
+  placeQuadrantWildPoi('poi_smuggler_cellar', 'valfoix', 'Valfoix Ravine Smuggler Hatch', 1.35, 42, 68, -2.35, 0.95, { roadMin: 4.5, roadMax: 32, frontDist: 2.25, lightHex: 0xffc864, lightY: 0.6, avoidSheep: true });
+  placeQuadrantWildPoi('poi_smuggler_cellar', 'montaillou', 'Montaillou Ravine Smuggler Hatch', 1.35, 42, 68, 0.60, 0.90, { roadMin: 4.5, roadMax: 34, frontDist: 2.25, lightHex: 0xffc864, lightY: 0.6, avoidSheep: true });
+  placeQuadrantWildPoi('poi_smuggler_cellar', 'camurac_frontier', 'Camurac Frontier Smuggler Hatch', 1.35, 34, 64, 1.85, 0.95, { roadMin: 4.5, roadMax: 32, frontDist: 2.25, lightHex: 0xffc864, lightY: 0.6, avoidSheep: true });
 }
 
 export function buildHandcraftedOverworld(existingDungeons?: { zones?: Record<string, WorldZoneData>; dungeon_mines?: WorldZoneData; dungeon_crypt?: WorldZoneData; dungeonRegions?: WorldRegionData[]; assetManifest?: Record<string, unknown> }): WorldData {
@@ -3487,6 +3748,8 @@ export function buildHandcraftedOverworld(existingDungeons?: { zones?: Record<st
   harmonizeTerrainAndSyncInstances(ctx);
   bakeOverworldCliffMask(ctx);
   placeApprovedInteractivePois(ctx, sites);
+  ctx.roadDist = computeDistanceField(ctx.roadMask, ctx.W, ctx.D);
+  bakeOverworldCliffMask(ctx);
   // Remove any pre-harmonize blighted snag/tree that ended up overlapping a rock cliff face
   ctx.instances = ctx.instances.filter((inst) => {
     const isTree = inst.asset.startsWith('tree_') || inst.asset === 'terrain_pine_cluster' || inst.asset === 'terrain_autumn_birch' || inst.asset === 'terrain_oak_wheat' || inst.asset === 'kit_weeping_willow_tree';

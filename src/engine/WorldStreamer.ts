@@ -2474,7 +2474,7 @@ export class WorldStreamer {
       }
       for (const a of zone.poiAnchors?.lightAnchors ?? []) {
         if (this.lightAnchors.some((ex) => Math.hypot(ex.x - a.x, ex.z - a.z) < 5.0)) continue;
-        addA(a.hex, a.x, a.y, a.z, a.intensity, a.dist, a.flicker ?? true, zone.id === 'overworld' ? (a.hex === 0x9b6be8 ? 0.05 : 0.14) : 1.0);
+        addA(a.hex, a.x, a.y, a.z, a.intensity, a.dist, a.flicker ?? true, zone.id === 'overworld' ? (a.hex === 0x9b6be8 ? 0.05 : 0.06) : 1.0);
       }
       if (zone.id === 'overworld' && gameStore.isCryptUnlocked()) {
         const cc = zone.poiAnchors?.cryptCleft ?? [160, 14, 34];
