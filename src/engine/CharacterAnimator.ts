@@ -1,14 +1,10 @@
 import * as THREE from 'three';
 import type { ActorClipName, CharacterActorHandle } from '../char/characterActor';
-
 export type AnimClipName = ActorClipName;
-
 interface ActorEntry { key: string; actor: CharacterActorHandle; worldAnchor: THREE.Object3D; inCombat: boolean; moving: boolean; dead: boolean; lowLod?: boolean; }
 interface ItemUsePropVfx { group: THREE.Group; anchor: THREE.Object3D; age: number; duration: number; kind: 'potion' | 'food' | 'elixir' | 'wine' | 'water' | 'pickup'; }
-
 const CLIP_BASE_DUR: Record<string, number> = { Attack: 0.65, Cast: 0.65, Throw: 0.55, UseItem: 0.85, Hit: 0.36, Death: 0.90, Talk: 0.95 };
 const ITEM_COLORS: Record<ItemUsePropVfx['kind'], number> = { potion: 0x34d399, food: 0xf59e0b, elixir: 0xfef08a, wine: 0xe11d48, water: 0x38bdf8, pickup: 0x38bdf8 };
-
 export class CharacterAnimator {
   private readonly globalRigs = new Map<string, ActorEntry>(); private readonly zoneRigs = new Map<string, Map<string, ActorEntry>>();
   private activeZoneId = 'overworld'; private readonly itemVfxList: ItemUsePropVfx[] = []; private readonly vfxRoot = new THREE.Group();
@@ -62,7 +58,6 @@ export class CharacterAnimator {
     entry.actor.playOneShot(clipName, opts?.onDone);
     return (CLIP_BASE_DUR[clipName] ?? 0.60) / Math.max(0.25, opts?.timeScale ?? 1.0);
   }
-
   public playItemUse(key: string, anchorObj: THREE.Object3D | undefined, itemKind: ItemUsePropVfx['kind'] = 'potion'): void {
     this.playOneShot(key, 'UseItem', { timeScale: 1.0 });
     if (!anchorObj || !this.sceneAttached) return;
@@ -86,7 +81,6 @@ export class CharacterAnimator {
     this.vfxRoot.add(grp);
     this.itemVfxList.push({ group: grp, anchor: anchorObj, age: 0, duration: 0.92, kind: itemKind });
   }
-
   public syncActorNow(key: string, timeSec: number): void {
     const e = this.mapFor(key).get(key);
     if (e && e.worldAnchor.visible) e.actor.update(0.016, timeSec, e.worldAnchor);
@@ -116,7 +110,6 @@ export class CharacterAnimator {
     for (const entry of this.globalRigs.values()) stepEntry(entry, false);
     const zm = this.zoneRigs.get(this.activeZoneId);
     if (zm) for (const entry of zm.values()) stepEntry(entry, true);
-
     for (let i = this.itemVfxList.length - 1; i >= 0; i--) {
       const v = this.itemVfxList[i];
       v.age += safeDt;
@@ -140,5 +133,4 @@ export class CharacterAnimator {
     }
   }
 }
-
 export const characterAnimator = new CharacterAnimator();

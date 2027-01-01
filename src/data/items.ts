@@ -1,10 +1,135 @@
-import type { HearthBlessingId, HeroClassId, HeroState, InventoryEntry, ItemDef, ShopId } from '../core/types';
+import type { ArmorEquipSlot, EquipSlot, HearthBlessingId, HeroClassId, HeroState, InventoryEntry, ItemDef, ShopId } from '../core/types';
 
 export const BAG_GRID_COLS = 8, BAG_GRID_ROWS = 4, BAG_GRID_SLOTS = BAG_GRID_COLS * BAG_GRID_ROWS;
+export const ARMOR_EQUIP_SLOTS: readonly ArmorEquipSlot[] = ['head', 'torso', 'cloak', 'gloves', 'legs', 'boots'];
+export const ALL_EQUIP_SLOTS: readonly EquipSlot[] = ['weapon', 'head', 'torso', 'cloak', 'gloves', 'legs', 'boots', 'relic', 'ring'];
+const ARMOR_SLOT_SET = new Set<string>(ARMOR_EQUIP_SLOTS), EQUIP_SLOT_SET = new Set<string>(ALL_EQUIP_SLOTS);
+export const isArmorSlot = (s: string): s is ArmorEquipSlot => ARMOR_SLOT_SET.has(s);
+export const isEquipSlot = (s: string): s is EquipSlot => EQUIP_SLOT_SET.has(s);
+export type HeroGearSlots = Pick<HeroState, 'weaponId' | 'headId' | 'torsoId' | 'cloakId' | 'glovesId' | 'legsId' | 'bootsId' | 'relicId' | 'ringId'>;
+export function getHeroSlotId(h: Partial<HeroGearSlots>, slot: EquipSlot): string {
+  const k = `${slot}Id` as keyof HeroGearSlots; return (h[k] as string | null | undefined) ?? '';
+}
+export function setHeroSlotId(h: HeroState, slot: EquipSlot, itemId: string | null): void {
+  const val = slot === 'relic' || slot === 'ring' ? (itemId || null) : (itemId || '');
+  (h as unknown as Record<string, string | null>)[`${slot}Id`] = val;
+}
+export const getHeroEquippedIds = (h: Partial<HeroGearSlots>): string[] =>
+  ALL_EQUIP_SLOTS.map((s) => getHeroSlotId(h, s)).filter(Boolean);
+export function getHeroEquipSignature(h: Pick<HeroState, 'classId'> & Partial<HeroGearSlots>, t: Record<string, number> = {}): string {
+  return `${h.classId}|${ALL_EQUIP_SLOTS.map((s) => { const id = getHeroSlotId(h, s); return `${s[0]}:${id}:${id ? (t[id] ?? 0) : 0}`; }).join('|')}`;
+}
 const it = (
   id: string, name: string, slot: ItemDef['slot'], rarity: ItemDef['rarity'],
   icon: string, value: number, description: string, extra: Partial<ItemDef> = {}
 ): ItemDef => ({ id, name, slot, rarity, icon, value, description, ...extra });
+
+type PieceTuple = [id: string, name: string, value: number, weight: number, desc: string, extra?: Partial<ItemDef>];
+export interface ArmorSetDef { id: string; name: string; rarity: ItemDef['rarity']; items: Record<ArmorEquipSlot, string>; }
+const SLOT_ICON: Record<ArmorEquipSlot, string> = { head: '🪖', torso: '🛡️', cloak: '🧥', gloves: '🧤', legs: '👖', boots: '🥾' };
+const ARMOR_SET_SPEC: Array<[string, string, ItemDef['rarity'], Record<ArmorEquipSlot, PieceTuple>]> = [
+  ['fluted', 'Fluted Half-Plate', 'common', {
+    head: ['arm_fluted_helm', 'Fluted Foix Armet', 22, 3.5, 'Visored Foix steel armet lined with quilted linen.', { defBonus: 1, hpBonus: 2 }],
+    torso: ['arm_fluted_cuirass', 'Fluted Half-Plate', 44, 9.5, 'Weathered steel breastplate over mail.', { defBonus: 2, hpBonus: 4 }],
+    cloak: ['arm_fluted_cloak', 'Foix Marcher Mantle', 16, 1.5, 'Crimson wool half-cloak trimmed in golden border braid.', { hpBonus: 2 }],
+    gloves: ['arm_fluted_gloves', 'Fluted Steel Gauntlets', 16, 1.5, 'Articulated border steel gauntlets over buff leather.', { hpBonus: 2 }],
+    legs: ['arm_fluted_legs', 'Fluted Cuisse & Greaves', 24, 5.0, 'Steel thigh plates and hinged knee poleyns.', { defBonus: 1, hpBonus: 2 }],
+    boots: ['arm_fluted_boots', 'Fluted Iron Sabatons', 18, 3.0, 'Laminated iron foot-plates riveted over march boots.', { hpBonus: 2 }],
+  }],
+  ['indigo', 'Indigo Scholar', 'common', {
+    head: ['arm_indigo_hood', 'Indigo Ley-Scribe Cowl', 14, 0.6, 'Deep Toulouse-dyed wool hood shielding against mountain winds.', { hpBonus: 1, hpRegen: 0.03 }],
+    torso: ['arm_indigo_robe', 'Indigo Scholar Houppelande', 26, 1.8, 'Long woad-dyed academic robe stitched with copper thread.', { defBonus: 1, hpBonus: 2 }],
+    cloak: ['arm_indigo_mantle', 'Indigo Scholar Mantle', 24, 1.1, 'Heavy wool cloak stitched with copper sigil thread.', { defBonus: 1, hpBonus: 2 }],
+    gloves: ['arm_indigo_gloves', 'Copper-Sigil Cuffs', 16, 0.4, 'Embroidered wrist-cuffs traced with ley-line copper wire.', { atkBonus: 1 }],
+    legs: ['arm_indigo_legs', 'Toulouse Scholar Chausses', 14, 0.8, 'Tailored madder-burgundy wool hose worn beneath scholar robes.', { hpBonus: 2 }],
+    boots: ['arm_indigo_boots', 'Indigo Cordovan Boots', 15, 0.9, 'Supple waxed leather boots stitched for library cobbles and mountain trails.', { hpBonus: 1, hpRegen: 0.03 }],
+  }],
+  ['wolf', 'Wolf-Pelt Huntsman', 'common', {
+    head: ['arm_wolf_hood', 'Crag-Stalker Felt Hood', 15, 0.9, 'Pine-green fulled wool hood sewn for stalking high ridges.', { hpBonus: 2 }],
+    torso: ['arm_wolf_fur_jerkin', 'Wolf-Pelt Jerkin', 30, 3.6, 'Warm mountain leather lined with thick grey fur.', { defBonus: 1, hpBonus: 3 }],
+    cloak: ['arm_wolf_cloak', 'Grey-Wolf Pelt Cloak', 22, 1.8, 'Thick wolf-fur mantle pinned at the throat with a brass ring.', { defBonus: 1, hpBonus: 2 }],
+    gloves: ['arm_wolf_gloves', 'Rawhide Bowyer Bracers', 16, 0.8, 'Stiffened leather archery bracers that guard against bowstring slap.', { atkBonus: 1 }],
+    legs: ['arm_wolf_legs', 'Pine-Tanned Hunting Hose', 16, 1.3, 'Briar-proof forest wool breeches reinforced at the knees.', { hpBonus: 2 }],
+    boots: ['arm_wolf_boots', 'Crag-Walker Riding Boots', 18, 1.4, 'Tall fur-cuffed mountain boots strapped for scree and snow.', { hpBonus: 2, hpRegen: 0.03 }],
+  }],
+  ['abbey', 'Blessed Abbey', 'uncommon', {
+    head: ['arm_abbey_hood', 'Sainte-Croix Monastic Cowl', 20, 0.7, 'Dark serge hood blessed with abbey frankincense.', { hpBonus: 2, hpRegen: 0.04 }],
+    torso: ['arm_abbey_vestments', 'Blessed Abbey Cassock', 38, 2.4, 'Reinforced wool vestments worn by traveling monks.', { defBonus: 1, hpBonus: 3, hpRegen: 0.06 }],
+    cloak: ['arm_abbey_cloak', 'Cloister Pilgrim Scapular', 26, 1.1, 'Heavy ash-grey pilgrimage cloak bordered in gilded linen.', { defBonus: 1, hpBonus: 2, hpRegen: 0.04 }],
+    gloves: ['arm_abbey_gloves', 'Consecrated Linen Wraps', 18, 0.5, 'Blessed cloth wrist-wraps worn when handling hot censers.', { hpBonus: 2, hpRegen: 0.03 }],
+    legs: ['arm_abbey_legs', 'Abbey Wool Chausses', 18, 0.9, 'Warm dark-dyed monastic hose woven at Sainte-Croix.', { hpBonus: 2 }],
+    boots: ['arm_abbey_boots', 'Cloister Cobbler Boots', 20, 1.1, 'Thick-soled leather boots built for long Pyrenean pilgrimages.', { hpBonus: 2, hpRegen: 0.03 }],
+  }],
+  ['shadow', 'Ash-Step Leathers', 'common', {
+    head: ['arm_shadow_hood', 'Soot-Dyed Cutpurse Cowl', 16, 0.8, 'Close-fitting dark hood that hides a scout in alley shadow.', { hpBonus: 2 }],
+    torso: ['arm_shadow_leathers', 'Ash-Step Leathers', 32, 3.0, 'Silent boiled leather dyed with chimney soot.', { defBonus: 1, hpBonus: 2 }],
+    cloak: ['arm_shadow_cloak', 'Oiled Alleyway Cloak', 22, 1.4, 'Weatherproof oilskin cloak shedding rain and lantern glare.', { defBonus: 1, hpBonus: 1 }],
+    gloves: ['arm_shadow_gloves', 'Lockpick Leather Bracers', 18, 0.7, 'Supple blackened leather bracers fitted for nimble knife work.', { atkBonus: 1 }],
+    legs: ['arm_shadow_legs', 'Ash-Step Soft Chausses', 16, 1.1, 'Charcoal-dyed riding breeches stitched with silent leather knee-pads.', { hpBonus: 2 }],
+    boots: ['arm_shadow_boots', 'Crepe-Sole Night Boots', 18, 1.0, 'Soft-soled Valfoix roof-runner boots that muffle every footstep.', { hpBonus: 2 }],
+  }],
+  ['valfoix', 'Valfoix Studded Brigandine', 'uncommon', {
+    head: ['arm_valfoix_helm', 'Valfoix Steel Barbute', 48, 2.8, 'Open-faced steel barbute forged in Master Guilhem’s Valfoix smithy.', { defBonus: 1, hpBonus: 3 }],
+    torso: ['arm_valfoix_brigandine', 'Valfoix Studded Brigandine', 82, 6.8, 'Crimson velvet lined with riveted steel plates from Master Guilhem.', { defBonus: 2, hpBonus: 6 }],
+    cloak: ['arm_valfoix_cloak', 'Crimson Guild Mantle', 38, 1.4, 'Heavy scarlet wool cloak bearing the brass trim of the Foix watch.', { hpBonus: 3, hpRegen: 0.05 }],
+    gloves: ['arm_valfoix_gloves', 'Riveted Brigandine Bracers', 42, 1.3, 'Leather vambraces studded with overlapping steel splints.', { atkBonus: 1, hpBonus: 2 }],
+    legs: ['arm_valfoix_legs', 'Valfoix Studded Greaves', 52, 3.2, 'Light steel shin-plates strapped over thick crimson hose.', { defBonus: 1, hpBonus: 4 }],
+    boots: ['arm_valfoix_boots', 'Iron-Shod Watch Boots', 40, 2.0, 'Reinforced leather garrison boots with iron toe-caps.', { defBonus: 1, hpBonus: 2 }],
+  }],
+  ['silverweave', 'Silver-Thread Arcane', 'rare', {
+    head: ['arm_silverweave_head', 'Occitan Silver Circlet', 78, 0.5, 'Filigree silver brow-band inset with an azure ley-crystal.', { atkBonus: 1, hpBonus: 3, hpRegen: 0.06 }],
+    torso: ['arm_silverweave_robe', 'Silver-Thread Arcane Robe', 115, 1.9, 'Cobalt scholar robe woven with fine Occitan silver wire.', { defBonus: 2, atkBonus: 1, hpBonus: 5 }],
+    cloak: ['arm_silverweave_cloak', 'Silver-Thread Arcane Mantle', 96, 1.1, 'Woven with fine Occitan silver wire that deflects hexes.', { defBonus: 1, atkBonus: 1, hpBonus: 4 }],
+    gloves: ['arm_silverweave_gloves', 'Silver-Wire Spellgloves', 68, 0.4, 'Silk-lined cuffs braided with silver thread to channel ley sparks.', { atkBonus: 1, hpBonus: 2 }],
+    legs: ['arm_silverweave_legs', 'Astral Silk Chausses', 64, 0.7, 'Deep cerulean hose hemmed with protective silver runes.', { defBonus: 1, hpBonus: 3 }],
+    boots: ['arm_silverweave_boots', 'Silver-Buckled Scholar Boots', 62, 0.9, 'Fine midnight-dyed boots clasped with etched silver buckles.', { hpBonus: 3, hpRegen: 0.06 }],
+  }],
+  ['bearhide', 'Alpine Bearhide', 'rare', {
+    head: ['arm_bearhide_hood', 'Fur-Trimmed Crag Hood', 68, 1.2, 'Thick cured bear-pelt cowl guarding against high-col frost.', { defBonus: 1, hpBonus: 3 }],
+    torso: ['arm_bearhide_hauberk', 'Alpine Bearhide Gambeson', 120, 4.6, 'Heavy quilted hide gambeson lined with thick alpine bear fur.', { defBonus: 2, hpBonus: 6, passiveId: 'chill_immune', passiveText: 'Immune to Chilled; +1 Move on Turn 1 of every combat.' }],
+    cloak: ['arm_bearhide_cloak', 'Wolf-Alpha Pelt Cloak', 110, 2.2, 'Thick alpine fur cloak taken from the corrupted beast of the High Pass.', { defBonus: 1, hpBonus: 4, hpRegen: 0.08, passiveId: 'chill_immune', passiveText: 'Immune to Chilled; +1 Move on Turn 1 of every combat.' }],
+    gloves: ['arm_bearhide_gloves', 'Fur-Lined Hide Bracers', 66, 1.0, 'Heavy bear-leather bracers keeping fingers warm in alpine gales.', { atkBonus: 1, hpBonus: 3 }],
+    legs: ['arm_bearhide_legs', 'Quilted Bearhide Breeches', 72, 1.6, 'Padded rawhide trousers built to shrug off snowdrifts and claws.', { defBonus: 1, hpBonus: 4 }],
+    boots: ['arm_bearhide_boots', 'Snowline Fur Riding Boots', 88, 1.4, 'Fleece-lined alpine boots that stride effortlessly over mountain ice.', { hpBonus: 3, moveBonus: 1 }],
+  }],
+  ['sentinel', 'Château Castellan Plate', 'relic', {
+    head: ['arm_sentinel_helm', 'Winged Castellan Great-Armet', 135, 4.2, 'Gilded great-armet crowned with the crimson crest of Montaillou’s watch.', { defBonus: 2, hpBonus: 5 }],
+    torso: ['arm_sentinel_plate', 'Château Castellan Plate', 210, 11.5, 'Heirloom armor of Montaillou’s ancient mountain watch.', { defBonus: 3, hpBonus: 10, hpRegen: 0.10 }],
+    cloak: ['arm_sentinel_cloak', 'Royal Foix Velvet Mantle', 115, 1.8, 'Floor-length crimson velvet cloak trimmed in burnished gold thread.', { defBonus: 1, hpBonus: 4, hpRegen: 0.08 }],
+    gloves: ['arm_sentinel_gloves', 'Gilded Castellan Gauntlets', 120, 2.0, 'Heavy fluted plate gauntlets inlaid with brass knuckle-bars.', { atkBonus: 1, defBonus: 1, hpBonus: 3 }],
+    legs: ['arm_sentinel_legs', 'Castellan Fluted Greaves', 145, 6.0, 'Full articulated plate cuisses and gilded poleyns of the Château guard.', { defBonus: 2, hpBonus: 6 }],
+    boots: ['arm_sentinel_boots', 'Gilded Castellan Sabatons', 118, 3.5, 'Polished steel sabatons riveted with brass lames.', { defBonus: 1, hpBonus: 4 }],
+  }],
+  ['yellow_cross', "Penitent's Yellow-Cross", 'uncommon', {
+    head: ['arm_yellow_cross_hood', 'Pamiers Penitent Cowl', 34, 0.7, 'Undyed penitent wool hood worn low before Bishop Fournier’s clerks.', { hpBonus: 3, hpRegen: 0.04 }],
+    torso: ['arm_yellow_cross_robe', "Penitent's Yellow-Cross Tunic", 68, 2.2, 'Coarse Occitan tunic sewn front and back with the yellow felt cross of Pamiers.', { defBonus: 2, hpBonus: 6, hpRegen: 0.08, passiveId: 'yellow_cross_disguise', passiveText: 'Halves Inquisition Suspicion gains and calms nighttime Tribunal patrols.' }],
+    cloak: ['arm_yellow_cross_mantle', "Penitent's Yellow-Cross Mantle", 64, 1.2, 'Coarse Occitan wool stitched with the double yellow felt cross of Pamiers penitents.', { defBonus: 1, hpBonus: 5, hpRegen: 0.08, passiveId: 'yellow_cross_disguise', passiveText: 'Halves Inquisition Suspicion gains and calms nighttime Tribunal patrols.' }],
+    gloves: ['arm_yellow_cross_gloves', 'Hemp-Cord Penitent Wraps', 28, 0.4, 'Humble woven hemp cuffs bound around the wrists of pilgrims.', { hpBonus: 2, hpRegen: 0.04 }],
+    legs: ['arm_yellow_cross_legs', 'Coarse Sackcloth Hose', 32, 0.8, 'Sturdy homespun wool hose stitched by Montaillou villagers.', { defBonus: 1, hpBonus: 3 }],
+    boots: ['arm_yellow_cross_boots', 'Pilgrim Turnshoes', 30, 0.8, 'Simple stitched-leather pilgrim turnshoes worn along the Pamiers road.', { hpBonus: 3, hpRegen: 0.04 }],
+  }],
+  ['shepherd', 'Pyrenean Patou-Wool', 'rare', {
+    head: ['arm_shepherd_hood', 'Transhumance Felt Beret', 62, 0.7, 'Dense boiled-wool Pyrenean beret shedding sleet on high pastures.', { defBonus: 1, hpBonus: 4, hpRegen: 0.06 }],
+    torso: ['arm_shepherd_wool_mail', 'Pyrenean Patou-Wool Gambeson', 108, 2.8, 'Quilted unbleached Montaillou fleece padded thick enough to turn wolf fangs.', { defBonus: 2, hpBonus: 8, hpRegen: 0.12 }],
+    cloak: ['arm_shepherd_wool_cloak', 'Pyrenean Patou-Wool Cloak', 98, 1.5, 'Thick unbleached Montaillou fleece spun for transhumance crossings over snowbound cols.', { defBonus: 2, hpBonus: 6, hpRegen: 0.12 }],
+    gloves: ['arm_shepherd_gloves', 'Lanolin Fleece Mittens', 58, 0.6, 'Natural lanolin-rich shepherd bracers and wool gloves that stay warm when wet.', { hpBonus: 4, hpRegen: 0.06 }],
+    legs: ['arm_shepherd_legs', 'Spun-Fleece Mountain Breeches', 66, 1.0, 'Heavy felted shepherd trousers spun from Comus transhumance flocks.', { defBonus: 1, hpBonus: 5, hpRegen: 0.05 }],
+    boots: ['arm_shepherd_boots', 'Hobnailed Drover Boots', 64, 1.2, 'Sturdy leather mountain boots hobnailed for limestone trails.', { defBonus: 1, hpBonus: 4, hpRegen: 0.05 }],
+  }],
+];
+export const ARMOR_SET_DEFS: Record<string, ArmorSetDef> = {};
+export const ARMOR_SET_LIST: ArmorSetDef[] = [];
+const ARMOR_ITEMS: ItemDef[] = [];
+for (const [setId, setName, rarity, pieces] of ARMOR_SET_SPEC) {
+  const itemsMap = {} as Record<ArmorEquipSlot, string>;
+  for (const slot of ARMOR_EQUIP_SLOTS) {
+    const [id, name, value, weight, desc, extra] = pieces[slot];
+    itemsMap[slot] = id;
+    ARMOR_ITEMS.push(it(id, name, slot, rarity, SLOT_ICON[slot], value, desc, { ...extra, weight, setId }));
+  }
+  const def: ArmorSetDef = { id: setId, name: setName, rarity, items: itemsMap };
+  ARMOR_SET_DEFS[setId] = def; ARMOR_SET_LIST.push(def);
+}
 
 const RAW_ITEMS: ItemDef[] = [
   // Weapons
@@ -22,18 +147,8 @@ const RAW_ITEMS: ItemDef[] = [
   it('wpn_cathar_greatsword', 'Sword of the Seventh Hearth', 'weapon', 'relic', '🔥', 280, 'Ancient Pyrenean blade pulsing with warm amber hearth-light.', { atkBonus: 8, defBonus: 2, hpBonus: 8, passiveId: 'silver_bane', passiveText: 'Deals +4 Hearth-Fire damage to Coven & Undead and ignites critical hits.', weight: 6.5 }),
   it('wpn_penitent_censer', "Penitent's Warm Censer", 'weapon', 'relic', '🕯️', 210, 'Father Bernard’s personal brass censer, warm with forgiven ember.', { atkBonus: 5, hpBonus: 8, hpRegen: 0.24, passiveId: 'monstrance_echo', passiveText: 'Moral reward for shielding Father Bernard: heals grant +2 bonus HP.', weight: 3.5 }),
   it('wpn_authie_silver_blade', 'Sabarthès Silver-Inlaid Blade', 'weapon', 'rare', '⚔️', 165, 'Crafted from Ariège bog-iron and Roman silver; gleams brightly against dark rituals.', { atkBonus: 7, hpBonus: 4, passiveId: 'silver_bane', passiveText: 'Crafted Silver-Smithing blade: deals +4 bonus damage to Occult & Undead.', weight: 4.0 }),
-  // Armors
-  it('arm_fluted_cuirass', 'Fluted Half-Plate', 'armor', 'common', '🛡️', 50, 'Weathered steel breastplate over mail.', { defBonus: 2, hpBonus: 6, weight: 24.0 }),
-  it('arm_indigo_mantle', 'Indigo Scholar Mantle', 'armor', 'common', '🧥', 32, 'Heavy wool cloak stitched with copper sigil thread.', { defBonus: 1, hpBonus: 3, weight: 4.5 }),
-  it('arm_wolf_fur_jerkin', 'Wolf-Pelt Jerkin', 'armor', 'common', '🦺', 36, 'Warm mountain leather lined with thick grey fur.', { defBonus: 1, hpBonus: 4, weight: 9.5 }),
-  it('arm_abbey_vestments', 'Blessed Abbey Cassock', 'armor', 'uncommon', '👘', 48, 'Reinforced wool vestments worn by traveling monks.', { defBonus: 2, hpBonus: 4, hpRegen: 0.10, weight: 6.5 }),
-  it('arm_shadow_leathers', 'Ash-Step Leathers', 'armor', 'common', '🥋', 42, 'Silent boiled leather dyed with chimney soot.', { defBonus: 2, weight: 8.0 }),
-  it('arm_valfoix_brigandine', 'Valfoix Studded Brigandine', 'armor', 'uncommon', '🛡️', 95, 'Crimson velvet lined with riveted steel plates from Master Guilhem.', { defBonus: 3, hpBonus: 8, weight: 17.5 }),
-  it('arm_silverweave_cloak', 'Silver-Thread Arcane Mantle', 'armor', 'rare', '🧥', 140, 'Woven with fine Occitan silver wire that deflects hexes.', { defBonus: 3, atkBonus: 2, hpBonus: 6, weight: 5.0 }),
-  it('arm_bearhide_hauberk', 'Wolf-Alpha Pelt Cloak', 'armor', 'rare', '🐻', 155, 'Thick alpine fur cloak taken from the corrupted beast of the High Pass.', { defBonus: 3, hpBonus: 8, moveBonus: 1, passiveId: 'chill_immune', passiveText: 'Immune to Chilled; +1 Move on Turn 1 of every combat.', weight: 12.0 }),
-  it('arm_sentinel_plate', 'Château Castellan Plate', 'armor', 'relic', '🏰', 240, 'Heirloom armor of Montaillou’s ancient mountain watch.', { defBonus: 5, hpBonus: 16, hpRegen: 0.15, weight: 29.0 }),
-  it('arm_yellow_cross_mantle', "Penitent's Yellow-Cross Mantle", 'armor', 'uncommon', '🧥', 88, 'Coarse Occitan wool stitched with the double yellow felt cross of Pamiers penitents.', { defBonus: 3, hpBonus: 10, hpRegen: 0.15, passiveId: 'yellow_cross_disguise', passiveText: 'Halves Inquisition Suspicion gains and calms nighttime Tribunal patrols.', weight: 6.0 }),
-  it('arm_shepherd_wool_cloak', 'Pyrenean Patou-Wool Cloak', 'armor', 'rare', '🧥', 135, 'Thick unbleached Montaillou fleece spun for transhumance crossings over snowbound cols.', { defBonus: 4, hpBonus: 16, hpRegen: 0.25, weight: 7.5 }),
+  // Armors (11 modular sets × 6 slots = 66 items)
+  ...ARMOR_ITEMS,
   // Relics
   it('rel_shepherd_charm', 'Carved Rowan Shepherd Charm', 'relic', 'uncommon', '🪵', 75, 'Old Pyrenean ward against winter spirits and wolves.', { defBonus: 2, hpBonus: 6, hpRegen: 0.12, weight: 0.4 }),
   it('rel_locket_drowned', "Drowned Penitent's Locket", 'relic', 'rare', '💧', 115, 'Cool silver reliquary recovered at the Weeping River Sanctum.', { defBonus: 2, atkBonus: 2, hpBonus: 6, hpRegen: 0.16, weight: 0.5 }),
@@ -107,34 +222,34 @@ export function resolveStallShopId(inst: { asset: string; region?: string; label
 export const SHOP_REGISTRY: Record<ShopId, ShopDef> = {
   blacksmith: { id: 'blacksmith', name: "Master Guilhem's Forge & Armory", keeper: 'Master Guilhem', location: 'Valfoix NE Quarter', hasForge: true,
     greeting: 'Fine Pyrenean steel, silver-quenched blades, and 3-tier tempering. Bring Roman Silver Ore for +2 Silver-Inlaid work!',
-    stock: ['wpn_tempered_halberd', 'wpn_recurve_horn_bow', 'wpn_silver_blade', 'wpn_nightshade_stiletto', 'arm_valfoix_brigandine', 'arm_bearhide_hauberk', 'arm_sentinel_plate', 'ring_karst_signet'] },
+    stock: ['wpn_tempered_halberd', 'wpn_recurve_horn_bow', 'wpn_silver_blade', 'wpn_nightshade_stiletto', 'arm_valfoix_helm', 'arm_valfoix_brigandine', 'arm_valfoix_gloves', 'arm_valfoix_legs', 'arm_valfoix_boots', 'arm_bearhide_hauberk', 'arm_bearhide_legs', 'arm_sentinel_helm', 'arm_sentinel_plate', 'arm_sentinel_gloves', 'arm_sentinel_legs', 'arm_sentinel_boots', 'ring_karst_signet'] },
   apothecary: { id: 'apothecary', name: "Anselme's Apothecary & Alchemy", keeper: 'Master Anselme', location: 'Valfoix SW Quarter', hasBrewing: true,
     greeting: 'Tinctures, tactical throwable flasks, and silver-woven wards—or bring mountain herbs to brew fresh elixirs.',
-    stock: ['con_rowan_tonic', 'con_elixir_saint', 'thr_pitch_oil', 'thr_holy_water', 'thr_frost_salt', 'thr_ash_chalk', 'wpn_ley_crystal_rod', 'arm_silverweave_cloak', 'ring_warm_ash'] },
+    stock: ['con_rowan_tonic', 'con_elixir_saint', 'thr_pitch_oil', 'thr_holy_water', 'thr_frost_salt', 'thr_ash_chalk', 'wpn_ley_crystal_rod', 'arm_silverweave_head', 'arm_silverweave_cloak', 'arm_silverweave_gloves', 'arm_silverweave_boots', 'ring_warm_ash'] },
   herbalist: { id: 'herbalist', name: "Beatrice's Mountain Herbary", keeper: 'Beatrice de Planissoles', location: 'Montaillou Village', hasBrewing: true,
     greeting: 'Take rowan tonic and frost-salt before descending the switchbacks—and bring me Frost-Lavender & Ironroot!',
-    stock: ['con_hearth_bread', 'con_rowan_tonic', 'thr_pitch_oil', 'thr_frost_salt', 'rel_shepherd_charm'] },
+    stock: ['con_hearth_bread', 'con_rowan_tonic', 'thr_pitch_oil', 'thr_frost_salt', 'arm_abbey_gloves', 'arm_indigo_hood', 'rel_shepherd_charm'] },
   tavern: { id: 'tavern', name: 'The Golden Fleece Tavern & Kitchen', keeper: 'Gaston of Valfoix', location: 'Valfoix NW Square', hasFeast: true,
     greeting: 'Sit by the hearth for a hot Pyrenean Hearth-Feast (+6 Max HP & +1 ATK!) or stock up on mulled claret!',
-    stock: ['con_hearth_bread', 'con_spiced_wine', 'con_rowan_tonic', 'thr_pitch_oil', 'arm_wolf_fur_jerkin'] },
+    stock: ['con_hearth_bread', 'con_spiced_wine', 'con_rowan_tonic', 'thr_pitch_oil', 'arm_wolf_fur_jerkin', 'arm_wolf_boots', 'arm_wolf_cloak'] },
   peddler: { id: 'peddler', name: "Bertran's Mountain Caravan", keeper: 'Bertran the Peddler', location: 'Switchback Road & Market', hasBulkSell: true,
     greeting: 'Rare rings, road relics, and quick coin for any surplus gear weighing down your pack!',
-    stock: ['ring_soot_sparks', 'ring_warm_ash', 'ring_karst_signet', 'thr_ash_chalk', 'thr_holy_water', 'wpn_tempered_halberd', 'rel_shepherd_charm'] },
+    stock: ['ring_soot_sparks', 'ring_warm_ash', 'ring_karst_signet', 'thr_ash_chalk', 'thr_holy_water', 'wpn_tempered_halberd', 'arm_shadow_hood', 'arm_shadow_gloves', 'arm_shadow_boots', 'arm_bearhide_boots', 'arm_yellow_cross_boots', 'rel_shepherd_charm'] },
   stall_montaillou_produce: { id: 'stall_montaillou_produce', name: 'Montaillou Village Produce Stall', keeper: 'Alazaïs Azéma', location: 'Montaillou Village Square',
     greeting: "Fresh ewe's-milk tomme, warm rye loaves, rowan tonics, and mountain herbs gathered above the pastures!",
     stock: ['con_hearth_bread', 'con_rowan_tonic', 'mat_ewe_tomme', 'mat_pyrenean_fleece', 'mat_raw_venison', 'mat_frost_lavender', 'mat_ironroot', 'thr_pitch_oil', 'rel_shepherd_charm'] },
   stall_valfoix_draper: { id: 'stall_valfoix_draper', name: "Master Arnaut's Crimson Cloth Stall", keeper: 'Master Arnaut the Draper', location: 'Valfoix Market Square (NW)',
     greeting: 'Scarlet broadcloth from Carcassonne, fur-lined mountain jerkins, and silver-stitched mantles woven for the winter passes!',
-    stock: ['arm_indigo_mantle', 'arm_wolf_fur_jerkin', 'arm_abbey_vestments', 'arm_shadow_leathers', 'arm_valfoix_brigandine', 'arm_silverweave_cloak'] },
+    stock: ['arm_indigo_robe', 'arm_indigo_mantle', 'arm_indigo_legs', 'arm_wolf_fur_jerkin', 'arm_wolf_legs', 'arm_abbey_hood', 'arm_abbey_vestments', 'arm_abbey_cloak', 'arm_abbey_legs', 'arm_shadow_leathers', 'arm_shadow_cloak', 'arm_shadow_legs', 'arm_valfoix_cloak', 'arm_silverweave_robe', 'arm_silverweave_legs', 'arm_sentinel_cloak'] },
   stall_valfoix_produce: { id: 'stall_valfoix_produce', name: "Sibille's Green Herb & Produce Stall", keeper: 'Sibille the Herb-Wife', location: 'Valfoix Market Square (NE)',
     greeting: 'Garlic braids, warm loaves, mountain roots, and fresh frost-lavender—fresher than anything locked in an apothecary jar!',
-    stock: ['con_hearth_bread', 'con_spiced_wine', 'con_rowan_tonic', 'mat_frost_lavender', 'mat_ironroot', 'thr_frost_salt'] },
+    stock: ['con_hearth_bread', 'con_spiced_wine', 'con_rowan_tonic', 'mat_frost_lavender', 'mat_ironroot', 'thr_frost_salt', 'arm_yellow_cross_gloves', 'arm_yellow_cross_legs'] },
   stall_valfoix_spice: { id: 'stall_valfoix_spice', name: "Raimon's Azure Spice & Trade Stall", keeper: 'Raimon of Perpignan', location: 'Valfoix Market Square (SE)', hasBulkSell: true,
     greeting: 'Catalan spices, mulled claret, alchemical flasks, and silver trade rings hauled over the Pyrenees—plus fair coin for your surplus gear!',
-    stock: ['con_spiced_wine', 'con_elixir_saint', 'thr_pitch_oil', 'thr_holy_water', 'thr_ash_chalk', 'ring_karst_signet', 'ring_warm_ash'] },
+    stock: ['con_spiced_wine', 'con_elixir_saint', 'thr_pitch_oil', 'thr_holy_water', 'thr_ash_chalk', 'arm_indigo_gloves', 'arm_indigo_boots', 'arm_abbey_boots', 'ring_karst_signet', 'ring_warm_ash'] },
   stall_montaillou_wool: { id: 'stall_montaillou_wool', name: 'Montaillou Wool & Linen Stall', keeper: 'Guillemette Maury', location: 'Montaillou Village Square',
     greeting: 'Carded Pyrenean fleece, warm shepherd cloaks, and linen bolts spun along the la solane terraces!',
-    stock: ['mat_pyrenean_fleece', 'arm_shepherd_wool_cloak', 'arm_indigo_mantle', 'arm_wolf_fur_jerkin', 'rel_shepherd_charm', 'con_hearth_bread'] },
+    stock: ['mat_pyrenean_fleece', 'arm_shepherd_hood', 'arm_shepherd_wool_cloak', 'arm_shepherd_gloves', 'arm_shepherd_legs', 'arm_indigo_mantle', 'arm_wolf_hood', 'arm_wolf_gloves', 'arm_yellow_cross_hood', 'rel_shepherd_charm', 'con_hearth_bread'] },
   stall_montaillou_herbs: { id: 'stall_montaillou_herbs', name: 'Alpine Herb & Cheese Stall', keeper: 'Grazide Lizier', location: 'Montaillou Upper Square',
     greeting: 'High-pasture gentian, mountain rue, fresh tomme wheels, and cooling frost-salt from the col!',
     stock: ['mat_ewe_tomme', 'mat_golden_gentian', 'mat_mountain_rue', 'mat_frost_lavender', 'con_gentian_draught', 'thr_frost_salt'] },
@@ -143,10 +258,10 @@ export const SHOP_REGISTRY: Record<ShopId, ShopDef> = {
     stock: ['mat_ewe_tomme', 'mat_raw_venison', 'con_hearth_bread', 'con_mutton_chestnut_stew', 'con_spiced_wine', 'con_rowan_tonic'] },
   stall_valfoix_iron: { id: 'stall_valfoix_iron', name: 'Ariège Ironmonger Stall', keeper: 'Ramon the Tinker', location: 'Valfoix Market Square (E)',
     greeting: 'Tempered blades, hunting bows, oil flasks, and ash chalk forged for mountain roads!',
-    stock: ['wpn_tempered_halberd', 'wpn_recurve_horn_bow', 'wpn_nightshade_stiletto', 'thr_pitch_oil', 'thr_ash_chalk', 'ring_soot_sparks'] },
+    stock: ['wpn_tempered_halberd', 'wpn_recurve_horn_bow', 'wpn_nightshade_stiletto', 'arm_fluted_helm', 'arm_fluted_cuirass', 'arm_fluted_cloak', 'arm_fluted_gloves', 'arm_fluted_legs', 'arm_fluted_boots', 'thr_pitch_oil', 'thr_ash_chalk', 'ring_soot_sparks'] },
   stall_ax_wool_spice: { id: 'stall_ax_wool_spice', name: 'Ax Thermal Wool & Remedies Stall', keeper: 'Ax Thermal Draper', location: 'Ax-les-Thermes Bath Square',
     greeting: 'Combed mountain fleece, alpine gentian draughts, and hot hearth stews for travelers crossing from Foix to Andorra!',
-    stock: ['mat_pyrenean_fleece', 'mat_golden_gentian', 'mat_mountain_rue', 'con_gentian_draught', 'con_mutton_chestnut_stew', 'arm_shepherd_wool_cloak'] },
+    stock: ['mat_pyrenean_fleece', 'mat_golden_gentian', 'mat_mountain_rue', 'con_gentian_draught', 'con_mutton_chestnut_stew', 'arm_shepherd_wool_mail', 'arm_shepherd_wool_cloak', 'arm_shepherd_boots', 'arm_bearhide_hood', 'arm_bearhide_cloak', 'arm_bearhide_gloves', 'arm_yellow_cross_robe', 'arm_yellow_cross_mantle'] },
 };
 export interface BrewRecipe { id: string; resultItemId: string; qty: number; goldCost: number; materials: Array<{ itemId: string; qty: number }>; }
 export const BREW_RECIPES: BrewRecipe[] = [
@@ -165,28 +280,28 @@ export const HEARTH_BLESSING_CHOICES: Record<number, { regionName: string; optio
   6: { regionName: 'Sunken Abbey of Sainte-Croix (Hearth #6)', options: [{ id: 'benediction', icon: '☀️', name: 'Benediction', effect: '+25% Healing received from all spells and tonics.' }, { id: 'unshaken', icon: '🔔', name: 'Unshaken', effect: 'Party becomes immune to Hexed and cooldown drain.' }] },
   7: { regionName: 'Watchtower Ridge (Hearth #7)', options: [{ id: 'beacons_fury', icon: '⚡', name: "Beacon's Fury", effect: 'All abilities start with -1 Cooldown (minimum 0) in the Crypt!' }, { id: 'warm_hearth_aura', icon: '🔥', name: 'Seventh Flame', effect: 'All heroes regenerate +3 HP at the start of every combat round.' }] },
 };
-export const REGION_CHEST_LOOT: Record<string, { itemId: string; gold: number; bookId?: string; bonusMat?: string }> = {
-  shepherd_passes: { itemId: 'wpn_recurve_horn_bow', gold: 45, bookId: 'book_02_seven_warm_stones', bonusMat: 'mat_frost_lavender' },
-  pine_crossroads: { itemId: 'ring_soot_sparks', gold: 52, bookId: 'book_03_brigand_orders' },
-  wheat_farms: { itemId: 'arm_valfoix_brigandine', gold: 48, bookId: 'book_16_millers_harvest_log' },
-  river_shrine: { itemId: 'rel_locket_drowned', gold: 58, bookId: 'book_05_drowned_locket' },
-  sunken_abbey: { itemId: 'wpn_abbey_censer_flail', gold: 75, bookId: 'book_08_abbey_chronicle' },
-  silver_mines: { itemId: 'ring_karst_signet', gold: 65, bookId: 'book_06_roman_quarry_tablet', bonusMat: 'mat_roman_silver_ore' },
-  watchtower_ridge: { itemId: 'arm_sentinel_plate', gold: 90, bookId: 'book_21_corvin_ritual_notes', bonusMat: 'mat_black_hearth_ember' },
-  prades_village: { itemId: 'arm_shepherd_wool_cloak', gold: 42, bonusMat: 'mat_pyrenean_fleece' },
-  camurac_frontier: { itemId: 'arm_yellow_cross_mantle', gold: 54, bonusMat: 'mat_ariege_iron_ore' },
-  comus_pastures: { itemId: 'con_mutton_chestnut_stew', gold: 38, bonusMat: 'mat_ewe_tomme' },
-  gorges_de_la_frau: { itemId: 'ring_good_christian_cord', gold: 66, bonusMat: 'mat_golden_gentian' },
-  montsegur_crag: { itemId: 'wpn_authie_silver_blade', gold: 85, bookId: 'book_24_authie_gospel_john', bonusMat: 'mat_roman_silver_ore' },
-  ax_les_thermes: { itemId: 'con_gentian_draught', gold: 58, bookId: 'book_26_sicre_cobbler_cipher', bonusMat: 'mat_mountain_rue' },
-  dungeon_pass_cavern: { itemId: 'arm_shepherd_wool_mail', gold: 55, bonusMat: 'mat_frost_lavender' },
-  dungeon_crossroads_hideout: { itemId: 'ring_soot_sparks', gold: 62, bonusMat: 'mat_ironroot' },
-  dungeon_mill_cellars: { itemId: 'arm_valfoix_brigandine', gold: 68, bonusMat: 'mat_frost_lavender' },
-  dungeon_river_grotto: { itemId: 'rel_locket_drowned', gold: 74, bonusMat: 'mat_ironroot' },
-  dungeon_mines: { itemId: 'wpn_silver_blade', gold: 95, bookId: 'book_07_miner_confession', bonusMat: 'mat_roman_silver_ore' },
-  dungeon_abbey_crypt: { itemId: 'wpn_abbey_censer_flail', gold: 105, bonusMat: 'mat_black_hearth_ember' },
-  dungeon_watchtower_vault: { itemId: 'arm_sentinel_plate', gold: 118, bonusMat: 'mat_black_hearth_ember' },
-  dungeon_crypt: { itemId: 'wpn_cathar_greatsword', gold: 140, bookId: 'book_14_bernards_confession', bonusMat: 'mat_black_hearth_ember' },
+export const REGION_CHEST_LOOT: Record<string, { itemId: string; extraItems?: string[]; gold: number; bookId?: string; bonusMat?: string }> = {
+  shepherd_passes: { itemId: 'wpn_recurve_horn_bow', extraItems: ['arm_bearhide_hood', 'arm_bearhide_boots'], gold: 45, bookId: 'book_02_seven_warm_stones', bonusMat: 'mat_frost_lavender' },
+  pine_crossroads: { itemId: 'ring_soot_sparks', extraItems: ['arm_shadow_gloves', 'arm_wolf_cloak'], gold: 52, bookId: 'book_03_brigand_orders' },
+  wheat_farms: { itemId: 'arm_valfoix_brigandine', extraItems: ['arm_valfoix_gloves', 'arm_valfoix_boots'], gold: 48, bookId: 'book_16_millers_harvest_log' },
+  river_shrine: { itemId: 'rel_locket_drowned', extraItems: ['arm_silverweave_gloves', 'arm_silverweave_boots'], gold: 58, bookId: 'book_05_drowned_locket' },
+  sunken_abbey: { itemId: 'wpn_abbey_censer_flail', extraItems: ['arm_abbey_cloak', 'arm_abbey_hood'], gold: 75, bookId: 'book_08_abbey_chronicle' },
+  silver_mines: { itemId: 'ring_karst_signet', extraItems: ['arm_valfoix_helm', 'arm_silverweave_head'], gold: 65, bookId: 'book_06_roman_quarry_tablet', bonusMat: 'mat_roman_silver_ore' },
+  watchtower_ridge: { itemId: 'arm_sentinel_plate', extraItems: ['arm_sentinel_legs', 'arm_sentinel_gloves'], gold: 90, bookId: 'book_21_corvin_ritual_notes', bonusMat: 'mat_black_hearth_ember' },
+  prades_village: { itemId: 'arm_shepherd_wool_cloak', extraItems: ['arm_shepherd_hood', 'arm_shepherd_legs'], gold: 42, bonusMat: 'mat_pyrenean_fleece' },
+  camurac_frontier: { itemId: 'arm_yellow_cross_mantle', extraItems: ['arm_yellow_cross_robe', 'arm_yellow_cross_hood'], gold: 54, bonusMat: 'mat_ariege_iron_ore' },
+  comus_pastures: { itemId: 'con_mutton_chestnut_stew', extraItems: ['arm_shepherd_gloves', 'arm_shepherd_boots'], gold: 38, bonusMat: 'mat_ewe_tomme' },
+  gorges_de_la_frau: { itemId: 'ring_good_christian_cord', extraItems: ['arm_bearhide_cloak', 'arm_bearhide_gloves'], gold: 66, bonusMat: 'mat_golden_gentian' },
+  montsegur_crag: { itemId: 'wpn_authie_silver_blade', extraItems: ['arm_silverweave_robe', 'arm_sentinel_boots'], gold: 85, bookId: 'book_24_authie_gospel_john', bonusMat: 'mat_roman_silver_ore' },
+  ax_les_thermes: { itemId: 'con_gentian_draught', extraItems: ['arm_silverweave_legs', 'arm_valfoix_cloak'], gold: 58, bookId: 'book_26_sicre_cobbler_cipher', bonusMat: 'mat_mountain_rue' },
+  dungeon_pass_cavern: { itemId: 'arm_shepherd_wool_mail', extraItems: ['arm_bearhide_cloak', 'arm_bearhide_legs'], gold: 55, bonusMat: 'mat_frost_lavender' },
+  dungeon_crossroads_hideout: { itemId: 'ring_soot_sparks', extraItems: ['arm_shadow_cloak', 'arm_valfoix_boots'], gold: 62, bonusMat: 'mat_ironroot' },
+  dungeon_mill_cellars: { itemId: 'arm_valfoix_legs', extraItems: ['arm_valfoix_helm', 'arm_valfoix_gloves'], gold: 68, bonusMat: 'mat_frost_lavender' },
+  dungeon_river_grotto: { itemId: 'rel_locket_drowned', extraItems: ['arm_silverweave_cloak', 'arm_silverweave_legs'], gold: 74, bonusMat: 'mat_ironroot' },
+  dungeon_mines: { itemId: 'wpn_silver_blade', extraItems: ['arm_sentinel_gloves', 'arm_bearhide_hauberk'], gold: 95, bookId: 'book_07_miner_confession', bonusMat: 'mat_roman_silver_ore' },
+  dungeon_abbey_crypt: { itemId: 'wpn_abbey_censer_flail', extraItems: ['arm_sentinel_boots', 'arm_silverweave_head'], gold: 105, bonusMat: 'mat_black_hearth_ember' },
+  dungeon_watchtower_vault: { itemId: 'arm_sentinel_helm', extraItems: ['arm_sentinel_cloak', 'arm_sentinel_legs'], gold: 118, bonusMat: 'mat_black_hearth_ember' },
+  dungeon_crypt: { itemId: 'wpn_cathar_greatsword', extraItems: ['arm_sentinel_plate', 'arm_sentinel_helm'], gold: 140, bookId: 'book_14_bernards_confession', bonusMat: 'mat_black_hearth_ember' },
 };
 export const HERO_EQUIP_CAPACITY: Record<HeroClassId, number> = { knight: 45, cleric: 36, ranger: 34, rogue: 28, mage: 26 };
 export const getItemImagePath = (itemId: string): string => `./textures/items/${itemId}.png`;
@@ -194,7 +309,7 @@ export const getItemWeight = (itemId: string): number => ITEM_WEIGHTS[itemId] ??
 export interface HeroEquipLoadInfo { current: number; max: number; pct: number; tier: 'Light' | 'Balanced' | 'Heavy'; color: string; }
 export function computeHeroEquipLoad(hero: HeroState): HeroEquipLoadInfo {
   const max = HERO_EQUIP_CAPACITY[hero.classId] ?? 32;
-  const ids = [hero.weaponId, hero.armorId, hero.relicId, hero.ringId].filter((x): x is string => Boolean(x));
+  const ids = getHeroEquippedIds(hero);
   const current = Math.round(ids.reduce((acc, id) => acc + getItemWeight(id), 0) * 10) / 10;
   const pct = Math.min(100, Math.round((current / max) * 100));
   const tier: HeroEquipLoadInfo['tier'] = pct <= 45 ? 'Light' : pct <= 78 ? 'Balanced' : 'Heavy';

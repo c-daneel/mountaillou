@@ -128,14 +128,11 @@ const CORINNE_COUP = ab('rogue_execute', "Cutpurse's Coup de Grâce", '💀', 'c
 
 export const HERO_CLASSES: Record<HeroClassId, HeroClassDef> = {
   knight: {
-    id: 'knight', name: 'Ser Alaric', title: 'Oathsworn Knight of Foix', classTag: 'Knight',
-    modelAsset: 'fantasy_knight', portraitEmoji: '🛡️', accentColor: '#d97706',
-    baseHp: 48, baseMove: 5, baseDef: 15, baseAtk: 4,
-    lore: 'Veteran of the Pyrenean border marches. Holds the line with kite shield and broadsword.',
+    id: 'knight', name: 'Ser Alaric', title: 'Oathsworn Knight of Foix', classTag: 'Knight', modelAsset: 'fantasy_knight', portraitEmoji: '🛡️', accentColor: '#d97706',
+    baseHp: 48, baseMove: 5, baseDef: 15, baseAtk: 4, lore: 'Veteran of the Pyrenean border marches. Holds the line with kite shield and broadsword.',
     passiveName: 'Pyrenean Bulwark', passiveDesc: 'Adjacent allies take 25% less damage from all attacks.',
-    startingWeapon: 'wpn_foix_broadsword', startingArmor: 'arm_fluted_cuirass',
-    abilities: [ALARIC_CLEAVE, ALARIC_CHARGE, ALARIC_BASTION, ALARIC_POMMEL],
-    freeAbility: ALARIC_FREE, bloodiedAbility: ALARIC_RIPOSTE, lastStandAbility: ALARIC_BANNER,
+    startingWeapon: 'wpn_foix_broadsword', startingArmorSet: 'fluted',
+    abilities: [ALARIC_CLEAVE, ALARIC_CHARGE, ALARIC_BASTION, ALARIC_POMMEL], freeAbility: ALARIC_FREE, bloodiedAbility: ALARIC_RIPOSTE, lastStandAbility: ALARIC_BANNER,
     bands: {
       stalwart: { moveDelta: 0, atkDelta: 0, defDelta: 0, abilities: [ALARIC_CLEAVE, ALARIC_CHARGE, ALARIC_BASTION, ALARIC_POMMEL] },
       bloodied: { moveDelta: -1, atkDelta: 1, defDelta: 2, abilities: [ALARIC_CLEAVE, ALARIC_RIPOSTE, ALARIC_POMMEL, ALARIC_BASTION] },
@@ -143,14 +140,11 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDef> = {
     },
   },
   mage: {
-    id: 'mage', name: 'Mireille of Toulouse', title: 'Lantern Arcanist', classTag: 'Arcanist',
-    modelAsset: 'fantasy_mage', portraitEmoji: '🔮', accentColor: '#6366f1',
-    baseHp: 34, baseMove: 5, baseDef: 12, baseAtk: 5,
-    lore: 'Scholar expelled from Toulouse for studying the pre-Roman ley geometry carved into Montaillou stone.',
+    id: 'mage', name: 'Mireille of Toulouse', title: 'Lantern Arcanist', classTag: 'Arcanist', modelAsset: 'fantasy_mage', portraitEmoji: '🔮', accentColor: '#6366f1',
+    baseHp: 34, baseMove: 5, baseDef: 12, baseAtk: 5, lore: 'Scholar expelled from Toulouse for studying the pre-Roman ley geometry carved into Montaillou stone.',
     passiveName: 'Ley-Resonance', passiveDesc: 'Casting on high ground or near a Hearth-Stone/brazier ticks 1 active cooldown down by 1.',
-    startingWeapon: 'wpn_lantern_staff', startingArmor: 'arm_indigo_mantle',
-    abilities: [MIREILLE_BOLT, MIREILLE_NOVA, MIREILLE_FROST, MIREILLE_WARD],
-    freeAbility: MIREILLE_FREE, bloodiedAbility: MIREILLE_GALE, lastStandAbility: MIREILLE_STARFALL,
+    startingWeapon: 'wpn_lantern_staff', startingArmorSet: 'indigo',
+    abilities: [MIREILLE_BOLT, MIREILLE_NOVA, MIREILLE_FROST, MIREILLE_WARD], freeAbility: MIREILLE_FREE, bloodiedAbility: MIREILLE_GALE, lastStandAbility: MIREILLE_STARFALL,
     bands: {
       stalwart: { moveDelta: 0, atkDelta: 0, defDelta: 0, abilities: [MIREILLE_BOLT, MIREILLE_NOVA, MIREILLE_FROST, MIREILLE_WARD] },
       bloodied: { moveDelta: -1, atkDelta: 1, defDelta: 1, abilities: [MIREILLE_BOLT, MIREILLE_GALE, MIREILLE_FROST, MIREILLE_WARD] },
@@ -158,14 +152,11 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDef> = {
     },
   },
   ranger: {
-    id: 'ranger', name: 'Benoit the Crag-Walker', title: 'Pyrenean Longbowman', classTag: 'Ranger',
-    modelAsset: 'fantasy_ranger', portraitEmoji: '🏹', accentColor: '#16a34a',
-    baseHp: 40, baseMove: 6, baseDef: 13, baseAtk: 5,
-    lore: 'Shepherd-turned-tracker who knows every wolf trail and smuggler cleft between Valfoix and the high snowline.',
+    id: 'ranger', name: 'Benoit the Crag-Walker', title: 'Pyrenean Longbowman', classTag: 'Ranger', modelAsset: 'fantasy_ranger', portraitEmoji: '🏹', accentColor: '#16a34a',
+    baseHp: 40, baseMove: 6, baseDef: 13, baseAtk: 5, lore: 'Shepherd-turned-tracker who knows every wolf trail and smuggler cleft between Valfoix and the high snowline.',
     passiveName: 'Alpine Vantage', passiveDesc: 'Shooting from higher elevation grants +3 damage and +2 tile range.',
-    startingWeapon: 'wpn_yew_longbow', startingArmor: 'arm_wolf_fur_jerkin',
-    abilities: [BENOIT_ARROW, BENOIT_STRAFE, BENOIT_PINNING, BENOIT_VOLLEY],
-    freeAbility: BENOIT_FREE, bloodiedAbility: BENOIT_SNARE, lastStandAbility: BENOIT_HEARTSEEKER,
+    startingWeapon: 'wpn_yew_longbow', startingArmorSet: 'wolf',
+    abilities: [BENOIT_ARROW, BENOIT_STRAFE, BENOIT_PINNING, BENOIT_VOLLEY], freeAbility: BENOIT_FREE, bloodiedAbility: BENOIT_SNARE, lastStandAbility: BENOIT_HEARTSEEKER,
     bands: {
       stalwart: { moveDelta: 0, atkDelta: 0, defDelta: 0, abilities: [BENOIT_ARROW, BENOIT_STRAFE, BENOIT_PINNING, BENOIT_VOLLEY] },
       bloodied: { moveDelta: 0, atkDelta: 1, defDelta: 1, abilities: [BENOIT_ARROW, BENOIT_STRAFE, BENOIT_SNARE, BENOIT_VOLLEY] },
@@ -173,14 +164,11 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDef> = {
     },
   },
   cleric: {
-    id: 'cleric', name: 'Brother Tomas', title: 'Censer Cleric of Sainte-Croix', classTag: 'Cleric',
-    modelAsset: 'fantasy_cleric', portraitEmoji: '☀️', accentColor: '#eab308',
-    baseHp: 42, baseMove: 5, baseDef: 14, baseAtk: 3,
-    lore: 'Relic-keeper carrying a consecrated sun-monstrance and silver incense censer against the Black Hearth.',
+    id: 'cleric', name: 'Brother Tomas', title: 'Censer Cleric of Sainte-Croix', classTag: 'Cleric', modelAsset: 'fantasy_cleric', portraitEmoji: '☀️', accentColor: '#eab308',
+    baseHp: 42, baseMove: 5, baseDef: 14, baseAtk: 3, lore: 'Relic-keeper carrying a consecrated sun-monstrance and silver incense censer against the Black Hearth.',
     passiveName: 'Consecrated Censer', passiveDesc: 'Radiant hits deal +4 bonus damage to Undead & Coven; heals always cleanse 🌑 Hexed.',
-    startingWeapon: 'wpn_sun_monstrance', startingArmor: 'arm_abbey_vestments',
-    abilities: [TOMAS_CENSER, TOMAS_BENEDICTION, TOMAS_DAWN, TOMAS_BELL],
-    freeAbility: TOMAS_FREE, bloodiedAbility: TOMAS_CHAIN, lastStandAbility: TOMAS_MIRACLE,
+    startingWeapon: 'wpn_sun_monstrance', startingArmorSet: 'abbey',
+    abilities: [TOMAS_CENSER, TOMAS_BENEDICTION, TOMAS_DAWN, TOMAS_BELL], freeAbility: TOMAS_FREE, bloodiedAbility: TOMAS_CHAIN, lastStandAbility: TOMAS_MIRACLE,
     bands: {
       stalwart: { moveDelta: 0, atkDelta: 0, defDelta: 0, abilities: [TOMAS_CENSER, TOMAS_BENEDICTION, TOMAS_DAWN, TOMAS_BELL] },
       bloodied: { moveDelta: -1, atkDelta: 1, defDelta: 2, abilities: [TOMAS_CENSER, TOMAS_BENEDICTION, TOMAS_CHAIN, TOMAS_BELL] },
@@ -188,14 +176,11 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDef> = {
     },
   },
   rogue: {
-    id: 'rogue', name: 'Corinne Ash-Step', title: 'Valfoix Cutpurse & Scout', classTag: 'Rogue',
-    modelAsset: 'fantasy_rogue', portraitEmoji: '🗡️', accentColor: '#e11d48',
-    baseHp: 37, baseMove: 7, baseDef: 14, baseAtk: 6,
-    lore: 'Former lockpick of Valfoix market square who slipped into the hills ahead of the bailiff’s men.',
+    id: 'rogue', name: 'Corinne Ash-Step', title: 'Valfoix Cutpurse & Scout', classTag: 'Rogue', modelAsset: 'fantasy_rogue', portraitEmoji: '🗡️', accentColor: '#e11d48',
+    baseHp: 37, baseMove: 7, baseDef: 14, baseAtk: 6, lore: 'Former lockpick of Valfoix market square who slipped into the hills ahead of the bailiff’s men.',
     passiveName: 'Back-Alley Opportunist', passiveDesc: '+5 Flanking damage when an ally is adjacent to target OR striking from Smoke/Stealth.',
-    startingWeapon: 'wpn_twin_dirks', startingArmor: 'arm_shadow_leathers',
-    abilities: [CORINNE_DIRKS, CORINNE_LUNGE, CORINNE_BODKIN, CORINNE_CALTROPS],
-    freeAbility: CORINNE_FREE, bloodiedAbility: CORINNE_SMOKE, lastStandAbility: CORINNE_COUP,
+    startingWeapon: 'wpn_twin_dirks', startingArmorSet: 'shadow',
+    abilities: [CORINNE_DIRKS, CORINNE_LUNGE, CORINNE_BODKIN, CORINNE_CALTROPS], freeAbility: CORINNE_FREE, bloodiedAbility: CORINNE_SMOKE, lastStandAbility: CORINNE_COUP,
     bands: {
       stalwart: { moveDelta: 0, atkDelta: 0, defDelta: 0, abilities: [CORINNE_DIRKS, CORINNE_LUNGE, CORINNE_BODKIN, CORINNE_CALTROPS] },
       bloodied: { moveDelta: 0, atkDelta: 1, defDelta: 1, abilities: [CORINNE_DIRKS, CORINNE_SMOKE, CORINNE_BODKIN, CORINNE_CALTROPS] },
@@ -203,7 +188,4 @@ export const HERO_CLASSES: Record<HeroClassId, HeroClassDef> = {
     },
   },
 };
-
-export const HERO_CLASS_LIST: HeroClassDef[] = [
-  HERO_CLASSES.knight, HERO_CLASSES.mage, HERO_CLASSES.ranger, HERO_CLASSES.cleric, HERO_CLASSES.rogue,
-];
+export const HERO_CLASS_LIST: HeroClassDef[] = [HERO_CLASSES.knight, HERO_CLASSES.mage, HERO_CLASSES.ranger, HERO_CLASSES.cleric, HERO_CLASSES.rogue];

@@ -17,7 +17,6 @@ import { renderInlineItemThumb } from './itemIcon';
 import { shortItemName, shortUnitName } from './nameFormat';
 import { HUD_DOCK_ZONES, type WorkspaceLayoutManager } from './WorkspaceLayout';
 import type { HudDockSlot, HudGroupId } from '../core/types';
-
 const shortHero = (name: string) => shortUnitName(name, true);
 const onClick = (root: HTMLElement, sel: string, fn: (el: HTMLElement) => void) =>
   root.querySelectorAll<HTMLElement>(sel).forEach((el) => el.addEventListener('click', () => fn(el)));
@@ -26,13 +25,11 @@ const toggleCameraFollow = () => {
   gameStore.updateSettings({ cameraFollowOnMove: next });
   gameStore.notifyToast(next ? '🎯 Recenter Camera on Move: ON' : '🔓 Free Camera: Move won’t recenter camera', 'info');
 };
-
 export class HudView {
   private mobileMenuOpen = false; private mobileCombatTab: 'skills' | 'items' | 'party' = 'skills';
   private mobileBoardPeek = false; private mobileFoesOpen = false;
   constructor(private readonly combatCtrl: CombatController, private readonly explorationCtrl: ExplorationController, private readonly streamer: WorldStreamer, private readonly workspace: WorkspaceLayoutManager) {}
   public closeMobileMenu(): void { this.mobileMenuOpen = false; }
-
   public renderExploration(container: HTMLElement): void {
     if (this.workspace.isDraggingHud()) return;
     const state = gameStore.state, data = getCachedGameData();
@@ -55,7 +52,7 @@ export class HudView {
     })();
     const track = audioSystem.getCurrentTrack();
     const timeInfo = formatTimeOfDay(state.timeOfDayHours);
-    const disguised = state.party.some((h) => ITEM_REGISTRY[h.armorId]?.passiveId === 'yellow_cross_disguise');
+    const disguised = gameStore.partyHasPassive('yellow_cross_disguise');
     const suspTier = getSuspicionTier(state.inquisitionSuspicion, disguised);
     const openSet = new Set(state.openWindows);
     const partyHtml = state.party.map((h, i) => {
@@ -142,7 +139,6 @@ export class HudView {
     onClick(container, '#mobile-menu-toggle', () => { this.mobileMenuOpen = !this.mobileMenuOpen; this.renderExploration(container); });
     localizeDom(container);
   }
-
   public renderCombat(container: HTMLElement): void {
     const combat = gameStore.state.combat; if (!combat) return;
     const activeUnit = combat.units.find((u) => u.isHero && u.heroIndex === combat.activeHeroIndex && u.hp > 0);

@@ -13,13 +13,10 @@ import {
   buildHipScabbard, buildHollowShepherdMantle, buildKnightShield, buildRelicMesh, buildThighQuiver,
   buildWeaponById, type BuiltWeapon, disposeUnshared, type PendulumController,
 } from './weaponBuilder';
-
 export type ActorClipName =
   | 'ExploreIdle' | 'ExploreWalk' | 'CombatIdle' | 'CombatWalk' | 'Idle' | 'Walk'
   | 'Attack' | 'Cast' | 'UseItem' | 'Throw' | 'Hit' | 'Death' | 'Talk';
-
 export type PaletteColors = Partial<Record<keyof typeof REG | 'mouth' | 'eye' | 'beard', [number, number, number]>>;
-
 export interface BipedPresetConfig {
   scale?: number; look: CharacterLook; eq: OutfitEquipment; colors: PaletteColors;
   weaponId?: string; shield?: boolean; shieldVariant?: 'foix' | 'castellan'; scabbard?: boolean; quiver?: boolean;
@@ -29,7 +26,6 @@ export interface BipedPresetConfig {
   creatureStance?: 'feral' | 'undead' | 'gargoyle';
   ambientWork?: 'none' | 'smith' | 'bard' | 'guard' | 'priest'; isRogue?: boolean; isHero?: boolean;
 }
-
 export interface CharacterActorHandle {
   readonly root: THREE.Group; setCombatMode(inCombat: boolean): void; setMoving(moving: boolean, speedScale?: number): void;
   setSeated?(seated: boolean, seatHeight?: number): void; setWorking?(working: boolean): void;
@@ -37,15 +33,12 @@ export interface CharacterActorHandle {
   update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void;
   rebuildEquipment?(cfg: BipedPresetConfig): void; dispose(): void;
 }
-
 const D = Math.PI / 180;
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const damp = (a: number, b: number, lambda: number, dt: number) => a + (b - a) * (1 - Math.exp(-lambda * dt));
 const setP = (P: Float32Array, b: string, x: number, y: number, z: number) => { const i = IX[b]; P[i] = x; P[i + 1] = y; P[i + 2] = z; };
-
 interface PartialPose { v: Float32Array; m: Uint8Array; }
-
 function deg(o: Record<string, number | [number, number, number]>): PartialPose {
   const v = new Float32Array(PL), m = new Uint8Array(PL);
   for (const k in o) {
@@ -58,7 +51,6 @@ function deg(o: Record<string, number | [number, number, number]>): PartialPose 
   }
   return { v, m };
 }
-
 function sampleClip(keys: Array<[number, 'base' | PartialPose]>, t: number, base: Float32Array, out: Float32Array): void {
   let i = 0;
   while (i < keys.length - 1 && t > keys[i + 1][0]) i++;
@@ -71,12 +63,10 @@ function sampleClip(keys: Array<[number, 'base' | PartialPose]>, t: number, base
     out[k] = va + (vb - va) * s;
   }
 }
-
 const GAIT_WALK_HIP: Array<[number, number]> = [[0, 26], [0.1, 22], [0.3, 6], [0.5, -10], [0.6, -8], [0.72, 8], [0.86, 26], [1, 26]];
 const GAIT_WALK_KNEE: Array<[number, number]> = [[0, 4], [0.12, 17], [0.26, 7], [0.42, 5], [0.55, 22], [0.66, 52], [0.74, 60], [0.86, 30], [0.95, 6], [1, 4]];
 const GAIT_RUN_HIP: Array<[number, number]> = [[0, 30], [0.18, 6], [0.36, -16], [0.5, -4], [0.68, 36], [0.84, 44], [1, 30]];
 const GAIT_RUN_KNEE: Array<[number, number]> = [[0, 22], [0.12, 40], [0.34, 16], [0.5, 70], [0.66, 108], [0.8, 70], [0.93, 26], [1, 22]];
-
 function loopCR(keys: Array<[number, number]>, u: number): number {
   u -= Math.floor(u);
   let i = 0;
@@ -85,9 +75,7 @@ function loopCR(keys: Array<[number, number]>, u: number): number {
   const pv = i > 0 ? keys[i - 1][1] : keys[keys.length - 2][1], nx = i + 2 < keys.length ? keys[i + 2][1] : keys[1][1];
   return 0.5 * (2 * k0[1] + (-pv + k1[1]) * t + (2 * pv - 5 * k0[1] + 4 * k1[1] - nx) * t * t + (-pv + 3 * k0[1] - 3 * k1[1] + nx) * t * t * t);
 }
-
 const strideLen = (v: number) => 0.52 + 0.22 * v;
-
 type ClipTrack = Array<[number, 'base' | PartialPose]>;
 const CLIP_SLASH: ClipTrack = [[0, 'base'],
   [0.28, deg({ chest: [0, -42, 0], spine: [8, -12, 0], rUA: [-62, -18, -74], rFA: [-58, 0, 0], rHand: [10, 0, 0], lUA: [-24, 0, 20], hipY: -0.05 })],
@@ -117,9 +105,7 @@ const CLIP_TALK: ClipTrack = [[0, 'base'], [0.30, deg({ head: [-5, 10, 4], lUA: 
 const CLIP_HIT: ClipTrack = [[0, 'base'], [0.32, deg({ spine: [-18, 0, 0], chest: [-14, 10, 0], head: [-20, 0, 8], lUA: [-24, 0, 32], rUA: [-24, 0, -32], hipY: -0.05 })], [1, 'base']];
 const CLIP_DEATH: ClipTrack = [[0, 'base'], [0.35, deg({ hips: [-28, 0, 0], spine: [12, 0, 0], lUA: [-40, 0, 50], rUA: [-40, 0, -50], hipY: -0.18 })],
   [1.0, deg({ hips: [-86, 0, 0], spine: [10, 0, 0], head: [14, 24, 0], lUA: [-36, 0, 66], rUA: [-54, 0, -58], lFA: [-18, 0, 0], rFA: [-24, 0, 0], lTh: [-16, 0, 8], rTh: [-8, 0, -8], lSh: [22, 0, 0], rSh: [10, 0, 0], hipY: -0.80, hipZ: -0.10 })]];
-
 const FIST = { yk: -0.098, ua: 0.034, um: -0.008, uf: 0, rf: 0.025, curl: 0.1, fan: 0.3 };
-
 function buildFistMorph(bodyPos: Float32Array, bodyNrm: Float32Array, bodySi: Uint8Array, bodySw: Uint8Array, rest: Record<string, [number, number, number]>) {
   const n = bodyPos.length / 3, side = new Int8Array(n), hs = { l: 0, r: 0 }, cnt = { l: 0, r: 0 };
   const sum = { l: [0, 0, 0], r: [0, 0, 0] };
@@ -168,7 +154,6 @@ function buildFistMorph(bodyPos: Float32Array, bodyNrm: Float32Array, bodySi: Ui
   }
   return { fist, fistN, grip };
 }
-
 function mergeSkinnedParts(parts: BuiltPart[], ankleY: number): THREE.BufferGeometry {
   let nv = 0, ni = 0;
   for (const p of parts) { nv += p.n; ni += p.index.length; }
@@ -246,9 +231,7 @@ function mergeSkinnedParts(parts: BuiltPart[], ankleY: number): THREE.BufferGeom
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.0, 0), 2.4);
   return g;
 }
-
 interface HeadBox { lo: [number, number, number]; hi: [number, number, number]; }
-
 function headBox(pos: Float32Array, yMin: number): HeadBox {
   const lo: [number, number, number] = [9, 9, 9], hi: [number, number, number] = [-9, -9, -9];
   for (let i = 0; i < pos.length; i += 3) {
@@ -257,7 +240,6 @@ function headBox(pos: Float32Array, yMin: number): HeadBox {
   }
   return { lo, hi };
 }
-
 function refitHeadPos(src: Float32Array, a: HeadBox, b: HeadBox): Float32Array {
   const out = new Float32Array(src.length);
   const c0 = [0, 1, 2].map((k) => (a.lo[k] + a.hi[k]) * 0.5), c1 = [0, 1, 2].map((k) => (b.lo[k] + b.hi[k]) * 0.5);
@@ -265,7 +247,6 @@ function refitHeadPos(src: Float32Array, a: HeadBox, b: HeadBox): Float32Array {
   for (let i = 0; i < src.length; i += 3) for (let k = 0; k < 3; k++) out[i + k] = c1[k] + (src[i + k] - c0[k]) * s[k];
   return out;
 }
-
 function crownStats(pos: Float32Array, si: Uint8Array, restHead: [number, number, number]) {
   let minX = 9, maxX = -9, minZ = 9, maxZ = -9, top = -9;
   for (let v = 0; v < pos.length / 3; v++) {
@@ -275,7 +256,6 @@ function crownStats(pos: Float32Array, si: Uint8Array, restHead: [number, number
   }
   return { cx: (minX + maxX) * 0.5, cz: (minZ + maxZ) * 0.5, rx: Math.max(0.06, (maxX - minX) * 0.5), rz: Math.max(0.07, (maxZ - minZ) * 0.5), top: Math.max(0.18, top) };
 }
-
 const _vS = new THREE.Vector3(), _vE = new THREE.Vector3(), _vW = new THREE.Vector3(), _vD = new THREE.Vector3(), _vN = new THREE.Vector3();
 const _vF = new THREE.Vector3(), _vT = new THREE.Vector3(), _vA = new THREE.Vector3(), _vP = new THREE.Vector3(), _vSc = new THREE.Vector3();
 const _uX = new THREE.Vector3(), _uY = new THREE.Vector3(), _uZ = new THREE.Vector3(), _hX = new THREE.Vector3(), _hY = new THREE.Vector3(), _hZ = new THREE.Vector3();
@@ -297,7 +277,6 @@ function freezeActorSubtree(root: THREE.Group): (worldAnchor?: THREE.Object3D) =
     if (root.parent) prevPe.set(root.parent.matrixWorld.elements); dirty = false;
   };
 }
-
 function solveArmIK(bm: Record<string, THREE.Bone>, T: THREE.Vector3, A: THREE.Vector3, pole: THREE.Vector3, grip: THREE.Vector3): void {
   const ua = bm.lUA, fa = bm.lFA, hd = bm.lHand;
   ua.getWorldPosition(_vS); fa.getWorldPosition(_vE); hd.getWorldPosition(_vW); ua.getWorldScale(_vSc);
@@ -325,7 +304,6 @@ function solveArmIK(bm: Record<string, THREE.Bone>, T: THREE.Vector3, A: THREE.V
   fa.quaternion.copy(_qF); hd.quaternion.copy(_qU).multiply(_qF).invert().multiply(_qH);
   ua.updateMatrixWorld(true);
 }
-
 interface LegDims { hh: number; hj: number; hx: number; th: number; sh: number; an: number; }
 const lookRigCache = new Map<string, { fist: ReturnType<typeof buildFistMorph>; legP: Array<[number, number, number]>; legR: [number, number, number, number] }>();
 const hairPartCache = new Map<string, BuiltPart | null>();
@@ -346,7 +324,6 @@ function attachDirtySkeletonUpdate(mesh: THREE.SkinnedMesh): () => void {
   };
   return () => { dirty = true; };
 }
-
 function computeLegCapsules(P: Float32Array, S: Uint8Array, R: Record<string, [number, number, number]>) {
   const legP: Array<[number, number, number]> = [], rad: [number[], number[], number[]] = [[], [], []];
   (['l', 'r'] as const).forEach((sd) => {
@@ -367,14 +344,12 @@ function computeLegCapsules(P: Float32Array, S: Uint8Array, R: Record<string, [n
 }
 const getLookKey = (l: CharacterLook) => `${l.kind || ''}|${l.sex || 'm'}|${l.build || 'average'}|${l.age || 'young'}`;
 const getBipedGeoKey = (cfg: BipedPresetConfig) =>
-  `${getLookKey(cfg.look)}|${cfg.eq.body?.t || ''}|${cfg.eq.legs?.t || ''}|${cfg.eq.feet?.t || ''}|${cfg.eq.head?.t || ''}|${cfg.eq.cloak?.t || ''}|${cfg.eq.over?.t || ''}|${cfg.look.hair || ''}|${cfg.look.beard || ''}|${cfg.customHead || ''}|${cfg.scabbard ? 1 : 0}|${cfg.quiver ? 1 : 0}`;
-
+  `${getLookKey(cfg.look)}|${cfg.eq.body?.t || ''}|${cfg.eq.gloves?.t || ''}|${cfg.eq.legs?.t || ''}|${cfg.eq.feet?.t || ''}|${cfg.eq.head?.t || ''}|${cfg.eq.cloak?.t || ''}|${cfg.eq.over?.t || ''}|${cfg.look.hair || ''}|${cfg.look.beard || ''}|${cfg.customHead || ''}|${cfg.scabbard ? 1 : 0}|${cfg.quiver ? 1 : 0}`;
 function computeRestMap(specBones: Array<[string, number, [number, number, number]]>): Record<string, [number, number, number]> {
   const rest: Record<string, [number, number, number]> = {};
   specBones.forEach(([n, par, p]) => { const pp = par >= 0 ? rest[specBones[par][0]] : [0, 0, 0]; rest[n] = [pp[0] + p[0], pp[1] + p[1], pp[2] + p[2]]; });
   return rest;
 }
-
 function getOrBuildRigMeta(body: ReturnType<typeof buildMorphedBody>, look: CharacterLook, rest: Record<string, [number, number, number]>) {
   const lk = getLookKey(look);
   let rigMeta = lookRigCache.get(lk);
@@ -384,7 +359,6 @@ function getOrBuildRigMeta(body: ReturnType<typeof buildMorphedBody>, look: Char
   }
   return rigMeta;
 }
-
 function computeArmClearance(bodyPos: Float32Array, bodySi: Uint8Array, rest: Record<string, [number, number, number]>, parts: BuiltPart[], cfg: BipedPresetConfig): [number, number] {
   if (cfg.look.kind) return [0.06, 0.06];
   const ARM = new Set<number>([BI.lUA, BI.rUA, BI.lFA, BI.rFA, BI.lHand, BI.rHand, BI.head]), W = new Float32Array(120);
@@ -412,7 +386,6 @@ function computeArmClearance(bodyPos: Float32Array, bodySi: Uint8Array, rest: Re
   };
   return [solveSide(1, cfg.scabbard ? 0.016 : 0), solveSide(-1, cfg.quiver ? 0.024 : 0)];
 }
-
 function buildCachedBipedGeometry(bundle: CharAssetBundle, cfg: BipedPresetConfig, preRest?: Record<string, [number, number, number]>, preBody?: ReturnType<typeof buildMorphedBody>, preFist?: ReturnType<typeof buildFistMorph>, capeBase?: number) {
   const geoKey = getBipedGeoKey(cfg), geoHit = bipedGeoCache.get(geoKey);
   if (geoHit) return geoHit;
@@ -421,7 +394,7 @@ function buildCachedBipedGeometry(bundle: CharAssetBundle, cfg: BipedPresetConfi
   const body = preBody ?? buildMorphedBody(bundle, cfg.look);
   const fistData = preFist ?? getOrBuildRigMeta(body, cfg.look, rest).fist;
   const cBase = capeBase ?? spec!.bones.length;
-  const lk = getLookKey(cfg.look), eqKey = `${lk}|${cfg.eq.body?.t || ''}|${cfg.eq.legs?.t || ''}|${cfg.eq.feet?.t || ''}|${cfg.eq.head?.t || ''}|${cfg.eq.cloak?.t || ''}|${cfg.eq.over?.t || ''}`;
+  const lk = getLookKey(cfg.look), eqKey = `${lk}|${cfg.eq.body?.t || ''}|${cfg.eq.gloves?.t || ''}|${cfg.eq.legs?.t || ''}|${cfg.eq.feet?.t || ''}|${cfg.eq.head?.t || ''}|${cfg.eq.cloak?.t || ''}|${cfg.eq.over?.t || ''}`;
   const parts: BuiltPart[] = [{ n: body.n, pos: body.pos, nrm: body.nrm, uv: body.uv, ao: body.ao, reg: null, det: null, si: body.si, sw: body.sw, index: body.index, fist: fistData.fist, fistN: fistData.fistN, neckP: body.neckP }];
   const isFoe = Boolean(cfg.look.kind && bundle.foeMeshes[cfg.look.kind]);
   const bm = !isFoe ? (cfg.look.sex === 'f' ? femaleHeightMap(bundle) : maleHeightMap()) : null;
@@ -482,17 +455,14 @@ function buildCachedBipedGeometry(bundle: CharAssetBundle, cfg: BipedPresetConfi
   bipedGeoCache.set(geoKey, entry);
   return entry;
 }
-
 export const hasCachedBipedGeo = (cfg: BipedPresetConfig): boolean => bipedGeoCache.has(getBipedGeoKey(cfg));
 export const prewarmBipedGeo = (bundle: CharAssetBundle, cfg: BipedPresetConfig): void => { buildCachedBipedGeometry(bundle, cfg); };
-
 function solveLeg2Bone(P: Float32Array, side: 'l' | 'r', dz: number, dy: number, L: LegDims): void {
   const { th, sh } = L, Dd = Math.min(Math.hypot(dz, dy), th + sh - 0.002);
   const kneeInt = Math.acos(clamp((th * th + sh * sh - Dd * Dd) / (2 * th * sh), -1, 1));
   const a = Math.atan2(dz, -dy), b = Math.acos(clamp((th * th + Dd * Dd - sh * sh) / (2 * th * Dd), -1, 1));
   P[IX[side + 'Th']] = -(a + b); P[IX[side + 'Sh']] = Math.PI - kneeInt;
 }
-
 export class BipedActor implements CharacterActorHandle {
   public readonly root = new THREE.Group();
   private readonly bundle: CharAssetBundle; private cfg: BipedPresetConfig;
@@ -983,7 +953,6 @@ export class BipedActor implements CharacterActorHandle {
     this.depthMat.dispose(); this.mat.dispose();
   }
 }
-
 export type QuadrupedWalkCycleId = 'natural_4beat' | 'high_step_pasture' | 'diagonal_trot' | 'heavy_ambling_sway' | 'stalking_prowl';
 export interface QuadrupedWalkCycleSpec {
   id: QuadrupedWalkCycleId; label: string; summary: string;
@@ -1013,7 +982,6 @@ export const QUADRUPED_WALK_CYCLES: Record<QuadrupedWalkCycleId, QuadrupedWalkCy
 let activeQuadrupedWalkCycle: QuadrupedWalkCycleId = 'natural_4beat';
 export const getActiveQuadrupedWalkCycle = (): QuadrupedWalkCycleId => activeQuadrupedWalkCycle;
 export function setActiveQuadrupedWalkCycle(id: QuadrupedWalkCycleId): void { if (QUADRUPED_WALK_CYCLES[id]) activeQuadrupedWalkCycle = id; }
-
 interface QuadLegGeom {
   up: string; lo: string; isFront: boolean; upRest: THREE.Vector3;
   dy1: number; dz1: number; dy2: number; dz2: number; L1: number; L2: number; legH: number; a1Rest: number; a2Rest: number;
@@ -1026,7 +994,6 @@ export interface SpiderPresetConfig { scale: number; main: [number, number, numb
 let sharedQuadMat: THREE.MeshStandardMaterial | null = null;
 let sharedSpiderMat: THREE.MeshStandardMaterial | null = null;
 let sharedQuadDepthMat: THREE.MeshDepthMaterial | null = null;
-
 export class QuadrupedActor implements CharacterActorHandle {
   public readonly root = new THREE.Group(); private readonly mesh: THREE.SkinnedMesh;
   private readonly markSkelDirty: () => void; private readonly syncRootMatrices: (a?: THREE.Object3D) => void;
@@ -1165,7 +1132,6 @@ export class QuadrupedActor implements CharacterActorHandle {
   }
   public dispose(): void { this.mesh.skeleton?.dispose(); if (!this.mesh.geometry.userData?.shared) this.mesh.geometry.dispose(); }
 }
-
 export class ArachnidActor implements CharacterActorHandle {
   public readonly root = new THREE.Group(); private readonly mesh: THREE.SkinnedMesh;
   private readonly markSkelDirty: () => void; private readonly syncRootMatrices: (a?: THREE.Object3D) => void;
@@ -1251,7 +1217,6 @@ abstract class BipedDecorator implements CharacterActorHandle {
   public abstract update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void;
   public dispose(): void { this.inner.dispose(); }
 }
-
 export class WingedGargoyleActor extends BipedDecorator {
   public update(dt: number, timeSec: number, worldAnchor: THREE.Object3D, groundFn?: (x: number, z: number) => number): void {
     this.inner.update(dt, timeSec, worldAnchor, groundFn);
@@ -1259,13 +1224,11 @@ export class WingedGargoyleActor extends BipedDecorator {
     this.inner.root.matrixWorldNeedsUpdate = true;
   }
 }
-
 export const WRAITH_BIPED_PRESET: BipedPresetConfig = {
   scale: 1.04, look: { sex: 'f', build: 'slim', hair: 'long' },
   eq: { body: { t: 'robe' }, feet: { t: 'turnshoes' }, head: { t: 'hood' }, cloak: { t: 'hoodedcloak' } },
   colors: { skin: [0.46, 0.68, 0.78], body: [0.22, 0.44, 0.58], legs: [0.16, 0.34, 0.48], feet: [0.18, 0.36, 0.50], hood: [0.18, 0.38, 0.52], cloak: [0.24, 0.50, 0.66], cloak2: [0.55, 0.86, 0.96], trim: [0.62, 0.92, 1.0], eye: [0.85, 0.98, 1.0] },
 };
-
 export class SpectralWraithActor extends BipedDecorator {
   private readonly wisps: THREE.Mesh[] = [];
   private readonly wispGeo = new THREE.OctahedronGeometry(0.055, 0);

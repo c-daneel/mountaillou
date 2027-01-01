@@ -1,6 +1,5 @@
 import type { GroundHazard, WorldZoneData } from '../core/types';
 import { getZonePhysics, HERO_RADIUS } from '../world/WorldPhysics';
-
 export interface GridPoint { x: number; z: number; }
 export const getZoneHeight = (zone: WorldZoneData, x: number, z: number): number => getZonePhysics(zone).groundH(x, z);
 export function getZoneTileType(zone: WorldZoneData, x: number, z: number): number {

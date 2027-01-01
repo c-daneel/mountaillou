@@ -14,13 +14,11 @@ import { CombatGeos, CombatVfxManager, createSheepWispVisual, disposeGroupUnshar
 import { canStepTile, checkLineOfSight, findNearestWalkable, findPathAStar, getZoneHeight, isTileWalkable } from './Pathfinding';
 import type { SceneManager } from './SceneManager';
 import type { WorldStreamer } from './WorldStreamer';
-
 interface HighlightedTile {
   x: number; z: number;
   kind: 'move' | 'combo_clear' | 'combo_hindered' | 'attack_target' | 'telegraph' | 'throw_target' | 'shove_target';
   targetUid?: string;
 }
-
 interface MiniAnim {
   obj: THREE.Object3D; animKey?: string; heroIndex?: number;
   kind: 'hop_walk' | 'melee_lunge' | 'cast_recoil' | 'cast_rise' | 'hit_flinch' | 'topple';
@@ -29,19 +27,16 @@ interface MiniAnim {
   impactFired?: boolean; onImpact?: () => void; onDone?: () => void;
 }
 type EnemyTurnStep = { kind: 'telegraph'; tele: BossTelegraph } | { kind: 'enemy'; uid: string } | { kind: 'finish_round' };
-
 export interface CombatScreenBadge {
   uid: string; name: string; isHero: boolean; hp: number; maxHp: number;
   statusesHtml: string; intentText?: string; bandLabel?: string; bandColor?: string;
   screenX: number; screenY: number; visible: boolean;
 }
-
 const FIRE_OR_RADIANT_IDS = new Set(['cleric_smite', 'cleric_sanctify', 'mage_bolt', 'mage_flare', 'mage_starfall']);
 const STEP_DIRS: ReadonlyArray<readonly [number, number, number]> = [
   [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
   [1, 1, 1.414], [-1, 1, 1.414], [1, -1, 1.414], [-1, -1, 1.414],
 ];
-
 export class CombatController {
   private readonly sceneMgr: SceneManager; private readonly streamer: WorldStreamer; private readonly vfx: CombatVfxManager;
   private highlights: HighlightedTile[] = []; private enemyTurnDueMs = 0; private enemyTurnQueue: EnemyTurnStep[] = [];
@@ -1275,6 +1270,10 @@ export class CombatController {
       defeatedAssets.push(u.asset); defeatedNames.push(u.name); if (u.asset === 'enemy_wicker_fiend') defeatedHollowShepherd = true;
       if (u.def) {
         xp += u.def.xpReward; gold += u.def.goldReward; if (u.def.lootItemId) { gameStore.addItem(u.def.lootItemId, 1); lootItemIds.push(u.def.lootItemId); }
+        else if (u.def.lootPool?.length && Math.random() < (u.def.lootChance ?? 0.35)) {
+          const dropId = u.def.lootPool[Math.floor(Math.random() * u.def.lootPool.length)];
+          gameStore.addItem(dropId, 1); lootItemIds.push(dropId);
+        }
         if (u.asset === 'enemy_skeletal_miner') { gameStore.addItem('mat_roman_silver_ore', 1); lootItemIds.push('mat_roman_silver_ore'); }
         else if (u.asset === 'enemy_coven_warlock' || u.asset === 'enemy_wicker_fiend') { gameStore.addItem('mat_black_hearth_ember', 1); lootItemIds.push('mat_black_hearth_ember'); }
       }

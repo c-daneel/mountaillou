@@ -1,20 +1,17 @@
 import { gameStore } from './gameState';
 import type { DialogueNode, DialogueTree, GameLanguage, LocaleBundle, LocalesData, LoreBook, QuestDef, SoundtrackTrack } from './types';
-
 export interface LanguageOptionDef { id: GameLanguage; flag: string; short: string; label: string; era: string; desc: string; }
 export const LANGUAGE_DEFS: LanguageOptionDef[] = [
   { id: 'en', flag: '🇬🇧', short: 'English', label: 'English (Modern)', era: 'Modern Default', desc: 'Original modern English chronicle, dialogues, codex books & interface.' },
   { id: 'enm', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', short: 'Middle Englisshe', label: 'Middle Englisshe (c. 1300)', era: 'Edward I Era • c. 1300', desc: 'Early 14th-century Middle English wiþ þorn (þ), -eþ verb forms & c. 1300 vocabulary.' },
   { id: 'oci', flag: '☀️', short: 'Occitan (1300)', label: 'Lenga d’Òc / Occitan (c. 1300)', era: 'Pays d’Aillou • c. 1300', desc: 'Medieval Languedocian-Foixian Occitan of Montaillou & Bishop Fournier’s register.' },
 ];
-
 type CompiledPattern = [RegExp, string];
 let localesStore: LocalesData | null = null;
 const compiledPatterns: Record<'enm' | 'oci', CompiledPattern[]> = { enm: [], oci: [] };
 const origTextMap = new WeakMap<Text, string>(), lastTextOut = new WeakMap<Text, string>();
 const origAttrMap = new WeakMap<Element, Record<string, string>>(), lastAttrOut = new WeakMap<Element, Record<string, string>>();
 const TR_ATTRS = ['title', 'aria-label', 'placeholder'] as const;
-
 export function initLocales(data: LocalesData): void {
   localesStore = data;
   for (const code of ['enm', 'oci'] as const) {
@@ -24,7 +21,6 @@ export function initLocales(data: LocalesData): void {
 export function getLocalesData(): LocalesData | null { return localesStore; }
 export function getLang(): GameLanguage { return gameStore.state.settings.language || 'en'; }
 function getBundle(lang = getLang()): LocaleBundle | null { return lang === 'en' || !localesStore ? null : localesStore[lang] ?? null; }
-
 function applyPatterns(s: string, lang: 'enm' | 'oci', depth: number): string | null {
   for (const [re, tpl] of compiledPatterns[lang]) {
     const m = re.exec(s);
@@ -37,7 +33,6 @@ function applyPatterns(s: string, lang: 'enm' | 'oci', depth: number): string | 
   }
   return null;
 }
-
 function trInner(raw: string, lang: 'enm' | 'oci', depth: number): string {
   const b = localesStore?.[lang];
   if (!b) return raw;
@@ -75,12 +70,10 @@ function trInner(raw: string, lang: 'enm' | 'oci', depth: number): string {
   }
   return raw;
 }
-
 export function trText(raw: string, lang = getLang()): string {
   if (!raw || lang === 'en' || !localesStore) return raw;
   return trInner(raw, lang, 0);
 }
-
 export function trQuest(q: QuestDef, lang = getLang()): QuestDef {
   const loc = getBundle(lang)?.quests[q.id];
   return loc ? { ...q, ...loc } : q;
@@ -142,7 +135,6 @@ export function trDialogueView(tree: DialogueTree, nodeId: string, node: Dialogu
     choices: node.choices.map((c) => ({ label: trText(c.label, lang), tag: c.tag ? trText(c.tag, lang) : undefined })),
   };
 }
-
 export function localizeDom(root: ParentNode | null | undefined, lang = getLang()): void {
   if (!root || typeof document === 'undefined') return;
   const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);

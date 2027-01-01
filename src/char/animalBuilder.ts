@@ -1,37 +1,30 @@
 import * as THREE from 'three';
 import type { QuadrupedPresetConfig, SpiderPresetConfig } from './characterActor';
-
 export type RGB3 = [number, number, number];
 export interface BuiltAnimal {
   geometry: THREE.BufferGeometry; bones: THREE.Bone[];
   boneMap: Record<string, THREE.Bone>; rest: Record<string, THREE.Vector3>;
 }
-
 const BONE_NAMES = ['root', 'body', 'neck', 'head', 'jaw', 'tail', 'lf', 'lf2', 'rf', 'rf2', 'lb', 'lb2', 'rb', 'rb2'] as const;
 const BI: Record<string, number> = Object.fromEntries(BONE_NAMES.map((n, i) => [n, i]));
 const BONE_PARENT: Record<string, string | null> = {
   root: null, body: 'root', neck: 'body', head: 'neck', jaw: 'head', tail: 'body',
   lf: 'body', lf2: 'lf', rf: 'body', rf2: 'rf', lb: 'body', lb2: 'lb', rb: 'body', rb2: 'rb',
 };
-
 const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 const mix3 = (a: RGB3, b: RGB3, t: number): RGB3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const mul3 = (c: RGB3, k: number): RGB3 => [clamp(c[0] * k, 0, 1), clamp(c[1] * k, 0, 1), clamp(c[2] * k, 0, 1)];
 const srgb = (c: RGB3): RGB3 => c.map((v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))) as RGB3;
-
 type V3 = [number, number, number]; type WList = Array<[number, number]>;
 type CoatFn = (x: number, y: number, z: number, sa: number, ca: number, t: number, base: RGB3) => RGB3;
 interface RingOpts { yBias?: number; ridge?: number; bump?: number; slab?: number; keel?: number; }
 interface RingSpec extends RingOpts { c: V3; rx: number; ry: number; col: RGB3; w: WList; }
-
 const rg = (y: number, z: number, rx: number, ry: number, col: RGB3, w: WList, opt?: RingOpts): RingSpec => ({ c: [0, y, z], rx, ry, col, w, ...opt });
 const quadBp = (body: V3, neck: V3, head: V3, jaw: V3, tail: V3, f: V3, f2: [number, number], bk: V3, bk2: [number, number]): Record<string, V3> => ({
   body, neck, head, jaw, tail, lf: f, lf2: [f[0], f2[0], f2[1]], rf: [-f[0], f[1], f[2]], rf2: [-f[0], f2[0], f2[1]], lb: bk, lb2: [bk[0], bk2[0], bk2[1]], rb: [-bk[0], bk[1], bk[2]], rb2: [-bk[0], bk2[0], bk2[1]],
 });
-
 class AnimalMeshBuilder {
   private pos: number[] = []; private col: number[] = []; private si: number[] = []; private sw: number[] = []; private idx: number[] = [];
-
   private pushV(x: number, y: number, z: number, c: RGB3, w: WList, ao = 1): number {
     const id = this.pos.length / 3, grain = 0.93 + 0.05 * Math.sin(x * 46 + z * 28) + 0.03 * Math.cos(y * 54 - z * 34), lc = srgb(mul3(c, ao * grain));
     this.pos.push(x, y, z); this.col.push(lc[0], lc[1], lc[2]);
@@ -42,7 +35,6 @@ class AnimalMeshBuilder {
     }
     return id;
   }
-
   public loft(rings: RingSpec[], segs = 20, bellyCol?: RGB3, backCol?: RGB3, coatFn?: CoatFn): void {
     const cap0 = rings[0], cap1 = rings[rings.length - 1], nR = Math.max(1, rings.length - 1);
     const vStart = this.pushV(cap0.c[0], cap0.c[1], cap0.c[2], cap0.col, cap0.w, 0.88), ringBase = this.pos.length / 3;
@@ -75,7 +67,6 @@ class AnimalMeshBuilder {
       const s2 = (s + 1) % segs; if (flip) this.idx.push(a0 + s, b0 + s, a0 + s2, a0 + s2, b0 + s, b0 + s2); else this.idx.push(a0 + s, a0 + s2, b0 + s, a0 + s2, b0 + s2, b0 + s);
     }
   }
-
   public leg(side: number, xAbs: number, hipY: number, z: number, kneeY: number, hockZ: number, rTop: number, rKnee: number, rAnkle: number, pawLen: number, pawW: number, pawH: number, topCol: RGB3, loCol: RGB3, footCol: RGB3, isHind: boolean, footKind: 'hoof' | 'paw', claws = 0): void {
     const x = side * xAbs, segs = 12, midCol = mix3(topCol, loCol, 0.52), up = isHind ? (side > 0 ? BI.lb : BI.rb) : (side > 0 ? BI.lf : BI.rf), lo = isHind ? (side > 0 ? BI.lb2 : BI.rb2) : (side > 0 ? BI.lf2 : BI.rf2);
     const fetY = Math.min(kneeY * 0.58, Math.max(pawH * 1.36, pawH + 0.015)), jSpanUp = Math.min(rKnee * 0.70, (hipY - kneeY) * 0.24), jSpanLo = Math.min(rKnee * 0.66, (kneeY - fetY) * 0.28);
@@ -112,7 +103,6 @@ class AnimalMeshBuilder {
       }
     }
   }
-
   public blob(cx: number, cy: number, cz: number, rx: number, ry: number, rz: number, col: RGB3, w: WList, segU = 12, segV = 8, rotX = 0, rotY = 0, rotZ = 0, aoBase = 0.96, bump = 0): void {
     const e = new THREE.Euler(rotX, rotY, rotZ), v = new THREE.Vector3(), base = this.pos.length / 3;
     for (let j = 0; j <= segV; j++) for (let i = 0, phi = (j / segV) * Math.PI, sp = Math.sin(phi), cp = Math.cos(phi); i < segU; i++) {
@@ -122,7 +112,6 @@ class AnimalMeshBuilder {
     }
     for (let j = 0; j < segV; j++) for (let i = 0; i < segU; i++) { const i2 = (i + 1) % segU, a = base + j * segU + i, b = base + j * segU + i2, c = base + (j + 1) * segU + i, d = base + (j + 1) * segU + i2; this.idx.push(a, b, c, b, d, c); }
   }
-
   public cone(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r0: number, r1: number, col0: RGB3, col1: RGB3, w: WList, segs = 7, flatX = 1): void {
     const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, len = Math.hypot(dx, dy, dz) || 1, tx = dx / len, ty = dy / len, tz = dz / len, ax = Math.abs(ty) > 0.92 ? 1 : 0, ay = Math.abs(ty) > 0.92 ? 0 : 1;
     let ux = ay * tz, uy = -ax * tz, uz = ax * ty - ay * tx; const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
@@ -135,7 +124,6 @@ class AnimalMeshBuilder {
     for (let r = 0; r < rings; r++) for (let s = 0, a0 = base + r * segs, b0 = a0 + segs; s < segs; s++) { const s2 = (s + 1) % segs; this.idx.push(a0 + s, a0 + s2, b0 + s, a0 + s2, b0 + s2, b0 + s); }
     for (let s = 0; s < segs; s++) this.idx.push(last + s, last + (s + 1) % segs, tip);
   }
-
   public eye(s: number, x: number, y: number, z: number, r: number, iris: RGB3, brow: RGB3, w: WList, goatPupil = false): void {
     const dark: RGB3 = [0.05, 0.04, 0.04], glint: RGB3 = [0.98, 0.98, 1.0];
     this.blob(s * x * 0.98, y + r * 1.15, z - r * 0.25, r * 1.75, r * 0.85, r * 1.95, brow, w, 8, 5, 0.14, s * 0.24, -s * 0.16);
@@ -161,13 +149,11 @@ class AnimalMeshBuilder {
     geo.setIndex(this.idx); geo.computeVertexNormals(); geo.computeBoundingSphere(); return geo;
   }
 }
-
 const animalGeoCache = new Map<string, { geometry: THREE.BufferGeometry; bp: Record<string, V3> }>();
 const spiderGeoCache = new Map<string, { geometry: THREE.BufferGeometry; abs: Record<string, V3> }>();
 export const hasCachedAnimalGeo = (cfg: QuadrupedPresetConfig): boolean => animalGeoCache.has(JSON.stringify(cfg));
 export const hasCachedSpiderGeo = (cfg: SpiderPresetConfig): boolean => spiderGeoCache.has(JSON.stringify(cfg));
 let _lastAnimalBp: Record<string, V3> = {};
-
 function makeRig(bp: Record<string, V3>): { bones: THREE.Bone[]; boneMap: Record<string, THREE.Bone>; rest: Record<string, THREE.Vector3> } {
   _lastAnimalBp = bp;
   const abs: Record<string, V3> = { root: [0, 0, 0], ...bp };
@@ -181,7 +167,6 @@ function makeRig(bp: Record<string, V3>): { bones: THREE.Bone[]; boneMap: Record
   }
   return { bones, boneMap, rest };
 }
-
 export function buildProceduralAnimal(cfg: QuadrupedPresetConfig): BuiltAnimal {
   const ck = JSON.stringify(cfg), hit = animalGeoCache.get(ck);
   if (hit) return { geometry: hit.geometry, ...makeRig(hit.bp) };
@@ -190,13 +175,11 @@ export function buildProceduralAnimal(cfg: QuadrupedPresetConfig): BuiltAnimal {
   animalGeoCache.set(ck, { geometry: built.geometry, bp: _lastAnimalBp });
   return built;
 }
-
 function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal {
   const b = new AnimalMeshBuilder();
   const noseCol: RGB3 = [0.08, 0.07, 0.07], hoofCol: RGB3 = [0.13, 0.11, 0.10], ivory: RGB3 = [0.91, 0.86, 0.74];
   const main: RGB3 = cfg.main, dark: RGB3 = cfg.dark, light: RGB3 = cfg.light, innerEar: RGB3 = [0.68, 0.52, 0.50];
   const wB: WList = [[BI.body, 1]], wH: WList = [[BI.head, 1]], wJ: WList = [[BI.jaw, 1]], wT: WList = [[BI.tail, 1]];
-
   if (cfg.kind === 'wolf') {
     const eyeCol: RGB3 = cfg.eye ?? [0.95, 0.68, 0.12], silver = mix3(main, light, 0.45);
     const bp = quadBp([0, 0.62, 0.02], [0, 0.72, 0.36], [0, 0.86, 0.56], [0, 0.81, 0.66], [0, 0.64, -0.44], [0.145, 0.55, 0.29], [0.29, 0.304], [0.148, 0.57, -0.32], [0.30, -0.415]);
@@ -242,7 +225,6 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
     b.blob(0, 0.72, -0.65, 0.070, 0.064, 0.074, dark, wT, 8, 6);
     return { geometry: b.finalize(), ...makeRig(bp) };
   }
-
   if (cfg.kind === 'boar') {
     const snoutPink: RGB3 = [0.54, 0.36, 0.34], eyeCol: RGB3 = cfg.eye ?? [0.76, 0.38, 0.14];
     const bp = quadBp([0, 0.44, 0.02], [0, 0.48, 0.34], [0, 0.46, 0.50], [0, 0.39, 0.58], [0, 0.48, -0.46], [0.148, 0.36, 0.26], [0.17, 0.272], [0.138, 0.36, -0.28], [0.18, -0.342]);
@@ -273,7 +255,6 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
     b.blob(0, 0.31, -0.65, 0.032, 0.042, 0.032, dark, wT, 8, 5, 0, 0, 0, 0.94, 0.08);
     return { geometry: b.finalize(), ...makeRig(bp) };
   }
-
   if (cfg.kind === 'squirrel') {
     const bp = quadBp([0, 0.18, -0.01], [0, 0.21, 0.15], [0, 0.235, 0.24], [0, 0.195, 0.30], [0, 0.18, -0.19], [0.068, 0.15, 0.12], [0.075, 0.130], [0.084, 0.165, -0.12], [0.082, -0.146]);
     b.loft([
@@ -297,7 +278,6 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
     ] as const) b.blob(0, y, z, rx, ry, rz, col, wT, 12, 7, 0.15, 0, 0, 0.96, 0.08);
     return { geometry: b.finalize(), ...makeRig(bp) };
   }
-
   if (cfg.kind === 'rat') {
     const pink: RGB3 = [0.76, 0.52, 0.54], eyeCol: RGB3 = cfg.eye ?? [0.12, 0.07, 0.06], isPlague = eyeCol[1] > 0.5;
     const bp = quadBp([0, 0.21, -0.02], [0, 0.21, 0.24], [0, 0.20, 0.36], [0, 0.15, 0.43], [0, 0.19, -0.30], [0.086, 0.16, 0.16], [0.08, 0.170], [0.100, 0.17, -0.16], [0.082, -0.210]);
@@ -325,7 +305,6 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
     ], 10, undefined, undefined, tailCoat);
     return { geometry: b.finalize(), ...makeRig(bp) };
   }
-
   if (cfg.kind === 'deer') {
     const bone: RGB3 = [0.73, 0.64, 0.49], tipBone: RGB3 = [0.89, 0.84, 0.72], maneCol = mix3(dark, main, 0.28);
     const bp = quadBp([0, 0.76, 0.0], [0, 0.96, 0.36], [0, 1.16, 0.50], [0, 1.10, 0.58], [0, 0.78, -0.46], [0.114, 0.68, 0.27], [0.36, 0.284], [0.120, 0.70, -0.32], [0.37, -0.412]);
@@ -436,7 +415,6 @@ function buildProceduralAnimalUncached(cfg: QuadrupedPresetConfig): BuiltAnimal 
   b.loft([rg(0.48, -0.36, 0.062, 0.060, main, [[BI.body, 0.35], [BI.tail, 0.65]], { bump: 0.045 }), rg(0.42, -0.45, 0.056, 0.054, light, wT, { bump: 0.045 }), rg(0.35, -0.49, 0.034, 0.032, main, wT)], 12);
   return { geometry: b.finalize(), ...makeRig(bp) };
 }
-
 const SPIDER_BONES = ['root', 'body', 'abdomen', 'head', 'l1', 'l1b', 'l2', 'l2b', 'l3', 'l3b', 'l4', 'l4b', 'r1', 'r1b', 'r2', 'r2b', 'r3', 'r3b', 'r4', 'r4b'] as const;
 const SBI: Record<string, number> = Object.fromEntries(SPIDER_BONES.map((n, i) => [n, i]));
 const SPIDER_PARENTS: Record<string, string | null> = {
@@ -444,7 +422,6 @@ const SPIDER_PARENTS: Record<string, string | null> = {
   l1: 'body', l1b: 'l1', l2: 'body', l2b: 'l2', l3: 'body', l3b: 'l3', l4: 'body', l4b: 'l4',
   r1: 'body', r1b: 'r1', r2: 'body', r2b: 'r2', r3: 'body', r3b: 'r3', r4: 'body', r4b: 'r4',
 };
-
 function makeSpiderRig(abs: Record<string, V3>) {
   const bones: THREE.Bone[] = [], boneMap: Record<string, THREE.Bone> = {}, rest: Record<string, THREE.Vector3> = {};
   for (const name of SPIDER_BONES) { const bn = new THREE.Bone(); bn.name = name; bones.push(bn); boneMap[name] = bn; }
@@ -455,7 +432,6 @@ function makeSpiderRig(abs: Record<string, V3>) {
   }
   return { bones, boneMap, rest };
 }
-
 export function buildProceduralSpider(cfg: SpiderPresetConfig): BuiltAnimal {
   const ck = JSON.stringify(cfg), hit = spiderGeoCache.get(ck);
   if (hit) return { geometry: hit.geometry, ...makeSpiderRig(hit.abs) };

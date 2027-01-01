@@ -1,15 +1,13 @@
 import type { BodyData, CharacterLook } from './charAssets';
 import { smoothstep } from './charAssets';
 import { armorSpec, BI, CAPE, CAPE_T, CLOAKS, type CloakSpec, DET, MALE_SHAPE, REG } from './rigDefs';
-
-export interface OutfitEquipment { body?: { t: string }; legs?: { t: string }; feet?: { t: string }; head?: { t: string }; cloak?: { t: string }; over?: { t: string }; }
+export interface OutfitEquipment { body?: { t: string }; gloves?: { t: string }; legs?: { t: string }; feet?: { t: string }; head?: { t: string }; cloak?: { t: string }; over?: { t: string }; }
 export interface BuiltPart {
   n: number; pos: Float32Array; nrm: Float32Array; uv: Float32Array; ao: Float32Array | Uint8Array;
   reg: Float32Array | null; det: Float32Array | null; col?: Float32Array; si: Uint16Array | Uint8Array;
   sw: Float32Array | Uint8Array; index: Uint32Array | Uint16Array; fist?: Float32Array; fistN?: Float32Array; neckP?: Float32Array;
 }
 export interface OutfitBuildResult { parts: BuiltPart[]; hide: Set<number>; hoseTop: number | null; cape: { rest: Float32Array; NR: number; NC: number } | null; }
-
 const TORSO = new Set<number>([BI.hips, BI.spine, BI.chest]), LEGS = new Set<number>([BI.hips, BI.lTh, BI.rTh, BI.lSh, BI.rSh]);
 const ALL_B = new Set<number>([...LEGS, ...TORSO]), TORSO_W = new Set<number>([BI.hips, BI.spine, BI.chest, BI.lTh, BI.rTh]);
 const UPPER_ARMS = new Set<number>([BI.hips, BI.spine, BI.chest, BI.lUA, BI.rUA, BI.lTh, BI.rTh]);
@@ -22,7 +20,6 @@ const norm3 = (a: number[]) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; re
 const dot3 = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const se = (t: number, n: number) => Math.sign(t) * Math.pow(Math.abs(t), 2 / n);
 interface Corner { p: number[]; n: number[]; ao: number; w: Array<[number, number]>; b0: number; g: number[]; }
-
 class Piece {
   p: number[] = []; u: number[] = []; ao: number[] = []; reg: number[] = []; det: number[] = [];
   si: number[] = []; sw: number[] = []; i: number[] = []; col: number[] = []; n: number[] = [];
@@ -221,7 +218,6 @@ function neckBand(pc: Piece, body: BodyData, h: number, t0: number, t1: number, 
     const top = edgeOf(clipPoly(cs, 0), 1); if (top) emitRim(pc, top[0], top[1], 0.002, t1, reg, det);
   }
 }
-
 function clothGrid(pc: Piece, grid: number[][][], reg: (j: number, i: number) => number, det: number, weights: (x: number, y: number, z: number) => Array<[number, number]>, ao: (j: number) => number, cz: number, us = 1, vs = 1): void {
   const J = grid.length, I = grid[0].length, ids = new Map<string, number>();
   const nrm = (j: number, i: number) => {
@@ -263,7 +259,6 @@ function drapePanel(pc: Piece, body: BodyData, top: number, hem: number, th0: nu
   const regFn = o.regFn ?? (() => o.reg ?? REG.trim);
   clothGrid(pc, rows, (j, i) => regFn(j, i, rows.length - 1, seg), o.det ?? DET.cloth, drapeWeights, (j) => (j === 0 ? 0.80 : 0.94), cz);
 }
-
 function buildCuirass(pc: Piece, body: BodyData, heavy: boolean): void {
   const SEG = 28, ys = [1.545, 1.48, 1.40, 1.31, 1.24, 1.21, 1.13, 1.045], cz = hullRing(body, 1.32, TORSO, SEG)?.cz ?? 0, rows: number[][][] = [];
   for (let j = 0; j < ys.length; j++) {
@@ -283,13 +278,22 @@ function buildFauldsAndTassets(pc: Piece, body: BodyData, heavy: boolean, hasTab
   const D = Math.PI / 180;
   for (const s of [-1, 1]) drapePanel(pc, body, 0.905, heavy ? 0.67 : 0.71, s > 0 ? 22 * D : -76 * D, s > 0 ? 76 * D : -22 * D, { off: heavy ? 0.042 : 0.036, flare: 0.020, det: DET.plate, seg: 6, regFn: (j, i, J, I) => (heavy && (j === J - 1 || i === 0 || i === I - 1) ? REG.brass : REG.metal) });
 }
-function buildArmoredArms(pc: Piece, body: BodyData, sh: number, shDy: number, plate: boolean, heavy: boolean, sleeveT = 0): void {
-  const regMain = plate ? REG.metal : REG.leather, detMain = plate ? DET.plate : DET.leather;
-  const bracerT = plate ? (heavy ? 0.018 : 0.016) : 0.018;
-  shell(pc, body, FOREARMS, plate ? 0.965 : 0.985, plate ? 1.185 : 1.165, bracerT, regMain, detMain, false, true, sleeveT > 0 ? sleeveT - 0.001 : 0.002);
-  shell(pc, body, FOREARMS, plate ? 0.973 : 0.968, 1.028, bracerT + (plate ? 0.005 : 0.004), heavy ? REG.brass : regMain, heavy ? DET.brass : detMain, false, false, bracerT - 0.001);
-  shell(pc, body, HANDS, 0.885, 0.985, plate ? 0.009 : 0.007, regMain, detMain, false, false);
-  if (!plate) return;
+function buildGlovesPiece(pc: Piece, body: BodyData, gType: string, sleeveT = 0): void {
+  const rimLo = sleeveT > 0 ? sleeveT - 0.001 : 0.002;
+  if (gType === 'clothcuffs') {
+    const t = Math.max(0.016, sleeveT + 0.006);
+    shell(pc, body, FOREARMS, 0.97, 1.055, t, REG.glove, DET.cloth, false, true, rimLo);
+    shell(pc, body, HANDS, 0.915, 0.985, 0.006, REG.gloveTrim, DET.cloth, false, false);
+    return;
+  }
+  const plate = gType === 'platevambraces' || gType === 'heavygauntlets', heavy = gType === 'heavygauntlets';
+  const detMain = plate ? DET.plate : DET.leather;
+  const bracerT = Math.max(plate ? (heavy ? 0.018 : 0.016) : 0.018, sleeveT > 0 ? sleeveT + 0.0055 : 0);
+  shell(pc, body, FOREARMS, plate ? 0.965 : 0.985, plate ? 1.182 : 1.160, bracerT, REG.glove, detMain, false, true, rimLo);
+  shell(pc, body, FOREARMS, plate ? 0.973 : 0.968, 1.028, bracerT + 0.0055, heavy || !plate ? REG.gloveTrim : REG.glove, heavy ? DET.brass : detMain, false, false, bracerT - 0.001);
+  shell(pc, body, HANDS, 0.885, 0.985, plate ? 0.009 : 0.007, REG.glove, detMain, false, false);
+}
+function buildPlateUpperArms(pc: Piece, body: BodyData, sh: number, shDy: number, heavy: boolean): void {
   shell(pc, body, ARM_ONLY_UPPER, 1.235, 1.348, heavy ? 0.019 : 0.017, REG.metal, DET.plate, false, false, heavy ? 0.011 : 0.010);
   const { pos: P, si: S } = body, D = Math.PI / 180;
   for (const s of [1, -1]) {
@@ -314,7 +318,6 @@ function buildArmoredArms(pc: Piece, body: BodyData, sh: number, shDy: number, p
     clothGrid(pc, wRows, () => (heavy ? REG.brass : REG.body), heavy ? DET.brass : DET.plate, wts, () => 0.94, cz);
   }
 }
-
 function buildPauldrons(pc: Piece, body: BodyData, sh: number, shDy: number, tier: 1 | 2 | 3, hasCloak: boolean): void {
   const { pos: P, si: S } = body, D = Math.PI / 180, NI = 14, lames = tier + 1;
   for (const s of [1, -1]) {
@@ -352,7 +355,6 @@ function buildPauldrons(pc: Piece, body: BodyData, sh: number, shDy: number, tie
     if (tier === 3 && !hasCloak) box(pc, [s * (topX + 0.006), topY + 0.016, cz - 0.002], [0.008, 0.022, 0.036], BI.chest, REG.metal, DET.plate);
   }
 }
-
 function buildChestBaldric(pc: Piece, body: BodyData, off = 0.042): void {
   const SEG = 24, cz = hullRing(body, 1.30, TORSO, SEG)?.cz ?? 0, N = 13, rows: number[][][] = [];
   for (let k = 0; k <= N; k++) {
@@ -367,7 +369,6 @@ function buildChestBaldric(pc: Piece, body: BodyData, off = 0.042): void {
   }
   if (rows.length >= 2) { clothGrid(pc, rows, () => REG.leather, DET.leather, drapeWeights, () => 0.94, cz); const mid = rows[Math.floor(rows.length * 0.42)][2]; box(pc, [mid[0], mid[1], mid[2] + 0.007], [0.024, 0.024, 0.009], BI.chest, REG.brass, DET.brass); }
 }
-
 function cloakPad(eq: OutfitEquipment, y: number): number {
   const as = armorSpec(eq.body?.t), ov = eq.over?.t;
   let p = y > 1.57 ? 0.015 : y > 1.5 ? 0.032 - ((y - 1.5) / 0.07) * 0.017 : 0.032;
@@ -380,7 +381,6 @@ function cloakPad(eq: OutfitEquipment, y: number): number {
   }
   return p;
 }
-
 function cloakMantle(pc: Piece, body: BodyData, C: CloakSpec, eq: OutfitEquipment): { y: number; z: number } {
   const { pos: P, si: S, sw: W, neck: nk } = body, B = body.neckP || P, MANT = new Set<number>([BI.chest, BI.spine, BI.lUA, BI.rUA]);
   const as = armorSpec(eq.body?.t), shirtT = as.shirtT, hCol = C.collar === 'band' || C.collar === 'trim' || C.collar === 'wrap' ? 0.026 : 0.018;
@@ -405,7 +405,6 @@ function cloakMantle(pc: Piece, body: BodyData, C: CloakSpec, eq: OutfitEquipmen
   }
   return { y: cy, z: czClasp > -8 ? czClasp + shirtT + 0.015 : 0.095 };
 }
-
 function capePanel(pc: Piece, body: BodyData, capeBase: number, C: CloakSpec, eq: OutfitEquipment): void {
   const { NC, NR } = CAPE, { pos: P, si: S, n } = body, hem = C.hem;
   const ARM = new Set<number>([BI.lUA, BI.rUA, BI.lFA, BI.rFA, BI.lHand, BI.rHand, BI.head]);
@@ -479,7 +478,6 @@ function capePanel(pc: Piece, body: BodyData, capeBase: number, C: CloakSpec, eq
   }
   pc.cape = { rest, NR, NC };
 }
-
 function headBounds(body: BodyData): { maxY: number; maxX: number; minZ: number; maxZ: number; cy: number; cz: number } {
   const { pos: P, si: S } = body; let maxY = 1.84, maxX = 0.088, minZ = -0.095, maxZ = 0.132;
   for (let v = 0; v < body.n; v++) {
@@ -562,7 +560,6 @@ function buildWimple(pc: Piece, body: BodyData, eq: OutfitEquipment): void {
   }
   clothGrid(pc, barbRows, () => REG.hood, DET.cloth, wts, () => 0.90, cz);
 }
-
 function hoodCapelet(pc: Piece, body: BodyData, eq: OutfitEquipment): void {
   const B = body.neckP || body.pos, { si: S, sw: W, neck: nk } = body, MANT = new Set<number>([BI.chest, BI.spine, BI.lUA, BI.rUA, BI.head]);
   const as = armorSpec(eq.body?.t), shirtT = as.shirtT, up = nk && body.neckF ? buildNeckUpperField(body, 0.048, 0.032) : null, G = new Array<number[]>(body.n);
@@ -577,19 +574,18 @@ function hoodCapelet(pc: Piece, body: BodyData, eq: OutfitEquipment): void {
   const offAt = (c: Corner) => shirtT + 0.011 + (as.collar && c.p[1] > 1.54 ? 0.005 * smoothstep(1.53, 1.59, c.p[1]) : 0);
   emitClippedTris(pc, body, g, offAt, REG.hood, DET.cloth, shirtT + 0.002);
 }
-
 function cloakGarment(pc: Piece, body: BodyData, cloakKey: string, eq: OutfitEquipment, capeBase: number | null): void {
   const C = CLOAKS[cloakKey]; if (!C) return;
   if (capeBase !== null) capePanel(pc, body, capeBase, C, eq);
   const clasp = cloakMantle(pc, body, C, eq), D = Math.PI / 180, SEG = 48, cz = hullRing(body, 1.35, TORSO, SEG)?.cz ?? 0;
   if (C.collar === 'fur') {
-    const MANT = new Set<number>([BI.chest, BI.spine, BI.lUA, BI.rUA, BI.head]), weights = skinNear(body, new Set<number>([BI.chest, BI.spine, BI.lUA, BI.rUA]), 0.11);
+    const MANT = new Set<number>([BI.chest, BI.spine, BI.lUA, BI.rUA, BI.head]), weights = skinNear(body, new Set<number>([BI.chest, BI.spine, BI.lUA, BI.rUA]), 0.11), pPad = armorSpec(eq.body?.t).pauldron, pExtra = pPad >= 2 ? 0.024 : pPad === 1 ? 0.014 : 0;
     const spec: Array<[number, number, number]> = [[1.622, 0.016, 0], [1.600, 0.042, 0.18], [1.568, 0.054, 0.42], [1.522, 0.050, 0.70], [1.462, 0.032, 0.96]], rows: number[][][] = [];
     for (let j = 0; j < spec.length; j++) {
       const [y, o, k] = spec[j], h = hullRing(body, y, MANT, SEG, cz, 0.028); if (!h) continue;
       const A = (24 + 26 * k) * D, row: number[][] = [];
       for (let i = 0; i <= 28; i++) {
-        const th = A + ((Math.PI * 2 - 2 * A) * i) / 28, i0 = Math.floor(((th / (Math.PI * 2)) * SEG) % SEG), rr = h.rad[i0] + cloakPad(eq, y) * 0.78 + o + (j >= 3 ? (i % 2 ? 0.012 : -0.006) : 0);
+        const th = A + ((Math.PI * 2 - 2 * A) * i) / 28, i0 = Math.floor(((th / (Math.PI * 2)) * SEG) % SEG), rr = h.rad[i0] + cloakPad(eq, y) * 0.78 + pExtra * Math.sin(th) ** 2 + o + (j >= 3 ? (i % 2 ? 0.012 : -0.006) : 0);
         row.push([Math.sin(th) * rr, y + (j === spec.length - 1 ? (hash(i * 2.3) - 0.5) * 0.028 - (i % 2 ? 0.016 : 0) : 0), cz + Math.cos(th) * rr, th]);
       }
       rows.push(row);
@@ -608,7 +604,6 @@ function cloakGarment(pc: Piece, body: BodyData, cloakKey: string, eq: OutfitEqu
   for (const s of [-1, 1]) dome(pc, [s * 0.025, clasp.y, clasp.z - 0.003], [0.017, 0.017, 0.008], BI.chest, rg, dt, 1.5, 'z');
   box(pc, [0, clasp.y, clasp.z + 0.004], [0.026, 0.004, 0.003], BI.chest, rg, dt);
 }
-
 // ---------------- Sculpted Closed-Toe 3D Footwear (ZERO bare toes!) ----------------
 interface ShoeSpec { top: [number, number]; pad: number; toe: number; sole: number; heel: number; rim: number; out: number; strap?: boolean; det?: number; sabaton?: boolean; }
 const SHOE: Record<string, ShoeSpec> = {
@@ -618,7 +613,6 @@ const SHOE: Record<string, ShoeSpec> = {
   sabatons: { top: [0.335, 0.308], pad: 0.012, toe: 0.024, sole: 0.020, heel: 0.012, rim: 0.036, out: 0.007, det: DET.plate, sabaton: true },
 };
 const SHOE_SEG = 10;
-
 function tube(pc: Piece, rings: number[][][], reg: number, det: number, wts: (p: number[]) => Array<[number, number]>, ao: (j: number) => number, close: [number | false, number | false] = [false, false]): void {
   const R = rings.length, M = rings[0].length, C = rings.map((r) => [0, 1, 2].map((k) => r.reduce((s, p) => s + p[k], 0) / M));
   const N = rings.map((r, j) => r.map((_p, i) => norm3(cross3(sub3(r[(i + 1) % M], r[(i + M - 1) % M]), sub3(rings[Math.min(R - 1, j + 1)][i], rings[Math.max(0, j - 1)][i])))));
@@ -641,7 +635,6 @@ function tube(pc: Piece, rings: number[][][], reg: number, det: number, wts: (p:
     pos[m] = c; nrm[m] = n; for (let i = 0; i < M; i++) tri(m, ids[j][i], ids[j][i + 1]);
   }
 }
-
 function legHull(body: BodyData, yc: number, bone: number, seg: number): { cx: number; cz: number; rad: Float32Array } | null {
   const { pos: P, si: S, index: I } = body, pts: Array<[number, number]> = [];
   for (let k = 0; k < I.length; k += 3) for (let e = 0; e < 3; e++) {
@@ -651,7 +644,6 @@ function legHull(body: BodyData, yc: number, bone: number, seg: number): { cx: n
   }
   return pts.length < 8 ? null : sampleConvexHull(pts, seg, Math.PI);
 }
-
 function shoe(pc: Piece, body: BodyData, o: ShoeSpec, bone: number, thigh: number, side: number): void {
   const { pos: P, si: S, index: I } = body, CAP = 0.074, M = SHOE_SEG, vs: number[] = [];
   let y0 = 9, z0 = 9, z1 = -9;
@@ -680,16 +672,16 @@ function shoe(pc: Piece, body: BodyData, o: ShoeSpec, bone: number, thigh: numbe
     for (let i = 0; i < m; i++) { const th = Math.PI + (i / m) * Math.PI * 2, s = Math.sin(th), c = Math.cos(th); r.push(c > 0 ? [q.cx + a * se(s, nt), yk + (yhi - yk) * se(c, nt), q.z] : [q.cx + a * se(s, nb), yk + (yk - ylo) * se(c, nb), q.z]); }
     return r;
   };
-  const sd = o.det ?? DET.leather, upperReg = o.sabaton ? REG.metal : REG.feet;
+  const sd = o.det ?? DET.leather, upperReg = o.sabaton ? REG.bootMetal : REG.feet;
   tube(pc, up.map((q) => ring(q, q.a, yb, yb + q.h, 2.1, 5, 0.3)), upperReg, sd, foot, () => 0.95, [pad * 0.2, o.toe * 0.22]);
   if (o.sabaton) for (const uLame of [0.40, 0.58, 0.76]) {
     const q = up.find((x) => x.u >= uLame); if (!q) continue;
-    tube(pc, [-0.011, 0, 0.011].map((dz2) => ring({ cx: q.cx, z: q.z + dz2 }, q.a + 0.0045, yb + 0.004, yb + q.h + 0.0045, 2.1, 5, 0.3)), REG.body, DET.plate, foot, (j) => (j === 1 ? 1.0 : 0.84), [false, false]);
+    tube(pc, [-0.011, 0, 0.011].map((dz2) => ring({ cx: q.cx, z: q.z + dz2 }, q.a + 0.0045, yb + 0.004, yb + q.h + 0.0045, 2.1, 5, 0.3)), REG.bootMetal, DET.plate, foot, (j) => (j === 1 ? 1.0 : 0.84), [false, false]);
     box(pc, [q.cx + side * (q.a + 0.005), yb + q.h * 0.55, q.z], [0.004, 0.005, 0.005], bone, REG.brass, DET.brass);
   }
   const ends = <T extends { z: number; a: number }>(rs: T[]) => [{ ...rs[0], z: rs[0].z - 0.004, a: rs[0].a * 0.5 }, ...rs, { ...rs[rs.length - 1], z: rs[rs.length - 1].z + 0.004, a: rs[rs.length - 1].a * 0.5 }];
   const wide = ends(up.map((q) => ({ ...q, a: q.a + 0.004 }))), arch = (u: number) => (u <= HB ? 0 : o.heel * Math.min(1, (u - HB) / 0.02) * (1 - smoothstep(0.47, 0.63, u)));
-  tube(pc, wide.map((q) => ring(q, q.a - 0.001, yb - 0.001, yb + 0.006, 8, 8, 0.5, 8)), o.sabaton ? REG.metal : REG.cuff, o.sabaton ? DET.plate : DET.rope, foot, () => 0.9, [0.002, 0.002]);
+  tube(pc, wide.map((q) => ring(q, q.a - 0.001, yb - 0.001, yb + 0.006, 8, 8, 0.5, 8)), o.sabaton ? REG.bootMetal : REG.cuff, o.sabaton ? DET.plate : DET.rope, foot, () => 0.9, [0.002, 0.002]);
   tube(pc, wide.map((q) => ring(q, q.a, yb - o.sole + arch(q.u), yb - 0.0005, 8, 8, 0.5, 8)), REG.feet, DET.sole, foot, () => 0.78, [0.002, 0.002]);
   if (o.strap) {
     const q = up.find((x) => x.u >= 0.45);
@@ -711,17 +703,15 @@ function shoe(pc: Piece, body: BodyData, o: ShoeSpec, bone: number, thigh: numbe
     for (const y of hs) { const q = hull(y); if (q) rings.push(shaft(q, y, tapered)); }
     tube(pc, rings, upperReg, sd, (p) => legW(p[0], p[1], p[2]), () => 0.95);
     const at = (dy: number) => (i: number) => tb + (tf - tb) * slant(i) + dy;
-    tube(pc, [shaft(top, at(0.001), () => 0.003), shaft(top, at(0.004), () => pad + o.out * 0.6), shaft(top, at(-0.004), () => pad + o.out), shaft(top, at(-o.rim), () => pad + o.out), shaft(top, at(-o.rim - 0.004), () => pad - 0.002)], o.sabaton ? REG.metal : REG.cuff, sd, (p) => legW(p[0], p[1], p[2]), (j) => (j === 0 ? 0.72 : 1));
+    tube(pc, [shaft(top, at(0.001), () => 0.003), shaft(top, at(0.004), () => pad + o.out * 0.6), shaft(top, at(-0.004), () => pad + o.out), shaft(top, at(-o.rim), () => pad + o.out), shaft(top, at(-o.rim - 0.004), () => pad - 0.002)], o.sabaton ? REG.bootMetal : REG.cuff, sd, (p) => legW(p[0], p[1], p[2]), (j) => (j === 0 ? 0.72 : 1));
   }
   const hideTop = tb - 0.015, under = (v: number) => P[v * 3] * side > 0 && P[v * 3 + 1] < hideTop && (S[v * 4] === bone || S[v * 4] === thigh);
   for (let k = 0; k < I.length; k += 3) if (under(I[k]) && under(I[k + 1]) && under(I[k + 2])) pc.hide.add(k / 3);
 }
-
 function footwear(pc: Piece, body: BodyData, style: string): void {
   const spec = SHOE[style] ?? SHOE.boots;
   for (const [bone, thigh, side] of [[BI.lSh, BI.lTh, 1], [BI.rSh, BI.rTh, -1]] as const) shoe(pc, body, spec, bone, thigh, side);
 }
-
 export function buildOutfitPieces(body: BodyData, sh: number, thx: number, look: CharacterLook, eq: OutfitEquipment, capeBase: number | null): OutfitBuildResult {
   const shDy = look.sex === 'f' || look.kind ? 0 : MALE_SHAPE.shDrop;
   const pc = new Piece();
@@ -738,45 +728,50 @@ export function buildOutfitPieces(body: BodyData, sh: number, thx: number, look:
   const sleeve = (ylo: number, yhi: number, t: number, det: number, reg: number = REG.body) => { top(UPPER_ARMS, yhi, t, det, reg); shell(pc, body, FOREARMS, ylo, yhi, t, reg, det); };
   const collar = (det: number, h: number, t0 = 0.005, reg: number = REG.body) => { if (eq.head?.t !== 'hood' && body.neck) neckBand(pc, body, h, t0, t0 + 0.01, reg, det); };
   const hasCloak = Boolean(eq.cloak?.t);
-  const bt = eq.body?.t;
+  const bt = eq.body?.t, gt = eq.gloves?.t;
+  let sleeveT = 0;
   switch (bt) {
     case 'ragtunic': skirt(pc, body, 1.03, 0.78, { jag: 0.07, flare: 0.025 }); if (!hasTabard) belt(true); break;
     case 'tunic': skirt(pc, body, 1.03, 0.72); if (!hasTabard) belt(false); break;
     case 'robe':
-      sleeve(1.025, 1.6, 0.009, DET.cloth, REG.body); shell(pc, body, FOREARMS, 0.97, 1.045, 0.016, REG.trim, DET.cloth, false, true, 0.008);
+      sleeveT = 0.009;
+      sleeve(gt && gt !== 'clothcuffs' ? 1.145 : gt === 'clothcuffs' ? 1.025 : 0.995, 1.6, sleeveT, DET.cloth, REG.body);
       skirt(pc, body, 0.56, 0.145, { off: 0.022, flare: 0.06, reg: REG.legs, hide: false }); skirt(pc, body, 1.03, 0.195, { off: 0.036, flare: 0.115, reg: REG.body, trimReg: REG.trim });
       if (!hasTabard) { drapePanel(pc, body, 1.48, 0.27, -12 * Math.PI / 180, 12 * Math.PI / 180, { off: 0.052, flare: 0.148, seg: 4, regFn: (_j, i, _J, I) => (i === 0 || i === I - 1 ? REG.brass : REG.trim) }); belt(false, 0.056); }
       collar(DET.cloth, 0.028, 0.009, REG.trim); break;
     case 'gambeson':
-      sleeve(1.145, 1.6, 0.013, DET.quilt); skirt(pc, body, 1.03, 0.60, { det: DET.quilt, off: 0.028, trimReg: REG.leather });
-      buildArmoredArms(pc, body, sh, shDy, false, false, 0.013); buildChestBaldric(pc, body, 0.046); collar(DET.quilt, 0.034, 0.013); if (!hasTabard) belt(false, 0.028); break;
+      sleeveT = 0.013; sleeve(1.145, 1.6, sleeveT, DET.quilt); skirt(pc, body, 1.03, 0.60, { det: DET.quilt, off: 0.028, trimReg: REG.leather });
+      buildChestBaldric(pc, body, 0.046); collar(DET.quilt, 0.034, 0.013); if (!hasTabard) belt(false, 0.028); break;
     case 'jerkin':
-      sleeve(1.145, 1.56, 0.006, DET.cloth, REG.arms); shell(pc, body, TORSO_W, 0.998, 1.53, 0.013, REG.body, DET.leather, true, false, 0.006);
-      skirt(pc, body, 1.03, 0.76, { det: DET.leather, off: 0.025, trimReg: REG.leather }); buildArmoredArms(pc, body, sh, shDy, false, false, 0.006);
+      sleeveT = 0.006; sleeve(1.145, 1.56, sleeveT, DET.cloth, REG.arms); shell(pc, body, TORSO_W, 0.998, 1.53, 0.013, REG.body, DET.leather, true, false, 0.006);
+      skirt(pc, body, 1.03, 0.76, { det: DET.leather, off: 0.025, trimReg: REG.leather });
       buildChestBaldric(pc, body, 0.042); collar(DET.leather, 0.026, 0.012); if (!hasTabard) belt(false, 0.028); break;
     case 'brigandine':
-      top(UPPER_ARMS, 1.56, 0.011, DET.mail, REG.legs2); shell(pc, body, TORSO_W, 0.998, 1.54, 0.017, REG.body, DET.rivets, true, false, 0.011);
-      skirt(pc, body, 1.03, 0.66, { det: DET.rivets, off: 0.031, trimReg: REG.brass }); buildArmoredArms(pc, body, sh, shDy, false, false);
+      top(UPPER_ARMS, 1.56, 0.011, DET.mail, REG.arms); shell(pc, body, TORSO_W, 0.998, 1.54, 0.017, REG.body, DET.rivets, true, false, 0.011);
+      skirt(pc, body, 1.03, 0.66, { det: DET.rivets, off: 0.031, trimReg: REG.brass });
       buildPauldrons(pc, body, sh, shDy, 1, hasCloak); if (!hasTabard) belt(false, 0.032); break;
     case 'lightplate':
     case 'heavyplate': {
       const hv = bt === 'heavyplate';
-      top(UPPER_ARMS, hv ? 1.60 : 1.58, hv ? 0.012 : 0.011, DET.mail, REG.legs2); buildCuirass(pc, body, hv);
-      skirt(pc, body, 1.03, hv ? 0.64 : 0.68, { reg: REG.legs2, det: DET.mail, off: hv ? 0.022 : 0.020 });
-      buildFauldsAndTassets(pc, body, hv, hasTabard); buildArmoredArms(pc, body, sh, shDy, true, hv);
+      top(UPPER_ARMS, hv ? 1.60 : 1.58, hv ? 0.012 : 0.011, DET.mail, REG.arms); buildCuirass(pc, body, hv);
+      skirt(pc, body, 1.03, hv ? 0.64 : 0.68, { reg: REG.arms, det: DET.mail, off: hv ? 0.022 : 0.020 });
+      buildFauldsAndTassets(pc, body, hv, hasTabard); buildPlateUpperArms(pc, body, sh, shDy, hv);
       collar(DET.plate, hv ? 0.042 : 0.036, hv ? 0.020 : 0.016, REG.metal); buildPauldrons(pc, body, sh, shDy, hv ? 3 : 2, hasCloak);
       if (!hasTabard) belt(false, hv ? 0.044 : 0.038); break;
     }
   }
+  if (gt) buildGlovesPiece(pc, body, gt, sleeveT);
   const lt = eq.legs?.t;
-  if (lt === 'heavygreaves' || lt === 'lightgreaves') {
+  if ((lt === 'heavygreaves' || lt === 'lightgreaves') && bt !== 'robe') {
     const hv = lt === 'heavygreaves';
-    shell(pc, body, hv ? new Set([BI.lTh, BI.rTh, BI.lSh, BI.rSh]) : new Set([BI.lSh, BI.rSh]), 0.27, hv ? 0.89 : 0.54, hv ? 0.013 : 0.011, REG.metal, DET.plate);
+    shell(pc, body, hv ? new Set([BI.lTh, BI.rTh, BI.lSh, BI.rSh]) : new Set([BI.lSh, BI.rSh]), 0.27, hv ? 0.89 : 0.54, hv ? 0.013 : 0.011, REG.legPlate, DET.plate);
     for (const s of [1, -1]) {
       const bSh = s > 0 ? BI.lSh : BI.rSh;
-      dome(pc, [s * thx, 0.488, hv ? 0.052 : 0.048], hv ? [0.060, 0.066, 0.040] : [0.054, 0.058, 0.034], bSh, REG.metal, DET.plate, 1.52, 'z');
-      dome(pc, [s * (thx + 0.054), 0.488, 0.014], [0.022, 0.046, 0.038], bSh, hv ? REG.brass : REG.metal, hv ? DET.brass : DET.plate, 1.35, 'x');
+      dome(pc, [s * thx, 0.488, hv ? 0.052 : 0.048], hv ? [0.060, 0.066, 0.040] : [0.054, 0.058, 0.034], bSh, REG.legPlate, DET.plate, 1.52, 'z');
+      dome(pc, [s * (thx + 0.054), 0.488, 0.014], [0.022, 0.046, 0.038], bSh, hv ? REG.brass : REG.legPlate, hv ? DET.brass : DET.plate, 1.35, 'x');
     }
+  } else if (lt === 'leatherchausses' && bt !== 'robe') {
+    shell(pc, body, new Set([BI.lTh, BI.rTh, BI.lSh, BI.rSh]), 0.34, 0.84, 0.008, REG.legs, DET.leather);
   }
   const ov = eq.over?.t, D = Math.PI / 180;
   if (ov === 'tabard' || ov === 'surcoat') {

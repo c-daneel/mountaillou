@@ -5,12 +5,10 @@ import type { GraphicsQuality, LightingPreset, ToneMappingMode } from '../core/t
 import { getLightingPresetDef } from '../data/lightingPresets';
 import { isInteriorZone } from './InteriorZones';
 import { setEmissiveGlowBoost, setHeroBrightnessBoost } from './MaterialEnhancer';
-
 export interface CameraState {
   target: THREE.Vector3; desiredTarget: THREE.Vector3;
   dist: number; desiredDist: number; yaw: number; desiredYaw: number; pitch: number; desiredPitch: number;
 }
-
 export class SceneManager {
   public readonly canvas: HTMLCanvasElement; public readonly renderer: THREE.WebGLRenderer; public readonly scene: THREE.Scene;
   public readonly camera: THREE.PerspectiveCamera; public readonly camState: CameraState;

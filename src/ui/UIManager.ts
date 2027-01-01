@@ -16,7 +16,6 @@ import { ModalsView } from './ModalsView';
 import { PartySelectView } from './PartySelectView';
 import { SettingsView } from './SettingsView';
 import { WorkspaceLayoutManager } from './WorkspaceLayout';
-
 function makeLayer(root: HTMLElement, className?: string, hidden = false): HTMLDivElement {
   const el = document.createElement('div');
   if (className) el.className = className;
@@ -24,7 +23,6 @@ function makeLayer(root: HTMLElement, className?: string, hidden = false): HTMLD
   root.appendChild(el);
   return el;
 }
-
 export class UIManager {
   private readonly sceneMgr: SceneManager; private readonly combatCtrl: CombatController; private readonly explorationCtrl: ExplorationController;
   private readonly primaryLayer: HTMLDivElement; private readonly nameplateLayer: HTMLDivElement;
@@ -38,7 +36,6 @@ export class UIManager {
   private notifTimers = new Map<HTMLElement, number>(); private hintPillEl: HTMLDivElement | null = null;
   private lastNameplateMs = 0; private lastMapSyncMs = 0; private lastMapHeroKey = '';
   private nameplateEls = new Map<string, { el: HTMLDivElement; sig: string }>();
-
   constructor(root: HTMLElement, combatCtrl: CombatController, explorationCtrl: ExplorationController, streamer: WorldStreamer, sceneMgr: SceneManager) {
     this.sceneMgr = sceneMgr; this.combatCtrl = combatCtrl; this.explorationCtrl = explorationCtrl;
     this.nameplateLayer = makeLayer(root, 'combat-nameplate-layer'); this.primaryLayer = makeLayer(root);
@@ -62,7 +59,6 @@ export class UIManager {
     window.addEventListener('keydown', (e) => this.handleKeydown(e));
     this.render();
   }
-
   private handleKeydown(e: KeyboardEvent): void {
     const st = gameStore.state;
     if (e.key === 'Escape') {
@@ -92,7 +88,6 @@ export class UIManager {
       } else if (idx < st.party.length) gameStore.selectHero(idx);
     }
   }
-
   public setHoverTooltip(text: string | null, clientX: number, clientY: number): void {
     if (!text) { this.tooltipEl.style.display = 'none'; this.tooltipEl.textContent = ''; return; }
     this.tooltipEl.textContent = trText(text); this.tooltipEl.style.display = 'block';
@@ -100,7 +95,6 @@ export class UIManager {
     this.tooltipEl.style.left = `${Math.max(12, Math.min(window.innerWidth - w - 14, clientX + 14))}px`;
     this.tooltipEl.style.top = `${Math.max(12, clientY - 34)}px`;
   }
-
   public updateCombatNameplates(nowMs: number): void {
     if (gameStore.isWindowOpen('map') && nowMs - this.lastMapSyncMs >= 160) {
       const lead = gameStore.state.party[0], key = lead ? `${gameStore.state.zone}:${Math.round(lead.gridX * 2)},${Math.round(lead.gridZ * 2)}` : '';
@@ -141,7 +135,6 @@ export class UIManager {
     }
     for (const [uid, entry] of this.nameplateEls) if (!seen.has(uid)) { entry.el.remove(); this.nameplateEls.delete(uid); }
   }
-
   public render(): void {
     const { mode, activeModal, openWindows } = gameStore.state, lang = getLang();
     if (typeof document !== 'undefined') {
@@ -194,7 +187,6 @@ export class UIManager {
     } else if (!wantHint && this.hintPillEl) { const h = this.hintPillEl; this.hintPillEl = null; this.removeNotifEl(h); }
     localizeDom(this.notifStackLayer, lang);
   }
-
   private removeNotifEl(el: HTMLDivElement): void {
     const tid = this.notifTimers.get(el);
     if (tid) { window.clearTimeout(tid); this.notifTimers.delete(el); }
@@ -214,21 +206,18 @@ export class UIManager {
       }
     }
   }
-
   private pushNotifEl(el: HTMLDivElement, ttlMs: number): void {
     const transients = (Array.from(this.notifStackLayer.children) as HTMLDivElement[]).filter((c) => c !== this.hintPillEl);
     if (transients.length >= 6) this.removeNotifEl(transients[0]);
     this.notifStackLayer.appendChild(el);
     this.notifTimers.set(el, window.setTimeout(() => this.removeNotifEl(el), ttlMs));
   }
-
   private spawnCombatPopup(wx: number, wy: number, wz: number, text: string, tone: 'damage' | 'crit' | 'heal' | 'status'): void {
     const p = new THREE.Vector3(wx, wy, wz).project(this.sceneMgr.camera), el = document.createElement('div');
     el.className = `combat-float-popup tone-${tone}`; el.textContent = trText(text);
     el.style.left = `${(p.x * 0.5 + 0.5) * window.innerWidth}px`; el.style.top = `${(-p.y * 0.5 + 0.5) * window.innerHeight}px`;
     this.popupLayer.appendChild(el); window.setTimeout(() => el.remove(), 1150);
   }
-
   private showBanter(speaker: string, text: string): void {
     const title = trText(speaker && speaker !== 'undefined' ? speaker : 'Party Banter'), body = trText((text || '').replace(/\bundefined:\s*/g, ''));
     const el = document.createElement('div');
@@ -238,19 +227,16 @@ export class UIManager {
     el.addEventListener('click', () => this.removeNotifEl(el));
     this.pushNotifEl(el, 6400);
   }
-
   private flashAutosave(): void {
     if (this.timers.autosave) window.clearTimeout(this.timers.autosave);
     this.autosaveBadge.style.display = 'block';
     this.timers.autosave = window.setTimeout(() => { this.autosaveBadge.style.display = 'none'; this.timers.autosave = 0; }, 1800);
   }
-
   private showCombatCallout(text: string, tone: 'hero' | 'enemy' | 'heal' | 'turn'): void {
     if (this.timers.callout) window.clearTimeout(this.timers.callout);
     this.calloutLayer.innerHTML = `<div class="panel combat-callout-pill callout-${tone}">${trText(text)}</div>`;
     this.timers.callout = window.setTimeout(() => { this.calloutLayer.innerHTML = ''; this.timers.callout = 0; }, 2600);
   }
-
   private showToast(text: string): void {
     const el = document.createElement('div');
     el.className = 'panel toast-banner ui-interactive'; el.title = trText('Click to dismiss');

@@ -1,5 +1,5 @@
 import { HERO_CLASSES } from '../data/classes';
-import { BAG_GRID_SLOTS, BREW_RECIPES, HEARTH_BLESSING_CHOICES, ITEM_REGISTRY } from '../data/items';
+import { ARMOR_EQUIP_SLOTS, ARMOR_SET_DEFS, BAG_GRID_SLOTS, BREW_RECIPES, getHeroEquippedIds, getHeroSlotId, HEARTH_BLESSING_CHOICES, isArmorSlot, isEquipSlot, ITEM_REGISTRY, setHeroSlotId } from '../data/items';
 import { clonePresetSliders, getLightingPresetDef } from '../data/lightingPresets';
 import { CRAFT_RECIPES, getProfessionXpThreshold, isNightCurfew } from '../data/professions';
 import { DUNGEON_PARENT_REGION, getRegionConfig, isDungeonZone } from '../data/regions';
@@ -12,11 +12,10 @@ import { CANONICAL_WORLD_SEED, DEFAULT_WORLD_SEED } from '../world/worldMath';
 import { getCachedGameData } from './dataLoader';
 import { eventBus } from './eventBus';
 import type {
-  ActiveModal, CliffGeneratorParams, CliffRockPreset, CombatVictorySummary, CustomLightingSettings, GameLanguage, GameMode, GameSettings, GameState,
+  ActiveModal, CliffGeneratorParams, CliffRockPreset, CombatVictorySummary, CustomLightingSettings, EquipSlot, GameLanguage, GameMode, GameSettings, GameState,
   GroundGrassStyle, GroundPavedStyle, GroundRoadStyle, GroundRockStyle, GroundTexturePreset,
   HearthBlessingId, HeroClassId, HeroState, HudDockSlot, HudGroupId, HudWidgetPlacement, LightingPreset, LootContainerState, MountainRockMode, OstalId, ProfessionId, RockVisualStyle, SaveSlotMeta, ShopId, TreeStyleParams, TreeStylePreset, UIThemeId, UIWorkspaceLayout, WaterStyleParams, WaterStylePreset, WellTarget, WindowDockSlot, WindowLayoutState, WindowPanelId, WorldZoneData, ZoneId,
 } from './types';
-
 export const WINDOW_PANEL_IDS: readonly WindowPanelId[] = ['bag', 'loot', 'journal', 'map', 'settings', 'camp', 'shop'];
 const WINDOW_PANEL_SET = new Set<string>(WINDOW_PANEL_IDS);
 export const isWindowPanel = (modal: ActiveModal): modal is WindowPanelId => WINDOW_PANEL_SET.has(modal);
@@ -61,7 +60,6 @@ function normalizeUiLayout(raw?: Partial<UIWorkspaceLayout>): UIWorkspaceLayout 
   }
   return out;
 }
-
 export function resolveDungeonEntranceExit(ow: WorldZoneData | undefined, dungeonZone: ZoneId): { x: number; z: number; parentRegion: string } {
   const parentRegion = DUNGEON_PARENT_REGION[dungeonZone] ?? 'montaillou';
   if (!ow) {
@@ -81,13 +79,11 @@ export function resolveDungeonEntranceExit(ow: WorldZoneData | undefined, dungeo
   const pt = phys.findNearestWalkablePoint(m[0], m[1], 5);
   return { x: pt.x, z: pt.z, parentRegion };
 }
-
 export const BASE_OOC_HP_REGEN = 0.20;
 export const XP_THRESHOLDS = [0, 180, 380, 640, 960] as const;
 export const getXpForNextLevel = (level: number): number => XP_THRESHOLDS[level] ?? level * 240;
 const SAVE_PREFIX = 'montaillou_chronicle_slot_', LEGACY_SAVE_KEY = 'montaillou_chronicle_save_v1', SETTINGS_KEY = 'montaillou_settings_v1';
 const PARTY_OFFSETS: Array<[number, number]> = [[0, 0], [-1, 1], [1, 1]];
-
 export const DEFAULT_SETTINGS: GameSettings = {
   theme: 'obsidian', language: 'en', musicVolume: 0.65, sfxVolume: 0.7, musicMuted: false,
   autoRegionMusic: true, ambientAudio: true, preferredTrackOverride: null,
@@ -101,7 +97,6 @@ export const DEFAULT_SETTINGS: GameSettings = {
   showGrid: true, showMovementPath: true, streetView: false, highQualityShadows: true, cameraFollowOnMove: true,
   graphicsQuality: 'balanced', hideCooldownAbilities: false, snowFlurries: true, uiLayout: cloneUiLayout(DEFAULT_UI_LAYOUT),
 };
-
 function normalizeSettings(parsed?: Partial<GameSettings>): GameSettings {
   if (!parsed) return { ...DEFAULT_SETTINGS, lightingCustom: clonePresetSliders(DEFAULT_SETTINGS.lighting), cliffParams: cloneCliffPresetParams(DEFAULT_SETTINGS.cliffPreset), waterParams: cloneWaterPresetParams(DEFAULT_SETTINGS.waterPreset), treeParams: cloneTreePresetParams(DEFAULT_SETTINGS.treePreset), uiLayout: cloneUiLayout(DEFAULT_UI_LAYOUT) };
   const legacyUntouched = parsed.lightingCustom === undefined && parsed.lighting === 'golden';
@@ -160,20 +155,25 @@ function loadPersistedSettings(): GameSettings {
     return raw ? normalizeSettings(JSON.parse(raw) as Partial<GameSettings>) : normalizeSettings();
   } catch { return normalizeSettings(); }
 }
-
 export function createHeroFromClass(classId: HeroClassId, spawnX: number, spawnZ: number): HeroState {
-  const def = HERO_CLASSES[classId], wpn = ITEM_REGISTRY[def.startingWeapon], arm = ITEM_REGISTRY[def.startingArmor];
-  const maxHp = def.baseHp + (wpn?.hpBonus ?? 0) + (arm?.hpBonus ?? 0);
-  const hpRegen = Math.round((BASE_OOC_HP_REGEN + (wpn?.hpRegen ?? 0) + (arm?.hpRegen ?? 0)) * 100) / 100;
-  return {
+  const def = HERO_CLASSES[classId], setItems = ARMOR_SET_DEFS[def.startingArmorSet]?.items;
+  const hero: HeroState = {
     classId, name: def.name, title: def.title, classTag: def.classTag, modelAsset: def.modelAsset, accentColor: def.accentColor,
-    level: 1, xp: 0, maxHp, hp: maxHp, hpRegen, moveRange: def.baseMove,
-    attackBonus: def.baseAtk + (wpn?.atkBonus ?? 0), defense: def.baseDef + (arm?.defBonus ?? 0),
-    weaponId: def.startingWeapon, armorId: def.startingArmor, relicId: null, ringId: null,
-    wellFed: false, cooldowns: {}, gridX: spawnX, gridZ: spawnZ,
+    level: 1, xp: 0, maxHp: def.baseHp, hp: def.baseHp, hpRegen: BASE_OOC_HP_REGEN, moveRange: def.baseMove,
+    attackBonus: def.baseAtk, defense: def.baseDef,
+    weaponId: def.startingWeapon,
+    headId: setItems?.head ?? '', torsoId: setItems?.torso ?? '', cloakId: setItems?.cloak ?? '',
+    glovesId: setItems?.gloves ?? '', legsId: setItems?.legs ?? '', bootsId: setItems?.boots ?? '',
+    relicId: null, ringId: null, wellFed: false, cooldowns: {}, gridX: spawnX, gridZ: spawnZ,
   };
+  const gear = getHeroEquippedIds(hero).map((id) => ITEM_REGISTRY[id]);
+  const sum = (k: 'hpBonus' | 'atkBonus' | 'defBonus' | 'moveBonus' | 'hpRegen') => gear.reduce((a, g) => a + (g?.[k] ?? 0), 0);
+  hero.maxHp = def.baseHp + sum('hpBonus'); hero.hp = hero.maxHp;
+  hero.hpRegen = Math.round((BASE_OOC_HP_REGEN + sum('hpRegen')) * 100) / 100;
+  hero.attackBonus = def.baseAtk + sum('atkBonus'); hero.defense = def.baseDef + sum('defBonus');
+  hero.moveRange = def.baseMove + sum('moveBonus');
+  return hero;
 }
-
 export function createInitialState(selectedClasses: HeroClassId[] = ['knight', 'mage', 'ranger'], worldSeed = DEFAULT_WORLD_SEED): GameState {
   const m = getRegionConfig('montaillou');
   const initInv = [
@@ -204,21 +204,22 @@ export function createInitialState(selectedClasses: HeroClassId[] = ['knight', '
     combatVictorySummary: null, combat: null, settings: loadPersistedSettings(), toastMessage: null,
   };
 }
-
 class GameStateStore {
   public state: GameState = createInitialState();
   private regenCarry: number[] = [];
   constructor() { this.applyTheme(this.state.settings.theme); }
   public hasBlessing(id: HearthBlessingId): boolean { return Object.values(this.state.hearthBlessings).includes(id); }
   public heroHasPassive(hero: HeroState, passiveId: string): boolean {
-    return [hero.weaponId, hero.armorId, hero.relicId, hero.ringId].some((id) => Boolean(id && ITEM_REGISTRY[id]?.passiveId === passiveId));
+    return getHeroEquippedIds(hero).some((id) => Boolean(ITEM_REGISTRY[id]?.passiveId === passiveId));
   }
   public partyHasPassive(passiveId: string): boolean { return this.state.party.some((h) => this.heroHasPassive(h, passiveId)); }
   public getTemperBonus(itemId: string | null | undefined): { atk: number; def: number; hp: number; tier: number } {
     const tier = itemId ? this.state.temperedLevels[itemId] ?? 0 : 0, item = itemId ? ITEM_REGISTRY[itemId] : undefined;
     if (!item || tier <= 0) return { atk: 0, def: 0, hp: 0, tier: 0 };
     if (item.slot === 'weapon') return { atk: tier * 2, def: 0, hp: 0, tier };
-    if (item.slot === 'armor') return { atk: 0, def: tier, hp: tier * 4, tier };
+    if (item.slot === 'torso') return { atk: 0, def: tier, hp: tier * 4, tier };
+    if (item.slot === 'head' || item.slot === 'legs') return { atk: 0, def: Math.ceil(tier * 0.5), hp: tier * 2, tier };
+    if (isArmorSlot(item.slot)) return { atk: 0, def: Math.floor(tier * 0.5), hp: tier * 2, tier };
     return { atk: 0, def: 0, hp: 0, tier: 0 };
   }
   public getSlotKey(slot = this.state.activeSaveSlot): string { return `${SAVE_PREFIX}${slot}`; }
@@ -292,6 +293,19 @@ class GameStateStore {
       } else { h.gridX = Math.round(h.gridX); h.gridZ = Math.round(h.gridZ); }
       if (h.ringId === undefined) h.ringId = null;
       if (h.wellFed === undefined) h.wellFed = false;
+      const raw = h as unknown as Record<string, unknown>;
+      if (!('torsoId' in raw)) {
+        const legacyArm = typeof raw.armorId === 'string' ? raw.armorId : '';
+        const setId = (legacyArm ? ITEM_REGISTRY[legacyArm]?.setId : undefined) ?? (legacyArm ? HERO_CLASSES[h.classId]?.startingArmorSet : undefined);
+        const setItems = setId ? ARMOR_SET_DEFS[setId]?.items : undefined;
+        for (const sl of ARMOR_EQUIP_SLOTS) setHeroSlotId(h, sl, setItems?.[sl] ?? '');
+        if (legacyArm && this.state.temperedLevels[legacyArm] && setItems?.torso && !this.state.temperedLevels[setItems.torso]) {
+          this.state.temperedLevels[setItems.torso] = this.state.temperedLevels[legacyArm];
+        }
+        delete raw.armorId;
+      } else {
+        for (const sl of ARMOR_EQUIP_SLOTS) if (typeof raw[`${sl}Id`] !== 'string') setHeroSlotId(h, sl, '');
+      }
       this.recomputeHeroStats(h);
     });
     if (saveAfterImport) this.autoSave();
@@ -458,21 +472,29 @@ class GameStateStore {
   public sellAllSurplusCommonGear(): number {
     let earned = 0, count = 0;
     this.state.inventory = this.state.inventory.filter((e) => {
-      const it = ITEM_REGISTRY[e.itemId]; if (!it || it.rarity !== 'common' || (it.slot !== 'weapon' && it.slot !== 'armor') || it.value <= 0) return true;
+      const it = ITEM_REGISTRY[e.itemId]; if (!it || it.rarity !== 'common' || (it.slot !== 'weapon' && !isArmorSlot(it.slot)) || it.value <= 0) return true;
       earned += Math.max(1, Math.floor(it.value * 0.5)) * e.qty; count += e.qty; return false;
     });
     if (count > 0) { this.state.gold += earned; this.notifyToast(`Sold ${count} surplus common gear item(s) for +${earned}g!`, 'quest'); this.emitChange(); }
     else this.notifyToast('No surplus common gear in satchel.', 'info');
     return earned;
   }
+  public getTemperCost(itemId: string): { gold: number; mat: string | null; need: number; name: string; nextTier: number } | null {
+    const item = ITEM_REGISTRY[itemId]; if (!item || (item.slot !== 'weapon' && !isArmorSlot(item.slot))) return null;
+    const cur = this.state.temperedLevels[itemId] ?? 0; if (cur >= 3) return null;
+    const nextTier = cur + 1, major = item.slot === 'weapon' || item.slot === 'torso';
+    const req = major
+      ? [{ gold: 60, mat: null as string | null, need: 0, name: 'Steel-Tempered' }, { gold: 140, mat: 'mat_roman_silver_ore', need: 2, name: 'Silver-Inlaid' }, { gold: 260, mat: 'mat_black_hearth_ember', need: 1, name: 'Hearth-Blessed' }][nextTier - 1]
+      : [{ gold: 30, mat: null as string | null, need: 0, name: 'Steel-Tempered' }, { gold: 70, mat: 'mat_roman_silver_ore', need: 1, name: 'Silver-Inlaid' }, { gold: 130, mat: 'mat_black_hearth_ember', need: 1, name: 'Hearth-Blessed' }][nextTier - 1];
+    return { ...req, nextTier };
+  }
   public temperItem(itemId: string): boolean {
-    const item = ITEM_REGISTRY[itemId]; if (!item || (item.slot !== 'weapon' && item.slot !== 'armor')) return false;
-    const cur = this.state.temperedLevels[itemId] ?? 0; if (cur >= 3) { this.notifyToast(`${item.name} is already +3 Hearth-Blessed!`, 'info'); return false; }
-    const nextTier = cur + 1, req = [{ gold: 60, mat: null as string | null, need: 0, name: 'Steel-Tempered' }, { gold: 140, mat: 'mat_roman_silver_ore', need: 2, name: 'Silver-Inlaid' }, { gold: 260, mat: 'mat_black_hearth_ember', need: 1, name: 'Hearth-Blessed' }][nextTier - 1];
-    if (this.state.gold < req.gold) { this.notifyToast(`Tempering +${nextTier} requires ${req.gold}g.`, 'info'); return false; }
-    if (req.mat && this.getItemQty(req.mat) < req.need) { this.notifyToast(`Need ${req.need}× ${ITEM_REGISTRY[req.mat]?.name} for +${nextTier} Tempering!`, 'info'); return false; }
-    this.state.gold -= req.gold; if (req.mat) this.consumeItem(req.mat, req.need); this.state.temperedLevels[itemId] = nextTier;
-    this.state.party.forEach((h) => this.recomputeHeroStats(h)); this.notifyToast(`Forged ${item.name} +${nextTier} (${req.name})!`, 'quest');
+    const item = ITEM_REGISTRY[itemId]; if (!item || (item.slot !== 'weapon' && !isArmorSlot(item.slot))) return false;
+    const req = this.getTemperCost(itemId); if (!req) { this.notifyToast(`${item.name} is already +3 Hearth-Blessed!`, 'info'); return false; }
+    if (this.state.gold < req.gold) { this.notifyToast(`Tempering +${req.nextTier} requires ${req.gold}g.`, 'info'); return false; }
+    if (req.mat && this.getItemQty(req.mat) < req.need) { this.notifyToast(`Need ${req.need}× ${ITEM_REGISTRY[req.mat]?.name} for +${req.nextTier} Tempering!`, 'info'); return false; }
+    this.state.gold -= req.gold; if (req.mat) this.consumeItem(req.mat, req.need); this.state.temperedLevels[itemId] = req.nextTier;
+    this.state.party.forEach((h) => this.recomputeHeroStats(h)); this.notifyToast(`Forged ${item.name} +${req.nextTier} (${req.name})!`, 'quest');
     eventBus.emit('equipment:changed', {}); this.emitChange(); return true;
   }
   public brewRecipe(recipeId: string): boolean {
@@ -675,26 +697,23 @@ class GameStateStore {
   }
   public equipItem(itemId: string, heroIndex: number, preferredSlot?: number): boolean {
     const item = ITEM_REGISTRY[itemId], hero = this.state.party[heroIndex];
-    if (!item || !hero || !['weapon', 'armor', 'relic', 'ring'].includes(item.slot)) return false;
+    if (!item || !hero || !isEquipSlot(item.slot)) return false;
     this.syncBagSlots();
     const vacatedSlot = preferredSlot ?? this.state.bagSlots.indexOf(itemId);
     if (!this.consumeItem(itemId, 1)) return false;
-    const key = (item.slot + 'Id') as 'weaponId' | 'armorId' | 'relicId' | 'ringId', prevId = hero[key];
+    const prevId = getHeroSlotId(hero, item.slot);
     if (prevId) this.addItem(prevId, 1, vacatedSlot >= 0 && this.state.bagSlots[vacatedSlot] === null ? vacatedSlot : undefined);
-    (hero as unknown as Record<string, string | null>)[key] = itemId;
+    setHeroSlotId(hero, item.slot, itemId);
     this.recomputeHeroStats(hero); this.notifyToast(`${hero.name} equipped ${item.name}.`, 'info');
     eventBus.emit('equipment:changed', { heroIndex }); this.emitChange(); return true;
   }
-  public unequipItem(slot: 'weapon' | 'armor' | 'relic' | 'ring', heroIndex: number, targetBagSlot?: number): boolean {
+  public unequipItem(slot: EquipSlot, heroIndex: number, targetBagSlot?: number): boolean {
     const hero = this.state.party[heroIndex];
     if (!hero) return false;
-    const prevId = slot === 'weapon' ? hero.weaponId : slot === 'armor' ? hero.armorId : slot === 'relic' ? hero.relicId : hero.ringId;
+    const prevId = getHeroSlotId(hero, slot);
     if (!prevId) return false;
     const hadStack = this.state.inventory.some((e) => e.itemId === prevId && e.qty > 0);
-    if (slot === 'weapon') hero.weaponId = '';
-    else if (slot === 'armor') hero.armorId = '';
-    else if (slot === 'relic') hero.relicId = null;
-    else hero.ringId = null;
+    setHeroSlotId(hero, slot, null);
     this.addItem(prevId, 1, targetBagSlot);
     if (!hadStack && targetBagSlot !== undefined && targetBagSlot >= 0 && targetBagSlot < this.state.bagSlots.length) {
       const curIdx = this.state.bagSlots.indexOf(prevId);
@@ -731,7 +750,7 @@ class GameStateStore {
     const key = opts?.key ?? this.state.activeLootKey, c = key ? this.state.lootContainers[key] : undefined;
     const idx = c ? c.items.findIndex((e) => e.itemId === itemId && e.qty > 0) : -1, item = ITEM_REGISTRY[itemId];
     if (!c || idx < 0 || !item) return false;
-    const entry = c.items[idx], wantEquip = opts?.equipHeroIndex !== undefined && ['weapon', 'armor', 'relic', 'ring'].includes(item.slot);
+    const entry = c.items[idx], wantEquip = opts?.equipHeroIndex !== undefined && isEquipSlot(item.slot);
     if (wantEquip) { entry.qty -= 1; if (entry.qty <= 0) c.items.splice(idx, 1); this.addItem(itemId, 1); this.equipItem(itemId, opts!.equipHeroIndex!); }
     else { const qty = entry.qty; c.items.splice(idx, 1); this.addItem(itemId, qty, opts?.targetBagSlot); this.notifyToast(`Taken: ${qty > 1 ? `${qty}× ` : ''}${item.name}.`, 'info'); }
     if (c.kind === 'pickup' && c.pickupId) {
@@ -757,16 +776,17 @@ class GameStateStore {
     if (parts.length) this.notifyToast(`📦 Looted ${c.title}: ${parts.join(' • ')}.`, 'quest'); return true;
   }
   public recomputeHeroStats(hero: HeroState): void {
-    const def = HERO_CLASSES[hero.classId];
-    const gear = [hero.weaponId, hero.armorId, hero.relicId, hero.ringId].map((id) => (id ? ITEM_REGISTRY[id] : undefined));
+    const def = HERO_CLASSES[hero.classId], ids = getHeroEquippedIds(hero);
+    const gear = ids.map((id) => ITEM_REGISTRY[id]);
     const sum = (k: 'hpBonus' | 'atkBonus' | 'defBonus' | 'moveBonus' | 'hpRegen') => gear.reduce((a, g) => a + (g?.[k] ?? 0), 0);
-    const wTemp = this.getTemperBonus(hero.weaponId), aTemp = this.getTemperBonus(hero.armorId);
-    hero.maxHp = def.baseHp + (hero.level - 1) * 6 + (hero.wellFed ? 6 : 0) + (this.hasBlessing('harvest_vigor') ? 8 : 0) + sum('hpBonus') + aTemp.hp;
+    let tAtk = 0, tDef = 0, tHp = 0;
+    for (const id of ids) { const tb = this.getTemperBonus(id); tAtk += tb.atk; tDef += tb.def; tHp += tb.hp; }
+    hero.maxHp = def.baseHp + (hero.level - 1) * 6 + (hero.wellFed ? 6 : 0) + (this.hasBlessing('harvest_vigor') ? 8 : 0) + sum('hpBonus') + tHp;
     hero.hp = Math.min(hero.hp, hero.maxHp);
     const rawRegen = BASE_OOC_HP_REGEN + (hero.wellFed ? 0.08 : 0) + (this.hasBlessing('warm_hearth_aura') ? 0.15 : 0) + sum('hpRegen');
     hero.hpRegen = Math.round(rawRegen * (this.hasBlessing('benediction') ? 1.25 : 1) * 100) / 100;
-    hero.attackBonus = def.baseAtk + Math.floor((hero.level - 1) * 1.5) + (hero.wellFed ? 1 : 0) + sum('atkBonus') + wTemp.atk;
-    hero.defense = def.baseDef + (this.hasBlessing('iron_reap') ? 1 : 0) + sum('defBonus') + aTemp.def;
+    hero.attackBonus = def.baseAtk + Math.floor((hero.level - 1) * 1.5) + (hero.wellFed ? 1 : 0) + sum('atkBonus') + tAtk;
+    hero.defense = def.baseDef + (this.hasBlessing('iron_reap') ? 1 : 0) + sum('defBonus') + tDef;
     hero.moveRange = def.baseMove + sum('moveBonus');
   }
   public tickOutOfCombatRegen(dt: number): boolean {
@@ -876,7 +896,6 @@ class GameStateStore {
   public notifyToast(text: string, tone: 'info' | 'clue' | 'combat' | 'quest' = 'info'): void { this.state.toastMessage = text; eventBus.emit('toast', { text, tone }); }
   public emitChange(): void { eventBus.emit('state:changed'); }
 }
-
 export interface WellActionDef {
   id: string; icon: string; closeOnRun?: boolean; label: (hero: HeroState, well: WellTarget) => string;
   detail: (hero: HeroState, well: WellTarget) => string; isAvailable?: (hero: HeroState, well: WellTarget) => boolean;

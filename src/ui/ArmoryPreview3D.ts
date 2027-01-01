@@ -3,7 +3,7 @@ import { getCharAssetsSync, preloadCharacterAssets, type CharAssetBundle } from 
 import type { CharacterActorHandle } from '../char/characterActor';
 import { createCharacterActor, resolveHeroPreset } from '../char/characterPresets';
 import type { HeroState } from '../core/types';
-
+import { getHeroEquipSignature } from '../data/items';
 /** Singleton WebGL 3D Paper-Doll Viewer with pooled hero rigs for instant (<1ms) tab switching. */
 class ArmoryPreview3DController {
   private renderer: THREE.WebGLRenderer | null = null;
@@ -17,7 +17,6 @@ class ArmoryPreview3DController {
   private lastW = 0; private lastH = 0;
   private yaw = -0.22; private dragging = false; private dragStartX = 0; private dragStartYaw = 0;
   private mountedHost: HTMLElement | null = null;
-
   constructor() {
     this.camera.position.set(0, 1.24, 3.68); this.camera.lookAt(0, 0.96, 0);
     const hemi = new THREE.HemisphereLight(0xeef4ff, 0x3b2c20, 1.2);
@@ -46,7 +45,7 @@ class ArmoryPreview3DController {
   }
   public isAvailable(): boolean { return Boolean(this.ensureRenderer()); }
   private computeSig(hero: HeroState, t: Record<string, number>): string {
-    return `${hero.classId}|w:${hero.weaponId}:${t[hero.weaponId] ?? 0}|a:${hero.armorId}:${t[hero.armorId] ?? 0}|rel:${hero.relicId ?? ''}|rng:${hero.ringId ?? ''}`;
+    return getHeroEquipSignature(hero, t);
   }
   private ensurePooledActor(bundle: CharAssetBundle, hero: HeroState, tempered: Record<string, number>, visible: boolean): { actor: CharacterActorHandle; sig: string } {
     const sig = this.computeSig(hero, tempered);
@@ -142,5 +141,4 @@ class ArmoryPreview3DController {
     this.rafId = requestAnimationFrame(tick);
   }
 }
-
 export const armoryPreview3D = new ArmoryPreview3DController();

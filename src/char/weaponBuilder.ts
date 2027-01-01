@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-
 export interface BowController { root: THREE.Group; setDraw(k: number, showArrow: boolean): void; getNockWorldPos(out: THREE.Vector3): THREE.Vector3; }
 export interface PendulumController { pivot: THREE.Group; update(dt: number): void; }
 export interface BuiltWeapon {
@@ -17,7 +16,6 @@ function makeSharedBaseMat(roughness: number, metalness: number, doubleSided: bo
 }
 const MAT_METAL_1S = makeSharedBaseMat(0.24, 0.53, false), MAT_METAL_2S = makeSharedBaseMat(0.24, 0.53, true);
 const MAT_MATTE_1S = makeSharedBaseMat(0.80, 0.06, false), MAT_MATTE_2S = makeSharedBaseMat(0.80, 0.06, true);
-
 /** Merge a static multi-part Group into 1–3 vertex-colored cached Meshes (10x fewer draw calls, 100% identical visuals). */
 function cachedBakedGroup(key: string, build: () => THREE.Group): THREE.Group {
   let tpl = bakedCache.get(key);
@@ -56,7 +54,6 @@ function cachedBakedGroup(key: string, build: () => THREE.Group): THREE.Group {
   for (const cm of tpl.children as THREE.Mesh[]) { const m = new THREE.Mesh(cm.geometry, cm.material); m.castShadow = true; m.receiveShadow = true; m.matrixAutoUpdate = false; out.add(m); }
   return out;
 }
-
 function mat(hex: number, roughness = 0.65, metalness = 0.15, emissive = 0, emissiveIntensity = 0, doubleSided = false): THREE.MeshStandardMaterial {
   const mVal = Math.min(metalness, 0.56), key = `${hex}_${roughness}_${mVal}_${emissive}_${emissiveIntensity}_${doubleSided ? 1 : 0}`;
   let m = matCache.get(key);
@@ -79,7 +76,6 @@ const gTor = (r: number, t: number, rs = 6, ts = 14, arc = Math.PI * 2) => share
 function addPart(parent: THREE.Object3D, geo: THREE.BufferGeometry, material: THREE.Material, pos: [number, number, number] = [0, 0, 0], rot: [number, number, number] = [0, 0, 0], scale: [number, number, number] = [1, 1, 1]): THREE.Mesh {
   const m = new THREE.Mesh(geo, material); m.position.set(pos[0], pos[1], pos[2]); m.rotation.set(rot[0], rot[1], rot[2]); m.scale.set(scale[0], scale[1], scale[2]); m.castShadow = m.receiveShadow = true; parent.add(m); return m;
 }
-
 /** True 4-bevel faceted diamond-cross-section blade along +Z: cutting edges along ±Y (-Y = leading knuckle edge), flats along ±X. */
 function buildDiamondBladeGeo(len: number, w0: number, w1: number, t0: number, pointFrac = 0.20, waves = 0): THREE.BufferGeometry {
   return sharedGeo(`dbl2_${len}_${w0}_${w1}_${t0}_${pointFrac}_${waves}`, () => {
@@ -109,7 +105,6 @@ function buildDiamondBladeGeo(len: number, w0: number, w1: number, t0: number, p
     return g;
   });
 }
-
 /** Build a smooth lofted open/closed shell from rows of [x, y, z] rings. */
 function buildLoftGeo(key: string, rows: number[][][], closedU = true, flip = false): THREE.BufferGeometry {
   return sharedGeo(key, () => {
@@ -123,7 +118,6 @@ function buildLoftGeo(key: string, rows: number[][][], closedU = true, flip = fa
     g.setIndex(idx); g.computeVertexNormals(); return g;
   });
 }
-
 /** Build a tapered elliptical tube along a 3D curve (used for realistic tapered longbow & recurve limbs). */
 function buildTaperedCurveGeo(pts: THREE.Vector3[], radii: number[], segs = 22, radial = 8): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(pts), frames = curve.computeFrenetFrames(segs, false), pos: number[] = [], idx: number[] = [];
@@ -142,12 +136,10 @@ function buildTaperedCurveGeo(pts: THREE.Vector3[], radii: number[], segs = 22, 
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx); g.computeVertexNormals(); return g;
 }
-
 function addChainLinks(parent: THREE.Object3D, count: number, yStart: number, step: number, linkMat: THREE.Material): void {
   const linkGeo = gTor(0.014, 0.0045, 5, 8);
   for (let i = 0; i < count; i++) addPart(parent, linkGeo, linkMat, [0, yStart - i * step, 0], [0, (i % 2) * (Math.PI / 2), 0], [0.72, 1.32, 0.72]);
 }
-
 function applyTemperSheen(group: THREE.Group, temperLevel: number): void {
   if (temperLevel <= 0) return;
   const emisHex = temperLevel >= 3 ? 0xff7a1a : temperLevel === 2 ? 0x67e8f9 : 0xfbbf24, emisInt = temperLevel >= 3 ? 0.42 : temperLevel === 2 ? 0.28 : 0.16;
@@ -159,7 +151,6 @@ function applyTemperSheen(group: THREE.Group, temperLevel: number): void {
     }
   });
 }
-
 // ---------------- Bespoke Hero Swords & Daggers ----------------
 interface SwordDesign {
   len: number; w0: number; w1: number; thick: number; gripLen: number; guardW: number;
@@ -167,14 +158,12 @@ interface SwordDesign {
   emissive?: number; emisInt?: number; style: 'arming' | 'bastard' | 'silver' | 'greatsword';
   carry: 'one' | 'greatsword'; hidesShield: boolean;
 }
-
 const SWORD_DESIGNS: Record<string, SwordDesign> = {
   wpn_foix_broadsword: { len: 0.90, w0: 0.068, w1: 0.038, thick: 0.022, gripLen: 0.20, guardW: 0.23, bladeHex: 0xdbe2ec, fullerHex: 0x5c6674, guardHex: 0xd4a43c, gripHex: 0x4c2419, style: 'arming', carry: 'one', hidesShield: false },
   wpn_tempered_halberd: { len: 1.04, w0: 0.074, w1: 0.040, thick: 0.024, gripLen: 0.25, guardW: 0.28, bladeHex: 0xe2eaf4, fullerHex: 0xdca838, guardHex: 0x7c8694, gripHex: 0x3b1b16, style: 'bastard', carry: 'one', hidesShield: false },
   wpn_silver_blade: { len: 0.98, w0: 0.070, w1: 0.036, thick: 0.022, gripLen: 0.22, guardW: 0.26, bladeHex: 0xf0f8ff, fullerHex: 0x38bdf8, guardHex: 0xc2d0e2, gripHex: 0x1e2b42, emissive: 0x38bdf8, emisInt: 0.24, style: 'silver', carry: 'one', hidesShield: false },
   wpn_cathar_greatsword: { len: 1.24, w0: 0.092, w1: 0.050, thick: 0.028, gripLen: 0.30, guardW: 0.36, bladeHex: 0xf6ecdc, fullerHex: 0xff8c24, guardHex: 0xe5ac32, gripHex: 0x5c1816, emissive: 0xff7a1a, emisInt: 0.34, style: 'greatsword', carry: 'greatsword', hidesShield: true },
 };
-
 function buildSwordMesh(d: SwordDesign): THREE.Group {
   const g = new THREE.Group(), steel = mat(d.bladeHex, 0.22, 0.88, d.emissive ?? 0, (d.emisInt ?? 0) * 0.45), fuller = mat(d.fullerHex, 0.28, 0.72, d.emissive ?? 0, d.emisInt ?? 0);
   const guard = mat(d.guardHex, 0.30, 0.84), brass = mat(0xd8a63c, 0.28, 0.84), grip = mat(d.gripHex, 0.82, 0.08), zGuard = d.gripLen * 0.46, zPom = -d.gripLen * 0.56;
@@ -201,7 +190,6 @@ function buildSwordMesh(d: SwordDesign): THREE.Group {
   for (const s of [-1, 1]) addPart(g, gBox(0.003, d.w0 * 0.24, d.len * 0.56), fuller, [s * (d.thick * 0.44), 0, zBlade + d.len * 0.32]);
   return g;
 }
-
 function buildDirkMesh(shadow: boolean): THREE.Group {
   const g = new THREE.Group(), steel = mat(shadow ? 0x3b4258 : 0xcbd4de, 0.22, 0.88, shadow ? 0x7c3aed : 0, shadow ? 0.30 : 0);
   const guard = mat(shadow ? 0x7c3aed : 0x6b7280, 0.30, 0.80, shadow ? 0x6d28d9 : 0, shadow ? 0.35 : 0), grip = mat(shadow ? 0x1c1824 : 0x3a261c, 0.84, 0.06);
@@ -212,7 +200,6 @@ function buildDirkMesh(shadow: boolean): THREE.Group {
   if (shadow) addPart(g, gOct(0.014, 0), mat(0xc084fc, 0.2, 0.2, 0xa855f7, 1.8), [0, 0, 0.062]);
   return g;
 }
-
 function createPendulum(pivot: THREE.Group, restAxis = new THREE.Vector3(0, -1, 0)): PendulumController {
   const wp = new THREE.Vector3(), prev = new THREE.Vector3(), prevV = new THREE.Vector3(), vP = new THREE.Vector3(), aP = new THREE.Vector3();
   const dirW = new THREE.Vector3(0, -1, 0), velW = new THREE.Vector3(), tgtW = new THREE.Vector3();
@@ -245,7 +232,6 @@ function createPendulum(pivot: THREE.Group, restAxis = new THREE.Vector3(0, -1, 
     },
   };
 }
-
 function buildLanternStaffMesh(kind: 'lantern' | 'crystal' | 'warlock'): { mesh: THREE.Group; pendulum: PendulumController } {
   const isWarlock = kind === 'warlock', isCrystal = kind === 'crystal', wood = mat(isWarlock ? 0x261f2c : isCrystal ? 0x3a2634 : 0x5c3c22, 0.82, 0.06);
   const brass = mat(isWarlock ? 0x5a5666 : 0xd8a63c, 0.28, 0.84), darkBrass = mat(isWarlock ? 0x2c2836 : 0x8a6522, 0.36, 0.80), leather = mat(0x3a2416, 0.86, 0.05);
@@ -290,7 +276,6 @@ function buildLanternStaffMesh(kind: 'lantern' | 'crystal' | 'warlock'): { mesh:
   });
   g.add(pivot); return { mesh: g, pendulum: createPendulum(pivot) };
 }
-
 function buildMonstranceMesh(goldHex: number, glowHex: number): THREE.Group {
   const g = new THREE.Group(), gold = mat(goldHex, 0.22, 0.88), silver = mat(0xdce4ee, 0.22, 0.88), walnut = mat(0x4a2c18, 0.82, 0.06), glow = mat(glowHex, 0.16, 0.12, glowHex, 1.75);
   addPart(g, gCyl(0.017, 0.021, 1.72, 10), walnut, [0, 0, -0.10], [Math.PI / 2, 0, 0]); addPart(g, gCyl(0.023, 0.019, 0.06, 8), gold, [0, 0, -0.95], [Math.PI / 2, 0, 0]);
@@ -304,7 +289,6 @@ function buildMonstranceMesh(goldHex: number, glowHex: number): THREE.Group {
   addPart(g, gBox(0.016, 0.014, 0.082), gold, [0, 0, 1.135]); addPart(g, gBox(0.058, 0.014, 0.016), gold, [0, 0, 1.150]);
   return g;
 }
-
 function buildPendulumCenserMesh(kind: 'abbey' | 'penitent' | 'bell'): { mesh: THREE.Group; pendulum: PendulumController } {
   const isBell = kind === 'bell', isPen = kind === 'penitent';
   const brass = mat(isBell ? 0x8a7d5e : isPen ? 0xd8a63c : 0xc69434, 0.28, 0.84);
@@ -339,7 +323,6 @@ function buildPendulumCenserMesh(kind: 'abbey' | 'penitent' | 'bell'): { mesh: T
   g.add(pivot);
   return { mesh: g, pendulum: createPendulum(pivot) };
 }
-
 export function buildArticulatedBow(recurve: boolean): { mesh: THREE.Group; bow: BowController } {
   const root = new THREE.Group(), wood = mat(recurve ? 0x3b2a22 : 0x82542a, 0.66, 0.08), horn = mat(recurve ? 0xe8dfc6 : 0x2c1e14, 0.42, 0.12);
   const brass = mat(0xd8a63c, 0.30, 0.82), gripMat = mat(recurve ? 0x6e1c1e : 0x3c2516, 0.84, 0.05), halfLen = recurve ? 0.69 : 0.76, archBase = recurve ? 0.18 : 0.15;
@@ -389,7 +372,6 @@ export function buildArticulatedBow(recurve: boolean): { mesh: THREE.Group; bow:
   setDraw(0, false);
   return { mesh: root, bow: { root, setDraw, getNockWorldPos: (out) => { root.updateWorldMatrix(true, false); return out.copy(nockPos).applyMatrix4(root.matrixWorld); } } };
 }
-
 export function buildKnightShield(variant: 'foix' | 'castellan' = 'foix', gripL?: THREE.Vector3): THREE.Group {
   const gx = gripL?.x ?? -0.034, gy = gripL?.y ?? -0.098, k = `shield2_${variant}_${Math.round(gx * 1000)}_${Math.round(gy * 1000)}`;
   return cachedBakedGroup(k, () => {
@@ -453,12 +435,10 @@ export function buildThighQuiver(skirtExtra = 0): THREE.Group {
     return g;
   });
 }
-
 // ---------------- Fitted Double-Sided Helmets & Headgear (ZERO face clipping!) ----------------
 export function buildCustomHeadgear(style: string): THREE.Group {
   return cachedBakedGroup(`head2_${style}`, () => buildCustomHeadgearRaw(style));
 }
-
 function buildArmetCore(g: THREE.Group, steel: THREE.Material, inner: THREE.Material, _gorget: THREE.Material, brass: THREE.Material, keyPfx: string): void {
   const Z = 0.025, Y = 0.192, RX = 0.110, RZ = 0.134;
   const makeShell = (sc: number, flip: boolean) => {
@@ -498,7 +478,6 @@ function buildArmetCore(g: THREE.Group, steel: THREE.Material, inner: THREE.Mate
   addPart(g, gCyl(0.066, 0.072, 0.095, 12), inner, [0, 0.014, Z - 0.012], [0, 0, 0], [1, 1, 1.10]);
   for (const s of [-1, 1]) addPart(g, gCyl(0.013, 0.013, 0.018, 8), brass, [s * (RX * 1.08), 0.166, Z + 0.022], [0, 0, Math.PI / 2]);
 }
-
 function buildCustomHeadgearRaw(style: string): THREE.Group {
   const g = new THREE.Group(), Z = 0.025, Y = 0.192;
   if (style === 'knight_helm') {
@@ -564,7 +543,6 @@ function buildCustomHeadgearRaw(style: string): THREE.Group {
   }
   return g;
 }
-
 // ---------------- Enemy & NPC Props (Bespoke Medieval Models) ----------------
 function buildMiscProp(id: string): THREE.Group {
   const g = new THREE.Group();
@@ -634,7 +612,6 @@ function buildMiscProp(id: string): THREE.Group {
   }
   return g;
 }
-
 function buildPendulumBasketMesh(): { mesh: THREE.Group; pendulum: PendulumController } {
   const g = new THREE.Group();
   const wick = mat(0xb08a4c, 0.88, 0.02), rimW = mat(0x886430, 0.88, 0.02), cloth = mat(0xeee5d2, 0.90, 0.02);
@@ -650,7 +627,6 @@ function buildPendulumBasketMesh(): { mesh: THREE.Group; pendulum: PendulumContr
   g.add(pivot);
   return { mesh: g, pendulum: createPendulum(pivot) };
 }
-
 export function buildWeaponById(weaponId: string, temperLevel = 0): BuiltWeapon {
   let res: BuiltWeapon;
   const sw = SWORD_DESIGNS[weaponId];
@@ -679,7 +655,6 @@ export function buildWeaponById(weaponId: string, temperLevel = 0): BuiltWeapon 
   } else res = { mesh: cachedBakedGroup('wpn2_foix_broadsword', () => buildSwordMesh(SWORD_DESIGNS.wpn_foix_broadsword)), hand: 'rHand', carry: 'one', hidesShield: false };
   applyTemperSheen(res.mesh, temperLevel); if (res.offhandMesh) applyTemperSheen(res.offhandMesh, temperLevel); return res;
 }
-
 /** Distinct compact 3D front-quarter belt relics (proud outside belt, clear of skirts & lateral arm swing!). */
 export function buildRelicMesh(relicId: string, beltR = 0.185): THREE.Group {
   return cachedBakedGroup(`relic2_${relicId}_${Math.round(beltR * 1000)}`, () => {
@@ -700,7 +675,6 @@ export function buildRelicMesh(relicId: string, beltR = 0.185): THREE.Group {
     const az = -0.68, r = beltR + 0.018; g.position.set(Math.sin(az) * r, 0.025, Math.cos(az) * r); g.rotation.y = az; return g;
   });
 }
-
 /** Compact class-specific 3D front-quarter belt pouches, satchels & prayer beads (ZERO skirt/arm clipping!). */
 export function buildBeltAccessory(kind: 'scholar_satchel' | 'ranger_pouch' | 'monk_rosary' | 'rogue_pouches', beltR = 0.185): THREE.Group {
   return cachedBakedGroup(`belt2_${kind}_${Math.round(beltR * 1000)}`, () => {
@@ -721,7 +695,6 @@ export function buildBeltAccessory(kind: 'scholar_satchel' | 'ranger_pouch' | 'm
     return g;
   });
 }
-
 /** Charred wicker/briar shoulder ribs & blazing Hearth-Core chest cage proud outside surcoat for Hollow Shepherd boss. */
 export function buildHollowShepherdMantle(): THREE.Group {
   return cachedBakedGroup('hollow_shepherd_mantle', () => {

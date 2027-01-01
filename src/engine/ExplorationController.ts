@@ -18,9 +18,7 @@ import { livingWorld } from './LivingWorldSystem';
 import { checkLineOfSight, clampDestinationOutsideObstacles, findNearestWalkable, findPathAStar, getZoneHeight, isTileWalkable, type GridPoint } from './Pathfinding';
 import type { SceneManager } from './SceneManager';
 import { createTerrainTileOutlineMesh, updateTerrainTileOutline, type BenchSeatTarget, type PickedWorldEntity, type WorldStreamer } from './WorldStreamer';
-
 interface PendingInteraction { pick: PickedWorldEntity; targetX: number; targetZ: number; interactRadius: number; plannedTargetX?: number; plannedTargetZ?: number; repathCooldown?: number; }
-
 const MAX_PATH_PTS = 768, PARTY_RUN_SPEED = 4.3, PAN_KEYS = new Set(['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
 const SPAWN_OFFSETS: Array<[number, number]> = [[-1, 1], [1, 1], [-1, 0], [1, 0], [0, 1], [0, -1], [-1, -1], [1, -1], [-2, 1], [2, 1], [0, 2], [0, -2], [-2, 0], [2, 0]];
 function dampAngle(cur: number, target: number, lambda: number, dt: number): number {
@@ -443,6 +441,7 @@ export class ExplorationController {
       const regId = pick.instance?.region || gameStore.state.currentRegionId, curated = REGION_CHEST_LOOT[regId];
       const gold = curated ? curated.gold : 32 + Math.floor(Math.random() * 22);
       const items = [{ itemId: curated ? curated.itemId : 'con_rowan_tonic', qty: 1 }];
+      if (curated?.extraItems?.length) items.push({ itemId: curated.extraItems[pick.instanceIndex % curated.extraItems.length], qty: 1 });
       if (curated?.bonusMat) items.push({ itemId: curated.bonusMat, qty: 1 });
       characterAnimator.playItemUse(`hero_${leadIdx}`, this.streamer.getHeroGroup(leadIdx), 'pickup');
       gameStore.openLootContainer({

@@ -6,12 +6,10 @@ import { characterAnimator } from './CharacterAnimator';
 import { isEnterableBuildingAsset, isInteriorZone, type InteriorMeta, type InteriorNpcSpec } from './InteriorZones';
 import { findNearestWalkable, findPathAStar, getZoneHeight, isTileWalkable, type GridPoint } from './Pathfinding';
 import { getAssetFootprint } from '../world/footprints';
-
 export interface LivingEntityRef {
   index: number; inst: WorldInstance; group: THREE.Group;
   kind: 'prop' | 'npc' | 'enemy' | 'wildlife' | 'hearth' | 'chest' | 'portal';
 }
-
 interface BuildingDoorway { buildingIndex: number; doorX: number; doorZ: number; threshX: number; threshZ: number; bldgX: number; bldgZ: number; name: string; }
 interface TownPoi { x: number; z: number; kind: string; }
 interface ActiveVisitor { instanceIndex: number; asset: string; label: string; region: string; buildingIndex: number; untilTimeSec: number; }
@@ -24,7 +22,6 @@ interface WanderAgent {
   doorT: number; visitCooldown: number; interactTarget: 'poi' | 'npc' | null; partnerIdx: number | null;
   workStation: { tileX: number; tileZ: number; faceX: number; faceZ: number } | null;
 }
-
 const POI_ASSETS = new Set([
   'prop_town_fountain_plaza', 'terrain_stone_well', 'terrain_market_stall', 'kit_market_stall_green',
   'kit_market_stall_blue', 'terrain_bounty_board', 'prop_tavern_tables_patio', 'prop_street_lantern_bench',
@@ -32,11 +29,9 @@ const POI_ASSETS = new Set([
 ]);
 const ANCHOR_NPC_KEYWORDS = ['pierre maury', 'sergeant arnaud', 'caravan silk trader', 'traveling mountain peddler', 'stranded alpine shepherd', 'north gate', 'south gate'];
 const TOWN_REGIONS = new Set(['montaillou', 'valfoix', 'hamlet_switchback', 'wheat_farms']);
-
 const tileKey = (x: number, z: number): number => ((x + 4096) << 14) | ((z + 4096) & 0x3fff);
 function dampYaw(cur: number, target: number, lambda: number, dt: number): number { let d = target - cur; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return cur + d * (1 - Math.exp(-lambda * dt)); }
 function hashId(n: number): number { let h = (Math.imul(n | 0, 2654435761) ^ 0x9e3779b9) >>> 0; h = Math.imul(h ^ (h >>> 16), 2246822519) >>> 0; return (h >>> 0) / 4294967296; }
-
 function resolveWanderSpec(inst: WorldInstance, kind: LivingEntityRef['kind'], isInterior: boolean): { radius: number; speed: number; canVisit: boolean; isTown: boolean } {
   const a = inst.asset, lbl = (inst.label || '').toLowerCase(), reg = inst.region || '';
   if (lbl.includes('rampart') || a === 'enemy_wicker_fiend' || a === 'enemy_coven_warlock') return { radius: 0, speed: 0, canVisit: false, isTown: false };
@@ -54,7 +49,6 @@ function resolveWanderSpec(inst: WorldInstance, kind: LivingEntityRef['kind'], i
   const isTown = TOWN_REGIONS.has(reg), isElder = /clergue|azéma|old mason|midwife|friar/.test(lbl);
   return { radius: isTown ? 7 : 5, speed: isElder ? 1.42 : 1.68, canVisit: isTown && (a === 'npc_villager_man' || a === 'npc_villager_woman'), isTown };
 }
-
 interface CachedLivingZone {
   zone: WorldZoneData; agents: WanderAgent[]; agentByIndex: Map<number, WanderAgent>;
   doorways: BuildingDoorway[]; pois: TownPoi[]; safeSpawns: Array<[number, number]>;
@@ -68,7 +62,6 @@ export class LivingWorldSystem {
   private totalDoorVisits = 0; private totalInteractions = 0; private wasInCombat = false; private clockSec = 0;
   private readonly occupiedTiles = new Set<number>();
   private defeatedZoneId = ''; private defeatedLen = -1; private readonly defeatedIndices = new Set<number>();
-
   constructor() {
     eventBus.on('dialogue:close', () => { this.dialogueNpcIdx = null; });
     eventBus.on('mode:changed', ({ mode }) => {
@@ -91,10 +84,8 @@ export class LivingWorldSystem {
       }
     });
   }
-
   public evictZone(zoneId: string): void { this.zoneCache.delete(zoneId); }
   public clearCache(): void { this.zoneCache.clear(); this.activeVisitors.clear(); }
-
   public initZone(zone: WorldZoneData, worldData: WorldData, spawnedProps: LivingEntityRef[]): void {
     this.dialogueNpcIdx = null; this.approachingNpcIdx = null;
     const cached = this.zoneCache.get(zone.id);
@@ -159,7 +150,6 @@ export class LivingWorldSystem {
     }
     this.zoneCache.set(zone.id, { zone, agents: this.agents, agentByIndex: this.agentByIndex, doorways: this.doorways, pois: this.pois, safeSpawns: this.safeSpawns });
   }
-
   public isEntityInsideBuilding(instanceIndex: number): boolean { return this.agentByIndex.get(instanceIndex)?.state === 'inside_building'; }
   public getDialogueNpc(): number | null { return this.dialogueNpcIdx; }
   public setDialogueNpc(instanceIndex: number | null): void {
@@ -180,7 +170,6 @@ export class LivingWorldSystem {
     }
     return result;
   }
-
   public getDebugStats() {
     let walking = 0, interacting = 0, inside = 0, movedFromHome = 0;
     for (const a of this.agents) {
@@ -189,7 +178,6 @@ export class LivingWorldSystem {
     }
     return { total: this.agents.length, walking, interacting, inside, movedFromHome, totalDoorVisits: this.totalDoorVisits, totalInteractions: this.totalInteractions, activeVisitors: this.activeVisitors.size };
   }
-
   public forceVisitNearestBuilding(instanceIndex: number): boolean {
     const ag = this.agentByIndex.get(instanceIndex);
     if (!ag || !this.zone || ag.assignedDoors.length === 0) return false;
@@ -204,7 +192,6 @@ export class LivingWorldSystem {
     }
     return false;
   }
-
   public update(dt: number, _timeSec: number, focusX: number, focusZ: number): void {
     const zone = this.zone; if (!zone || this.agents.length === 0 || gameStore.state.mode === 'combat' || gameStore.state.mode === 'party_select') return;
     const safeDt = Math.min(0.05, Math.max(0.001, dt)), isInt = isInteriorZone(zone.id); this.clockSec += safeDt;
@@ -288,7 +275,6 @@ export class LivingWorldSystem {
       goalPicksLeft--; this.pickNextGoal(ag, zone, occupied, isInt);
     }
   }
-
   private finishWalk(ag: WanderAgent, zone: WorldZoneData, isInt: boolean): void {
     ag.path = []; ag.pathIdx = 0; ag.prop.group.position.set(ag.curX, isInt ? 0 : getZoneHeight(zone, ag.curX, ag.curZ), ag.curZ);
     characterAnimator.setMoving(`ent_${ag.prop.index}`, false);
@@ -307,7 +293,6 @@ export class LivingWorldSystem {
     if (ag.workStation && ag.curX === ag.workStation.tileX && ag.curZ === ag.workStation.tileZ) { ag.state = 'working'; ag.timer = 8.0 + Math.random() * 6.0; return; }
     ag.state = 'idle'; ag.timer = ag.prop.kind === 'wildlife' ? 2.0 + Math.random() * 4.5 : 2.6 + Math.random() * 5.0;
   }
-
   private pickNextGoal(ag: WanderAgent, zone: WorldZoneData, occupied: Set<number>, isInt: boolean): void {
     ag.pendingDoor = null; ag.interactTarget = null; ag.partnerIdx = null; ag.hasFace = false; const roll = Math.random();
     if (ag.workStation) {
@@ -351,7 +336,6 @@ export class LivingWorldSystem {
     }
     ag.timer = 2.0 + Math.random() * 3.0;
   }
-
   private findAdjacentFreeTile(zone: WorldZoneData, cx: number, cz: number, occupied: Set<number>, maxR: number): GridPoint | null {
     const cands: GridPoint[] = [];
     for (let dz = -maxR; dz <= maxR; dz++) for (let dx = -maxR; dx <= maxR; dx++) {
@@ -361,5 +345,4 @@ export class LivingWorldSystem {
     return cands.length > 0 ? cands[Math.floor(Math.random() * cands.length)] : null;
   }
 }
-
 export const livingWorld = new LivingWorldSystem();

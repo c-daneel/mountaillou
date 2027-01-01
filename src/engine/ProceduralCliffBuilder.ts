@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import type { CliffGeneratorParams, CliffRockPreset, MountainRockMode, RockVisualStyle, WorldZoneData } from '../core/types';
 import { getAssetFootprint } from '../world/footprints';
 import { ensureZoneTerrainUnpacked } from '../world/worldMath';
-
 export interface RockStyleDef { id: RockVisualStyle; icon: string; label: string; shortDesc: string; }
 export interface MountainModeDef { id: MountainRockMode; label: string; }
 export interface CliffPalette { base: number; hi: number; lo: number; crevice: number; accent: number; turf: number; turfHi: number; }
@@ -72,13 +71,11 @@ const REGION_STYLE_MAP: Record<string, RegionGeoStyle> = {
   ax_les_thermes: { pal: PAL_GRANITE, tiltAdd: 0.04, fissMul: 1.02, mossMul: 1.05, sharpMul: 0.86, pillarAspect: 1.85, strataMul: 0.48, blockScaleMul: 1.26 },
   wild_mountains: { pal: PAL_ALPINE, tiltAdd: 0.05, fissMul: 1.16, mossMul: 0.76, sharpMul: 1.12, pillarAspect: 3.10, strataMul: 0.68, blockScaleMul: 1.16 },
 };
-
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const smoothstep = (e0: number, e1: number, x: number) => { const t = clamp((x - e0) / (e1 - e0 || 1e-6), 0, 1); return t * t * (3 - 2 * t); };
 const srgbLin = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 const hexRgb = (h: number): [number, number, number] => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
-
 function hash3(x: number, y: number, z: number, s: number): number { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(z | 0, 2147483647) + Math.imul(s | 0, 1274126177)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 function hashInt(id: number, salt: number): number { let h = (Math.imul(id | 0, 2246822519) + Math.imul(salt | 0, 3266489917)) | 0; h = Math.imul(h ^ (h >>> 15), 668265263); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; }
 function noise3(x: number, y: number, z: number, s: number): number {
@@ -107,7 +104,6 @@ function buildTalusPoly(): PolyTemplate {
   raw.dispose(); return { verts: new Float32Array(uniq), tris: new Uint16Array(tris), vCount: uniq.length / 3, tCount: tris.length / 3 };
 }
 const TALUS_POLY = buildTalusPoly();
-
 const BRIDGE_ARCH_SET = new Set(['kit_timber_trestle_bridge', 'kit_chasm_stone_bridge', 'terrain_stone_bridge', 'kit_canyon_natural_arch_bridge', 'terrain_cliff_arch', 'kit_cliff_overhang_alcove']);
 const WALL_CREST_PREFIXES = ['kit_castellas_bailey_wall', 'kit_castrum_perimeter_wall', 'kit_castrum_round_turret', 'kit_bastion_dark_wall', 'kit_montsegur_ruin_wall', 'kit_abbey_precinct_wall', 'kit_drystone_wall', 'kit_drystone_corner', 'kit_palisade_wall', 'kit_city_wall', 'terrain_city_corner_tower', 'kit_river_quay'];
 const CLEAR_PREFIXES = [
@@ -115,13 +111,11 @@ const CLEAR_PREFIXES = [
   'kit_cliff_ledge', 'kit_cliff_stone_steps', 'kit_stone_staircase', 'kit_retaining_wall', 'kit_limestone_cave', 'kit_cliff_crypt', 'kit_granary_cellar', 'kit_smuggler_cliff', 'kit_mine_', 'kit_quarry_', 'kit_smelting_', 'kit_watchtower_', 'kit_stone_millrace', 'kit_toll_gatehouse', 'kit_inquisition_', 'kit_border_watch',
 ];
 const CLEAR_EXACT = new Set(['terrain_cottage', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_watermill', 'terrain_watchtower', 'terrain_chateau_ruin', 'terrain_mine_entrance', 'terrain_city_gate', 'terrain_stone_well', 'prop_town_fountain_plaza', 'kit_watch_chapel_knoll', 'kit_standing_stone_ring', 'prop_wooden_dock_pier', 'kit_stepping_stone_ford']);
-
 export interface ZoneCliffContext {
   W: number; D: number; slope: Float32Array; snx: Float32Array; snz: Float32Array;
   clearance: Float32Array; ceilingY: Float32Array; wallSupport: Uint8Array; regionGrid: string[]; regCols: number; regRows: number;
 }
 const zoneContextCache = new WeakMap<WorldZoneData, ZoneCliffContext>();
-
 function resolveInstLocalBox(asset: string, sc: number): [number, number, number, number] {
   const fp = getAssetFootprint(asset);
   if (!fp || fp.kind === 'none') return [-1.6 * sc, 1.6 * sc, -1.6 * sc, 1.6 * sc];
@@ -133,7 +127,6 @@ function resolveInstLocalBox(asset: string, sc: number): [number, number, number
   if (ws && ws.type !== 'pyramid_dais') { if (ws.x0 < x0) x0 = ws.x0; if (ws.x1 > x1) x1 = ws.x1; if (ws.z0 < z0) z0 = ws.z0; if (ws.z1 > z1) z1 = ws.z1; }
   return Number.isFinite(x0) ? [x0 * sc, x1 * sc, z0 * sc, z1 * sc] : [-1.6 * sc, 1.6 * sc, -1.6 * sc, 1.6 * sc];
 }
-
 export function getZoneCliffContext(zone: WorldZoneData): ZoneCliffContext {
   const hit = zoneContextCache.get(zone);
   if (hit) return hit;
@@ -207,7 +200,6 @@ export function getZoneCliffContext(zone: WorldZoneData): ZoneCliffContext {
   zoneContextCache.set(zone, ctx);
   return ctx;
 }
-
 function evalCornerWeight(
   idx: number, slope: Float32Array, T: Uint8Array | number[], clearance: Float32Array, minSl: number,
   H?: Float32Array | number[], effMtn: 'broad_planar' | 'pure_terrain' | 'full_voronoi' = 'full_voronoi',
@@ -218,7 +210,6 @@ function evalCornerWeight(
   if (H && effMtn === 'pure_terrain') w *= 1 - smoothstep(44, 55, H[idx] ?? 0);
   return w;
 }
-
 export function selectCliffFaces(zone: WorldZoneData, filter: CliffSelectionFilter = {}): CliffFaceSample[] {
   if (filter.explicitFaces) return [...filter.explicitFaces];
   ensureZoneTerrainUnpacked(zone);
@@ -236,13 +227,11 @@ export function selectCliffFaces(zone: WorldZoneData, filter: CliffSelectionFilt
   }
   return out;
 }
-
 interface SheetVert { wx: number; wz: number; baseY: number; nx: number; nz: number; tnx: number; tny: number; tnz: number; slope: number; w: number; clearance: number; ceilY: number; regId: string; blkId: number; macEdge: number; blkEdge: number; uBed: number; px: number; py: number; pz: number; }
 interface SheetQuad { a: number; b: number; c: number; d: number; qx: number; qz: number; }
 interface TalusJob { cx: number; cy: number; cz: number; rx: number; ry: number; rz: number; yaw: number; seed: number; regId: string; }
 interface SheetLayout { verts: SheetVert[]; quads: SheetQuad[]; skirtEdges: Array<[number, number]>; perimKind: Uint8Array; nearCrest: Uint8Array; nearToe: Uint8Array; crestFlatness: Float32Array; talusJobs: TalusJob[]; rockCount: number; }
 interface SheetBuffers { pos: Float32Array; nrm: Float32Array; tNrm: Float32Array; col: Float32Array; meta: Float32Array; idx: Uint32Array; vCount: number; tCount: number; rockCount: number; }
-
 function buildCliffSheetLayout(
   faces: readonly CliffFaceSample[], params: CliffGeneratorParams, step: number,
   rockStyle: RockVisualStyle, effMtn: 'broad_planar' | 'pure_terrain' | 'full_voronoi', preset: CliffRockPreset,
@@ -325,7 +314,6 @@ function buildCliffSheetLayout(
     verts[i].tnx = sx / slen; verts[i].tny = sy / slen; verts[i].tnz = sz / slen;
     if (nearCrest[i]) crestFlatness[i] = 1 - smoothstep(0.18, 0.95, Math.abs(pSumH[i] * inv - verts[i].baseY));
   }
-
   const visitedBlocks = new Set<number>(), densSqrt = Math.sqrt(Math.max(0.35, params.density));
   const baseSlabMul = isChis ? 1.38 : 1.0, baseProtMul = isClassic ? 1.0 : rockStyle === 'textured_limestone' ? 0.96 : isStrat ? 0.92 : 0.94;
   const baseFissMul = isStrat ? 0.78 : isChis ? 0.56 : isPaint ? 0.72 : rockStyle === 'textured_limestone' ? 0.92 : 1.0;
@@ -381,7 +369,6 @@ function buildCliffSheetLayout(
   }
   return { verts, quads, skirtEdges, perimKind, nearCrest, nearToe, crestFlatness, talusJobs, rockCount: visitedBlocks.size + talusJobs.length };
 }
-
 function buildCliffSheetBuffers(
   faces: readonly CliffFaceSample[], params: CliffGeneratorParams, step: number,
   rockStyle: RockVisualStyle, effMtn: 'broad_planar' | 'pure_terrain' | 'full_voronoi', preset: CliffRockPreset,
@@ -492,9 +479,7 @@ function buildCliffSheetBuffers(
   }
   return { pos: posArr, nrm: nrmArr, tNrm: tNrmArr, col: colArr, meta: metaArr, idx: idxArr.subarray(0, idxO), vCount: totalVerts, tCount: idxO / 3, rockCount };
 }
-
 export interface CliffPhysicsConfig { preset: CliffRockPreset; params: CliffGeneratorParams; rockStyle: RockVisualStyle; mountainMode: MountainRockMode; }
-
 export function bakeChunkProceduralRockMask(
   zone: WorldZoneData, cx: number, cz: number, chunkSize: number, subMask: Uint8Array, subW: number,
   groundH: (x: number, z: number) => number, cfg: CliffPhysicsConfig,
@@ -551,7 +536,6 @@ export function bakeChunkProceduralRockMask(
     }
   }
 }
-
 export function generateCliffGeometryFromSelection(
   faces: readonly CliffFaceSample[], params: CliffGeneratorParams,
   opts: { preset?: CliffRockPreset; lodTier?: 0 | 1 | 2 | 3; waterLevel?: number; snowLineY?: number; seed?: number; zone?: WorldZoneData; rockStyle?: RockVisualStyle; mountainMode?: MountainRockMode } = {},

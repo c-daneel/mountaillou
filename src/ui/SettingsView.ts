@@ -14,13 +14,11 @@ import { TREE_PRESET_DEFS, TREE_PRESET_MAP } from '../engine/TreeTextureStyles';
 import { WATER_PRESET_DEFS, WATER_PRESET_MAP } from '../engine/WaterStyles';
 import { audioSystem } from '../systems/AudioSystem';
 type SettingsTab = 'lighting' | 'ground' | 'trees' | 'cliffs' | 'water' | 'display' | 'audio' | 'saves';
-
 interface LightingSliderDef {
   key: Exclude<keyof CustomLightingSettings, 'toneMapping'>; label: string; hint: string;
   min: number; max: number; step: number; format: (v: number) => string;
 }
 const pctFmt = (v: number) => `${Math.round(v * 100)}%`, decFmt = (v: number) => v.toFixed(2), intPct = (v: number) => `${Math.round(v)}%`;
-
 const LIGHTING_SLIDERS: LightingSliderDef[] = [
   { key: 'exposure', label: 'Brightness (Exposure)', hint: 'Overall image brightness & luminance', min: 0.65, max: 1.6, step: 0.02, format: pctFmt },
   { key: 'sunIntensity', label: 'Sun Key Strength', hint: 'Direct sunlight intensity & crispness', min: 0.5, max: 3.4, step: 0.05, format: decFmt },
@@ -84,7 +82,6 @@ const TOGGLE_DEFS = [
   { key: 'hideCooldownAbilities', id: 'toggle-hide-cd-btn', label: 'Hide Skills on Cooldown' },
   { key: 'ambientAudio', id: 'toggle-ambient-btn', label: 'Ambient Soundscapes' },
 ] as const;
-
 export class SettingsView {
   private activeTab: SettingsTab = 'lighting';
   private mountedContainer: HTMLElement | null = null;

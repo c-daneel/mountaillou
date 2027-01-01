@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { assetUrl } from '../core/dataLoader';
 import { isTreeAssetName, sharedTreeUniforms } from './TreeTextureStyles';
-
 export const MAX_WORLD_FIELD_LIGHTS = 128;
 const LG_DIM = 64, LG_CELL = 8.0, LI_W = 256, LI_H = 64, LI_CAP = LI_W * LI_H;
 export const worldLightFieldData = new Float32Array(MAX_WORLD_FIELD_LIGHTS * 2 * 4);
@@ -14,13 +13,11 @@ for (const t of [worldLightFieldTex, worldLightGridTex, worldLightIndexTex]) {
 }
 const lgFdCnt = new Uint8Array(LG_DIM * LG_DIM), lgExCnt = new Uint8Array(LG_DIM * LG_DIM);
 const lgBase = new Uint16Array(LG_DIM * LG_DIM), lgFdWr = new Uint16Array(LG_DIM * LG_DIM), lgExWr = new Uint16Array(LG_DIM * LG_DIM);
-
 export const worldLightFieldUniforms = {
   uWorldLightTex: { value: worldLightFieldTex }, uWorldLightRange: { value: new THREE.Vector2(0, 0) },
   uWorldLightGridTex: { value: worldLightGridTex }, uWorldLightIndexTex: { value: worldLightIndexTex },
   uWorldLightGridOrigin: { value: new THREE.Vector3(0, 0, 1 / LG_CELL) },
 };
-
 export function rebuildWorldLightClusterGrid(focusX: number, focusZ: number, splitIdx: number, totalCount: number): void {
   const ox = Math.floor(focusX / LG_CELL) * LG_CELL - LG_DIM * LG_CELL * 0.5, oz = Math.floor(focusZ / LG_CELL) * LG_CELL - LG_DIM * LG_CELL * 0.5;
   worldLightFieldUniforms.uWorldLightGridOrigin.value.set(ox, oz, 1 / LG_CELL);
@@ -56,7 +53,6 @@ export function rebuildWorldLightClusterGrid(focusX: number, focusZ: number, spl
   });
   worldLightGridTex.needsUpdate = true; worldLightIndexTex.needsUpdate = true;
 }
-
 export const WORLD_LIGHT_FIELD_PARS_GLSL = `
 uniform sampler2D uWorldLightTex, uWorldLightGridTex, uWorldLightIndexTex;
 uniform vec2 uWorldLightRange; uniform vec3 uWorldLightGridOrigin;
@@ -84,12 +80,10 @@ vec3 evalWorldLightField(vec3 wPos, vec3 wNorm, float startIdx, float endIdx) {
   return acc;
 }
 `;
-
 export interface BatchedMaterialSet {
   matte: THREE.MeshLambertMaterial; bark: THREE.MeshLambertMaterial; flock: THREE.MeshLambertMaterial; flag: THREE.MeshLambertMaterial;
   metal: THREE.MeshPhongMaterial; emissive: THREE.MeshBasicMaterial; water: THREE.MeshPhongMaterial;
 }
-
 let cachedDetailTex: THREE.Texture | null = null, cachedFlockTex: THREE.Texture | null = null;
 let sharedEmissiveMat: THREE.MeshBasicMaterial | null = null, sharedEntityMatteMat: THREE.MeshLambertMaterial | null = null, sharedEntityMetalMat: THREE.MeshPhongMaterial | null = null;
 let cachedBatchedSet: BatchedMaterialSet | null = null, currentEmissiveBoost = 1.55, currentHeroBrightness = 1.16;
@@ -118,18 +112,15 @@ export function getSharedEmissiveMaterial(): THREE.MeshBasicMaterial {
 }
 export function setEmissiveGlowBoost(boost: number): void { currentEmissiveBoost = boost; sharedEmissiveMat?.color.setRGB(boost, boost, boost); }
 export function setHeroBrightnessBoost(boost: number): void { currentHeroBrightness = boost; sharedEntityMatteMat?.color.setRGB(boost, boost, boost); }
-
 const NO_SHADOW_EXACT = new Set([
   'kit_stepping_stone_ford', 'prop_mine_rail_track', 'dng_mine_rail_curve_switch', 'dng_crypt_ritual_floor_dais',
   'prop_wildflower_bush_cluster', 'prop_flowerbed_shrub_planter', 'prop_laundry_garden_patch', 'kit_wheat_field_patch',
   'prop_cobble_road_Border', 'prop_wooden_plank_walkway', 'prop_dungeon_rubble_bones',
 ]);
 const NO_SHADOW_SUBS = ['moss_pad', 'pebble'];
-
 export function shouldAssetCastShadow(assetName: string): boolean {
   return !assetName.startsWith('foliage_') && !NO_SHADOW_EXACT.has(assetName) && !NO_SHADOW_SUBS.some((s) => assetName.includes(s));
 }
-
 function attachFastWeatheringShader(mat: THREE.MeshLambertMaterial | THREE.MeshPhongMaterial, opts: { detailStrength: number; mossStrength: number; contactAO: number; foliageRich: number; cacheKey: string }): void {
   const detailTex = getDetailTexture(); mat.customProgramCacheKey = () => `${opts.cacheKey}_wl1`;
   mat.onBeforeCompile = (shader) => {
@@ -146,7 +137,6 @@ function attachFastWeatheringShader(mat: THREE.MeshLambertMaterial | THREE.MeshP
   };
   mat.needsUpdate = true;
 }
-
 function attachTreeCanopyShader(mat: THREE.MeshLambertMaterial): void {
   const flockTex = getFlockDetailTexture(); mat.customProgramCacheKey = () => 'mont_tree_canopy_v3_wl1';
   mat.onBeforeCompile = (shader) => {
@@ -279,13 +269,11 @@ function getSharedEntityMatteMaterial(): THREE.MeshLambertMaterial {
 function getSharedEntityMetalMaterial(): THREE.MeshPhongMaterial {
   return (sharedEntityMetalMat ??= new THREE.MeshPhongMaterial({ name: 'Entity_Metal_Phong', color: 0xffffff, vertexColors: true, specular: new THREE.Color(0xdbeafe), shininess: 76, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
 }
-
 export function enhanceModelMaterials(root: THREE.Object3D, assetName: string): void {
   const castShadow = shouldAssetCastShadow(assetName), isTree = isTreeAssetName(assetName);
   const isCharacter = assetName.startsWith('fantasy_') || assetName.startsWith('npc_') || assetName.startsWith('enemy_');
   const emissiveMat = getSharedEmissiveMaterial(), entityMatteMat = getSharedEntityMatteMaterial();
   const entityMetalMat = getSharedEntityMetalMaterial(), batchedMats = getBatchedWorldMaterials();
-
   root.traverse((child) => {
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh) return;

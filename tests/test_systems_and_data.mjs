@@ -174,7 +174,8 @@ try {
     gameStore.resetNewGame(['knight', 'mage', 'ranger']);
     const hero = gameStore.state.party[0];
     const wpn = ITEM_REGISTRY[hero.weaponId];
-    const arm = ITEM_REGISTRY[hero.armorId];
+    const arm = ITEM_REGISTRY[hero.torsoId];
+    const helm = ITEM_REGISTRY[hero.headId];
     gameStore.state.gold = 2000;
     gameStore.addItem('mat_roman_silver_ore', 10);
     gameStore.addItem('mat_black_hearth_ember', 10);
@@ -183,11 +184,14 @@ try {
       if (tier > 0) {
         assert.equal(gameStore.temperItem(wpn.id), true);
         assert.equal(gameStore.temperItem(arm.id), true);
+        assert.equal(gameStore.temperItem(helm.id), true);
       }
       const wb = gameStore.getTemperBonus(wpn.id);
       const ab = gameStore.getTemperBonus(arm.id);
+      const hb = gameStore.getTemperBonus(helm.id);
       assert.deepEqual(wb, { atk: tier * 2, def: 0, hp: 0, tier });
       assert.deepEqual(ab, { atk: 0, def: tier, hp: tier * 4, tier });
+      assert.deepEqual(hb, { atk: 0, def: Math.ceil(tier * 0.5), hp: tier * 2, tier });
 
       const we = getEffectiveItemStats(wpn);
       const ae = getEffectiveItemStats(arm);
@@ -609,22 +613,30 @@ try {
     assert.equal(gameStore.unequipItem('relic', 0, 15), true);
     assert.equal(gameStore.state.bagSlots[15], 'rel_shepherd_charm');
 
-    // Unequip weapon into an empty bag slot and armor onto an occupied bag slot (displacing occupant cleanly)
-    const h0 = gameStore.state.party[0], startWpn = h0.weaponId, startArm = h0.armorId;
+    // Unequip weapon into an empty bag slot and torso/head/cloak/gloves/legs/boots onto bag slots cleanly
+    const h0 = gameStore.state.party[0], startWpn = h0.weaponId, startTorso = h0.torsoId;
     const preAtk = h0.attackBonus, preDef = h0.defense;
     assert.equal(gameStore.unequipItem('weapon', 0, 28), true);
     assert.equal(h0.weaponId, '');
     assert.equal(gameStore.state.bagSlots[28], startWpn);
     assert.ok(h0.attackBonus < preAtk, 'Unequipping weapon must reduce hero ATK');
-    assert.equal(gameStore.unequipItem('armor', 0, 20), true);
-    assert.equal(h0.armorId, '');
-    assert.equal(gameStore.state.bagSlots[20], startArm, 'Dropping armor on occupied slot must place armor there');
+    assert.equal(gameStore.unequipItem('torso', 0, 20), true);
+    assert.equal(h0.torsoId, '');
+    assert.equal(gameStore.state.bagSlots[20], startTorso, 'Dropping torso on occupied slot must place armor there');
     assert.ok(gameStore.state.bagSlots.includes(firstId), 'Displaced item must remain safely in satchel');
-    assert.ok(h0.defense < preDef, 'Unequipping armor must reduce hero DEF');
+    assert.ok(h0.defense < preDef, 'Unequipping torso must reduce hero DEF');
+    for (const sl of ['head', 'cloak', 'gloves', 'legs', 'boots']) {
+      const k = `${sl}Id`, orig = h0[k];
+      assert.ok(orig, `Starter knight missing ${sl} piece`);
+      assert.equal(gameStore.unequipItem(sl, 0), true, `Failed to unequip ${sl}`);
+      assert.equal(h0[k], '');
+      assert.equal(gameStore.equipItem(orig, 0), true, `Failed to re-equip ${sl}`);
+      assert.equal(h0[k], orig);
+    }
     assert.equal(gameStore.equipItem(startWpn, 0), true);
-    assert.equal(gameStore.equipItem(startArm, 0), true);
+    assert.equal(gameStore.equipItem(startTorso, 0), true);
     assert.equal(h0.weaponId, startWpn);
-    assert.equal(h0.armorId, startArm);
+    assert.equal(h0.torsoId, startTorso);
 
     // Open interactive chest loot container, take 1 item, verify partial persistence & not yet marked opened
     const preGold = gameStore.state.gold;
@@ -687,7 +699,7 @@ try {
     gameStore.resetNewGame(['knight', 'mage', 'ranger']);
     assert.equal(PROFESSION_DEFS.length, 4);
     assert.equal(OSTAL_DEFS.length, 5);
-    assert.equal(CRAFT_RECIPES.length, 12);
+    assert.ok(CRAFT_RECIPES.length >= 20, `Expected >= 20 craft recipes with modular armor, got ${CRAFT_RECIPES.length}`);
     // Suspicion & Yellow-Cross Disguise (-50% suspicion gain)
     const baseSusp = gameStore.state.inquisitionSuspicion;
     gameStore.adjustSuspicion(20, 'Test Testimony');
@@ -1371,11 +1383,36 @@ try {
       return Math.abs(a) * 0.5;
     };
     const armBones = new Set([BI.lUA, BI.rUA, BI.lFA, BI.rFA]);
-    const armors = Object.values(ITEM_REGISTRY).filter((it) => it.slot === 'armor');
-    assert.ok(armors.length >= 11, `Expected >= 11 armors in ITEM_REGISTRY, got ${armors.length}`);
+    const armorSlots = new Set(['head', 'torso', 'cloak', 'gloves', 'legs', 'boots']);
+    const armors = Object.values(ITEM_REGISTRY).filter((it) => armorSlots.has(it.slot));
+    assert.equal(armors.length, 66, `Expected 66 modular armor items (11 sets x 6 slots), got ${armors.length}`);
+    const setsById = {};
+    for (const a of armors) (setsById[a.setId] ??= {})[a.slot] = a.id;
+    assert.equal(Object.keys(setsById).length, 11, 'Expected 11 complete armor sets');
+    const outfitsToCheck = [
+      ...Object.entries(setsById).map(([sid, m]) => ({ label: `set:${sid}`, hero: { headId: m.head, torsoId: m.torso, cloakId: m.cloak, glovesId: m.gloves, legsId: m.legs, bootsId: m.boots } })),
+      { label: 'mix:sentinel_torso+shadow_gloves', hero: { headId: 'arm_valfoix_helm', torsoId: 'arm_sentinel_plate', cloakId: 'arm_wolf_cloak', glovesId: 'arm_shadow_gloves', legsId: 'arm_fluted_legs', bootsId: 'arm_bearhide_boots' } },
+      { label: 'mix:sentinel_torso+wrap_cloak', hero: { headId: 'arm_sentinel_helm', torsoId: 'arm_sentinel_plate', cloakId: 'arm_shadow_cloak', glovesId: 'arm_wolf_gloves', legsId: 'arm_abbey_legs', bootsId: 'arm_indigo_boots' } },
+      { label: 'mix:indigo_robe+sentinel_gloves', hero: { headId: 'arm_silverweave_head', torsoId: 'arm_indigo_robe', cloakId: 'arm_yellow_cross_mantle', glovesId: 'arm_sentinel_gloves', legsId: 'arm_sentinel_legs', bootsId: 'arm_fluted_boots' } },
+      { label: 'mix:shepherd_gamb+fluted_gloves', hero: { headId: 'arm_shepherd_hood', torsoId: 'arm_shepherd_wool_mail', cloakId: 'arm_silverweave_cloak', glovesId: 'arm_fluted_gloves', legsId: 'arm_valfoix_legs', bootsId: 'arm_shadow_boots' } },
+      { label: 'mix:unequipped_all', hero: { headId: '', torsoId: '', cloakId: '', glovesId: '', legsId: '', bootsId: '' } },
+    ];
+    // Also verify legacy armorId save migration expands cleanly onto all 6 slots
+    const legacySave = JSON.stringify({
+      party: [{ ...gameStore.state.party[0], armorId: 'arm_valfoix_brigandine', headId: undefined, torsoId: undefined, cloakId: undefined, glovesId: undefined, legsId: undefined, bootsId: undefined }],
+    });
+    const parsedLegacy = JSON.parse(legacySave);
+    for (const k of ['headId', 'torsoId', 'cloakId', 'glovesId', 'legsId', 'bootsId']) delete parsedLegacy.party[0][k];
+    assert.equal(gameStore.importSaveJson(JSON.stringify(parsedLegacy)), true);
+    assert.equal(gameStore.state.party[0].torsoId, 'arm_valfoix_brigandine');
+    assert.equal(gameStore.state.party[0].headId, 'arm_valfoix_helm');
+    assert.equal(gameStore.state.party[0].glovesId, 'arm_valfoix_gloves');
+    assert.equal(gameStore.state.party[0].legsId, 'arm_valfoix_legs');
+    assert.equal(gameStore.state.party[0].bootsId, 'arm_valfoix_boots');
+    assert.equal(gameStore.state.party[0].cloakId, 'arm_valfoix_cloak');
     for (const cls of ['knight', 'rogue']) {
-      for (const armor of armors) {
-        const preset = resolveHeroPreset(cls, { armorId: armor.id });
+      for (const entry of outfitsToCheck) {
+        const preset = resolveHeroPreset(cls, entry.hero);
         const body = buildMorphedBody(bundle, preset.look);
         const bm = preset.look.sex === 'f' ? femaleHeightMap(bundle) : maleHeightMap();
         const cBody = bm ? { ...body, pos: body.canonPos || mapY(body.pos, bm.toM) } : body;
@@ -1419,7 +1456,14 @@ try {
             if (overlapArea(A, B) > 0.00003) zf++;
           }
         }
-        assert.equal(zf, 0, `${cls}/${armor.id} has ${zf} coplanar Z-fighting arm triangle pairs`);
+        assert.equal(zf, 0, `${cls}/${entry.label} has ${zf} coplanar Z-fighting arm triangle pairs`);
+      }
+    }
+    const loc = JSON.parse(fs.readFileSync(path.join(ROOT, 'story/locales_data.json'), 'utf8'));
+    for (const a of armors) {
+      for (const lg of ['enm', 'oci']) {
+        assert.ok(loc[lg].exact[a.name], `Missing ${lg} translation for item name: ${a.name}`);
+        assert.ok(loc[lg].exact[a.description], `Missing ${lg} translation for item desc: ${a.description}`);
       }
     }
   });

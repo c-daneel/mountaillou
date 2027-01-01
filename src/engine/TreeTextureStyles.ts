@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { GameSettings, TreeStyleParams, TreeStylePreset } from '../core/types';
 import { clamp255, pFbm, pNoise, pNoiseXY, pVoronoi } from './GroundTextureStyles';
-
 export interface TreePresetDef {
   id: TreeStylePreset; icon: string; label: string; shortDesc: string;
   coniferDark: number; coniferLit: number; broadDark: number; broadLit: number;
@@ -10,16 +9,13 @@ export interface TreePresetDef {
   boughFreq: number; facetMix: number; stylizedMode: number; classicMode: number;
   params: TreeStyleParams;
 }
-
 export const isTreeAssetName = (a: string): boolean =>
   a.startsWith('tree_') || a === 'terrain_pine_cluster' || a === 'terrain_autumn_birch' || a === 'terrain_oak_wheat' || a === 'kit_weeping_willow_tree';
-
 export function getTreeSpeciesKind(a: string): number {
   if (a === 'terrain_pine_cluster' || a === 'tree_alpine_cypress' || a === 'tree_windswept_crag_pine' || a === 'tree_snow_dusted_spruce' || a === 'tree_tall_larch_gold') return 0;
   if (a === 'terrain_autumn_birch' || a === 'tree_young_birch_sapling_grove') return 2;
   return 1;
 }
-
 export const TREE_PRESET_DEFS: TreePresetDef[] = [
   { id: 'classic', icon: '🌲', label: 'Classic Flock', shortDesc: 'Original Montaillou tabletop sponge-flock foliage & smooth trunks.',
     coniferDark: 0x17482c, coniferLit: 0x2f7d47, broadDark: 0x2f5f20, broadLit: 0x6ba638, goldDark: 0xb67d18, goldLit: 0xf4c830, russetDark: 0x8f3414, russetLit: 0xd96b27,
@@ -46,11 +42,9 @@ export const TREE_PRESET_DEFS: TreePresetDef[] = [
     barkDark: 0x181412, barkLit: 0x40372f, birchCol: 0xa89f8c, boughFreq: 1.22, facetMix: 0.30, stylizedMode: 0.0, classicMode: 0.0,
     params: { leafDetail: 1.40, macroScale: 1.04, paletteHarmony: 1.0, canopyDepth: 1.45 } },
 ];
-
 export const TREE_PRESET_MAP: Record<TreeStylePreset, TreePresetDef> = Object.fromEntries(TREE_PRESET_DEFS.map((d) => [d.id, d])) as Record<TreeStylePreset, TreePresetDef>;
 export const VALID_TREE_PRESETS = new Set<string>(TREE_PRESET_DEFS.map((d) => d.id));
 export const cloneTreePresetParams = (preset: TreeStylePreset): TreeStyleParams => ({ ...(TREE_PRESET_MAP[preset] ?? TREE_PRESET_MAP.pyrenean_pine_oak).params });
-
 export function clampTreeParams(p: Partial<TreeStyleParams> | undefined, base: TreeStyleParams): TreeStyleParams {
   const num = (v: unknown, fb: number, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fb;
   return {
@@ -58,11 +52,9 @@ export function clampTreeParams(p: Partial<TreeStyleParams> | undefined, base: T
     paletteHarmony: num(p?.paletteHarmony, base.paletteHarmony, 0.0, 1.5), canopyDepth: num(p?.canopyDepth, base.canopyDepth, 0.0, 1.8),
   };
 }
-
 const TEX_SZ = 256;
 const texCache = new Map<TreeStylePreset, { canopyTex: THREE.DataTexture; barkTex: THREE.DataTexture }>();
 const clamp01 = (v: number) => (v <= 0 ? 0 : v >= 1 ? 1 : v);
-
 function makeRepeatDataTex(data: Uint8Array): THREE.DataTexture {
   const tex = new THREE.DataTexture(data, TEX_SZ, TEX_SZ, THREE.RGBAFormat);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -70,7 +62,6 @@ function makeRepeatDataTex(data: Uint8Array): THREE.DataTexture {
   tex.generateMipmaps = true; tex.flipY = false; tex.needsUpdate = true;
   return tex;
 }
-
 export function getTreeStyleTextures(preset: TreeStylePreset): { canopyTex: THREE.DataTexture; barkTex: THREE.DataTexture } {
   const hit = texCache.get(preset); if (hit) return hit;
   const canopy = new Uint8Array(TEX_SZ * TEX_SZ * 4), bark = new Uint8Array(TEX_SZ * TEX_SZ * 4);
@@ -107,7 +98,6 @@ export function getTreeStyleTextures(preset: TreeStylePreset): { canopyTex: THRE
   const bundle = { canopyTex: makeRepeatDataTex(canopy), barkTex: makeRepeatDataTex(bark) };
   texCache.set(preset, bundle); return bundle;
 }
-
 const init = TREE_PRESET_MAP.classic;
 const initTex = getTreeStyleTextures('classic');
 export const sharedTreeUniforms = {
@@ -122,7 +112,6 @@ export const sharedTreeUniforms = {
   uTreeParamsB: { value: new THREE.Vector4(init.boughFreq, init.facetMix, init.stylizedMode, init.classicMode) },
   uTreeSunDir: { value: new THREE.Vector3(0.45, 0.78, 0.42).normalize() },
 };
-
 export function syncTreeStyle(settings: Pick<GameSettings, 'treePreset' | 'treeParams'>): TreePresetDef {
   const s = TREE_PRESET_MAP[settings.treePreset] ?? TREE_PRESET_MAP.classic, p = clampTreeParams(settings.treeParams, s.params), tex = getTreeStyleTextures(s.id);
   sharedTreeUniforms.uTreeCanopyTex.value = tex.canopyTex; sharedTreeUniforms.uTreeBarkTex.value = tex.barkTex;

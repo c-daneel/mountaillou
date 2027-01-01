@@ -1,13 +1,11 @@
 import * as THREE from 'three';
 import { BI, CAPE } from './rigDefs';
-
 const { NC, NR } = CAPE, NP = NC * NR, MID = (NC - 1) >> 1;
 const H = 1 / 60, MAXSUB = 4, ITER = 5, GRAV = -13.2, DRAG = 1.45, DAMP = 0.955, AERO = 1.45, GUST = 0.34;
 const COS_MAX = Math.cos((64 * Math.PI) / 180), SIN_MAX = Math.sin((64 * Math.PI) / 180), TW = Math.tan((24 * Math.PI) / 180);
 const idx = (j: number, i: number) => j * NC + i;
 const _nrm = new Float32Array(NP * 3), _m2 = new THREE.Matrix4();
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3();
-
 function buildFrame(pos: Float32Array, j: number, i: number, out: THREE.Matrix4): THREE.Matrix4 {
   const k = (jj: number, ii: number) => idx(Math.max(0, Math.min(NR - 1, jj)), Math.max(0, Math.min(NC - 1, ii))) * 3;
   const a = k(j, i - 1), b = k(j, i + 1), c = k(j - 1, i), d = k(j + 1, i), p = k(j, i);
@@ -19,7 +17,6 @@ function buildFrame(pos: Float32Array, j: number, i: number, out: THREE.Matrix4)
   _z.normalize(); _y.crossVectors(_z, _x);
   return out.makeBasis(_x, _y, _z).setPosition(pos[p], pos[p + 1], pos[p + 2]);
 }
-
 function buildConstraints(rest: Float32Array): Array<[number, number, number, number, number]> {
   const out: Array<[number, number, number, number, number]> = [];
   const add = (a: number, b: number, w: number) => {
@@ -38,9 +35,7 @@ function buildConstraints(rest: Float32Array): Array<[number, number, number, nu
   }
   return out;
 }
-
 export interface CapeRigTarget { mesh: THREE.SkinnedMesh; bones: THREE.Bone[]; capeBase: number; rest: Record<string, [number, number, number]>; bodyPos: Float32Array; bodySi: Uint8Array; scale: number; }
-
 export class CapeSim {
   private readonly rest: Float32Array; private readonly cons: Array<[number, number, number, number, number]>;
   private readonly sphSpecs: Array<{ b: number; o: THREE.Vector3; r: number }> = [];
@@ -53,7 +48,6 @@ export class CapeSim {
   private readonly back = new THREE.Vector3(); private readonly side = new THREE.Vector3();
   private readonly backH = new THREE.Vector3(); private readonly sideH = new THREE.Vector3();
   private initDone = false; private acc = 0; private seed = Math.random() * 60;
-
   constructor(rig: CapeRigTarget, rest: Float32Array) {
     this.rest = rest; this.cons = buildConstraints(rest); this.buildColliders(rig, rest);
     const sk = rig.mesh.skeleton;

@@ -3,7 +3,6 @@ import type { GameSettings, GroundGrassStyle, GroundPavedStyle, GroundRoadStyle,
 export interface GroundPresetDef { id: GroundTexturePreset; icon: string; label: string; shortDesc: string; grass: Exclude<GroundGrassStyle, 'preset'>; road: Exclude<GroundRoadStyle, 'preset'>; paved: Exclude<GroundPavedStyle, 'preset'>; rock: Exclude<GroundRockStyle, 'preset'>; }
 export interface GroundSurfaceOption { id: string; label: string; }
 export interface GroundSurfaceGroup { key: 'groundGrassStyle' | 'groundRoadStyle' | 'groundPavedStyle' | 'groundRockStyle'; title: string; hint: string; options: GroundSurfaceOption[]; }
-
 export const GROUND_PRESET_DEFS: GroundPresetDef[] = [
   { id: 'default', icon: '🗺️', label: 'Classic Original', shortDesc: 'Original soft-blended Montaillou ground textures.', grass: 'default', road: 'default', paved: 'default', rock: 'default' },
   { id: 'pyrenean_detailed', icon: '🏔️', label: 'Pyrenean Realism', shortDesc: 'Crisp fescue & clover turf, wagon-rutted gravel roads, irregular river-cobbles & stratified karst.', grass: 'alpine_clover', road: 'rutted_gravel', paved: 'river_cobble_lause', rock: 'stratified_karst' },
@@ -13,7 +12,6 @@ export const GROUND_PRESET_DEFS: GroundPresetDef[] = [
   { id: 'gritty_dark_age', icon: '⚔️', label: 'Weathered Dark-Age', shortDesc: 'Muted moorland sedge, dark muddy tracks with crushed slate grit, soot-worn basalt & stark slate crags.', grass: 'moorland_sedge', road: 'muddy_slate', paved: 'dark_basalt', rock: 'weathered_slate' },
 ];
 export const GROUND_PRESET_MAP: Record<GroundTexturePreset, GroundPresetDef> = Object.fromEntries(GROUND_PRESET_DEFS.map((d) => [d.id, d])) as Record<GroundTexturePreset, GroundPresetDef>;
-
 export const GROUND_SURFACE_GROUPS: GroundSurfaceGroup[] = [
   { key: 'groundGrassStyle', title: '🌿 Grass, Meadow & Forest Turf', hint: 'Slots 0–2 (Meadow, Pasture, Forest)', options: [
     { id: 'preset', label: 'Follow Pack' }, { id: 'default', label: 'Classic' }, { id: 'alpine_clover', label: 'Fescue & Clover' },
@@ -32,7 +30,6 @@ export const GROUND_SURFACE_GROUPS: GroundSurfaceGroup[] = [
     { id: 'painterly_crag', label: 'Painterly Crag' }, { id: 'sprouting_terrace', label: 'Sprouting Rows' }, { id: 'harvest_stubble', label: 'Golden Stubble' }, { id: 'weathered_slate', label: 'Dark Slate' },
   ] },
 ];
-
 export const VALID_GROUND_PRESETS = new Set<string>(GROUND_PRESET_DEFS.map((d) => d.id));
 export const VALID_SURFACE_STYLES: Record<GroundSurfaceGroup['key'], Set<string>> = {
   groundGrassStyle: new Set(GROUND_SURFACE_GROUPS[0].options.map((o) => o.id)),
@@ -40,7 +37,6 @@ export const VALID_SURFACE_STYLES: Record<GroundSurfaceGroup['key'], Set<string>
   groundPavedStyle: new Set(GROUND_SURFACE_GROUPS[2].options.map((o) => o.id)),
   groundRockStyle: new Set(GROUND_SURFACE_GROUPS[3].options.map((o) => o.id)),
 };
-
 export function resolveEffectiveSlotVariants(settings: GameSettings): { slots: string[]; customSlotBits: number; signature: string } {
   const def = GROUND_PRESET_MAP[settings.groundTexturePreset] ?? GROUND_PRESET_MAP.default;
   const grass = settings.groundGrassStyle === 'preset' ? def.grass : settings.groundGrassStyle, road = settings.groundRoadStyle === 'preset' ? def.road : settings.groundRoadStyle;
@@ -77,7 +73,6 @@ export const clamp255 = (v: number) => (v <= 0 ? 0 : v >= 255 ? 255 : v | 0);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const smooth = (e0: number, e1: number, x: number) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 const setPx = (buf: Uint8ClampedArray, idx: number, r: number, g: number, b: number) => { buf[idx] = clamp255(r); buf[idx + 1] = clamp255(g); buf[idx + 2] = clamp255(b); buf[idx + 3] = 255; };
-
 function paintGrassTile(buf: Uint8ClampedArray, slot: number, style: string): void {
   const pal: Record<string, [number, number, number, number, number, number]> = {
     alpine_clover: [72, 118, 46, 128, 162, 66], painterly_tufts: [64, 126, 52, 146, 178, 68],
@@ -113,7 +108,6 @@ function paintGrassTile(buf: Uint8ClampedArray, slot: number, style: string): vo
     setPx(buf, (y * TILE + x) * 4, r, g, b);
   }
 }
-
 function paintRoadTile(buf: Uint8ClampedArray, style: string): void {
   const pal: Record<string, [number, number, number, number, number, number]> = {
     rutted_gravel: [116, 94, 68, 166, 140, 106], ochre_stepping: [138, 104, 64, 186, 148, 96],
@@ -150,7 +144,6 @@ function paintRoadTile(buf: Uint8ClampedArray, style: string): void {
     setPx(buf, (y * TILE + x) * 4, r, g, b);
   }
 }
-
 function paintPavedTile(buf: Uint8ClampedArray, slot: number, style: string): void {
   const isFlag = slot === 6 || slot === 11, isCrypt = slot === 11, darken = isCrypt ? 0.56 : 1.0;
   const pal: Record<string, [number, number, number, number, number, number]> = {
@@ -179,7 +172,6 @@ function paintPavedTile(buf: Uint8ClampedArray, slot: number, style: string): vo
     setPx(buf, (y * TILE + x) * 4, r, g, b);
   }
 }
-
 function paintRockSoilTile(buf: Uint8ClampedArray, slot: number, style: string): void {
   for (let y = 0; y < TILE; y++) for (let x = 0, v = y / TILE; x < TILE; x++) {
     const u = x / TILE;
@@ -210,7 +202,6 @@ function paintRockSoilTile(buf: Uint8ClampedArray, slot: number, style: string):
     setPx(buf, (y * TILE + x) * 4, r, g, b);
   }
 }
-
 function getOrBuildTilePixels(slot: number, style: string): Uint8ClampedArray {
   const key = `${slot}:${style}`, cached = tileCache.get(key); if (cached) return cached;
   const buf = new Uint8ClampedArray(TILE * TILE * 4);

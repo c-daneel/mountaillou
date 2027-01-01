@@ -106,8 +106,11 @@ check('All world_data.json and InteriorZones model assets exist in models/*.glb 
 // 5. Every ITEM_REGISTRY item icon exists on disk
 check('All ITEM_REGISTRY items have PNG icons in textures/items/ and public/textures/items/', () => {
   const itemsSrc = fs.readFileSync(path.join(ROOT, 'src/data/items.ts'), 'utf8');
-  const ids = [...itemsSrc.matchAll(/it\(\s*'([a-z0-9_]+)'/g)].map((m) => m[1]);
-  assert.ok(ids.length >= 40, `Expected >= 40 items, found ${ids.length}`);
+  const ids = [...new Set([
+    ...[...itemsSrc.matchAll(/it\(\s*'([a-z0-9_]+)'/g)].map((m) => m[1]),
+    ...[...itemsSrc.matchAll(/['"](arm_[a-z0-9_]+)['"]/g)].map((m) => m[1]),
+  ])];
+  assert.ok(ids.length >= 100, `Expected >= 100 items, found ${ids.length}`);
   const missing = ids.filter((id) => !fs.existsSync(path.join(ROOT, 'textures/items', `${id}.png`)));
   assert.deepEqual(missing, [], `Missing item PNGs: ${missing.join(', ')}`);
   console.log(`         Verified ${ids.length} item icons`);

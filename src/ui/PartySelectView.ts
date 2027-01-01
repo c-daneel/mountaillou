@@ -3,7 +3,6 @@ import { LANGUAGE_DEFS, localizeDom } from '../core/i18n';
 import type { GameLanguage, HeroClassId } from '../core/types';
 import { HERO_CLASS_LIST } from '../data/classes';
 import { audioSystem } from '../systems/AudioSystem';
-
 export class PartySelectView {
   private selected: HeroClassId[] = ['knight', 'mage', 'ranger'];
   public render(container: HTMLElement): void {

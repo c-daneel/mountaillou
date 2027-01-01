@@ -28,6 +28,8 @@ export type HudGroupId = 'region' | 'quest' | 'status' | 'party' | 'actions' | '
 export type HudDockSlot = 'top-left' | 'top-center' | 'top-right' | 'left-center' | 'right-center' | 'bottom-left' | 'bottom-center' | 'bottom-right' | 'free';
 export interface HudWidgetPlacement { zone: HudDockSlot; xPct?: number; yPct?: number; }
 export interface UIWorkspaceLayout { windows: Partial<Record<WindowPanelId, WindowLayoutState>>; hud: Record<HudGroupId, HudWidgetPlacement>; }
+export type ArmorEquipSlot = 'head' | 'torso' | 'cloak' | 'gloves' | 'legs' | 'boots';
+export type EquipSlot = 'weapon' | ArmorEquipSlot | 'relic' | 'ring';
 export type HeroClassId = 'knight' | 'mage' | 'ranger' | 'cleric' | 'rogue';
 export type ZoneId = 'overworld' | 'dungeon_pass_cavern' | 'dungeon_crossroads_hideout' | 'dungeon_mill_cellars' | 'dungeon_river_grotto' | 'dungeon_mines' | 'dungeon_abbey_crypt' | 'dungeon_watchtower_vault' | 'dungeon_crypt' | (string & {});
 export type VitalityBand = 'stalwart' | 'bloodied' | 'last_stand';
@@ -43,9 +45,7 @@ export interface CustomLightingSettings {
   toneMapping: ToneMappingMode; exposure: number; sunIntensity: number; ambientIntensity: number;
   fillIntensity: number; rimIntensity: number; sunWarmth: number; sunElevation: number; heroBrightness: number; emissiveGlow: number; fogAmount: number;
 }
-
 export interface ActiveStatus { id: StatusEffectId; turns: number; potency: number; }
-
 export interface AbilityDef {
   id: string; name: string; icon: string;
   kind: 'melee' | 'ranged' | 'combo_charge' | 'combo_strafe' | 'heal' | 'aoe' | 'buff' | 'trap';
@@ -62,9 +62,7 @@ export interface AbilityDef {
   ignoreDef?: number; lifesteal?: number; drainCooldowns?: number;
   sfx?: 'sword' | 'bow' | 'fire' | 'frost' | 'bell' | 'smoke' | 'trap' | 'heal' | 'magic';
 }
-
 export interface ResolveBandSpec { moveDelta: number; atkDelta: number; defDelta: number; abilities: AbilityDef[]; }
-
 export interface HeroClassDef {
   id: HeroClassId; name: string; title: string; classTag: string; modelAsset: string;
   portraitEmoji: string; accentColor: string;
@@ -72,42 +70,38 @@ export interface HeroClassDef {
   lore: string; passiveName: string; passiveDesc: string;
   bands: Record<VitalityBand, ResolveBandSpec>;
   abilities: AbilityDef[]; freeAbility: AbilityDef; bloodiedAbility: AbilityDef; lastStandAbility: AbilityDef;
-  startingWeapon: string; startingArmor: string;
+  startingWeapon: string; startingArmorSet: string;
 }
-
 export interface HeroState {
   classId: HeroClassId; name: string; title: string; classTag: string; modelAsset: string; accentColor: string;
   level: number; xp: number; maxHp: number; hp: number; hpRegen: number; moveRange: number; attackBonus: number; defense: number;
-  weaponId: string; armorId: string; relicId: string | null; ringId: string | null;
+  weaponId: string; headId: string; torsoId: string; cloakId: string; glovesId: string; legsId: string; bootsId: string;
+  relicId: string | null; ringId: string | null;
   wellFed: boolean; cooldowns: Record<string, number>; gridX: number; gridZ: number;
 }
-
 export interface EnemyDef {
   asset: string; name: string; role: string; tier: 'beast' | 'soldier' | 'occult' | 'miniboss' | 'boss';
   maxHp: number; moveRange: number; attackRange: number; damageMin: number; damageMax: number;
   defense: number; xpReward: number; goldReward: number;
-  lootItemId?: string; isBoss?: boolean; bossTrackId?: string; signatureTrait?: string;
+  lootItemId?: string; lootPool?: string[]; lootChance?: number; isBoss?: boolean; bossTrackId?: string; signatureTrait?: string;
   freeAbility?: AbilityDef; abilities?: AbilityDef[];
 }
-
 export interface ItemDef {
   id: string; name: string;
-  slot: 'weapon' | 'armor' | 'relic' | 'ring' | 'consumable' | 'throwable' | 'material' | 'quest';
-  rarity: 'common' | 'uncommon' | 'rare' | 'relic';
+  slot: EquipSlot | 'consumable' | 'throwable' | 'material' | 'quest';
+  rarity: 'common' | 'uncommon' | 'rare' | 'relic'; setId?: string;
   icon: string; image?: string; weight?: number; value: number; description: string;
   atkBonus?: number; defBonus?: number; hpBonus?: number; hpRegen?: number; moveBonus?: number; rangeBonus?: number;
   healHp?: number; buffAtk?: number; buffMove?: number; cleanseAll?: boolean; cureBleed?: boolean;
   throwKind?: 'oil' | 'holy_water' | 'frost_salt' | 'ash_chalk';
   passiveId?: string; passiveText?: string;
 }
-
 export interface InventoryEntry { itemId: string; qty: number; }
 export interface LootContainerState {
   key: string; kind: 'chest' | 'pickup'; title: string; subtitle: string;
   zoneId: ZoneId; regionId: string; instanceIndex?: number; pickupId?: string; pickupKind?: WorldPickupData['kind'];
   gold: number; bookId?: string; items: InventoryEntry[]; xpGranted?: boolean;
 }
-
 export interface GameSettings {
   theme: UIThemeId; language: GameLanguage; musicVolume: number; sfxVolume: number; musicMuted: boolean;
   autoRegionMusic: boolean; ambientAudio: boolean; preferredTrackOverride: string | null;
@@ -122,7 +116,6 @@ export interface GameSettings {
   graphicsQuality: GraphicsQuality; hideCooldownAbilities: boolean; snowFlurries: boolean;
   uiLayout: UIWorkspaceLayout;
 }
-
 export interface WellTarget { wellKey: string; label: string; region: string; instanceIndex: number; x: number; baseY: number; z: number; }
 export interface StallTarget { stallKey: string; label: string; shopId: ShopId; region: string; instanceIndex: number; x: number; baseY: number; z: number; yaw: number; frontX: number; frontZ: number; }
 export interface SignpostTarget { key: string; label: string; region: string; instanceIndex: number; x: number; baseY: number; z: number; }
@@ -179,7 +172,6 @@ export interface LocaleBundle {
   patterns: Array<[string, string, string?]>;
 }
 export interface LocalesData { version: string; enm: LocaleBundle; oci: LocaleBundle; }
-
 export interface SoundtrackTrack {
   id: string; title: string; category: 'village' | 'city' | 'explore' | 'dungeon' | 'combat' | 'boss';
   option: string; mode: string; bpm: number; inspiration: string; where: string;
@@ -187,17 +179,14 @@ export interface SoundtrackTrack {
 }
 export interface SoundtrackManifest { tracks: SoundtrackTrack[]; }
 export interface QuestProgress { status: 'active' | 'completed'; completedObjectives: number[]; }
-
 export interface BossTelegraph {
   casterUid: string; casterName: string; abilityName: string;
   tiles: Array<{ x: number; z: number }>; damageMin: number; damageMax: number;
   statusEffect?: StatusEffectId; knockback?: number; requiresLoS?: boolean; originX?: number; originZ?: number;
 }
-
 export interface GroundHazard {
   id: string; kind: GroundHazardKind; x: number; z: number; turns: number; ownerIsHero: boolean; potency: number;
 }
-
 export interface CombatUnit {
   uid: string; isHero: boolean; heroIndex?: number; worldInstanceIndex?: number;
   name: string; asset: string; hp: number; maxHp: number; moveRange: number; attackRange: number;
@@ -211,7 +200,6 @@ export interface CombatUnit {
   wineBuffTurns?: number; astrolabeUsed?: boolean; rosaryUsed?: boolean;
   isSummon?: boolean; summonKind?: 'acolyte' | 'sheep_wisp';
 }
-
 export interface CombatState {
   active: boolean; round: number; turn: 'party' | 'enemy'; activeHeroIndex: number;
   selectedAbilityId: string; selectedThrowableId: string | null; selectedTargetUid: string | null;
@@ -219,17 +207,14 @@ export interface CombatState {
   units: CombatUnit[]; telegraphs: BossTelegraph[]; hazards: GroundHazard[];
   braziersLit: boolean; log: string[]; regionId: string;
 }
-
 export interface CombatVictorySummary {
   xpGained: number; goldGained: number; lootItemIds: string[];
   levelUps: Array<{ heroName: string; newLevel: number }>; defeatedNames: string[];
 }
-
 export interface SaveSlotMeta {
   slot: number; exists: boolean; savedAt?: string; partyNames?: string;
   regionName?: string; avgLevel?: number; hearths?: number; gold?: number;
 }
-
 export interface GameState {
   worldSeed: number; mode: GameMode; activeModal: ActiveModal; openWindows: WindowPanelId[]; hudEditMode: boolean; zone: ZoneId; currentRegionId: string;
   party: HeroState[]; selectedHeroIndex: number; gold: number; inventory: InventoryEntry[]; bagSlots: Array<string | null>;

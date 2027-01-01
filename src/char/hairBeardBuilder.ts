@@ -1,9 +1,7 @@
 import { smoothNormals, smoothstep } from './charAssets';
 import type { BuiltPart, OutfitEquipment } from './outfitBuilder';
 import { armorSpec, BI, DET, REG } from './rigDefs';
-
 export interface HairBodyInput { n: number; pos: Float32Array; si: Uint8Array; sw: Uint8Array; }
-
 const PI = Math.PI, TAU = PI * 2;
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -14,10 +12,8 @@ const mul3 = (a: number[], s: number) => [a[0] * s, a[1] * s, a[2] * s];
 const dot3 = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross3 = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const h1 = (x: number) => { const s = Math.sin(x * 127.1 + 31.7) * 43758.5453; return s - Math.floor(s); };
-
 interface SkullMap { cx: number; cy: number; cz: number; dirOf(az: number, el: number): number[]; ptDir(d: number[], off?: number): number[]; }
 interface FaceMap { cx: number; cz: number; pt(az: number, y: number, off?: number): number[]; cheekTopY(a: number): number; jawBotY(a: number): number; }
-
 function buildSkullMap(body: HairBodyInput): SkullMap {
   const { pos: P, si: S, sw: W, n } = body; let yMax = -9, zMin = 9, zMax = -9;
   for (let v = 0; v < n; v++) {
@@ -51,7 +47,6 @@ function buildSkullMap(body: HairBodyInput): SkullMap {
   };
   return { cx, cy, cz, dirOf: (az, el) => [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)], ptDir: (d, off = 0) => { const u = norm3(d), r = radAt(Math.atan2(u[0], u[2]), Math.asin(clamp(u[1], -1, 1))) + off; return [cx + u[0] * r, cy + u[1] * r, cz + u[2] * r]; } };
 }
-
 function buildFaceMap(body: HairBodyInput): FaceMap {
   const { pos: P, si: S, sw: W, n } = body, cx = 0, cz = 0.028, Y0 = 1.616, Y1 = 1.766, NY = 22, AZ = 1.62, NA = 30, grid = new Float32Array(NY * NA);
   for (let v = 0; v < n; v++) {
@@ -76,7 +71,6 @@ function buildFaceMap(body: HairBodyInput): FaceMap {
   };
   return { cx, cz, pt: (az, y, off = 0) => { const r = radAt(az, y) + off; return [cx + Math.sin(az) * r, y, cz + Math.cos(az) * r]; }, cheekTopY: (a) => (a < 0.34 ? 1.668 : 1.674 + 0.068 * Math.pow(smoothstep(0.34, 1.44, a), 1.25)), jawBotY: (a) => 1.635 + 0.028 * smoothstep(0.28, 1.38, a) };
 }
-
 function hairlineEl(az: number, style: 'normal' | 'low' = 'normal'): number {
   const a = Math.abs(Math.atan2(Math.sin(az), Math.cos(az))), front = style === 'low' ? 0.35 : 0.40;
   if (a < 0.65) return front + 0.04 * Math.sin((a / 0.65) * PI);
@@ -84,19 +78,16 @@ function hairlineEl(az: number, style: 'normal' | 'low' = 'normal'): number {
   if (a < 1.72) return lerp(-0.15, -0.02, Math.sin(((a - 1.24) / 0.48) * PI)) - 0.14 * ((a - 1.24) / 0.48);
   return lerp(-0.26, -0.56, smoothstep(1.72, PI, a));
 }
-
 class StrandMesh {
   public p: number[] = []; public u: number[] = []; public ao: number[] = [];
   public reg: number[] = []; public det: number[] = []; public si: number[] = []; public sw: number[] = []; public i: number[] = [];
   private seed = 0;
-
   public v(pt: number[], uv: [number, number], ao: number, cb = 0): number {
     const k = this.p.length / 3, w1 = Math.round(clamp(cb, 0, 0.52) * 255);
     this.p.push(pt[0], pt[1], pt[2]); this.u.push(uv[0], uv[1]); this.ao.push(clamp(ao, 0.32, 1.05));
     this.reg.push(REG.hair); this.det.push(DET.hair); this.si.push(BI.head, BI.chest, 0, 0); this.sw.push(255 - w1, w1, 0, 0);
     return k;
   }
-
   public ensureOutward(iStart: number, triIdx: number, outDir: number[]): void {
     const k = iStart + triIdx * 3; if (k + 2 >= this.i.length) return;
     const a = this.i[k] * 3, b = this.i[k + 1] * 3, c = this.i[k + 2] * 3;
@@ -104,7 +95,6 @@ class StrandMesh {
     const e2 = [this.p[c] - this.p[a], this.p[c + 1] - this.p[a + 1], this.p[c + 2] - this.p[a + 2]];
     if (dot3(cross3(e1, e2), outDir) < 0) for (let t = iStart; t < this.i.length; t += 3) { const tmp = this.i[t + 1]; this.i[t + 1] = this.i[t + 2]; this.i[t + 2] = tmp; }
   }
-
   public lock(pts: number[][], ws: number[], outHint: number[], cam = 0.008, back = 0.45, ao0 = 0.62, ao1 = 1.02, chest = false): void {
     const N = pts.length; if (N < 2) return;
     const uOff = (this.seed++ * 0.37) % 3, rows: number[][] = [];
@@ -122,7 +112,6 @@ class StrandMesh {
       const a = rows[j], b = rows[j + 1], kn = (k + 1) % 4; this.i.push(a[k], a[kn], b[k], a[kn], b[kn], b[k]);
     }
   }
-
   public whorlShell(sk: SkullMap, cfg: { lift?: (az: number, el: number, fv: number) => number; line?: (az: number) => number; drop?: (az: number, fv: number) => number; phiMin?: number; openTop?: boolean; whorl?: number[]; } = {}): void {
     const iStart = this.i.length, NA = 36, NR = 10, whorl = norm3(cfg.whorl ?? [-0.18, 0.88, -0.44]);
     let b1 = sub3([0, 0, 1], mul3(whorl, dot3([0, 0, 1], whorl))); if (Math.hypot(b1[0], b1[1], b1[2]) < 1e-4) b1 = [0, 1, 0]; b1 = norm3(b1);
@@ -189,7 +178,6 @@ class StrandMesh {
     return { n: pos.length / 3, pos, nrm: smoothNormals(pos, idx), uv: new Float32Array(this.u), ao: new Float32Array(this.ao), reg: new Float32Array(this.reg), det: new Float32Array(this.det), si: new Uint8Array(this.si), sw: new Uint8Array(this.sw), index: idx };
   }
 }
-
 export function buildProceduralHair(style: string, body: HairBodyInput, eq: OutfitEquipment): BuiltPart | null {
   if (!style || style === 'bald' || style === 'none') return null;
   const sk = buildSkullMap(body), sm = new StrandMesh(), eff = eq.head?.t === 'hood' ? 'hoodfringe' : style;
@@ -240,7 +228,6 @@ export function buildProceduralHair(style: string, body: HairBodyInput, eq: Outf
   }
   return sm.finish(body, eq);
 }
-
 function addJawBed(sm: StrandMesh, fs: FaceMap, azMax: number, thick: number, dropChin: number): void {
   const NA = 20, NR = 6, rows: number[][] = [];
   for (let j = 0; j < NR; j++) {
@@ -261,7 +248,6 @@ function addJawBed(sm: StrandMesh, fs: FaceMap, azMax: number, thick: number, dr
   }
   for (let j = 0; j < NR - 1; j++) for (let i = 0; i < NA; i++) { const a = rows[j][i], b = rows[j][i + 1], c = rows[j + 1][i], d = rows[j + 1][i + 1]; sm.i.push(a, c, b, b, c, d); }
 }
-
 function addMoustache(sm: StrandMesh, fs: FaceMap, sweep: number, drop: number, thick: number, curl = 0, full = false): void {
   for (const sgn of [-1, 1]) for (let i = 0; i < 5; i++) {
     const f = i / 4, az0 = sgn * (0.015 + f * 0.18), az1 = sgn * (sweep * (0.64 + 0.36 * f));
@@ -275,7 +261,6 @@ function addMoustache(sm: StrandMesh, fs: FaceMap, sweep: number, drop: number, 
     sm.lock(pts, ws, [Math.sin(az1 * 0.65), 0.14, Math.cos(az1 * 0.65)], full ? 0.0056 : 0.0044, 0.55, 0.64, 0.98);
   }
 }
-
 export function buildProceduralBeard(style: string, body: HairBodyInput): BuiltPart | null {
   if (!style || style === 'none') return null;
   const fs = buildFaceMap(body), sm = new StrandMesh();

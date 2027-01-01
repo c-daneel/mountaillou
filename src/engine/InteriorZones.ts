@@ -1,13 +1,11 @@
 import type { FurnitureStyle, WorldData, WorldInstance, WorldPickupData, WorldZoneData, ZoneId } from '../core/types';
 import { getAssetFootprint } from '../world/footprints';
-
 export interface InteriorNpcSpec { asset: string; label: string; x: number; z: number; yaw: number; region: string; }
 export interface InteriorLightSpec { hex: number; x: number; y: number; z: number; intensity: number; dist: number; flicker?: boolean; }
 export interface InteriorMeta {
   zoneId: ZoneId; buildingIndex: number; name: string; modelAsset: string; parentRegion: string;
   camDist: number; exitX: number; exitZ: number; npcs: InteriorNpcSpec[]; lights: InteriorLightSpec[];
 }
-
 export const ENTERABLE_TERRAIN_BUILDINGS = new Set([
   'terrain_cottage', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_watermill', 'terrain_watchtower',
   'kit_occitan_ostal_a', 'kit_occitan_ostal_b', 'kit_alpine_buron_hut', 'kit_comus_bell_chapel',
@@ -21,7 +19,6 @@ export function getBuildingIndexFromInteriorId(zoneId: ZoneId): number | null {
   const n = Number(zoneId.slice('int_bldg_'.length));
   return Number.isFinite(n) ? n : null;
 }
-
 const MODEL_BY_ASSET: Record<string, string> = {
   terrain_cottage: 'int_clergue_ostal', terrain_tavern_inn: 'int_golden_fleece_tavern', terrain_smithy_forge: 'int_blacksmith_smithy',
   terrain_watermill: 'int_watermill_interior', terrain_watchtower: 'int_signal_watchtower', bldg_parish_rectory: 'int_parish_rectory',
@@ -37,7 +34,6 @@ const MODEL_BY_ASSET: Record<string, string> = {
   kit_castellas_garrison_hall: 'int_watch_barracks_toll', kit_thermal_arcaded_hospice: 'int_ax_thermal_bathhouse',
   kit_alpine_buron_hut: 'int_comus_shepherd_borde', kit_occitan_ostal_a: 'int_peasant_ostal', kit_occitan_ostal_b: 'int_montaillou_weaver',
 };
-
 const KIT_OSTAL_POOLS: Record<string, string[]> = {
   montaillou: ['int_montaillou_weaver', 'int_ostal_dairy_pasture', 'int_ostal_cooper_cellar', 'int_ostal_potter_kiln', 'int_ostal_beekeeper_orchard', 'int_peasant_ostal'],
   valfoix: ['int_townhouse_draper_tailor', 'int_townhouse_dyer_fuller', 'int_townhouse_spice_merchant', 'int_suburb_cobbler_leather', 'int_suburb_stonemason'],
@@ -47,7 +43,6 @@ const KIT_OSTAL_POOLS: Record<string, string[]> = {
   camurac_frontier: ['int_camurac_frontier_post'],
   hamlet_switchback: ['int_switchback_ostal'],
 };
-
 export function resolveInteriorModelAsset(inst: WorldInstance): string {
   const a = inst.asset, r = inst.region || '', lbl = (inst.label || '').toLowerCase();
   if (a === 'bldg_carnesses_chapel' || a === 'kit_valfoix_parish_church' || a === 'kit_comus_bell_chapel') return 'int_carnesses_chapel';
@@ -80,7 +75,6 @@ export function resolveInteriorModelAsset(inst: WorldInstance): string {
   if (a === 'bldg_weeping_river_sanctum') return r === 'sunken_abbey' || lbl.includes('abbey') ? 'int_abbey_scriptorium' : 'int_river_sanctum';
   return MODEL_BY_ASSET[a] ?? 'int_peasant_ostal';
 }
-
 export function resolveIndoorNpcsForBuilding(inst: WorldInstance): InteriorNpcSpec[] {
   const a = inst.asset, reg = inst.region || '', lbl = (inst.label || '').toLowerCase();
   if (a === 'bldg_parish_rectory' && reg === 'montaillou') return [{ asset: 'npc_village_priest', label: 'Father Bernard Clergue', x: 7, z: 6, yaw: 0, region: 'montaillou' }];
@@ -103,12 +97,10 @@ export function resolveIndoorNpcsForBuilding(inst: WorldInstance): InteriorNpcSp
   if (reg === 'montsegur_crag') return [{ asset: 'npc_village_priest', label: 'Hermit of the Pog', x: 7, z: 7, yaw: 0, region: 'montsegur_crag' }];
   return [];
 }
-
 export const MOVED_INDOOR_NPC_LABELS = new Set<string>([
   'Father Bernard Clergue', 'Beatrice de Planissoles', 'Village Baker', 'Forest Woodcutter', "Miller's Wife", 'Old River Ferryman',
   'Gaston of the Golden Fleece', 'Occitan Tavern Troubadour', 'Master Guilhem the Smith', 'Valfoix Master Apothecary', 'Brother Matthieu (Inquisitor)',
 ]);
-
 const mkL = (hex: number, x: number, y: number, z: number, intensity: number, dist: number, flicker = false): InteriorLightSpec => ({ hex, x, y, z, intensity, dist, flicker });
 const LIGHTS_BY_MODEL: Record<string, InteriorLightSpec[]> = {
   int_abandoned_shepherd_hut: [mkL(0x8fb8d8, 7.4, 3.1, 6.4, 16, 14), mkL(0x6b849e, 6.2, 2.2, 9.2, 10, 12)],
@@ -130,7 +122,6 @@ const LIGHTS_BY_MODEL: Record<string, InteriorLightSpec[]> = {
   int_camurac_frontier_post: [mkL(0xff9c44, 6.6, 2.3, 4.6, 22, 15, true), mkL(0xdce6f2, 7.4, 3.2, 8.2, 15, 14)],
 };
 const DEFAULT_LIGHTS: InteriorLightSpec[] = [mkL(0xff9a3c, 6.4, 2.0, 4.5, 24, 15, true), mkL(0xffcf88, 7.4, 3.2, 8.2, 15, 14)];
-
 type SlotSpec = [number, number, number, FurnitureStyle];
 type InteriorDef = [number, number[], [SlotSpec, SlotSpec, SlotSpec]];
 const INTERIOR_DEFS: Record<string, InteriorDef> = {
@@ -192,7 +183,6 @@ const INTERIOR_DEFS: Record<string, InteriorDef> = {
   int_ax_thermal_bathhouse: [13.6, [0,0,0x7f0,0xc18,0xc18,0xc10,0xc10,0xff0,0xff8,0x1c0], [[2.55,5.4,1.57,'larder'],[11.33,5.4,-1.57,'alchemy_table'],[9.8,10.58,3.14,'chest_coffer']]],
   int_montsegur_hermitage: [12.6, [0,0,0,0x7e0,0x7f0,0x7f0,0x3f0,0x3f0,0x3f0,0x1c0], [[7,4.02,0,'lectern'],[3.16,6.6,1.57,'shrine_cabinet'],[9.4,10.58,3.14,'chest_coffer']]],
 };
-
 export function getInteriorMeta(zoneId: ZoneId, worldData: WorldData): InteriorMeta | null {
   const idx = getBuildingIndexFromInteriorId(zoneId), inst = idx !== null ? worldData.zones.overworld?.instances[idx] : undefined;
   if (idx === null || !inst) return null;
@@ -202,7 +192,6 @@ export function getInteriorMeta(zoneId: ZoneId, worldData: WorldData): InteriorM
   const exitDist = spec?.kind === 'obb' ? Math.max(3.2, spec.z1 * sc + 1.55) : 3.4;
   return { zoneId, buildingIndex: idx, name, modelAsset, parentRegion: inst.region || 'montaillou', camDist: INTERIOR_DEFS[modelAsset]?.[0] ?? 13.4, exitX: Math.round(inst.x + Math.sin(inst.yaw || 0) * exitDist), exitZ: Math.round(inst.z + Math.cos(inst.yaw || 0) * exitDist), npcs: resolveIndoorNpcsForBuilding(inst), lights: LIGHTS_BY_MODEL[modelAsset] ?? DEFAULT_LIGHTS };
 }
-
 type BookPlacement = [0 | 1, string, string];
 const BOOKS_BY_MODEL: Record<string, BookPlacement[]> = {
   int_parish_rectory: [[0, 'book_01_parish_register', 'Parish Bookshelf — Montaillou Parish Register']], int_clergue_ostal: [[0, 'book_13_hearth_craft', 'Clergue Bookshelf — Treatise on Hearth-Craft']],
@@ -220,7 +209,6 @@ const BOOKS_BY_MODEL: Record<string, BookPlacement[]> = {
   int_camurac_frontier_post: [[0, 'book_25_fournier_interrogation_roll', 'Checkpoint Desk — Fournier Interrogation Roll']],
   int_ax_authie_notary: [[0, 'book_26_sicre_cobbler_cipher', 'Notary Bookshelf — Arnaud Sicre Cobbler Cipher']],
 };
-
 const HOUSE_LORE_POOL: Array<[string, string]> = [
   ['Ostal Hearth Ledger', 'Charcoal tallies mark sheep sheared on Saint-Jean’s Eve and salt owed to the bailiff of Foix.'],
   ['Transhumance Route Roll', 'A grease-stained parchment traces Pierre Maury’s summer drove-roads from Montaillou over the high col to Catalonia.'],
@@ -231,7 +219,6 @@ const HOUSE_LORE_POOL: Array<[string, string]> = [
   ['Pyrenean Herbary Notes', 'Ink sketches of mountain frost-lavender and ironroot warn never to gather roots near a blackened hearth-stone.'],
   ['Watchman’s Signal Roster', 'Chalk marks count bell-watches along the Valfoix ramparts and note strange violet mist drifting down from the watchtower ridge.'],
 ];
-
 type LootTuple = [string, number, number, string, string];
 const LOOT_BY_STYLE: Record<FurnitureStyle, LootTuple[]> = {
   larder: [['con_hearth_bread', 1, 8, 'Pantry & Provision Cupboard', 'Only clay crocks of coarse salt, dried thyme, and empty flour sacks remain on the oak shelves.'], ['con_spiced_wine', 1, 10, 'Cellar Spice & Wine Hutch', 'The remaining stoppered jugs hold vinegar and tallow wax.'], ['con_hearth_bread', 2, 6, 'Oak Bread & Cheese Larder', 'A rind of mountain ewe-cheese and a linen crumb cloth sit neatly folded inside.']],
@@ -246,7 +233,6 @@ const LOOT_BY_STYLE: Record<FurnitureStyle, LootTuple[]> = {
   study_table: [['thr_ash_chalk', 1, 14, 'Writing & Ledger Desk', 'Quill nibs, dried oak-gall ink, and blotter sand cover the desk.']],
   lectern: [['thr_holy_water', 1, 12, 'Carved Reading Lectern', 'Smoothly worn oak desk bearing Latin marginalia.']],
 };
-
 const STYLE_TAG: Record<FurnitureStyle, string> = { bookshelf: 'Bookshelf', lectern: 'Lectern', larder: 'Larder', workbench: 'Workbench', alchemy_table: 'Bench', shrine_cabinet: 'Cabinet', chest_coffer: 'Coffer', study_table: 'Table' };
 function buildInteriorPickups(meta: InteriorMeta, instAsset: string): WorldPickupData[] {
   const slots = (INTERIOR_DEFS[meta.modelAsset] ?? INTERIOR_DEFS.int_peasant_ostal)[2];
@@ -266,7 +252,6 @@ function buildInteriorPickups(meta: InteriorMeta, instAsset: string): WorldPicku
   });
   return pickups;
 }
-
 export function buildInteriorZoneData(zoneId: ZoneId, worldData: WorldData, extraNpcs: InteriorNpcSpec[] = []): WorldZoneData | null {
   const meta = getInteriorMeta(zoneId, worldData);
   if (!meta) return null;

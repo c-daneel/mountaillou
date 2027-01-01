@@ -24,13 +24,22 @@ export const CRAFT_RECIPES: CraftRecipeDef[] = [
   { id: 'rec_mutton_stew', profession: 'cooking', minLevel: 1, name: 'Foganha Venison & Chestnut Stew', resultItemId: 'con_mutton_chestnut_stew', qty: 1, goldCost: 8, xpReward: 28, materials: [{ itemId: 'mat_raw_venison', qty: 1 }, { itemId: 'mat_ewe_tomme', qty: 1 }] },
   { id: 'rec_trout_broth', profession: 'cooking', minLevel: 2, name: 'Ariège Herb & Gentian Broth', resultItemId: 'con_trout_herb_broth', qty: 1, goldCost: 10, xpReward: 34, materials: [{ itemId: 'mat_raw_venison', qty: 1 }, { itemId: 'mat_golden_gentian', qty: 1 }] },
   // Woolcraft
+  { id: 'rec_yellow_cross_hood', profession: 'woolcraft', minLevel: 1, name: 'Pamiers Penitent Cowl', resultItemId: 'arm_yellow_cross_hood', qty: 1, goldCost: 12, xpReward: 26, materials: [{ itemId: 'mat_pyrenean_fleece', qty: 1 }] },
   { id: 'rec_yellow_cross', profession: 'woolcraft', minLevel: 1, name: 'Yellow-Cross Penitent Mantle', resultItemId: 'arm_yellow_cross_mantle', qty: 1, goldCost: 18, xpReward: 36, materials: [{ itemId: 'mat_pyrenean_fleece', qty: 2 }] },
+  { id: 'rec_yellow_cross_robe', profession: 'woolcraft', minLevel: 1, name: 'Yellow-Cross Penitent Tunic', resultItemId: 'arm_yellow_cross_robe', qty: 1, goldCost: 22, xpReward: 38, materials: [{ itemId: 'mat_pyrenean_fleece', qty: 2 }] },
+  { id: 'rec_shepherd_gloves', profession: 'woolcraft', minLevel: 2, name: 'Lanolin Fleece Mittens', resultItemId: 'arm_shepherd_gloves', qty: 1, goldCost: 16, xpReward: 32, materials: [{ itemId: 'mat_pyrenean_fleece', qty: 1 }, { itemId: 'mat_mountain_rue', qty: 1 }] },
   { id: 'rec_shepherd_cloak', profession: 'woolcraft', minLevel: 2, name: 'Montaillou Shepherd Wool Cloak', resultItemId: 'arm_shepherd_wool_cloak', qty: 1, goldCost: 26, xpReward: 42, materials: [{ itemId: 'mat_pyrenean_fleece', qty: 2 }, { itemId: 'mat_mountain_rue', qty: 1 }] },
+  { id: 'rec_shepherd_mail', profession: 'woolcraft', minLevel: 3, name: 'Pyrenean Patou-Wool Gambeson', resultItemId: 'arm_shepherd_wool_mail', qty: 1, goldCost: 34, xpReward: 48, materials: [{ itemId: 'mat_pyrenean_fleece', qty: 3 }, { itemId: 'mat_frost_lavender', qty: 1 }] },
   { id: 'rec_good_christian_cord', profession: 'woolcraft', minLevel: 3, name: 'Good Christian Woven Cord', resultItemId: 'ring_good_christian_cord', qty: 1, goldCost: 34, xpReward: 50, materials: [{ itemId: 'mat_pyrenean_fleece', qty: 2 }, { itemId: 'mat_golden_gentian', qty: 1 }] },
+  { id: 'rec_silverweave_robe', profession: 'woolcraft', minLevel: 4, name: 'Silver-Thread Arcane Robe', resultItemId: 'arm_silverweave_robe', qty: 1, goldCost: 48, xpReward: 62, materials: [{ itemId: 'mat_pyrenean_fleece', qty: 2 }, { itemId: 'mat_roman_silver_ore', qty: 1 }] },
   // Smithing
   { id: 'rec_pitch_oil', profession: 'smithing', minLevel: 1, name: 'Refined Pitch-Oil Flask', resultItemId: 'thr_pitch_oil', qty: 2, goldCost: 8, xpReward: 24, materials: [{ itemId: 'mat_ariege_iron_ore', qty: 1 }] },
   { id: 'rec_holy_water', profession: 'smithing', minLevel: 1, name: 'Silver-Capped Holy Phial', resultItemId: 'thr_holy_water', qty: 1, goldCost: 12, xpReward: 28, materials: [{ itemId: 'mat_roman_silver_ore', qty: 1 }] },
+  { id: 'rec_valfoix_helm', profession: 'smithing', minLevel: 1, name: 'Valfoix Steel Barbute', resultItemId: 'arm_valfoix_helm', qty: 1, goldCost: 22, xpReward: 36, materials: [{ itemId: 'mat_ariege_iron_ore', qty: 2 }] },
+  { id: 'rec_valfoix_legs', profession: 'smithing', minLevel: 2, name: 'Valfoix Studded Greaves', resultItemId: 'arm_valfoix_legs', qty: 1, goldCost: 26, xpReward: 42, materials: [{ itemId: 'mat_ariege_iron_ore', qty: 2 }] },
   { id: 'rec_authie_blade', profession: 'smithing', minLevel: 2, name: 'Authié Silver-Inlaid Blade', resultItemId: 'wpn_authie_silver_blade', qty: 1, goldCost: 42, xpReward: 55, materials: [{ itemId: 'mat_ariege_iron_ore', qty: 2 }, { itemId: 'mat_roman_silver_ore', qty: 1 }] },
+  { id: 'rec_silverweave_circlet', profession: 'smithing', minLevel: 3, name: 'Occitan Silver Circlet', resultItemId: 'arm_silverweave_head', qty: 1, goldCost: 36, xpReward: 54, materials: [{ itemId: 'mat_roman_silver_ore', qty: 2 }] },
+  { id: 'rec_sentinel_gauntlets', profession: 'smithing', minLevel: 4, name: 'Gilded Castellan Gauntlets', resultItemId: 'arm_sentinel_gloves', qty: 1, goldCost: 58, xpReward: 68, materials: [{ itemId: 'mat_ariege_iron_ore', qty: 2 }, { itemId: 'mat_roman_silver_ore', qty: 1 }] },
 ];
 
 export const OSTAL_DEFS: OstalDef[] = [

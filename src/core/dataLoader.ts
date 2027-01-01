@@ -4,13 +4,11 @@ import { syncRegionSpawnsFromWorld } from '../data/regions';
 import { getDetailTexture } from '../engine/MaterialEnhancer';
 import { getBiomeAtlasTexture } from '../engine/TabletopTerrain';
 import { ensureZoneTerrainUnpacked } from '../world/worldMath';
-
 export interface LoadedGameData { world: WorldData; story: StoryData; soundtrack: SoundtrackManifest; locales: LocalesData; }
 declare const __ASSET_VER__: string | undefined;
 export const ASSET_VER = typeof __ASSET_VER__ !== 'undefined' ? __ASSET_VER__ : 'dev';
 export const assetUrl = (p: string): string => `${p}${p.includes('?') ? '&' : '?'}v=${ASSET_VER}`;
 let cachedData: LoadedGameData | null = null;
-
 export async function loadAllGameData(): Promise<LoadedGameData> {
   if (cachedData) return cachedData;
   getBiomeAtlasTexture(); getDetailTexture();

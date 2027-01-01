@@ -14,6 +14,7 @@ const e = (
 export const ENEMY_REGISTRY: Record<string, EnemyDef> = Object.fromEntries(
   [
     e('enemy_dire_wolf', 'Pyrenean Dire Wolf', 'Fast Pack Stalker', 'beast', 36, 6, 1.8, 8, 13, 12, 14, 8, {
+      lootPool: ['arm_wolf_hood', 'arm_wolf_gloves', 'arm_wolf_boots'], lootChance: 0.35,
       freeAbility: eab('wolf_howl', 'Pack Howl', '🐺', 'buff', 5.5, 0, 0, 2, 'FREE: Rally self or packmate with +2 ATK & +1 Move.', { freeAction: true, tacticalTarget: 'ally', atkMod: 2, moveMod: 1, modTurns: 2, sfx: 'bell' }),
       abilities: [eab('wolf_fang', 'Hamstring Bite', '🦷', 'melee', 1.8, 8, 13, 0, 'Snapping lunge inflicting Bleeding (+3 pack flank).', { statusEffect: 'bleeding', statusTurns: 2, statusPotency: 3, sfx: 'sword' }), eab('wolf_pounce', 'Throat Pounce', '🩸', 'melee', 2.2, 10, 15, 2, 'Ferocious leap — crits Bleeding targets.', { bonusVsBleed: true, statusEffect: 'bleeding', statusTurns: 2, statusPotency: 3, sfx: 'sword' })],
     }),
@@ -34,6 +35,7 @@ export const ENEMY_REGISTRY: Record<string, EnemyDef> = Object.fromEntries(
       abilities: [eab('bear_maul', 'Rending Maul', '🐻', 'melee', 2.0, 14, 22, 0, 'Crushing claws that Bleed & shatter Chilled foes.', { shatterChilled: true, statusEffect: 'bleeding', statusTurns: 2, statusPotency: 3, sfx: 'sword' }), eab('bear_sweep', 'Cleaving Sweep', '💥', 'aoe', 2.2, 13, 20, 2, 'Wide paw arc striking nearby heroes with knockback.', { aoeRadius: 2.2, knockback: 1, statusEffect: 'bleeding', statusTurns: 2, statusPotency: 3, sfx: 'sword' })],
     }),
     e('enemy_brigand', 'Road Brigand', 'Ambush Footman', 'soldier', 44, 5, 1.8, 9, 15, 13, 18, 18, {
+      lootPool: ['arm_valfoix_gloves', 'arm_valfoix_boots', 'arm_valfoix_helm'], lootChance: 0.35,
       freeAbility: eab('brig_sand', 'Dirty Sand & Smoke', '💨', 'ranged', 4.5, 2, 3, 2, 'FREE: Blind foe (-2 ATK, -2 DEF) & drop Smoke cover.', { freeAction: true, tacticalTarget: 'enemy', atkMod: -2, defMod: -2, modTurns: 2, selfSmoke: true, sfx: 'smoke' }),
       abilities: [
         eab('brig_hook', 'Billhook Slash', '⚔️', 'melee', 1.8, 9, 15, 0, 'Hooked polearm cut that yanks target 1 tile closer.', { pull: 1, sfx: 'sword' }),
@@ -42,6 +44,7 @@ export const ENEMY_REGISTRY: Record<string, EnemyDef> = Object.fromEntries(
       ],
     }),
     e('enemy_brigand_archer', 'Brigand Crossbowman', 'Ranged Skirmisher', 'soldier', 34, 5, 7.0, 9, 14, 12, 18, 16, {
+      lootPool: ['arm_shadow_hood', 'arm_shadow_gloves', 'arm_wolf_legs'], lootChance: 0.35,
       freeAbility: eab('arch_mark', 'Quarrel Mark', '🎯', 'ranged', 8.5, 2, 3, 1, 'FREE: Mark hero (+3 enemy team dmg, ignores cover, -1 DEF).', { freeAction: true, tacticalTarget: 'enemy', markQuarry: true, defMod: -1, modTurns: 2, sfx: 'bow' }),
       abilities: [
         eab('arch_bolt', 'Pavise Quarrel', '🏹', 'ranged', 7.0, 9, 14, 0, 'Heavy crossbow bolt chilling target (+3 high-ground dmg).', { statusEffect: 'chilled', statusTurns: 2, statusPotency: 2, sfx: 'bow' }),
@@ -50,6 +53,7 @@ export const ENEMY_REGISTRY: Record<string, EnemyDef> = Object.fromEntries(
       ],
     }),
     e('enemy_coven_acolyte', 'Coven Torch-Acolyte', 'Hex Zealot', 'occult', 42, 5, 5.0, 10, 16, 13, 22, 20, {
+      lootPool: ['arm_indigo_gloves', 'arm_silverweave_gloves', 'arm_yellow_cross_hood'], lootChance: 0.35,
       freeAbility: eab('acol_oil', 'Pitch-Oil Flask', '🛢️', 'ranged', 5.5, 0, 0, 2, 'FREE: Coat foe tile in Oil (-2 DEF) to ignite with fire!', { freeAction: true, tacticalTarget: 'enemy', defMod: -2, modTurns: 2, groundHazard: 'oil', sfx: 'smoke' }),
       abilities: [eab('acol_brand', 'Hearth-Fire Brand', '🔥', 'ranged', 5.0, 10, 16, 0, 'Searing flame bolt that Burns & ignites Oil patches.', { statusEffect: 'burning', statusTurns: 2, statusPotency: 4, groundHazard: 'fire', sfx: 'fire' }), eab('acol_zeal', 'Ashen Zeal', '💚', 'heal', 5.5, 0, 0, 2, 'Mend a wounded ally (+12 HP) & cleanse afflictions.', { healAmount: 12, cleanse: true, sfx: 'heal' })],
     }),
@@ -66,14 +70,17 @@ export const ENEMY_REGISTRY: Record<string, EnemyDef> = Object.fromEntries(
       abilities: [eab('wraith_grasp', 'Glacial Grasp', '❄️', 'ranged', 4.5, 11, 17, 0, 'Freezing torrent inflicting Chilled (-2 Move, -2 DEF).', { statusEffect: 'chilled', statusTurns: 2, statusPotency: 2, sfx: 'frost' }), eab('wraith_squall', 'Rime-Frost Squall', '🌊', 'aoe', 5.0, 10, 15, 2, 'Freeze a 2.2-tile zone into Alpine Ice with knockback.', { aoeRadius: 2.2, groundHazard: 'ice', knockback: 1, statusEffect: 'chilled', statusTurns: 2, statusPotency: 2, sfx: 'frost' })],
     }),
     e('enemy_skeletal_miner', 'Risen Roman Miner', 'Silver-Vein Undead', 'occult', 50, 5, 1.8, 11, 17, 14, 25, 24, {
+      lootPool: ['arm_fluted_boots', 'arm_valfoix_legs', 'arm_sentinel_boots'], lootChance: 0.35,
       freeAbility: eab('miner_wall', 'Legion Shield-Wall', '🛡️', 'buff', 4.5, 0, 0, 2, 'FREE: Bolster self or ally with +3 DEF & +2 ATK.', { freeAction: true, tacticalTarget: 'ally', atkMod: 2, defMod: 3, modTurns: 2, sfx: 'bell' }),
       abilities: [eab('miner_pick', 'Armor-Piercing Pick', '⛏️', 'melee', 1.8, 11, 17, 0, 'Heavy Roman iron pick ignoring 4 DEF.', { ignoreDef: 4, sfx: 'sword' }), eab('miner_slam', 'Vein-Cracker Slam', '💫', 'melee', 1.8, 12, 18, 2, 'Shatters Chilled foes (+4) & Staggers target.', { shatterChilled: true, statusEffect: 'staggered', statusTurns: 1, statusPotency: 1, ignoreDef: 3, sfx: 'sword' })],
     }),
     e('enemy_crypt_ghoul', 'Catacomb Ghoul', 'Crypt Stalker', 'occult', 48, 6, 1.8, 11, 18, 13, 26, 22, {
+      lootPool: ['arm_shadow_boots', 'arm_bearhide_gloves', 'arm_silverweave_boots'], lootChance: 0.35,
       freeAbility: eab('ghoul_scent', 'Blood-Frenzy Stalk', '🩸', 'buff', 1.5, 0, 0, 2, 'FREE: Surge with +3 ATK & +2 Move to hunt wounded prey.', { freeAction: true, tacticalTarget: 'ally', atkMod: 3, moveMod: 2, modTurns: 2, sfx: 'sword' }),
       abilities: [eab('ghoul_claw', 'Ravenous Claw', '🩸', 'melee', 1.8, 11, 18, 0, 'Infectious rend inflicting Bleeding & draining 50% HP.', { statusEffect: 'bleeding', statusTurns: 2, statusPotency: 3, lifesteal: 0.5, sfx: 'sword' }), eab('ghoul_feast', 'Carrion Feast', '💀', 'melee', 2.2, 13, 20, 2, 'Guaranteed crit vs Bleeding heroes; drains 65% HP.', { bonusVsBleed: true, statusEffect: 'bleeding', statusTurns: 2, statusPotency: 3, lifesteal: 0.65, sfx: 'sword' })],
     }),
     e('enemy_abbey_penitent', 'Hollow Abbey Penitent', 'Cursed Bell-Bearer', 'occult', 60, 5, 2.2, 12, 19, 16, 32, 30, {
+      lootPool: ['arm_abbey_hood', 'arm_abbey_cloak', 'arm_abbey_gloves'], lootChance: 0.35,
       freeAbility: eab('pen_dirge', 'Dirge Benediction', '✨', 'buff', 6.0, 0, 0, 1, 'FREE: Cleanse an ally, restore +7 HP & grant +2 ATK.', { freeAction: true, tacticalTarget: 'ally', healAmount: 7, cleanse: true, atkMod: 2, modTurns: 2, sfx: 'bell' }),
       abilities: [eab('pen_censer', 'Ashen Censer', '🔔', 'melee', 2.2, 12, 19, 0, 'Tolling blow extending active hero cooldowns (+1t).', { drainCooldowns: 1, sfx: 'bell' }), eab('pen_vespers', 'Corrupted Vespers', '🔥', 'aoe', 5.0, 11, 16, 2, 'Dark chant searing heroes while healing nearby allies (+9 HP).', { aoeRadius: 2.5, healAmount: 9, statusEffect: 'burning', statusTurns: 2, statusPotency: 4, sfx: 'bell' })],
     }),

@@ -1,7 +1,6 @@
 import { gameStore } from '../core/gameState';
 import { localizeDom, trDialogueView } from '../core/i18n';
 import { dialogueSystem } from '../systems/DialogueSystem';
-
 export class DialogueView {
   public render(container: HTMLElement): void {
     const cur = dialogueSystem.getCurrent();

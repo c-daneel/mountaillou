@@ -1,5 +1,4 @@
 import type { ActiveModal, GameMode, LightingPreset, LootContainerState, ShopId, UIThemeId, WellTarget, ZoneId } from './types';
-
 export interface GameEvents {
   'state:changed': void; 'mode:changed': { mode: GameMode }; 'modal:changed': { modal: ActiveModal };
   'theme:changed': { theme: UIThemeId }; 'lighting:changed': { lighting: LightingPreset };
@@ -25,7 +24,6 @@ export interface GameEvents {
   'banter:show': { speaker: string; text: string }; 'autosave:flash': void;
   'toast': { text: string; tone?: 'info' | 'clue' | 'combat' | 'quest' };
 }
-
 type Handler<T> = (payload: T) => void;
 class TypedEventBus {
   private listeners = new Map<keyof GameEvents, Set<Handler<unknown>>>();

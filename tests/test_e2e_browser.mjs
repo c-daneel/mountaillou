@@ -519,17 +519,17 @@ try {
       await page.mouse.up();
       await page.waitForTimeout(160);
     };
-    const origGear = await page.evaluate(() => ({ w: window.__MONT_GAME__.store.state.party[0].weaponId, a: window.__MONT_GAME__.store.state.party[0].armorId }));
+    const origGear = await page.evaluate(() => ({ w: window.__MONT_GAME__.store.state.party[0].weaponId, a: window.__MONT_GAME__.store.state.party[0].torsoId }));
     await dragBetween('[data-equip-slot="weapon"]', '[data-bag-slot="30"]');
     const afterDragWpn = await page.evaluate(() => ({ w: window.__MONT_GAME__.store.state.party[0].weaponId, slot30: window.__MONT_GAME__.store.state.bagSlots[30] }));
     assert.equal(afterDragWpn.w, '', 'Dragging weapon to satchel slot 30 failed to unequip weapon');
     assert.equal(afterDragWpn.slot30, origGear.w, `Expected unequipped weapon in slot 30, got ${afterDragWpn.slot30}`);
 
-    await page.click('[data-quick-unequip="armor"]');
+    await page.click('[data-quick-unequip="torso"]');
     await page.waitForTimeout(160);
-    const afterClickArm = await page.evaluate(() => ({ a: window.__MONT_GAME__.store.state.party[0].armorId, inBag: window.__MONT_GAME__.store.state.bagSlots.includes(window.__MONT_GAME__.store.state.inventory.find((e) => e.itemId === 'arm_fluted_cuirass')?.itemId ?? '') }));
-    assert.equal(afterClickArm.a, '', 'Clicking quick-unequip X on armor failed to unequip armor');
-    assert.equal(afterClickArm.inBag, true, 'Unequipped armor missing from satchel');
+    const afterClickArm = await page.evaluate(() => ({ a: window.__MONT_GAME__.store.state.party[0].torsoId, inBag: window.__MONT_GAME__.store.state.bagSlots.includes(window.__MONT_GAME__.store.state.inventory.find((e) => e.itemId === 'arm_fluted_cuirass')?.itemId ?? '') }));
+    assert.equal(afterClickArm.a, '', 'Clicking quick-unequip X on torso failed to unequip torso');
+    assert.equal(afterClickArm.inBag, true, 'Unequipped torso missing from satchel');
 
     // Re-equip weapon by dragging back onto weapon slot, then drag onto #rpg-item-grid padding to verify grid-container unequip
     await dragBetween('[data-bag-slot="30"]', '[data-equip-slot="weapon"]');

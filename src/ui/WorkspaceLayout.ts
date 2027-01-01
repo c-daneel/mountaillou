@@ -1,7 +1,6 @@
 import { gameStore } from '../core/gameState';
 import { localizeDom, trText } from '../core/i18n';
 import type { HudDockSlot, HudGroupId, WindowDockSlot, WindowLayoutState, WindowPanelId } from '../core/types';
-
 export interface WindowSpec { title: string; defaultDock: WindowDockSlot; w: number; h: number; minW: number; minH: number; }
 export const WINDOW_SPECS: Record<WindowPanelId, WindowSpec> = {
   bag: { title: '⚔️ Company Armory & Satchel', defaultDock: 'center', w: 960, h: 660, minW: 360, minH: 340 },
@@ -12,7 +11,6 @@ export const WINDOW_SPECS: Record<WindowPanelId, WindowSpec> = {
   shop: { title: '🛒 Merchant Stall & Forge', defaultDock: 'center', w: 780, h: 600, minW: 340, minH: 320 },
   settings: { title: '⚙️ Settings & Chronicles', defaultDock: 'right', w: 420, h: 680, minW: 330, minH: 320 },
 };
-
 export const HUD_DOCK_ZONES: readonly HudDockSlot[] = [
   'top-left', 'top-center', 'top-right', 'left-center', 'right-center', 'bottom-left', 'bottom-center', 'bottom-right',
 ];
@@ -36,9 +34,7 @@ const HUD_GRID_SLOTS: Array<[HudDockSlot | null, string, string]> = [
 ];
 const RESIZE_DIRS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] as const;
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
-
 export interface RectPx { left: number; top: number; w: number; h: number; }
-
 export function computeWindowRect(id: WindowPanelId, saved: WindowLayoutState | undefined, vw: number, vh: number, cascadeIdx = 0): RectPx {
   const spec = WINDOW_SPECS[id], M = 10, TOP = 60, BOT = 62;
   const usableW = Math.max(260, vw - M * 2), usableH = Math.max(200, vh - TOP - BOT);
@@ -69,7 +65,6 @@ export function computeWindowRect(id: WindowPanelId, saved: WindowLayoutState | 
   if (saved?.collapsed) rect.h = 38;
   return rect;
 }
-
 function detectWindowSnapZone(cx: number, cy: number, vw: number, vh: number): WindowDockSlot | null {
   const ex = Math.min(72, vw * 0.08), ey = Math.min(68, vh * 0.09);
   const L = cx < ex, R = cx > vw - ex, T = cy < ey + 34, B = cy > vh - ey - 28;
@@ -83,9 +78,7 @@ function detectWindowSnapZone(cx: number, cy: number, vw: number, vh: number): W
   if (B) return 'bottom';
   return null;
 }
-
 interface ManagedWindow { id: WindowPanelId; shell: HTMLDivElement; content: HTMLDivElement; titleEl: HTMLSpanElement; dockBadgeEl: HTMLSpanElement; pinBtn: HTMLButtonElement; collapseBtn: HTMLButtonElement; closeBtn: HTMLButtonElement; }
-
 export class WorkspaceLayoutManager {
   private readonly winLayer: HTMLDivElement;
   private readonly snapPreview: HTMLDivElement;
@@ -95,7 +88,6 @@ export class WorkspaceLayoutManager {
   private activeWindowDrag: WindowPanelId | null = null;
   private activeHudDrag: HudGroupId | null = null;
   private openPopoverKey: string | null = null;
-
   constructor(private readonly root: HTMLElement) {
     this.winLayer = document.createElement('div'); this.winLayer.className = 'wm-layer';
     this.snapPreview = document.createElement('div'); this.snapPreview.className = 'wm-snap-preview'; this.snapPreview.style.display = 'none';
@@ -108,11 +100,9 @@ export class WorkspaceLayoutManager {
       if (this.openPopoverKey && !this.popoverEl.contains(e.target as Node) && !(e.target as HTMLElement | null)?.closest?.('[data-wm-dock-menu],[data-hud-grip]')) this.closePopover();
     }, true);
   }
-
   public isDraggingHud(): boolean { return this.activeHudDrag !== null; }
   public isInteractingWindow(id: WindowPanelId): boolean { return this.activeWindowDrag === id; }
   public closePopover(): void { this.openPopoverKey = null; this.popoverEl.style.display = 'none'; this.popoverEl.innerHTML = ''; }
-
   public getOrCreateWindow(id: WindowPanelId): HTMLDivElement {
     const ex = this.windows.get(id);
     if (ex) return ex.content;
@@ -152,7 +142,6 @@ export class WorkspaceLayoutManager {
     this.winLayer.appendChild(shell); this.windows.set(id, mw);
     return mw.content;
   }
-
   public syncWindows(openIds: WindowPanelId[], hasBlockingModal: boolean): void {
     const openSet = new Set(openIds);
     for (const [id, mw] of this.windows) {
@@ -181,11 +170,9 @@ export class WorkspaceLayoutManager {
       }
     });
   }
-
   public repositionAllWindows(): void {
     this.syncWindows(gameStore.state.openWindows, gameStore.isWorldInputBlocked() || gameStore.state.activeModal === 'well');
   }
-
   private startWindowDrag(id: WindowPanelId, shell: HTMLDivElement, ev: PointerEvent): void {
     if (ev.button !== 0 || (ev.target as HTMLElement).closest('button') || window.innerWidth <= 720) return;
     ev.preventDefault(); this.closePopover(); gameStore.focusWindow(id);
@@ -217,7 +204,6 @@ export class WorkspaceLayoutManager {
     };
     window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
   }
-
   private startWindowResize(id: WindowPanelId, shell: HTMLDivElement, dir: string, ev: PointerEvent): void {
     if (ev.button !== 0 || window.innerWidth <= 720) return;
     ev.preventDefault(); ev.stopPropagation(); this.closePopover(); gameStore.focusWindow(id);
@@ -246,7 +232,6 @@ export class WorkspaceLayoutManager {
     };
     window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
   }
-
   private toggleWindowDockPopover(id: WindowPanelId, anchor: HTMLElement): void {
     const key = `win:${id}`;
     if (this.openPopoverKey === key) { this.closePopover(); return; }
@@ -269,7 +254,6 @@ export class WorkspaceLayoutManager {
     });
     this.positionPopoverNear(anchor);
   }
-
   public toggleHudDockPopover(groupId: HudGroupId, anchor: HTMLElement): void {
     const key = `hud:${groupId}`;
     if (this.openPopoverKey === key) { this.closePopover(); return; }
@@ -285,7 +269,6 @@ export class WorkspaceLayoutManager {
     this.popoverEl.querySelector('[data-hud-pop-reset]')?.addEventListener('click', () => { gameStore.resetUiWorkspaceLayout(); this.closePopover(); });
     this.positionPopoverNear(anchor);
   }
-
   private positionPopoverNear(anchor: HTMLElement): void {
     localizeDom(this.popoverEl);
     this.popoverEl.style.display = 'flex';
@@ -294,7 +277,6 @@ export class WorkspaceLayoutManager {
     const top = r.bottom + ph + 8 < window.innerHeight ? r.bottom + 6 : Math.max(8, r.top - ph - 6);
     this.popoverEl.style.left = `${Math.round(left)}px`; this.popoverEl.style.top = `${Math.round(top)}px`;
   }
-
   public bindHudWidgetDrag(widgetEl: HTMLElement, groupId: HudGroupId): void {
     const grip = widgetEl.querySelector<HTMLElement>('[data-hud-grip]');
     if (!grip) return;
@@ -347,7 +329,6 @@ export class WorkspaceLayoutManager {
     grip.addEventListener('pointerdown', startDrag);
     widgetEl.addEventListener('pointerdown', startDrag);
   }
-
   public applyNotificationPlacement(stackEl: HTMLDivElement, mode: string, activeModal: string): void {
     const place = gameStore.state.settings.uiLayout.hud.notifications ?? { zone: 'bottom-center' as HudDockSlot };
     const isDefaultBottom = place.zone === 'bottom-center';

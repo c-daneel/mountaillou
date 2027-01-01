@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import type { GameSettings, WaterStyleParams, WaterStylePreset } from '../core/types';
-
 export interface WaterPresetDef {
   id: WaterStylePreset; icon: string; label: string; shortDesc: string;
   shallowCol: number; midCol: number; deepCol: number; foamCol: number; causticCol: number;
@@ -11,9 +10,7 @@ export interface WaterPresetDef {
   waterfallCoreCol: number; waterfallFoamBoost: number; wetBankDarken: number; bedTint: number;
   params: WaterStyleParams;
 }
-
 const UPGRADED_BASE = { riverbedCobbles: true, wetShoreline: true, obstacleWakes: true, curvedWaterfalls: true, flowSpeed: 1.0, foamIntensity: 1.0, reflectionStrength: 1.0 };
-
 export const WATER_PRESET_DEFS: WaterPresetDef[] = [
   { id: 'classic', icon: '🌊', label: 'Classic', shortDesc: 'Original Montaillou mountain-teal rivers, soft shore foam & double-plane waterfalls.',
     shallowCol: 0x359ea8, midCol: 0x227c8c, deepCol: 0x125a6e, foamCol: 0xf0fbff, causticCol: 0x9decf0, minAlpha: 0.65, deepAlpha: 0.91, depthCurve: 1.0, flowSpeed: 0.40,
@@ -41,13 +38,11 @@ export const WATER_PRESET_DEFS: WaterPresetDef[] = [
     obstacleFoamStrength: 0.70, rapidsStrength: 0.44, causticStrength: 0.30, stylizedMode: 0.0, waterfallCoreCol: 0x3b6c6a, waterfallFoamBoost: 0.88, wetBankDarken: 0.58, bedTint: 0x6b6860,
     params: { ...UPGRADED_BASE, shallowsClarity: 0.68 } },
 ];
-
 export const WATER_PRESET_MAP: Record<WaterStylePreset, WaterPresetDef> = Object.fromEntries(
   WATER_PRESET_DEFS.map((d) => [d.id, d]),
 ) as Record<WaterStylePreset, WaterPresetDef>;
 export const VALID_WATER_PRESETS = new Set<string>(WATER_PRESET_DEFS.map((d) => d.id));
 export const cloneWaterPresetParams = (preset: WaterStylePreset): WaterStyleParams => ({ ...(WATER_PRESET_MAP[preset] ?? WATER_PRESET_MAP.dark_age_slate).params });
-
 export function clampWaterParams(p: Partial<WaterStyleParams> | undefined, base: WaterStyleParams): WaterStyleParams {
   const num = (v: unknown, fb: number, lo: number, hi: number) => typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fb;
   const bool = (v: unknown, fb: boolean) => (typeof v === 'boolean' ? v : fb);
@@ -58,7 +53,6 @@ export function clampWaterParams(p: Partial<WaterStyleParams> | undefined, base:
     reflectionStrength: num(p?.reflectionStrength, base.reflectionStrength, 0.0, 2.0), shallowsClarity: num(p?.shallowsClarity, base.shallowsClarity, 0.05, 0.92),
   };
 }
-
 const init = WATER_PRESET_MAP.dark_age_slate;
 export const sharedWaterUniforms = {
   uShallowCol: { value: new THREE.Color(init.shallowCol) }, uMidCol: { value: new THREE.Color(init.midCol) },
@@ -76,7 +70,6 @@ export const sharedWaterUniforms = {
   uClassicScales: { value: new THREE.Vector4(1, 1, 1, 1) },
   uBedTintCol: { value: new THREE.Color(init.bedTint) },
 };
-
 export function syncWaterStyle(settings: Pick<GameSettings, 'waterPreset' | 'waterParams'>): WaterPresetDef {
   const s = WATER_PRESET_MAP[settings.waterPreset] ?? WATER_PRESET_MAP.dark_age_slate;
   const p = clampWaterParams(settings.waterParams, s.params);
@@ -97,11 +90,9 @@ export function syncWaterStyle(settings: Pick<GameSettings, 'waterPreset' | 'wat
   sharedWaterUniforms.uBedTintCol.value.setHex(s.bedTint);
   return s;
 }
-
 const _cNightHor = new THREE.Color(0x18253d), _cDayHor = new THREE.Color(0xcce4f8), _cGoldHor = new THREE.Color(0xffb470);
 const _cNightZen = new THREE.Color(0x0c162b), _cDayZen = new THREE.Color(0x4a89c9), _cGoldZen = new THREE.Color(0x4c5884);
 const _cNightSpec = new THREE.Color(0x93c5fd), _cDaySpec = new THREE.Color(0xfff4d4), _cGoldSpec = new THREE.Color(0xffb357);
-
 export function syncWaterAtmosphere(hours: number, isSubterranean = false): void {
   if (isSubterranean) {
     sharedWaterUniforms.uSkyHorizonCol.value.setHex(0x163442); sharedWaterUniforms.uSkyZenithCol.value.setHex(0x071520);
@@ -116,7 +107,6 @@ export function syncWaterAtmosphere(hours: number, isSubterranean = false): void
   const azim = ((h - 6.0) / 12.0) * Math.PI, elev = Math.max(0.24, Math.sin(Math.max(0.12, Math.min(Math.PI - 0.12, azim))) * 0.86);
   sharedWaterUniforms.uSunDir.value.set(Math.cos(azim) * 0.65, elev, 0.52).normalize();
 }
-
 export function buildCurvedWaterfallGeometry(width: number, heightDrop: number, runForward = Math.max(1.8, heightDrop * 0.56)): THREE.BufferGeometry {
   const segU = 26, segV = 18, positions: number[] = [], uvs: number[] = [], normals: number[] = [], indices: number[] = [];
   for (let iv = 0; iv <= segV; iv++) {

@@ -1,5 +1,4 @@
 export type BoneTuple = [name: string, parent: number, offset: [number, number, number]];
-
 export const BONES: BoneTuple[] = [
   ['root', -1, [0, 0, 0]], ['hips', 0, [0, 0.95, 0]], ['spine', 1, [0, 0.10, 0]],
   ['chest', 2, [0, 0.25, 0]], ['head', 3, [0, 0.30, 0]],
@@ -9,38 +8,32 @@ export const BONES: BoneTuple[] = [
   ['rTh', 1, [-0.10, -0.04, 0]], ['rSh', 13, [0, -0.43, 0]],
   ['lFoot', 12, [0, -0.395, 0]], ['rFoot', 14, [0, -0.395, 0]],
 ];
-
 export const BI: Record<string, number> = {};
 export const IX: Record<string, number> = {};
 BONES.forEach((b, i) => { BI[b[0]] = i; IX[b[0]] = i * 3; });
-
 export const NB = BONES.length;
 export const PL = NB * 3 + 2;
 export const HY = NB * 3;
 export const HZ = NB * 3 + 1;
 export const CAPE = { NC: 5, NR: 8 } as const;
 export const CAPE_T = 0.007;
-
 export const REG = {
   skin: 0, hair: 1, body: 2, arms: 3, fore: 4, legs: 5, legs2: 6, feet: 7,
   leather: 8, metal: 9, brass: 10, lips: 11, stubble: 12, brow: 13, iris: 14,
   eyewhite: 15, hood: 16, cuff: 17, trim: 18, rope: 19, cloak: 20, cloak2: 21, cloak3: 22,
+  glove: 23, gloveTrim: 24, legPlate: 25, bootMetal: 26,
 } as const;
-
 export const DET = { cloth: 1, quilt: 2, mail: 3, leather: 4, plate: 5, brass: 6, rope: 7, rivets: 8, sole: 9, hair: 10 } as const;
 export const NECK = { y0: 1.6, zc: -0.01, ax: 0.095, az: 0.1, zb: 0.075, h: 0.1 } as const;
-
 export const MALE_SHAPE = {
   sh: 0.194, shDrop: -0.022, trapLift: 0.018, neckW: 1.07, chestW: 1.24, ribW: 1.15,
   waistW: 1.04, hipW: 1.0, chestD: 1.09, waistD: 1.0, hipD: 1.0, pecFwd: 0.012, backPush: 0.008,
   deltX: 0.96, deltZ: 0.9, armX: 1.06, armZ: 1.08, foreScale: 1.04, thx: 0.1, thighScale: 1.08, calfScale: 1.08,
 } as const;
-
 export interface CloakSpec {
   hem: number; flare: number; wMul?: number; collar: 'band' | 'wrap' | 'cowl' | 'fur' | 'trim';
   clasp: 'iron' | 'brass'; wrap?: boolean; trim?: boolean; det?: number;
 }
-
 export const CLOAKS: Record<string, CloakSpec> = {
   woolcloak: { hem: 0.44, flare: 0.14, collar: 'band', clasp: 'iron' },
   wrapcloak: { hem: 0.38, flare: 0.22, wMul: 1.12, collar: 'wrap', clasp: 'iron', wrap: true },
@@ -50,14 +43,11 @@ export const CLOAKS: Record<string, CloakSpec> = {
   noblecloak: { hem: 0.26, flare: 0.22, collar: 'trim', clasp: 'brass', trim: true },
   silkcloak: { hem: 0.26, flare: 0.24, collar: 'trim', clasp: 'iron', trim: true },
 };
-
 export interface ArmorSpec {
   shirtT: number; cloakTorso: number; cloakNeck: number;
   skirt: [number, number, number] | null; pauldron: 0 | 1 | 2; collar: boolean; longSleeve: boolean;
 }
-
 const NO_ARMOR: ArmorSpec = { shirtT: 0.004, cloakTorso: 0, cloakNeck: 0, skirt: null, pauldron: 0, collar: false, longSleeve: false };
-
 export const ARMOR_SPEC: Record<string, ArmorSpec> = {
   ragtunic: { shirtT: 0.004, cloakTorso: 0, cloakNeck: 0, skirt: [0.78, 0.02, 0.012], pauldron: 0, collar: false, longSleeve: false },
   tunic: { shirtT: 0.004, cloakTorso: 0, cloakNeck: 0, skirt: [0.72, 0.03, 0.012], pauldron: 0, collar: false, longSleeve: false },
@@ -68,9 +58,7 @@ export const ARMOR_SPEC: Record<string, ArmorSpec> = {
   lightplate: { shirtT: 0.018, cloakTorso: 0.018, cloakNeck: 0.005, skirt: [0.72, 0.03, 0.018], pauldron: 1, collar: true, longSleeve: true },
   heavyplate: { shirtT: 0.022, cloakTorso: 0.023, cloakNeck: 0.007, skirt: [0.64, 0.035, 0.022], pauldron: 2, collar: true, longSleeve: true },
 };
-
 export const armorSpec = (t?: string): ArmorSpec => (t && ARMOR_SPEC[t]) || NO_ARMOR;
-
 export const HAT_PART: Record<string, [string, number]> = {
   hood: ['hood', DET.cloth], straw: ['straw', DET.rope], beret: ['beret', DET.cloth], wimple: ['wimple', DET.cloth],
 };

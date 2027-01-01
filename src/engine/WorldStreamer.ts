@@ -8,7 +8,7 @@ import { assetUrl } from '../core/dataLoader';
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
 import type { FurnitureStyle, SignpostTarget, StallTarget, WellTarget, WorldData, WorldInstance, WorldPickupData, WorldRegionData, WorldZoneData, ZoneId } from '../core/types';
-import { MARKET_STALL_ASSETS, resolveStallShopId } from '../data/items';
+import { getHeroEquipSignature, MARKET_STALL_ASSETS, resolveStallShopId } from '../data/items';
 import { OVERWORLD_REGION_DUNGEON } from '../data/regions';
 import { DEFAULT_WORLD_SEED } from '../world/worldMath';
 import { getAssetFootprint } from '../world/footprints';
@@ -27,7 +27,6 @@ import { findNearestWalkable, getZoneHeight, isTileWalkable } from './Pathfindin
 import { buildBatchedMicroFlora, buildTabletopTerrainChunks, getTerrainHeightExact, type MicroFloraBundle, syncTerrainCliffStyle, syncTerrainGroundStyle, type TerrainChunkLOD } from './TabletopTerrain';
 import { getTreeSpeciesKind, syncTreeStyle } from './TreeTextureStyles';
 import { buildCurvedWaterfallGeometry, sharedWaterUniforms, syncWaterAtmosphere, syncWaterStyle } from './WaterStyles';
-
 export type WorldPickupDef = WorldPickupData;
 export interface BenchSeatTarget {
   seatKey: string; label: string; instanceIndex: number; seatIndex: number;
@@ -152,13 +151,11 @@ interface ZoneSceneCacheEntry {
   batchedPools: Map<BatchPoolKey, BatchedPool>; propsGroup: THREE.Group; spawnedProps: SpawnedProp[]; instancedBuckets: InstancedPropBucket[];
   walkSurfaceProxies: THREE.Mesh[]; buildingHitProxies: THREE.Mesh[]; benchHitProxies: THREE.Mesh[]; wellHitProxies: THREE.Mesh[]; stallHitProxies: THREE.Mesh[]; signpostHitProxies: THREE.Mesh[]; interiorFloorPickMesh: THREE.Mesh | null;
 }
-
 const _bProj = new THREE.Matrix4(), _bFrus = new THREE.Frustum(), _bPlanes = new Float32Array(24), _bSph = new THREE.Sphere(), _bVec = new THREE.Vector3();
 const _mainCamPlanes = new Float32Array(24), _mainSunDir = new THREE.Vector3(0, 1, 0), _shadowSweep = new Float32Array(6);
 let _hasMainCamPlanes = false;
 type BatchedInternal = { _multiDrawStarts: Int32Array; _multiDrawCounts: Int32Array; _multiDrawCount: number; _indirectTexture: THREE.DataTexture };
 interface StaticCellBatch { cx: number; cy: number; cz: number; r: number; ids: Int32Array; }
-
 class FastStaticBatchedMesh extends THREE.BatchedMesh {
   private ws: Float32Array; private dStarts: Int32Array; private dCounts: Int32Array; private vis: Uint8Array;
   private mainStarts: Int32Array; private mainCounts: Int32Array; private mainInd: Uint32Array; private mainMc = 0;
@@ -250,7 +247,6 @@ class FastStaticBatchedMesh extends THREE.BatchedMesh {
     this.buildCullList(shadowCam, renderer, geometry, 1, _hasMainCamPlanes, false); this.activeUploaded = 'shadow';
   }
 }
-
 function freezeStaticGroup(grp: THREE.Object3D): void {
   grp.matrixAutoUpdate = false; grp.updateMatrix();
   grp.updateMatrixWorld = function (force?: boolean) { if (this.matrixWorldNeedsUpdate || force) THREE.Object3D.prototype.updateMatrixWorld.call(this, true); };
@@ -273,7 +269,6 @@ function rayHitsSphere(ray: THREE.Ray, x: number, y: number, z: number, r: numbe
   const px = rx - ray.direction.x * t, py = ry - ray.direction.y * t, pz = rz - ray.direction.z * t;
   return px * px + py * py + pz * pz <= r2;
 }
-
 function mergeWaterGeos(geos: THREE.BufferGeometry[], withNorm = false): THREE.BufferGeometry {
   let tv = 0, ti = 0;
   for (const g of geos) { tv += g.getAttribute('position').count; ti += g.getIndex() ? g.getIndex()!.count : g.getAttribute('position').count; }
@@ -339,7 +334,6 @@ function mergeColoredParts(parts: Array<{ geo: THREE.BufferGeometry; colorHex?: 
   merged.setAttribute('color', new THREE.BufferAttribute(colOut, 3)); merged.setIndex(new THREE.BufferAttribute(idxOut, 1));
   merged.computeBoundingSphere(); return merged;
 }
-
 export function createTerrainTileOutlineMesh(colorHex: number, opacity: number): THREE.Mesh {
   const N = 16, pos = new Float32Array(N * 2 * 3), idx: number[] = [];
   for (let i = 0; i < N; i++) { const j = (i + 1) % N, a = i * 2, b = a + 1, c = j * 2, d = c + 1; idx.push(a, c, b, b, c, d); }
@@ -360,7 +354,6 @@ export function updateTerrainTileOutline(mesh: THREE.Mesh, zone: WorldZoneData, 
   }
   pa.needsUpdate = true; mesh.geometry.computeBoundingSphere();
 }
-
 function buildProceduralVehicleGeo(isWagon: boolean): THREE.BufferGeometry {
   const parts: Array<{ geo: THREE.BufferGeometry; colorHex: number }> = [];
   const add = (g: THREE.BufferGeometry, colorHex: number, tx = 0, ty = 0, tz = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
@@ -423,11 +416,9 @@ function buildProceduralVehicleGeo(isWagon: boolean): THREE.BufferGeometry {
   }
   return mergeColoredParts(parts);
 }
-
 const SCENERY_EXTRA = new Set(['terrain_pine_cluster', 'terrain_oak_wheat', 'terrain_autumn_birch', 'kit_weeping_willow_tree', 'prop_wildflower_bush_cluster', 'prop_fallen_log_stump', 'terrain_boulder_outcrop']);
 const isSceneryAsset = (a: string): boolean => a.startsWith('tree_') || a.startsWith('foliage_') || a.startsWith('rock_') || SCENERY_EXTRA.has(a);
 const CRITTER_ASSETS = new Set(['animal_town_rat', 'animal_red_squirrel', 'animal_wood_spider', 'enemy_plague_rat']);
-
 const PICKUP_RING_COLORS: Record<WorldPickupDef['kind'], number> = {
   book: 0xeab308, ore: 0x38bdf8, herb: 0xa855f7, fleece: 0xf5f0e1, cask: 0xd97706, bounty: 0xf59e0b, brazier: 0xf97316, loot: 0x34d399, inspect: 0x93c5fd,
 };
@@ -436,7 +427,6 @@ const FIXTURE_HIT_BOXES: Record<FurnitureStyle, [number, number, number]> = {
   study_table: [1.30, 0.96, 0.76], alchemy_table: [1.30, 1.12, 0.76], workbench: [1.32, 0.98, 0.76],
   chest_coffer: [1.02, 0.68, 0.64], lectern: [0.68, 1.18, 0.62],
 };
-
 export class WorldStreamer {
   private readonly scene: THREE.Scene; private readonly loader = new GLTFLoader(); private readonly dracoLoader = new DRACOLoader();
   private readonly modelCache = new Map<string, Promise<CachedModelTemplate>>(); private readonly resolvedModels = new Map<string, CachedModelTemplate>();
@@ -1615,8 +1605,7 @@ export class WorldStreamer {
         const liveHero = gameStore.state.party[idx] ?? hero, actor = createCharacterActor(bundle, liveHero.modelAsset, liveHero, gameStore.state.temperedLevels);
         holder.add(actor.root); this.heroVisualRoots[idx] = actor.root;
         characterAnimator.registerActor(`hero_${idx}`, actor, { worldAnchor: holder, inCombat: gameStore.state.mode === 'combat' });
-        const tl = gameStore.state.temperedLevels;
-        heroEquipmentVisuals.registerHeroActor(actor.root, actor, `${liveHero.classId}|w:${liveHero.weaponId}:${tl[liveHero.weaponId] ?? 0}|a:${liveHero.armorId}:${tl[liveHero.armorId] ?? 0}|rel:${liveHero.relicId ?? ''}|rng:${liveHero.ringId ?? ''}`);
+        heroEquipmentVisuals.registerHeroActor(actor.root, actor, getHeroEquipSignature(liveHero, gameStore.state.temperedLevels));
         eventBus.emit('scene:shadowsDirty');
       };
       if (syncBundle) attach(syncBundle); else preloadCharacterAssets().then(attach);

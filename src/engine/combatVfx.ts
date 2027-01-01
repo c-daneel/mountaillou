@@ -4,7 +4,6 @@ import { STATUS_META } from '../systems/StatusSystem';
 import { getBatchedWorldMaterials } from './MaterialEnhancer';
 import { getZoneHeight } from './Pathfinding';
 import type { WorldZoneData } from '../core/types';
-
 export interface ActiveVfx {
   mesh: THREE.Object3D; start: THREE.Vector3; end: THREE.Vector3; age: number; duration: number;
   kind: 'projectile' | 'ring' | 'slash' | 'spark'; arcHeight?: number; velocity?: THREE.Vector3;
@@ -24,7 +23,6 @@ export function disposeObjectUnshared(root: THREE.Object3D): void {
 export function disposeGroupUnshared(group: THREE.Group): void {
   while (group.children.length > 0) { const c = group.children[0]; disposeObjectUnshared(c); group.remove(c); }
 }
-
 export const CombatGeos = {
   spark: () => sharedCombatGeo('spark', () => new THREE.OctahedronGeometry(0.085, 0)),
   arrowShaft: () => sharedCombatGeo('arr_s', () => new THREE.CylinderGeometry(0.032, 0.032, 0.72, 6).rotateX(Math.PI / 2)),
@@ -69,7 +67,6 @@ export const CombatGeos = {
   ringCached: (inner: number, outer: number) =>
     sharedCombatGeo(`r_${inner.toFixed(2)}_${outer.toFixed(2)}`, () => new THREE.RingGeometry(inner, outer, 24).rotateX(-Math.PI / 2)),
 };
-
 export function createSheepWispVisual(): THREE.Group {
   const grp = new THREE.Group();
   const shroudMat = new THREE.MeshStandardMaterial({ color: 0xc4b5fd, emissive: 0x9333ea, emissiveIntensity: 0.85, roughness: 0.32, transparent: true, opacity: 0.88 });
@@ -84,7 +81,6 @@ export function createSheepWispVisual(): THREE.Group {
   const eyeR = new THREE.Mesh(CombatGeos.wispEye(), eyeMat); eyeR.position.set(0.07, 0.91, 0.43);
   grp.add(body, tail, head, hornL, hornR, eyeL, eyeR); return grp;
 }
-
 export class CombatVfxManager {
   public readonly vfxGroup = new THREE.Group();
   private readonly list: ActiveVfx[] = [];
@@ -154,7 +150,6 @@ export class CombatVfxManager {
     }
   }
 }
-
 export function rebuildHazardsAndStatusVisuals(hazardGroup: THREE.Group, statusCueGroup: THREE.Group, combat: CombatState | null, zone: WorldZoneData): void {
   disposeGroupUnshared(hazardGroup); disposeGroupUnshared(statusCueGroup);
   if (!combat || !combat.active) return;

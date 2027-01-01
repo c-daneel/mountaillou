@@ -8,7 +8,6 @@ import { resolveGroundAtlas, setDefaultBiomeAtlasImage } from './GroundTextureSt
 import { getDetailTexture, WORLD_LIGHT_FIELD_PARS_GLSL, worldLightFieldUniforms } from './MaterialEnhancer';
 import { cloneCliffPresetParams, generateCliffGeometryFromSelection, getCliffSettingsSignature, resolveEffectiveMountainMode, selectCliffFaces } from './ProceduralCliffBuilder';
 import { sharedWaterUniforms } from './WaterStyles';
-
 const SLOT_TABLE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 2, 9, 11, 7, 8, 6, 10];
 let cachedAtlasTex: THREE.Texture | null = null;
 interface TerrainGroundUniforms { uBiomeAtlas: { value: THREE.Texture }; uCustomSlotBits: { value: number }; uMicroDetail: { value: number }; }
@@ -38,7 +37,6 @@ function isSoftwareGlEnv(): boolean {
     return (cachedSwGl = /SwiftShader|llvmpipe|Software/i.test(r));
   } catch { return (cachedSwGl = false); }
 }
-
 function buildCliffRockMaterial(flat: boolean): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: flat }), detailTex = getDetailTexture();
   if (!cliffAtlasUniform.value) cliffAtlasUniform.value = currentGroundAtlasState.texture ?? getBiomeAtlasTexture();
@@ -120,7 +118,6 @@ function buildCliffRockMaterial(flat: boolean): THREE.MeshLambertMaterial {
 function getCliffRockMaterial(style: RockVisualStyle = currentRockStyle): THREE.MeshLambertMaterial {
   return (style === 'stratified_karst' || style === 'painterly_gouache') ? (cachedCliffMatSmooth ??= buildCliffRockMaterial(false)) : (cachedCliffMatFlat ??= buildCliffRockMaterial(true));
 }
-
 export function syncTerrainCliffStyle(settings: GameSettings): boolean {
   const sig = getCliffSettingsSignature(settings.cliffPreset, settings.cliffParams, settings.rockStyle, settings.mountainRockMode);
   rockStyleModeUniform.value = rockStyleToMode(settings.rockStyle); mtnCalmModeUniform.value = mtnModeToCalm(settings.rockStyle, settings.mountainRockMode); cliffActiveUniform.value = settings.cliffPreset === 'terrain_only' ? 0 : 1;
@@ -132,7 +129,6 @@ export function syncTerrainCliffStyle(settings: GameSettings): boolean {
   return true;
 }
 export function mapTileTypeToAtlasSlot(tt: number, isOverworld: boolean): number { return tt === 6 ? (isOverworld ? 6 : 11) : tt === 15 ? (isOverworld ? 10 : 7) : SLOT_TABLE[tt] ?? 0; }
-
 export function getBiomeAtlasTexture(): THREE.Texture {
   if (cachedAtlasTex) return cachedAtlasTex;
   const tex = new THREE.TextureLoader().load(assetUrl('./textures/biome_atlas_rgba.png'), (l) => {
@@ -143,7 +139,6 @@ export function getBiomeAtlasTexture(): THREE.Texture {
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.generateMipmaps = false; tex.flipY = true;
   return (cachedAtlasTex = tex);
 }
-
 export function syncTerrainGroundStyle(settings: GameSettings): void {
   lastSyncedGroundSettings = settings;
   const resolved = resolveGroundAtlas(settings, getBiomeAtlasTexture());
@@ -151,14 +146,12 @@ export function syncTerrainGroundStyle(settings: GameSettings): void {
   cliffAtlasUniform.value = resolved.texture; cliffCustomSlotBitsUniform.value = resolved.customSlotBits; cliffMicroDetailUniform.value = resolved.microDetail;
   for (const u of liveTerrainUniforms) { u.uBiomeAtlas.value = resolved.texture; u.uCustomSlotBits.value = resolved.customSlotBits; u.uMicroDetail.value = resolved.microDetail; }
 }
-
 export function getTerrainHeightExact(zone: WorldZoneData, x: number, z: number): number {
   ensureZoneTerrainUnpacked(zone);
   const W = zone.width, D = zone.depth, cx = Math.max(0, Math.min(W - 1.001, x)), cz = Math.max(0, Math.min(D - 1.001, z));
   const x0 = Math.floor(cx), z0 = Math.floor(cz), fx = cx - x0, fz = cz - z0, r0 = z0 * W + x0, r1 = r0 + W;
   return ((zone.height[r0] ?? 0) * (1 - fx) + (zone.height[r0 + 1] ?? 0) * fx) * (1 - fz) + ((zone.height[r1] ?? 0) * (1 - fx) + (zone.height[r1 + 1] ?? 0) * fx) * fz;
 }
-
 function buildPackedBiomeMapTexture(zone: WorldZoneData): THREE.DataTexture {
   ensureZoneTerrainUnpacked(zone);
   const W = zone.width, D = zone.depth, isOverworld = zone.id === 'overworld', slots = new Uint8Array(W * D), data = new Uint8Array(W * D * 4);
@@ -177,7 +170,6 @@ function buildPackedBiomeMapTexture(zone: WorldZoneData): THREE.DataTexture {
   tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.flipY = false; tex.needsUpdate = true;
   return tex;
 }
-
 export interface MicroFloraChunk { cx: number; cz: number; visible: boolean; meshes: THREE.Mesh[]; instId?: number; }
 export interface MicroFloraBundle { group: THREE.Group; chunks: MicroFloraChunk[]; setChunkVisible?: (ch: MicroFloraChunk, vis: boolean) => void; ensureFloraNear?: (fx: number, fz: number, radius?: number) => void; dispose: () => void; }
 interface PrimitiveTemplate { pos: Float32Array; norm: Float32Array; idx: Uint16Array; vCount: number; iCount: number; }
@@ -207,7 +199,6 @@ class DynamicBatch {
   }
   public dispose(): void { this.mesh.dispose(); }
 }
-
 function toTemplate(src: THREE.BufferGeometry): PrimitiveTemplate {
   const posAttr = src.getAttribute('position'); if (!src.getAttribute('normal')) src.computeVertexNormals();
   const normAttr = src.getAttribute('normal'), vCount = posAttr.count, pos = new Float32Array(vCount * 3), norm = new Float32Array(vCount * 3);
@@ -219,7 +210,6 @@ function toTemplate(src: THREE.BufferGeometry): PrimitiveTemplate {
   const srcIdx = src.getIndex(), idx = srcIdx ? Uint16Array.from({ length: srcIdx.count }, (_, i) => srcIdx.getX(i)) : Uint16Array.from({ length: vCount }, (_, i) => i);
   src.dispose(); return { pos, norm, idx, vCount, iCount: idx.length };
 }
-
 function bakeMergedFloraGeo(templates: PrimitiveTemplate[], items: FloraRec[]): THREE.BufferGeometry {
   let totalV = 0, totalI = 0;
   for (const it of items) { totalV += templates[it.kind].vCount; totalI += templates[it.kind].iCount; }
@@ -241,7 +231,6 @@ function bakeMergedFloraGeo(templates: PrimitiveTemplate[], items: FloraRec[]): 
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
   return geo;
 }
-
 function makeBladeTemplate(blades: number, phase: number, halfW: number, offR: number, baseH: number, hStep: number, hMod: number): PrimitiveTemplate {
   const g = new THREE.BufferGeometry(), v: number[] = [], n: number[] = [];
   for (let b = 0; b < blades; b++) {
@@ -252,7 +241,6 @@ function makeBladeTemplate(blades: number, phase: number, halfW: number, offR: n
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
   return toTemplate(g);
 }
-
 function blurChannel(buf: Float32Array, tmp: Float32Array, W: number, D: number, passes: number): void {
   for (let p = 0; p < passes; p++) {
     for (let z = 0; z < D; z++) for (let x = 0, r = z * W; x < W; x++) {
@@ -265,7 +253,6 @@ function blurChannel(buf: Float32Array, tmp: Float32Array, W: number, D: number,
     }
   }
 }
-
 function buildSmoothOverworldSplatTextures(zone: WorldZoneData): { splatA: THREE.DataTexture; splatB: THREE.DataTexture } {
   ensureZoneTerrainUnpacked(zone);
   const W = zone.width, D = zone.depth, N = W * D, dataA = new Uint8Array(N * 4), dataB = new Uint8Array(N * 4), buf = new Float32Array(N), tmp = new Float32Array(N);
@@ -284,13 +271,11 @@ function buildSmoothOverworldSplatTextures(zone: WorldZoneData): { splatA: THREE
   };
   return { splatA: mkTex(dataA), splatB: mkTex(dataB) };
 }
-
 const BLDG_FLORA_CLEAR = new Set([
   'terrain_cottage', 'terrain_watermill', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_chateau_ruin',
   'bldg_carnesses_chapel', 'kit_occitan_ostal_a', 'kit_occitan_ostal_b', 'kit_alpine_buron_hut',
   'kit_comus_bell_chapel', 'kit_valfoix_parish_church', 'kit_castellas_garrison_hall', 'kit_thermal_arcaded_hospice',
 ]);
-
 export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   const group = new THREE.Group(), chunks: MicroFloraChunk[] = [];
   if (zone.id.startsWith('int_')) return { group, chunks, dispose: () => {} };
@@ -428,7 +413,6 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   }
   return { group, chunks, setChunkVisible, dispose: () => { floraBatch.dispose(); leafMat.dispose(); } };
 }
-
 function karstHash3(x: number, y: number, z: number): number { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(z | 0, 2147483647)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 function karstNoise2(x: number, z: number): number {
   const xi = Math.floor(x), zi = Math.floor(z), fx = x - xi, fz = z - zi, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
@@ -442,7 +426,6 @@ const CLIFF_KEEP_CLEAR_PREFIXES = [
 const CLIFF_KEEP_CLEAR_EXACT = new Set([
   'terrain_cottage', 'terrain_tavern_inn', 'terrain_smithy_forge', 'terrain_watermill', 'terrain_watchtower', 'terrain_chateau_ruin', 'terrain_mine_entrance', 'terrain_stone_bridge', 'terrain_city_gate', 'terrain_city_corner_tower', 'terrain_cliff_arch', 'terrain_stone_well', 'prop_town_fountain_plaza', 'kit_watch_chapel_knoll', 'kit_standing_stone_ring', 'prop_wooden_dock_pier', 'kit_stepping_stone_ford',
 ]);
-
 function buildCliffExcludeMask(zone: WorldZoneData): Uint8Array {
   const W = zone.width, D = zone.depth, mask = new Uint8Array(W * D);
   for (let z = 0; z < D; z++) for (let x = 0, row = z * W; x < W; x++) {
@@ -469,9 +452,7 @@ function buildCliffExcludeMask(zone: WorldZoneData): Uint8Array {
   }
   return mask;
 }
-
 export interface TerrainChunkLOD { mesh?: THREE.Mesh; cx: number; cz: number; tier: -1 | 0 | 1 | 2 | 3; setTier: (t: -1 | 0 | 1 | 2 | 3) => void; dispose: () => void; }
-
 function buildOuterSkirt(zone: WorldZoneData): THREE.Mesh {
   const W = zone.width, D = zone.depth, STEP = Math.max(2, Math.round(W / 120)), rings = W >= 400 ? [0, 56, 165, 340, 560] : [0, 18, 52, 130], perim: Array<{ x: number; z: number; h: number; ox: number; oz: number }> = [];
   const addEdge = (x: number, z: number, ox: number, oz: number) => perim.push({ x, z, h: zone.height[Math.max(0, Math.min(D - 1, Math.round(z))) * W + Math.max(0, Math.min(W - 1, Math.round(x)))] ?? 12.0, ox, oz });
@@ -502,7 +483,6 @@ function buildOuterSkirt(zone: WorldZoneData): THREE.Mesh {
   const skirt = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   skirt.receiveShadow = true; skirt.castShadow = skirt.matrixAutoUpdate = false; skirt.updateMatrix(); return skirt;
 }
-
 export function buildTabletopTerrainChunks(zone: WorldZoneData, showTileGrid: boolean, initialFocusX = 695, initialFocusZ = 540) {
   const W = zone.width, D = zone.depth, isOverworld = zone.id === 'overworld', useSplat = isOverworld && W >= 400;
   const dummyTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType);

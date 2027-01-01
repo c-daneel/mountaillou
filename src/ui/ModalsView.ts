@@ -2,9 +2,12 @@ import { getCachedGameData } from '../core/dataLoader';
 import { eventBus } from '../core/eventBus';
 import { gameStore, getXpForNextLevel, WELL_ACTIONS } from '../core/gameState';
 import { localizeDom, trBestiary, trBook, trDialogueMeta, trMapPin, trQuest, trText } from '../core/i18n';
-import type { HeroState, HearthBlessingId, ItemDef, LootContainerState, ProfessionId } from '../core/types';
+import type { EquipSlot, HeroState, HearthBlessingId, ItemDef, LootContainerState, ProfessionId } from '../core/types';
 import { getHeroBand, HERO_CLASSES } from '../data/classes';
-import { BAG_GRID_SLOTS, BREW_RECIPES, computeHeroEquipLoad, computePartyPackWeight, getItemWeight, HEARTH_BLESSING_CHOICES, ITEM_REGISTRY, SHOP_REGISTRY } from '../data/items';
+import {
+  ALL_EQUIP_SLOTS, ARMOR_EQUIP_SLOTS, BAG_GRID_SLOTS, BREW_RECIPES, computeHeroEquipLoad, computePartyPackWeight,
+  getHeroEquipSignature, getHeroSlotId, getItemWeight, HEARTH_BLESSING_CHOICES, isArmorSlot, isEquipSlot, ITEM_REGISTRY, SHOP_REGISTRY,
+} from '../data/items';
 import { CRAFT_RECIPES, formatTimeOfDay, getOstalTierLabel, getProfessionXpThreshold, getSuspicionTier, isNightCurfew, OSTAL_DEFS, PROFESSION_DEFS } from '../data/professions';
 import { DUNGEON_PARENT_REGION, getRegionConfig, isDungeonZone } from '../data/regions';
 import { audioSystem } from '../systems/AudioSystem';
@@ -14,11 +17,17 @@ import { ensureZoneTerrainUnpacked } from '../world/worldMath';
 import { armoryPreview3D } from './ArmoryPreview3D';
 import { getHeroPortraitUrl, rarityAccentColor, rarityClass, rarityLabel, renderInlineItemThumb, renderItemArtBox } from './itemIcon';
 import { shortUnitName } from './nameFormat';
-
 const RARITY_BORDER: Record<ItemDef['rarity'], string> = { relic: '#f59e0b', rare: '#38bdf8', uncommon: '#10b981', common: 'var(--border-muted)' };
 const RARITY_RANK: Record<ItemDef['rarity'], number> = { relic: 4, rare: 3, uncommon: 2, common: 1 };
-const SLOT_RANK: Record<ItemDef['slot'], number> = { weapon: 1, armor: 2, relic: 3, ring: 4, consumable: 5, throwable: 6, material: 7, quest: 8 };
-const SLOT_DISPLAY: Record<ItemDef['slot'], string> = { weapon: 'Weapon', armor: 'Armor', relic: 'Relic', ring: 'Ring / Seal', consumable: 'Provision', throwable: 'Throwable', material: 'Material', quest: 'Quest Item' };
+const SLOT_RANK: Record<ItemDef['slot'], number> = { weapon: 1, head: 2, torso: 3, cloak: 4, gloves: 5, legs: 6, boots: 7, relic: 8, ring: 9, consumable: 10, throwable: 11, material: 12, quest: 13 };
+const SLOT_DISPLAY: Record<ItemDef['slot'], string> = {
+  weapon: 'Weapon', head: 'Head', torso: 'Torso', cloak: 'Cloak', gloves: 'Gloves', legs: 'Legs', boots: 'Boots',
+  relic: 'Relic', ring: 'Ring / Seal', consumable: 'Provision', throwable: 'Throwable', material: 'Material', quest: 'Quest Item',
+};
+const EQUIP_SLOT_META: Record<EquipSlot, [string, string]> = {
+  weapon: ['Weapon', '⚔️'], head: ['Head', '🪖'], torso: ['Torso', '🛡️'], cloak: ['Cloak', '🧥'],
+  gloves: ['Gloves', '🧤'], legs: ['Legs', '👖'], boots: ['Boots', '🥾'], relic: ['Relic', '🔮'], ring: ['Ring', '💍'],
+};
 const HEARTH_NAMES = [
   '1. High Shepherd Passes', '2. Whispering Pine Crossroads', '3. Golden Wheat Farms',
   '4. Weeping River Shrine', '5. Old Roman Silver Mines', '6. Sunken Abbey of Sainte-Croix', '7. Watchtower Ridge Beacon',
@@ -29,19 +38,17 @@ const MAP_SHORT_LABELS: Record<string, string> = {
   hamlet_switchback: 'Switchback', shepherd_passes: 'High Passes', pine_crossroads: 'Crossroads',
   valfoix: 'Valfoix', wheat_farms: 'Wheat Farms', river_shrine: 'River Shrine', silver_mines: 'Silver Mines', sunken_abbey: 'Sunken Abbey', watchtower_ridge: 'Watchtower',
 };
-
 export function getEffectiveItemStats(item: ItemDef): { atk: number; def: number; hp: number; tier: number } {
   const tb = gameStore.getTemperBonus(item.id);
   return { atk: (item.atkBonus ?? 0) + tb.atk, def: (item.defBonus ?? 0) + tb.def, hp: (item.hpBonus ?? 0) + tb.hp, tier: tb.tier };
 }
-
 function getHeroEquippedForSlot(hero: HeroState, slot: ItemDef['slot']): ItemDef | undefined {
-  const curId = slot === 'weapon' ? hero.weaponId : slot === 'armor' ? hero.armorId : slot === 'relic' ? hero.relicId : slot === 'ring' ? hero.ringId : null;
+  if (!isEquipSlot(slot)) return undefined;
+  const curId = getHeroSlotId(hero, slot);
   return curId ? ITEM_REGISTRY[curId] : undefined;
 }
-
 export function getUpgradeState(hero: HeroState, candidate: ItemDef): 'up' | 'down' | null {
-  if (!['weapon', 'armor', 'relic', 'ring'].includes(candidate.slot)) return null;
+  if (!isEquipSlot(candidate.slot)) return null;
   const cur = getHeroEquippedForSlot(hero, candidate.slot);
   const score = (it?: ItemDef) => {
     if (!it) return 0;
@@ -51,7 +58,6 @@ export function getUpgradeState(hero: HeroState, candidate: ItemDef): 'up' | 'do
   const diff = score(candidate) - score(cur);
   return diff >= 1 ? 'up' : diff <= -1 ? 'down' : null;
 }
-
 export function formatComparisonDelta(hero: HeroState, candidate: ItemDef): string {
   const cur = getHeroEquippedForSlot(hero, candidate.slot);
   const ce = getEffectiveItemStats(candidate), ue = cur ? getEffectiveItemStats(cur) : { atk: 0, def: 0, hp: 0, tier: 0 };
@@ -61,7 +67,6 @@ export function formatComparisonDelta(hero: HeroState, candidate: ItemDef): stri
   const prefix = cur ? `<span style="color:var(--text-muted)">vs ${cur.name}${ue.tier > 0 ? ` +${ue.tier}` : ''}:</span> ` : '<span style="color:var(--text-muted)">Empty slot:</span> ';
   return prefix + (parts.length ? parts.join(' · ') : '<span style="color:var(--text-muted)">Equal base stats</span>');
 }
-
 export function formatItemStatPills(item: ItemDef): string {
   const { atk, def, hp } = getEffectiveItemStats(item), pills: string[] = [];
   if (atk) pills.push(`<span class="inv-stat-chip">+${atk} ATK</span>`);
@@ -78,7 +83,6 @@ export function formatItemStatPills(item: ItemDef): string {
   if (item.throwKind) pills.push('<span class="inv-stat-chip">Throw • Rng 5</span>');
   return pills.join('');
 }
-
 function modalShell(headerHtml: string, bodyHtml: string, opts?: { boxCls?: string; boxStyle?: string; backdropId?: boolean; closeBtn?: string }): string {
   const closeHtml = opts?.closeBtn !== undefined ? opts.closeBtn : '<button class="btn btn-sm" id="modal-close-btn">✕ Close</button>';
   return `<div class="modal-backdrop"${opts?.backdropId === false ? '' : ' id="modal-backdrop"'}><div class="panel modal-box ${opts?.boxCls ?? ''}"${opts?.boxStyle ? ` style="${opts.boxStyle}"` : ''}><div class="modal-header">${headerHtml}${closeHtml}</div><div class="modal-body">${bodyHtml}</div></div></div>`;
@@ -86,11 +90,9 @@ function modalShell(headerHtml: string, bodyHtml: string, opts?: { boxCls?: stri
 function windowShell(subHtml: string, bodyHtml: string): string {
   return `<div class="wm-panel-inner">${subHtml ? `<div class="wm-subbar">${subHtml}</div>` : ''}<div class="modal-body">${bodyHtml}</div></div>`;
 }
-
-const isGearSlot = (s: ItemDef['slot']): s is 'weapon' | 'armor' | 'relic' | 'ring' => s === 'weapon' || s === 'armor' || s === 'relic' || s === 'ring';
+const isGearSlot = (s: ItemDef['slot']): s is EquipSlot => isEquipSlot(s);
 const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-type BagSource = { kind: 'satchel'; itemId: string } | { kind: 'equipped'; slot: 'weapon' | 'armor' | 'relic' | 'ring'; itemId: string } | { kind: 'loot'; itemId: string };
-
+type BagSource = { kind: 'satchel'; itemId: string } | { kind: 'equipped'; slot: EquipSlot; itemId: string } | { kind: 'loot'; itemId: string };
 export class ModalsView {
   private journalTab: 'quests' | 'tribunal' | 'hearths' | 'books' | 'bestiary' | 'dialogues' = 'quests';
   private campProfTab: ProfessionId = 'herbalism';
@@ -101,6 +103,7 @@ export class ModalsView {
   private lastPreviewSig = ''; private suppressClickUntil = 0; private noteSaveTimer = 0;
   private recallOpenState = new Map<string, boolean>();
   private shopTab: 'buy' | 'sell' | 'forge' | 'brew' = 'buy';
+  private shopFilter: 'all' | 'weapons' | 'armor' | 'supplies' = 'all';
   private lastShopId: string | null = null;
   private selectedBookId: string | null = null;
   private spotlightQuestIds: string[] = []; private spotlightNewlyAdded = false; private spotlightSource = '';
@@ -112,7 +115,6 @@ export class ModalsView {
   }
   public resetQuestSpotlight(): void { this.spotlightQuestIds = []; this.spotlightNewlyAdded = false; this.spotlightSource = ''; }
   public resetShopSession(): void { this.lastShopId = null; this.shopTab = 'buy'; }
-
   private getSortedIds(ids: string[], mode: 'rarity' | 'slot' | 'value' | 'weight'): string[] {
     return [...ids].sort((a, b) => {
       const ia = ITEM_REGISTRY[a], ib = ITEM_REGISTRY[b];
@@ -134,12 +136,14 @@ export class ModalsView {
         <div class="rpg-hero-tab-sub"><span>${h.hp}/${h.maxHp} HP</span><span class="load-text load-tier-${hLoad.tier.toLowerCase()}">${hLoad.current}/${hLoad.max} lb</span></div></div></button>`;
     }).join('');
   }
-  private buildEquipSlotHtml(slotKey: 'weapon' | 'armor' | 'relic' | 'ring', label: string, glyph: string, item: ItemDef | null | undefined, temper = 0): string {
+  private buildEquipSlotHtml(slotKey: EquipSlot, item: ItemDef | null | undefined, temper = 0, compact = false): string {
+    const [label, glyph] = EQUIP_SLOT_META[slotKey];
     const sel = this.selectedBagSource?.kind === 'equipped' && this.selectedBagSource.slot === slotKey;
     const rightBtn = item
       ? `<span style="display:inline-flex;align-items:center;gap:2px;white-space:nowrap"><span class="equip-slot-wt">${getItemWeight(item.id)}lb</span><button class="equip-unequip-x" data-quick-unequip="${slotKey}" title="Unequip to Satchel" aria-label="Unequip ${label}">✕</button></span>`
       : '';
-    const art = item ? renderItemArtBox(item, { size: 'md', temperTier: temper, selected: sel }) : `<div class="inv-art-frame inv-art-md inv-slot-empty"><span>${glyph}</span></div>`;
+    const artSz = compact ? 'sm' : 'md';
+    const art = item ? renderItemArtBox(item, { size: artSz, temperTier: temper, selected: sel }) : `<div class="inv-art-frame inv-art-${artSz} inv-slot-empty"><span>${glyph}</span></div>`;
     const tip = item ? `${item.name} (${getItemWeight(item.id)} lb) — Click to inspect, double-click or drag to satchel to unequip` : `Empty ${label} slot — Drag a ${label.toLowerCase()} here`;
     return `<div class="equip-slot-card ${sel ? 'is-selected' : ''} ${item ? rarityClass(item.rarity) : 'is-empty'}" data-equip-slot="${slotKey}" data-equip-slot-item="${item?.id ?? ''}" title="${tip}">
       <div class="equip-slot-head"><span class="equip-slot-label">${label}</span>${rightBtn}</div>${art}<div class="equip-slot-name">${item ? item.name : 'Empty'}</div></div>`;
@@ -172,14 +176,14 @@ export class ModalsView {
     if (this.selectedBagSource?.kind === 'satchel' && !qtyMap.has(this.selectedBagSource.itemId)) this.selectedBagSource = null;
     else if (this.selectedBagSource?.kind === 'loot' && !activeLoot?.items.some((e) => e.itemId === this.selectedBagSource?.itemId)) this.selectedBagSource = null;
     else if (this.selectedBagSource?.kind === 'equipped') {
-      const s = this.selectedBagSource.slot, curId = s === 'weapon' ? hero.weaponId : s === 'armor' ? hero.armorId : s === 'relic' ? hero.relicId : hero.ringId;
+      const s = this.selectedBagSource.slot, curId = getHeroSlotId(hero, s);
       this.selectedBagSource = curId ? { kind: 'equipped', slot: s, itemId: curId } : null;
     }
     if (!this.selectedBagSource) {
       if (activeLoot?.items[0]) this.selectedBagSource = { kind: 'loot', itemId: activeLoot.items[0].itemId };
       else {
         const firstId = slotIds.find((x): x is string => Boolean(x));
-        const fbSlot = (['weapon', 'armor', 'relic', 'ring'] as const).find((s) => Boolean(getHeroEquippedForSlot(hero, s)));
+        const fbSlot = ALL_EQUIP_SLOTS.find((s) => Boolean(getHeroEquippedForSlot(hero, s)));
         this.selectedBagSource = firstId ? { kind: 'satchel', itemId: firstId } : fbSlot ? { kind: 'equipped', slot: fbSlot, itemId: getHeroEquippedForSlot(hero, fbSlot)!.id } : null;
       }
     }
@@ -295,7 +299,7 @@ export class ModalsView {
       const satEl = t.closest<HTMLElement>('[data-satchel-item]');
       if (satEl?.dataset.satchelItem) { this.selectSourceInPlace(container, { kind: 'satchel', itemId: satEl.dataset.satchelItem }, kind); return; }
       const slotEl = t.closest<HTMLElement>('[data-equip-slot]');
-      if (slotEl?.dataset.equipSlotItem) { this.selectSourceInPlace(container, { kind: 'equipped', slot: slotEl.dataset.equipSlot as 'weapon' | 'armor' | 'relic' | 'ring', itemId: slotEl.dataset.equipSlotItem }, kind); if (container.clientWidth <= 740) { this.bagMobilePane = 'satchel'; refreshCur(); } return; }
+      if (slotEl?.dataset.equipSlotItem) { this.selectSourceInPlace(container, { kind: 'equipped', slot: slotEl.dataset.equipSlot as EquipSlot, itemId: slotEl.dataset.equipSlotItem }, kind); if (container.clientWidth <= 740) { this.bagMobilePane = 'satchel'; refreshCur(); } return; }
       const lootEl = t.closest<HTMLElement>('[data-loot-item]');
       if (lootEl?.dataset.lootItem) { this.selectSourceInPlace(container, { kind: 'loot', itemId: lootEl.dataset.lootItem }, kind); }
     });
@@ -343,7 +347,7 @@ export class ModalsView {
       if (t.closest('button[data-quick-unequip], [data-loot-take], [data-loot-equip], #paperdoll-stance-btn, select, canvas')) return;
       const satEl = t.closest<HTMLElement>('[data-satchel-item]'), eqEl = !satEl ? t.closest<HTMLElement>('[data-equip-slot][data-equip-slot-item]') : null, lootEl = !satEl && !eqEl ? t.closest<HTMLElement>('[data-loot-item]') : null;
       const drag = satEl?.dataset.satchelItem ? { kind: 'satchel' as const, itemId: satEl.dataset.satchelItem, bagSlot: Number(satEl.dataset.bagSlot ?? -1) }
-        : eqEl?.dataset.equipSlotItem ? { kind: 'equipped' as const, itemId: eqEl.dataset.equipSlotItem, eqSlot: eqEl.dataset.equipSlot as 'weapon' | 'armor' | 'relic' | 'ring' }
+        : eqEl?.dataset.equipSlotItem ? { kind: 'equipped' as const, itemId: eqEl.dataset.equipSlotItem, eqSlot: eqEl.dataset.equipSlot as EquipSlot }
         : lootEl?.dataset.lootItem ? { kind: 'loot' as const, itemId: lootEl.dataset.lootItem } : null;
       const item = drag ? ITEM_REGISTRY[drag.itemId] : undefined; if (!drag || !item) return;
       ev.preventDefault();
@@ -381,7 +385,7 @@ export class ModalsView {
         if (!active) return;
         this.suppressClickUntil = performance.now() + 80;
         const dropEl = pickDrop(ue.clientX, ue.clientY); clearHighlights(); if (!dropEl) return;
-        const hIdx = curHeroIdx(), eqTarget = dropEl.dataset.equipSlot as 'weapon' | 'armor' | 'relic' | 'ring' | undefined;
+        const hIdx = curHeroIdx(), eqTarget = dropEl.dataset.equipSlot as EquipSlot | undefined;
         if ((eqTarget && eqTarget === item.slot) || dropEl.id === 'paperdoll-center') {
           if (drag.kind === 'satchel' && isGearSlot(item.slot)) { if (gameStore.equipItem(item.id, hIdx, drag.bagSlot >= 0 ? drag.bagSlot : undefined)) this.selectedBagSource = { kind: 'equipped', slot: item.slot, itemId: item.id }; }
           else if (drag.kind === 'satchel' && isCons && dropEl.id === 'paperdoll-center') { audioSystem.playSfx('heal'); gameStore.useConsumable(item.id, hIdx); }
@@ -411,8 +415,10 @@ export class ModalsView {
     const state = gameStore.state, heroIdx = Math.max(0, Math.min(state.party.length - 1, state.selectedHeroIndex));
     const hero = state.party[heroIdx] ?? state.party[0];
     if (!hero) return;
-    const wpn = ITEM_REGISTRY[hero.weaponId], arm = ITEM_REGISTRY[hero.armorId];
-    const rel = hero.relicId ? ITEM_REGISTRY[hero.relicId] : null, rng = hero.ringId ? ITEM_REGISTRY[hero.ringId] : null;
+    const renderSlot = (s: EquipSlot, compact = true) => {
+      const id = getHeroSlotId(hero, s), it = id ? ITEM_REGISTRY[id] : null;
+      return this.buildEquipSlotHtml(s, it, id ? (state.temperedLevels[id] ?? 0) : 0, compact);
+    };
     const def = HERO_CLASSES[hero.classId], band = getHeroBand(hero.hp, hero.maxHp, hero.classId);
     const load = computeHeroEquipLoad(hero), packWeight = computePartyPackWeight(state.inventory);
     const hpPct = Math.max(0, Math.min(100, Math.round((hero.hp / Math.max(1, hero.maxHp)) * 100)));
@@ -422,8 +428,9 @@ export class ModalsView {
     const heroTabsHtml = this.buildHeroTabsHtml(heroIdx);
     const mobToggleHtml = `<button class="btn btn-sm ${this.bagMobilePane === 'loadout' ? 'btn-primary' : ''}" data-mob-bag-pane="loadout">🛡️ ${shortUnitName(hero.name, true)}'s Loadout</button><button class="btn btn-sm ${this.bagMobilePane === 'satchel' ? 'btn-primary' : ''}" data-mob-bag-pane="satchel">🎒 Party Satchel (${counts.all})</button>`;
     const charBannerHtml = `<div><div class="font-display rpg-char-name">${hero.name}</div><div class="rpg-char-sub">${hero.title} • ${hero.classTag} Lv ${hero.level}</div></div><span class="rpg-band-pill" style="border-color:${band.badgeColor};color:${band.badgeColor}">${band.label}</span>`;
-    const colLeftHtml = `${this.buildEquipSlotHtml('weapon', 'Weapon', '⚔️', wpn, state.temperedLevels[hero.weaponId] ?? 0)}${this.buildEquipSlotHtml('armor', 'Armor', '🛡️', arm, state.temperedLevels[hero.armorId] ?? 0)}`;
-    const colRightHtml = `${this.buildEquipSlotHtml('relic', 'Relic', '🔮', rel, 0)}${this.buildEquipSlotHtml('ring', 'Ring', '💍', rng, 0)}`;
+    const colLeftHtml = (['head', 'torso', 'legs', 'boots'] as const).map((s) => renderSlot(s, true)).join('');
+    const colRightHtml = (['cloak', 'gloves', 'relic', 'ring'] as const).map((s) => renderSlot(s, true)).join('');
+    const weaponSlotHtml = renderSlot('weapon', true);
     const barsHtml = `<div class="paperdoll-bar-row"><span>HP</span><div class="hp-bar-track hp-bar-banded" style="flex:1;height:6px"><div class="hp-bar-fill" style="width:${hpPct}%;background:${band.badgeColor}"></div><i class="hp-notch" style="left:33.3%"></i><i class="hp-notch" style="left:66.6%"></i></div><strong>${hero.hp}/${hero.maxHp}</strong></div>
       <div class="paperdoll-bar-row"><span>XP</span><div class="hp-bar-track" style="flex:1;height:4px"><div class="hp-bar-fill" style="width:${xpPct}%;background:var(--accent)"></div></div><strong>${hero.xp}/${xpNext}</strong></div>`;
     const loadHtml = `<div class="rpg-load-head"><span>⚖️ Equipment Load</span><span><strong>${load.current.toFixed(1)}</strong> / ${load.max} lb <span class="rpg-load-tier">${load.tier}</span></span></div>
@@ -441,7 +448,7 @@ export class ModalsView {
     const toolbarHtml = this.buildSatchelToolbarHtml(counts), gridHtml = this.buildSatchelGridHtml(hero, slotIds, qtyMap);
     const insp = this.buildInspectorHtml(hero, heroIdx, qtyMap);
     const existingBox = container.querySelector<HTMLElement>('[data-modal-kind="bag"]');
-    const previewSig = `${hero.classId}|${hero.weaponId}:${state.temperedLevels[hero.weaponId] ?? 0}|${hero.armorId}:${state.temperedLevels[hero.armorId] ?? 0}|${hero.relicId ?? ''}|${hero.ringId ?? ''}`;
+    const previewSig = getHeroEquipSignature(hero, state.temperedLevels);
     if (!existingBox) {
       const fbDisp = armoryPreview3D.isAvailable() ? 'none' : 'block';
       container.innerHTML = `<div class="wm-panel-inner" data-modal-kind="bag">
@@ -453,7 +460,7 @@ export class ModalsView {
           <div class="rpg-paperdoll-stage"><div class="paperdoll-col" id="paperdoll-col-left">${colLeftHtml}</div>
             <div class="paperdoll-center" id="paperdoll-center"><div class="paperdoll-glow" id="paperdoll-glow" style="--hero-accent:${hero.accentColor}"></div><div class="paperdoll-3d-stage" id="paperdoll-3d-host"></div><img class="paperdoll-hero-img paperdoll-fallback-img" id="paperdoll-fallback-img" style="display:${fbDisp}" src="${getHeroPortraitUrl(hero.classId)}" alt="${hero.name}" />
               <div class="paperdoll-rotate-hint" style="display:flex;align-items:center;justify-content:center;gap:8px"><span>↻ Drag</span><button type="button" id="paperdoll-stance-btn" class="btn btn-sm" style="padding:2px 8px;font-size:10.5px;line-height:1.25;border-radius:999px" title="Preview Relaxed Exploration vs. Combat Stance">${armoryPreview3D.getStance() === 'combat' ? '⚔️ Combat' : '🏕️ Relaxed'}</button></div>
-              <div class="paperdoll-pedestal-ring"></div><div class="paperdoll-bars" id="paperdoll-bars">${barsHtml}</div></div>
+              <div class="paperdoll-pedestal-ring"></div><div class="paperdoll-weapon-wrap" id="paperdoll-weapon-slot">${weaponSlotHtml}</div><div class="paperdoll-bars" id="paperdoll-bars">${barsHtml}</div></div>
             <div class="paperdoll-col" id="paperdoll-col-right">${colRightHtml}</div></div>
           <div class="rpg-load-box load-tier-${load.tier.toLowerCase()}" id="rpg-load-box">${loadHtml}</div>
           <div class="rpg-stats-grid" id="rpg-stats-grid">${statsHtml}</div>
@@ -467,7 +474,7 @@ export class ModalsView {
       const setHtml = (id: string, html: string) => { const el = existingBox.querySelector<HTMLElement>(`#${id}`); if (el) el.innerHTML = html; };
       setHtml('rpg-inv-meta', metaHtml); setHtml('rpg-hero-switcher', heroTabsHtml); setHtml('rpg-mobile-toggle', mobToggleHtml);
       const ws = existingBox.querySelector<HTMLElement>('#rpg-inv-workspace'); if (ws) ws.dataset.mobPane = this.bagMobilePane;
-      setHtml('rpg-char-banner', charBannerHtml); setHtml('paperdoll-col-left', colLeftHtml); setHtml('paperdoll-col-right', colRightHtml);
+      setHtml('rpg-char-banner', charBannerHtml); setHtml('paperdoll-col-left', colLeftHtml); setHtml('paperdoll-col-right', colRightHtml); setHtml('paperdoll-weapon-slot', weaponSlotHtml);
       const glow = existingBox.querySelector<HTMLElement>('#paperdoll-glow'); if (glow) glow.style.setProperty('--hero-accent', hero.accentColor);
       setHtml('paperdoll-bars', barsHtml);
       const loadBox = existingBox.querySelector<HTMLElement>('#rpg-load-box'); if (loadBox) { loadBox.className = `rpg-load-box load-tier-${load.tier.toLowerCase()}`; loadBox.innerHTML = loadHtml; }
@@ -488,8 +495,6 @@ export class ModalsView {
     if (!hero) return;
     const { qtyMap, counts, slotIds } = this.resolveSatchelData(hero, c);
     const packWeight = computePartyPackWeight(state.inventory);
-    const wpn = ITEM_REGISTRY[hero.weaponId], arm = ITEM_REGISTRY[hero.armorId];
-    const rel = hero.relicId ? ITEM_REGISTRY[hero.relicId] : null, rng = hero.ringId ? ITEM_REGISTRY[hero.ringId] : null;
     const hasLoot = Boolean(c && (c.gold > 0 || c.bookId || c.items.length > 0));
     const goldGain = c && c.gold > 0 ? Math.round(c.gold * (c.kind === 'chest' && gameStore.hasBlessing('prospectors_eye') ? 1.35 : 1)) : 0;
     const bookRaw = c?.bookId ? getCachedGameData()?.story.books.find((b) => b.id === c.bookId) : undefined, book = bookRaw ? trBook(bookRaw) : undefined;
@@ -510,7 +515,10 @@ export class ModalsView {
       : `<div class="card" style="text-align:center;padding:22px 14px;display:flex;flex-direction:column;gap:8px;align-items:center"><div style="font-size:22px">✓</div><div style="font-size:13.5px;font-weight:700;color:var(--accent)">Container Emptied</div><div style="font-size:12px;color:var(--text-secondary)">All spoils have been claimed. You can continue organizing your satchel or close this window.</div></div>`;
     const metaHtml = `<span>${c?.subtitle ?? 'Emptied'}</span><span>💰 <strong>${state.gold}g</strong></span><span>⚖️ Pack <strong>${packWeight.toFixed(1)} lb</strong></span>`;
     const heroTabsHtml = this.buildHeroTabsHtml(heroIdx);
-    const equipStripHtml = `${this.buildEquipSlotHtml('weapon', 'Weapon', '⚔️', wpn, state.temperedLevels[hero.weaponId] ?? 0)}${this.buildEquipSlotHtml('armor', 'Armor', '🛡️', arm, state.temperedLevels[hero.armorId] ?? 0)}${this.buildEquipSlotHtml('relic', 'Relic', '🔮', rel, 0)}${this.buildEquipSlotHtml('ring', 'Ring', '💍', rng, 0)}`;
+    const equipStripHtml = ALL_EQUIP_SLOTS.map((s) => {
+      const id = getHeroSlotId(hero, s), it = id ? ITEM_REGISTRY[id] : null;
+      return this.buildEquipSlotHtml(s, it, id ? (state.temperedLevels[id] ?? 0) : 0, true);
+    }).join('');
     const toolbarHtml = this.buildSatchelToolbarHtml(counts), gridHtml = this.buildSatchelGridHtml(hero, slotIds, qtyMap);
     const insp = this.buildInspectorHtml(hero, heroIdx, qtyMap, c);
     const existingBox = container.querySelector<HTMLElement>('[data-modal-kind="loot"]');
@@ -568,7 +576,7 @@ export class ModalsView {
       }).join('') : `<div class="card" style="font-size:13px;color:var(--text-secondary);text-align:center;padding:18px">No quests discovered yet. Speak with folk around Montaillou to begin your chronicle.</div>`;
       bodyHtml = `${bannerHtml}<div style="display:flex;flex-direction:column;gap:10px">${cardsHtml}</div>`;
     } else if (this.journalTab === 'tribunal') {
-      const disguised = state.party.some((h) => ITEM_REGISTRY[h.armorId]?.passiveId === 'yellow_cross_disguise');
+      const disguised = gameStore.partyHasPassive('yellow_cross_disguise');
       const suspTier = getSuspicionTier(state.inquisitionSuspicion, disguised), tInfo = formatTimeOfDay(state.timeOfDayHours);
       const ostalsHtml = OSTAL_DEFS.map((o) => {
         const val = state.ostalTrust[o.id] ?? 0, tier = getOstalTierLabel(val);
@@ -756,20 +764,29 @@ export class ModalsView {
   public renderShop(container: HTMLElement): void {
     const state = gameStore.state, shop = SHOP_REGISTRY[state.activeShopId ?? 'blacksmith'];
     if (!shop) return;
-    if (this.lastShopId !== shop.id) { this.lastShopId = shop.id; this.shopTab = 'buy'; }
+    if (this.lastShopId !== shop.id) { this.lastShopId = shop.id; this.shopTab = 'buy'; this.shopFilter = 'all'; }
     if (this.shopTab === 'forge' && !shop.hasForge) this.shopTab = 'buy';
     if (this.shopTab === 'brew' && !shop.hasBrewing) this.shopTab = 'buy';
     const sellable = state.inventory.filter((e) => { const it = ITEM_REGISTRY[e.itemId]; return it && it.slot !== 'quest' && it.value > 0 && e.qty > 0; });
     let tabBody = '';
     if (this.shopTab === 'buy') {
-      tabBody = `<div class="grid-2">${shop.stock.map((id) => {
+      const filterRow = shop.stock.length >= 8 ? `<div class="tabs-row" style="margin-bottom:4px">${([['all', 'All'], ['weapons', '⚔️ Weapons'], ['armor', '🛡️ Armor'], ['supplies', '🧪 Supplies']] as const)
+        .map(([k, l]) => `<button class="btn btn-sm ${this.shopFilter === k ? 'btn-primary' : ''}" data-sfilter="${k}">${l}</button>`).join('')}</div>` : '';
+      const filteredStock = shop.stock.filter((id) => {
+        const it = ITEM_REGISTRY[id]; if (!it) return false;
+        if (this.shopFilter === 'weapons') return it.slot === 'weapon';
+        if (this.shopFilter === 'armor') return isArmorSlot(it.slot);
+        if (this.shopFilter === 'supplies') return it.slot !== 'weapon' && !isArmorSlot(it.slot);
+        return true;
+      });
+      tabBody = `${filterRow}<div class="grid-2">${filteredStock.map((id) => {
         const it = ITEM_REGISTRY[id];
         if (!it) return '';
         const eff = getEffectiveItemStats(it), canAfford = state.gold >= it.value;
-        const stats = [eff.atk ? `+${eff.atk} ATK` : '', eff.def ? `+${eff.def} DEF` : '', eff.hp ? `+${eff.hp} HP` : '', it.hpRegen ? `+${it.hpRegen.toFixed(2)} HP/s` : '', it.healHp ? `Heal ${it.healHp}` : ''].filter(Boolean).join(' · ');
+        const stats = [eff.atk ? `+${eff.atk} ATK` : '', eff.def ? `+${eff.def} DEF` : '', eff.hp ? `+${eff.hp} HP` : '', it.hpRegen ? `+${it.hpRegen.toFixed(2)} HP/s` : '', it.moveBonus ? `+${it.moveBonus} SPD` : '', it.healHp ? `Heal ${it.healHp}` : ''].filter(Boolean).join(' · ');
         return `<div class="card shop-item-card" style="border-color:${RARITY_BORDER[it.rarity]}">${renderItemArtBox(it, { size: 'sm', temperTier: eff.tier })}<div style="flex:1;min-width:0">
           <div style="font-size:13px;font-weight:700">${it.name}${eff.tier > 0 ? ` +${eff.tier}` : ''} <span class="badge ${rarityClass(it.rarity)}">${rarityLabel(it.rarity)}</span></div>
-          <div style="font-size:11px;color:var(--accent);margin-top:2px">${stats || SLOT_DISPLAY[it.slot]} • ⚖️ ${getItemWeight(it.id)} lb</div>
+          <div style="font-size:11px;color:var(--accent);margin-top:2px">${SLOT_DISPLAY[it.slot]}${stats ? ` • ${stats}` : ''} • ⚖️ ${getItemWeight(it.id)} lb</div>
           ${it.passiveText ? `<div style="font-size:10.5px;color:#34d399">★ ${it.passiveText}</div>` : ''}<div style="font-size:11px;color:var(--text-secondary)">${it.description}</div></div>
           <button class="btn btn-sm ${canAfford ? 'btn-primary' : ''}" data-buy-id="${it.id}" ${canAfford ? '' : 'disabled'}>💰 ${it.value}g</button></div>`;
       }).join('')}</div>`;
@@ -782,13 +799,17 @@ export class ModalsView {
       }).join('') : '<div class="card" style="font-size:13px;color:var(--text-muted)">No sellable items in your satchel.</div>'}</div>`;
     } else if (this.shopTab === 'forge') {
       const gear: Array<{ heroName: string; item: ItemDef; tier: number }> = [];
-      for (const h of state.party) for (const id of [h.weaponId, h.armorId]) { const it = ITEM_REGISTRY[id]; if (it) gear.push({ heroName: h.name, item: it, tier: state.temperedLevels[it.id] ?? 0 }); }
+      for (const h of state.party) for (const sl of ['weapon', ...ARMOR_EQUIP_SLOTS] as const) {
+        const id = getHeroSlotId(h, sl), it = id ? ITEM_REGISTRY[id] : undefined;
+        if (it) gear.push({ heroName: h.name, item: it, tier: state.temperedLevels[it.id] ?? 0 });
+      }
       tabBody = `<div class="card" style="font-size:12px;color:var(--text-secondary)"><strong>Forge Materials:</strong> ${renderInlineItemThumb(ITEM_REGISTRY.mat_roman_silver_ore, 18)} Roman Silver Ore ×${gameStore.getItemQty('mat_roman_silver_ore')} • ${renderInlineItemThumb(ITEM_REGISTRY.mat_black_hearth_ember, 18)} Black Hearth Ember ×${gameStore.getItemQty('mat_black_hearth_ember')}
-        <div style="font-size:11px;margin-top:3px">+1 Steel (60g) → +2 Silver-Inlaid (140g + 2 Ore) → +3 Hearth-Blessed (260g + 1 Ember) • Weapons +2 ATK/tier, Armor +1 DEF & +4 HP/tier</div></div>
+        <div style="font-size:11px;margin-top:3px">Weapons (+2 ATK/tier) & Torso (+1 DEF/+4 HP/tier): 60g → 140g+2 Ore → 260g+1 Ember • Other Armor Slots (+2 HP & DEF scaling): 30g → 70g+1 Ore → 130g+1 Ember</div></div>
         <div class="grid-2">${gear.map(({ heroName, item, tier }) => {
-          const next = tier + 1, costLabel = tier >= 3 ? 'MAX +3' : next === 1 ? '🔨 +1 (60g)' : next === 2 ? '🔨 +2 (140g + 2 Ore)' : '🔨 +3 (260g + 1 Ember)';
+          const req = gameStore.getTemperCost(item.id);
+          const costLabel = !req ? 'MAX +3' : `🔨 +${req.nextTier} (${req.gold}g${req.mat ? ` + ${req.need} ${req.mat.includes('ore') ? 'Ore' : 'Ember'}` : ''})`;
           return `<div class="card shop-item-card">${renderItemArtBox(item, { size: 'sm', temperTier: tier })}<div style="flex:1;min-width:0">
-            <div style="font-size:13px;font-weight:700">${item.name} ${tier > 0 ? `<span class="badge">+${tier}</span>` : ''}</div><div style="font-size:11px;color:var(--text-muted)">Equipped by ${heroName}</div>
+            <div style="font-size:13px;font-weight:700">${item.name} ${tier > 0 ? `<span class="badge">+${tier}</span>` : ''}</div><div style="font-size:11px;color:var(--text-muted)">${SLOT_DISPLAY[item.slot]} • Equipped by ${heroName}</div>
             <div class="rpg-inspector-stats" style="margin-top:3px">${formatItemStatPills(item)}</div></div><button class="btn btn-sm ${tier < 3 ? 'btn-primary' : ''}" data-temper-id="${item.id}" ${tier >= 3 ? 'disabled' : ''}>${costLabel}</button></div>`;
         }).join('')}</div>`;
     } else if (this.shopTab === 'brew') {
@@ -812,6 +833,7 @@ export class ModalsView {
       </div>${tabBody}`
     );
     container.querySelectorAll<HTMLElement>('[data-stab]').forEach((el) => el.addEventListener('click', () => { this.shopTab = el.dataset.stab as typeof this.shopTab; this.renderShop(container); }));
+    container.querySelectorAll<HTMLElement>('[data-sfilter]').forEach((el) => el.addEventListener('click', () => { this.shopFilter = el.dataset.sfilter as typeof this.shopFilter; this.renderShop(container); }));
     container.querySelectorAll<HTMLElement>('[data-buy-id]').forEach((el) => el.addEventListener('click', () => { if (gameStore.buyItem(el.dataset.buyId!)) audioSystem.playSfx('coin'); }));
     container.querySelectorAll<HTMLElement>('[data-sell-id]').forEach((el) => el.addEventListener('click', () => { if (gameStore.sellItem(el.dataset.sellId!)) audioSystem.playSfx('coin'); }));
     container.querySelector('#btn-sell-surplus')?.addEventListener('click', () => { audioSystem.playSfx('coin'); gameStore.sellAllSurplusCommonGear(); });
@@ -885,7 +907,7 @@ export class ModalsView {
     if (!sum) return;
     const lootHtml = sum.lootItemIds.length ? `<div><strong style="font-size:13px;color:var(--accent)">Spoils Recovered</strong><div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">${sum.lootItemIds.map((id, idx) => {
       const it = ITEM_REGISTRY[id]; if (!it) return '';
-      const canEq = ['weapon', 'armor', 'relic', 'ring'].includes(it.slot);
+      const canEq = isEquipSlot(it.slot);
       const eqBtn = canEq ? `<button class="btn btn-sm btn-primary" data-quick-equip="${idx}">Quick Equip</button>` : '';
       return `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-color:${RARITY_BORDER[it.rarity]}"><span style="font-size:12.5px"><strong>${it.icon} ${it.name}</strong> <span class="badge">${it.rarity}</span></span><div style="display:flex;gap:6px;align-items:center"><button class="btn btn-sm" data-take-loot="${idx}">Take</button>${eqBtn}</div></div>`;
     }).join('')}</div></div>` : '';
