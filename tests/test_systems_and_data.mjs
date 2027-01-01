@@ -1283,21 +1283,32 @@ try {
     assert.ok(bernardRecalls[0].speaker.includes('Bernard') && bernardRecalls[0].lines[0].includes('Valfoix'));
     assert.deepEqual(questSystem.getQuestRecalls('mq_02_shepherd_stone'), [], 'Undiscovered quest should have no heard testimony yet');
 
-    // Speaking with Pierre Maury activates Wolves of the High Pass & records his testimony across choices
+    // Speaking with Pierre Maury & Beatrice links their conversations to mq_01_mountain_road & mq_02_shepherd_stone with exact chosen replies
     dialogueSystem.openDialogue('dlg_pierre_shepherd');
     questSystem.activateQuest('mq_02_shepherd_stone');
+    dialogueSystem.selectChoice(0);
+    dialogueSystem.closeDialogue();
+    dialogueSystem.openDialogue('dlg_beatrice_herbalist');
     dialogueSystem.selectChoice(0);
     dialogueSystem.closeDialogue();
     const pierreRecalls = questSystem.getQuestRecalls('mq_02_shepherd_stone');
     assert.equal(pierreRecalls.length, 1);
     assert.ok(pierreRecalls[0].lines.length >= 2, 'Multiple visited dialogue nodes should be recalled for Pierre');
+    assert.ok(pierreRecalls[0].turns.length >= 2 && Boolean(pierreRecalls[0].turns[0].reply), 'Quest dialogue log must record player chosen reply');
+    assert.ok(!pierreRecalls[0].turns.some((t) => t.nodeId === 'n_dogs'), 'Unvisited dialogue branches must not appear in the Journal log');
+    const mq01Recalls = questSystem.getQuestRecalls('mq_01_mountain_road');
+    assert.ok(mq01Recalls.some((r) => r.dlgId === 'dlg_bernard_act1') && mq01Recalls.some((r) => r.dlgId === 'dlg_pierre_shepherd') && mq01Recalls.some((r) => r.dlgId === 'dlg_beatrice_herbalist'), 'Down the Mountain Road must link Bernard, Pierre, and Beatrice once spoken with');
 
-    // Testimony recalls localize cleanly into c. 1300 Middle English & Occitan
-    const enText = pierreRecalls[0].lines[0];
+    // Both NPC lines and player replies localize cleanly into c. 1300 Middle English & Occitan
+    const enText = pierreRecalls[0].lines[0], enReply = pierreRecalls[0].turns[0].reply;
     gameStore.setLanguage('enm');
-    assert.notEqual(questSystem.getQuestRecalls('mq_02_shepherd_stone')[0].lines[0], enText, 'Recalled NPC testimony must localize in enm');
+    const enmPierre = questSystem.getQuestRecalls('mq_02_shepherd_stone')[0];
+    assert.notEqual(enmPierre.lines[0], enText, 'Recalled NPC testimony must localize in enm');
+    assert.notEqual(enmPierre.turns[0].reply, enReply, 'Recalled player reply must localize in enm');
     gameStore.setLanguage('oci');
-    assert.notEqual(questSystem.getQuestRecalls('mq_02_shepherd_stone')[0].lines[0], enText, 'Recalled NPC testimony must localize in oci');
+    const ociPierre = questSystem.getQuestRecalls('mq_02_shepherd_stone')[0];
+    assert.notEqual(ociPierre.lines[0], enText, 'Recalled NPC testimony must localize in oci');
+    assert.notEqual(ociPierre.turns[0].reply, enReply, 'Recalled player reply must localize in oci');
     gameStore.setLanguage('en');
 
     // Bounty board seeds petitioners' pleas so posted contracts have authentic recalled words
@@ -1306,7 +1317,7 @@ try {
     assert.ok(questSystem.getQuestRecalls('sq_01_herbs_for_winter').length >= 1, 'Bounty board herb quest should recall Beatrice testimony');
     assert.ok(questSystem.getQuestRecalls('sq_02_gastons_cask').length >= 1, 'Bounty board cask quest should recall Gaston testimony');
 
-    // Per-quest player notes persist verbatim across save/load and JSON export/import
+    // Per-quest player notes & dialogueHistory persist verbatim across save/load and legacy seenDialogueNodes-only migration
     const noteText = 'Meet Pierre sheepfold NW; watch for wolves & silver key';
     gameStore.setQuestNote('mq_02_shepherd_stone', noteText);
     assert.equal(gameStore.state.questNotes.mq_02_shepherd_stone, noteText);
@@ -1316,6 +1327,10 @@ try {
     assert.equal(gameStore.importSaveJson(json), true);
     assert.equal(gameStore.state.questNotes.mq_02_shepherd_stone, noteText, 'Quest notes must persist across save/import');
     assert.ok((gameStore.state.seenDialogueNodes.dlg_pierre_shepherd?.length ?? 0) >= 2, 'Seen dialogue nodes must persist across save/import');
+    assert.ok((gameStore.state.dialogueHistory.dlg_pierre_shepherd?.length ?? 0) >= 2, 'dialogueHistory must persist across save/import');
+    const legacyObj = JSON.parse(json); delete legacyObj.dialogueHistory;
+    assert.equal(gameStore.importSaveJson(JSON.stringify(legacyObj)), true);
+    assert.ok(Boolean(questSystem.getQuestRecalls('mq_02_shepherd_stone')[0]?.turns[0]?.reply), 'Legacy seenDialogueNodes-only save must reconstruct inferred player reply');
   });
 
   // 28. Enemy Tactical AI Skill Parity (all 16 combat enemies have Free Action + >= 2 active skills + fallback)

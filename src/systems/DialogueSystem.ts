@@ -49,7 +49,11 @@ export class DialogueSystem {
   private dialogues: DialogueTree[] = []; private bgDialogues = new Map<string, DialogueTree>();
   private story: StoryData | null = null; private pendingCombatAfterClose: { enemyIndices: number[]; regionId: string } | null = null;
   public init(story: StoryData): void {
-    this.story = story; this.dialogues = story.dialogues;
+    this.story = story; this.dialogues = story.dialogues; this.bgDialogues.clear();
+    for (const [rawKey, spec] of Object.entries(story.bgDialogues ?? {})) {
+      const pretty = rawKey.replace(/\b\w/g, (c) => c.toUpperCase());
+      this.getOrCreateBgDialogue('npc_villager_man', pretty, 'montaillou', spec);
+    }
     eventBus.on('dialogue:open', ({ dialogueId, startNode }) => this.openDialogue(dialogueId, startNode));
     eventBus.on('dialogue:close', () => this.closeDialogue());
   }
@@ -59,7 +63,13 @@ export class DialogueSystem {
   public queueBossCombatAfterDialogue(enemyIndices: number[], regionId: string): void { this.pendingCombatAfterClose = { enemyIndices, regionId }; }
   private getOrCreateBgDialogue(asset: string, label: string, regionId: string, spec: BgNpcLine): DialogueTree {
     const id = `dlg_bg_${label.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
-    const existing = this.bgDialogues.get(id); if (existing) return existing;
+    const existing = this.bgDialogues.get(id);
+    if (existing) {
+      existing.npcId = asset; existing.npcName = label;
+      if (REGION_LABEL[regionId]) existing.location = REGION_LABEL[regionId];
+      for (const n of Object.values(existing.nodes)) n.speaker = label;
+      return existing;
+    }
     const [title, line1, qLabel, line2] = spec;
     const nodes: Record<string, DialogueNode> = {
       n0: { speaker: label, text: line1, choices: qLabel && line2 ? [{ label: qLabel, next: 'n1' }, { label: 'Safe travels.', next: null }] : [{ label: 'Good day to you.', next: null }] },
@@ -99,10 +109,12 @@ export class DialogueSystem {
   public selectChoice(choiceIndex: number): void {
     const cur = this.getCurrent(), choice = cur?.node.choices[choiceIndex];
     if (!cur || !choice) return;
+    const curNodeId = gameStore.state.activeDialogueNodeId || cur.tree.startNode;
+    gameStore.recordDialogueChoice(cur.tree.id, curNodeId, choiceIndex);
     if (choice.clue) gameStore.addClue(choice.clue);
     if (choice.reward) { gameStore.notifyToast(choice.reward, 'quest'); this.grantDialogueRewardText(choice.reward); }
     this.evaluateMoralChoiceConsequence(cur.tree.id, choice.label, choice.tag);
-    eventBus.emit('dialogue:choice', { dialogueId: cur.tree.id, nodeId: gameStore.state.activeDialogueNodeId || cur.tree.startNode, choiceLabel: choice.label, tag: choice.tag });
+    eventBus.emit('dialogue:choice', { dialogueId: cur.tree.id, nodeId: curNodeId, choiceLabel: choice.label, tag: choice.tag });
     if (!choice.next || !cur.tree.nodes[choice.next]) { this.closeDialogue(); return; }
     gameStore.state.activeDialogueNodeId = choice.next; gameStore.recordDialogueNode(cur.tree.id, choice.next); this.processCurrentNodeRewards(); gameStore.emitChange();
   }

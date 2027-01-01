@@ -177,11 +177,18 @@ html[data-theme="parchment"] .wm-titlebar { background: rgba(120, 74, 30, 0.12);
 .bounty-journal-banner { border: 1.5px solid var(--accent); background: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(120, 53, 15, 0.10)); display: flex; flex-direction: column; gap: 6px; }
 .quest-card-spotlight { border: 1.5px solid #fbbf24 !important; background: linear-gradient(135deg, rgba(245, 158, 11, 0.17), rgba(217, 119, 6, 0.05)) !important; animation: montQuestSpotlight 1.6s ease-in-out 2; }
 .quest-new-badge { background: rgba(245, 158, 11, 0.24); border: 1px solid #fbbf24; color: #fde68a; font-weight: 700; }
-.quest-recall-group { padding: 6px 9px; border-radius: var(--radius-card); border: 1px solid var(--border-muted); background: rgba(0, 0, 0, 0.16); }
-html[data-theme="parchment"] .quest-recall-group { background: rgba(120, 74, 30, 0.07); }
-.quest-recall-group summary { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--text-primary); cursor: pointer; }
-.quest-recall-group summary span { font-size: 11px; color: var(--text-muted); }
-.quest-recall-group p { margin-top: 6px; font-size: 14.5px; line-height: 1.48; color: var(--text-secondary); padding-left: 8px; border-left: 2px solid var(--border-subtle); }
+.quest-dlg-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.quest-dlg-pill { font-size: 11.5px; padding: 4px 8px; }
+.quest-dlg-log { border-radius: var(--radius-card); border: 1px solid var(--border-subtle); background: rgba(0, 0, 0, 0.22); overflow: hidden; }
+html[data-theme="parchment"] .quest-dlg-log { background: rgba(120, 74, 30, 0.08); }
+.quest-dlg-log-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 9px; border-bottom: 1px solid var(--border-muted); font-size: 11.5px; background: rgba(255, 255, 255, 0.03); }
+.quest-dlg-log-head span { color: var(--text-muted); font-size: 11px; }
+.quest-dlg-log-body { max-height: 230px; overflow-y: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
+.quest-dlg-turn { display: flex; flex-direction: column; gap: 4px; padding-bottom: 7px; border-bottom: 1px dashed var(--border-muted); }
+.quest-dlg-turn:last-child { padding-bottom: 0; border-bottom: none; }
+.quest-dlg-npc { font-size: 14.5px; line-height: 1.48; color: var(--text-primary); }
+.quest-dlg-you { font-size: 13.5px; line-height: 1.4; color: var(--accent); padding-left: 10px; border-left: 2px solid var(--accent); }
+.quest-dlg-who { font-weight: 700; margin-right: 4px; }
 .quest-note-status { font-size: 10.5px; color: #34d399; font-weight: 600; }
 .quest-notes-input { width: 100%; min-height: 54px; resize: vertical; padding: 7px 9px; border-radius: var(--radius-card); border: 1px solid var(--border-subtle); background: var(--bg-input); color: var(--text-primary); font-family: 'Crimson Pro', Georgia, serif; font-size: 14.5px; line-height: 1.4; user-select: text; -webkit-user-select: text; cursor: text; }
 .quest-notes-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }

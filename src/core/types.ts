@@ -178,6 +178,7 @@ export interface SoundtrackTrack {
   instruments: string[]; desc: string; duration: number;
 }
 export interface SoundtrackManifest { tracks: SoundtrackTrack[]; }
+export interface DialogueLogTurn { nodeId: string; choiceIndex?: number; }
 export interface QuestProgress { status: 'active' | 'completed'; completedObjectives: number[]; }
 export interface BossTelegraph {
   casterUid: string; casterName: string; abilityName: string;
@@ -224,7 +225,7 @@ export interface GameState {
   defeatedEnemyKeys: string[]; openedChestKeys: string[]; collectedPickupKeys: string[];
   lootContainers: Record<string, LootContainerState>; activeLootKey: string | null;
   unlockedBooks: string[]; discoveredClues: string[]; moralFlags: Record<string, string>;
-  questProgress: Record<string, QuestProgress>; seenDialogueNodes: Record<string, string[]>; questNotes: Record<string, string>;
+  questProgress: Record<string, QuestProgress>; seenDialogueNodes: Record<string, string[]>; dialogueHistory: Record<string, DialogueLogTurn[]>; questNotes: Record<string, string>;
   inquisitionSuspicion: number; ostalTrust: Record<OstalId, number>;
   professions: Record<ProfessionId, ProfessionProgress>; timeOfDayHours: number;
   activeDialogueId: string | null; activeDialogueNodeId: string | null; activeShopId: ShopId | null; activeWell: WellTarget | null;

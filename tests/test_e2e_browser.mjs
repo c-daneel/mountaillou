@@ -1556,6 +1556,21 @@ try {
     await page.click('#modal-close-btn');
     await page.click('[data-open-modal="journal"]');
     await page.waitForSelector('[data-jtab="books"]', { timeout: 5000 });
+    const jrnDlgCheck = await page.evaluate(() => {
+      const hasLegacyDlgTab = Boolean(document.querySelector('[data-jtab="dialogues"]'));
+      const hasLaunchDlg = Boolean(document.querySelector('[data-launch-dlg]'));
+      const pill = document.querySelector('[data-quest-dlg]');
+      const hadLogBefore = Boolean(document.querySelector('.quest-dlg-log'));
+      if (pill) pill.click();
+      const hasLogAfterToggle = Boolean(document.querySelector('.quest-dlg-log'));
+      if (!hasLogAfterToggle && pill) document.querySelector('[data-quest-dlg]')?.click();
+      return { hasLegacyDlgTab, hasLaunchDlg, hasPill: Boolean(pill), hadLogBefore, hasLogAfterReopen: Boolean(document.querySelector('.quest-dlg-log')), mode: window.__MONT_GAME__.store.state.mode };
+    });
+    assert.equal(jrnDlgCheck.hasLegacyDlgTab, false, 'Journal must not have legacy Dialogues replay tab');
+    assert.equal(jrnDlgCheck.hasLaunchDlg, false, 'Journal must not launch regular Dialogue modal');
+    assert.equal(jrnDlgCheck.hasPill, true, 'Active quest must render linked NPC dialogue pill');
+    assert.equal(jrnDlgCheck.hasLogAfterReopen, true, 'Clicking quest dialogue pill must display in-Journal dialogue log');
+    assert.equal(jrnDlgCheck.mode, 'exploration', 'Opening quest dialogue log must stay inside Journal without entering dialogue mode');
     await page.click('[data-jtab="books"]');
     await page.waitForTimeout(200);
     const ociBookText = await page.evaluate(() => document.querySelector('.modal-body .font-story')?.textContent || '');

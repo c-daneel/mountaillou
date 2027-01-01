@@ -191,7 +191,7 @@ export function createInitialState(selectedClasses: HeroClassId[] = ['knight', '
     unlockedBooks: ['book_01_parish_register', 'book_13_hearth_craft'],
     discoveredClues: ['Thirty-nine hearths burn in Montaillou, yet the Parish Register lists forty.'],
     moralFlags: {}, questProgress: { mq_01_mountain_road: { status: 'active', completedObjectives: [] } },
-    seenDialogueNodes: { dlg_bernard_act1: ['n1'] }, questNotes: {},
+    seenDialogueNodes: { dlg_bernard_act1: ['n1'] }, dialogueHistory: { dlg_bernard_act1: [{ nodeId: 'n1' }] }, questNotes: {},
     inquisitionSuspicion: 12,
     ostalTrust: { maury: 25, planissoles: 20, clergue: 15, lizier: 15, authie: 10 },
     professions: {
@@ -275,6 +275,7 @@ class GameStateStore {
       zone: isLegacyMap && (!parsed.zone || parsed.zone === 'overworld' || String(parsed.zone).startsWith('int_')) ? 'overworld' : (parsed.zone ?? 'overworld'),
       bagSlots: Array.isArray(parsed.bagSlots) ? parsed.bagSlots : [],
       seenDialogueNodes: parsed.seenDialogueNodes && typeof parsed.seenDialogueNodes === 'object' ? parsed.seenDialogueNodes : { dlg_bernard_act1: ['n1'] },
+      dialogueHistory: parsed.dialogueHistory && typeof parsed.dialogueHistory === 'object' ? parsed.dialogueHistory : {},
       questNotes: parsed.questNotes && typeof parsed.questNotes === 'object' ? parsed.questNotes : {},
       inquisitionSuspicion: typeof parsed.inquisitionSuspicion === 'number' ? parsed.inquisitionSuspicion : base.inquisitionSuspicion,
       ostalTrust: { ...base.ostalTrust, ...(parsed.ostalTrust ?? {}) },
@@ -283,6 +284,11 @@ class GameStateStore {
       combat: null, combatVictorySummary: null, mode: 'exploration', settings: preservedSettings,
     };
     this.regenCarry = [];
+    for (const [did, nids] of Object.entries(this.state.seenDialogueNodes)) {
+      if (!this.state.dialogueHistory[did]?.length && Array.isArray(nids) && nids.length) {
+        this.state.dialogueHistory[did] = nids.map((nodeId) => ({ nodeId }));
+      }
+    }
     this.syncBagSlots();
     persistSettings(preservedSettings);
     const migReg = isLegacyMap ? getRegionConfig(this.state.currentRegionId || 'montaillou') : null;
@@ -876,6 +882,14 @@ class GameStateStore {
     if (!dialogueId || !nodeId) return;
     const arr = (this.state.seenDialogueNodes[dialogueId] ??= []);
     if (!arr.includes(nodeId)) arr.push(nodeId);
+    const hist = (this.state.dialogueHistory[dialogueId] ??= []), last = hist[hist.length - 1];
+    if (!last || last.nodeId !== nodeId || last.choiceIndex !== undefined) hist.push({ nodeId });
+  }
+  public recordDialogueChoice(dialogueId: string, nodeId: string, choiceIndex: number): void {
+    if (!dialogueId || !nodeId || choiceIndex < 0) return;
+    const hist = (this.state.dialogueHistory[dialogueId] ??= []), last = hist[hist.length - 1];
+    if (last && last.nodeId === nodeId && last.choiceIndex === undefined) last.choiceIndex = choiceIndex;
+    else hist.push({ nodeId, choiceIndex });
   }
   public setQuestNote(questId: string, note: string): void {
     if (!questId) return;

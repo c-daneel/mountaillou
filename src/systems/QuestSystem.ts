@@ -1,28 +1,30 @@
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
 import { trDialogueView } from '../core/i18n';
-import type { DialogueTree, QuestDef, StoryData } from '../core/types';
+import type { DialogueLogTurn, DialogueTree, QuestDef, StoryData } from '../core/types';
 import { audioSystem } from './AudioSystem';
+import { dialogueSystem } from './DialogueSystem';
 
 export const BOUNTY_BOARD_QUEST_IDS = ['mq_04_weeping_ford', 'sq_01_herbs_for_winter', 'sq_02_gastons_cask'] as const;
 
-export interface QuestRecallEntry { dlgId: string; speaker: string; location: string; lines: string[]; }
+export interface QuestDialogueTurnView { nodeId: string; speaker: string; text: string; reply?: string; clue?: string; }
+export interface QuestRecallEntry { dlgId: string; speaker: string; title: string; location: string; lines: string[]; turns: QuestDialogueTurnView[]; }
 
 const QUEST_DIALOGUE_LINKS: Record<string, Array<{ dlgId: string; nodes?: string[] }>> = {
-  mq_01_mountain_road: [{ dlgId: 'dlg_bernard_act1' }, { dlgId: 'dlg_caravan_peddler', nodes: ['n1', 'n_ambush', 'n_rogue'] }, { dlgId: 'dlg_guard_arnaud', nodes: ['n1', 'n_pass', 'end_enter'] }],
-  mq_02_shepherd_stone: [{ dlgId: 'dlg_pierre_shepherd' }, { dlgId: 'dlg_alpine_shepherd' }],
-  mq_03_blighted_mill: [{ dlgId: 'dlg_gaston_tavern', nodes: ['n_bounties'] }, { dlgId: 'dlg_millers_wife' }, { dlgId: 'dlg_apothecary', nodes: ['n_science'] }],
-  mq_04_weeping_ford: [{ dlgId: 'dlg_guard_arnaud', nodes: ['n_watch'] }, { dlgId: 'dlg_gaston_tavern', nodes: ['n_bounties'] }, { dlgId: 'dlg_river_ferryman' }],
-  mq_05_silver_mines: [{ dlgId: 'dlg_blacksmith_guilhem' }],
-  mq_06_sunken_abbey: [{ dlgId: 'dlg_inquisitor_matthieu', nodes: ['n1', 'n_why', 'n_oath'] }, { dlgId: 'dlg_gaston_tavern', nodes: ['n_inquisitor'] }],
-  mq_07_beacon_ridge: [{ dlgId: 'dlg_pierre_shepherd', nodes: ['n_dogs'] }, { dlgId: 'dlg_bard_troubadour', nodes: ['n_song', 'n_verse', 'n_gossip'] }, { dlgId: 'dlg_arnaud_sicre_spy', nodes: ['n2'] }, { dlgId: 'dlg_corvin_watchtower' }],
-  mq_08_hollow_shepherd: [{ dlgId: 'dlg_corvin_watchtower', nodes: ['n1', 'n_betrayal'] }, { dlgId: 'dlg_beatrice_herbalist', nodes: ['n_ledger', 'end_proof'] }, { dlgId: 'dlg_inquisitor_matthieu', nodes: ['n_alliance'] }, { dlgId: 'dlg_bernard_climax' }, { dlgId: 'dlg_hollow_shepherd' }],
+  mq_01_mountain_road: [{ dlgId: 'dlg_bernard_act1' }, { dlgId: 'dlg_pierre_shepherd' }, { dlgId: 'dlg_beatrice_herbalist', nodes: ['n1', 'n_thief', 'n_ledger'] }, { dlgId: 'dlg_caravan_peddler', nodes: ['n1', 'n_ambush', 'n_rogue', 'end_trade'] }, { dlgId: 'dlg_guard_arnaud', nodes: ['n1', 'n_pass', 'end_enter'] }, { dlgId: 'dlg_bg_toll_keeper_raimon' }],
+  mq_02_shepherd_stone: [{ dlgId: 'dlg_pierre_shepherd' }, { dlgId: 'dlg_alpine_shepherd' }, { dlgId: 'dlg_bg_guillemette_maury' }, { dlgId: 'dlg_bg_guillaume_baille_shepherd_' }],
+  mq_03_blighted_mill: [{ dlgId: 'dlg_gaston_tavern', nodes: ['n_bounties'] }, { dlgId: 'dlg_millers_wife' }, { dlgId: 'dlg_apothecary', nodes: ['n_science'] }, { dlgId: 'dlg_bg_wheat_harvester' }],
+  mq_04_weeping_ford: [{ dlgId: 'dlg_guard_arnaud', nodes: ['n_watch'] }, { dlgId: 'dlg_gaston_tavern', nodes: ['n_bounties'] }, { dlgId: 'dlg_river_ferryman' }, { dlgId: 'dlg_bg_pilgrim_ermengarde' }],
+  mq_05_silver_mines: [{ dlgId: 'dlg_blacksmith_guilhem' }, { dlgId: 'dlg_bg_apprentice_hugo' }],
+  mq_06_sunken_abbey: [{ dlgId: 'dlg_inquisitor_matthieu', nodes: ['n1', 'n_why', 'n_tomas', 'n_oath', 'end_neutral'] }, { dlgId: 'dlg_gaston_tavern', nodes: ['n_inquisitor'] }],
+  mq_07_beacon_ridge: [{ dlgId: 'dlg_pierre_shepherd', nodes: ['n_dogs'] }, { dlgId: 'dlg_bard_troubadour' }, { dlgId: 'dlg_arnaud_sicre_spy', nodes: ['n2'] }, { dlgId: 'dlg_corvin_watchtower' }],
+  mq_08_hollow_shepherd: [{ dlgId: 'dlg_corvin_watchtower' }, { dlgId: 'dlg_beatrice_herbalist', nodes: ['n_ledger', 'end_proof'] }, { dlgId: 'dlg_inquisitor_matthieu', nodes: ['n_alliance'] }, { dlgId: 'dlg_bernard_climax' }, { dlgId: 'dlg_hollow_shepherd' }],
   sq_01_herbs_for_winter: [{ dlgId: 'dlg_beatrice_herbalist', nodes: ['n1', 'n_thief', 'end_side'] }, { dlgId: 'dlg_apothecary', nodes: ['n_herbs'] }],
-  sq_02_gastons_cask: [{ dlgId: 'dlg_gaston_tavern', nodes: ['n1', 'n_wagon'] }, { dlgId: 'dlg_caravan_peddler', nodes: ['n_ambush', 'n_rogue'] }],
-  sq_03_carnesses_vigil: [{ dlgId: 'dlg_carnesses_vigil' }, { dlgId: 'dlg_grazide_lizier', nodes: ['n0', 'n1'] }],
-  sq_04_consolamentum_dawn: [{ dlgId: 'dlg_grazide_lizier', nodes: ['n2'] }, { dlgId: 'dlg_prades_tavernier', nodes: ['n0', 'n1'] }, { dlgId: 'dlg_belibaste_parfait' }],
-  sq_05_sicre_cipher: [{ dlgId: 'dlg_bernard_bailiff' }, { dlgId: 'dlg_arnaud_sicre_spy' }],
-  sq_06_montsegur_flame: [{ dlgId: 'dlg_prades_tavernier', nodes: ['n0'] }, { dlgId: 'dlg_belibaste_parfait', nodes: ['n0', 'n1'] }],
+  sq_02_gastons_cask: [{ dlgId: 'dlg_gaston_tavern', nodes: ['n_wagon'] }, { dlgId: 'dlg_caravan_peddler', nodes: ['n_ambush', 'n_rogue'] }, { dlgId: 'dlg_bg_ma_tre_est_ve_guild_carter_' }],
+  sq_03_carnesses_vigil: [{ dlgId: 'dlg_carnesses_vigil' }, { dlgId: 'dlg_grazide_lizier', nodes: ['n0', 'n1'] }, { dlgId: 'dlg_beatrice_herbalist', nodes: ['n_ledger', 'end_proof'] }, { dlgId: 'dlg_bg_sybille_peyre_vigil_pilgrim_' }],
+  sq_04_consolamentum_dawn: [{ dlgId: 'dlg_bg_guillaume_fort' }, { dlgId: 'dlg_grazide_lizier', nodes: ['n2'] }, { dlgId: 'dlg_prades_tavernier' }, { dlgId: 'dlg_bg_philippe_d_alayrac_guide_' }, { dlgId: 'dlg_belibaste_parfait' }],
+  sq_05_sicre_cipher: [{ dlgId: 'dlg_bernard_bailiff' }, { dlgId: 'dlg_arnaud_sicre_spy' }, { dlgId: 'dlg_bg_sibille_d_ax_bath_attendant_' }],
+  sq_06_montsegur_flame: [{ dlgId: 'dlg_bg_hermit_of_the_pog' }, { dlgId: 'dlg_prades_tavernier', nodes: ['n0'] }, { dlgId: 'dlg_belibaste_parfait' }],
 };
 
 const REGION_QUEST_MAP: Record<string, string> = {
@@ -48,6 +50,7 @@ const DLG_SIMPLE_TRIGGERS: Record<string, [string, number]> = {
   dlg_river_ferryman: ['mq_04_weeping_ford', 0], dlg_corvin_watchtower: ['mq_07_beacon_ridge', 0],
   dlg_bernard_climax: ['mq_08_hollow_shepherd', 0], dlg_hollow_shepherd: ['mq_08_hollow_shepherd', 0],
   dlg_carnesses_vigil: ['sq_03_carnesses_vigil', 0], dlg_prades_tavernier: ['sq_04_consolamentum_dawn', 0],
+  dlg_bg_guillaume_fort: ['sq_04_consolamentum_dawn', 0], dlg_bg_hermit_of_the_pog: ['sq_06_montsegur_flame', 0],
   dlg_belibaste_parfait: ['sq_04_consolamentum_dawn', 2], dlg_arnaud_sicre_spy: ['sq_05_sicre_cipher', 2],
 };
 
@@ -163,21 +166,47 @@ export class QuestSystem {
   public getAllQuests(): QuestDef[] { return this.quests; }
 
   public getQuestRecalls(questId: string): QuestRecallEntry[] {
-    const links = QUEST_DIALOGUE_LINKS[questId] ?? [], seen = gameStore.state.seenDialogueNodes ?? {}, out: QuestRecallEntry[] = [];
+    const links = QUEST_DIALOGUE_LINKS[questId] ?? [], histMap = gameStore.state.dialogueHistory ?? {}, seen = gameStore.state.seenDialogueNodes ?? {}, out: QuestRecallEntry[] = [];
     for (const link of links) {
-      const tree = this.dialogueMap.get(link.dlgId), heard = seen[link.dlgId];
-      if (!tree || !heard?.length) continue;
+      const tree = dialogueSystem.byId(link.dlgId) ?? this.dialogueMap.get(link.dlgId);
+      if (!tree) continue;
+      const rawHist: DialogueLogTurn[] = histMap[link.dlgId]?.length ? histMap[link.dlgId] : (seen[link.dlgId] ?? []).map((nodeId) => ({ nodeId }));
+      const valid = rawHist.filter((t) => Boolean(tree.nodes[t.nodeId]));
+      if (!valid.length) continue;
       const allow = link.nodes ? new Set(link.nodes) : null;
-      const matchedIds = heard.filter((nid) => (!allow || allow.has(nid)) && Boolean(tree.nodes[nid]));
-      if (!matchedIds.length) continue;
-      let speaker = tree.npcName, location = tree.location;
-      const lines: string[] = [];
-      for (const nid of matchedIds) {
-        const view = trDialogueView(tree, nid, tree.nodes[nid]);
-        speaker = view.npcName; location = view.treeLocation;
-        if (view.text && !lines.includes(view.text)) lines.push(view.text);
+      if (allow && !valid.some((t) => allow.has(t.nodeId))) continue;
+      const resolved = valid.map((t, idx) => {
+        const rawNode = tree.nodes[t.nodeId], nxt = valid[idx + 1]?.nodeId;
+        const inf = t.choiceIndex !== undefined ? t.choiceIndex : (nxt ? rawNode.choices.findIndex((c) => c.next === nxt) : -1);
+        return { nodeId: t.nodeId, choiceIndex: inf >= 0 ? inf : undefined };
+      });
+      const scoped = allow
+        ? resolved.filter((t) => {
+            if (allow.has(t.nodeId)) return true;
+            const nxt = t.choiceIndex !== undefined ? tree.nodes[t.nodeId].choices[t.choiceIndex]?.next : null;
+            return Boolean(nxt && allow.has(nxt));
+          })
+        : resolved;
+      const deduped: Array<{ nodeId: string; choiceIndex?: number }> = [];
+      for (const t of scoped) {
+        const prevIdx = deduped.findIndex((d) => d.nodeId === t.nodeId && (d.choiceIndex === t.choiceIndex || d.choiceIndex === undefined));
+        if (prevIdx >= 0) { if (deduped[prevIdx].choiceIndex === undefined && t.choiceIndex !== undefined) deduped[prevIdx].choiceIndex = t.choiceIndex; continue; }
+        if (t.choiceIndex === undefined && deduped.some((d) => d.nodeId === t.nodeId)) continue;
+        deduped.push({ ...t });
       }
-      if (lines.length) out.push({ dlgId: link.dlgId, speaker, location, lines });
+      if (!deduped.length) continue;
+      let speaker = tree.npcName, title = tree.title, location = tree.location;
+      const lines: string[] = [], turns: QuestDialogueTurnView[] = [];
+      for (const t of deduped) {
+        const rawNode = tree.nodes[t.nodeId], view = trDialogueView(tree, t.nodeId, rawNode);
+        speaker = view.npcName; title = view.treeTitle; location = view.treeLocation;
+        const reply = t.choiceIndex !== undefined ? view.choices[t.choiceIndex]?.label : undefined;
+        if (view.text) {
+          if (!lines.includes(view.text)) lines.push(view.text);
+          turns.push({ nodeId: t.nodeId, speaker: view.speaker || view.npcName, text: view.text, reply, clue: view.clue });
+        }
+      }
+      if (turns.length) out.push({ dlgId: link.dlgId, speaker, title, location, lines, turns });
     }
     return out;
   }

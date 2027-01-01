@@ -1,7 +1,7 @@
 import { getCachedGameData } from '../core/dataLoader';
 import { eventBus } from '../core/eventBus';
 import { gameStore, getXpForNextLevel, WELL_ACTIONS } from '../core/gameState';
-import { localizeDom, trBestiary, trBook, trDialogueMeta, trMapPin, trQuest, trText } from '../core/i18n';
+import { localizeDom, trBestiary, trBook, trMapPin, trQuest, trText } from '../core/i18n';
 import type { EquipSlot, HeroState, HearthBlessingId, ItemDef, LootContainerState, ProfessionId } from '../core/types';
 import { getHeroBand, HERO_CLASSES } from '../data/classes';
 import {
@@ -11,7 +11,6 @@ import {
 import { CRAFT_RECIPES, formatTimeOfDay, getOstalTierLabel, getProfessionXpThreshold, getSuspicionTier, isNightCurfew, OSTAL_DEFS, PROFESSION_DEFS } from '../data/professions';
 import { DUNGEON_PARENT_REGION, getRegionConfig, isDungeonZone } from '../data/regions';
 import { audioSystem } from '../systems/AudioSystem';
-import { dialogueSystem } from '../systems/DialogueSystem';
 import { questSystem } from '../systems/QuestSystem';
 import { ensureZoneTerrainUnpacked } from '../world/worldMath';
 import { armoryPreview3D } from './ArmoryPreview3D';
@@ -94,14 +93,14 @@ const isGearSlot = (s: ItemDef['slot']): s is EquipSlot => isEquipSlot(s);
 const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 type BagSource = { kind: 'satchel'; itemId: string } | { kind: 'equipped'; slot: EquipSlot; itemId: string } | { kind: 'loot'; itemId: string };
 export class ModalsView {
-  private journalTab: 'quests' | 'tribunal' | 'hearths' | 'books' | 'bestiary' | 'dialogues' = 'quests';
+  private journalTab: 'quests' | 'tribunal' | 'hearths' | 'books' | 'bestiary' = 'quests';
   private campProfTab: ProfessionId = 'herbalism';
   private bagTab: 'all' | 'gear' | 'consumables' | 'materials' | 'quest' = 'all';
   private bagSort: 'custom' | 'rarity' | 'slot' | 'value' | 'weight' = 'custom';
   private bagMobilePane: 'loadout' | 'satchel' = 'loadout';
   private selectedBagSource: BagSource | null = null;
   private lastPreviewSig = ''; private suppressClickUntil = 0; private noteSaveTimer = 0;
-  private recallOpenState = new Map<string, boolean>();
+  private selectedQuestDlg = new Map<string, string | null>();
   private shopTab: 'buy' | 'sell' | 'forge' | 'brew' = 'buy';
   private shopFilter: 'all' | 'weapons' | 'armor' | 'supplies' = 'all';
   private lastShopId: string | null = null;
@@ -542,8 +541,8 @@ export class ModalsView {
     localizeDom(container);
   }
   public renderJournal(container: HTMLElement): void {
-    const state = gameStore.state, data = getCachedGameData(), quests = questSystem.getAllQuests(), books = data?.story.books ?? [], dialogues = dialogueSystem.getAllDialogues();
-    const knownQuests = quests.filter((q) => Boolean(state.questProgress[q.id]));
+    const state = gameStore.state, data = getCachedGameData(), quests = questSystem.getAllQuests(), books = data?.story.books ?? [];
+    const knownQuests = quests.filter((q) => Boolean(state.questProgress[q.id])), defDlgByQuest = new Map<string, string | null>();
     if (!this.selectedBookId && books.length > 0) this.selectedBookId = books[0].id;
     let bodyHtml = '';
     if (this.journalTab === 'quests') {
@@ -558,17 +557,23 @@ export class ModalsView {
           <div style="font-size:12px;color:var(--text-secondary)">${this.spotlightNewlyAdded ? 'The newly posted contracts below have been logged and highlighted in your Journal:' : 'You have already logged these posted contracts — review the recalled testimony & your notes below:'}</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">${spotQuests.map((q) => `<button class="btn btn-sm btn-primary" data-scroll-quest="${q.id}">${this.spotlightNewlyAdded ? '✨' : '📋'} ${trQuest(q).title}</button>`).join('')}</div></div>`
         : '';
-      const cardsHtml = orderedQuests.length > 0 ? orderedQuests.map((rawQ) => {
+      const cardsHtml = orderedQuests.length > 0 ? orderedQuests.map((rawQ, qIdx) => {
         const q = trQuest(rawQ), prog = state.questProgress[q.id]!, isDone = prog.status === 'completed', isSpot = spotSet.has(q.id);
         const badge = isDone ? '✓ Completed' : '● Active', spotBadge = isSpot ? `<span class="badge quest-new-badge">${this.spotlightNewlyAdded ? '✨ New Bounty' : '📋 Posted Bounty'}</span>` : '';
         const recalls = questSystem.getQuestRecalls(rawQ.id), note = state.questNotes[rawQ.id] ?? '';
+        const defDlgId = !isDone && qIdx === 0 && recalls.length > 0 ? recalls[recalls.length - 1].dlgId : null;
+        defDlgByQuest.set(rawQ.id, defDlgId);
+        const selDlgId = this.selectedQuestDlg.has(rawQ.id) ? this.selectedQuestDlg.get(rawQ.id)! : defDlgId;
+        const activeRec = selDlgId ? recalls.find((r) => r.dlgId === selDlgId) ?? null : null;
+        const pillsHtml = recalls.map((r) =>
+          `<button type="button" class="btn btn-sm quest-dlg-pill ${activeRec?.dlgId === r.dlgId ? 'btn-primary' : ''}" data-quest-dlg="${rawQ.id}|${r.dlgId}" data-no-i18n="1">💬 ${escHtml(r.speaker)} <span style="opacity:0.75">(${r.turns.length})</span></button>`).join('');
+        const logHtml = activeRec ? `<div class="quest-dlg-log" data-no-i18n="1">
+          <div class="quest-dlg-log-head"><div><strong>${escHtml(activeRec.speaker)}</strong><span> • ${escHtml(activeRec.title)} • ${escHtml(activeRec.location)}</span></div><button type="button" class="btn btn-sm" data-quest-dlg="${rawQ.id}|${activeRec.dlgId}">✕ ${escHtml(trText('Close Log'))}</button></div>
+          <div class="quest-dlg-log-body font-story">${activeRec.turns.map((t) =>
+            `<div class="quest-dlg-turn"><div class="quest-dlg-npc"><span class="quest-dlg-who">${escHtml(t.speaker)}:</span> ${escHtml(t.text)}</div>${t.reply ? `<div class="quest-dlg-you"><span class="quest-dlg-who">↳ ${escHtml(trText('You'))}:</span> “${escHtml(t.reply.replace(/^["“]|["”]$/g, ''))}”</div>` : ''}</div>`).join('')}</div></div>` : '';
         const recallHtml = recalls.length > 0
-          ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:5px"><div style="font-size:11px;font-weight:700;color:var(--accent)">💬 Recalled Testimony (${recalls.length})</div>${recalls.map((r, idx) => {
-              const rKey = `${rawQ.id}:${r.dlgId}`, defOpen = !isDone && (recalls.length <= 2 || idx === recalls.length - 1);
-              const isOpen = this.recallOpenState.has(rKey) ? this.recallOpenState.get(rKey)! : defOpen;
-              return `<details class="quest-recall-group" data-recall-key="${rKey}"${isOpen ? ' open' : ''}><summary data-no-i18n="1"><strong>${escHtml(r.speaker)}</strong><span>• ${escHtml(r.location)}</span></summary><div class="font-story" data-no-i18n="1">${r.lines.map((ln) => `<p>${escHtml(ln)}</p>`).join('')}</div></details>`;
-            }).join('')}</div>`
-          : `<div style="margin-top:8px;font-size:12px;font-style:italic;color:var(--text-muted)">No spoken testimony recorded yet — speak with folk nearby to gather leads.</div>`;
+          ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px"><div style="font-size:11px;font-weight:700;color:var(--accent)">💬 Linked Dialogues (${recalls.length})</div><div class="quest-dlg-links">${pillsHtml}</div>${logHtml}</div>`
+          : `<div style="margin-top:8px;font-size:12px;font-style:italic;color:var(--text-muted)">No dialogues recorded for this quest yet — speak with folk nearby to gather leads.</div>`;
         return `<div class="card ${!isDone ? 'highlight' : ''} ${isSpot ? 'quest-card-spotlight' : ''}" data-quest-id="${q.id}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong class="font-display" style="font-size:14px" data-no-i18n="1">${q.title}</strong><div style="display:flex;gap:5px;align-items:center">${spotBadge}<span class="badge">${badge}</span></div></div>
           <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px" data-no-i18n="1">${q.region}</div>${recallHtml}
           <div style="margin-top:9px;display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between;align-items:center;font-size:11px"><span style="font-weight:700;color:var(--text-secondary)">✒️ Field Notes</span><span class="quest-note-status" data-note-status="${q.id}">${note.trim() ? '✓ Saved in chronicle' : ''}</span></div>
@@ -618,19 +623,20 @@ export class ModalsView {
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><strong class="font-display" data-no-i18n="1" style="font-size:14px;color:var(--accent)">${b.name}</strong><span class="badge" data-no-i18n="1">${b.threat}</span></div>
         <div style="font-size:11px;color:var(--text-muted)" data-no-i18n="1">${b.region}</div><div class="font-story" data-no-i18n="1" style="font-size:14px;color:var(--text-secondary);line-height:1.4">${b.lore}</div>
         <div style="font-size:11.5px;color:var(--text-primary);margin-top:3px">⚔️ <strong>Tactics:</strong> <span data-no-i18n="1">${b.tactics}</span></div></div>`; }).join('')}</div>`;
-    } else {
-      bodyHtml = `<div style="font-size:12px;color:var(--text-secondary)">Play through any of the ${dialogues.length} written branching NPC dialogues directly in-game:</div>
-        <div class="grid-2">${dialogues.map((d) => { const m = trDialogueMeta(d); return `<button class="card" data-launch-dlg="${d.id}" data-no-i18n="1" style="text-align:left;cursor:pointer;color:var(--text-primary)">
-        <div style="font-size:13px;font-weight:700;color:var(--accent)">💬 ${m.npcName}</div><div style="font-size:11.5px;color:var(--text-secondary)">${m.title}</div>
-        <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px">${m.location}</div></button>`; }).join('')}</div>`;
     }
-    const tabs: Array<[typeof this.journalTab, string]> = [['quests', `⚔️ Quests (${knownQuests.length})`], ['tribunal', '⚖️ Tribunal & Ostals'], ['hearths', `🔥 Seven Hearths (${state.cleansedHearths.length}/7)`], ['books', `📚 Books (${books.length})`], ['bestiary', '🐺 Bestiary'], ['dialogues', `💬 Dialogues (${dialogues.length})`]];
+    const tabs: Array<[typeof this.journalTab, string]> = [['quests', `⚔️ Quests (${knownQuests.length})`], ['tribunal', '⚖️ Tribunal & Ostals'], ['hearths', `🔥 Seven Hearths (${state.cleansedHearths.length}/7)`], ['books', `📚 Books (${books.length})`], ['bestiary', '🐺 Bestiary']];
     container.innerHTML = windowShell('', `<div class="tabs-row">${tabs.map(([k, l]) => `<button class="btn btn-sm ${this.journalTab === k ? 'btn-primary' : ''}" data-jtab="${k}">${l}</button>`).join('')}</div>${bodyHtml}`);
     container.querySelectorAll<HTMLElement>('[data-jtab]').forEach((el) => el.addEventListener('click', () => { this.journalTab = el.dataset.jtab as typeof this.journalTab; this.renderJournal(container); }));
     container.querySelectorAll<HTMLElement>('[data-scroll-quest]').forEach((el) => el.addEventListener('click', () => {
       container.querySelector<HTMLElement>(`[data-quest-id="${el.dataset.scrollQuest}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }));
-    container.querySelectorAll<HTMLDetailsElement>('[data-recall-key]').forEach((el) => el.addEventListener('toggle', () => { this.recallOpenState.set(el.dataset.recallKey!, el.open); }));
+    container.querySelectorAll<HTMLElement>('[data-quest-dlg]').forEach((el) => el.addEventListener('click', () => {
+      const [qid, did] = (el.dataset.questDlg || '').split('|');
+      if (!qid || !did) return;
+      const cur = this.selectedQuestDlg.has(qid) ? this.selectedQuestDlg.get(qid) : (defDlgByQuest.get(qid) ?? null);
+      this.selectedQuestDlg.set(qid, cur === did ? null : did);
+      this.renderJournal(container);
+    }));
     container.querySelectorAll<HTMLTextAreaElement>('[data-quest-note]').forEach((ta) => {
       const qid = ta.dataset.questNote!;
       ta.addEventListener('input', () => {
@@ -648,7 +654,6 @@ export class ModalsView {
       for (const b of books) if (!state.unlockedBooks.includes(b.id)) state.unlockedBooks.push(b.id);
       audioSystem.playSfx('page'); gameStore.notifyToast(`All ${books.length} books unlocked for reading!`, 'clue'); this.renderJournal(container);
     });
-    container.querySelectorAll<HTMLElement>('[data-launch-dlg]').forEach((el) => el.addEventListener('click', () => { gameStore.closeWindow('journal'); eventBus.emit('dialogue:open', { dialogueId: el.dataset.launchDlg! }); }));
     localizeDom(container);
   }
   public refreshWorldMapLive(container: HTMLElement): void {
