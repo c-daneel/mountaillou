@@ -1,0 +1,646 @@
+{
+  "dlg_bernard_act1": {
+    "npcName": "Vader Bernard Clergue",
+    "title": "Akte I • Zegen bij de Put van Montaillou",
+    "location": "Dorpsplein van Montaillou",
+    "nodes": {
+      "n1": {
+        "speaker": "Vader Bernard",
+        "mood": "Warm en vaderlijk",
+        "text": "\"Ah, daar staan onze dappere reizigers — laarzen ingevet, staal scherp, en geen munt op zak tot jullie Valfoix bereiken! Wacht — ga de bergweg niet met lege handen af. Neem dit Parochie-vrijgeleide. De poortsergeants in Valfoix hebben nog altijd ontzag voor het zegel van Montaillou.\"",
+        "choices": [
+          {
+            "label": "\"Dank u, Vader. Welk nieuws komt er omhoog uit het dal?\""
+          },
+          {
+            "label": "\"Uw zegel heeft een opmerkelijke geometrische rand — zeven punten rond een haard?\"",
+            "tag": "Arcanist"
+          },
+          {
+            "label": "\"Dat is een flinke bos zilveren sleutels aan uw riem voor één kleine stenen kapel.\"",
+            "tag": "Schurk"
+          },
+          {
+            "label": "\"We hebben geruchten gehoord over wolven en bandieten. Is Montaillou wel veilig terwijl wij weg zijn?\""
+          }
+        ]
+      },
+      "n_news": {
+        "speaker": "Vader Bernard",
+        "mood": "Stil en ernstig",
+        "text": "\"Alleen maar zure geruchten, mijn vrienden. Aangetaste tarwe beneden bij de watermolen, struikrovers brutaal genoeg om tol te heffen op de Koningsweg, en — het ergste van alles — die havik van een Inquisiteur, Broeder Matthieu, die zijn ganzenveren slijpt in Valfoix. Houd jullie hoofd omlaag op zijn plein. Mannen zoals hij zien ketterij in elk haardvuur.\"",
+        "choices": [
+          {
+            "label": "\"We houden onze ogen open. Waarom zou de Inquisiteur zijn blik op Montaillou richten?\""
+          },
+          {
+            "label": "\"We komen terug met zilver en antwoorden, Vader. Vaarwel.\""
+          }
+        ]
+      },
+      "n_seal": {
+        "speaker": "Vader Bernard",
+        "mood": "Geschrokken — herstelt zich soepel",
+        "text": "*Zijn duim glijdt vlug over de koperen sluiting van het Parochieregister.* \"Scherpe ogen, Mireille! Dat oude motief is zelfs ouder dan de pastorie van mijn grootvader. De zeven bergparochies — niets meer. Boeren van vroeger hielden nu eenmaal van geluksgetallen. Verspil je knappe hoofd niet aan bemoste grensstenen.\"",
+        "choices": [
+          {
+            "label": "\"Vreemd — zeven punten is een merkwaardig aantal voor zes parochies.\""
+          },
+          {
+            "label": "\"Vooruit dan maar. Laten we eens zien wat Valfoix te vertellen heeft.\""
+          }
+        ]
+      },
+      "n_keys": {
+        "speaker": "Vader Bernard",
+        "mood": "Geforceerd lachje",
+        "text": "*Hij klopt op zijn heup — één klein, dof geworden zilveren sleuteltje rinkelt zacht tegen de ijzeren sleutels.* \"Tiendeschuur, wijnkelder, klokkentoren en de oude pastoriekist! Een priester in een bergdorp wordt vanzelf de hoeder van de helft van de sloten van de parochie — en van al haar geheimen. Pas op waar die vlugge vingers in Valfoix naar grijpen, Corinne.\"",
+        "choices": [
+          {
+            "label": "\"Maakt u zich geen zorgen, Vader — ik steel alleen van mensen die het verdienen.\""
+          }
+        ]
+      },
+      "n_inquisitor": {
+        "speaker": "Vader Bernard",
+        "mood": "Gepassioneerd",
+        "text": "\"Omdat we klein en trots zijn, en zo hoog in de Pyreneeën liggen dat de belastinginners van Valfoix onze helling vervloeken! Afgelopen winter verhongerden er bijna drie ostals. Als het Tribunaal ons zilver afpakt en onze vroedvrouwen als heksen brandmerkt, haalt Montaillou de volgende lente niet. Ik zou... bijna alles doen om dit dorp warm te houden.\"",
+        "choices": [
+          {
+            "label": "\"Genade en moed houden een dorp warm, Vader — niet angst.\"",
+            "tag": "Geestelijke"
+          },
+          {
+            "label": "\"We houden de wegen in de gaten en beschermen Montaillou.\""
+          }
+        ]
+      },
+      "n_safe": {
+        "speaker": "Vader Bernard",
+        "mood": "Geruststellend",
+        "text": "\"Montaillou staat al driehonderd winters onder zijn heuvelkasteel, en nog geen enkele wolf heeft het gewaagd de kinderkopjes bij deze put te betreden. Ga en verdien jullie naam in het dal — blijf alleen 's nachts uit de buurt van de achterste kasteelrots. Er stijgt een vreemde tocht op uit die rotsspleet.\"",
+        "choices": [
+          {
+            "label": "\"Begrepen. We melden ons zodra we Valfoix hebben bereikt.\""
+          }
+        ]
+      },
+      "end_blessing": {
+        "speaker": "Vader Bernard",
+        "mood": "Glimlachend",
+        "text": "\"Ga met een warme haard in de rug, kinderen van Montaillou. Moge de bergmist jullie voor dwaasheid behoeden — en jullie thuisbrengen voor de eerste zware sneeuw valt.\"",
+        "choices": []
+      }
+    }
+  },
+  "dlg_pierre_shepherd": {
+    "npcName": "Pierre Maury",
+    "title": "Akte I • Vermiste Kuddes & De Zeven Warme Stenen",
+    "location": "Plein van Montaillou",
+    "nodes": {
+      "n1": {
+        "speaker": "Pierre de Herder",
+        "mood": "Bezorgd — leunend op zijn herdersstaf",
+        "text": "\"Hé daar! Voor jullie naar Valfoix trekken voor herengeld, denk nog even aan de ooien van een oude man. Vannacht verdwenen zes van mijn beste bergschapen hoog in de Hoge Herderspassen — en mijn honden durfden geen boogschot in de buurt van de oude staande steen te komen!\"",
+        "choices": [
+          {
+            "label": "\"Staande steen? Bedoel je dat bemoste rotsblok bij de schaapskooi?\""
+          },
+          {
+            "label": "\"Schrikwolven slepen geen zes schapen weg zonder bloed op het spoor achter te laten. Waar schrokken de honden van?\"",
+            "tag": "Jager"
+          },
+          {
+            "label": "\"We kijken onderweg naar beneden langs de Hoge Pas, Pierre.\""
+          }
+        ]
+      },
+      "n_stone": {
+        "speaker": "Pierre de Herder",
+        "mood": "Gedempt en vol volksverhalen",
+        "text": "\"Jawel, de Haardsteen! Mijn grootmoeder zong vroeger een versje wanneer de wind om de kasteelrots gierde: 'Zeven warme stenen in een kalkstenen kring / Houden het Holle Hert in zijn sluimering.' Die steen voelde 's winters altijd warm aan je handpalm. Gisteren? Zo koud als grafijzer, en hij zoemde als een nest opgesloten horzels!\"",
+        "choices": [
+          {
+            "label": "\"Een zoemende grenssteen... Heb je nog iemand anders op de pas gezien?\""
+          },
+          {
+            "label": "\"We zoeken het uit en jagen die wolven weg.\""
+          }
+        ]
+      },
+      "n_dogs": {
+        "speaker": "Pierre de Herder",
+        "mood": "Ongemakkelijk",
+        "text": "\"Een lucht als verschroeid zilver en geplette nachtschade — precies dezelfde stank die drie nachten geleden vanaf de Wachttorenkam omlaag dreef! En luister, zeg niet tegen Vader Bernard dat ik dit zei, maar ik zweer dat ik een lantaarn hoorde rinkelen op het paspad vlak voordat het gehuil begon.\"",
+        "choices": [
+          {
+            "label": "\"Houd je kudde vannacht binnen de dorpsmuur. Wij handelen de pas af.\""
+          }
+        ]
+      },
+      "end_accept": {
+        "speaker": "Pierre de Herder",
+        "mood": "Dankbaar",
+        "text": "\"Zegen op jullie laarzen! Als jullie mijn schapen vinden — of wat die grijze wolven ook gek heeft gemaakt — ligt er in mijn ostal een geweven wollen mantel uit de Pyreneeën klaar met jullie naam erop.\"",
+        "choices": []
+      }
+    }
+  },
+  "dlg_beatrice_herbalist": {
+    "npcName": "Beatrice de Planissoles",
+    "title": "Akte I/II • Gestolen Nachtschade & Bekend Handschrift",
+    "location": "Zuidelijke Huisje van Montaillou",
+    "nodes": {
+      "n1": {
+        "speaker": "Beatrice de Kruidenvrouw",
+        "mood": "Op haar hoede maar scherp",
+        "text": "*Ze zet haar rieten mand met gedroogde lavendel neer en werpt een blik richting het dak van de pastorie.* \"Als jullie genezende kompressen zoeken, heb ik er genoeg. Als jullie komen vragen waarom mijn vorstlavendel in één nacht verwelkte — een of andere dief brak de grendel van mijn droogschuur open en nam alleen de bittere nachtschade en het grafduizendblad mee.\"",
+        "choices": [
+          {
+            "label": "\"Wie in Montaillou wil er nu gifkruiden in plaats van brood of zilver?\""
+          },
+          {
+            "label": "\"Kijk hier eens naar — we vonden een Kruidenregister van de Kring op de Tarweboerderijen.\"",
+            "tag": "Akte II-aanwijzing"
+          },
+          {
+            "label": "\"Hulp nodig bij het plukken van verse vorstlavendel in de bergpassen?\""
+          }
+        ]
+      },
+      "n_thief": {
+        "speaker": "Beatrice de Kruidenvrouw",
+        "mood": "Verbitterd",
+        "text": "\"Iemand die weet hoe je gewasbederf brouwt — en een makkelijke zondebok zoekt voor het geval de Inquisiteur van Valfoix komt rondsnuffelen! De helft van de mannen in het dal mompelt nu al dat vroedvrouwen met het woud spreken. Breng me bewijs van wie de akkers vergiftigt, voordat ze het op mijn deur spijkeren.\"",
+        "choices": [
+          {
+            "label": "\"Kijk hier eens naar — we vonden een Kruidenregister van de Kring op de Tarweboerderijen.\"",
+            "tag": "Akte II-aanwijzing"
+          },
+          {
+            "label": "\"We laten niemand jou de schuld geven, Beatrice. We vinden de echte dader.\""
+          }
+        ]
+      },
+      "n_ledger": {
+        "speaker": "Beatrice de Kruidenvrouw",
+        "mood": "Lijkbleek van schrik",
+        "text": "*Haar vingers trillen terwijl ze het strakke, schuine Latijnse schrift op het besmeurde perkament volgt.* \"Nee... nee, dat is niet het gekrabbel van een hagenheks. Kijk naar die dubbel geluste 'R' en de inktkrul met drie stippen onder de kantlijn. Ik zie precies dat handschrift elke zondag wanneer onze geboorten en tienden worden opgeschreven... Dat is het handschrift van Vader Bernard.\"",
+        "choices": [
+          {
+            "label": "\"Houd dit stil, Beatrice. Als Bernard ontdekt dat we hem op het spoor zijn, loop je gevaar.\""
+          }
+        ]
+      },
+      "end_side": {
+        "speaker": "Beatrice de Kruidenvrouw",
+        "mood": "Warm",
+        "text": "\"Breng me drie ongeschonden takjes alpenvorstlavendel van de hoge rotskammen en ik brouw genoeg geneesdranken voor jullie gezelschap om een heel leger skeletten te overleven.\"",
+        "choices": []
+      },
+      "end_proof": {
+        "speaker": "Beatrice de Kruidenvrouw",
+        "mood": "Stalen vastberadenheid",
+        "text": "\"Mijn lippen zijn verzegeld. Neem deze twee flesjes gezuiverd zilverzout — als Bernard echt iets onder dat kasteel heeft gewekt, hebben jullie meer nodig dan gebed om het weer in slaap te brengen.\"",
+        "choices": []
+      }
+    }
+  },
+  "dlg_guard_arnaud": {
+    "npcName": "Sergeant Arnaud",
+    "title": "Akte I • Hellebaardier bij het Poortgebouw van Valfoix",
+    "location": "Noordelijk Poortgebouw van Valfoix",
+    "nodes": {
+      "n1": {
+        "speaker": "Sergeant Arnaud",
+        "mood": "Alert — hellebaard op de grond geplant",
+        "text": "\"Halt op de kasseien! Noem jullie zaken in Valfoix en toon jullie parochiepas — vandaag steekt er geen enkele haveloze bergbandiet mijn brug over.\"",
+        "choices": [
+          {
+            "label": "\"We dragen Vader Bernards Parochiepas van Montaillou. We hebben net struikrovers van het Kruispunt verjaagd.\""
+          },
+          {
+            "label": "\"Rustig maar, sergeant. Ik droeg al grensijzer voordat die ijzerhoed van jou voor het eerst gepoetst werd. Waarom is de wacht zo nerveus?\"",
+            "tag": "Ridder"
+          }
+        ]
+      },
+      "n_pass": {
+        "speaker": "Sergeant Arnaud",
+        "mood": "Instemmend gegrom",
+        "text": "\"Hmpf. De was is gaaf en er zit verse dennenhars op jullie laarzen — jullie hebben dus echt de weg over het Kruispunt genomen. Welkom in Valfoix dan maar. Loop eens binnen bij Gastons herberg Het Gulden Vlies als jullie eerlijk zilver willen verdienen, en let op jullie manieren als jullie langs het gerechtsgebouw van Broeder Matthieu komen.\"",
+        "choices": [
+          {
+            "label": "\"Zijn er de laatste tijd vreemde wagens uit het zuiden gekomen of richting Montaillou gereden?\""
+          },
+          {
+            "label": "\"Bedankt, sergeant. Houd de ogen open op de brug.\""
+          }
+        ]
+      },
+      "n_watch": {
+        "speaker": "Sergeant Arnaud",
+        "mood": "Dempt zijn stem",
+        "text": "\"Onder mannen van het staal? Twee van mijn jongens verdwenen twee weken geleden bij de Wenende Riviervoorde — lieten alleen hun laarzen en een veeg gloeiend riviermos achter. En drie nachten geleden rolde er na de avondklok een huifkar met de groene sjerp van Montaillou naar het noorden, met een as die kraakte alsof hij ruwe zilverstaven vervoerde. Ze zeiden dat het 'kerklood voor het dak' was. Zag er niet uit als lood, als je het mij vraagt.\"",
+        "choices": [
+          {
+            "label": "\"We kijken bij de riviervoorde — en we onthouden die kar.\""
+          }
+        ]
+      },
+      "end_enter": {
+        "speaker": "Sergeant Arnaud",
+        "mood": "Salueert met zijn hellebaard",
+        "text": "\"Het valhek is omhoog. Loop maar rechtdoor — de smederij is aan je linkerhand, Het Gulden Vlies aan je rechterhand.\"",
+        "choices": []
+      }
+    }
+  },
+  "dlg_gaston_tavern": {
+    "npcName": "Gaston van Het Gulden Vlies",
+    "title": "Akte I/II • Bier, Geruchten & Het Premiebord",
+    "location": "Herberg Het Gulden Vlies (Valfoix)",
+    "nodes": {
+      "n1": {
+        "speaker": "Gaston de Herbergier",
+        "mood": "Vrolijk — schenkt bier in",
+        "text": "*Hij zet met een dreun een schuimende eikenhouten pul op de toog.* \"Wel, zegen mijn keldersleutels — frisse gezichten uit Montaillou! Ga zitten, droog jullie mantels en vertel me dat de bergweg mijn herfstwijnkar niet samen met het halve verstand van het dal heeft verzwolgen!\"",
+        "choices": [
+          {
+            "label": "\"Welke opdrachten hangen er op je premiebord?\""
+          },
+          {
+            "label": "\"Vertel ons over die vermiste wijnkar van je.\""
+          },
+          {
+            "label": "\"Wat wordt er in de herberg gefluisterd over de Inquisiteur van het dal?\""
+          }
+        ]
+      },
+      "n_bounties": {
+        "speaker": "Gaston de Herbergier",
+        "mood": "Telt af op zijn vingers",
+        "text": "\"Drie flinke beloningen, als jullie maag bestand is tegen vreemd werk: ten eerste zweert de Molenaarsvrouw dat zwart bederf de zuidwestelijke tarwevelden rond de Watermolen opvreet. Ten tweede betaalt de raad goud aan wie de gloeiende mist bij het Heiligdom aan de Wenende Rivier verdrijft. Ten derde tiert Meester Guilhem hiernaast over vreemde gestempelde zilvermunten die in zijn smederij opduiken!\"",
+        "choices": [
+          {
+            "label": "\"Wij nemen de opdrachten voor de Tarwemolen en het Rivierheiligdom aan.\""
+          },
+          {
+            "label": "\"Vertel ons ook over die vermiste wijnkar.\""
+          }
+        ]
+      },
+      "n_wagon": {
+        "speaker": "Gaston de Herbergier",
+        "mood": "Trekt een pijnlijk gezicht",
+        "text": "\"Struikrovers overvielen mijn voerman bij het Kruispunt van de Fluisterende Dennen — zopen ter plekke drie vaten leeg en gingen ervandoor met mijn leren schuldenboek! Luister, de halve vroedschap van Valfoix staat bij mij in het krijt in dat boek. Breng het ongeopend terug en jullie gezelschap slaapt en drinkt levenslang gratis in Het Gulden Vlies.\"",
+        "choices": [
+          {
+            "label": "\"Beschouw het als geregeld, Gaston.\""
+          }
+        ]
+      },
+      "n_inquisitor": {
+        "speaker": "Gaston de Herbergier",
+        "mood": "Verrassend bedachtzaam",
+        "text": "\"Mensen huiveren wanneer de bontmantel van Broeder Matthieu langsraast, zeker — hij ziet eruit alsof hij bij het ontbijt op ijzeren spijkers kauwt. Toch iets geks: twee weken geleden beschuldigde een bakker een oude weduwe ervan zijn oven te hebben behekst. Matthieu onderzocht de schoorsteen, trok er een dode kraai uit, beboette de bakker voor laster en stuurde de weduwe met een brood naar huis. Een harde man, ja — maar hij haat leugens nog meer dan heksen.\"",
+        "choices": [
+          {
+            "label": "\"Goed om te weten voordat we zijn gerechtsgebouw binnenstappen.\""
+          }
+        ]
+      },
+      "end_hub": {
+        "speaker": "Gaston de Herbergier",
+        "mood": "Warme grijns",
+        "text": "\"De haard brandt hier altijd, vrienden. Kom gerust terug wanneer jullie verband, gekruide cider of verse roddels nodig hebben!\"",
+        "choices": []
+      }
+    }
+  },
+  "dlg_blacksmith_guilhem": {
+    "npcName": "Meester Guilhem",
+    "title": "Akte II • De Antieke Romeinse Zilvermunt",
+    "location": "Oostelijke Smederij van Valfoix",
+    "nodes": {
+      "n1": {
+        "speaker": "Meester Guilhem",
+        "mood": "Veegt roet van zijn voorhoofd",
+        "text": "*Hij laat zijn zware smeedhamer op zijn schouder rusten terwijl hij met zijn gehandschoende linkerhand een kersenrood gloeiend klingijzer vasthoudt.* \"Staal geslepen, maliën geklonken of een deuk uit dat schild geklopt? Spreek hard — de blaasbalg loeit!\"",
+        "choices": [
+          {
+            "label": "\"We namen deze antieke Romeinse zilveren denarius af van de struikrovers bij het kruispunt.\"",
+            "tag": "Opdracht-aanwijzing"
+          },
+          {
+            "label": "\"Kun jij wapens smeden die geesten en ondoden echt kunnen raken?\""
+          }
+        ]
+      },
+      "n_coin": {
+        "speaker": "Meester Guilhem",
+        "mood": "Tuurt scherp — laat zijn tang vallen",
+        "text": "\"Bij het aambeeld van Sint Eloi... Waar hebben jullie dit vandaan?! Dat is geen munt uit Foix — kijk naar die vage blauwige loodglans in de legering! Dat zilver komt maar uit ÉÉN ader in de hele Pyreneeën: de ingestorte Oude Romeinse Zilvermijnen ten zuidoosten van het dal! Daar heeft al vijftig jaar niemand meer gegraven — en toch slaat iemand vers erts over met dat lelijke teken van een brandende haard!\"",
+        "choices": [
+          {
+            "label": "\"Waarom zou een sekte ruw Romeins zilver nodig hebben?\""
+          }
+        ]
+      },
+      "n_silver": {
+        "speaker": "Meester Guilhem",
+        "mood": "Grimmig praktisch",
+        "text": "\"Zuiver bergzilver houdt hitte, bliksem en oude magie veel beter vast dan ijzer ooit zou kunnen. Als ze zilveren strippen in stenen menhirs hameren, rijgen ze het hele dal aan elkaar als een bliksemafleider! Ruim die skeletmijnwerkers op in de zuidoostelijke schachten en breng me twee zuivere baren — dan leg ik de klingen van jullie gezelschap in met zilver zodat elke schim en elk skelet schreeuwt bij elke slag!\"",
+        "choices": [
+          {
+            "label": "\"Houd het smidsvuur heet, Guilhem. We gaan naar het zuidoosten.\""
+          }
+        ]
+      },
+      "end_forge": {
+        "speaker": "Meester Guilhem",
+        "mood": "Daverende lach",
+        "text": "\"Haha! Kijk, dat is de juiste geest! Pas op voor je schenen beneden in het karstwater — en laat de doden niet houden wat de levenden toebehoort!\"",
+        "choices": []
+      }
+    }
+  },
+  "dlg_inquisitor_matthieu": {
+    "npcName": "Broeder Matthieu de Valfoix",
+    "title": "Akte II/III • Audiëntie bij de Inquisiteur van het Dal",
+    "location": "Gerechtsplein van Valfoix",
+    "nodes": {
+      "n1": {
+        "speaker": "Broeder Matthieu",
+        "mood": "Kil en afmetend",
+        "text": "*De zilverogige magistraat tikt één keer met zijn geribde ijzeren Ambtsstaf op de plavuizen.* \"Avonturiers uit Montaillou. Bespaar mij herbergpraat en boerenpaniek. Ik werk met getuigen, inkt en ijzeren feiten. Waarom staat u voor het Tribunaal?\"",
+        "choices": [
+          {
+            "label": "\"Wij onderzoeken de verminkte Haardstenen — en willen weten waarom u Montaillou verdenkt.\""
+          },
+          {
+            "label": "\"Het was een lange weg sinds Foix, Broeder Matthieu. Weegt u genade nog steeds op koperen schalen?\"",
+            "tag": "Geestelijke"
+          },
+          {
+            "label": "\"Wij hebben bewijs: de Parochiesleutel, het Kruidenregister en de Abdijkroniek.\"",
+            "tag": "Bondgenootschapscontrole"
+          }
+        ]
+      },
+      "n_why": {
+        "speaker": "Broeder Matthieu",
+        "mood": "Onverzettelijk",
+        "text": "\"Omdat vijf afzonderlijke rampen — wolven, aangetast graan, vergiftigd water, herrezen mijnwerkers en een onheilig signaalvuur — een keurige geometrische kring vormen waarvan het middelpunt recht op uw bergdorp ligt. Ik verlang er NIET naar onschuldige herders te verbranden. Haal de kroniek van vóór de Inquisitie uit de Verzonken Abdij van Sainte-Croix, zodat ik kan achterhalen welk oeroud wezen er onder die kring slaapt.\"",
+        "choices": [
+          {
+            "label": "\"Als wij u hard bewijs brengen van de werkelijke aanstichter, spaart u dan de onschuldige gezinnen van Montaillou?\""
+          },
+          {
+            "label": "\"Wij hebben hard bewijs meegebracht van het werk van de Kring door de hele provincie.\"",
+            "tag": "Bondgenootschapscontrole"
+          }
+        ]
+      },
+      "n_tomas": {
+        "speaker": "Broeder Matthieu",
+        "mood": "Even verzachtend",
+        "text": "\"Broeder Tomas... Je draagt nog steeds dat gedeukte koperen wierookvat in plaats van een bisschopsring. Zeven jaar geleden liep je uit mijn hof weg omdat je vond dat mijn ganzenveer te vlug oordeelde. Kijk nu eens naar dit dal, Tomas — echte duisternis waart over deze wegen. Help mij het bederf zuiver weg te snijden, zodat de onschuldigen niet boeten voor de schuldigen.\"",
+        "choices": [
+          {
+            "label": "\"Geef mij uw eed dat de dorpelingen van Montaillou niet zullen lijden voor de zonde van één man.\""
+          }
+        ]
+      },
+      "n_oath": {
+        "speaker": "Broeder Matthieu",
+        "mood": "Plechtig",
+        "text": "\"U hebt mijn zegel en mijn woord ten overstaan van God en de Graaf van Foix. Breng mij de naam van de hand achter de Zeven Haarden, en niet één haardvuur in Montaillou zal door mijn hof worden gedoofd.\"",
+        "choices": [
+          {
+            "label": "\"Daar houden wij u aan, Magistraat.\""
+          }
+        ]
+      },
+      "n_alliance": {
+        "speaker": "Broeder Matthieu",
+        "mood": "Grimmig overtuigd",
+        "text": "*Hij spreidt de dof geworden Parochiesleutel, Beatrices handschriftvergelijking en de Gescheurde Kroniek van Abt Arnaut uit op zijn schrijfplank.* \"Vader Bernard Clergue... De eigen parochiepriester. En de Zevende Haard voedt rechtstreeks de ruimte onder Château de Montaillou. Sergeant Arnaud! Verzamel twaalf hellebaardiers! Bij het vallen van de avond rijden we noordwaarts — mijn mannen zullen de gezinnen van Montaillou achter hun schilden beschermen terwijl uw gezelschap afdaalt in die crypte!\"",
+        "choices": []
+      },
+      "end_neutral": {
+        "speaker": "Broeder Matthieu",
+        "mood": "Afwerend knikje",
+        "text": "\"Breng feiten, geen volksgeloof. Het Tribunaal wacht.\"",
+        "choices": []
+      }
+    }
+  },
+  "dlg_bernard_climax": {
+    "npcName": "Vader Bernard Clergue",
+    "title": "Akte III Climax • Confrontatie onder het Kasteel",
+    "location": "Trappen van Château de Montaillou (Zeven Krachtlijnen Komen Samen)",
+    "nodes": {
+      "n1": {
+        "speaker": "Vader Bernard",
+        "mood": "Kwellend en uitgeput — houdt het open Parochieregister vast",
+        "text": "*Zeven violetgouden lichtbogen brullen boven hen samen in de stenen donjon van het kasteel achter hem. Bernard lijkt tien jaar ouder, met roetvegen over zijn wijnrode mozetta.* \"Jullie zijn te vroeg thuisgekomen... Nog maar één uur! Nog één vers uit het Register, en Montaillou zou nooit meer verhongeren, nooit meer buigen voor de belastingmessen van Valfoix, nooit meer bevriezen!\"",
+        "choices": [
+          {
+            "label": "\"Kijk omlaag naar het dal, Bernard! Aangetaste tarwe, verdronken wachters, herrezen doden — de Herder heeft tegen je gelogen!\""
+          },
+          {
+            "label": "\"Verbreek het Parochiezegel nu — voordat het heel Montaillou verzwelgt!\"",
+            "tag": "Overtuiging / Bewijs"
+          },
+          {
+            "label": "\"Genoeg leugens, priester. Ga weg bij het crypterooster of trek je staal.\""
+          }
+        ]
+      },
+      "n_truth": {
+        "speaker": "Vader Bernard",
+        "mood": "Wanhopige ontkenning breekt open",
+        "text": "\"Nee! Corvin beloofde dat de zilveren hevel alleen verloren warmte uit de wilde heuvels trok — niemand in Montaillou werd geschaad! Kijk naar onze schoorstenen, ze roken nog! Wacht... waarom kruipt de rijp over de kasseien bij de put? Waarom gloeit het ijzeren rooster vuurrood?!\"",
+        "choices": [
+          {
+            "label": "\"Omdat De Holle Herder geen schild is — het is een hongergeest! Sla het Parochiezegel aan stukken en verzwak zijn bezwering!\""
+          },
+          {
+            "label": "\"Biecht je zonde op, Bernard, en red de kudde waar je echt van houdt!\"",
+            "tag": "Geestelijke"
+          }
+        ]
+      },
+      "n_redeem": {
+        "speaker": "Vader Bernard",
+        "mood": "Tranen en plotselinge vastberadenheid",
+        "text": "*Met een verstikte snik slaat Bernard zijn dof geworden zilveren Parochiezegel tegen de stenen treden — het barst zuiver doormidden met een krijs van violette vonken die de helling doet beven!* \"Vergeef mij... Pierre, Beatrice, jullie allemaal... Ik heb het anker van het verbond verbroken! Zijn pantser beneden is gebarsten! Ga — daal af in de crypte en dood het wezen dat ik heb gewekt! Als de dageraad aanbreekt, zal ik op het plein het oordeel van Broeder Matthieu onder ogen zien.\"",
+        "choices": []
+      },
+      "n_fight": {
+        "speaker": "Vader Bernard",
+        "mood": "Tragisch fanatisme",
+        "text": "\"Vergeef mij dan, mijn kinderen — want ik zal niet toezien hoe Montaillou in de sneeuw sterft! Acolieten van de Kring, houd de trappen! De Zevende Haard mag niet falen!\"",
+        "choices": []
+      }
+    }
+  },
+  "dlg_hollow_shepherd": {
+    "npcName": "De Holle Herder",
+    "title": "Akte III Finale • Stem in de Verzonken Crypte",
+    "location": "Verzonken Crypte van Montaillou — Podium van Samenkomst",
+    "nodes": {
+      "n1": {
+        "speaker": "De Holle Herder",
+        "mood": "Knetterende haardkolen en bottenklank",
+        "text": "*Een torenhoog vlechtwerk van droge doornranken en gebleekte hertengeweien rijst op uit de gloeiende kring en spreekt met het over elkaar vallende gefluister van honderd winterschoorstenen.* \"KLEINE KOOLTJES... KLEINE VERDWAALDE LAMMEREN... JULLIE PRIESTER LAS ELKE NAAM UIT ZIJN BOEK VOOR. KOM IN DE WARMTE. DE WINTER RAAKT NOOIT WAT AL BRANDT.\"",
+        "choices": [
+          {
+            "label": "\"Montaillou behoort toe aan de levenden! Schilden omhoog — we drijven deze nachtmerrie terug onder het kalksteen!\"",
+            "tag": "Ridder"
+          },
+          {
+            "label": "\"Je geometrie rammelt, geest. Zeven omgekeerde stenen kunnen net zo makkelijk weer worden teruggedraaid!\"",
+            "tag": "Arcanist"
+          },
+          {
+            "label": "\"Trek het staal — voor Montaillou en het dal!\""
+          }
+        ]
+      },
+      "end_boss": {
+        "speaker": "De Holle Herder",
+        "mood": "Laaiend gebrul",
+        "text": "*Zijn driedelige tenen ribbenkast barst los in verblindend gloedgoud vuur terwijl Herrezen Boetelingen en Meester Corvin zich over de vloer van de catacombe verspreiden.* \"LAAT DE ZEVEN HAARDEN DAN JULLIE BRANDSTAPEL ZIJN!\"",
+        "choices": []
+      }
+    }
+  },
+  "dlg_millers_wife": {
+    "npcName": "Jeanne de Molenaarsvrouw",
+    "title": "Akte II • Aangetaste Oogst bij de Watermolen van de L'Hers",
+    "location": "Gouden Tarweboerderijen & Landelijke Watermolen",
+    "nodes": {
+      "n1": {
+        "speaker": "Jeanne de Molenaarsvrouw",
+        "mood": "Uitgeput — klopt zwartgeblakerd meel van haar schort",
+        "text": "\"God zij gedankt — zijn jullie het gezelschap dat Gaston vanuit Het Gulden Vlies heeft gestuurd? Kijk eens naar dit meel! Gisteren was het nog zoete gouden tarwe uit de Pyreneeën; vanmorgen maalde de molensteen het zo grijs als haardas, en de halve zuidwestelijke akker sloeg in één nacht zwart uit!\"",
+        "choices": [
+          {
+            "label": "\"Heb je na zonsondergang iemand bij de molenbeek of de staande steen gezien?\""
+          },
+          {
+            "label": "\"Laat mij dat gruis op de molensteen eens onderzoeken — dit is geen gewone graanroest.\"",
+            "tag": "Arcanist"
+          },
+          {
+            "label": "\"Wat is er gebeurd met de rest van de oogst in de schuur?\""
+          }
+        ]
+      },
+      "n_culprits": {
+        "speaker": "Jeanne de Molenaarsvrouw",
+        "mood": "Huiverend",
+        "text": "\"Drie gehulde schaduwen staken vlak na de vespers de stenen voetbrug over — één lange vrouw met een kromme doornstaf en twee mannen met ijzeren maskers die oliedoeken zakken droegen. Ze gooiden bitter ruikende kruiden rechtstreeks in onze houten sluisgoot en marcheerden toen zuidwaarts richting de oude grenssteen!\"",
+        "choices": [
+          {
+            "label": "\"We jagen ze weg bij Haardsteen #3 en kijken wat ze hebben achtergelaten.\""
+          },
+          {
+            "label": "\"Hoe zit het met het graan dat al gemalen in jullie schuur ligt?\""
+          }
+        ]
+      },
+      "n_arcane": {
+        "speaker": "Jeanne de Molenaarsvrouw",
+        "mood": "Met grote ogen",
+        "text": "*Mireille wrijft een snufje zwartgeblakerd meel tussen haar vingers — het vonkt zwakjes violet op.* \"Geplette nachtschade, crypte-as van kalksteen en piepklein zilvervijlsel! Ze hebben je tarwe niet zomaar vergiftigd, Jeanne — ze hebben je molenbeek veranderd in een geleider die levenskracht rechtstreeks naar het noorden, de bergen in voert!\"",
+        "choices": [
+          {
+            "label": "\"Blijf binnen met de luiken op de grendel. Wij maken hier een eind aan bij Haardsteen #3.\""
+          }
+        ]
+      },
+      "n_grain": {
+        "speaker": "Jeanne de Molenaarsvrouw",
+        "mood": "Smekend",
+        "text": "\"Er staan twintig zakken opgestapeld in de schuur — de helft van het winterbrood van Valfoix! Als we het verbranden, verhongert mijn gezin; als we het bedorven verkopen, metselen de consuls onze ovens dicht. Misschien kent Beatrice boven in Montaillou een zoutspoeling om het te redden — als jullie eerst de staande steen kunnen zuiveren!\"",
+        "choices": [
+          {
+            "label": "\"Eerst zuiveren we de steen, daarna beslissen we hoe we het graan redden.\""
+          }
+        ]
+      },
+      "end_quest": {
+        "speaker": "Jeanne de Molenaarsvrouw",
+        "mood": "Hoopvol",
+        "text": "\"De koperen geluks-maalsteen van mijn man is voor jullie als jullie die vloekheks uit onze tarwe verjagen. Pas op voor de wilde zwijnen — die zwarte halmen hebben ze woest gemaakt!\"",
+        "choices": []
+      }
+    }
+  },
+  "dlg_river_ferryman": {
+    "npcName": "Oude Mathieu de Veerman",
+    "title": "Akte II • Mist boven de Wenende Voorde",
+    "location": "Aanlegsteiger & Tolhuis aan de Wenende Rivier",
+    "nodes": {
+      "n1": {
+        "speaker": "Oude Mathieu de Veerman",
+        "mood": "Leunend over zijn aangemeerde roeiboot",
+        "text": "\"Vraag mij vannacht niet om jullie over te bomen, reizigers — de brug houdt het nog als jullie laarzen moedig zijn, al zou ik niet te lang boven het water blijven staan. Sinds die sekteleden met kappen zilver in het heiligdom aan de oever hebben gehamerd, fluistert de rivier de L'Hers namen.\"",
+        "choices": [
+          {
+            "label": "\"Namen fluisteren? Wiens namen?\""
+          },
+          {
+            "label": "\"Rusteloze doden klampen zich vast aan ontheiligde heiligdommen. Wie bouwde dat heiligdom aan de overkant van de brug?\"",
+            "tag": "Geestelijke"
+          },
+          {
+            "label": "\"Sergeant Arnaud zei dat hier twee wachters van Valfoix zijn verdwenen. Heb je gezien wat hen meenam?\""
+          }
+        ]
+      },
+      "n_names": {
+        "speaker": "Oude Mathieu de Veerman",
+        "mood": "Aangedaan",
+        "text": "\"Geen namen uit Valfoix — namen uit Montaillou! Clergue, Maury, Planissoles, Belot... Zo zacht als rivierschuim onder de brugbogen, alsof een priester de namenlijst voorleest aan verdronken mannen. De haren in mijn nek gingen er recht van overeind staan.\"",
+        "choices": [
+          {
+            "label": "\"Wie heeft dat vervallen stenen heiligdom op de westoever gebouwd?\""
+          },
+          {
+            "label": "\"Blijf bij je lantaarn, Mathieu. Wij verdrijven de schimmen aan de overkant van de brug.\""
+          }
+        ]
+      },
+      "n_shrine": {
+        "speaker": "Oude Mathieu de Veerman",
+        "mood": "Eerbiedig",
+        "text": "\"Oude monniken van Sainte-Croix, generaties voordat de abdij in puin viel. Broeder Eloi kwam elke winterzonnewende omlaag om het water te zegenen en schone haardas op de staande steen te strooien. Twintig winters geleden verdronk hij toen hij probeerde er een zilveren pin uit te trekken — ze hebben zijn zilveren medaillon nooit teruggevonden.\"",
+        "choices": [
+          {
+            "label": "\"We vinden het medaillon van Eloi en brengen de voorde tot rust.\""
+          }
+        ]
+      },
+      "n_guards": {
+        "speaker": "Oude Mathieu de Veerman",
+        "mood": "Grimmig",
+        "text": "\"Bleekblauwe gestalten rezen recht uit het water op — lijkwaden zo nat als vijverkroos, ogen als wintersterrenlicht. De jongens sloegen met ijzeren hellebaarden dwars door ze heen alsof ze in mist hakten! Als jullie die brug oversteken, neem dan gezegend vuur mee of het verzilverde staal van Meester Guilhem.\"",
+        "choices": [
+          {
+            "label": "\"Goed advies. Houd je boot aangemeerd tot de mist optrekt.\""
+          }
+        ]
+      },
+      "end_ford": {
+        "speaker": "Oude Mathieu de Veerman",
+        "mood": "Knikt zwijgend",
+        "text": "\"Moge de rivier voor de ochtend weer helder stromen, vrienden.\"",
+        "choices": []
+      }
+    }
+  }
+}

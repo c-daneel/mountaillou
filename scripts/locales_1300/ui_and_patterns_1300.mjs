@@ -503,6 +503,7 @@ export const UI_EXACT_PAIRS = [
   ['🎨 Display', '🎨 Schewyng', '🎨 Afichatge'],
   ['🎻 Audio', '🎻 Mynstralsye', '🎻 Musica'],
   ['💾 Saves', '💾 Kepynges', '💾 Salvagardas'],
+  ['🌐 Language / Chronicle Tongue', '🌐 Tonge / Cronycle Speche', '🌐 Lenga / Parlar de la Crònica'],
   ['🌐 Language / Chronicle Tongue (c. 1300)', '🌐 Tonge / Cronycle Speche (c. 1300)', '🌐 Lenga / Parlar de la Crònica (c. 1300)'],
   ['🌐 Tongue:', '🌐 Tonge:', '🌐 Lenga:'],
   ['✓ Active Tongue', '✓ Wyrkyng Tonge', '✓ Lenga Activa'],

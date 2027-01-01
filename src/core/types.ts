@@ -1,5 +1,5 @@
 export type UIThemeId = 'obsidian' | 'parchment' | 'minimal';
-export type GameLanguage = 'en' | 'enm' | 'oci';
+export type GameLanguage = 'en' | 'enm' | 'oci' | 'nl';
 export type ToneMappingMode = 'neutral' | 'agx' | 'aces';
 export type LightingPreset = 'tabletop' | 'alpine' | 'golden' | 'soft' | 'twilight' | 'clean_tabletop' | 'classic' | 'crypt';
 export type GroundTexturePreset = 'default' | 'pyrenean_detailed' | 'handpainted_storybook' | 'lush_wildflower' | 'autumn_ochre' | 'gritty_dark_age';
@@ -172,7 +172,7 @@ export interface LocaleBundle {
   exact: Record<string, string>;
   patterns: Array<[string, string, string?]>;
 }
-export interface LocalesData { version: string; enm: LocaleBundle; oci: LocaleBundle; }
+export interface LocalesData { version: string; enm: LocaleBundle; oci: LocaleBundle; nl: LocaleBundle; }
 export interface SoundtrackTrack {
   id: string; title: string; category: 'village' | 'city' | 'explore' | 'dungeon' | 'combat' | 'boss';
   option: string; mode: string; bpm: number; inspiration: string; where: string;

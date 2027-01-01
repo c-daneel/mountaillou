@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -70,21 +72,117 @@ const pageErrors = [];
 const badResponses = [];
 const requestedUrls = [];
 
-try {
-  assert.ok(fs.existsSync(path.join(DIST, 'index.html')), 'dist/index.html missing — run npm run build first');
-  browser = await chromium.launch({
-    executablePath: CHROME_PATH,
-    headless: true,
-    args: [
+const totalCores = Math.max(1, os.cpus().length);
+const reservedCores = Math.max(2, Math.floor(totalCores / 3));
+const allowedCores = Math.max(1, totalCores - reservedCores);
+const affinityMask = (1 << Math.min(30, allowedCores)) - 1;
+
+function applyLowCpuLimits(launchStartMs = 0) {
+  try { os.setPriority(process.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
+  if (process.platform !== 'win32') return;
+  try {
+    if (launchStartMs <= 0) {
+      execFileSync(
+        'powershell.exe',
+        ['-NoProfile', '-Command', `$p = Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue; if ($p) { $p.PriorityClass = 'BelowNormal'; $p.ProcessorAffinity = [IntPtr]${affinityMask} }`],
+        { stdio: 'ignore' },
+      );
+    } else {
+      execFileSync(
+        'powershell.exe',
+        ['-NoProfile', '-Command', `$cut = [DateTimeOffset]::FromUnixTimeMilliseconds(${launchStartMs}).LocalDateTime; Get-Process -Name chrome,msedge -ErrorAction SilentlyContinue | Where-Object { try { $_.StartTime -ge $cut } catch { $false } } | ForEach-Object { try { $_.PriorityClass = 'BelowNormal'; $_.ProcessorAffinity = [IntPtr]${affinityMask} } catch {} }`],
+        { stdio: 'ignore' },
+      );
+    }
+  } catch {}
+}
+
+async function launchE2EBrowser() {
+  applyLowCpuLimits(0);
+  const hwArgs = [
+    '--enable-webgl',
+    '--ignore-gpu-blocklist',
+    '--use-gl=angle',
+    '--use-angle=d3d11',
+    '--enable-gpu-rasterization',
+    '--num-raster-threads=2',
+    '--renderer-process-limit=2',
+    '--js-flags=--max-old-space-size=2048',
+    '--disable-background-timer-throttling',
+    '--disable-renderer-backgrounding',
+    '--no-sandbox',
+  ];
+  const launchWithArgs = async (args) => {
+    const startMs = Date.now() - 500;
+    const b = await chromium.launch({ executablePath: CHROME_PATH, headless: true, args });
+    applyLowCpuLimits(startMs);
+    return b;
+  };
+  let b = await launchWithArgs(hwArgs);
+  const probePage = await b.newPage();
+  const glInfo = await probePage.evaluate(() => {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2');
+    if (!gl) return { ok: false, renderer: 'none' };
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return { ok: true, renderer };
+  });
+  await probePage.close();
+  if (!glInfo.ok) {
+    await b.close();
+    b = await launchWithArgs([
       '--use-gl=angle',
       '--use-angle=swiftshader',
       '--enable-unsafe-swiftshader',
       '--ignore-gpu-blocklist',
+      '--num-raster-threads=2',
+      '--renderer-process-limit=2',
       '--no-sandbox',
-    ],
-  });
+    ]);
+    console.log(`  [E2E] CPU guard: BelowNormal priority, ${allowedCores}/${totalCores} cores (reserved ${reservedCores}) | WebGL2: SwiftShader fallback`);
+    return b;
+  }
+  console.log(`  [E2E] CPU guard: BelowNormal priority, ${allowedCores}/${totalCores} cores (reserved ${reservedCores}) | WebGL2: ${glInfo.renderer}`);
+  return b;
+}
 
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+try {
+  assert.ok(fs.existsSync(path.join(DIST, 'index.html')), 'dist/index.html missing — run npm run build first');
+  browser = await launchE2EBrowser();
+
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  await context.addInitScript(() => {
+    const origRaf = window.requestAnimationFrame.bind(window);
+    const origCaf = window.cancelAnimationFrame.bind(window);
+    let lastFrameTime = 0;
+    let nextId = 1;
+    const timers = new Map();
+    window.requestAnimationFrame = (cb) => {
+      const id = nextId++;
+      const now = performance.now();
+      const delay = Math.max(0, 33 - (now - lastFrameTime));
+      if (delay <= 1) {
+        const rafId = origRaf((ts) => { timers.delete(id); lastFrameTime = ts; cb(ts); });
+        timers.set(id, { kind: 'raf', handle: rafId });
+      } else {
+        const tId = window.setTimeout(() => {
+          const rafId = origRaf((ts) => { timers.delete(id); lastFrameTime = ts; cb(ts); });
+          timers.set(id, { kind: 'raf', handle: rafId });
+        }, delay);
+        timers.set(id, { kind: 'timeout', handle: tId });
+      }
+      return id;
+    };
+    window.cancelAnimationFrame = (id) => {
+      const entry = timers.get(id);
+      if (!entry) return;
+      timers.delete(id);
+      if (entry.kind === 'timeout') window.clearTimeout(entry.handle);
+      else origCaf(entry.handle);
+    };
+  });
   const page = await context.newPage();
 
   page.on('console', (msg) => {
@@ -1578,6 +1676,20 @@ try {
     await page.click('#modal-close-btn');
 
     await page.evaluate(() => { window.__MONT_GAME__.store.setModal('settings'); });
+    await page.waitForSelector('[data-lang-bar="nl"]', { timeout: 5000 });
+    await page.click('[data-lang-bar="nl"]');
+    await page.waitForTimeout(200);
+    const nlDom = await page.evaluate(() => ({
+      lang: window.__MONT_GAME__.getLanguage(),
+      htmlLang: document.documentElement.lang,
+      settingsTitle: document.querySelector('#settings-modal-root h2')?.textContent || '',
+      hudBag: document.querySelector('[data-open-modal="bag"]')?.textContent || '',
+    }));
+    assert.equal(nlDom.lang, 'nl');
+    assert.equal(nlDom.htmlLang, 'nl');
+    assert.ok(nlDom.settingsTitle.includes('Instellingen & Kronieken'), `Expected Modern Dutch Settings title, got "${nlDom.settingsTitle}"`);
+    assert.ok(nlDom.hudBag.includes('Tas'), `Expected Modern Dutch HUD Bag button, got "${nlDom.hudBag}"`);
+
     await page.waitForSelector('[data-lang-bar="en"]', { timeout: 5000 });
     await page.click('[data-lang-bar="en"]');
     await page.waitForTimeout(200);

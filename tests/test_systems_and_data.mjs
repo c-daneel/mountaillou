@@ -1061,13 +1061,13 @@ try {
     unsub();
   });
 
-  // 25. c. 1300 Middle English (enm) & Medieval Occitan (oci) full localization coverage & live switcher
-  check('c. 1300 Middle English (enm) & Occitan (oci) cover 100% of game data, switch cleanly & keep gameplay logic intact', () => {
+  // 25. c. 1300 Middle English (enm), Medieval Occitan (oci) & Modern Dutch (nl) full localization coverage & live switcher
+  check('c. 1300 Middle English (enm), Occitan (oci) & Modern Dutch (nl) cover 100% of game data, switch cleanly & keep gameplay logic intact', () => {
     initLocales(localesJson);
-    assert.deepEqual(LANGUAGE_DEFS.map((d) => d.id), ['en', 'enm', 'oci']);
+    assert.deepEqual(LANGUAGE_DEFS.map((d) => d.id), ['en', 'nl', 'enm', 'oci']);
     assert.equal(gameStore.state.settings.language, 'en', 'Default language must remain Modern English (en)');
 
-    for (const lang of ['enm', 'oci']) {
+    for (const lang of ['enm', 'oci', 'nl']) {
       const b = localesJson[lang];
       assert.ok(b, `Missing locale bundle ${lang}`);
       for (const q of storyJson.quests) {
@@ -1117,11 +1117,13 @@ try {
       }
     }
 
-    // Historical authenticity checks (c. 1300 Middle English thorn & c. 1300 Occitan lexicon)
+    // Historical & Modern Dutch authenticity checks
     const enmSample = Object.values(localesJson.enm.books).map((x) => x.body).join('\n');
     const ociSample = Object.values(localesJson.oci.books).map((x) => x.body).join('\n');
+    const nlSample = Object.values(localesJson.nl.books).map((x) => x.body).join('\n');
     assert.ok((enmSample.match(/[þÞ]/g) || []).length >= 100, 'enm books must authentically use c. 1300 thorn (þ/Þ)');
     assert.ok(/ostal|foganha|Bons Òmes|denièrs/i.test(ociSample), 'oci books must use authentic c. 1300 Foix/Languedocian Occitan lexicon');
+    assert.ok(/haard|herder|zilver|dorp|steen|bergen/i.test(nlSample), 'nl books must use natural Modern Dutch vocabulary');
 
     // Runtime switching, dynamic patterns, structured views, and canonical moral-choice preservation
     gameStore.setLanguage('enm');
@@ -1161,7 +1163,7 @@ try {
       'Write your own clues, names, directions, or reminders…',
       'You have already logged these posted contracts — review the recalled testimony & your notes below:',
     ];
-    for (const lang of ['enm', 'oci']) {
+    for (const lang of ['enm', 'oci', 'nl']) {
       for (const s of uiTooltipChecks) {
         const out = trText(s, lang);
         assert.notEqual(out, s, `${lang}: untranslated UI/tooltip string: ${JSON.stringify(s)}`);
@@ -1171,6 +1173,18 @@ try {
       const eqTip = trText(`${sampleItem.name} (2.5 lb) — Click to inspect, double-click or drag to satchel to unequip`, lang);
       assert.ok(!/Click to inspect|double-click or drag/.test(eqTip), `${lang}: equip slot tooltip suffix untranslated: ${eqTip}`);
     }
+
+    // Verify Modern Dutch runtime switching & canonical gameplay preservation
+    gameStore.setLanguage('nl');
+    assert.equal(gameStore.state.settings.language, 'nl');
+    assert.equal(trText('Montaillou: The Seven Hearths'), 'Montaillou: De Zeven Haarden');
+    assert.notEqual(trQuest(storyJson.quests[0]).title, storyJson.quests[0].title);
+    assert.notEqual(trBook(storyJson.books[0]).title, storyJson.books[0].title);
+    assert.notEqual(trTrack(soundJson.tracks[0]).title, soundJson.tracks[0].title);
+    const nlDlgTree = dialogueSystem.byId('dlg_inquisitor_matthieu');
+    assert.ok(nlDlgTree);
+    const nlView = trDialogueView(nlDlgTree, nlDlgTree.startNode, nlDlgTree.nodes[nlDlgTree.startNode]);
+    assert.notEqual(nlView.text, nlDlgTree.nodes[nlDlgTree.startNode].text);
 
     // Ensure dialogue moral choices still trigger canonical flags while in Occitan mode!
     gameStore.setLanguage('oci');
@@ -1311,6 +1325,10 @@ try {
     const ociPierre = questSystem.getQuestRecalls('mq_02_shepherd_stone')[0];
     assert.notEqual(ociPierre.lines[0], enText, 'Recalled NPC testimony must localize in oci');
     assert.notEqual(ociPierre.turns[0].reply, enReply, 'Recalled player reply must localize in oci');
+    gameStore.setLanguage('nl');
+    const nlPierre = questSystem.getQuestRecalls('mq_02_shepherd_stone')[0];
+    assert.notEqual(nlPierre.lines[0], enText, 'Recalled NPC testimony must localize in nl');
+    assert.notEqual(nlPierre.turns[0].reply, enReply, 'Recalled player reply must localize in nl');
     gameStore.setLanguage('en');
 
     // Bounty board seeds petitioners' pleas so posted contracts have authentic recalled words
@@ -1478,7 +1496,7 @@ try {
     }
     const loc = JSON.parse(fs.readFileSync(path.join(ROOT, 'story/locales_data.json'), 'utf8'));
     for (const a of armors) {
-      for (const lg of ['enm', 'oci']) {
+      for (const lg of ['enm', 'oci', 'nl']) {
         assert.ok(loc[lg].exact[a.name], `Missing ${lg} translation for item name: ${a.name}`);
         assert.ok(loc[lg].exact[a.description], `Missing ${lg} translation for item desc: ${a.description}`);
       }
@@ -1579,8 +1597,8 @@ try {
     dialogueSystem.selectChoice(0); dialogueSystem.selectChoice(0);
     assert.equal(gameStore.state.inquisitionSuspicion, 25);
 
-    // 100% c.1300 enm & oci coverage for all 8 dlg_poi_* vignettes and 11 new items
-    for (const lg of ['enm', 'oci']) {
+    // 100% c.1300 enm, oci & Modern Dutch nl coverage for all 8 dlg_poi_* vignettes and 11 new items
+    for (const lg of ['enm', 'oci', 'nl']) {
       for (const id of newItemIds) {
         const it = ITEM_REGISTRY[id];
         assert.ok(loc[lg].exact[it.name], `Missing ${lg} item name: ${it.name}`);

@@ -1,0 +1,1633 @@
+{
+  "uiExact": {
+    "Montaillou: The Seven Hearths — 3D Tabletop RPG": "Montaillou: De Zeven Haarden — 3D-tafelblad-RPG",
+    "Montaillou: The Seven Hearths": "Montaillou: De Zeven Haarden",
+    "Alpha 0.1 • Original Pyrenean Tabletop RPG": "Alpha 0.1 • Originele Pyreneese tafelblad-RPG",
+    "Assemble your 3-hero company beneath the hilltop Château de Montaillou and uncover the secret of the seven cursed Hearth-Stones.": "Stel je gezelschap van 3 helden samen onder de heuvelburcht Château de Montaillou en ontrafel het geheim van de zeven vervloekte Haardstenen.",
+    "✓ In Your Company": "✓ In je gezelschap",
+    "+ Click to Select": "+ Klik om te kiezen",
+    "⚙️ Settings": "⚙️ Instellingen",
+    "📖 Continue Chronicle": "📖 Kroniek voortzetten",
+    "⚔️ Enter Montaillou →": "⚔️ Montaillou binnengaan →",
+    "Loading Pyrenean world, lore & soundtrack…": "Pyreneese wereld, geschiedenis en muziek worden geladen…",
+    "Active Quest": "Actieve queeste",
+    "Open World Map (M)": "Wereldkaart openen (M)",
+    "Open World Map": "Wereldkaart openen",
+    "Open Journal (J)": "Dagboek openen (J)",
+    "Center Camera on Party (Space)": "Camera centreren op gezelschap (Spatie)",
+    "Center Camera on Party": "Camera centreren op gezelschap",
+    "Toggle Recenter Camera on Move": "Camera centreren bij bewegen aan/uit",
+    "Save Chronicle": "Kroniek opslaan",
+    "Toggle Music": "Muziek aan/uit",
+    "🚪 Exit": "🚪 Verlaten",
+    "Step back outside": "Weer naar buiten stappen",
+    "Stepped back outside.": "Weer naar buiten gestapt.",
+    "🎒 Bag": "🎒 Tas",
+    "Bag & Party (I / B)": "Tas & Gezelschap (I / B)",
+    "📜 Journal": "📜 Dagboek",
+    "Journal & Codex (J)": "Dagboek & Codex (J)",
+    "🗺️ Map": "🗺️ Kaart",
+    "World Map (M)": "Wereldkaart (M)",
+    "⚔️ Fight": "⚔️ Gevecht",
+    "Start Nearest Skirmish": "Dichtstbijzijnde schermutseling starten",
+    "🔥 Rest": "🔥 Rusten",
+    "Rest at Camp & Campfire Banter": "Rusten in het kamp & kampvuurgesprekken",
+    "Settings & Themes": "Instellingen & Thema’s",
+    "🎒 Party & Bag": "🎒 Gezelschap & Tas",
+    "📜 Journal, Bestiary & Books": "📜 Dagboek, Bestiarium & Boeken",
+    "🗺️ World Map & Travel": "🗺️ Wereldkaart & Reizen",
+    "⚔️ Engage Nearby Foe": "⚔️ Nabije vijand aanvallen",
+    "🔥 Camp & Rest": "🔥 Kamp & Rust",
+    "💾 Save Chronicle": "💾 Kroniek opslaan",
+    "⚙️ Settings & Themes": "⚙️ Instellingen & Thema’s",
+    "☰ Menu": "☰ Hoofdmenu",
+    "💾 Saved": "💾 Opgeslagen",
+    "Party Banter": "Gesprek in het gezelschap",
+    "Tap to dismiss": "Tik om te sluiten",
+    "Click to dismiss": "Klik om te sluiten",
+    "Close": "Sluiten",
+    "✕ Close": "✕ Sluiten",
+    "• Found in": "• Gevonden in",
+    "Found in": "Gevonden in",
+    "Pack": "Buidel",
+    "Hearths": "Haarden",
+    "HP": "LP",
+    "XP": "EP",
+    "Dismiss controls hint": "Besturingstip verbergen",
+    "🧭 Click ground/party/NPCs • Arrow Keys / Middle-Drag to rotate • WASD / Shift+Drag to pan • Scroll to zoom": "🧭 Klik op grond/gezelschap/NPC’s • Pijltjestoetsen / Middelklik-slepen om te draaien • WASD / Shift+slepen om te verschuiven • Scrollen om te zoomen",
+    "🎯 Recenter Camera on Move: ON": "🎯 Camera centreren bij bewegen: AAN",
+    "🔓 Free Camera: Move won’t recenter camera": "🔓 Vrije camera: bewegen centreert de camera niet",
+    "No hostiles nearby. Travel outside towns to skirmish!": "Geen vijanden in de buurt. Reis buiten de dorpen voor een schermutseling!",
+    "End Conversation": "Gesprek beëindigen",
+    "🛒 Trade": "🛒 Handelen",
+    "✕ Leave": "✕ Vertrekken",
+    "Clue Logged:": "Aanwijzing genoteerd:",
+    "Safe travels.": "Goede reis.",
+    "Good day to you.": "Goedendag.",
+    "Thank you. Farewell.": "Dank u. Vaarwel.",
+    "Province of Foix": "Provincie Foix",
+    "Your Turn": "Jouw beurt",
+    "Enemy Turn…": "Beurt van de vijand…",
+    "Move+Hit": "Lopen+Slaan",
+    "Cover Hit": "Dekkingstreffer",
+    "Move": "Bewegen",
+    "Target": "Doelwit",
+    "Center Camera on Active Hero": "Camera centreren op actieve held",
+    "Toggle Hiding Cooldown Skills": "Vaardigheden op afkoeltijd verbergen aan/uit",
+    "⏳ Active Only": "⏳ Alleen gereed",
+    "Settings": "Instellingen",
+    "⚔️ Skills": "⚔️ Vaardigheden",
+    "🎒 Items": "🎒 Voorwerpen",
+    "👥 Party": "👥 Groep",
+    "⚔️ Actions": "⚔️ Acties",
+    "👁️ Board": "👁️ Bord",
+    "Collapse tray to view the 3D battlefield": "Balk inklappen om het 3D-slagveld te zien",
+    "End ✓ →": "Klaar ✓ →",
+    "End →": "Einde →",
+    "End Turn ✓ →": "Beurt beëindigen ✓ →",
+    "End Turn →": "Beurt beëindigen →",
+    "Retreat": "Terugtrekken",
+    "👟 Move": "👟 Lopen",
+    "⚔️ Atk": "⚔️ Aanv",
+    "👟 Moved ✓": "👟 Bewogen ✓",
+    "👟 Move Ready": "👟 Kan lopen",
+    "⚔️ Attacked ✓": "⚔️ Aangevallen ✓",
+    "⚔️ Attack Ready": "⚔️ Kan aanvallen",
+    "Already attacked this round": "Deze ronde al aangevallen",
+    "Attack ready": "Aanval gereed",
+    "⏭️ Skip Strike": "⏭️ Slag overslaan",
+    "Finish movement without attacking": "Beweging voltooien zonder aan te vallen",
+    "Or tap a gold-ringed foe": "Of tik op een goudomrande vijand",
+    "FREE [F]": "GRATIS [F]",
+    "+3 Party Dmg": "+3 Groepsschade",
+    "Strip Ward • -3 DEF": "Breek Bescherming • -3 VERD",
+    "-3 ATK • Smoke": "-3 AANV • Rook",
+    "🤲 Shove": "🤲 Duwen",
+    "Push an adjacent enemy 1 tile (primes hazards or ledges!)": "Duw een aangrenzende vijand 1 vak weg (ideaal voor gevaren of randen!)",
+    "🛡️ Guard": "🛡️ Dekking",
+    "Brace: -50% next incoming hit & +3 DEF": "Schrap zetten: -50% op volgende treffer en +3 VERD",
+    "🔥 Relight Braziers": "🔥 Vuurkorven ontsteken",
+    "Tap a highlighted tile to move or an enemy to strike.": "Tik op een gemarkeerd vak om te lopen of op een vijand om toe te slaan.",
+    "🔴 Enemy Turn — watch foes act…": "🔴 Beurt van de vijand — kijk hoe de vijanden handelen…",
+    "✓ Party turn complete — passing to foes… (tap any hero to cancel)": "✓ Groepsbeurt voltooid — beurt gaat naar vijanden… (tik op een held om te annuleren)",
+    "✓ All attacks spent — tap a blue tile / any hero to move, or press Space / End Turn →": "✓ Alle aanvallen gebruikt — tik op een blauw vak of een held om te lopen, of druk op Spatie / Beurt beëindigen →",
+    "✓ Whole party has acted — End Turn →": "✓ Het hele gezelschap heeft gehandeld — Beurt beëindigen →",
+    "🤲 Tap an orange-ringed adjacent foe to Shove!": "🤲 Tik op een oranjeomrande aangrenzende vijand om te duwen!",
+    "🤲 No adjacent foe to Shove — move closer or pick a skill.": "🤲 Geen aangrenzende vijand om te duwen — loop dichterbij of kies een vaardigheid.",
+    "⚠️ No target in range — switch skill, Guard, or End Turn →": "⚠️ Geen doelwit binnen bereik — wissel vaardigheid, neem Dekking of beëindig de beurt →",
+    "🛡️ GUARDED": "🛡️ IN DEKKING",
+    "🔥 BRAZIERS LIT!": "🔥 VUURKORVEN BRANDEN!",
+    "🏛️ SHELTERED!": "🏛️ BESCHUT!",
+    "🔥 -4 FIRE": "🔥 -4 VUUR",
+    "🪤 SNARED -10!": "🪤 IN STRIK -10!",
+    "✴️ CALTROPS -6": "✴️ VOETANGELS -6",
+    "🔥 +3 HP": "🔥 +3 LP",
+    "⚡ Staggered": "⚡ Wankelend",
+    "🔴 Detonating!": "🔴 Ontploft!",
+    "🐑 Healing Boss": "🐑 Geneest eindbaas",
+    "⚠️ Resonance Beam": "⚠️ Resonantiestraal",
+    "⚠️ Requiem of Ash": "⚠️ Requiem van As",
+    "🌑 Crook & Hex": "🌑 Staf & Vloek",
+    "⚠️ Crag Slam": "⚠️ Rotsslag",
+    "⚠️ Gore-Charge": "⚠️ Slagtandstorm",
+    "🗿 Regen +14": "🗿 Herstel +14",
+    "🦅 Perch Dive": "🦅 Duikvlucht",
+    "No active hostiles nearby to engage.": "Geen actieve vijanden in de buurt om aan te vallen.",
+    "Party fell back to Montaillou Village to recover.": "Het gezelschap trok zich terug naar het dorp Montaillou om te herstellen.",
+    "🔥 Master Corvin summons 2 Torch-Acolytes!": "🔥 Meester Corvin roept 2 Fakkel-acolieten op!",
+    "🐑 Sheep-Wisp heals Hollow Shepherd (+20 HP)!": "🐑 Schaapsdwaallicht geneest de Holle Herder (+20 LP)!",
+    "🐑 Hollow Shepherd summons 3 Spectral Sheep-Wisps!": "🐑 Holle Herder roept 3 Spookachtige Schaapsdwaallichten op!",
+    "⚠️ Hollow Shepherd channels REQUIEM OF ASH!": "⚠️ Holle Herder bezweert REQUIEM VAN AS!",
+    "🌑 Hollow Shepherd snuffs the Crypt Braziers!": "🌑 Holle Herder dooft de Cryptevuurkorven!",
+    "⚔️ Company Armory & Satchel": "⚔️ Wapenkamer & Ransel van het Gezelschap",
+    "📦 Container Loot & Satchel": "📦 Kistbuit & Ransel",
+    "📜 Parish Journal & Codex": "📜 Parochiedagboek & Codex",
+    "🗺️ Pays d’Aillou World Map": "🗺️ Wereldkaart van Pays d’Aillou",
+    "🔥 Hearth Camp & Professions": "🔥 Haardkamp & Ambachten",
+    "🛒 Merchant Stall & Forge": "🛒 Marktkraam & Smederij",
+    "Region Banner": "Regiobanier",
+    "Status & Tools": "Status & Hulpmiddelen",
+    "Party Portraits": "Heldenportretten",
+    "Action Menu": "Actiemenu",
+    "Notification Popups": "Meldingen",
+    "🔔 Notification Popups": "🔔 Meldingen",
+    "Float": "Zwevend",
+    "🪟 Float": "🪟 Zwevend",
+    "↺ Default": "↺ Standaard",
+    "Dock Window": "Venster Vastzetten",
+    "Top-Left": "Linksboven",
+    "Top Strip": "Bovenbalk",
+    "Dock Top": "Boven vastzetten",
+    "Top-Right": "Rechtsboven",
+    "Dock Left": "Links vastzetten",
+    "Center": "Midden",
+    "Dock Right": "Rechts vastzetten",
+    "Bottom-Left": "Linksonder",
+    "Bottom Strip": "Onderbalk",
+    "Dock Bottom": "Onder vastzetten",
+    "Bottom-Right": "Rechtsonder",
+    "Top-Center": "Middenboven",
+    "Left Edge": "Linkerrand",
+    "Right Edge": "Rechterrand",
+    "Bottom-Center": "Middenonder",
+    "top-left": "linksboven",
+    "top-center": "middenboven",
+    "top-right": "rechtsboven",
+    "left-center": "linksmidden",
+    "right-center": "rechtsmidden",
+    "bottom-left": "linksonder",
+    "bottom-center": "middenonder",
+    "bottom-right": "rechtsonder",
+    "top left": "linksboven",
+    "top center": "middenboven",
+    "top right": "rechtsboven",
+    "left center": "linksmidden",
+    "right center": "rechtsmidden",
+    "bottom left": "linksonder",
+    "bottom center": "middenonder",
+    "bottom right": "rechtsonder",
+    "left": "links",
+    "right": "rechts",
+    "top": "boven",
+    "bottom": "onder",
+    "free": "vrij",
+    "Pin window (stays open during fast travel)": "Venster vastpinnen (blijft open tijdens snelreizen)",
+    "Dock or Float Window": "Venster vastzetten of laten zweven",
+    "Collapse / Expand Window": "Venster in- of uitklappen",
+    "Close Window": "Venster sluiten",
+    "Drag to move or click to dock": "Sleep om te verplaatsen of klik om vast te zetten",
+    "Drag or click to dock Notification Popups": "Sleep of klik om Meldingen vast te zetten",
+    "Customize HUD & Notification Layout": "HUD- en meldingsindeling aanpassen",
+    "Edit HUD Layout": "HUD-indeling bewerken",
+    "HUD Layout Mode": "HUD-indelingsmodus",
+    "— Drag any block or click ⋮⋮ to dock (including 🔔 Notifications)": "— Sleep een blok of klik op ⋮⋮ om vast te zetten (inclusief 🔔 Meldingen)",
+    "🔔 Test Popup": "🔔 Testmelding",
+    "↺ Reset All": "↺ Alles herstellen",
+    "✓ Done": "✓ Klaar",
+    "✓ Finish Edit": "✓ Bewerken voltooien",
+    "📐 Edit All HUD": "📐 Gehele HUD bewerken",
+    "✓ Finish Editing HUD": "✓ HUD-bewerking voltooien",
+    "📐 Edit HUD Layout": "📐 HUD-indeling bewerken",
+    "🔔 Test Notification": "🔔 Melding testen",
+    "↺ Reset Windows & HUD": "↺ Vensters & HUD herstellen",
+    "🪟 Workspace Windows & HUD Layout": "🪟 Werkvensters & HUD-indeling",
+    "Drag any menu titlebar to float or snap-dock it, drag any edge/corner to resize, and move HUD blocks or Notification Popups anywhere around the viewport.": "Sleep elke vensterbalk om te laten zweven of vast te zetten, sleep randen of hoeken om het formaat te wijzigen en verplaats HUD-blokken of meldingen naar elke plek op het scherm.",
+    "🔔 Notifications:": "🔔 Meldingen:",
+    "No active quest": "Geen actieve queeste",
+    "🔔 Notification popup preview — dock anywhere!": "🔔 Voorbeeldmelding — zet overal op het scherm vast!",
+    "🔔 Sample notification — drag or dock popups anywhere in the viewport!": "🔔 Voorbeeldmelding — sleep of zet meldingen overal op het scherm vast!",
+    "📐 Workspace windows & HUD layout reset to defaults.": "📐 Werkvensters en HUD-indeling teruggezet op standaard.",
+    "Drag to equip/move, double-click to equip/use": "Sleep om uit te rusten/verplaatsen, dubbelklik om uit te rusten/gebruiken",
+    "Click to inspect, double-click or drag to satchel to unequip": "Klik om te bekijken, dubbelklik of sleep naar ransel om af te doen",
+    "Drag to satchel or equipment slot, or click Take": "Sleep naar ransel of uitrustingsvak, of klik op Pakken",
+    "Higher stats than currently equipped": "Betere waarden dan nu uitgerust",
+    "Lower stats than currently equipped": "Lagere waarden dan nu uitgerust",
+    "Reset sliders to selected preset": "Schuifregelaars terugzetten op gekozen voorinstelling",
+    "Restore default Golden Autumn Heath + Classic Cobbles ground styling": "Standaard grondstijl Gouden Herfstheide + Klassieke Kasseien herstellen",
+    "Restore Pyrenean Pine & Oak default tree textures": "Standaard boomtexturen Pyreneese Den & Eik herstellen",
+    "Restore Textured Limestone rock cliffs & Regional Geology default": "Standaard Gelaagde Kalksteen-rotswanden & Regionale Geologie herstellen",
+    "Restore Dark-Age Slate default water": "Standaardwater Middeleeuwse Leisteen herstellen",
+    "Now Active:": "Nu actief:",
+    "Treasury:": "Schatkist:",
+    "Searchable Container": "Doorzoekbare kist",
+    "Nothing further of note.": "Verder niets bijzonders.",
+    "Iron-Bound Strongbox": "IJzerbeslagen Kist",
+    "Building": "Gebouw",
+    "Exit Outside": "Naar buiten gaan",
+    "Villager": "Dorpeling",
+    "Strongbox": "Geldkist",
+    "Real Cathar": "Echte Kathaar",
+    "shelter around trusted household hearths (": "schuilen rond vertrouwde huishaarden (",
+    ") while Rector Pierre Clergue’s Black Hearth cabal exploits the Inquisition’s crackdown.": ") terwijl de Zwarte-Haardkliek van rector Pierre Clergue misbruik maakt van het harde optreden van de Inquisitie.",
+    "Restore full HP, hear companion campfire banter, or pass time between daytime markets and midnight Cathar": "Herstel volledige LP, luister naar kampvuurgesprekken van je metgezellen, of laat de tijd verstrijken tussen dagmarkten en middernachtelijke Kathaarse",
+    "vigils.": "waken.",
+    "Weapon": "Wapen",
+    "Armor": "Pantser",
+    "Relic": "Relikwie",
+    "Ring": "Zegelring",
+    "Pack Howl": "Roedelgehuil",
+    "Hamstring Bite": "Peesbeet",
+    "Throat Pounce": "Keelsprong",
+    "Bristle Hide": "Borstelhuid",
+    "Tusk Thrust": "Slagtandstoot",
+    "Earth-Shaker Bash": "Aardbevingsram",
+    "Scurrying Dodge": "Wegschietende ontwijking",
+    "Septic Gnaw": "Rottende knaagbeet",
+    "Blight Spittle": "Pestspuug",
+    "Silk Spit": "Zijdespuug",
+    "Venom Fang": "Giftand",
+    "Spinneret Web-Trap": "Spinwebval",
+    "Bone-Rattling Roar": "Merg-en-beenbrul",
+    "Rending Maul": "Verscheurende klauwslag",
+    "Cleaving Sweep": "Klievende zwaai",
+    "Dirty Sand & Smoke": "Zand in de ogen & Rook",
+    "Billhook Slash": "Hellebaardhouw",
+    "Buckler Riposte": "Beukelaar-tegenstoot",
+    "Quarrel Mark": "Kruisboogmerk",
+    "Pavise Quarrel": "Pavese-bout",
+    "Pinning Quarrel": "Vastpinnende bout",
+    "Poacher's Snare": "Stropersstrik",
+    "Pitch-Oil Flask": "Pekoliefles",
+    "Hearth-Fire Brand": "Haardvuurbrandmerk",
+    "Ashen Zeal": "Asgrijze geestdrift",
+    "Unweave Ward": "Bescherming ontrafelen",
+    "Blight-Thorn Hex": "Doornpestvloek",
+    "Black-Ember Nova": "Zwarte-Gloednova",
+    "Siphon Mend": "Levenszuigend herstel",
+    "Drowning Mist": "Verstikkende nevel",
+    "Glacial Grasp": "IJzige greep",
+    "Rime-Frost Squall": "Rijpstormvlaag",
+    "Legion Shield-Wall": "Legioen-schildmuur",
+    "Armor-Piercing Pick": "Pantserbrekende houweel",
+    "Vein-Cracker Slam": "Aderbrekerslag",
+    "Blood-Frenzy Stalk": "Bloedroes-sluipjacht",
+    "Ravenous Claw": "Gulzige klauw",
+    "Carrion Feast": "Aasfeest",
+    "Dirge Benediction": "Doodszang-zegen",
+    "Ashen Censer": "Asgrijs wierookvat",
+    "Corrupted Vespers": "Bedorven vespers",
+    "Petrifying Glare": "Verstenende blik",
+    "Granite Talon": "Granietklauw",
+    "Cloister Wing-Gale": "Kloostervleugelstorm",
+    "Astrolabe Breach": "Astrolabium-bres",
+    "Hearth-Pyre Bolt": "Haardbrandstapel-schot",
+    "Seventh-Beacon Flare": "Zevende-Bakenflits",
+    "Harmonic Re-Ward": "Harmonische herzegening",
+    "Crook Snare": "Herderstaf-strik",
+    "Ashen Crook Reap": "Asgrijze stafmaai",
+    "Black-Hearth Tempest": "Zwarte-Haardstorm",
+    "Antler Gore": "Geweistoot",
+    "Crag Headbutt": "Rotskopstoot",
+    "Flock Bark": "Kuddegeblaf",
+    "Heel Nip": "Hielhap",
+    "Woodland Bite": "Woudbeet",
+    "Hostile Strike": "Vijandelijke slag",
+    "Hostile Shot": "Vijandelijk schot",
+    "🌑 Crook & Tempest": "🌑 Staf & Storm",
+    "Enemy Snare": "Vijandelijke strik",
+    "Enemy Caltrops": "Vijandelijke voetangels",
+    "Blazing Fire": "Laaiend vuur",
+    "Snare Trap": "Strikval",
+    "Caltrops": "Voetangels",
+    "Ring / Seal": "Ring / Zegel",
+    "Provision": "Proviand",
+    "Throwable": "Werpvoorwerp",
+    "Material": "Grondstof",
+    "Quest Item": "Queestevoorwerp",
+    "Common": "Gewoon",
+    "Uncommon": "Ongewoon",
+    "Rare": "Zeldzaam",
+    "Light": "Licht",
+    "Balanced": "Gebalanceerd",
+    "Heavy": "Zwaar",
+    "Empty": "Leeg",
+    "Unequip to Satchel": "Afdoen naar ransel",
+    "↩️ Unequip to Satchel": "↩️ Afdoen naar ransel",
+    "📥 Take to Satchel": "📥 In ransel stoppen",
+    "Take": "Pakken",
+    "Claim": "Opeisen",
+    "Equip": "Uitrusten",
+    "Quick Equip": "Snel uitrusten",
+    "✨ Take All": "✨ Alles pakken",
+    "Container Emptied": "Kist leeggemaakt",
+    "All spoils have been claimed. You can continue organizing your satchel or close this window.": "Alle buit is opgeëist. Je kunt je ransel verder ordenen of dit venster sluiten.",
+    "Drag items into your 4×8 satchel or gear slots, or click Take.": "Sleep voorwerpen naar je 4×8-ransel of uitrustingsvakken, of klik op Pakken.",
+    "Select or drag any item in your 4×8 satchel or equipment slots to inspect and equip it.": "Selecteer of sleep een voorwerp in je 4×8-ransel of uitrustingsvakken om het te bekijken en uit te rusten.",
+    "Coin purse tucked inside": "Geldbuidel erin verstopt",
+    "Parish Codex Entry": "Parochiecodex-invoer",
+    "Recovered Codex": "Teruggevonden codex",
+    "Searched Container": "Doorzochte kist",
+    "Emptied": "Leeggehaald",
+    "Sort": "Sorteren",
+    "Manual": "Handmatig",
+    "Rarity": "Zeldzaamheid",
+    "Type": "Soort",
+    "Value": "Waarde",
+    "Weight": "Gewicht",
+    "⚖️ Equipment Load": "⚖️ Uitrustingslast",
+    "ATK": "AANV",
+    "DEF": "VERD",
+    "SPD": "BEW",
+    "MAX HP": "MAX LP",
+    "REGEN": "HERSTEL",
+    "Out-of-combat HP recovery per second": "LP-herstel per seconde buiten gevecht",
+    "View 3-Band Resolve Skills": "Bekijk vastberadenheidsvaardigheden (3 standen)",
+    "I. High Vigor:": "I. Volle kracht:",
+    "II. Bloodied:": "II. Gewond:",
+    "III. Last Stand:": "III. Laatste verweer:",
+    "↻ Drag": "↻ Slepen",
+    "Drag to rotate hero": "Sleep om held te draaien",
+    "⚔️ Combat": "⚔️ Gevecht",
+    "🏕️ Relaxed": "🏕️ Ontspannen",
+    "Preview Relaxed Exploration vs. Combat Stance": "Wissel tussen ontspannen verkenningshouding en gevechtshouding",
+    "Empty slot:": "Leeg vak:",
+    "Equal base stats": "Gelijke basiswaarden",
+    "Cures Bleed": "Geneest bloeding",
+    "Cleanse All": "Alles zuiveren",
+    "Throw • Rng 5": "Werpen • Ber 5",
+    "In Container": "In kist",
+    "🎯 Use from the Combat action bar during skirmishes (Range 5).": "🎯 Gebruik via de gevechtsbalk tijdens schermutselingen (Bereik 5).",
+    "🔨 Bring to Master Guilhem's Forge or an Apothecary/Herbary to craft.": "🔨 Breng naar de smederij van meester Guilhem of een kruidenier om te smeden/brouwen.",
+    "📜 Key quest item carried in your company ledger.": "📜 Belangrijk queestevoorwerp, bewaard in de kroniek van je gezelschap.",
+    "📜 Parish Journal & Lore Codex": "📜 Parochiedagboek & Kennis-codex",
+    "⚖️ Tribunal & Ostals": "⚖️ Tribunaal & Ostals",
+    "🐺 Bestiary": "🐺 Bestiarium",
+    "✓ Completed": "✓ Voltooid",
+    "● Active": "● Actief",
+    "✨ New Bounty": "✨ Nieuwe premie",
+    "📋 Posted Bounty": "📋 Aangeplakte premie",
+    "The newly posted contracts below have been logged and highlighted in your Journal:": "De onderstaande nieuw aangeplakte contracten zijn genoteerd en gemarkeerd in je dagboek:",
+    "You have already logged these posted contracts — review their objectives below:": "Je hebt deze aangeplakte contracten al genoteerd — bekijk de doelen hieronder:",
+    "You have already logged these posted contracts — review the recalled testimony & your notes below:": "Je hebt deze aangeplakte contracten al genoteerd — bekijk de opgetekende getuigenissen en je aantekeningen hieronder:",
+    "No quests discovered yet. Speak with folk around Montaillou to begin your chronicle.": "Nog geen queesten ontdekt. Spreek met de bewoners rond Montaillou om je kroniek te beginnen.",
+    "💬 Recalled Testimony": "💬 Opgetekende getuigenis",
+    "No dialogues recorded for this quest yet — speak with folk nearby to gather leads.": "Nog geen gesprekken vastgelegd voor deze queeste — spreek met omwonenden om sporen te verzamelen.",
+    "Close Log": "Logboek sluiten",
+    "You": "Jij",
+    "No spoken testimony recorded yet — speak with folk nearby to gather leads.": "Nog geen gesproken getuigenis opgetekend — spreek met omwonenden om sporen te vinden.",
+    "✒️ Field Notes": "✒️ Veldnotities",
+    "✓ Saved in chronicle": "✓ Opgeslagen in kroniek",
+    "Write your own clues, names, directions, or reminders…": "Schrijf je eigen aanwijzingen, namen, richtingen of geheugensteuntjes…",
+    "Rewards:": "Beloningen:",
+    "⚖️ Bishop Jacques Fournier’s Tribunal of Pamiers": "⚖️ Tribunaal van Pamiers van bisschop Jacques Fournier",
+    "Unmasked Party": "Ontmaskerd gezelschap",
+    "🟡 Yellow-Cross Mantle Disguise Active (-50% Suspicion gain)": "🟡 Vermomming met Gele-Kruismantel actief (-50% verdenkingstoename)",
+    "🏠 Ostal Hearth Trust Across Pays d’Aillou": "🏠 Ostal-haardvertrouwen in Pays d’Aillou",
+    "✨ Cleansed": "✨ Gezuiverd",
+    "🔥 Cursed": "🔥 Vervloekt",
+    "Choose Permanent Blessing": "Kies een blijvende zegen",
+    "🔒 Undiscovered": "🔒 Onontdekt",
+    "Tactics:": "Tactiek:",
+    "🗺️ Pays d’Aillou, Montaillou & Valfoix": "🗺️ Pays d’Aillou, Montaillou en Valfoix",
+    "Overworld": "Bovenwereld",
+    "Underground Dungeon": "Ondergrondse kerker",
+    "📍 Here — Center": "📍 Hier — Centreren",
+    "🧭 Fast Travel →": "🧭 Snelreizen →",
+    "Your Company": "Jouw gezelschap",
+    "Hearth Dungeon": "Haardkerker",
+    "Cleansed Hearth": "Gezuiverde Haard",
+    "🍖 Pyrenean Hearth-Feast (25g)": "🍖 Pyrenees Haardmaal (25g)",
+    "🔨 3-Tier Forge": "🔨 3-Rangs Smederij",
+    "🧪 Herbal Brewing": "🧪 Kruidenbrouwen",
+    "💰 Sell All Surplus Common Gear": "💰 Alle overtollige gewone uitrusting verkopen",
+    "No sellable items in your satchel.": "Geen verkoopbare voorwerpen in je ransel.",
+    "Forge Materials:": "Smeedmaterialen:",
+    "Head": "Hoofd",
+    "Torso": "Borst",
+    "Cloak": "Mantel",
+    "Gloves": "Handschoenen",
+    "Legs": "Benen",
+    "Boots": "Laarzen",
+    "All": "Alles",
+    "⚔️ Weapons": "⚔️ Wapens",
+    "🛡️ Armor": "🛡️ Pantser",
+    "🧪 Supplies": "🧪 Voorraden",
+    "+1 Steel (60g) → +2 Silver-Inlaid (140g + 2 Ore) → +3 Hearth-Blessed (260g + 1 Ember) • Weapons +2 ATK/tier, Armor +1 DEF & +4 HP/tier": "+1 Staal (60g) → +2 Zilveringelegd (140g + 2 Erts) → +3 Haardgezegend (260g + 1 Gloed) • Wapens +2 AANV/rang, Pantser +1 VERD & +4 LP/rang",
+    "Weapons (+2 ATK/tier) & Torso (+1 DEF/+4 HP/tier): 60g → 140g+2 Ore → 260g+1 Ember • Other Armor Slots (+2 HP & DEF scaling): 30g → 70g+1 Ore → 130g+1 Ember": "Wapens (+2 AANV/rang) & Borst (+1 VERD/+4 LP/rang): 60g → 140g+2 Erts → 260g+1 Gloed • Overige pantserslots (+2 LP & VERD-groei): 30g → 70g+1 Erts → 130g+1 Gloed",
+    "MAX +3": "MAX. +3",
+    "🔨 +1 (60g)": "🔨 +1 (60g)",
+    "🔨 +2 (140g + 2 Ore)": "🔨 +2 (140g + 2 Erts)",
+    "🔨 +3 (260g + 1 Ember)": "🔨 +3 (260g + 1 Gloed)",
+    "🔨 +1 (30g)": "🔨 +1 (30g)",
+    "🔨 +2 (70g + 1 Ore)": "🔨 +2 (70g + 1 Erts)",
+    "🔨 +3 (130g + 1 Ember)": "🔨 +3 (130g + 1 Gloed)",
+    "Gathered Herbs:": "Geplukte kruiden:",
+    "🧪 Brew": "🧪 Brouwen",
+    "Fresh Spring": "Verse bron",
+    "✕ Step Back": "✕ Terugstappen",
+    "Drinker:": "Wie drinkt:",
+    "Clear cistern water from the Ariège limestone aquifer fills the West Quarter masonry well, a banded oak bucket swaying from its iron windlass.": "Helder putwater uit de kalksteenlaag van de Ariège vult de gemetselde put van het Westkwartier; een eiken emmer met ijzeren banden bungelt aan de lier.",
+    "Ice-cold mountain spring water drawn from deep beneath the Pyrenean crag glints inside the mossy stone curb.": "IJskoud bergbronwater, opgeweld uit de diepte onder de Pyreneese rotswand, glinstert binnen de bemoste stenen putrand.",
+    "🚪 Return to the Dungeon Entrance?": "🚪 Terugkeren naar de kerkeringang?",
+    "The Hearth-Stone's warmth steadies the way back. Would you like to fast-travel straight outside the dungeon entrance, or remain inside to keep exploring?": "De warmte van de Haardsteen wijst de veilige weg terug. Wil je direct naar buiten bij de kerkeringang snelreizen, of binnen blijven om verder te verkennen?",
+    "🕯️ Stay in Dungeon": "🕯️ In kerker blijven",
+    "🚪 Return to Entrance": "🚪 Terug naar ingang",
+    "🔥 Choose a Permanent Party Blessing": "🔥 Kies een blijvende groepszegen",
+    "Select Permanent Perk →": "Blijvende zegen kiezen →",
+    "Skirmish Won": "Schermutseling gewonnen",
+    "⚔️ Victory on the Tabletop!": "⚔️ Overwinning op het speelbord!",
+    "Spoils Recovered": "Buit veiliggesteld",
+    "Continue →": "Doorgaan →",
+    "MAX": "MAX.",
+    "Climax of Montaillou": "Climax van Montaillou",
+    "🔥 The Seven Hearths Rekindled": "🔥 De Zeven Haarden Herontstoken",
+    "🌑 Sovereign of the Black Ember": "🌑 Heerser van de Zwarte Gloed",
+    "⚔️ The Hollow Shepherd Vanquished!": "⚔️ De Holle Herder Verslagen!",
+    "The wicker colossus collapses in a shower of violet sparks before the Seventh-Hearth Obelisk. Beneath the hilltop Château de Montaillou, the ley-lines of the Pyrenees pulse awaiting your hand. Choose the fate of Montaillou:": "De gevlochten kolos stort in een regen van paarse vonken ineen voor de Obelisk van de Zevende Haard. Onder de heuvelburcht Château de Montaillou pulseren de leylijnen van de Pyreneeën in afwachting van jouw hand. Kies het lot van Montaillou:",
+    "☀️ Rekindle the Seven Hearths": "☀️ De Zeven Haarden herontsteken",
+    "Invert the Coven's ritual with Montaillou's Parish Seal, purifying every valley stone and restoring warmth to the Pyrenees.": "Keer het ritueel van de kring om met het Parochiezegel van Montaillou, zuiver elke steen in de vallei en breng de warmte terug in de Pyreneeën.",
+    "🌑 Claim the Black Ember": "🌑 De Zwarte Gloed opeisen",
+    "Seize the ancient pre-Roman conduit for your own company, commanding the mountain's hidden ley-power from the Château throne.": "Grijp de oeroude voor-Romeinse krachtader voor je eigen gezelschap en heers over de verborgen bergkracht vanaf de troon van het Château.",
+    "Golden fire races outward from the Sunken Crypt along all seven ley-lines. Above in Montaillou, Father Bernard rings the parish bell as snow melts from the eaves and every hearth burns warm once more.": "Gouden vuur schiet vanuit de Verzonken Crypte langs alle zeven leylijnen naar buiten. Boven in Montaillou luidt pastoor Bernard de parochieklok terwijl de sneeuw van de dakranden smelt en elke haard weer warm brandt.",
+    "Violet-gold fire coils around your gauntlet as the Seven Hearths bow to a new master. From Valfoix to the high snowline, the Pyrenees will remember the night Montaillou changed hands.": "Paarsgouden vuur kronkelt om je strijdhandschoen terwijl de Zeven Haarden buigen voor een nieuwe meester. Van Valfoix tot aan de hoge sneeuwgrens zullen de Pyreneeën zich de nacht herinneren waarop Montaillou van meester wisselde.",
+    "📜 Chronicle Summary": "📜 Samenvatting van de kroniek",
+    "🗺️ Continue Post-Game Exploration": "🗺️ Verder verkennen na het einde",
+    "⚔️ New Company": "⚔️ Nieuw gezelschap",
+    "✕ Continue Exploring": "✕ Verder verkennen",
+    "🔥 Hearth Camp, Time & Pyrenean Professions": "🔥 Haardkamp, Tijd & Pyreneese Ambachten",
+    "🏕️ Rest & Pyrenean Timekeeping": "🏕️ Rusten & Pyreneese Tijdrekening",
+    "🔥 Rest by Hearth (Full Heal)": "🔥 Rusten bij de haard (Volledig herstel)",
+    "☀️ Wait Until Dawn (07:30)": "☀️ Wachten tot dageraad (07:30)",
+    "🌙 Wait Until Nightfall (21:30)": "🌙 Wachten tot het invallen van de nacht (21:30)",
+    "🔨 Craft": "🔨 Maken",
+    "Master": "Meester",
+    "⚙️ Settings & Chronicles": "⚙️ Instellingen & Kronieken",
+    "Live preview — middle-drag to rotate, Shift+drag to pan, scroll to zoom": "Direct voorbeeld — middelklik-slepen om te draaien, Shift+slepen om te verschuiven, scrollen om te zoomen",
+    "Changes apply immediately and save automatically": "Wijzigingen worden direct toegepast en automatisch opgeslagen",
+    "☀️ Lighting": "☀️ Belichting",
+    "🌿 Ground": "🌿 Bodem",
+    "🌲 Trees": "🌲 Bomen",
+    "🪨 Rocks & Cliffs": "🪨 Rotsen & Kliffen",
+    "🌊 Water": "🌊 Waterloop",
+    "🎨 Display": "🎨 Weergave",
+    "🎻 Audio": "🎻 Geluid",
+    "💾 Saves": "💾 Opslag",
+    "🌐 Language / Chronicle Tongue (c. 1300)": "🌐 Taal / Kroniektaal (ca. 1300)",
+    "🌐 Tongue:": "🌐 Taal:",
+    "✓ Active Tongue": "✓ Actieve taal",
+    "Click to Apply": "Klik om toe te passen",
+    "✓ Active Theme": "✓ Actief thema",
+    "🎨 Interface Theme": "🎨 Interfacethema",
+    "Variant B • Default": "Stijl B • Standaard",
+    "Obsidian & Hearth Ember": "Obsidiaan & Haardgloed",
+    "Dark Pyrenean basalt glass panels with warm amber & ember gold highlights.": "Donkere Pyreneese basaltglaspanelen met warme barnsteen- en haardgoudaccenten.",
+    "Variant A": "Stijl A",
+    "Illuminated Parchment & Brass": "Verlucht Perkament & Messing",
+    "Warm manuscript vellum panels with chestnut ink and burnished brass borders.": "Warme perkamentpanelen met kastanjebruine inkt en gepolijste messingranden.",
+    "Variant C": "Stijl C",
+    "Minimalist Floating HUD": "Minimalistische Zwevende HUD",
+    "Translucent slate-glass HUD maximizing the full-bleed 3D Pyrenean diorama.": "Doorzichtige leisteenglas-HUD die het 3D-Pyreneeëndiorama maximaal zichtbaar houdt.",
+    "🌄 World, Visuals & Combat": "🌄 Wereld, Beeld & Gevecht",
+    "Graphics:": "Grafisch:",
+    "⚡ Performance": "⚡ Prestatie",
+    "⚖️ Balanced": "⚖️ Gebalanceerd",
+    "✨ Ultra (GTAO + Bloom)": "✨ Ultra (GTAO + Gloed)",
+    "Lighting:": "Belichting:",
+    "🎛️ Custom Sliders →": "🎛️ Eigen regelaars →",
+    "Ground:": "Bodem:",
+    "🌿 Mix Surfaces →": "🌿 Ondergronden mengen →",
+    "Water:": "Waterloop:",
+    "🌊 Tune Water →": "🌊 Water afstellen →",
+    "Rocks:": "Rotsen:",
+    "🪨 Tune Rocks →": "🪨 Rotsen afstellen →",
+    "Trees:": "Bomen:",
+    "🌲 Tune Trees →": "🌲 Bomen afstellen →",
+    "Exploration Tile Grid": "Verkenningsraster",
+    "Show Movement Path": "Looproute tonen",
+    "Alpine Snow Flurries": "Alpiene sneeuwvlagen",
+    "Street-View Camera": "Straatniveau-camera",
+    "Recenter Camera on Move": "Camera centreren bij bewegen",
+    "Dynamic Shadows": "Dynamische schaduwen",
+    "Hide Skills on Cooldown": "Vaardigheden op afkoeltijd verbergen",
+    "Ambient Soundscapes": "Omgevingsgeluiden",
+    "☀️ Lighting Style": "☀️ Belichtingsstijl",
+    "↺ Reset": "↺ Herstellen",
+    "↺ Reset Default": "↺ Standaard herstellen",
+    "Tone Mapping": "Tintkartering",
+    "Neutral (Vivid)": "Neutraal (Levendig)",
+    "AgX (Soft)": "AgX (Zacht)",
+    "ACES (Contrast)": "ACES (Hoog contrast)",
+    "Tactical grid always shows during combat": "Tactisch raster is altijd zichtbaar tijdens gevechten",
+    "🌿 Ground Textures (Debug)": "🌿 Bodemtexturen (Test)",
+    "Surface Micro-Detail & Anti-Tiling": "Oppervlakte-microdetail & anti-herhaling",
+    "Applies to procedural ground surfaces (Classic tiles stay unchanged)": "Geldt voor procedurele bodemlagen (klassieke tegels blijven ongewijzigd)",
+    "Changes hot-swap instantly on live terrain": "Wijzigingen worden direct op het actieve terrein toegepast",
+    "🌲 Tree & Bark Texture Set": "🌲 Boom- & Schorstexturen",
+    "Changes hot-swap live in 0 ms across all conifers, broadleaves & tree bark": "Wijzigingen worden direct in 0 ms toegepast op alle naaldbomen, loofbomen en schors",
+    "🪨 Rock Shading & Blending Style": "🪨 Rotsschaduwing & Overgangsstijl",
+    "🏔️ High Mountains & Foothills": "🏔️ Hooggebergte & Voorgebergte",
+    "Altitude y ≥ 44m & pine slopes": "Hoogte y ≥ 44m & dennenhellingen",
+    "🗺️ Regional Geology & Stone Palette": "🗺️ Regionale Geologie & Steenpalet",
+    "Stone color & fracture preset": "Voorinstelling voor steenkleur en breuklijnen",
+    "🌊 Water & Rivers": "🌊 Water & Rivieren",
+    "Changes hot-swap live in 0 ms across rivers, canals & waterfalls": "Wijzigingen worden direct in 0 ms toegepast op rivieren, kanalen en watervallen",
+    "Riverbed Cobbles": "Rivierbedding-keien",
+    "Wet Shoreline Collar": "Natte oeverrand",
+    "Bridge & Rock Wakes": "Kielzog bij bruggen & rotsen",
+    "3D Curved Waterfalls": "Gebogen 3D-watervallen",
+    "🪨 Classic (Default)": "🪨 Klassiek (Standaard)",
+    "🍂 Default (Autumn + Classic Cobbles)": "🍂 Standaard (Herfst + Klassieke Kasseien)",
+    "Default Montaillou ground styling: Golden Autumn Heath turf, leaf-verge trails & harvest fields with Classic town cobbles & castle flagstones.": "Standaard grondstijl van Montaillou: Gouden Herfstheide-gras, bospaden met herfstblad en oogstvelden met klassieke dorpskasseien en burchtplavuizen.",
+    "Brightness (Exposure)": "Helderheid (Belichting)",
+    "Overall image brightness & luminance": "Algemene beeldhelderheid en lichtsterkte",
+    "Sun Key Strength": "Zonlichtsterkte",
+    "Direct sunlight intensity & crispness": "Intensiteit en scherpte van direct zonlicht",
+    "Shadow Fill (Ambient)": "Schaduwopvulling (Omgevingslicht)",
+    "Lifts dark shadows on cloaks, roofs & forests": "Licht donkere schaduwen op mantels, daken en bossen op",
+    "Cool Opposite Fill": "Koel tegenlicht",
+    "Skylight illuminating the shadow side": "Hemellicht dat de schaduwzijde verlicht",
+    "Rim Light (Edge Pop)": "Randlicht (Contouren)",
+    "3-point studio edge light behind miniatures": "3-punts studiorandlicht achter miniaturen",
+    "Sun Warmth": "Zonnewarmte",
+    "0% crisp daylight → 100% golden amber": "0% helder daglicht → 100% gouden barnsteen",
+    "Sun Elevation": "Zonnehoogte",
+    "Low dramatic shadows → high overhead tabletop": "Lage dramatische schaduwen → hoog bovenlicht op het speelbord",
+    "Miniature Pop (Heroes)": "Miniatuurlicht (Helden)",
+    "Brightens party, NPCs & enemies off the floor": "Laat gezelschap, NPC’s en vijanden helderder uitkomen boven de vloer",
+    "Lantern & Window Glow": "Lantaarn- & Raamgloed",
+    "Glow strength on windows, lamps & braziers": "Gloedsterkte van ramen, lampen en vuurkorven",
+    "Atmospheric Mist": "Atmosferische nevel",
+    "Distant Pyrenean horizon haze": "Verre nevel aan de Pyreneese horizon",
+    "Rock Mass Scale": "Schaal van rotsblokken",
+    "Overall size of primary cliff rock blocks": "Algemene grootte van de voornaamste klifrotsblokken",
+    "Packing Density": "Pakkingdichtheid",
+    "Overlap & count of rock blocks across faces": "Overlap en aantal rotsblokken over de wanden",
+    "3D Relief / Overhang": "3D-reliëf / Overhang",
+    "How boldly rock crags jut out from cliff slopes": "Hoe sterk rotspunten uit klifhellingen steken",
+    "Fracture Angularity": "Breukhoekigheid",
+    "Low = granite boulders → High = chiseled karst/slate": "Laag = granietblokken → Hoog = gekloofde karst/leisteen",
+    "Strata Bedding Ledges": "Gelaagde rotsrichels",
+    "Strength of continuous geological rock layers": "Sterkte van doorlopende geologische gesteentelagen",
+    "Strata Dip Angle": "Hellingshoek van lagen",
+    "Tilts geological bedding planes across cliff walls": "Kantelt geologische laagvlakken langs klifwanden",
+    "Vertical Fissures": "Verticale spleten",
+    "Depth of vertical joint cracks & cliff clefts": "Diepte van verticale krimpscheuren en klifspleten",
+    "Cliff-Toe Talus Scree": "Puinhelling aan klifvoet",
+    "Fallen boulders nestled along the foot of cliffs": "Gevallen rotsblokken langs de voet van de kliffen",
+    "Top-Shelf Moss & Snow": "Mos & sneeuw op richeltoppen",
+    "Turf/moss/snow caps on upward rock ledges": "Gras-, mos- en sneeuwkappen op vlakke rotsrichels",
+    "Min Cliff Slope": "Min. klifhelling",
+    "Slope cutoff for selecting terrain faces as rock cliffs": "Hellingdrempel om terreinvlakken als rotsklif te markeren",
+    "Current Flow Speed": "Stroomsnelheid",
+    "Speed of animated river ripples & stream currents": "Snelheid van bewegende rivierkabbeling en stroming",
+    "Shore & Rapids Foam": "Oever- & Stroomversnellingsschuim",
+    "Strength of bank foam, rapids & waterfall froth": "Sterkte van oeverschuim, stroomversnellingen en watervalschuim",
+    "Sky & Sun Reflections": "Lucht- & Zonweerspiegeling",
+    "Fresnel sky reflections & water specular glints": "Fresnel-luchtreflecties en glinstering op het water",
+    "Shallows Clarity": "Helderheid van ondiepten",
+    "Transparency over riverbed cobbles near shallow banks": "Doorzichtigheid boven rivierkeien bij ondiepe oevers",
+    "Leaf & Bough Contrast": "Blad- & Takcontrast",
+    "Crispness of leaf clusters, pine bough shingles & bark grain": "Scherpte van bladtrossen, dennentakken en schorsnerf",
+    "Cluster & Bough Scale": "Loof- & Takschaal",
+    "Larger foliage clusters & pine tiers stay bold when zoomed out": "Grotere looftrossen en dennenlagen blijven krachtig bij uitzoomen",
+    "Ground Palette Harmony": "Kleurharmonie met bodem",
+    "0% raw original colors → 100% harmonized Pyrenean/Autumn tones": "0% rauwe oorspronkelijke kleuren → 100% afgestemde Pyreneese herfsttinten",
+    "3D Relief & Canopy AO": "3D-reliëf & Kruinschaduw",
+    "Depth of leaf/facet bump relief, crown shadow & bark furrows": "Diepte van bladreliëf, kroonschaduw en schorsgroeven",
+    "✓ Auto-Region Music": "✓ Automatische regiomuziek",
+    "Manual Track Lock": "Nummer handmatig vastzetten",
+    "🔇 Unmute Music": "🔇 Muziek aanzetten",
+    "🔊 Mute Music": "🔊 Muziek dempen",
+    "Select any track below to audition, or enable Auto-Region Music.": "Kies hieronder een nummer om te beluisteren, of schakel Automatische regiomuziek in.",
+    "Music Volume:": "Muziekvolume:",
+    "SFX Volume:": "Effectvolume:",
+    "💾 Chronicle Save Slots (Auto-Save Enabled)": "💾 Kroniek-opslagvakken (Automatisch opslaan aan)",
+    "📤 Export Save JSON": "📤 Opslag-JSON exporteren",
+    "📥 Import Save JSON": "📥 Opslag-JSON importeren",
+    "🛡️ Return to Party Select": "🛡️ Terug naar gezelschapskeuze",
+    "No chronicle recorded yet.": "Nog geen kroniek opgeslagen.",
+    "💾 Save": "💾 Opslaan",
+    "📖 Load": "📖 Laden",
+    "Exported Chronicle JSON!": "Kroniek-JSON geëxporteerd!",
+    "Chronicle imported successfully!": "Kroniek succesvol geïmporteerd!",
+    "Invalid Chronicle JSON format.": "Ongeldig Kroniek-JSON-formaat.",
+    "No surplus common gear in satchel.": "Geen overtollige gewone uitrusting in je ransel.",
+    "Cannot find a walkable path to that bench.": "Kan geen begaanbaar pad naar die bank vinden.",
+    "Cannot find a walkable path there.": "Kan daar geen begaanbaar pad naartoe vinden.",
+    "🔥 You kindle the ancient Crypt Brazier — warm hearth-light fills the nave!": "🔥 Je ontsteekt de oude Cryptevuurkorf — warm haardlicht vult het gewelf!",
+    "The Hollow Shepherd guards the Convergence Obelisk! Vanquish it first!": "De Holle Herder bewaakt de Convergentie-obelisk! Versla hem eerst!",
+    "This strongbox has already been emptied.": "Deze geldkist is al leeggehaald.",
+    "Returned to the Pyrenean surface.": "Teruggekeerd aan het Pyreneese daglicht.",
+    "⚔️ Ambushed by nearby hostiles!": "⚔️ In een hinderlaag gelopen van nabije vijanden!",
+    "🔥 All 7 Hearth-Stones cleansed! The ley-lines converge behind Château de Montaillou — the hidden Sunken Crypt has unsealed!": "🔥 Alle 7 Haardstenen zijn gezuiverd! De leylijnen komen samen achter Château de Montaillou — de verborgen Verzonken Crypte is ontzegeld!",
+    "🌙 Night Curfew falls over Pays d’Aillou — stalls shutter and secret foganhas stir.": "🌙 De avondklok valt over Pays d’Aillou — kramen sluiten en geheime foganhas ontwaken.",
+    "🌅 Morning light breaks over Montaillou and the high passes.": "🌅 Het ochtendlicht breekt aan boven Montaillou en de hoge passen.",
+    "🪨 Collapsed Château Masonry — Click to Inspect": "🪨 Ingestort metselwerk van het Château — Klik om te bekijken",
+    "Collapsed Château Masonry": "Ingestort metselwerk van het Château",
+    "🌐 Language / Chronicle Tongue": "🌐 Taal / Kroniektaal"
+  },
+  "patterns": [
+    [
+      "^Selected Company \\((\\d+)/3\\):$",
+      "Gekozen Gezelschap (@1/3):"
+    ],
+    [
+      "^Handcrafted 960×960 Pays d’Aillou & Haute-Ariège • 16 Historical & Mythic Regions • Theme: (.+)$",
+      "Handgemaakte 960×960 Pays d’Aillou & Haute-Ariège • 16 Historische & Mythische Streken • Thema: @1"
+    ],
+    [
+      "^⚡ FREE: (.+)$",
+      "⚡ GRATIS: $1"
+    ],
+    [
+      "^Inside • (.+)$",
+      "Binnen • $1"
+    ],
+    [
+      "^Hearths (\\d+)/7$",
+      "Haarden @1/7"
+    ],
+    [
+      "^Lv(\\d+) \\(MAX\\)$",
+      "Niv @1 (MAX.)"
+    ],
+    [
+      "^Lv(\\d+) • (\\d+)/(\\d+) XP$",
+      "Niv @1 • @2/@3 EP"
+    ],
+    [
+      "^Lv(\\d+)$",
+      "Niv @1"
+    ],
+    [
+      "^Lv (\\d+)$",
+      "Niv @1"
+    ],
+    [
+      "^(.+?) Lv (\\d+)$",
+      "$1 Niv @2"
+    ],
+    [
+      "^(\\d+)/(\\d+) HP$",
+      "@1/@2 LP"
+    ],
+    [
+      "^Now Playing: (.+)$",
+      "Nu te horen: $1"
+    ],
+    [
+      "^Recenter Camera on Move: (ON|OFF) \\(Click to toggle\\)$",
+      "Camera centreren bij bewegen: @1 (Klik om te wisselen)"
+    ],
+    [
+      "^Inquisition Suspicion: (.+?) — (.+?) \\(Click for Tribunal & Ostals\\)$",
+      "Inquisitieverdenking: $1 — $2 (Klik voor Tribunaal & Ostals)"
+    ],
+    [
+      "^(.+?) — Market stalls shuttered; secret foganhos active \\(Click for Camp & Time\\)$",
+      "$1 — Marktkramen gesloten; geheime foganhas actief (Klik voor Kamp & Tijd)"
+    ],
+    [
+      "^(.+?) \\(Click for Camp & Time\\)$",
+      "$1 (Klik voor Kamp & Tijd)"
+    ],
+    [
+      "^🛡️ (.+?) \\(Sitting — Click to Stand\\)$",
+      "🛡️ $1 (Zittend — Klik om op te staan)"
+    ],
+    [
+      "^🛡️ (.+?) \\(Sitting — Click to Select\\)$",
+      "🛡️ $1 (Zittend — Klik om te kiezen)"
+    ],
+    [
+      "^🛡️ (.+?) \\(Selected\\)$",
+      "🛡️ $1 (Gekozen)"
+    ],
+    [
+      "^🛡️ (.+?) — Click to Select$",
+      "🛡️ $1 — Klik om te kiezen"
+    ],
+    [
+      "^🪑 (.+?) \\(Sitting — Click to Stand\\)$",
+      "🪑 $1 (Zittend — Klik om op te staan)"
+    ],
+    [
+      "^🪑 (.+?) \\((.+?) — Click to Sit\\)$",
+      "🪑 $1 ($2 — Klik om te gaan zitten)"
+    ],
+    [
+      "^🪣 (.+?) — Click to Drink / Interact$",
+      "🪣 $1 — Klik om te drinken / gebruiken"
+    ],
+    [
+      "^🛒 (.+?) — Click to Browse Wares$",
+      "🛒 $1 — Klik om koopwaar te bekijken"
+    ],
+    [
+      "^🪧 (.+?) — Click to Chart Routes / Fast Travel$",
+      "🪧 $1 — Klik voor routes / snelreizen"
+    ],
+    [
+      "^📖 (.+?) \\(Read — Click to Open in Journal\\)$",
+      "📖 $1 (Gelezen — Klik om in dagboek te openen)"
+    ],
+    [
+      "^📖 (.+?) — Click to Take Book$",
+      "📖 $1 — Klik om boek mee te nemen"
+    ],
+    [
+      "^🔍 (.+?) \\(Searched — Click to Inspect\\)$",
+      "🔍 $1 (Doorzocht — Klik om te bekijken)"
+    ],
+    [
+      "^🔍 (.+?) \\(Items Remaining — Click to Loot\\)$",
+      "🔍 $1 (Nog voorwerpen — Klik om te plunderen)"
+    ],
+    [
+      "^🔍 (.+?) — Click to Search$",
+      "🔍 $1 — Klik om te doorzoeken"
+    ],
+    [
+      "^🕯️ (.+?) — Click to Inspect$",
+      "🕯️ $1 — Klik om te bekijken"
+    ],
+    [
+      "^📋 (.+?) — Click to Read Bounties$",
+      "📋 $1 — Klik om premies te lezen"
+    ],
+    [
+      "^(.+?) — Click to Interact$",
+      "$1 — Klik om te gebruiken"
+    ],
+    [
+      "^💬 (.+?) — Click to Speak$",
+      "💬 $1 — Klik om te spreken"
+    ],
+    [
+      "^⚔️ (.+?) — Click to Engage$",
+      "⚔️ $1 — Klik om de strijd aan te gaan"
+    ],
+    [
+      "^⚔️ (.+?) — Click to Attack$",
+      "⚔️ $1 — Klik om aan te vallen"
+    ],
+    [
+      "^🔥 Hearth-Stone #(\\d+) \\(Cleansed\\)$",
+      "🔥 Haardsteen #@1 (Gezuiverd)"
+    ],
+    [
+      "^🔥 Hearth-Stone #(\\d+) \\(Click to Cleanse\\)$",
+      "🔥 Haardsteen #@1 (Klik om te zuiveren)"
+    ],
+    [
+      "^📦 (.+?) \\(Empty\\)$",
+      "📦 $1 (Leeg)"
+    ],
+    [
+      "^📦 (.+?) \\(Items Remaining — Click to Loot\\)$",
+      "📦 $1 (Nog voorwerpen — Klik om te pakken)"
+    ],
+    [
+      "^📦 (.+?) — Click to Loot$",
+      "📦 $1 — Klik om te openen"
+    ],
+    [
+      "^🚪 (.+?) — Click to Exit$",
+      "🚪 $1 — Klik om te verlaten"
+    ],
+    [
+      "^🚪 (.+?) — Click to Enter$",
+      "🚪 $1 — Klik om binnen te gaan"
+    ],
+    [
+      "^Exit to (.+)$",
+      "Naar buiten: $1"
+    ],
+    [
+      "^📜 Quest Started: (.+)$",
+      "📜 Queeste begonnen: $1"
+    ],
+    [
+      "^✅ Quest Completed: (.+?) \\(\\+(\\d+) XP, \\+(\\d+)g\\)$",
+      "✅ Queeste voltooid: $1 (+@2 EP, +@3g)"
+    ],
+    [
+      "^Discovered: (.+)$",
+      "Ontdekt: $1"
+    ],
+    [
+      "^Arrived at (.+)$",
+      "Aangekomen bij $1"
+    ],
+    [
+      "^🚪 Entered (.+)\\.$",
+      "🚪 $1 binnengegaan."
+    ],
+    [
+      "^Descended into (.+)\\.$",
+      "Afgedaald in $1."
+    ],
+    [
+      "^Stepped back outside into (.+)\\.$",
+      "Weer naar buiten gestapt in $1."
+    ],
+    [
+      "^(.+?) stands up\\.$",
+      "$1 staat op."
+    ],
+    [
+      "^(.+?) selected\\.$",
+      "$1 gekozen."
+    ],
+    [
+      "^🪑 (.+?) sits on the (.+)\\.$",
+      "🪑 $1 gaat zitten op $2."
+    ],
+    [
+      "^🌙 (.+?) is shuttered for night curfew \\(until 06:00\\)\\. Rest until dawn or seek indoor hearths!$",
+      "🌙 $1 is gesloten wegens de avondklok (tot 06:00). Rust tot zonsopgang of zoek haarden binnenshuis!"
+    ],
+    [
+      "^🪧 Read (.+?) — Pyrenean routes charted on your World Map\\.$",
+      "🪧 $1 gelezen — Pyreneese routes zijn op je wereldkaart ingetekend."
+    ],
+    [
+      "^You already searched the (.+)\\.$",
+      "Je hebt $1 al doorzocht."
+    ],
+    [
+      "^🔍 Searched (.+?): empty\\.$",
+      "🔍 $1 doorzocht: leeg."
+    ],
+    [
+      "^🕯️ (.+?): (.+)$",
+      "🕯️ $1: $2"
+    ],
+    [
+      "^Hearth-Stone #(\\d+) already shines pure\\.$",
+      "Haardsteen #@1 straalt al zuiver."
+    ],
+    [
+      "^Defeat the (\\d+) guardian\\(s\\) defending Hearth-Stone #(\\d+) first!$",
+      "Versla eerst de @1 bewaker(s) die Haardsteen #@2 verdedigen!"
+    ],
+    [
+      "^Collapsed dry-stone rubble chokes a cleft behind the Château\\. Cleanse all 7 Hearth-Stones to break its seal \\((\\d+)/7\\)\\.$",
+      "Ingestort stapelsteenpuin verspert een kloof achter het Château. Zuiver alle 7 Haardstenen om het zegel te verbreken (@1/7)."
+    ],
+    [
+      "^Cleanse all 7 Hearth-Stones to unseal the Montaillou Sunken Catacombs \\((\\d+)/7\\)\\.$",
+      "Zuiver alle 7 Haardstenen om de Verzonken Catacomben van Montaillou te ontzegelen (@1/7)."
+    ],
+    [
+      "^🔥 Hearth-Stone #(\\d+) Cleansed! \\((\\d+)/7\\)$",
+      "🔥 Haardsteen #@1 gezuiverd! (@2/7)"
+    ],
+    [
+      "^📖 Codex Unlocked: (.+)$",
+      "📖 Codex ontgrendeld: $1"
+    ],
+    [
+      "^🔍 New Clue: (.+)$",
+      "🔍 Nieuwe aanwijzing: $1"
+    ],
+    [
+      "^All (\\d+) books unlocked for reading!$",
+      "Alle @1 boeken zijn ontgrendeld om te lezen!"
+    ],
+    [
+      "^Chronicle saved to Slot (\\d+)\\.$",
+      "Kroniek opgeslagen in vak @1."
+    ],
+    [
+      "^Cleared Chronicle Slot (\\d+)\\.$",
+      "Kroniekvak @1 gewist."
+    ],
+    [
+      "^Took (.+?) into satchel\\.$",
+      "$1 in je ransel gestopt."
+    ],
+    [
+      "^Need (\\d+)g \\(you have (\\d+)g\\)\\.$",
+      "Je hebt @1g nodig (je hebt @2g)."
+    ],
+    [
+      "^Purchased (.+?) for (\\d+)g\\.$",
+      "$1 gekocht voor @2g."
+    ],
+    [
+      "^Sold (.+?) for \\+(\\d+)g\\.$",
+      "$1 verkocht voor +@2g."
+    ],
+    [
+      "^Sold (\\d+) surplus common gear item\\(s\\) for \\+(\\d+)g!$",
+      "@1 overtollig(e) gewoon/gewone uitrustingsstuk(ken) verkocht voor +@2g!"
+    ],
+    [
+      "^(.+?) is already \\+3 Hearth-Blessed!$",
+      "$1 is al +3 Haardgezegend!"
+    ],
+    [
+      "^Tempering \\+(\\d+) requires (\\d+)g\\.$",
+      "Harden naar +@1 kost @2g."
+    ],
+    [
+      "^Need (\\d+)× (.+?) for \\+(\\d+) Tempering!$",
+      "Je hebt @1× $2 nodig voor +@3 harden!"
+    ],
+    [
+      "^Forged (.+?) \\+(\\d+) \\((.+?)\\)!$",
+      "$1 gesmeed naar +@2 ($3)!"
+    ],
+    [
+      "^(.+?) unequipped (.+)\\.$",
+      "$1 deed $2 af."
+    ],
+    [
+      "^💰 Took \\+(\\d+) silver deniers from (.+)\\.$",
+      "💰 +@1 zilveren deniers gepakt uit $2."
+    ],
+    [
+      "^Taken: (\\d+× )?(.+)\\.$",
+      "Gepakt: @1$2."
+    ],
+    [
+      "^📦 Looted (.+?): (.+)\\.$",
+      "📦 Geplunderd uit $1: $2."
+    ],
+    [
+      "^✨ (.+?) reached Level (\\d+)!$",
+      "✨ $1 bereikte niveau @2!"
+    ],
+    [
+      "^Requires (.+?) Lv (\\d+)\\.$",
+      "Vereist $1 niv @2."
+    ],
+    [
+      "^Need (\\d+)g to craft (.+)\\.$",
+      "Je hebt @1g nodig om $2 te maken."
+    ],
+    [
+      "^Missing (\\d+)× (.+)\\.$",
+      "Mist @1× $2."
+    ],
+    [
+      "^🔨 Crafted (\\d+)× (.+?)! \\(\\+(\\d+) (.+?) XP\\)$",
+      "🔨 @1× $2 gemaakt! (+@3 $4-EP)"
+    ],
+    [
+      "^Drink Cold Spring Water \\((.+?)\\)$",
+      "Koud bronwater drinken ($1)"
+    ],
+    [
+      "^Restores \\+(\\d+) HP \\((\\d+)/(\\d+) HP\\)$",
+      "Herstelt +@1 LP (@2/@3 LP)"
+    ],
+    [
+      "^Full Vigor \\((\\d+)/(\\d+) HP\\) — take a cool, refreshing draught$",
+      "Volle kracht (@1/@2 LP) — neem een koele, verfrissende teug"
+    ],
+    [
+      "^💧 (.+?) drinks cold spring water from the (.+?) \\(\\+(\\d+) HP\\)!$",
+      "💧 $1 drinkt koud bronwater uit $2 (+@3 LP)!"
+    ],
+    [
+      "^💧 (.+?) drinks deeply from the (.+?) — cold, pure mountain water!$",
+      "💧 $1 neemt een flinke teug uit $2 — koud, zuiver bergwater!"
+    ],
+    [
+      "^R(\\d+)$",
+      "R@1"
+    ],
+    [
+      "^💀 (\\d+) Foes? ([▴▾])$",
+      "💀 @1 vijand(en) @2"
+    ],
+    [
+      "^👁️ Show All \\((\\d+) ⏳\\)$",
+      "👁️ Alles tonen (@1 ⏳)"
+    ],
+    [
+      "^👁️ All \\((\\d+)\\)$",
+      "👁️ Alles (@1)"
+    ],
+    [
+      "^🔴 Enemy Turn — (.+?) is acting…$",
+      "🔴 Beurt van de vijand — $1 handelt…"
+    ],
+    [
+      "^⚡ (.+?) moved into strike range — tap a gold-ringed foe to finish (.+?)!$",
+      "⚡ $1 liep binnen slagbereik — tik op een goudomrande vijand om $2 af te maken!"
+    ],
+    [
+      "^⚡ FREE: Tap a green-ringed ally \\(or yourself\\) to cast (.+?) — keeps your main Attack!$",
+      "⚡ GRATIS: Tik op een groenomrande bondgenoot (of jezelf) voor $1 — behoudt je hoofdaanval!"
+    ],
+    [
+      "^⚡ FREE: Tap a red-ringed foe to cast (.+?) — keeps your main Attack!$",
+      "⚡ GRATIS: Tik op een roodomrande vijand voor $1 — behoudt je hoofdaanval!"
+    ],
+    [
+      "^⚡ FREE: Move closer first or pick another skill \\((.+?) range ([\\d.]+)\\)\\.$",
+      "⚡ GRATIS: Loop eerst dichterbij of kies een andere vaardigheid ($1 bereik @2)."
+    ],
+    [
+      "^✓ (.+?) finished attacking — advancing to (.+?)… \\(click (.+?) anytime to move\\)$",
+      "✓ $1 is klaar met aanvallen — door naar $2… (klik altijd op $3 om te lopen)"
+    ],
+    [
+      "^🎯 Tap any amber tile within 5 spaces to hurl (.+?)!$",
+      "🎯 Tik op een barnstenen vak binnen 5 passen om $1 te werpen!"
+    ],
+    [
+      "^💚 Tap a green-ringed ally to cast (.+?)!$",
+      "💚 Tik op een groenomrande bondgenoot om $1 in te zetten!"
+    ],
+    [
+      "^🪤 Tap any amber tile within ([\\d.]+) spaces to deploy (.+?)!$",
+      "🪤 Tik op een barnstenen vak binnen @1 passen om $2 te plaatsen!"
+    ],
+    [
+      "^🎯 (\\d+) foes? in range — tap a red-ringed foe for (.+?) \\(or ⚡ (.+?) FREE!\\)$",
+      "🎯 @1 vijand(en) binnen bereik — tik op een roodomrande vijand voor $2 (of ⚡ $3 GRATIS!)"
+    ],
+    [
+      "^🎯 (\\d+) foes? in range — tap a red-ringed foe for (.+?)!$",
+      "🎯 @1 vijand(en) binnen bereik — tik op een roodomrande vijand voor $2!"
+    ],
+    [
+      "^⚡ Tap a green tile to rush & strike with (.+?) \\(hover to preview targets\\)!$",
+      "⚡ Tik op een groen vak om te stormen en toe te slaan met $1 (wijs aan voor doelwitten)!"
+    ],
+    [
+      "^🟢 Green tiles put a foe in range of (.+?) — hover to preview targets!$",
+      "🟢 Groene vakken brengen een vijand binnen bereik van $1 — wijs aan voor doelwitten!"
+    ],
+    [
+      "^👟 Out of range \\(([\\d.]+) tiles\\) — tap a blue tile to close in!$",
+      "👟 Buiten bereik (@1 vakken) — tik op een blauw vak om dichterbij te komen!"
+    ],
+    [
+      "^(\\d+)–(\\d+) dmg • Rng ([\\d.]+)$",
+      "@1–@2 sch. • Ber @3"
+    ],
+    [
+      "^\\+(\\d+) HP • Rng ([\\d.]+)$",
+      "+@1 LP • Ber @2"
+    ],
+    [
+      "^(.+?) • Rng ([\\d.]+)$",
+      "$1 • Ber @2"
+    ],
+    [
+      "^⚔️ Round (\\d+) — (.+?)'s Turn!$",
+      "⚔️ Ronde @1 — Beurt van $2!"
+    ],
+    [
+      "^⚔️ Round (\\d+) — Your Turn!$",
+      "⚔️ Ronde @1 — Jouw beurt!"
+    ],
+    [
+      "^🛡️ (.+?) braces in Guard stance \\(-50% dmg\\)$",
+      "🛡️ $1 zet zich schrap in dekking (-50% schade)"
+    ],
+    [
+      "^⚡ (.+?) is Staggered!$",
+      "⚡ $1 wankelt!"
+    ],
+    [
+      "^⚠️ (.+?) charges Resonance Beam!$",
+      "⚠️ $1 laadt Resonantiestraal op!"
+    ],
+    [
+      "^⚠️ (.+?) prepares Crag-Shaker Slam!$",
+      "⚠️ $1 bereidt Rotsbevingslag voor!"
+    ],
+    [
+      "^🐗 (.+?) telegraphs Gore-Charge!$",
+      "🐗 $1 kondigt Slagtandstorm aan!"
+    ],
+    [
+      "^🗿 (.+?) mends \\+14 HP!$",
+      "🗿 $1 herstelt +14 LP!"
+    ],
+    [
+      "^🗿 (.+?) hardens into Stone Shell!$",
+      "🗿 $1 verhardt tot Stenen Pantser!"
+    ],
+    [
+      "^(🏹|🔮|⚔️) (.+?) hits (.+?) \\(-(\\d+) DMG\\)$",
+      "@1 $2 raakt $3 (-@4 SCH)"
+    ],
+    [
+      "^⚔️ RIPOSTE -(\\d+)!$",
+      "⚔️ TEGENSTOOT -@1!"
+    ],
+    [
+      "^🐾 (.+?) closes in…$",
+      "🐾 $1 komt dichterbij…"
+    ],
+    [
+      "^(.+?): (.+?) — move off red tiles!$",
+      "$1: $2 — stap van de rode vakken af!"
+    ],
+    [
+      "^(.+?) is already at full HP!$",
+      "$1 heeft al volle LP!"
+    ],
+    [
+      "^🛡️ (.+?)'s Loadout$",
+      "🛡️ Uitrusting van $1"
+    ],
+    [
+      "^🎒 Party Satchel \\((\\d+)\\)$",
+      "🎒 Groepsransel (@1)"
+    ],
+    [
+      "^All \\((\\d+)\\)$",
+      "Alles (@1)"
+    ],
+    [
+      "^⚔️ Gear \\((\\d+)\\)$",
+      "⚔️ Uitrusting (@1)"
+    ],
+    [
+      "^🧪 Tonics \\((\\d+)\\)$",
+      "🧪 Drankjes (@1)"
+    ],
+    [
+      "^⛏️ Mats \\((\\d+)\\)$",
+      "⛏️ Grondst. (@1)"
+    ],
+    [
+      "^📜 Quest \\((\\d+)\\)$",
+      "📜 Queeste (@1)"
+    ],
+    [
+      "^⚔️ Equip on (.+)$",
+      "⚔️ Uitrusten op $1"
+    ],
+    [
+      "^Equip → (.+)$",
+      "Uitrusten → $1"
+    ],
+    [
+      "^🧪 Use on (.+?) \\((\\d+)/(\\d+) HP\\)$",
+      "🧪 Gebruik op $1 (@2/@3 LP)"
+    ],
+    [
+      "^Use on (.+)$",
+      "Gebruik op $1"
+    ],
+    [
+      "^Equipped on (.+)$",
+      "Uitgerust op $1"
+    ],
+    [
+      "^Unequip (.+)$",
+      "$1 afdoen"
+    ],
+    [
+      "^Empty (.+?) slot — Drag a (.+?) here$",
+      "Leeg $1-vak — Sleep een $2 hierheen"
+    ],
+    [
+      "^(.+?) \\((Common|Uncommon|Rare|Relic) (.+?) • ([\\d.]+) lb\\)$",
+      "$1 ($2 $3 • @4 pond)"
+    ],
+    [
+      "^(.+?) \\(([\\d.]+) lb\\)$",
+      "$1 (@2 pond)"
+    ],
+    [
+      "^Dock: (.+)$",
+      "Vastzetten: $1"
+    ],
+    [
+      "^([^\\w\\dA-Za-zÀ-ÿþÞ]+\\s+)?Dock (.+)$",
+      "@1Vastzetten: $2"
+    ],
+    [
+      "^✨ Custom Mix \\((.+?)\\)$",
+      "✨ Eigen mengsel ($1)"
+    ],
+    [
+      "^(.+?) \\(Custom\\)$",
+      "$1 (Aangepast)"
+    ],
+    [
+      "^(.+?) Real Cathar$",
+      "$1 Echte Katharen"
+    ],
+    [
+      "^Need (\\d+)g to brew\\.$",
+      "Je hebt @1g nodig om te brouwen."
+    ],
+    [
+      "^Brewed (\\d+)× (.+?)!$",
+      "@1× $2 gebrouwen!"
+    ],
+    [
+      "^Pyrenean Hearth-Feast costs 25g\\.$",
+      "Pyrenees Haardmaal kost 25g."
+    ],
+    [
+      "^Pyrenean Hearth-Feast served! Full HP \\+ Well-Fed \\(\\+6 Max HP, \\+1 ATK\\)!$",
+      "Pyrenees Haardmaal geserveerd! Volle LP + Goed Gevoed (+6 Max LP, +1 AANV)!"
+    ],
+    [
+      "^Permanent Hearth Blessing Unlocked: (.+?)!$",
+      "Blijvende Haardzegen ontgrendeld: $1!"
+    ],
+    [
+      "^🚪 Returned outside the dungeon entrance\\.$",
+      "🚪 Teruggekeerd buiten de kerkeringang."
+    ],
+    [
+      "^Choice Reward: (.+?)!$",
+      "Keuzebeloning: $1!"
+    ],
+    [
+      "^(.+?) restored \\+(\\d+) HP & Well-Fed!$",
+      "$1 herstelde +@2 LP en Goed Gevoed!"
+    ],
+    [
+      "^(.+?) restored \\+(\\d+) HP\\.$",
+      "$1 herstelde +@2 LP."
+    ],
+    [
+      "^(.+?) equipped (.+)\\.$",
+      "$1 rustte $2 uit."
+    ],
+    [
+      "^Rested by the hearth! Trail-Craft brewed \\+1 free Rowan Tonic\\.$",
+      "Gerust bij de haard! Padkunde brouwde +1 gratis Lijsterbesdrank."
+    ],
+    [
+      "^The party rested by the hearth\\. All HP & skills restored\\.$",
+      "Het gezelschap rustte bij de haard. Alle LP en vaardigheden zijn hersteld."
+    ],
+    [
+      "^⚖️ Tribunal Suspicion ([+\\-]?\\d+)% \\((.+?)\\)$",
+      "⚖️ Tribunaalverdenking @1% ($2)"
+    ],
+    [
+      "^🏠 Ostal (.+?) Trust ([+\\-]?\\d+)$",
+      "🏠 Ostal $1-vertrouwen @2"
+    ],
+    [
+      "^Tap a gold-ringed foe to finish your strike, or tap Skip Strike\\.$",
+      "Tik op een goudomrande vijand om je slag af te maken, of tik op Slag overslaan."
+    ],
+    [
+      "^Throwable target out of range \\(5 tiles\\)\\.$",
+      "Doelwit voor werpvoorwerp buiten bereik (5 vakken)."
+    ],
+    [
+      "^Tap a green-ringed ally \\(or yourself\\) to cast (.+?)!$",
+      "Tik op een groenomrande bondgenoot (of jezelf) om $1 in te zetten!"
+    ],
+    [
+      "^(.+?) already moved & attacked — tap another hero or End Turn\\.$",
+      "$1 heeft al gelopen en aangevallen — tik op een andere held of op Beurt beëindigen."
+    ],
+    [
+      "^(.+?) already moved this turn — tap a red-ringed foe to attack!$",
+      "$1 heeft deze beurt al gelopen — tik op een roodomrande vijand om aan te vallen!"
+    ],
+    [
+      "^(.+?) is Rooted and cannot move this turn!$",
+      "$1 is vastgeworteld en kan deze beurt niet bewegen!"
+    ],
+    [
+      "^(.+?) is on cooldown \\((\\d+)t left\\)\\.$",
+      "$1 is op afkoeltijd (nog @2b)."
+    ],
+    [
+      "^(.+?) already used a Free Power this round\\.$",
+      "$1 heeft deze ronde al een gratis kracht gebruikt."
+    ],
+    [
+      "^(.+?) is out of range \\(([\\d.]+) tiles\\) — tap a green or blue tile to move closer!$",
+      "$1 is buiten bereik (@2 vakken) — tik op een groen of blauw vak om dichterbij te komen!"
+    ],
+    [
+      "^Target out of range \\(([\\d.]+) tiles\\)\\.$",
+      "Doelwit buiten bereik (@1 vakken)."
+    ],
+    [
+      "^Line of sight is blocked by terrain, pillars, or smoke!$",
+      "De zichtlijn wordt geblokkeerd door terrein, pilaren of rook!"
+    ],
+    [
+      "^Party disengaged from skirmish\\.$",
+      "Het gezelschap trok zich terug uit de schermutseling."
+    ],
+    [
+      "^(\\d+) Silver Deniers$",
+      "@1 zilveren deniers"
+    ],
+    [
+      "^⚔️ Quests \\((\\d+)\\)$",
+      "⚔️ Queesten (@1)"
+    ],
+    [
+      "^💬 Recalled Testimony \\((\\d+)\\)$",
+      "💬 Opgetekende getuigenis (@1)"
+    ],
+    [
+      "^💬 Linked Dialogues \\((\\d+)\\)$",
+      "💬 Gekoppelde gesprekken (@1)"
+    ],
+    [
+      "^🔥 Seven Hearths \\((\\d+)/7\\)$",
+      "🔥 Zeven Haarden (@1/7)"
+    ],
+    [
+      "^📚 Books \\((\\d+)\\)$",
+      "📚 Boeken (@1)"
+    ],
+    [
+      "^💬 Dialogues \\((\\d+)\\)$",
+      "💬 Gesprekken (@1)"
+    ],
+    [
+      "^🔍 Investigated Clues \\((\\d+)\\)$",
+      "🔍 Onderzochte aanwijzingen (@1)"
+    ],
+    [
+      "^Unlocked (\\d+) of (\\d+) collectible books & notes$",
+      "@1 van de @2 verzamelbare boeken en notities ontgrendeld"
+    ],
+    [
+      "^📖 Unlock All (\\d+) Books \\(Review Mode\\)$",
+      "📖 Alle @1 boeken ontgrendelen (Leesmodus)"
+    ],
+    [
+      "^Play through any of the (\\d+) written branching NPC dialogues directly in-game:$",
+      "Speel een van de @1 geschreven vertakkende NPC-gesprekken direct in het spel:"
+    ],
+    [
+      "^🔒 This codex entry has not yet been recovered\\.\\n\\nExplore (.+?), inspect strongboxes, or speak with local townsfolk to unlock it \\(or click \"Unlock All (\\d+) Books\" above for Review Mode\\)\\.$",
+      "🔒 Deze codex-invoer is nog niet teruggevonden.\\n\\nVerken $1, doorzoek geldkisten of spreek met dorpelingen om hem te ontgrendelen (of klik hierboven op \"Alle @2 boeken ontgrendelen\" voor de leesmodus)."
+    ],
+    [
+      "^You already collected this volume from (.+?)\\. Opening it in your Parish Journal\\.$",
+      "Je hebt dit boekwerk uit $1 al verzameld. Het wordt geopend in je Parochiedagboek."
+    ],
+    [
+      "^Illustrated (\\d+)×(\\d+) Pyrenean Topographic Map — Click any pin or region card to Fast Travel$",
+      "Geïllustreerde @1×@2 Pyreneese topografische kaart — Klik op een markering of regiokaart om snel te reizen"
+    ],
+    [
+      "^🪙 Buy \\((\\d+)\\)$",
+      "🪙 Kopen (@1)"
+    ],
+    [
+      "^💰 Sell \\((\\d+)\\)$",
+      "💰 Verkopen (@1)"
+    ],
+    [
+      "^Sell \\+(\\d+)g$",
+      "Verkopen +@1g"
+    ],
+    [
+      "^Equipped by (.+)$",
+      "Uitgerust door $1"
+    ],
+    [
+      "^Requires: (\\d+)g \\+ (.+)$",
+      "Vereist: @1g + $2"
+    ],
+    [
+      "^Hearth-Stone #(\\d+) Bound!$",
+      "Haardsteen #@1 gebonden!"
+    ],
+    [
+      "^Hearth-Stone #(\\d+) Purified!$",
+      "Haardsteen #@1 gezuiverd!"
+    ],
+    [
+      "^(.+?) • Blessing active$",
+      "$1 • Zegen actief"
+    ],
+    [
+      "^(.+?) • Ley-line turned celestial blue!$",
+      "$1 • Leylijn kleurde hemelsblauw!"
+    ],
+    [
+      "^Vanquished: (.+)$",
+      "Verslagen: $1"
+    ],
+    [
+      "^\\+(\\d+) XP$",
+      "+@1 EP"
+    ],
+    [
+      "^\\+(\\d+) silver deniers$",
+      "+@1 zilveren deniers"
+    ],
+    [
+      "^⭐ LEVEL UP! (.+)$",
+      "⭐ NIVEAU OMHOOG! $1"
+    ],
+    [
+      "^(.+?) → Level (\\d+)$",
+      "$1 → Niveau @2"
+    ],
+    [
+      "^🔥 Hearths Cleansed: (.+)$",
+      "🔥 Haarden gezuiverd: @1"
+    ],
+    [
+      "^💀 Foes Vanquished: (.+)$",
+      "💀 Vijanden verslagen: @1"
+    ],
+    [
+      "^📜 Quests Completed: (.+)$",
+      "📜 Queesten voltooid: @1"
+    ],
+    [
+      "^📚 Codex Books: (.+)$",
+      "📚 Codexboeken: @1"
+    ],
+    [
+      "^🔍 Clues Found: (.+)$",
+      "🔍 Aanwijzingen gevonden: @1"
+    ],
+    [
+      "^💰 Treasury: (.+)$",
+      "💰 Schatkist: @1"
+    ],
+    [
+      "^⚖️ Decisions Recorded: (.+)$",
+      "⚖️ Beslissingen vastgelegd: $1"
+    ],
+    [
+      "^(.+?) \\(Lv(\\d+)\\)$",
+      "$1 (Niv @2)"
+    ],
+    [
+      "^(.+?) \\(Lv (\\d+)\\)$",
+      "$1 (Niv @2)"
+    ],
+    [
+      "^(.+?) — Level (\\d+)/5$",
+      "$1 — Niveau @2/5"
+    ],
+    [
+      "^Requires Lv(\\d+)$",
+      "Vereist niv @1"
+    ],
+    [
+      "^Crafted (\\d+)$",
+      "@1 gemaakt"
+    ],
+    [
+      "^(\\d+)/(\\d+) XP$",
+      "@1/@2 EP"
+    ],
+    [
+      "^🎻 Medieval Soundtrack \\((\\d+) Tracks\\)$",
+      "🎻 Middeleeuwse soundtrack (@1 nummers)"
+    ],
+    [
+      "^Slot (\\d+) \\(Auto\\)$",
+      "Vak @1 (Auto)"
+    ],
+    [
+      "^Slot (\\d+) \\(Manual\\)$",
+      "Vak @1 (Handmatig)"
+    ],
+    [
+      "^✨ Custom \\((.+?)\\)$",
+      "✨ Aangepast ($1)"
+    ],
+    [
+      "^(.+?) \\(Default\\)$",
+      "$1 (Standaard)"
+    ],
+    [
+      "^Custom sliders based on (.+?)\\. Click ↺ Reset to restore preset defaults\\.$",
+      "Eigen schuifregelaars op basis van $1. Klik op ↺ Herstellen om de voorinstelling terug te zetten."
+    ],
+    [
+      "^Custom per-surface mix over (.+?)\\. Pick any pack above or click ↺ Reset Default\\.$",
+      "Eigen ondergrondmengsel over $1. Kies hierboven een pakket of klik op ↺ Standaard herstellen."
+    ],
+    [
+      "^Custom Houdini-style cliff parameters based on (.+?)\\. Click ↺ Reset Default to restore\\.$",
+      "Eigen klifparameters in Houdini-stijl op basis van $1. Klik op ↺ Standaard herstellen om terug te zetten."
+    ],
+    [
+      "^Custom water parameters based on (.+?)\\. Click ↺ Reset Default to restore Dark-Age Slate\\.$",
+      "Eigen waterparameters op basis van $1. Klik op ↺ Standaard herstellen voor Middeleeuwse Leisteen."
+    ],
+    [
+      "^Custom tree texture parameters based on (.+?)\\. Click ↺ Reset Default to restore Pyrenean Pine & Oak\\.$",
+      "Eigen boomtextuurparameters op basis van $1. Klik op ↺ Standaard herstellen voor Pyreneese Den & Eik."
+    ],
+    [
+      "^(✓|○) (.+)$",
+      "@1 $2"
+    ],
+    [
+      "^(.+?) \\((\\d+)%\\)$",
+      "$1 (@2%)"
+    ],
+    [
+      "^(.+?) \\((\\d+)t\\): (.+)$",
+      "$1 (@2b): $3"
+    ],
+    [
+      "^Heal (\\d+) HP$",
+      "Genees @1 LP"
+    ],
+    [
+      "^Heal (\\d+)$",
+      "Genees @1"
+    ],
+    [
+      "^\\+(\\d+) ATK$",
+      "+@1 AANV"
+    ],
+    [
+      "^\\+(\\d+) DEF$",
+      "+@1 VERD"
+    ],
+    [
+      "^\\+(\\d+) HP$",
+      "+@1 LP"
+    ],
+    [
+      "^\\+(\\d+) SPD$",
+      "+@1 BEW"
+    ],
+    [
+      "^\\+(\\d+) RNG$",
+      "+@1 BER"
+    ],
+    [
+      "^\\+(\\d+) ATK \\(3t\\)$",
+      "+@1 AANV (3b)"
+    ],
+    [
+      "^\\+(\\d+) SPD \\(3t\\)$",
+      "+@1 BEW (3b)"
+    ],
+    [
+      "^\\+([\\d.]+) HP/s$",
+      "+@1 LP/s"
+    ],
+    [
+      "^vs (.+?):$",
+      "tegen $1:"
+    ],
+    [
+      "^(.+?) \\((Bookshelf|Lectern|Larder|Workbench|Bench|Cabinet|Coffer|Table)\\)$",
+      "$1 ($2)"
+    ],
+    [
+      "^📋 (.+?) — (\\d+) New Contracts? Added to Your Journal$",
+      "📋 $1 — @2 nieuw(e) contract(en) toegevoegd aan je dagboek"
+    ],
+    [
+      "^📋 (.+?) — Posted Valley Contracts \\((\\d+)\\)$",
+      "📋 $1 — Aangeplakte valleicontracten (@2)"
+    ],
+    [
+      "^(.+?) \\(Curfew Active\\)$",
+      "$1 (Avondklok actief)"
+    ],
+    [
+      "^(\\d{2}:\\d{2}) \\((.+?) — Curfew Active\\)$",
+      "@1 ($2 — Avondklok actief)"
+    ],
+    [
+      "^(\\d{2}:\\d{2}) \\((.+?) — Night Curfew: Stalls Closed, Secret Foganhos Active\\)$",
+      "@1 ($2 — Avondklok: kramen gesloten, geheime foganhas actief)"
+    ],
+    [
+      "^(\\d{2}:\\d{2}) \\((.+?) — Daytime Markets Open\\)$",
+      "@1 ($2 — Dagmarkten geopend)"
+    ],
+    [
+      "^(\\d{2}:\\d{2}) \\((.+?)\\)$",
+      "@1 ($2)"
+    ],
+    [
+      "^([🌅☀️🌇🌙]) (\\d{2}:\\d{2}) \\((.+?)\\)$",
+      "@1 @2 ($3)"
+    ]
+  ]
+}

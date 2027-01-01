@@ -130,7 +130,7 @@ function normalizeSettings(parsed?: Partial<GameSettings>): GameSettings {
   const treePreset: TreeStylePreset = legacyTreeUntouched ? 'pyrenean_pine_oak'
     : VALID_TREE_PRESETS.has(parsed.treePreset ?? '') ? (parsed.treePreset as TreeStylePreset) : 'pyrenean_pine_oak';
   const treeParams = legacyTreeUntouched ? cloneTreePresetParams('pyrenean_pine_oak') : clampTreeParams(parsed.treeParams, cloneTreePresetParams(treePreset));
-  const language: GameLanguage = parsed.language === 'enm' || parsed.language === 'oci' ? parsed.language : 'en';
+  const language: GameLanguage = parsed.language === 'enm' || parsed.language === 'oci' || parsed.language === 'nl' ? parsed.language : 'en';
   return {
     ...DEFAULT_SETTINGS, ...parsed, language, lighting,
     groundTexturePreset: gPreset, groundGrassStyle: gGrass, groundRoadStyle: gRoad,
@@ -630,7 +630,7 @@ export class GameStateStore {
     this.updateSettings({ treeParams: next, treeCustomized: true }, opts);
   }
   public resetTreeSettings(): void { this.selectTreePreset('pyrenean_pine_oak'); }
-  public setLanguage(language: GameLanguage): void { this.updateSettings({ language: language === 'enm' || language === 'oci' ? language : 'en' }); }
+  public setLanguage(language: GameLanguage): void { this.updateSettings({ language: language === 'enm' || language === 'oci' || language === 'nl' ? language : 'en' }); }
   public toggleMusicMute(): void {
     const cur = this.state.settings;
     this.updateSettings(cur.musicMuted ? { musicMuted: false, musicVolume: cur.musicVolume <= 0.01 ? 0.5 : cur.musicVolume } : { musicMuted: true });

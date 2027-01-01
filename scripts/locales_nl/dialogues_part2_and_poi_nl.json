@@ -1,0 +1,1159 @@
+{
+  "dialogues": {
+    "dlg_alpine_shepherd": {
+      "npcName": "Raimond van de Hoge Pas",
+      "title": "Akte I/II • Gevangen Onder de Wolvenrots",
+      "location": "Hoge Herderspassen (Verlaten Hut)",
+      "nodes": {
+        "n1": {
+          "speaker": "Raimond de Herder",
+          "mood": "Ineengedoken Bij Zijn Kampvuur",
+          "text": "\"Houd jullie stemmen laag! Dank de hemel dat Pierre mensen met zwaarden heeft gestuurd! Mijn drie overgebleven ooien staan achter de hut op stal, en een roedel reuzenwolven met barnstenen ogen — en iets VEEL groters met doornstruiken verstrikt in zijn vacht — heeft de oude staande steen op de bergkam opgeëist!\"",
+          "choices": [
+            {
+              "label": "\"Iets groters dan een reuzenwolf?\""
+            },
+            {
+              "label": "\"Een holenbeer die van de sneeuwgrens is verdreven... en doornen groeien niet op een gezonde vacht.\"",
+              "tag": "Jager"
+            },
+            {
+              "label": "\"Heb je nog iemand anders door de natuurlijke rotsboog zien klimmen?\""
+            }
+          ]
+        },
+        "n_bear": {
+          "speaker": "Raimond de Herder",
+          "mood": "Bibberend",
+          "text": "\"Een reusachtige Pyrenese holenbeer! Gloeiende violette scheuren splijten zijn schouders als bliksem in donkere schors. Telkens wanneer die staande steen zoemt, brult het beest en trilt het puin los. Storm er niet recht op af — gebruik de rotsblokken als dekking!\"",
+          "choices": [
+            {
+              "label": "\"Is er nog een mens bij de steen geweest voordat de beesten opdoken?\""
+            },
+            {
+              "label": "\"Houd het vuur hoog voor je ooien. Wij maken de pas vrij.\""
+            }
+          ]
+        },
+        "n_key": {
+          "speaker": "Raimond de Herder",
+          "mood": "Verbaasd",
+          "text": "\"Twee nachten geleden kwam een reiziger in een mantel door de kalkstenen boog vanuit de richting van Montaillou — hij liep licht mank op zijn linkerlaars en droeg een koperen lantaarn. Hij knielde een uur lang bij de steen. Toen hij zich terug naar het oosten haastte, viel er iets kleins en zilverkleurigs van zijn riem tussen de stenen van de steenhoop!\"",
+          "choices": [
+            {
+              "label": "\"We doorzoeken die steenhoop zodra de wolven zijn verslagen.\""
+            }
+          ]
+        },
+        "end_pass": {
+          "speaker": "Raimond de Herder",
+          "mood": "Opgelucht",
+          "text": "\"Als jullie die beer overleven, kijk dan in de met ijzer beslagen kist achter de bovenste schaapskooi — mijn oom heeft daar een buidel zilver en bergkruiden verborgen voordat de ellende begon!\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_apothecary": {
+      "npcName": "Meester Anselme de Apotheker",
+      "title": "Akte I/II • Elixers, Verderf & Alchemie van Valfoix",
+      "location": "Valfoix ZW-kwartier (Apotheek)",
+      "nodes": {
+        "n1": {
+          "speaker": "Meester Anselme",
+          "mood": "Zijn Koperen Bril Rechtzettend — Met een Gloeiende Smaragdgroene Fles",
+          "text": "\"Ha! Avonturiers met modder op hun scheenplaten en — hmm, snuif, snuif — een zwakke ozongeur van Pyrenese kalksteenplaag in hun mantels! Stap voorzichtig langs de vijzel; ik heb smaragdgroene geneesdranken, tegengifzalven en gezuiverde zouttincturen.\"",
+          "choices": [
+            {
+              "label": "\"Kun je ons vertellen wat de gewassen en de rivier werkelijk vergiftigt?\""
+            },
+            {
+              "label": "\"Beatrice stuurde verse Pyrenese Vorstlavendel, als je die kunt gebruiken voor je middelen.\"",
+              "tag": "Kruidenhandel"
+            },
+            {
+              "label": "\"Laat ons je drankjes en geneesmiddelen zien.\""
+            }
+          ]
+        },
+        "n_science": {
+          "speaker": "Meester Anselme",
+          "mood": "Gefascineerd Maar Bezorgd",
+          "text": "\"Ik heb zwartgeblakerde tarwewortels en een pot water uit de Wenende Voorde boven mijn alambiek getest. Geen enkele natuurlijke plaag veroorzaakt dit! Het organische vocht wordt letterlijk *bergopwaarts getrokken* langs een onzichtbare minerale stroom — gebonden door sporen van uiterst zuiver Romeins zilver en wilde bergnachtschade. Iemand past oude alchemistische resonantie toe op de schaal van een hele provincie!\"",
+          "choices": [
+            {
+              "label": "\"Zou zouttinctuur het opgeslagen graan van de Molenaar kunnen zuiveren?\""
+            },
+            {
+              "label": "\"Dat onthouden we. Laten we geneesdranken inslaan.\""
+            }
+          ]
+        },
+        "n_herbs": {
+          "speaker": "Meester Anselme",
+          "mood": "Verrukt",
+          "text": "\"Echte, onaangetaste bergvorstlavendel van Beatrice de Planissoles?! Schitterende vrouw — weet twee keer zoveel van plantkunde als de helft van de geneesheren in Toulouse! Hier: drankjes voor de halve prijs voor jullie hele gezelschap, plus een pot van mijn Zilverzout-zuiveraar voor de schuur van de Molenaar!\"",
+          "choices": []
+        },
+        "end_shop": {
+          "speaker": "Meester Anselme",
+          "mood": "Opgewekt",
+          "text": "\"Drink voordat de wond gaat zweren, nooit erna! Goede reis over de bergpassen.\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_bard_troubadour": {
+      "npcName": "Jaufre de Occitaanse Troubadour",
+      "title": "Akte I–III • Balladen van de Zeven Warme Stenen",
+      "location": "Marktplein van Valfoix (Buiten Het Gulden Vlies)",
+      "nodes": {
+        "n1": {
+          "speaker": "Jaufre de Troubadour",
+          "mood": "Een Helder D-Dorisch Akkoord Aanslaand op Zijn Peervormige Luit",
+          "text": "\"Ho, helden van hoog Montaillou! Werp een zilvermunt of leen een oor — zal ik *Marktdag in Valfoix* spelen, een stampende draailier-jig uit Het Gulden Vlies, of het oudste lied van de Pyreneeën?\"",
+          "choices": [
+            {
+              "label": "\"Zing het oudste lied van de Pyreneeën — wat weten de troubadours over Montaillou?\""
+            },
+            {
+              "label": "\"Welke roddels bezingen reizigers de laatste tijd in de herbergen?\""
+            },
+            {
+              "label": "\"Speel maar door! Dit plein kan goede muziek gebruiken.\""
+            }
+          ]
+        },
+        "n_song": {
+          "speaker": "Jaufre de Troubadour",
+          "mood": "Schakelt Over op een Zacht, Spookachtig Mineur-arpeggio",
+          "text": "\"Nog voordat Graaf Roger ooit een steen op de rots van Montaillou legde, noemden de heuvelzangers haar *Mons Alionis* — de Heuvel van het Slapende Hert. Ze zongen dat zeven warme haardstenen het gewei van het beest onder het kalksteen vastpinden, en dat zolang de dorpshaarden in goedheid bleven branden, de winter nooit een kroon kon dragen.\"",
+          "choices": [
+            {
+              "label": "\"Zijn er strofen over hoe je het Hert weer in slaap krijgt?\""
+            },
+            {
+              "label": "\"Een huiveringwekkend verhaal, Jaufre. Dank je.\""
+            }
+          ]
+        },
+        "n_verse": {
+          "speaker": "Jaufre de Troubadour",
+          "mood": "Knipoogt met een Theatrale Zwaai",
+          "text": "\"Jazeker — het verloren refrein! *'Breek het zilver, spreek de naam / Voed steen zeven met reine vlam / Geen priester of vorst die ooit nog bindt / Wat een warm hart loslaat op de wind.'* Maak ervan wat jullie willen, kampioenen — het rijmt beter bij gekruide wijn!\"",
+          "choices": [
+            {
+              "label": "\"We zullen elk woord onthouden wanneer we voor de Zevende Haard staan.\""
+            }
+          ]
+        },
+        "n_gossip": {
+          "speaker": "Jaufre de Troubadour",
+          "mood": "Samenzweerderig Voorover Leunend",
+          "text": "\"Geruchten van de oostelijke kam zeggen dat een gemaskerde koorleider — Meester Corvin, ooit uit de kathedraal van Carcassonne gezet omdat hij litanieën achterstevoren zong — is gezien terwijl hij naar de Wachttorenrug klom met een ijzeren vuurkorf groot genoeg om een os op te braden!\"",
+          "choices": [
+            {
+              "label": "\"Dat verklaart het violette vuur op de noordoostelijke klif. Bedankt, Jaufre.\""
+            }
+          ]
+        },
+        "end_play": {
+          "speaker": "Jaufre de Troubadour",
+          "mood": "Buigt Diep Met Zijn Gevederde Baret",
+          "text": "\"Bezorg me een groots slot daarboven in de bergen, en ik schrijf een ballade over jullie gezelschap die de Graaf van Foix zelf zal overleven!\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_caravan_peddler": {
+      "npcName": "Bertran de Karavaankramer",
+      "title": "Akte I/II • Handel & Hinderlaagwaarschuwingen op de Haarspeldweg",
+      "location": "Herdergehucht aan de Haarspeldweg & Plein van Valfoix",
+      "nodes": {
+        "n1": {
+          "speaker": "Bertran de Kramer",
+          "mood": "Zijn Volgepakte Tapijtrugzak & Koperen Weegschaal Optillend",
+          "text": "\"Ho maar! Vrienden met echt staal — niet weer een struikrover met een kruisboog! Zin om te handelen in Aragonese specerijen, geoliede boogpezen of reisrantsoenen? Ik glipte maar net langs het Kruispunt van de Fluisterende Dennen voordat Kapitein Reynaud de wijnkar van Gaston omverwierp!\"",
+          "choices": [
+            {
+              "label": "\"Kruisbogen bij het Kruispunt? Hoeveel bandieten hebben zich daar ingegraven?\""
+            },
+            {
+              "label": "\"Grappig — je loopt dezelfde zoutroute die ik vroeger smokkelde. Wie betaalt Reynaud?\"",
+              "tag": "Schurk"
+            },
+            {
+              "label": "\"Laat eens zien wat voor reisuitrusting je bij je hebt.\""
+            }
+          ]
+        },
+        "n_ambush": {
+          "speaker": "Bertran de Kramer",
+          "mood": "Naar Beneden in de Kloof Wijzend",
+          "text": "\"Twee kruisboogschutters boven bij het vervallen wegkapelletje — pas op jullie hoofden, ze hebben vrij schootsveld vanuit de hoogte over de weg! Gebruik de omgevallen wijnkar als halve dekking en flankeer links door de herfstberken!\"",
+          "choices": [
+            {
+              "label": "\"Slimme verkenning, Bertran. Blijf veilig in het gehucht tot we de weg hebben vrijgemaakt.\""
+            }
+          ]
+        },
+        "n_rogue": {
+          "speaker": "Bertran de Kramer",
+          "mood": "Grijnst Veelbetekenend",
+          "text": "\"Ha! Corinne As-Stap, nog altijd met stille laarzen! Luister — de jongens van Reynaud werken voor geen enkele baron uit Foix. Ze betaalden voor mijn in beslag genomen zout met doffe antieke Romeinse zilvermunten waarop een kleine zwarte haardvlam staat gestempeld. En hun koerier rijdt vóór zonsopgang altijd *noordwaarts* richting Montaillou.\"",
+          "choices": [
+            {
+              "label": "\"Noordwaarts naar Montaillou... We zoeken dit tot op de bodem uit.\""
+            }
+          ]
+        },
+        "end_trade": {
+          "speaker": "Bertran de Kramer",
+          "mood": "Rinkelt met Zijn Koperen Balans",
+          "text": "\"Eerlijk gewicht en eerlijke munt! Zoek me op het Marktplein van Valfoix zodra de wegen weer veilig zijn!\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_corvin_watchtower": {
+      "npcName": "Meester Corvin van de Zwarte Haard",
+      "title": "Finale Akte II • Confrontatie bij het Brandende Baken",
+      "location": "Wachttorenrug (Haardsteen #7)",
+      "nodes": {
+        "n1": {
+          "speaker": "Meester Corvin",
+          "mood": "Zilveren Masker Glanzend Onder een Geweikroon — Violette Vlammen Brullend",
+          "text": "*Zeven glinsterende lijnen van violet-amber vuur bogen zichtbaar over de Pyrenese hemel vanaf de borstwering van de toren — allemaal kaarsrecht samenkomend op Château de Montaillou ver naar het westen.* \"Kijk naar het westen, kleine huurlingen! Aanschouw het grootste koorakkoord dat ooit in kalksteen is aangeslagen! Jullie geliefde priester ontstak de eerste vonk — en vannacht voltooit het Zevende Baken de harmonie!\"",
+          "choices": [
+            {
+              "label": "\"Vader Bernard denkt dat je een beschermend schild voor Montaillou bouwt! Je hebt hem belogen!\""
+            },
+            {
+              "label": "\"Je harmonische inversie is instabiel — doof dit baken en de hele ley-ring stort in!\"",
+              "tag": "Arcanist"
+            },
+            {
+              "label": "\"Genoeg toespraken, koorleider. Doof dat vuur of verbrand ermee!\""
+            }
+          ]
+        },
+        "n_betrayal": {
+          "speaker": "Meester Corvin",
+          "mood": "Koude, Nagalmende Lach Achter het Zilveren Masker",
+          "text": "\"Ach, beste goedhartige Vader Bernard! Zo bang voor belastinginners en wintervorst dat hij ons het Parochiezegel van Montaillou op een fluwelen kussen aanreikte! Dacht hij werkelijk dat een oeroude honger, ouder dan Rome, genoegen zou nemen met het verwarmen van negenendertig stenen schoorstenen? De Herder komt om de HELE provincie op te eisen!\"",
+          "choices": [
+            {
+              "label": "\"Dan doven we jouw Zevende Baken hier en nu — en rijden rechtstreeks terug naar Montaillou!\""
+            }
+          ]
+        },
+        "n_fight": {
+          "speaker": "Meester Corvin",
+          "mood": "Heft Zijn Gevorkte Obsidiaan Haardstaf Op",
+          "text": "\"Acolieten! Kruisboogschutters! Houd de borstwering! Laat hun as de Zevende Haard voeden!\"",
+          "choices": []
+        }
+      }
+    },
+    "dlg_carnesses_vigil": {
+      "npcName": "Koster Guilhem Benet",
+      "title": "Hoeder van Notre-Dame-de-Carnesses",
+      "location": "Chapelle Notre-Dame-de-Carnesses",
+      "nodes": {
+        "n0": {
+          "speaker": "Koster Guilhem Benet",
+          "mood": "Gedempt & Waakzaam",
+          "text": "Stap zachtjes door het schip, reizigers. Voor het altaar ligt de leisteenplaat van Mengarde Clergue. Overdag hoort de parochie de mis onder onze dubbele klokkengevel; na zonsondergang gaan er geheimen door het sacristiegordijn die zelfs de stenen niet durven herhalen.",
+          "choices": [
+            {
+              "label": "Vraag naar Pastoor Clergue en de kerstwake van Béatrice de Planissoles.",
+              "clue": "De kapel van Carnesses herbergt de verborgen sacristieboeken van Pastoor Clergue achter het oostelijke wandtapijt."
+            },
+            {
+              "label": "Beloof de geheimen van het kerkhof verborgen te houden voor Fourniers klerken.",
+              "reward": "+Ostal-vertrouwen (Planissoles)"
+            },
+            {
+              "label": "Laat de koster bij zijn waskaarsen."
+            }
+          ]
+        },
+        "n1": {
+          "speaker": "Koster Guilhem Benet",
+          "text": "Vrouwe Béatrice knielde precies op die eiken bank, bevend tijdens de winteravondklok, terwijl Pierre Clergue de verborgen noordoostelijke muurkast opende. Doorzoek die kast als jullie bewijs willen van wie het zwarte zilver betaalt dat Montaillou verlaat — zorg alleen dat Baljuw Bernard jullie niet betrapt.",
+          "choices": [
+            {
+              "label": "We zullen de sacristiekast zorgvuldig onderzoeken."
+            }
+          ]
+        },
+        "n2": {
+          "speaker": "Koster Guilhem Benet",
+          "text": "God zegene jullie. In Pays d’Aillou redt een stille tong meer zielen dan een ijzeren kling. Neem een takje gewijde wijnruit mee voor onderweg.",
+          "choices": [
+            {
+              "label": "Vrede zij met deze kapel.",
+              "reward": "Kruidenbuidel (+1 Lijsterbes-tonicum)"
+            }
+          ]
+        }
+      }
+    },
+    "dlg_grazide_lizier": {
+      "npcName": "Grazide Lizier",
+      "title": "Ostal-hoedster van Montaillou",
+      "location": "Ostal van Grazide Lizier (Montaillou)",
+      "nodes": {
+        "n0": {
+          "speaker": "Grazide Lizier",
+          "mood": "Behoedzaam maar Openhartig",
+          "text": "Alweer een gewapende troep die la solane beklimt? Kijk — rond onze foganha-haard delen we roggebrood, verstellen we schapenvachten en bidden we dat de dagvaarders van Bisschop Fournier ons voorbijgaan. Als jullie jagen op het verderf in de stenen, geef dan geen eenvoudige ostals de schuld van de handeltjes van Pastoor Clergue.",
+          "choices": [
+            {
+              "label": "Zweer dat jullie gezelschap de onschuldige families van Montaillou zal verdedigen.",
+              "clue": "Grazide Lizier bevestigt dat de dorpelingen van Montaillou zowel de Inquisitie als de Zwarte Haard vrezen."
+            },
+            {
+              "label": "Vraag waar de nachtelijke bijeenkomsten van de katharen na de avondklok plaatsvinden."
+            },
+            {
+              "label": "Wens haar een warme haard."
+            }
+          ]
+        },
+        "n1": {
+          "speaker": "Grazide Lizier",
+          "text": "Dat zijn zeldzame woorden deze herfst. Deel onze haardas en jullie hebben het woord van het huis Lizier — en als jullie bergwijnruit of schapen-tomme meebrengen naar een kampvuur, leer ik jullie graag onze bergstoofpotten.",
+          "choices": [
+            {
+              "label": "Wij staan aan de kant van Montaillou.",
+              "reward": "Gastvrijheid van Lizier (+15 Zilver)"
+            }
+          ]
+        },
+        "n2": {
+          "speaker": "Grazide Lizier",
+          "text": "Na het vallen van de avond, wanneer de marktkramen sluiten en wachtlantaarns over de weg trekken, opent het ostal van Guillaume Fort zijn solier-luik voor vertrouwde vrienden — en herders leiden zoekers noordwaarts voorbij Comus naar de Gorges de la Frau.",
+          "choices": [
+            {
+              "label": "Dank je, Grazide. Je geheim is veilig."
+            }
+          ]
+        }
+      }
+    },
+    "dlg_bernard_bailiff": {
+      "npcName": "Baljuw Bernard Clergue",
+      "title": "Tribunaalbaljuw & Grenswachter",
+      "location": "Grens bij Col de Camurac",
+      "nodes": {
+        "n0": {
+          "speaker": "Baljuw Bernard Clergue",
+          "mood": "Koud & Berekenend",
+          "text": "Halt bij het kordon van Camurac! Krachtens bevelschrift van Bisschop Jacques Fournier van Pamiers wordt elke kar, wolbaal en reiziger die Pays d’Aillou verlaat aan inspectie onderworpen. Bieden jullie onderdak aan niet-bekende katharen — of brengen jullie getuigenis voor het Tribunaal?",
+          "choices": [
+            {
+              "label": "Meld zilversmokkelaars van de Zwarte Haard (Verlaag Tribunaalverdenking).",
+              "clue": "Baljuw Bernard Clergue handhaaft Fourniers grenskordon terwijl hij in stilte profiteert van de invloed van de familie Clergue."
+            },
+            {
+              "label": "Weiger de ostals van Montaillou te verraden (Trotseer het Kordon)."
+            },
+            {
+              "label": "Toon een Geelkruis-mantel of Parochiepas en trek verder."
+            }
+          ]
+        },
+        "n1": {
+          "speaker": "Baljuw Bernard Clergue",
+          "text": "Verstandige lieden! Onderinquisiteur Gaillard de Pomiès in de grenspost beloont meewerkende tongen — en houdt zijn hellebaardiers tijdens de avondklok van jullie hielen. Zorg wel dat jullie pas gestempeld blijft.",
+          "choices": [
+            {
+              "label": "Genoteerd, Baljuw.",
+              "reward": "Tribunaalvergunning (+20 Zilver)"
+            }
+          ]
+        },
+        "n2": {
+          "speaker": "Baljuw Bernard Clergue",
+          "text": "Zo koppig als het kalksteen van Montaillou! Denk aan mijn woorden wanneer Fourniers klerken jullie namen in het register van Pamiers schrijven — en kijk na zonsondergang goed over jullie schouders.",
+          "choices": [
+            {
+              "label": "Wij leggen rekenschap af aan de waarheid, niet aan angst."
+            }
+          ]
+        }
+      }
+    },
+    "dlg_belibaste_parfait": {
+      "npcName": "Guillaume Bélibaste",
+      "title": "Laatste Rondtrekkende Kathaarse Bon Homme",
+      "location": "Toevluchtsoord in de Gorges de la Frau",
+      "nodes": {
+        "n0": {
+          "speaker": "Guillaume Bélibaste",
+          "mood": "Sereen & Behoedzaam",
+          "text": "Vrede zij met allen die te goeder trouw de kalkstenen engten beklimmen. Weinigen buiten Pierre Maury en Prades Tavernier kennen deze rotsrichel. Zeg me — komen jullie met Fourniers bevelschriften, of om de waarheid over de Zeven Stenen te horen?",
+          "choices": [
+            {
+              "label": "We zoeken de waarheid: zitten de katharen achter de rituelen van de Zwarte Haard?",
+              "clue": "Guillaume Bélibaste bewijst dat vreedzame Bons Hommes zich verzetten tegen Corvins bloedzilver-afsplitsing van de Zwarte Haard."
+            },
+            {
+              "label": "Waarschuw hem voor de schoenmaker-spion Arnaud Sicre in Ax-les-Thermes.",
+              "reward": "Zegen van de Goede Christen (+25 Zilver)"
+            },
+            {
+              "label": "Ontvang zijn zegen in stilte."
+            }
+          ]
+        },
+        "n1": {
+          "speaker": "Guillaume Bélibaste",
+          "text": "Nooit! Een ware Bon Homme vergiet geen bloed en bindt geen geest in ijzer of zilver. Die waanzinnige Corvin verdraaide ons spreken over Rex Mundi tot een duistere hevel — en Pastoor Clergue verkocht hem stilzwijgen. Klim naar de ruïnes van Montségur uit 1244 en lees het fragment van het Authié-evangelie als jullie bewijs nodig hebben om Montaillou vrij te pleiten.",
+          "choices": [
+            {
+              "label": "We zullen de onschuldigen vrijpleiten en Corvins cirkel breken."
+            }
+          ]
+        },
+        "n2": {
+          "speaker": "Guillaume Bélibaste",
+          "text": "Arnaud Sicre — de schoenmaker uit Ax wiens moeder haar gronden verloor? Dan is mijn schuilplaats in de Frau na de winter niet langer veilig. Neem onze zegen en bewaak de haarden van Montaillou wanneer de vorst strenger wordt.",
+          "choices": [
+            {
+              "label": "Reis veilig over de Catalaanse passen, Bon Homme."
+            }
+          ]
+        }
+      }
+    },
+    "dlg_arnaud_sicre_spy": {
+      "npcName": "Arnaud Sicre",
+      "title": "Schoenmaker & Geheime Informant van de Inquisitie",
+      "location": "Notarishuis van Authié (Ax-les-Thermes)",
+      "nodes": {
+        "n0": {
+          "speaker": "Arnaud Sicre",
+          "mood": "Sluw & Rusteloos",
+          "text": "Nieuwe zoolspijkers nodig voor die berglaarzen? Nee — jullie hebben de ogen van mensen die meer lezen dan schoenmakersrekeningen. Spreek rechtuit: wat zoeken jullie in de oude vertrekken van de gebroeders Authié?",
+          "choices": [
+            {
+              "label": "Confronteer hem met het Schoenmakerscijfer en eis dat hij het verbrandt!",
+              "clue": "Arnaud Sicre spoort kathaarse vluchtelingen op voor Bisschop Fournier in ruil voor zijn in beslag genomen familielandgoed."
+            },
+            {
+              "label": "Bied een stil bestand aan: laat hem delen wat hij weet over het zilver van de Zwarte Haard."
+            },
+            {
+              "label": "Laat hem alleen met zijn els en leer."
+            }
+          ]
+        },
+        "n1": {
+          "speaker": "Arnaud Sicre",
+          "text": "Mijn broodwinning verbranden?! Bisschop Fournier zwoer de akkers van mijn familie in Ax-les-Thermes terug te geven als ik Bélibaste uitlever! Toch... als jullie gewapend staal en ogen op mijn grootboek hebben, blijf ik uit jullie weg — reken er alleen op dat het Tribunaal het opmerkt.",
+          "choices": [
+            {
+              "label": "De ostals van Montaillou zijn niet van jou om te verkopen."
+            }
+          ]
+        },
+        "n2": {
+          "speaker": "Arnaud Sicre",
+          "text": "Slim. Ik jaag op ketters voor land, niet op bergdemonen. Krijg dit gratis mee: de zilverstaven die de Wachttorenrug bekostigen gaan door de handen van Pastoor Clergue, pal onder de kerkklokken van Montaillou.",
+          "choices": [
+            {
+              "label": "Dat gaan we controleren in de kapel van Carnesses.",
+              "reward": "Informantentip (+15 Zilver)"
+            }
+          ]
+        }
+      }
+    },
+    "dlg_prades_tavernier": {
+      "npcName": "Prades Tavernier",
+      "title": "Kathaarse Wever van Prades d’Aillou",
+      "location": "Weefgetouw van Prades Tavernier (Prades d’Aillou)",
+      "nodes": {
+        "n0": {
+          "speaker": "Prades Tavernier",
+          "mood": "Warm & Standvastig",
+          "text": "Welkom in Prades d’Aillou, buren uit Montaillou! Mijn schietspoel weeft wol van de kuddes van Pierre Maury tot mantels die stevig genoeg zijn om zowel Pyrenese natte sneeuw als nieuwsgierige ogen van het Tribunaal af te weren.",
+          "choices": [
+            {
+              "label": "Vraag naar de verborgen wol- en boodschapperspaden naar Comus en de Gorges de la Frau.",
+              "clue": "Prades Tavernier weeft signaaldraden in wolbalen om ostals te waarschuwen voor invallen van de Inquisitie."
+            },
+            {
+              "label": "Vraag naar Pyrenese wolkunst en het maken van een Geelkruis-vermomming."
+            },
+            {
+              "label": "Bedank hem en keer terug naar de weg."
+            }
+          ]
+        },
+        "n1": {
+          "speaker": "Prades Tavernier",
+          "text": "Wanneer de patrouilles van Baljuw Bernard uit Camurac rijden, hangen we een blauwgeverfde streng wol bij het raam van het weefgetouw. Volg het noordelijke pad langs de hoge schuur van Comus en jullie vinden de haardrook van Guillaume Bélibaste in de Gorges de la Frau.",
+          "choices": [
+            {
+              "label": "We houden het signaal van Prades geheim.",
+              "reward": "Geschenk van de Wever (+15 Zilver)"
+            }
+          ]
+        },
+        "n2": {
+          "speaker": "Prades Tavernier",
+          "text": "Verzamel Pyrenese vacht uit de kooien op de hoogvlakte en bewerk die bij elk haardkamp! Een Wollen Herdersmantel herstelt je kracht tijdens lange marsen — en met een genaaide Geelkruis-mantel glip je ongehinderd voorbij kordons van de Inquisitie.",
+          "choices": [
+            {
+              "label": "Waardevol vakmanschap — dank je, Prades."
+            }
+          ]
+        }
+      }
+    },
+    "dlg_poi_02_beech": {
+      "npcName": "Holle Reuzenbeuk",
+      "title": "Arbre dels Parfaits — Dode Brievenbus",
+      "location": "Pyrenese Wouden",
+      "nodes": {
+        "n0": {
+          "speaker": "Holle Reuzenbeuk",
+          "mood": "Gedempt",
+          "text": "Een gespleten oeroude beuk leunt over een bemost rotsblok waarop een vage krijtduif is gekrast. In de donkere spleet ligt een losse leisteenplank — een Occitaanse dode brievenbus, achtergelaten voor vertrouwde vrienden van de ostals.",
+          "choices": [
+            {
+              "label": "Geef het teken van Vertrouwde Verwanten en til de oliedoek-tas op",
+              "tag": "Vertrouwde Verwanten",
+              "clue": "Dode Brievenbus in de Holle Beuk: Een ingepakt briefje noemt een nachtelijke solier-lezing in de ostals van Fort en Lizier in Montaillou voor Haardgezworen verwanten."
+            },
+            {
+              "label": "[Jager] Volg de krijtduif en de verse laarssporen rond de wortels",
+              "tag": "Jager",
+              "clue": "Schorsteken van de Jager: Verkenners van de Bons Hommes glipten noordwaarts richting Montségur met bijenwaskaarsen en steenzout."
+            },
+            {
+              "label": "Laat de holte ongemoeid"
+            }
+          ]
+        },
+        "n_cache": {
+          "speaker": "Holle Reuzenbeuk",
+          "mood": "Geheim",
+          "text": "Onder de leisteen ligt een gewaxte oliedoek-tas met Pyrenese bijenwas, bergwijnruit, zilveren deniers en een gecodeerd briefje dat hen prijst die trouw blijven aan de dorpshaarden.",
+          "choices": [
+            {
+              "label": "Berg de voorraad op en leg de leisteen netjes terug"
+            }
+          ]
+        },
+        "n_ranger": {
+          "speaker": "Holle Reuzenbeuk",
+          "mood": "Scherp Oog",
+          "text": "Je woudlopersoog ontwaart de verborgen inkeping onder de wortelaanzet zonder een ostal-wachtwoord nodig te hebben. Je vindt een verborgen Bijenwas-votiefkaars en Bronmos der Fadas, achtergelaten voor passerende gidsen.",
+          "choices": [
+            {
+              "label": "Stop de voorraden in je tas en wis je sporen uit"
+            }
+          ]
+        }
+      }
+    },
+    "dlg_poi_04_deadfall": {
+      "npcName": "Valstrik van een Stroper",
+      "title": "Trapa del Caçaire — Berenklauw-holte",
+      "location": "Bergboomgrens",
+      "nodes": {
+        "n0": {
+          "speaker": "Valstrik van een Stroper",
+          "mood": "Gespannen",
+          "text": "Een zwaar verzwaarde houten valbalk hangt boven een lokaas van steenzout naast door klauwen gekrast kalksteen. Bij de struiken jankt een patou-herdershond met zijn poot vast in een hennepstrik — terwijl een diep gegrom weerklinkt vanuit de overhangende rots erachter.",
+          "choices": [
+            {
+              "label": "Ontmantel de valstrik en berg de Stropersstrikken",
+              "tag": "Bergen"
+            },
+            {
+              "label": "Snijd de gevangen herdershond los (Maury-vertrouwen +15)",
+              "tag": "Genade",
+              "clue": "Bevrijde Patou-hond: Het halsbandbelletje draagt het stempel van Ostal Maury — de herders van Pierre zullen deze goedheid onthouden."
+            },
+            {
+              "label": "Lok de Alfa-Rotsbeer tevoorschijn met het zoutblok!",
+              "tag": "Hinderlaag"
+            },
+            {
+              "label": "Trek je stilletjes terug uit de holte"
+            }
+          ]
+        },
+        "n_disarm": {
+          "speaker": "Valstrik van een Stroper",
+          "mood": "Vindingrijk",
+          "text": "Je klemt de trekpin vast, laat de verzwaarde eiken stam veilig zakken en rolt twee met ijzer verzwaarde weerhaakstrikken op — klaar om stormende vijanden in de strijd vast te zetten.",
+          "choices": [
+            {
+              "label": "Berg de 2× Verzwaarde Stropersstrikken op"
+            }
+          ]
+        },
+        "n_hound": {
+          "speaker": "Valstrik van een Stroper",
+          "mood": "Dankbaar",
+          "text": "De grote witte Pyrenese hond likt je strijdhandschoen, schudt zijn poot los en springt het weidepad weer af richting Montaillou en Prades.",
+          "choices": [
+            {
+              "label": "Kijk toe hoe de hond veilig naar huis rent"
+            }
+          ]
+        },
+        "n_bear": {
+          "speaker": "Alfa-Rotsbeer",
+          "mood": "Woest",
+          "text": "Een reusachtige, met littekens bedekte rotsbeer barst uit de karstholte tevoorschijn, met klappende kaken op het zoutblok af! Het verslaan van het beest levert kostbare Berenhuid-uitrusting op.",
+          "choices": [
+            {
+              "label": "Trek het staal — bevecht de Alfa-Rotsbeer!",
+              "tag": "Gevecht"
+            }
+          ]
+        }
+      }
+    },
+    "dlg_poi_05_cordon": {
+      "npcName": "Kordonsergeant van de Inquisitie",
+      "title": "Barratge del Tribunal — Wegkordon",
+      "location": "Pyrenese Heerweg",
+      "nodes": {
+        "n0": {
+          "speaker": "Kordonsergeant van de Inquisitie",
+          "mood": "Streng",
+          "text": "De rode slagboom met contragewicht kraakt onder de karmozijnrode wimpel van Bisschop Jacques Fournier. Een hellebaardier stapt uit het stenen wachthuisje en knijpt zijn ogen samen bij het zien van jullie bereisde mantels naast de vastgespijkerde geelkruis-plakkaten.",
+          "choices": [
+            {
+              "label": "Toon Vrijgeleide / Bevelschrift van Ostal Clergue / Geelkruis-vermomming",
+              "tag": "Vrije Doortocht"
+            },
+            {
+              "label": "Betaal 18g wegtol en trek rustig verder",
+              "tag": "18g Tol"
+            },
+            {
+              "label": "[Schurk / Avondklok] Glip achter het wachthuisje en wis jullie namen uit het register (-12% Verdenking)",
+              "tag": "Sabotage",
+              "clue": "Kordonregister Gewist: De wegklerk van Fournier noteerde drie smokkelaarsluiken in het ravijn buiten de stadsmuren."
+            },
+            {
+              "label": "Forceer het kordon — versla het garnizoen en verover de Beslagkist! (+25% Verdenking)",
+              "tag": "Gevecht"
+            },
+            {
+              "label": "Stap terug bij de slagboom"
+            }
+          ]
+        },
+        "n_pass": {
+          "speaker": "Kordonsergeant van de Inquisitie",
+          "mood": "Afgemeten",
+          "text": "De sergeant inspecteert jullie lakzegel en knikt kortaf. \"Ga door, reiziger — en let op de avondklok zodra de schemering valt.\"",
+          "choices": [
+            {
+              "label": "Vervolg de heerweg"
+            }
+          ]
+        },
+        "n_toll": {
+          "speaker": "Kordonsergeant van de Inquisitie",
+          "mood": "Geldzuchtig",
+          "text": "Zilveren deniers rinkelen in de ijzeren tolkist. De klerk krast een snelle aantekening op zijn rol en wuift jullie gezelschap door.",
+          "choices": [
+            {
+              "label": "Ga verder op pad"
+            }
+          ]
+        },
+        "n_sabotage": {
+          "speaker": "Kordonsergeant van de Inquisitie",
+          "mood": "Argeloos",
+          "text": "Terwijl de rook van de vuurkorf over de weg drijft, smeer je natte as over de perkamenten dagvaardingslijst — de Tribunaalverdenking daalt voordat je terug de schaduwen in glipt.",
+          "choices": [
+            {
+              "label": "Glip ongezien weg"
+            }
+          ]
+        },
+        "n_fight": {
+          "speaker": "Kordonsergeant van de Inquisitie",
+          "mood": "Vijandig",
+          "text": "\"Verraad tegen het Heilig Officie van Pamiers! Blaas de hoorn — grijp ze!\" Door het garnizoen te verslaan wordt deze versperring blijvend geopend en kun je de IJzeren Beslagkist openbreken.",
+          "choices": [
+            {
+              "label": "Val het Kordongarnizoen aan!",
+              "tag": "Gevecht"
+            }
+          ]
+        }
+      }
+    },
+    "dlg_poi_07_cart": {
+      "npcName": "Omgekantelde Zoutkar",
+      "title": "Carreta Trencada — Gesaboteerd Wrak",
+      "location": "Bergpasweg",
+      "nodes": {
+        "n0": {
+          "speaker": "Omgekantelde Zoutkar",
+          "mood": "Verdacht",
+          "text": "Een muilezelkar ligt gekanteld tegen een bemost rotsblok, de as keurig half doorgezaagd. Gemorst Aragonees steenzout bestrooit de plas gemorste claret — en onder de gebarsten wielnaaf glinstert een zware zilveren zegelring met een herdersstaf en een klok erop gestempeld.",
+          "choices": [
+            {
+              "label": "Onderzoek de doorgezaagde as en pak de Zilveren Zegelring op",
+              "tag": "Onderzoek",
+              "clue": "Gesaboteerde Zoutkar: Iemand zaagde de as door vóór de haarspeldbocht. De verloren Zilveren Zegelring draagt een herdersstaf en een klok — Pierre Maury of Prades Tavernier zou de eigenaar kennen."
+            },
+            {
+              "label": "Berg onbeschadigde blokken Aragonees Steenzout (+2 Materiaal)",
+              "tag": "Bergen"
+            },
+            {
+              "label": "Laat het wrak achter je"
+            }
+          ]
+        },
+        "n_ring": {
+          "speaker": "Omgekantelde Zoutkar",
+          "mood": "Aanwijzing Gevonden",
+          "text": "Je veegt de claret van de Zilveren Zegelring van de Zoutkoopman en steekt hem in je aantekeningenbuidel. Geen enkele struikrover laat per ongeluk zout liggen — iemand wilde deze lading vertragen voordat de klerken uit Pamiers arriveerden.",
+          "choices": [
+            {
+              "label": "Bewaar de Zilveren Zegelring om aan Pierre Maury of Prades Tavernier te tonen"
+            }
+          ]
+        },
+        "n_salt": {
+          "speaker": "Omgekantelde Zoutkar",
+          "mood": "Praktisch",
+          "text": "Je wrikt twee droge, kristallijne blokken Aragonees steenzout los uit de linnen zakken.",
+          "choices": [
+            {
+              "label": "Pak de 2× Blokken Aragonees Steenzout in"
+            }
+          ]
+        }
+      }
+    },
+    "dlg_poi_11_confiscated": {
+      "npcName": "In Beslag Genomen Ketter-Ostal",
+      "title": "Ostal Confiscat — Zegel van de Bisschop",
+      "location": "Parochiesteeg",
+      "nodes": {
+        "n0": {
+          "speaker": "In Beslag Genomen Ketter-Ostal",
+          "mood": "Grimmig",
+          "text": "Zware kruisplanken versperren de eiken deur onder een karmozijnrood verzegeld Latijns beslagbevel, ondertekend door Bisschop Jacques Fournier. Naast de drempel staat een kelderluik op een smalle kier.",
+          "choices": [
+            {
+              "label": "Lees het Latijnse beslagbevel bij daglicht",
+              "tag": "Daglicht",
+              "clue": "Beslagbevel: De zilveren erfstukken en weefgetouwen van het huishouden zijn in beslag genomen in afwachting van getuigenissen in Pamiers — alleen bereikbaar onder dekking van de Avondklok."
+            },
+            {
+              "label": "[Avondklok] Wrik het op een kier staande kelderluik open en red de familie-erfstukken",
+              "tag": "Avondklok"
+            },
+            {
+              "label": "Stap terug voordat de wacht het opmerkt"
+            }
+          ]
+        },
+        "n_writ": {
+          "speaker": "In Beslag Genomen Ketter-Ostal",
+          "mood": "Plechtig",
+          "text": "Het perkament somt in beslag genomen schapen, haardketels en linnenkisten op. Terugkeren tijdens de Avondklok (20:30–05:30) geeft je de kans de verborgen aandenkens van de familie te redden — mits geen enkele stadswacht je ziet.",
+          "choices": [
+            {
+              "label": "Noteer de familienaam en loop door"
+            }
+          ]
+        },
+        "n_heist": {
+          "speaker": "In Beslag Genomen Ketter-Ostal",
+          "mood": "Sluipend",
+          "text": "Onder dekking van de avondklok-duisternis schuif je de keldergrendel open en haal je de verborgen erfstukkist van de familie naar boven — wat je diepe dankbaarheid in het hele ostal oplevert.",
+          "choices": [
+            {
+              "label": "Glip terug de steeg in met de geredde aandenkens"
+            }
+          ]
+        }
+      }
+    },
+    "dlg_poi_14_solier": {
+      "npcName": "Schijnwand op de Solier-hooizolder",
+      "title": "Amagatall del Solier — Schuilplaats der Parfaits",
+      "location": "Bovenzolder van het Ostal",
+      "nodes": {
+        "n0": {
+          "speaker": "Schijnwand op de Solier-hooizolder",
+          "mood": "Geheimzinnig",
+          "text": "Achter opgestapelde hooibalen verbergt een verzonken wand van eiken planken een smalle ijzeren grendel. Zwak kaarslicht en het gemompel van Occitaanse schriftlezing sijpelen door de houtnaad.",
+          "choices": [
+            {
+              "label": "[Haardgezworen Vertrouwen >= 75] Geef de nachtelijke klop en betreed de leeszolder van de Parfait",
+              "tag": "Haardgezworen",
+              "clue": "Solier-bewijs van het Consolamentum: Verborgen getuigen bevestigden dat de families van Montaillou nooit de Zwarte Haard van het Verbond hebben gediend."
+            },
+            {
+              "label": "[Schurk] Breek de verborgen plankgrendel ongevraagd open (-10 Ostal-vertrouwen)",
+              "tag": "Schurk",
+              "clue": "Solier-schuilplaats Ontdekt: Je vond de verborgen evangelielezenaar en het Consolamentum-aandenken achter de wand van de hooizolder."
+            },
+            {
+              "label": "Laat de schijnwand gesloten"
+            }
+          ]
+        },
+        "n_open": {
+          "speaker": "Verborgen Bon Homme",
+          "mood": "Eerbiedig",
+          "text": "\"Vrede zij met uw huis, Haardgezworen vriend.\" De oudste legt de Zilveren Band van het Consolamentum in je handpalm en deelt vreedzame getuigenissen die de goede naam van het dorp zuiveren.",
+          "choices": [
+            {
+              "label": "Aanvaard de Zilveren Band van het Consolamentum en sluit de zolder stilletjes"
+            }
+          ]
+        },
+        "n_rogue": {
+          "speaker": "Schijnwand op de Solier-hooizolder",
+          "mood": "Geschrokken",
+          "text": "De grendel geeft met een zachte klik mee aan je loper. De zolder is overhaast verlaten — de Zilveren Band van het Consolamentum ligt naast een nog warme waskaars, maar het nieuws van de ongevraagde inbraak bekoelt het vertrouwen van het ostal.",
+          "choices": [
+            {
+              "label": "Neem de Zilveren Band van het Consolamentum mee en glip naar beneden"
+            }
+          ]
+        }
+      }
+    },
+    "dlg_poi_15_cellar": {
+      "npcName": "Smokkelaars-keldertunnel",
+      "title": "Cava Sosterranha — Sluipgang",
+      "location": "Ondergronds Gewelf",
+      "nodes": {
+        "n0": {
+          "speaker": "Smokkelaars-keldertunnel",
+          "mood": "Ondergronds",
+          "text": "Onder gestutte eiken balken dalen uitgesleten kalkstenen treden af langs wijnvaten en rijpende tomme-kazen naar een smalle, in rots uitgehouwen smokkelaarsgang die keurig onder de stadsmuren en wegkordons doorloopt.",
+          "choices": [
+            {
+              "label": "Neem de ondergrondse sluipgang naar de tegenoverliggende uitgang",
+              "tag": "Tweerichtingstunnel"
+            },
+            {
+              "label": "Doorzoek de kelderplank op gerijpte proviand",
+              "tag": "Proviand"
+            },
+            {
+              "label": "Sluit het valluik en blijf hier"
+            }
+          ]
+        },
+        "n_travel": {
+          "speaker": "Smokkelaars-keldertunnel",
+          "mood": "Stil",
+          "text": "Met laaggehouden lantaarn baant jullie gezelschap zich ongezien door de vochtige karsttunnel langs de wachten van Bisschop Fournier heen en komt veilig aan de andere kant van de muren boven.",
+          "choices": [
+            {
+              "label": "Kom boven via het gekoppelde kelderluik"
+            }
+          ]
+        },
+        "n_cheese": {
+          "speaker": "Smokkelaars-keldertunnel",
+          "mood": "Hartig",
+          "text": "Je stopt een gerijpte bergschapenkaas en een veldfles claret weg die achter de duigen van de vaten verstopt lagen.",
+          "choices": [
+            {
+              "label": "Pak de kelderproviand in"
+            }
+          ]
+        }
+      }
+    },
+    "dlg_poi_16_sacristy": {
+      "npcName": "Sacristieregister & Grafzerk",
+      "title": "Sagristia & Lausa Funerària",
+      "location": "Kapelsacristie",
+      "nodes": {
+        "n0": {
+          "speaker": "Sacristieregister & Grafzerk",
+          "mood": "Eerbiedig",
+          "text": "Verse rozemarijn rust op de gebeeldhouwde kalkstenen grafzerk van Mengarde Clergue naast een met ijzer beslagen parochieregisterkist. Aan de hoek van de zerk ligt een losse priesterhol-plavuis iets verschoven.",
+          "choices": [
+            {
+              "label": "Pas jullie namen aan in de Parochieregisterkist (-15% Verdenking)",
+              "tag": "Registerwijziging",
+              "clue": "Parochieregister Aangepast: Het schrappen van jullie reizigersvermelding uit het afschrift van Pamiers tempert de Tribunaalverdenking in de hele vallei."
+            },
+            {
+              "label": "Til de losse priesterhol-plavuis naast Mengardes zerk op",
+              "tag": "Geheime Plavuis",
+              "clue": "Mengardes Priesterhol-schuilplaats: Onder de altaarzerk lagen verborgen Consolamentum-kaarsen en een verzegelde verklaring waarin Arnaud Sicre als Fourniers schoenmaker-spion wordt genoemd."
+            },
+            {
+              "label": "Betoon stil respect en stap terug"
+            }
+          ]
+        },
+        "n_register": {
+          "speaker": "Sacristieregister & Grafzerk",
+          "mood": "Discreet",
+          "text": "Met vaste ganzenveer en galnoteninkt schrijf je de doortocht van je gezelschap netjes over als rechtzinnige pelgrims op weg naar Sainte-Croix — de verdenking van de Inquisitie daalt.",
+          "choices": [
+            {
+              "label": "Sluit de met ijzer beslagen registerkist"
+            }
+          ]
+        },
+        "n_flagstone": {
+          "speaker": "Sacristieregister & Grafzerk",
+          "mood": "Blootgelegd",
+          "text": "Onder de verschoven plavuis rust een klein linnen pakketje met twee Bijenwas-votiefkaarsen, zilveren deniers en een verborgen familiegetuigenis, weggestopt vóór de inval van Bisschop Fournier.",
+          "choices": [
+            {
+              "label": "Leg de plavuis voorzichtig terug en bewaar de getuigenis veilig"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "bgDialogues": {
+    "pons clergue": [
+      "Patriarch van het Ostal Clergue",
+      "Al vier winters lang blijft de vorst tot voorbij Pasen hangen. Houd je stem laag bij de pastorie — mijn zoon Bernard draagt al zorgen genoeg voor tien parochies.",
+      "Hoe gaat het in het dorp?",
+      "De mensen verhandelen nog steeds rogge en kaas op het terras, maar elke haard brandt kouder dan in mijn jeugd."
+    ],
+    "mengarde clergue": [
+      "Matriarch van het Ostal Clergue",
+      "Het geluk van een ostal leeft in zijn haardas en dakbalken. Strooi nooit koude sintels uit vóór zonsopgang, reiziger."
+    ],
+    "guillemette maury": [
+      "Huishouden Maury",
+      "Pierre heeft zijn beste ooien weer boven bij de schaapskooi gelaten. Gelukkig houden de witte Patou-honden de grijze wolven van de bergkam."
+    ],
+    "jean maury": [
+      "Jonge Bergherder",
+      "Vroeger dreven we de kuddes helemaal omlaag naar Catalonië zodra de sneeuw kwam. Nu zoemen zelfs de lage passen van die violette mist."
+    ],
+    "raymond maury (parish weaver)": [
+      "Parochiewever",
+      "Hoor je de schietspoel klakken? Goede wol uit Montaillou weert Pyrenese natte sneeuw beter af dan welk laaglandfluweel uit Foix ook."
+    ],
+    "fabrisse rives": [
+      "Dorpswijntapster",
+      "Elk gefluisterd geheim in Montaillou komt vroeg of laat over mijn drempel — meestal bij een kan zure claret uit de Ariège.",
+      "Nog geruchten gehoord?",
+      "Herders zweren dat er bleke kaarsen flikkeren achter het ingestorte muurwerk van het Château telkens wanneer de wind gaat liggen."
+    ],
+    "grazide rives": [
+      "Dorpelinge van Montaillou",
+      "Als de zon over de rots van het Château doorbreekt, zou je bijna vergeten dat de inquisiteurs beneden in Valfoix ooit onze namen in hun registers schreven."
+    ],
+    "brune pourcel": [
+      "Dorpsspinster",
+      "Schep je water diep uit de put, vreemdeling. De bergbron blijft zoet zolang de hoge stenen zuiver blijven."
+    ],
+    "alazaïs azéma": [
+      "Kaasverkoopster",
+      "Verse schapenmelk-tomme, deze week gezouten en gerijpt op grenen planken! Zelfs de klerken van de Bisschop sturen muilezels de haarspeldweg op voor een hele kaas."
+    ],
+    "pierre azéma": [
+      "Dorpsoudste",
+      "Ik hielp kalksteen slepen toen de oude Kastelein de muur van de donjon herstelde. Zelfs toen durfde niemand onder het noordelijke gewelf te graven."
+    ],
+    "raymond belot": [
+      "Boer van Ostal Belot",
+      "Onze hooizolder is half leeg en oktober is nog niet voorbij. Als jullie gezelschap het Dennen-kruispunt vrijmaakt, klimmen de zoutkramers misschien weer naar boven."
+    ],
+    "guillemette belot": [
+      "Huishouden Belot",
+      "Raapstelen, winterprei en lijsterbestakjes boven de bovendorpel — zo houdt een berghuis stand."
+    ],
+    "arnaud vital (village cobbler)": [
+      "Dorpsschoenmaker",
+      "Zoolspijkers en ingevet ossenleer! Breng me laarzen die door puin zijn aangevreten en ik bezool ze stevig genoeg voor de Wachttorenrug."
+    ],
+    "alazaïs fauré": [
+      "Dorpelinge van de Oostweide",
+      "Let op de rode eekhoorns in de beukentakken — ze hebben tweemaal zoveel eikels gehamsterd als gewoonlijk. Er komt een strenge winter aan."
+    ],
+    "bernard marty (highland drover)": [
+      "Hooglandveedrijver",
+      "Klim niet onvoorbereid naar de rots van het Château. Na zonsondergang dansen er vreemde lichten achter de klifspleet."
+    ],
+    "castellan bailiff of foix": [
+      "Kasteleingarnizoen van Foix",
+      "De Graaf van Foix houdt deze heuvelburcht strak bezet — niet zoals dat oude grensfort Alion beneden bij de Haarspeldweg, dat de Kruisvaarders in '44 hebben neergehaald.",
+      "Iets gehoord onder de donjon?",
+      "Jawel — een vreemd gezoem stijgt op door de noordelijke kelderstenen wanneer de mist binnenrolt, en los stapelpuin blokkeert de oude buitenste klifspleet."
+    ],
+    "montaillou woodcutter": [
+      "Dorpshouthakker",
+      "Beukenhout splijt zuiver als je het goed droogt. De laatste tijd ruikt het hout bij de staande stenen naar verbrande pek."
+    ],
+    "master arnaut the draper": [
+      "Lakenkoopman",
+      "Scharlaken laken uit Carcassonne en fijn geverfde wol! Al kan deze rol wel mijn laatste voor een maand zijn, nu struikrovers het Dennen-kruispunt afknijpen."
+    ],
+    "sibille the herb-wife": [
+      "Marktkruidenvrouw",
+      "Knoflookvlechten, gedroogde tijm en zoete winterappels — verser dan alles wat Meester Anselme in zijn apothekerspotten opsluit!"
+    ],
+    "raimon of perpignan (spice factor)": [
+      "Catalaanse Specerijenhandelaar",
+      "Saffraan, kruidnagel en Catalaans zeezout! De helft van mijn muilezelkaravaan keerde om bij het tolhuis toen ze op klaarlichte dag wolven hoorden huilen."
+    ],
+    "notary peire de foix": [
+      "Tribunaalnotaris",
+      "Perkament, lakzegels en verklaringen van dageraad tot vespers. Broeder Matthieu eist dat elk berggerucht in drievoud wordt overgeschreven."
+    ],
+    "brother guiraut (mendicant friar)": [
+      "Bedelmonnik",
+      "Vrede zij met jullie gezelschap, reizigers. Bid dat de Zeven Haarden weer zuiver branden voordat angst buur tegen buur opzet."
+    ],
+    "jacotte the laundress": [
+      "Wasvrouw van het Westkwartier",
+      "Drie emmers uit de put geschept en nog steeds dwarrelt het roet van Meester Guilhems smidse op mijn linnen!"
+    ],
+    "apprentice hugo": [
+      "Smidsknecht",
+      "Blaasbalg pompen, houtskool sjouwen, tangen koelen — Meester Guilhem zegt dat ik geen zilverinleg mag aanraken tot mijn polsen niet meer trillen."
+    ],
+    "maître estève (guild carter)": [
+      "Gildemeester der Voerlieden",
+      "Twee gebroken assen op de steengroeveweg en een omgevallen wijnkar op het kruispunt. Een beroerd seizoen voor eerlijke voerlieden!"
+    ],
+    "alix the silk-spinner": [
+      "Zijdespinster",
+      "Luister goed en je hoort drie weefgetouwen de maat slaan in onze steeg. Valfoix kleedt de helft van de adel in de Ariège."
+    ],
+    "pons the chandler": [
+      "Kaarsenmaker",
+      "Bijenwaskaarsen voor de kapel, talkkaarsen voor de wacht! Niemand wil nog in het donker zitten sinds het Haardverderf begon."
+    ],
+    "marguerite the baker's daughter": [
+      "Bakkerij bij de Zuidpoort",
+      "Warme roggebroden rechtstreeks uit de stenen oven! Volg de geur door de Zuidstraat voordat de wachters alles opkopen."
+    ],
+    "clerk bernat (counting-house)": [
+      "Klerk van het Wisselkantoor",
+      "Zilveren deniers uit de oude Romeinse aders gaan nog altijd over mijn teltafel — zwart aangeslagen tot je ze met azijn opwrijft."
+    ],
+    "old mason jordan": [
+      "Meester-steenhouwer",
+      "Kijk eens hoe deze bastide-ringmuren aansluiten — behouwen kalksteenblokken zo strak aaneen dat er geen duimbreedte tussen past!"
+    ],
+    "douce of valfoix": [
+      "Stamgast van de Herberg",
+      "Wanneer Jaufre zijn luit stemt in Het Gulden Vlies, vergeet zelfs de strengste tribunaalklerk een uur lang zijn inktkoker."
+    ],
+    "porter guillem": [
+      "Marktdrager",
+      "Pas op je laarzen — vaten olijfolie en groeve-ijzer wegen elke tocht over de keien zwaarder."
+    ],
+    "esclarmonde (retired midwife)": [
+      "Oudste van Valfoix",
+      "Ik heb veertig jaar lang kinderen ter wereld geholpen van hier tot Montaillou. Bergvolk is zo koppig als leisteen, de heiligen zij dank."
+    ],
+    "armorer's journeyman marc": [
+      "Wapensmidsgezel",
+      "Het klinken van brigandine-platen vergt geduld — één losse klinknagel en de slagtand van een everzwijn vindt het gat."
+    ],
+    "suburb cottager mateu": [
+      "Bewoner van de Oostvoorstad",
+      "Buiten de oostpoort is de huur lager, al grendelen we de luiken stevig dicht zodra de groeveratten 's nachts roeren."
+    ],
+    "valfoix halberdier": [
+      "Bastidewacht",
+      "Houd wapens gebonden op het marktplein, vrienden. Sergeant Arnaud voert een strenge wacht."
+    ],
+    "south gate watchman": [
+      "Zuidpoortwacht",
+      "De weg naar het zuiden richting Foix is vandaag rustig, al zijn de steengroevekarren bij de oostpoort de hele week al te laat."
+    ],
+    "barracks patrol guard": [
+      "Kazernepatrouille",
+      "We hebben de avondpatrouilles rond de apotheek en het gerechtshof verdubbeld. Blijf na zonsondergang in de door lantaarns verlichte straten."
+    ],
+    "valfoix townswoman": [
+      "Burgeres van Valfoix",
+      "Het fonteinwater schittert helder vandaag — mijn kinderen brengen de halve ochtend door met het najagen van de markthonden rond het bekken."
+    ],
+    "market citizen": [
+      "Burger van Valfoix",
+      "Kijk op het premiebord bij de fontein als je zilver zoekt. Er is de laatste tijd genoeg onrust op de wegen."
+    ],
+    "bakery patron": [
+      "Burger van Valfoix",
+      "Niets overtreft roggebrood met honing, warm van de haard, na een voettocht vanaf de dalboerderijen."
+    ],
+    "prades tavernier (itinerant weaver)": [
+      "Rondtrekkende Wever van Montaillou",
+      "Omlaag naar Valfoix met geweven wol, weer omhoog over de haarspeldweg met zout en naalden — mijn knieën kennen elke steen op deze weg."
+    ],
+    "toll-keeper raimon": [
+      "Tolgaarder van de Haarspeldweg",
+      "Vandaag geen tol, vrienden. Elk gewapend gezelschap dat bereid is struikrovers van de koningsweg te vegen, loopt bij mij vrij door."
+    ],
+    "guillaume baille (shepherd)": [
+      "Hooglandherder",
+      "Blijf boven de wind bij de kalksteengrot — een oude beer met ogen als gloeiende kolen joeg onze kudde van het puin af."
+    ],
+    "mengarde buscailh (farmhand)": [
+      "Tarwemeid",
+      "We stapelden de droge schoven vroeg op, maar schuurratten vinden elke gemorste graanaar nog vóór de terriër dat doet."
+    ],
+    "wheat harvester": [
+      "Daloogster",
+      "De westelijke voren kregen die violette plaag zwaar te verduren, al graast het vee nog goed langs de weideoever."
+    ],
+    "pilgrim ermengarde": [
+      "Kapelpelgrim",
+      "Ik kwam een lint dopen bij het rivierheiligdom tegen koorts, maar trof nevelgeesten aan die over de stapvoorde zweefden."
+    ],
+    "sybille peyre (vigil pilgrim)": [
+      "Wakepelgrim van Carnesses",
+      "Vrouwe Béatrice en de dorpsvrouwen steken bijenwaskaarsen aan in Carnesses telkens wanneer de wintermist opstijgt van la solane."
+    ],
+    "guillaume fort": [
+      "Ostal-hoeder van Fort",
+      "Houd je lantaarn afgeschermd na zonsondergang, vriend. Onze solier-vloerplank verbergt eerlijke buren wanneer de sergeanten van Fournier langs Montaillou rijden."
+    ],
+    "guillaume maury (shepherd kin)": [
+      "Herdersverwant van Prades",
+      "Van Montaillou naar Prades en over de pas naar Catalonië — de kuddes van Pierre kennen elke drooggestapelde stenen muur op de hoogvlakte."
+    ],
+    "raymonde tavernier": [
+      "Wevershuishouden van Prades",
+      "We verven onze wol met wede en walnootschillen. Als er een blauwe streng in ons raam hangt, neem dan het hoge pad via Comus in plaats van Camurac."
+    ],
+    "jean benet (comus herdsman)": [
+      "Hoogweideherder van Comus",
+      "Bergwijnruit en gouden gentiaan groeien weelderig langs de kammen van Comus — al sluipen er wolven rond de schaapskooien zodra de schemering valt."
+    ],
+    "philippe d’alayrac (guide)": [
+      "Gids van de Gorges de la Frau",
+      "Alleen vertrouwde vrienden van de ostals van Montaillou leren het smalle geitenpad omlaag naar het vuur van Bon Homme Bélibaste."
+    ],
+    "hermit of the pog": [
+      "Kluizenaar van de Montségur-rots",
+      "Tweehonderd zielen liepen in 1244 de vlammen van de Prat dels Cremats in. Lees het Authié-evangelie op onze lezenaar — vreedzame gelovigen hebben Corvins zilvertovenarij nooit aangeraakt."
+    ],
+    "sibille d’ax (bath attendant)": [
+      "Badmeesteres van het Bassin des Ladres",
+      "De zwavelbronnen van Ax-les-Thermes genezen verkleumde botten na een bergmars — al zit Arnaud Sicre bij het notarishuis elk fluisterwoord af te luisteren."
+    ]
+  }
+}

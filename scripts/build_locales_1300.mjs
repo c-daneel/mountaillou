@@ -8,6 +8,7 @@ import { PATTERN_RULES, UI_EXACT_PAIRS } from './locales_1300/ui_and_patterns_13
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const SRC_DIR = path.join(__dirname, 'locales_1300');
+const NL_DIR = path.join(__dirname, 'locales_nl');
 
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 
@@ -22,22 +23,8 @@ const dlgs2 = readJson(path.join(SRC_DIR, 'dialogues_part2_1300.json'));
 const meta = readJson(path.join(SRC_DIR, 'story_meta_1300.json'));
 const worldLoc = readJson(path.join(SRC_DIR, 'world_exact_1300.json'));
 
-function buildLang(lang) {
-  const books = { ...books1[lang], ...books2[lang] };
-  const dialogues = { ...dlgs1[lang], ...dlgs2[lang].dialogues, ...POI_DIALOGUES_1300[lang] };
-  const bgDialogues = { ...dlgs2[lang].bgDialogues };
-  const quests = { ...meta[lang].quests };
-  const bestiary = { ...meta[lang].bestiary };
-  const banter = { ...meta[lang].banter };
-  const tracks = { ...meta[lang].tracks };
-  const mapShortLabels = { ...worldLoc[lang].mapShortLabels };
-
-  const exact = { ...worldLoc[lang].exact };
-  for (const [en, enm, oci] of [...GAME_DATA_PAIRS, ...UI_EXACT_PAIRS, ...POI_EXACT_PAIRS_1300]) {
-    exact[en] = lang === 'enm' ? enm : oci;
-  }
-
-  // Propagate structured titles, clues, rewards & track titles into `exact` so dynamic toasts/banners match 1:1
+function propagateStructuredExact(bundle) {
+  const { quests, books, tracks, dialogues, bgDialogues, exact } = bundle;
   for (const q of story.quests) {
     const tq = quests[q.id];
     if (!tq) continue;
@@ -76,10 +63,25 @@ function buildLang(lang) {
       });
     }
   }
-  // Also ensure every background NPC name has its title & location translated if needed
   for (const [k, v] of Object.entries(story.bgDialogues || {})) {
     const tv = bgDialogues[k];
     if (tv && v[0] && tv[0] && !exact[v[0]]) exact[v[0]] = tv[0];
+  }
+}
+
+function buildLang(lang) {
+  const books = { ...books1[lang], ...books2[lang] };
+  const dialogues = { ...dlgs1[lang], ...dlgs2[lang].dialogues, ...POI_DIALOGUES_1300[lang] };
+  const bgDialogues = { ...dlgs2[lang].bgDialogues };
+  const quests = { ...meta[lang].quests };
+  const bestiary = { ...meta[lang].bestiary };
+  const banter = { ...meta[lang].banter };
+  const tracks = { ...meta[lang].tracks };
+  const mapShortLabels = { ...worldLoc[lang].mapShortLabels };
+
+  const exact = { ...worldLoc[lang].exact };
+  for (const [en, enm, oci] of [...GAME_DATA_PAIRS, ...UI_EXACT_PAIRS, ...POI_EXACT_PAIRS_1300]) {
+    exact[en] = lang === 'enm' ? enm : oci;
   }
 
   const patterns = PATTERN_RULES.map(([re, enmTpl, ociTpl]) => {
@@ -87,14 +89,42 @@ function buildLang(lang) {
     return [re, lang === 'enm' ? enmTpl : ociTpl];
   });
 
-  return { quests, dialogues, bgDialogues, books, bestiary, banter, tracks, mapShortLabels, exact, patterns };
+  const bundle = { quests, dialogues, bgDialogues, books, bestiary, banter, tracks, mapShortLabels, exact, patterns };
+  propagateStructuredExact(bundle);
+  return bundle;
 }
 
-const out = { version: '1.0.0-1300', enm: buildLang('enm'), oci: buildLang('oci') };
+function buildNlLang() {
+  const books = readJson(path.join(NL_DIR, 'books_nl.json'));
+  const dlgs1Nl = readJson(path.join(NL_DIR, 'dialogues_part1_nl.json'));
+  const dlgs2Nl = readJson(path.join(NL_DIR, 'dialogues_part2_and_poi_nl.json'));
+  const metaWorldNl = readJson(path.join(NL_DIR, 'story_meta_and_world_nl.json'));
+  const gamePoiNl = readJson(path.join(NL_DIR, 'game_data_and_poi_exact_nl.json'));
+  const uiPatNl = readJson(path.join(NL_DIR, 'ui_and_patterns_nl.json'));
+
+  const dialogues = { ...dlgs1Nl, ...dlgs2Nl.dialogues };
+  const bgDialogues = { ...dlgs2Nl.bgDialogues };
+  const quests = { ...metaWorldNl.quests };
+  const bestiary = { ...metaWorldNl.bestiary };
+  const banter = { ...metaWorldNl.banter };
+  const tracks = { ...metaWorldNl.tracks };
+  const mapShortLabels = { ...metaWorldNl.mapShortLabels };
+  const exact = { ...metaWorldNl.exact, ...gamePoiNl, ...uiPatNl.uiExact };
+  const patterns = (uiPatNl.patterns || []).map(([re, tpl, flags]) => {
+    new RegExp(re, flags || ''); // validate syntax
+    return flags ? [re, tpl, flags] : [re, tpl];
+  });
+
+  const bundle = { quests, dialogues, bgDialogues, books, bestiary, banter, tracks, mapShortLabels, exact, patterns };
+  propagateStructuredExact(bundle);
+  return bundle;
+}
+
+const out = { version: '1.1.0-1300-nl', enm: buildLang('enm'), oci: buildLang('oci'), nl: buildNlLang() };
 
 // Strict 100% completeness audit
 const errors = [];
-for (const lang of ['enm', 'oci']) {
+for (const lang of ['enm', 'oci', 'nl']) {
   const b = out[lang];
   for (const q of story.quests) {
     const tq = b.quests[q.id];
@@ -157,5 +187,8 @@ const outPath = path.join(ROOT, 'story', 'locales_data.json');
 fs.writeFileSync(outPath, JSON.stringify(out), 'utf8');
 const szKb = (fs.statSync(outPath).size / 1024).toFixed(1);
 console.log(
-  `BUILD_LOCALES_OK (${szKb} KB): enm(exact=${Object.keys(out.enm.exact).length}, patterns=${out.enm.patterns.length}, books=${Object.keys(out.enm.books).length}, dlgs=${Object.keys(out.enm.dialogues).length}+${Object.keys(out.enm.bgDialogues).length}, quests=${Object.keys(out.enm.quests).length}) | oci(exact=${Object.keys(out.oci.exact).length}, patterns=${out.oci.patterns.length}, books=${Object.keys(out.oci.books).length}, dlgs=${Object.keys(out.oci.dialogues).length}+${Object.keys(out.oci.bgDialogues).length}, quests=${Object.keys(out.oci.quests).length})`
+  `BUILD_LOCALES_OK (${szKb} KB): ` +
+  ['enm', 'oci', 'nl']
+    .map((l) => `${l}(exact=${Object.keys(out[l].exact).length}, patterns=${out[l].patterns.length}, books=${Object.keys(out[l].books).length}, dlgs=${Object.keys(out[l].dialogues).length}+${Object.keys(out[l].bgDialogues).length}, quests=${Object.keys(out[l].quests).length})`)
+    .join(' | ')
 );

@@ -173,8 +173,8 @@ export class SettingsView {
             <div style="font-size:10.5px;color:var(--text-muted);padding-top:4px;border-top:1px solid var(--border-muted)">Changes hot-swap live in 0 ms across rivers, canals & waterfalls</div></section>
         </div>
         <div data-settings-pane="display" style="display:flex;flex-direction:column;gap:14px">
-          <section><h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🌐 Language / Chronicle Tongue (c. 1300)</h3>
-            <div class="grid-3">${LANGUAGE_DEFS.map((l) => `<button class="card" data-set-lang="${l.id}" style="text-align:left;cursor:pointer;color:var(--text-primary)">
+          <section><h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🌐 Language / Chronicle Tongue</h3>
+            <div class="grid-2">${LANGUAGE_DEFS.map((l) => `<button class="card" data-set-lang="${l.id}" style="text-align:left;cursor:pointer;color:var(--text-primary)">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px"><span class="badge" data-no-i18n="1">${l.era}</span><span style="font-size:18px">${l.flag}</span></div>
               <div style="font-size:13px;font-weight:700" data-no-i18n="1">${l.label}</div><div style="font-size:11px;color:var(--text-secondary);margin-top:3px;line-height:1.35" data-no-i18n="1">${l.desc}</div><div data-lang-status="${l.id}" style="font-size:11px;font-weight:700;margin-top:6px"></div></button>`).join('')}</div></section>
           <section><h3 class="font-display" style="font-size:14px;margin-bottom:8px;color:var(--accent)">🎨 Interface Theme</h3>
