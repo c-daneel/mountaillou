@@ -198,30 +198,34 @@ export const POI_BUILDERS_1_8 = {
 
   // #3. Fairy Moss-Spring & Pre-Christian Dolmen (Font de las Fadas) — Concept poi_03
   poi_fairy_moss_dolmen(b) {
-    // Mossy stepped limestone spring ring (10 varied-height karst blocks -> 0 top-face coplanarity!)
-    b.cylY(1.38, 1.44, 0.0, 0.08, 16, PAL.moss[0], 0, 0);
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2 + 0.15;
+    // Mossy stepped limestone spring ring (14 interlocking varied-height watertight karst blocks enclosing spring water!)
+    b.cylY(1.38, 1.44, 0.0, 0.08, 18, PAL.moss[0], 0, 0);
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + 0.12;
+      const rad = 1.05 + (i % 2) * 0.04;
       addKarstRock(b, {
-        seed: 70 + i,
-        x: Math.cos(a) * 1.12, yBase: 0.035, z: Math.sin(a) * 1.06,
-        w: 0.46, h: 0.22 + (i % 3) * 0.075 + (i % 2) * 0.035, d: 0.40, rotY: a + 0.3, mossy: i % 2 === 0,
+        seed: 70 + i * 3,
+        x: Math.cos(a) * rad, yBase: i % 2 === 0 ? 0.018 : 0.036, z: Math.sin(a) * (rad - 0.03),
+        w: 0.50, h: 0.22 + (i % 3) * 0.055 + (i % 2) * 0.028, d: 0.42, rotY: a + 0.25, mossy: i % 2 === 0,
       });
     }
-    // Submerged stepped turquoise stone ledges & crystal-clear spring water
-    b.cylY(0.86, 0.94, 0.035, 0.11, 14, PAL.karst[1], 0, 0.14);
-    b.cylY(1.04, 1.06, 0.14, 0.19, 16, PAL.water, 0, 0.04, 'water');
+    // Submerged stepped stone basin floor & crystal-clear spring water cleanly enclosed by the 14-stone curb
+    b.cylY(0.86, 0.92, 0.035, 0.11, 16, PAL.karst[1], 0, 0.06);
+    b.cylY(0.96, 0.98, 0.14, 0.19, 18, PAL.water, 0, 0.02, 'water');
 
-    // 3 massive chiseled stratified megalithic orthostats (reach up into capstone so moss tufts are 1-hop supported!)
-    addKarstRock(b, { seed: 91, x: -0.78, yBase: 0.035, z: -0.22, w: 0.56, h: 1.78, d: 0.84, rotY: 0.18, rotZ: -0.09, mossy: false });
-    addKarstRock(b, { seed: 92, x: 0.76, yBase: 0.035, z: -0.18, w: 0.54, h: 1.76, d: 0.80, rotY: -0.16, rotZ: 0.08, mossy: false });
-    addKarstRock(b, { seed: 93, x: -0.02, yBase: 0.035, z: -0.76, w: 0.98, h: 1.74, d: 0.48, rotY: 0.04, rotX: 0.08, mossy: false });
+    // 3 massive watertight chiseled megalithic orthostats seated cleanly into the lower underside of the capstone
+    addKarstRock(b, { seed: 91, x: -0.74, yBase: 0.025, z: -0.20, w: 0.60, h: 1.56, d: 0.86, rotY: 0.16, rotZ: -0.07, mossy: false });
+    addKarstRock(b, { seed: 92, x: 0.72, yBase: 0.025, z: -0.18, w: 0.58, h: 1.54, d: 0.82, rotY: -0.14, rotZ: 0.06, mossy: false });
+    addKarstRock(b, { seed: 93, x: -0.02, yBase: 0.025, z: -0.72, w: 1.06, h: 1.52, d: 0.52, rotY: 0.04, rotX: 0.06, mossy: false });
+    // Narrow concealed stone tenon cores inside orthostats (>= 11cm below capstone top) so upper moss tufts are 1-hop grounded
+    b.boxY(0.18, 0.032, 1.81, 0.18, PAL.karst[1], -0.70, -0.20);
+    b.boxY(0.18, 0.032, 1.81, 0.18, PAL.karst[1], 0.68, -0.18);
 
-    // Massive angled mossy megalithic dolmen capstone seated solidly across orthostats
-    addKarstRock(b, { seed: 95, x: 0.0, yBase: 1.46, z: -0.24, w: 2.18, h: 0.46, d: 1.42, rotY: 0.05, rotX: -0.07, rotZ: 0.05, mossy: false });
-    // Lush olive moss tufts atop orthostat-supported capstone crown & pool rim
-    for (const [mx, my, mz, sx] of [[-0.56, 1.84, -0.18, 0.34], [0.54, 1.84, -0.26, 0.30], [-0.94, 0.28, 0.66, 0.24], [0.84, 0.26, 0.74, 0.22]]) {
-      b.ico(1, PAL.moss[2], mx, my, mz, sx, 0.12, sx * 0.85, 0.1, mx * 3, 0);
+    // Massive watertight angled megalithic dolmen capstone seated solidly across all 3 orthostats (zero cracks, zero punch-through!)
+    addKarstRock(b, { seed: 95, x: -0.02, yBase: 1.40, z: -0.24, w: 2.22, h: 0.52, d: 1.46, rotY: 0.05, rotX: -0.05, rotZ: 0.04, mossy: false });
+    // Lush olive moss tufts crowning the upper capstone surface & spring pool rim
+    for (const [mx, my, mz, sx] of [[-0.58, 1.90, -0.20, 0.34], [0.56, 1.89, -0.22, 0.30], [-0.92, 0.28, 0.64, 0.24], [0.82, 0.26, 0.72, 0.22]]) {
+      b.ico(1, PAL.moss[2], mx, my, mz, sx, 0.11, sx * 0.85, 0.1, mx * 3, 0);
     }
 
     // Gnarled hawthorn offering tree (+X/+Z) with continuous grounded trunk->boughs + tied white votive ribbons
@@ -507,8 +511,8 @@ export const POI_BUILDERS_1_8 = {
     b.cylY(0.26, 0.30, 0.025, 0.080, 10, PAL.wine, 0.92, -0.34);
 
     // Chiseled mossy karst roadside boulder that wrecked the cart (-X/-Z, clear of cart headboard!)
-    addKarstRock(b, { seed: 141, x: -0.96, yBase: 0.032, z: -0.52, w: 0.92, h: 0.88, d: 0.80, rotY: 0.45, mossy: true });
-    addKarstRock(b, { seed: 142, x: -1.12, yBase: 0.032, z: 0.12, w: 0.48, h: 0.38, d: 0.46, rotY: -0.3 });
+    addKarstRock(b, { seed: 141, x: -0.96, yBase: 0.018, z: -0.52, w: 0.92, h: 0.88, d: 0.80, rotY: 0.45, mossy: true });
+    addKarstRock(b, { seed: 142, x: -1.12, yBase: 0.038, z: 0.12, w: 0.48, h: 0.38, d: 0.46, rotY: -0.3 });
 
     // Overturned plank-and-slat wooden mule cart rolled onto its side (y=0.68 keeps lowest rim cleanly >= +0.02!)
     const cartMat = new THREE.Matrix4().compose(
@@ -621,7 +625,7 @@ export const POI_BUILDERS_1_8 = {
 
     // ── RIGHT (+X) AUTHENTIC MULTI-TIERED DRY-STONE SHEPHERD TALLY CAIRN ──
     const cx = 0.88, cz = -0.06;
-    b.cylY(0.14, 0.36, 0.032, 1.44, 8, PAL.mortar, cx, cz);
+    b.cylY(0.10, 0.28, 0.032, 1.44, 8, PAL.mortar, cx, cz);
     // Interlocking dry-stone tiers overlapped cleanly by 40mm so NO horizontal faces are within 12mm!
     const tiers = [
       { y: 0.035, r: 0.44, n: 6, h: 0.24 },
@@ -635,9 +639,9 @@ export const POI_BUILDERS_1_8 = {
       for (let k = 0; k < t.n; k++) {
         const a = (k / t.n) * Math.PI * 2 + ti * 0.88;
         addKarstRock(b, {
-          seed: 313 + ti * 43 + k * 19,
+          seed: 317 + ti * 43 + k * 19,
           x: cx + Math.cos(a) * t.r * 0.64, yBase: t.y + (k % 2) * 0.038, z: cz + Math.sin(a) * t.r * 0.64,
-          w: t.r * 0.78, h: t.h, d: t.r * 0.60, rotY: a + ti * 0.71 + k * 0.31,
+          w: t.r * 0.78, h: t.h, d: t.r * 0.60, rotY: a + ti * 0.77 + k * 0.37,
           rotX: ((k + ti) % 2 ? 0.18 : -0.15), rotZ: (k % 2 ? -0.14 : 0.16),
           mossy: ti <= 1 && k % 2 === 0,
         });

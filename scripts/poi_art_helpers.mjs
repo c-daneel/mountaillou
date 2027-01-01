@@ -334,14 +334,21 @@ export function addKarstRock(b, opts) {
   const pa = g.getAttribute('position');
   for (let i = 0; i < pa.count; i++) {
     let vx = pa.getX(i), vy = pa.getY(i), vz = pa.getZ(i);
+    // Key displacement strictly by quantized spatial grid coordinate (NEVER buffer index i!)
+    // so coincident edge/corner vertices across all 6 BoxGeometry faces stay 100% watertight!
+    const qx = Math.round((vx / Math.max(1e-4, w)) * 4); // -2..+2
+    const qy = Math.round((vy / Math.max(1e-4, h)) * 4); // -2..+2
+    const qz = Math.round((vz / Math.max(1e-4, d)) * 4); // -2..+2
+    const pKey = seed * 59.3 + qx * 17.7 + qy * 43.1 + qz * 89.9;
     const u = (vy + h * 0.5) / Math.max(0.01, h); // 0 bottom -> 1 top
-    const taper = 1.04 - u * 0.20;
-    const n1 = hash(seed * 13.7 + i * 7.1) - 0.5;
-    const n2 = hash(seed * 29.3 + i * 11.9) - 0.5;
-    const strata = Math.sin(u * Math.PI * 3.0 + seed) * 0.045;
-    vx = vx * taper + n1 * w * 0.16 + strata * w;
-    vz = vz * taper + n2 * d * 0.16 - strata * d * 0.6;
-    if (u > 0.15) vy += (hash(seed * 41.1 + i * 3.7) - 0.45) * h * 0.14;
+    const taper = 1.04 - u * 0.18;
+    const n1 = hash(pKey + 13.7) - 0.5;
+    const n2 = hash(pKey + 29.3) - 0.5;
+    const ny = hash(pKey + 41.1) - 0.48;
+    const strata = Math.sin(u * Math.PI * 3.0 + seed) * 0.038;
+    vx = vx * taper + n1 * w * 0.11 + strata * w;
+    vz = vz * taper + n2 * d * 0.11 - strata * d * 0.6;
+    if (qy > -2) vy += ny * h * 0.10;
     pa.setXYZ(i, vx, vy, vz);
   }
   if (rotX || rotY || rotZ) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rotX, rotY, rotZ)));
@@ -354,15 +361,20 @@ export function addKarstRock(b, opts) {
   g.translate(x, yBase - minY, z);
   const flat = g.toNonIndexed();
   flat.computeVertexNormals();
-  // Strip buried bottom triangles of grounded karst blocks inside ground pad (yBase in [0.015, 0.044])
-  if (yBase >= 0.015 && yBase <= 0.044) {
+  // Strip buried bottom triangles ONLY when flat-grounded strictly inside the base pad (never exposing open undersides!)
+  if (yBase >= 0.015 && yBase <= 0.044 && rotX === 0 && rotZ === 0) {
     const fp = flat.getAttribute('position');
     const fn = flat.getAttribute('normal');
     const keepPos = [];
     for (let i = 0; i < fp.count; i += 3) {
       const avgNy = (fn.getY(i) + fn.getY(i + 1) + fn.getY(i + 2)) / 3;
       const maxTy = Math.max(fp.getY(i), fp.getY(i + 1), fp.getY(i + 2));
-      if (avgNy < -0.92 && maxTy < yBase + 0.025) continue;
+      const maxR = Math.max(
+        Math.hypot(fp.getX(i), fp.getZ(i)),
+        Math.hypot(fp.getX(i + 1), fp.getZ(i + 1)),
+        Math.hypot(fp.getX(i + 2), fp.getZ(i + 2)),
+      );
+      if (avgNy < -0.92 && maxTy < 0.055 && maxR < 1.24) continue;
       for (let k = 0; k < 3; k++) keepPos.push(fp.getX(i + k), fp.getY(i + k), fp.getZ(i + k));
     }
     const clean = new THREE.BufferGeometry();
@@ -379,7 +391,7 @@ export function addKarstRock(b, opts) {
 
   if (mossy) {
     const topY = yBase + (maxY - minY);
-    b.ico(1, PAL.moss[Math.floor(hash(seed * 17) * PAL.moss.length)], x, topY - h * 0.08, z, w * 0.34, h * 0.12, d * 0.32, 0.1, rotY + 0.5, -0.1, 'matte', 1.0);
+    b.ico(1, PAL.moss[Math.floor(hash(seed * 17) * PAL.moss.length)], x, topY - h * 0.05, z, w * 0.34, h * 0.11, d * 0.32, 0.1, rotY + 0.5, -0.1, 'matte', 1.0);
   }
 }
 
