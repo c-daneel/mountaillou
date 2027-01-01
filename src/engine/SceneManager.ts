@@ -205,7 +205,6 @@ export class SceneManager {
     const def = getLightingPresetDef(gameStore.state.settings.lighting), sliders = gameStore.state.settings.lightingCustom;
     const u = (this.skyMesh.material as THREE.ShaderMaterial).uniforms, mu = (this.horizonMountains.material as THREE.ShaderMaterial).uniforms;
     const fog = this.scene.fog as THREE.FogExp2;
-    // Bright day window (8.0..17.0) preserves the crisp tabletop daylight preset verbatim
     let duskT = 0, nightT = 0;
     if (h >= 17.0 && h < 20.5) { duskT = Math.sin(((h - 17.0) / 3.5) * Math.PI); nightT = THREE.MathUtils.smoothstep(h, 18.2, 20.5); }
     else if (h >= 20.5 || h < 5.5) { nightT = 1; }

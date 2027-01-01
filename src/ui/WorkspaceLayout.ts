@@ -170,9 +170,7 @@ export class WorkspaceLayoutManager {
       }
     });
   }
-  public repositionAllWindows(): void {
-    this.syncWindows(gameStore.state.openWindows, gameStore.isWorldInputBlocked() || gameStore.state.activeModal === 'well');
-  }
+  public repositionAllWindows(): void { this.syncWindows(gameStore.state.openWindows, gameStore.isWorldInputBlocked() || gameStore.state.activeModal === 'well'); }
   private startWindowDrag(id: WindowPanelId, shell: HTMLDivElement, ev: PointerEvent): void {
     if (ev.button !== 0 || (ev.target as HTMLElement).closest('button') || window.innerWidth <= 720) return;
     ev.preventDefault(); this.closePopover(); gameStore.focusWindow(id);
@@ -339,9 +337,7 @@ export class WorkspaceLayoutManager {
       stackEl.style.left = `${Math.round((place.xPct ?? 0.5) * 1000) / 10}%`;
       stackEl.style.top = `${Math.round((place.yPct ?? 0.8) * 1000) / 10}%`;
       stackEl.style.right = 'auto'; stackEl.style.bottom = 'auto'; stackEl.style.transform = 'none';
-    } else {
-      stackEl.style.left = ''; stackEl.style.top = ''; stackEl.style.right = ''; stackEl.style.bottom = ''; stackEl.style.transform = '';
-    }
+    } else { stackEl.style.left = ''; stackEl.style.top = ''; stackEl.style.right = ''; stackEl.style.bottom = ''; stackEl.style.transform = ''; }
     const existingAnchor = stackEl.querySelector<HTMLDivElement>('#hud-notif-anchor');
     if (gameStore.state.hudEditMode && mode === 'exploration') {
       if (!existingAnchor) {

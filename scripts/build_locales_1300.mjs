@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GAME_DATA_PAIRS } from './locales_1300/game_data_exact_1300.mjs';
+import { POI_DIALOGUES_1300, POI_EXACT_PAIRS_1300 } from './locales_1300/poi_1300.mjs';
 import { PATTERN_RULES, UI_EXACT_PAIRS } from './locales_1300/ui_and_patterns_1300.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -23,7 +24,7 @@ const worldLoc = readJson(path.join(SRC_DIR, 'world_exact_1300.json'));
 
 function buildLang(lang) {
   const books = { ...books1[lang], ...books2[lang] };
-  const dialogues = { ...dlgs1[lang], ...dlgs2[lang].dialogues };
+  const dialogues = { ...dlgs1[lang], ...dlgs2[lang].dialogues, ...POI_DIALOGUES_1300[lang] };
   const bgDialogues = { ...dlgs2[lang].bgDialogues };
   const quests = { ...meta[lang].quests };
   const bestiary = { ...meta[lang].bestiary };
@@ -32,7 +33,7 @@ function buildLang(lang) {
   const mapShortLabels = { ...worldLoc[lang].mapShortLabels };
 
   const exact = { ...worldLoc[lang].exact };
-  for (const [en, enm, oci] of [...GAME_DATA_PAIRS, ...UI_EXACT_PAIRS]) {
+  for (const [en, enm, oci] of [...GAME_DATA_PAIRS, ...UI_EXACT_PAIRS, ...POI_EXACT_PAIRS_1300]) {
     exact[en] = lang === 'enm' ? enm : oci;
   }
 

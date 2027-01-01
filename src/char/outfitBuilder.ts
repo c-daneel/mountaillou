@@ -604,7 +604,6 @@ function cloakGarment(pc: Piece, body: BodyData, cloakKey: string, eq: OutfitEqu
   for (const s of [-1, 1]) dome(pc, [s * 0.025, clasp.y, clasp.z - 0.003], [0.017, 0.017, 0.008], BI.chest, rg, dt, 1.5, 'z');
   box(pc, [0, clasp.y, clasp.z + 0.004], [0.026, 0.004, 0.003], BI.chest, rg, dt);
 }
-// ---------------- Sculpted Closed-Toe 3D Footwear (ZERO bare toes!) ----------------
 interface ShoeSpec { top: [number, number]; pad: number; toe: number; sole: number; heel: number; rim: number; out: number; strap?: boolean; det?: number; sabaton?: boolean; }
 const SHOE: Record<string, ShoeSpec> = {
   turnshoes: { top: [0.13, 0.12], pad: 0.009, toe: 0.016, sole: 0.014, heel: 0, rim: 0.014, out: 0.003, strap: true },
@@ -770,9 +769,7 @@ export function buildOutfitPieces(body: BodyData, sh: number, thx: number, look:
       dome(pc, [s * thx, 0.488, hv ? 0.052 : 0.048], hv ? [0.060, 0.066, 0.040] : [0.054, 0.058, 0.034], bSh, REG.legPlate, DET.plate, 1.52, 'z');
       dome(pc, [s * (thx + 0.054), 0.488, 0.014], [0.022, 0.046, 0.038], bSh, hv ? REG.brass : REG.legPlate, hv ? DET.brass : DET.plate, 1.35, 'x');
     }
-  } else if (lt === 'leatherchausses' && bt !== 'robe') {
-    shell(pc, body, new Set([BI.lTh, BI.rTh, BI.lSh, BI.rSh]), 0.34, 0.84, 0.008, REG.legs, DET.leather);
-  }
+  } else if (lt === 'leatherchausses' && bt !== 'robe') { shell(pc, body, new Set([BI.lTh, BI.rTh, BI.lSh, BI.rSh]), 0.34, 0.84, 0.008, REG.legs, DET.leather); }
   const ov = eq.over?.t, D = Math.PI / 180;
   if (ov === 'tabard' || ov === 'surcoat') {
     const hem = ov === 'surcoat' ? 0.45 : 0.62, isCleric = bt === 'robe', isPlate = bt === 'lightplate' || bt === 'heavyplate' || bt === 'brigandine';
@@ -791,7 +788,6 @@ export function buildOutfitPieces(body: BodyData, sh: number, thx: number, look:
     };
     drapePanel(pc, body, 1.50, hem, -42 * D, 42 * D, { off, flare, chestBulge: cBulge, jag: 0.010, seg: 10, regFn: regPanel });
     drapePanel(pc, body, 1.50, hem, 138 * D, 222 * D, { off: off + 0.004, flare: flare + 0.010, jag: 0.010, seg: 10, regFn: regPanel });
-    // Cinch the heavy buckled sword-belt OUTSIDE the tabard waist so it wraps cleanly!
     belt(false, off + 0.012);
   } else if (ov === 'apron') {
     drapePanel(pc, body, 1.36, 0.52, -56 * D, 56 * D, { reg: REG.leather, det: DET.leather, off: 0.050, flare: 0.068, seg: 10 });

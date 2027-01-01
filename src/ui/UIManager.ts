@@ -171,13 +171,14 @@ export class UIManager {
     this.workspace.syncWindows(visibleWins, blockingModal !== 'none');
     const blockMap: Record<string, () => void> = {
       none: () => { this.modalLayer.innerHTML = ''; }, well: () => this.modalsView.renderWell(this.modalLayer),
+      poi: () => this.modalsView.renderPoi(this.modalLayer),
       blessing: () => this.modalsView.renderHearthBlessing(this.modalLayer),
       combat_victory: () => this.modalsView.renderCombatVictory(this.modalLayer),
       victory: () => this.modalsView.renderVictory(this.modalLayer),
     };
     blockMap[blockingModal]?.();
     this.workspace.applyNotificationPlacement(this.notifStackLayer, mode, activeModal);
-    const wantHint = mode === 'exploration' && !gameStore.isWorldInputBlocked() && !gameStore.state.dismissedControlsHint;
+    const wantHint = mode === 'exploration' && !gameStore.isWorldInputBlocked() && activeModal !== 'poi' && activeModal !== 'well' && !gameStore.state.dismissedControlsHint;
     if (wantHint && !this.hintPillEl) {
       const el = document.createElement('div');
       el.className = 'panel controls-hint-pill ui-interactive'; el.id = 'controls-hint-pill';

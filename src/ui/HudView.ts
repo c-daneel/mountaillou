@@ -170,9 +170,7 @@ export class HudView {
           promptBanner = `✓ ${activeHeroShort} finished attacking — advancing to ${shortHero(ready[0].name)}… (click ${activeHeroShort} anytime to move)`; promptTone = 'done';
         } else if (!activeUnit.hasMoved && !statusSystem.has(activeUnit, 'rooted')) {
           promptBanner = `✓ All attacks spent — tap a blue tile / any hero to move, or press Space / End Turn →`; promptTone = 'move';
-        } else {
-          promptBanner = '✓ Whole party has acted — End Turn →'; promptTone = 'done';
-        }
+        } else { promptBanner = '✓ Whole party has acted — End Turn →'; promptTone = 'done'; }
       } else if (shoveActive) { promptBanner = summary.attackTargets > 0 ? '🤲 Tap an orange-ringed adjacent foe to Shove!' : '🤲 No adjacent foe to Shove — move closer or pick a skill.'; promptTone = summary.attackTargets > 0 ? 'action' : 'move'; }
       else if (combat.selectedThrowableId) { promptBanner = `🎯 Tap any amber tile within 5 spaces to hurl ${ITEM_REGISTRY[combat.selectedThrowableId]?.name ?? 'item'}!`; promptTone = 'action'; }
       else if (selAbility && (selAbility.kind === 'heal' || selAbility.kind === 'buff')) { promptBanner = `💚 Tap a green-ringed ally to cast ${selAbility.name}!`; promptTone = 'action'; }

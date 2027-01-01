@@ -56,9 +56,7 @@ export function rebuildWorldLightClusterGrid(focusX: number, focusZ: number, spl
 export const WORLD_LIGHT_FIELD_PARS_GLSL = `
 uniform sampler2D uWorldLightTex, uWorldLightGridTex, uWorldLightIndexTex;
 uniform vec2 uWorldLightRange; uniform vec3 uWorldLightGridOrigin;
-int fetchClusterLightIdx(int idx) {
-  return int(texelFetch(uWorldLightIndexTex, ivec2(idx & 255, idx >> 8), 0).r * 255.0 + 0.5);
-}
+int fetchClusterLightIdx(int idx) { return int(texelFetch(uWorldLightIndexTex, ivec2(idx & 255, idx >> 8), 0).r * 255.0 + 0.5); }
 ivec4 sampleLightCell(vec3 wPos) {
   vec2 g = (wPos.xz - uWorldLightGridOrigin.xy) * uWorldLightGridOrigin.z;
   if (g.x < 0.0 || g.x >= 64.0 || g.y < 0.0 || g.y >= 64.0) return ivec4(0);

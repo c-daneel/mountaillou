@@ -108,9 +108,7 @@ class StrandMesh {
         this.v(add3(p, mul3(S, w)), [uOff + 0.60, t], ao * 0.86, cb), this.v(sub3(p, mul3(O, h * back)), [uOff + 0.30, t], ao * 0.58, cb),
       ]);
     }
-    for (let j = 0; j < N - 1; j++) for (let k = 0; k < 4; k++) {
-      const a = rows[j], b = rows[j + 1], kn = (k + 1) % 4; this.i.push(a[k], a[kn], b[k], a[kn], b[kn], b[k]);
-    }
+    for (let j = 0; j < N - 1; j++) for (let k = 0; k < 4; k++) { const a = rows[j], b = rows[j + 1], kn = (k + 1) % 4; this.i.push(a[k], a[kn], b[k], a[kn], b[kn], b[k]); }
   }
   public whorlShell(sk: SkullMap, cfg: { lift?: (az: number, el: number, fv: number) => number; line?: (az: number) => number; drop?: (az: number, fv: number) => number; phiMin?: number; openTop?: boolean; whorl?: number[]; } = {}): void {
     const iStart = this.i.length, NA = 36, NR = 10, whorl = norm3(cfg.whorl ?? [-0.18, 0.88, -0.44]);

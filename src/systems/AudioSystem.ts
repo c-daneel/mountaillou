@@ -2,13 +2,10 @@ import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
 import type { SoundtrackManifest, SoundtrackTrack } from '../core/types';
 import { getRegionConfig } from '../data/regions';
-
 export type SfxKind =
   | 'click' | 'sword' | 'bow' | 'fire' | 'frost' | 'bell' | 'smoke' | 'coin'
   | 'page' | 'trap' | 'levelup' | 'telegraph' | 'magic' | 'heal' | 'hearth' | 'victory';
-
-type ToneSpec = [OscillatorType, number, number, number, number?, number?];
-type NoiseSpec = [number, number, number];
+type ToneSpec = [OscillatorType, number, number, number, number?, number?]; type NoiseSpec = [number, number, number];
 const SFX_TONES: Partial<Record<SfxKind, ToneSpec[]>> = {
   sword: [['sawtooth', 260, 72, 0.16, 0, 0.9]],
   bow: [['triangle', 680, 190, 0.12, 0, 0.7]],
@@ -28,25 +25,21 @@ const SFX_NOISE: Partial<Record<SfxKind, NoiseSpec>> = {
   sword: [0.11, 2200, 0.55], bow: [0.09, 1400, 0.4], fire: [0.28, 420, 1.0],
   smoke: [0.32, 700, 0.85], page: [0.14, 3200, 0.45], trap: [0.08, 1800, 0.6],
 };
-
 export class AudioSystem {
   private tracks: SoundtrackTrack[] = []; private currentTrackId: string | null = null;
   private activeAudio: HTMLAudioElement | null = null; private fadingAudio: HTMLAudioElement | null = null;
   private pendingPlayAudio: HTMLAudioElement | null = null; private fadeRaf = 0; private unlocked = false;
   private audioCtx: AudioContext | null = null; private ambientGain: GainNode | null = null;
   private ambientFilter: BiquadFilterNode | null = null; private ambientRunning = false;
-
   public init(manifest: SoundtrackManifest): void {
     this.tracks = manifest.tracks;
     const onUserGesture = () => {
       if (!this.unlocked) { this.unlocked = true; this.syncContextTrack(); this.syncAmbientSoundscape(); }
       else if (this.pendingPlayAudio && this.pendingPlayAudio === this.activeAudio) {
-        if (!gameStore.state.settings.musicMuted) this.pendingPlayAudio.play().then(() => { this.pendingPlayAudio = null; }).catch(() => {});
-        else this.pendingPlayAudio = null;
+        if (!gameStore.state.settings.musicMuted) this.pendingPlayAudio.play().then(() => { this.pendingPlayAudio = null; }).catch(() => {}); else this.pendingPlayAudio = null;
       }
       if (this.audioCtx?.state === 'suspended') this.audioCtx.resume().catch(() => {});
-    };
-    if (typeof window !== 'undefined') for (const ev of ['pointerdown', 'click', 'keydown'] as const) window.addEventListener(ev, onUserGesture, { passive: true });
+    }; if (typeof window !== 'undefined') for (const ev of ['pointerdown', 'click', 'keydown'] as const) window.addEventListener(ev, onUserGesture, { passive: true });
     eventBus.on('audio:contextChanged', () => { this.syncContextTrack(); this.syncAmbientSoundscape(); });
     eventBus.on('audio:playTrack', ({ trackId, manual }) => {
       if (manual) {
@@ -62,38 +55,31 @@ export class AudioSystem {
   private ensureAudioContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
     if (!this.audioCtx) {
-      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!Ctx) return null;
+      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext; if (!Ctx) return null;
       this.audioCtx = new Ctx();
     }
-    if (this.audioCtx.state === 'suspended') this.audioCtx.resume().catch(() => {});
-    return this.audioCtx;
+    if (this.audioCtx.state === 'suspended') this.audioCtx.resume().catch(() => {}); return this.audioCtx;
   }
   private syncAmbientSoundscape(): void {
-    const { ambientAudio, sfxVolume } = gameStore.state.settings;
-    if (!this.unlocked) return;
+    const { ambientAudio, sfxVolume } = gameStore.state.settings; if (!this.unlocked) return;
     if (!ambientAudio || sfxVolume <= 0.02) { this.ambientGain?.gain.setTargetAtTime(0.0001, this.audioCtx?.currentTime ?? 0, 0.25); return; }
     const ctx = this.ensureAudioContext(); if (!ctx) return;
     if (!this.ambientRunning) {
       try {
-        const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), out = buf.getChannelData(0);
-        let b0 = 0, b1 = 0, b2 = 0;
+        const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), out = buf.getChannelData(0); let b0 = 0, b1 = 0, b2 = 0;
         for (let i = 0; i < len; i++) {
-          const w = Math.random() * 2 - 1;
-          b0 = 0.997 * b0 + w * 0.029; b1 = 0.985 * b1 + w * 0.032; b2 = 0.95 * b2 + w * 0.048;
+          const w = Math.random() * 2 - 1; b0 = 0.997 * b0 + w * 0.029; b1 = 0.985 * b1 + w * 0.032; b2 = 0.95 * b2 + w * 0.048;
           out[i] = (b0 + b1 + b2 + w * 0.02) * 0.35;
         }
         const src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
         src.buffer = buf; src.loop = true; filter.type = 'bandpass'; filter.frequency.value = 340; filter.Q.value = 1.2; gain.gain.value = 0.0001;
-        src.connect(filter); filter.connect(gain); gain.connect(ctx.destination); src.start();
-        this.ambientFilter = filter; this.ambientGain = gain; this.ambientRunning = true;
+        src.connect(filter); filter.connect(gain); gain.connect(ctx.destination); src.start(); this.ambientFilter = filter; this.ambientGain = gain; this.ambientRunning = true;
       } catch { return; }
     }
     if (this.ambientFilter && this.ambientGain) {
       const reg = gameStore.state.currentRegionId;
       const [freq, g] = reg === 'river_shrine' || reg === 'wheat_farms' ? [620, 0.042] : reg === 'shepherd_passes' || reg === 'watchtower_ridge' ? [480, 0.045] : reg.startsWith('dungeon_') ? [160, 0.032] : [320, 0.035];
-      this.ambientFilter.frequency.setTargetAtTime(freq, ctx.currentTime, 0.5);
-      this.ambientGain.gain.setTargetAtTime(g * sfxVolume, ctx.currentTime, 0.5);
+      this.ambientFilter.frequency.setTargetAtTime(freq, ctx.currentTime, 0.5); this.ambientGain.gain.setTargetAtTime(g * sfxVolume, ctx.currentTime, 0.5);
     }
   }
   public syncContextTrack(): void {
@@ -108,24 +94,18 @@ export class AudioSystem {
     if (settings.musicMuted) {
       if (this.fadingAudio) { this.fadingAudio.muted = true; this.fadingAudio.pause(); this.fadingAudio = null; }
       if (this.fadeRaf) { cancelAnimationFrame(this.fadeRaf); this.fadeRaf = 0; }
-      if (this.activeAudio) this.activeAudio.volume = 0;
-      return;
+      if (this.activeAudio) this.activeAudio.volume = 0; return;
     }
-    let targetTrackId: string;
-    if (!settings.autoRegionMusic && settings.preferredTrackOverride) targetTrackId = settings.preferredTrackOverride;
+    let targetTrackId: string; if (!settings.autoRegionMusic && settings.preferredTrackOverride) targetTrackId = settings.preferredTrackOverride;
     else if (mode === 'party_select') targetTrackId = '01_woodsmoke_montaillou';
     else if (mode === 'combat' && combat) {
       const boss = combat.units.find((u) => !u.isHero && u.isBoss && u.hp > 0);
       targetTrackId = boss?.def?.bossTrackId ?? getRegionConfig(combat.regionId || currentRegionId).combatTrackId;
-    } else {
-      const cfg = getRegionConfig(currentRegionId);
-      targetTrackId = settings.lighting === 'twilight' ? cfg.altTrackId : cfg.defaultTrackId;
-    }
+    } else { const cfg = getRegionConfig(currentRegionId); targetTrackId = settings.lighting === 'twilight' ? cfg.altTrackId : cfg.defaultTrackId; }
     if (targetTrackId !== this.currentTrackId || !this.activeAudio) this.playTrack(targetTrackId);
   }
   public playTrack(trackId: string): void {
-    if (!this.tracks.some((t) => t.id === trackId)) return;
-    this.currentTrackId = trackId; if (!this.unlocked) return;
+    if (!this.tracks.some((t) => t.id === trackId)) return; this.currentTrackId = trackId; if (!this.unlocked) return;
     if (this.fadingAudio) { this.fadingAudio.pause(); this.fadingAudio = null; }
     if (this.fadeRaf) { cancelAnimationFrame(this.fadeRaf); this.fadeRaf = 0; }
     const oldAudio = this.activeAudio, nextAudio = new Audio(`./audio/${trackId}.mp3`);
@@ -139,16 +119,13 @@ export class AudioSystem {
       if (oldAudio) { oldAudio.muted = musicMuted; oldAudio.volume = musicMuted ? 0 : Math.max(0, Math.min(1, startOldVol * (1 - t))); }
       if (t < 1 && !musicMuted) this.fadeRaf = requestAnimationFrame(step);
       else { oldAudio?.pause(); this.fadingAudio = null; this.fadeRaf = 0; }
-    };
-    this.fadeRaf = requestAnimationFrame(step);
+    }; this.fadeRaf = requestAnimationFrame(step);
     if (gameStore.isWindowOpen('settings')) gameStore.emitChange();
   }
   public playSfx(kind: SfxKind): void {
-    if (kind === 'click') return;
-    const { sfxVolume } = gameStore.state.settings; if (sfxVolume <= 0.01) return;
+    if (kind === 'click') return; const { sfxVolume } = gameStore.state.settings; if (sfxVolume <= 0.01) return;
     try {
-      const ctx = this.ensureAudioContext(); if (!ctx) return;
-      const now = ctx.currentTime, vol = 0.14 * sfxVolume;
+      const ctx = this.ensureAudioContext(); if (!ctx) return; const now = ctx.currentTime, vol = 0.14 * sfxVolume;
       for (const [type, f0, f1, dur, delay = 0, gs = 1] of SFX_TONES[kind] ?? []) {
         const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type;
         o.frequency.setValueAtTime(f0, now + delay); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + delay + dur);
@@ -157,16 +134,12 @@ export class AudioSystem {
       }
       const n = SFX_NOISE[kind];
       if (n) {
-        const [dur, freq, gs] = n, len = Math.max(256, Math.floor(ctx.sampleRate * dur));
-        const buf = ctx.createBuffer(1, len, ctx.sampleRate), ch = buf.getChannelData(0);
-        for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / len);
-        const src = ctx.createBufferSource(), flt = ctx.createBiquadFilter(), g = ctx.createGain();
-        src.buffer = buf; flt.type = 'bandpass'; flt.frequency.value = freq;
-        g.gain.setValueAtTime(vol * gs, now); g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        const [dur, freq, gs] = n, len = Math.max(256, Math.floor(ctx.sampleRate * dur)); const buf = ctx.createBuffer(1, len, ctx.sampleRate), ch = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / len); const src = ctx.createBufferSource(), flt = ctx.createBiquadFilter(), g = ctx.createGain();
+        src.buffer = buf; flt.type = 'bandpass'; flt.frequency.value = freq; g.gain.setValueAtTime(vol * gs, now); g.gain.exponentialRampToValueAtTime(0.001, now + dur);
         src.connect(flt); flt.connect(g); g.connect(ctx.destination); src.start(now);
       }
     } catch { /* non-critical */ }
   }
 }
-
 export const audioSystem = new AudioSystem();

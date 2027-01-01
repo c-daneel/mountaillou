@@ -14,6 +14,7 @@ export interface GameEvents {
   'journal:openQuests': { questIds: string[]; newlyAdded: boolean; sourceLabel: string };
   'item:used': { itemId: string; heroIndex: number }; 'equipment:changed': { heroIndex?: number }; 'brazier:lit': void;
   'combat:start': { enemyInstanceIndices: number[]; regionId: string; initiatorHeroIndex?: number; engagedEnemyInstanceIndex?: number };
+  'combat:poiAmbush': { kind: 'alpha_bear' | 'cordon_garrison'; poiKey: string; regionId: string; x: number; z: number };
   'combat:end': { victory: boolean; xpGained: number; goldGained: number; defeatedAssets: string[]; regionId: string };
   'combat:selectAbility': { abilityId: string }; 'combat:endTurn': void;
   'combat:popup': { worldX: number; worldY: number; worldZ: number; text: string; tone: 'damage' | 'crit' | 'heal' | 'status' };

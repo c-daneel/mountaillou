@@ -9,6 +9,7 @@ import {
   getHeroEquipSignature, getHeroSlotId, getItemWeight, HEARTH_BLESSING_CHOICES, isArmorSlot, isEquipSlot, ITEM_REGISTRY, SHOP_REGISTRY,
 } from '../data/items';
 import { CRAFT_RECIPES, formatTimeOfDay, getOstalTierLabel, getProfessionXpThreshold, getSuspicionTier, isNightCurfew, OSTAL_DEFS, PROFESSION_DEFS } from '../data/professions';
+import { getPoiCardActions, getRegionalOstal, POI_META } from '../data/poiMechanics';
 import { DUNGEON_PARENT_REGION, getRegionConfig, isDungeonZone } from '../data/regions';
 import { audioSystem } from '../systems/AudioSystem';
 import { questSystem } from '../systems/QuestSystem';
@@ -872,6 +873,26 @@ export class ModalsView {
     container.querySelectorAll<HTMLElement>('[data-well-action]').forEach((el) => el.addEventListener('click', () => { gameStore.runWellAction(el.dataset.wellAction!, heroIdx); }));
     localizeDom(container);
   }
+  public renderPoi(container: HTMLElement): void {
+    const state = gameStore.state, poi = state.activePoi, meta = poi ? POI_META[poi.asset] : undefined;
+    if (!poi || !meta) return;
+    const tInfo = formatTimeOfDay(state.timeOfDayHours), curfew = isNightCurfew(state.timeOfDayHours);
+    const ostal = getRegionalOstal(poi.region, poi.label), trust = state.ostalTrust[ostal] ?? 0, tier = getOstalTierLabel(trust);
+    const actions = getPoiCardActions(gameStore, poi);
+    const actsHtml = actions.map((a) => `<button class="dialogue-choice ${a.disabled ? '' : 'tag-matched'}" data-poi-action="${a.id}" ${a.disabled ? 'disabled style="opacity:0.48;cursor:not-allowed"' : ''}>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700"><span>${a.icon} ${a.label}</span>${a.tag ? `<span class="badge">${a.tag}</span>` : ''}</div>
+      <div style="font-size:11.5px;color:var(--text-secondary);margin-top:2px">${a.detail}</div></button>`).join('');
+    container.innerHTML = `<div class="dialogue-backdrop" id="modal-backdrop" style="pointer-events:auto"><div class="panel dialogue-card" style="width:min(580px,100%)">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px"><div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong class="font-display" style="font-size:17px;color:var(--accent)">${meta.icon} ${poi.label || meta.title}</strong><span class="badge">${meta.badge}</span></div>
+        <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px">${tInfo.icon} ${tInfo.clock} (${curfew ? 'Night Curfew' : tInfo.label}) • Ostal ${ostal[0].toUpperCase() + ostal.slice(1)}: <strong style="color:${tier.color}">${tier.label} (${trust})</strong> • ⚖️ ${state.inquisitionSuspicion}%</div></div>
+        <button class="btn btn-sm" id="modal-close-btn">✕ Step Back</button></div>
+      <div class="font-story" style="font-size:15.5px;line-height:1.5;color:var(--text-primary)">${meta.desc}</div>
+      <div style="display:flex;flex-direction:column;gap:7px;margin-top:2px">${actsHtml}</div></div></div>`;
+    this.bindModalClose(container);
+    container.querySelectorAll<HTMLElement>('[data-poi-action]').forEach((el) => el.addEventListener('click', () => { audioSystem.playSfx('hearth'); gameStore.runPoiAction(el.dataset.poiAction!); }));
+    localizeDom(container);
+  }
   public renderHearthBlessing(container: HTMLElement): void {
     const num = gameStore.state.pendingBlessingHearth, cfg = num ? HEARTH_BLESSING_CHOICES[num] : undefined;
     const exitPrompt = !num ? gameStore.state.pendingDungeonExitPrompt : null;
@@ -966,7 +987,10 @@ export class ModalsView {
   }
   public renderCamp(container: HTMLElement, onCampBanter?: () => void): void {
     const state = gameStore.state, tInfo = formatTimeOfDay(state.timeOfDayHours), curfew = isNightCurfew(state.timeOfDayHours);
+    const station = state.activeCraftStation;
+    if (station && this.campProfTab !== station.profession) this.campProfTab = station.profession;
     const profDef = PROFESSION_DEFS.find((p) => p.id === this.campProfTab) ?? PROFESSION_DEFS[0];
+    const atStation = Boolean(station && station.profession === profDef.id);
     const prog = state.professions[profDef.id] ?? { level: 1, xp: 0, crafted: 0 };
     const nextXp = getProfessionXpThreshold(prog.level), xpPct = prog.level >= 5 ? 100 : Math.min(100, Math.round((prog.xp / Math.max(1, nextXp)) * 100));
     const recipes = CRAFT_RECIPES.filter((r) => r.profession === profDef.id);
@@ -976,21 +1000,23 @@ export class ModalsView {
     }).join('');
     const recHtml = recipes.map((rec) => {
       const res = ITEM_REGISTRY[rec.resultItemId]; if (!res) return '';
-      const locked = prog.level < rec.minLevel;
+      const locked = prog.level < rec.minLevel, cost = atStation ? 0 : rec.goldCost;
+      const outQty = rec.qty + (atStation && !isEquipSlot(res.slot) ? 1 : 0), outXp = atStation ? Math.round(rec.xpReward * 1.5) : rec.xpReward;
       const matsHtml = rec.materials.map((m) => {
         const have = gameStore.getItemQty(m.itemId), name = ITEM_REGISTRY[m.itemId]?.name ?? m.itemId;
         return `<span style="color:${have >= m.qty ? '#34d399' : '#fca5a5'}">${name} ${have}/${m.qty}</span>`;
       }).join(' · ');
-      const canCraft = !locked && state.gold >= rec.goldCost && rec.materials.every((m) => gameStore.getItemQty(m.itemId) >= m.qty);
-      return `<div class="card shop-item-card" style="border-color:${RARITY_BORDER[res.rarity]}">${renderItemArtBox(res, { size: 'sm', qty: rec.qty })}
-        <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700">${rec.name}${rec.qty > 1 ? ` ×${rec.qty}` : ''} <span class="badge ${rarityClass(res.rarity)}">Lv ${rec.minLevel}</span></div>
+      const canCraft = !locked && state.gold >= cost && rec.materials.every((m) => gameStore.getItemQty(m.itemId) >= m.qty);
+      return `<div class="card shop-item-card" style="border-color:${RARITY_BORDER[res.rarity]}">${renderItemArtBox(res, { size: 'sm', qty: outQty })}
+        <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700">${rec.name}${outQty > 1 ? ` ×${outQty}` : ''} <span class="badge ${rarityClass(res.rarity)}">Lv ${rec.minLevel}</span></div>
         <div style="font-size:11px;color:var(--text-secondary);margin-top:2px">${res.description}</div>
-        <div style="font-size:11px;margin-top:3px">💰 ${rec.goldCost}g • ${matsHtml} • <span style="color:var(--accent)">+${rec.xpReward} XP</span></div></div>
+        <div style="font-size:11px;margin-top:3px">💰 ${cost}g${atStation ? ' <strong style="color:#34d399">(Station Free!)</strong>' : ''} • ${matsHtml} • <span style="color:var(--accent)">+${outXp} XP</span></div></div>
         <button class="btn btn-sm ${canCraft ? 'btn-primary' : ''}" data-craft-recipe="${rec.id}" ${canCraft ? '' : 'disabled'}>${locked ? `Requires Lv${rec.minLevel}` : '🔨 Craft'}</button></div>`;
     }).join('');
+    const stationBanner = atStation && station ? `<div class="card highlight" style="font-size:12px;color:#34d399">🔥 <strong>Active World Workstation:</strong> ${station.label} — 0g crafting fee, +50% Profession XP, and +1 bonus yield on consumables & throwables!</div>` : '';
     container.innerHTML = windowShell(
       `<div style="font-size:11.5px;color:var(--text-muted)">${tInfo.icon} ${tInfo.clock} (${tInfo.label}${curfew ? ' — Night Curfew: Stalls Closed, Secret Foganhos Active' : ' — Daytime Markets Open'}) • Treasury: 💰 <strong>${state.gold}g</strong></div>`,
-      `<div class="card highlight" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+      `${stationBanner}<div class="card highlight" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
         <div><strong class="font-display" style="font-size:14.5px">🏕️ Rest & Pyrenean Timekeeping</strong>
         <div style="font-size:12px;color:var(--text-secondary);margin-top:2px">Restore full HP, hear companion campfire banter, or pass time between daytime markets and midnight Cathar <em>foganha</em> vigils.</div></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">

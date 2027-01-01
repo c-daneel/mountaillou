@@ -151,7 +151,6 @@ function applyTemperSheen(group: THREE.Group, temperLevel: number): void {
     }
   });
 }
-// ---------------- Bespoke Hero Swords & Daggers ----------------
 interface SwordDesign {
   len: number; w0: number; w1: number; thick: number; gripLen: number; guardW: number;
   bladeHex: number; fullerHex: number; guardHex: number; gripHex: number;
@@ -435,7 +434,6 @@ export function buildThighQuiver(skirtExtra = 0): THREE.Group {
     return g;
   });
 }
-// ---------------- Fitted Double-Sided Helmets & Headgear (ZERO face clipping!) ----------------
 export function buildCustomHeadgear(style: string): THREE.Group {
   return cachedBakedGroup(`head2_${style}`, () => buildCustomHeadgearRaw(style));
 }
@@ -472,7 +470,6 @@ function buildArmetCore(g: THREE.Group, steel: THREE.Material, inner: THREE.Mate
   addPart(g, makeVisorBand('brow', [[0.204, 1.045, 0.004], [0.184, 1.078, 0.016], [0.173, 1.072, 0.014]]), steel);
   addPart(g, makeVisorBand('btrim', [[0.186, 1.084, 0.018], [0.174, 1.080, 0.016]]), brass);
   addPart(g, makeVisorBand('prow', [[0.157, 1.075, 0.018], [0.136, 1.105, 0.038], [0.112, 1.078, 0.022], [0.084, 1.035, 0.006]]), steel);
-  // Tucked rolled bottom rim + fitted cylindrical chainmail aventail closing throat cleanly into chest gorget (ZERO air hole or shoulder flare!)
   addPart(g, gTor(RX * 0.90, 0.007, 6, 18), brass, [0, 0.048, Z], [Math.PI / 2, 0, 0], [1, RZ / RX, 1]);
   addPart(g, gCyl(0.074, 0.082, 0.105, 16), _gorget, [0, 0.010, Z - 0.012], [0, 0, 0], [1, 1, 1.12]);
   addPart(g, gCyl(0.066, 0.072, 0.095, 12), inner, [0, 0.014, Z - 0.012], [0, 0, 0], [1, 1, 1.10]);
@@ -543,7 +540,6 @@ function buildCustomHeadgearRaw(style: string): THREE.Group {
   }
   return g;
 }
-// ---------------- Enemy & NPC Props (Bespoke Medieval Models) ----------------
 function buildMiscProp(id: string): THREE.Group {
   const g = new THREE.Group();
   const wood = mat(0x6c4829, 0.82, 0.06), darkWood = mat(0x3e2817, 0.86, 0.05);
@@ -615,7 +611,6 @@ function buildMiscProp(id: string): THREE.Group {
 function buildPendulumBasketMesh(): { mesh: THREE.Group; pendulum: PendulumController } {
   const g = new THREE.Group();
   const wick = mat(0xb08a4c, 0.88, 0.02), rimW = mat(0x886430, 0.88, 0.02), cloth = mat(0xeee5d2, 0.90, 0.02);
-  // Hand grips right at (0, 0, 0) on top arch of woven wicker handle; basket hangs plumb vertical under gravity!
   const pivot = cachedBakedGroup('npc_basket_pend_v2', () => {
     const p = new THREE.Group();
     addPart(p, gTor(0.118, 0.012, 6, 16, Math.PI), rimW, [0, -0.118, 0], [0, Math.PI / 2, 0]); addPart(p, gCyl(0.132, 0.094, 0.170, 14), wick, [0, -0.205, 0]);

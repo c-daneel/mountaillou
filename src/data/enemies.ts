@@ -1,16 +1,13 @@
 import type { AbilityDef, EnemyDef } from '../core/types';
-
 const eab = (
   id: string, name: string, icon: string, kind: AbilityDef['kind'], range: number,
   damageMin: number, damageMax: number, cooldown: number, description: string, extra: Partial<AbilityDef> = {}
 ): AbilityDef => ({ id, name, icon, kind, range, damageMin, damageMax, cooldown, description, ...extra });
-
 const e = (
   asset: string, name: string, role: string, tier: EnemyDef['tier'],
   maxHp: number, moveRange: number, attackRange: number, damageMin: number, damageMax: number,
   defense: number, xpReward: number, goldReward: number, extra: Partial<EnemyDef> = {}
 ): EnemyDef => ({ asset, name, role, tier, maxHp, moveRange, attackRange, damageMin, damageMax, defense, xpReward, goldReward, ...extra });
-
 export const ENEMY_REGISTRY: Record<string, EnemyDef> = Object.fromEntries(
   [
     e('enemy_dire_wolf', 'Pyrenean Dire Wolf', 'Fast Pack Stalker', 'beast', 36, 6, 1.8, 8, 13, 12, 14, 8, {
@@ -115,12 +112,10 @@ export const ENEMY_REGISTRY: Record<string, EnemyDef> = Object.fromEntries(
     e('animal_wood_spider', 'Forest Wood Spider', 'Wildlife', 'beast', 18, 5, 1.5, 6, 9, 10, 4, 4, { abilities: [eab('wspider_bite', 'Woodland Bite', '🕷️', 'melee', 1.5, 6, 9, 0, 'Venomous nip inflicting Bleeding.', { statusEffect: 'bleeding', statusTurns: 2, statusPotency: 2, sfx: 'sword' })] }),
   ].map((x) => [x.asset, x])
 );
-
 export function getEnemyDef(asset: string, customLabel?: string): EnemyDef {
   const base = ENEMY_REGISTRY[asset] ?? e(asset, customLabel || 'Mountain Foe', 'Hostile', 'soldier', 42, 5, 1.8, 9, 14, 13, 18, 15);
   return customLabel ? { ...base, name: customLabel } : base;
 }
-
 export function getEnemyAbilities(def?: EnemyDef): AbilityDef[] {
   if (def?.abilities?.length) return def.abilities;
   const rng = def?.attackRange ?? 1.8, dMin = def?.damageMin ?? 8, dMax = def?.damageMax ?? 13;

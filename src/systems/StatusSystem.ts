@@ -1,10 +1,8 @@
 import type { ActiveStatus, CombatUnit, StatusEffectId } from '../core/types';
-
 export interface StatusMeta {
   id: StatusEffectId; icon: string; label: string; color: string;
   hexColor: number; description: string; negative: boolean;
 }
-
 export const STATUS_META: Record<StatusEffectId, StatusMeta> = {
   burning: { id: 'burning', icon: '🔥', label: 'Burning', color: '#f97316', hexColor: 0xf97316, description: 'Takes 4 Fire damage at start of turn. Detonatable by Leyline Nova (+5 dmg)!', negative: true },
   chilled: { id: 'chilled', icon: '❄️', label: 'Chilled', color: '#38bdf8', hexColor: 0x38bdf8, description: '-2 Move and -2 Defense. Shattered by Knight Steel Cleave (+4 bonus dmg)!', negative: true },
@@ -14,7 +12,6 @@ export const STATUS_META: Record<StatusEffectId, StatusMeta> = {
   hexed: { id: 'hexed', icon: '🌑', label: 'Hexed', color: '#c084fc', hexColor: 0xc084fc, description: '-25% damage dealt and +3 Radiant/Fire damage taken. Cleansed by Cleric heals.', negative: true },
   rooted: { id: 'rooted', icon: '🕸️', label: 'Rooted', color: '#a3e635', hexColor: 0xa3e635, description: 'Pinned in place and unable to move.', negative: true },
 };
-
 export class StatusSystem {
   public apply(unit: CombatUnit, id: StatusEffectId, turns = 2, potency = 3, immuneTo: StatusEffectId[] = []): boolean {
     if (immuneTo.includes(id)) return false;
@@ -54,5 +51,4 @@ export class StatusSystem {
     return (statuses ?? []).map((s) => { const m = STATUS_META[s.id]; return m ? `<span title="${m.label} (${s.turns}t): ${m.description}" style="color:${m.color}">${m.icon}${s.turns}</span>` : ''; }).join(' ');
   }
 }
-
 export const statusSystem = new StatusSystem();

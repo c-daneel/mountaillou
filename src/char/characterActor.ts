@@ -145,7 +145,6 @@ function buildFistMorph(bodyPos: Float32Array, bodyNrm: Float32Array, bodySi: Ui
       u2 = FIST.ua - r * c; y2 = FIST.yk - r * sn; z2 = z * (1 - FIST.fan * smoothstep(0, 0.05, sd));
       const nu2 = nu * c - ny * sn; ny = nu * sn + ny * c; nu = nu2;
     } else if (y < -0.028 && z > 0.018) {
-      // Gentle anatomical thumb tuck toward palm so neither open hands nor fists have a stiff thumb
       const tk = smoothstep(0.018, 0.055, z) * smoothstep(-0.028, -0.068, y);
       u2 += 0.016 * tk; y2 -= 0.012 * tk; z2 -= 0.020 * tk;
     }
@@ -199,7 +198,6 @@ function mergeSkinnedParts(parts: BuiltPart[], ankleY: number): THREE.BufferGeom
       else if (f > 0.5) si[v * 4 + k] = ft;
     }
   }
-  // Compact away unreferenced vertices (e.g. body triangles hidden under armor/boots/helmets!)
   const remap = new Int32Array(nv).fill(-1);
   let unq = 0;
   for (let t = 0; t < ni; t++) {
@@ -1191,7 +1189,6 @@ export class ArachnidActor implements CharacterActorHandle {
     body.position.copy(this.rest.body); body.position.y += bodyYOff + Math.abs(Math.sin(this.phase)) * 0.018 * mv;
     body.rotation.set(bodyPitch, 0, Math.sin(this.phase) * 0.04 * mv);
     if (B.abdomen) B.abdomen.rotation.set(Math.sin(timeSec * 3.2 + this.seed) * 0.05 + (this.inCombat ? 0.12 : 0), 0, 0);
-    // Alternating tetrapod arachnid skitter: Group A (l1,r2,l3,r4) vs Group B (r1,l2,r3,l4)
     for (let i = 1; i <= 4; i++) {
       for (const [p, s] of [['l', 1], ['r', -1]] as const) {
         const grpB = (i % 2 === 0) !== (s < 0), ph = this.phase + (grpB ? Math.PI : 0);

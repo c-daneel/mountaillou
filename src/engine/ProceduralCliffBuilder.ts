@@ -298,7 +298,6 @@ function buildCliffSheetLayout(
     const q = quads[i], vs = [q.a, q.b, q.c, q.d], hasC = perimKind[q.a] === 2 || perimKind[q.b] === 2 || perimKind[q.c] === 2 || perimKind[q.d] === 2, hasT = perimKind[q.a] === 1 || perimKind[q.b] === 1 || perimKind[q.c] === 1 || perimKind[q.d] === 1;
     if (hasC || hasT) for (let k = 0; k < 4; k++) if (perimKind[vs[k]] === 0) { if (hasC) nearCrest[vs[k]] = 1; if (hasT) nearToe[vs[k]] = 1; }
   }
-  // Propagate flat plateau/valley terrain normals from outer perimeter vertices onto 1-ring crest/toe vertices so rim lighting never darkens flat grass caps
   const pSumX = new Float32Array(verts.length), pSumY = new Float32Array(verts.length), pSumZ = new Float32Array(verts.length), pSumH = new Float32Array(verts.length), pCnt = new Uint8Array(verts.length);
   for (let i = 0; i < quads.length; i++) {
     const vs = [quads[i].a, quads[i].b, quads[i].c, quads[i].d];
@@ -515,9 +514,7 @@ export function bakeChunkProceduralRockMask(
       const q = quads[i], va = verts[q.a], vb = verts[q.b], vc = verts[q.c], vd = verts[q.d], sameAD = va.blkId === vd.blkId ? 1 : 0, sameBC = vb.blkId === vc.blkId ? 1 : 0;
       if (sameAD !== sameBC ? sameAD > sameBC : Math.abs(va.py - vd.py) <= Math.abs(vb.py - vc.py)) {
         rasterTri(va.px, va.py, va.pz, vc.px, vc.py, vc.pz, vd.px, vd.py, vd.pz); rasterTri(va.px, va.py, va.pz, vd.px, vd.py, vd.pz, vb.px, vb.py, vb.pz);
-      } else {
-        rasterTri(va.px, va.py, va.pz, vc.px, vc.py, vc.pz, vb.px, vb.py, vb.pz); rasterTri(vb.px, vb.py, vb.pz, vc.px, vc.py, vc.pz, vd.px, vd.py, vd.pz);
-      }
+      } else { rasterTri(va.px, va.py, va.pz, vc.px, vc.py, vc.pz, vb.px, vb.py, vb.pz); rasterTri(vb.px, vb.py, vb.pz, vc.px, vc.py, vc.pz, vd.px, vd.py, vd.pz); }
     }
     for (let i = 0; i < skirtEdges.length; i++) {
       const va = verts[skirtEdges[i][0]], vb = verts[skirtEdges[i][1]];

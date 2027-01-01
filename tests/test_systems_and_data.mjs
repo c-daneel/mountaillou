@@ -30,6 +30,7 @@ const entryCode = `
   export { HERO_CLASSES, HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility } from './src/data/classes.ts';
   export { BAG_GRID_SLOTS, ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad } from './src/data/items.ts';
   export { CRAFT_RECIPES, OSTAL_DEFS, PROFESSION_DEFS, getOstalTierLabel, getSuspicionTier, isNightCurfew } from './src/data/professions.ts';
+  export { POI_META, getPoiCardActions, resolveSmugglerTunnelDestination } from './src/data/poiMechanics.ts';
   export { ENEMY_REGISTRY, getEnemyAbilities } from './src/data/enemies.ts';
   export { statusSystem, STATUS_META } from './src/systems/StatusSystem.ts';
   export { dialogueSystem } from './src/systems/DialogueSystem.ts';
@@ -93,6 +94,7 @@ try {
     HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility,
     BAG_GRID_SLOTS, ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad, ENEMY_REGISTRY, getEnemyAbilities,
     CRAFT_RECIPES, OSTAL_DEFS, PROFESSION_DEFS, getOstalTierLabel, getSuspicionTier, isNightCurfew,
+    POI_META, getPoiCardActions, resolveSmugglerTunnelDestination,
     statusSystem, STATUS_META, dialogueSystem, questSystem, BOUNTY_BOARD_QUEST_IDS,
     getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta,
     WINDOW_SPECS, HUD_GROUP_META, HUD_DOCK_ZONES, computeWindowRect,
@@ -716,7 +718,7 @@ try {
     assert.ok(['Trusted Kin', 'Hearth-Sworn'].includes(getOstalTierLabel(gameStore.state.ostalTrust.maury).label));
 
     // All 4 Pyrenean Professions XP & Crafting
-    gameStore.state.gold = 500;
+    gameStore.state.gold = 900;
     for (const rec of CRAFT_RECIPES) {
       while (gameStore.state.professions[rec.profession].level < rec.minLevel) gameStore.grantProfessionXp(rec.profession, 60);
       for (const m of rec.materials) gameStore.addItem(m.itemId, m.qty);
@@ -1479,6 +1481,113 @@ try {
       for (const lg of ['enm', 'oci']) {
         assert.ok(loc[lg].exact[a.name], `Missing ${lg} translation for item name: ${a.name}`);
         assert.ok(loc[lg].exact[a.description], `Missing ${lg} translation for item desc: ${a.description}`);
+      }
+    }
+  });
+
+  // 30. All 16 Interactive World & Interior POIs & 8 Approved Phase 2 RPG Mechanics
+  check('All 16 interactive POIs, workstation crafting perks, reactive cordons, Ostal Trust, two-way tunnels, Fadas Grace & c.1300 translations work end-to-end', () => {
+    const metas = Object.values(POI_META);
+    assert.equal(metas.length, 16, `Expected 16 POI_META entries, got ${metas.length}`);
+    assert.equal(metas.filter((m) => m.mode === 'card').length, 8, 'Expected 8 diegetic POI station cards');
+    assert.equal(metas.filter((m) => m.mode === 'vignette').length, 8, 'Expected 8 branching POI dialogue vignettes');
+    assert.equal(CRAFT_RECIPES.length, 29, `Expected 29 recipes (21 + 8 signature POI recipes), got ${CRAFT_RECIPES.length}`);
+    const newItemIds = [
+      'mat_black_pine_charcoal', 'mat_aragon_rock_salt', 'mat_pyrenean_beeswax', 'mat_fadas_spring_moss',
+      'con_beeswax_votive', 'con_salted_transhumance_ration', 'con_honeyed_hearth_cake', 'con_fadas_dew_draught',
+      'thr_poacher_snare', 'qst_smuggler_seal_ring', 'ring_parfait_consolamentum',
+    ];
+    for (const id of newItemIds) assert.ok(ITEM_REGISTRY[id], `Missing POI item ${id}`);
+    assert.equal(ITEM_REGISTRY.thr_poacher_snare.throwKind, 'snare');
+
+    const worldData = JSON.parse(fs.readFileSync(path.join(ROOT, 'world/world_data.json'), 'utf8'));
+    const storyData = JSON.parse(fs.readFileSync(path.join(ROOT, 'story/story_data.json'), 'utf8'));
+    const loc = JSON.parse(fs.readFileSync(path.join(ROOT, 'story/locales_data.json'), 'utf8'));
+    dialogueSystem.init(storyData);
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+
+    // Workstation bonus: 0g fee, +50% XP, +1 bonus yield on non-equipment
+    gameStore.addItem('mat_pyrenean_beeswax', 1);
+    const goldBefore = gameStore.state.gold;
+    gameStore.openCraftStation('herbalism', 'Montaillou Colombier & Apiary', 'overworld:test_apiary');
+    assert.equal(gameStore.craftProfessionRecipe('rec_beeswax_votive'), true);
+    assert.equal(gameStore.state.gold, goldBefore, 'Matching world workstation must waive gold fee');
+    assert.equal(gameStore.getItemQty('con_beeswax_votive'), 3, 'Matching workstation must grant +1 bonus yield (2 -> 3)');
+    assert.equal(gameStore.state.professions.herbalism.xp, 42, 'Matching workstation must grant +50% XP (28 -> 42)');
+
+    // #3 Fadas' Grace (+1 Move until next Camp rest)
+    const baseMove = gameStore.state.party[0].moveRange;
+    gameStore.openPoi({ poiKey: 'overworld:test_dolmen', asset: 'poi_fairy_moss_dolmen', label: 'Font de las Fadas Dolmen', region: 'river_shrine', zone: 'overworld', instanceIndex: 0, x: 10, baseY: 0, z: 10, yaw: 0 });
+    assert.equal(gameStore.runPoiAction('ribbon'), true);
+    assert.equal(gameStore.state.fadasGraceActive, true);
+    assert.equal(gameStore.state.party[0].moveRange, baseMove + 1);
+    gameStore.restAtCamp();
+    assert.equal(gameStore.state.fadasGraceActive, false);
+    assert.equal(gameStore.state.party[0].moveRange, baseMove);
+
+    // #6 Wayside Oratoire votive (-14% Suspicion) & #12 Colombier pigeon (-15% Suspicion)
+    gameStore.state.inquisitionSuspicion = 60;
+    gameStore.openPoi({ poiKey: 'overworld:test_oratoire', asset: 'poi_wayside_oratoire', label: 'Prades Pilgrim Oratoire', region: 'prades_village', zone: 'overworld', instanceIndex: 0, x: 10, baseY: 0, z: 10, yaw: 0 });
+    assert.equal(gameStore.runPoiAction('votive'), true);
+    assert.equal(gameStore.state.inquisitionSuspicion, 46);
+    gameStore.openPoi({ poiKey: 'overworld:test_colombier', asset: 'poi_colombier_apiary', label: 'Montaillou Colombier & Apiary', region: 'montaillou', zone: 'overworld', instanceIndex: 0, x: 10, baseY: 0, z: 10, yaw: 0 });
+    assert.equal(gameStore.runPoiAction('pigeon'), true);
+    assert.equal(gameStore.state.inquisitionSuspicion, 31);
+
+    // #13 Foganha Hearth 3-tier Ostal Trust unlocks
+    gameStore.state.ostalTrust.lizier = 20;
+    const fogPoi = { poiKey: 'int_bldg_1:test_foganha', asset: 'poi_foganha_hearth', label: 'Lizier Ostal — Foganha Hearth', region: 'montaillou', zone: 'int_bldg_1', instanceIndex: 0, x: 4, baseY: 0, z: 4, yaw: 0 };
+    assert.equal(getPoiCardActions(gameStore, fogPoi).find((a) => a.id === 'warmth')?.disabled, true);
+    gameStore.state.ostalTrust.lizier = 55;
+    gameStore.openPoi(fogPoi);
+    assert.equal(gameStore.runPoiAction('supper'), true);
+    assert.equal(gameStore.state.party[0].wellFed, true);
+
+    // #15 Two-Way Smuggler Tunnels resolve cleanly in both directions across Valfoix, Montaillou & Camurac
+    for (const [region, hatchLbl, indoorLbl] of [
+      ['valfoix', 'Valfoix Ravine Smuggler Hatch', 'Valfoix Tavern Smuggler Trapdoor'],
+      ['montaillou', 'Montaillou Ravine Smuggler Hatch', 'Montaillou Ostal Smuggler Trapdoor'],
+      ['camurac_frontier', 'Camurac Frontier Smuggler Hatch', 'Camurac Post Smuggler Trapdoor'],
+    ]) {
+      const toIndoor = resolveSmugglerTunnelDestination({ poiKey: `ow:${region}`, asset: 'poi_smuggler_cellar', label: hatchLbl, region, zone: 'overworld', instanceIndex: 0, x: 0, baseY: 0, z: 0, yaw: 0 }, worldData);
+      assert.ok(toIndoor && toIndoor.zone.startsWith('int_bldg_'), `Expected exterior ${region} hatch to link to an interior zone`);
+      const toOutdoor = resolveSmugglerTunnelDestination({ poiKey: `in:${region}`, asset: 'poi_smuggler_cellar', label: indoorLbl, region, zone: toIndoor.zone, instanceIndex: 0, x: 4, baseY: 0, z: 4, yaw: 0 }, worldData);
+      assert.ok(toOutdoor && toOutdoor.zone === 'overworld', `Expected interior ${region} trapdoor to link back to overworld ravine hatch`);
+    }
+
+    // #4 Deadfall snare salvage + hound trust, #5 Cordon pass, #7 Seal-Ring turn-in, #16 Sacristy register edit
+    dialogueSystem.openPoiVignette('dlg_poi_04_deadfall', { poiKey: 'ow:deadfall_1', asset: 'poi_poacher_deadfall', label: 'High-Pass Poacher Deadfall', region: 'shepherd_passes', zone: 'overworld', instanceIndex: 0, x: 10, baseY: 0, z: 10, yaw: 0 });
+    dialogueSystem.selectChoice(0); dialogueSystem.selectChoice(0);
+    assert.equal(gameStore.getItemQty('thr_poacher_snare'), 2);
+    const mauryPre = gameStore.state.ostalTrust.maury;
+    dialogueSystem.openPoiVignette('dlg_poi_04_deadfall', { poiKey: 'ow:deadfall_1', asset: 'poi_poacher_deadfall', label: 'High-Pass Poacher Deadfall', region: 'shepherd_passes', zone: 'overworld', instanceIndex: 0, x: 10, baseY: 0, z: 10, yaw: 0 });
+    dialogueSystem.selectChoice(1); dialogueSystem.selectChoice(0);
+    assert.equal(gameStore.state.ostalTrust.maury, mauryPre + 15);
+    dialogueSystem.openPoiVignette('dlg_poi_05_cordon', { poiKey: 'ow:cordon_1', asset: 'poi_inquisition_cordon', label: 'Valfoix East Road-Cordon', region: 'valfoix', zone: 'overworld', instanceIndex: 0, x: 10, baseY: 0, z: 10, yaw: 0 });
+    dialogueSystem.selectChoice(0); dialogueSystem.selectChoice(0);
+    assert.ok(gameStore.state.clearedCordonKeys.includes('ow:cordon_1'));
+    dialogueSystem.openPoiVignette('dlg_poi_07_cart', { poiKey: 'ow:cart_1', asset: 'poi_smuggler_cart', label: 'Camurac Overturned Salt Cart', region: 'camurac_frontier', zone: 'overworld', instanceIndex: 0, x: 10, baseY: 0, z: 10, yaw: 0 });
+    dialogueSystem.selectChoice(0); dialogueSystem.selectChoice(0);
+    assert.equal(gameStore.getItemQty('qst_smuggler_seal_ring'), 1);
+    const mauryPreTurnIn = gameStore.state.ostalTrust.maury;
+    dialogueSystem.openDialogue('dlg_pierre_shepherd');
+    assert.equal(gameStore.getItemQty('qst_smuggler_seal_ring'), 0);
+    assert.equal(gameStore.state.ostalTrust.maury, mauryPreTurnIn + 18);
+    dialogueSystem.closeDialogue();
+    gameStore.state.inquisitionSuspicion = 40;
+    dialogueSystem.openPoiVignette('dlg_poi_16_sacristy', { poiKey: 'int:sac_1', asset: 'poi_sacristy_burial_slab', label: 'Sacristy Ledger & Burial Slab', region: 'montaillou', zone: 'int_bldg_2', instanceIndex: 0, x: 4, baseY: 0, z: 4, yaw: 0 });
+    dialogueSystem.selectChoice(0); dialogueSystem.selectChoice(0);
+    assert.equal(gameStore.state.inquisitionSuspicion, 25);
+
+    // 100% c.1300 enm & oci coverage for all 8 dlg_poi_* vignettes and 11 new items
+    for (const lg of ['enm', 'oci']) {
+      for (const id of newItemIds) {
+        const it = ITEM_REGISTRY[id];
+        assert.ok(loc[lg].exact[it.name], `Missing ${lg} item name: ${it.name}`);
+        assert.ok(loc[lg].exact[it.description], `Missing ${lg} item desc: ${it.description}`);
+      }
+      for (const m of metas.filter((x) => x.dialogueId)) {
+        assert.ok(loc[lg].dialogues[m.dialogueId], `Missing ${lg} POI dialogue: ${m.dialogueId}`);
       }
     }
   });

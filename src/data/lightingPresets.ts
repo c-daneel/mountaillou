@@ -1,18 +1,14 @@
 import type { CustomLightingSettings, LightingPreset, ToneMappingMode } from '../core/types';
-
 export interface LightingPresetDef {
   id: LightingPreset; icon: string; label: string; shortDesc: string; toneMapping: ToneMappingMode;
   skyTop: number; skyMid: number; skyBot: number; mountainLow: number; mountainPeak: number;
   fogColor: number; baseFogDensity: number; hemiSky: number; hemiGroundDark: number; hemiGroundLight: number;
-  fillColor: number; fillPos: [number, number, number]; rimColor: number; rimPos: [number, number, number];
-  sunAzimuthDeg: number; bloomStrength: number; gtaoIntensity: number;
+  fillColor: number; fillPos: [number, number, number]; rimColor: number; rimPos: [number, number, number]; sunAzimuthDeg: number; bloomStrength: number; gtaoIntensity: number;
   hideHorizon?: boolean; suggestGrid?: boolean; sliders: CustomLightingSettings;
 }
-
 export const LIGHTING_PRESET_ORDER: LightingPreset[] = [
   'tabletop', 'alpine', 'golden', 'soft', 'twilight', 'clean_tabletop', 'classic', 'crypt',
 ];
-
 const mkSliders = (
   toneMapping: ToneMappingMode, exposure: number, sunIntensity: number, ambientIntensity: number,
   fillIntensity: number, rimIntensity: number, sunWarmth: number, sunElevation: number,
@@ -21,7 +17,6 @@ const mkSliders = (
   toneMapping, exposure, sunIntensity, ambientIntensity, fillIntensity, rimIntensity,
   sunWarmth, sunElevation, heroBrightness, emissiveGlow, fogAmount,
 });
-
 const TABLETOP_BASE = {
   toneMapping: 'neutral' as ToneMappingMode,
   skyTop: 0x3b72ad, skyMid: 0x98c6e8, skyBot: 0xebe8df, mountainLow: 0xc8d0d6, mountainPeak: 0x7694b0,
@@ -29,7 +24,6 @@ const TABLETOP_BASE = {
   fillColor: 0xa8d0fa, fillPos: [-65, 48, 35] as [number, number, number], rimColor: 0xfff4d6, rimPos: [-26, 38, -78] as [number, number, number],
   sunAzimuthDeg: 38, bloomStrength: 0.22, gtaoIntensity: 0.68,
 };
-
 export const LIGHTING_PRESETS: Record<LightingPreset, LightingPresetDef> = {
   tabletop: {
     ...TABLETOP_BASE, id: 'tabletop', icon: '🎲', label: 'Tabletop Studio',
@@ -90,9 +84,7 @@ export const LIGHTING_PRESETS: Record<LightingPreset, LightingPresetDef> = {
     sliders: mkSliders('neutral', 1.02, 0.24, 0.34, 0.15, 0.22, 18, 52, 1.18, 2.25, 82),
   },
 };
-
 export const getLightingPresetDef = (preset: LightingPreset | string): LightingPresetDef =>
   LIGHTING_PRESETS[preset as LightingPreset] ?? LIGHTING_PRESETS.tabletop;
-
 export const clonePresetSliders = (preset: LightingPreset | string): CustomLightingSettings =>
   ({ ...getLightingPresetDef(preset).sliders });

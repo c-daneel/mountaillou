@@ -1,7 +1,5 @@
 import type { WorldZoneData } from '../core/types';
-
 export const WORLD_W = 960, WORLD_D = 960, WATER_LEVEL = 0.08, CANONICAL_WORLD_SEED = 1310, DEFAULT_WORLD_SEED = 1310;
-
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -25,7 +23,6 @@ export function ridged2(x: number, z: number, seed: number, octaves = 3): number
   for (let i = 0; i < octaves; i++) { const r = 1 - Math.abs(valueNoise2(x * freq, z * freq, seed + i * 2029) * 2 - 1); sum += r * r * amp; norm += amp; amp *= 0.5; freq *= 2.05; }
   return sum / norm;
 }
-
 export interface RiverSample { x: number; z: number; w: number; y: number; tx: number; tz: number; nx: number; nz: number; riverId: 'main' | 'trib' | 'canal'; }
 export interface WaterfallDrop { x: number; z: number; yaw: number; yTop: number; yBot: number; w: number; }
 export interface RiverSystem {
@@ -35,7 +32,6 @@ export interface RiverSystem {
   waterHeightAt(x: number, z: number): number;
   nearestSample(x: number, z: number, riverId?: 'main' | 'trib' | 'canal'): { sample: RiverSample; dist: number; signedDist: number };
 }
-
 function sampleCatmullRom(pts: Array<[number, number, number, number?]>, stepsPerSeg: number, riverId: 'main' | 'trib' | 'canal', seed: number): RiverSample[] {
   const out: RiverSample[] = [], n = pts.length;
   for (let i = 0; i < n - 1; i++) {
@@ -51,7 +47,6 @@ function sampleCatmullRom(pts: Array<[number, number, number, number?]>, stepsPe
   }
   const last = pts[n - 1];
   out.push({ x: last[0], z: last[1], w: last[2], y: last[3] ?? WATER_LEVEL, tx: 1, tz: 0, nx: 0, nz: 1, riverId });
-  // Add gentle organic FBM river meander away from endpoints & confluence (skip meander on engineered Valfoix city canal)
   if (riverId !== 'canal') {
     for (let i = 6; i < out.length - 6; i++) {
       const a = out[i - 3], b = out[i + 3], dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1;
@@ -66,7 +61,6 @@ function sampleCatmullRom(pts: Array<[number, number, number, number?]>, stepsPe
   }
   return out;
 }
-
 let cachedRiverKey = '';
 let cachedRiverSys: RiverSystem | null = null;
 export function buildRiverSystem(seed: number, W = WORLD_W, D = WORLD_D): RiverSystem {
@@ -75,16 +69,12 @@ export function buildRiverSystem(seed: number, W = WORLD_W, D = WORLD_D): RiverS
   const rng = mulberry32(seed ^ 0x51a9c3), j = (amp: number) => (rng() * 2 - 1) * amp;
   const sx = W / 960, sz = D / 960, sw = Math.max(0.75, Math.min(1.45, Math.sqrt(sx * sz)));
   const pt = (x: number, z: number, w: number, y = WATER_LEVEL): [number, number, number, number] => [x * sx, z * sz, w * sw, y];
-  // Main river (Ariège): flows north-northwest from Ax-les-Thermes peninsula through Pine Crossroads & Wheat Farms past Valfoix
   const main = sampleCatmullRom([pt(492 + j(8), 968, 4.6), pt(444, 836, 4.8), pt(418, 796, 4.8), pt(382 + j(8), 690 + j(8), 4.9), pt(318 + j(8), 545 + j(8), 5.0), pt(222 + j(8), 430 + j(8), 5.2), pt(168 + j(6), 315 + j(6), 5.3), pt(146, 224, 5.3), pt(124, 110, 5.1), pt(96 + j(8), -12, 4.9)], 72, 'main', seed);
   const conf = main[Math.min(main.length - 1, Math.max(12, Math.round(main.length * (0.41 + rng() * 0.05))))];
-  // Tributary (Hers-Vif / Lasset): cuts deep straight canyon through Gorges de la Frau (x~656, z=215..365), plunges down 2-tier waterfalls at River Shrine (x~592, z=426..456), joins Ariège
   const trib = sampleCatmullRom([pt(732, 64, 3.0, 15.5), pt(668, 178, 3.2, 11.2), pt(656, 266, 3.5, 8.8), pt(654, 342, 3.6, 8.4), pt(608, 412, 3.9, 8.2), pt(595, 432, 4.5, 4.4), pt(585, 454, 6.2, WATER_LEVEL), pt(486, 502, 4.0, WATER_LEVEL), [conf.x + 26 * sx, conf.z - 16 * sz, 4.1 * sw, WATER_LEVEL], [conf.x, conf.z, 4.3 * sw, WATER_LEVEL]], 72, 'trib', seed);
-  // Engineered medieval Valfoix Eastern Canal: branches from Ariège north of Valfoix, drops through North Watergate weir -> Inner Canal Bridge -> South Watergate rapids (x=237, z=198..234)
   const canal = sampleCatmullRom([pt(132, 138, 2.8, WATER_LEVEL), pt(198, 152, 2.7, 0.9), pt(237, 182, 2.6, 1.3), pt(237, 200, 2.6, 1.25), pt(237, 210, 2.7, 0.55), pt(237, 224, 2.7, 0.52), pt(237, 236, 2.8, WATER_LEVEL), pt(237, 256, 2.8, WATER_LEVEL), pt(214, 282, 2.8, WATER_LEVEL), pt(166, 304, 2.9, WATER_LEVEL)], 36, 'canal', seed);
   const all = [...main, ...trib, ...canal], waterDistGrid = new Float32Array(W * D).fill(1e5), waterYGrid = new Float32Array(W * D).fill(WATER_LEVEL);
   const waterfallDrops: WaterfallDrop[] = [];
-  // Stamp EXACT point-to-segment capsule distance (100% continuous channel, zero beaded puddles!)
   const BAND = Math.ceil(24 * sw);
   const stampChain = (chain: RiverSample[]) => {
     for (let i = 0; i < chain.length - 1; i++) {
@@ -147,12 +137,10 @@ export function buildRiverSystem(seed: number, W = WORLD_W, D = WORLD_D): RiverS
     },
   });
 }
-
 export function sampleHeightBilinear(grid: Float32Array, W: number, D: number, x: number, z: number): number {
   const cx = clamp(x, 0, W - 1.001), cz = clamp(z, 0, D - 1.001), x0 = Math.floor(cx), z0 = Math.floor(cz), fx = cx - x0, fz = cz - z0, r0 = z0 * W + x0, r1 = r0 + W;
   return (grid[r0] * (1 - fx) + grid[r0 + 1] * fx) * (1 - fz) + (grid[r1] * (1 - fx) + grid[r1 + 1] * fx) * fz;
 }
-
 function base64ToBytes(b64: string): Uint8Array {
   const gBuf = (globalThis as { Buffer?: { from(s: string, enc: string): Uint8Array } }).Buffer;
   if (gBuf) { const b = gBuf.from(b64, 'base64'); return new Uint8Array(b.buffer, b.byteOffset, b.byteLength); }
@@ -160,7 +148,6 @@ function base64ToBytes(b64: string): Uint8Array {
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
-
 export function ensureZoneTerrainUnpacked(zone: WorldZoneData): void {
   if ((zone.height?.length ?? 0) >= zone.width * zone.depth && (zone.tileType?.length ?? 0) >= zone.width * zone.depth) return;
   if (!zone.packedTerrain) return;

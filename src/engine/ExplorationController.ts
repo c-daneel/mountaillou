@@ -6,6 +6,7 @@ import { trBanter } from '../core/i18n';
 import type { HeroState } from '../core/types';
 import { getActiveHeroAbilities } from '../data/classes';
 import { ITEM_REGISTRY, REGION_CHEST_LOOT } from '../data/items';
+import { POI_META } from '../data/poiMechanics';
 import { isNightCurfew } from '../data/professions';
 import { DUNGEON_PARENT_REGION, getRegionConfig, isDungeonZone } from '../data/regions';
 import { audioSystem } from '../systems/AudioSystem';
@@ -266,8 +267,8 @@ export class ExplorationController {
     }
     if (pick.kind === 'portal' && pick.portalTargetZone && pick.portalTargetZone !== 'overworld') this.streamer.prefetchZoneAssets(pick.portalTargetZone);
     if (pick.kind === 'npc' && pick.instanceIndex !== undefined) livingWorld.notifyPlayerApproaching(pick.instanceIndex);
-    const approach = this.findApproachTile(tx, tz, leader.gridX, leader.gridZ, interactRadius, pick.kind === 'npc' || pick.kind === 'enemy' || pick.kind === 'wildlife' || pick.kind === 'well' || Boolean(pick.pickup?.fixture));
-    const otherSeated = (pick.kind === 'well' || pick.kind === 'stall') && party.some((_, i) => i !== leadIdx && Boolean(this.streamer.getHeroSeat(i)));
+    const approach = this.findApproachTile(tx, tz, leader.gridX, leader.gridZ, interactRadius, pick.kind === 'npc' || pick.kind === 'enemy' || pick.kind === 'wildlife' || pick.kind === 'well' || pick.kind === 'poi' || Boolean(pick.pickup?.fixture));
+    const otherSeated = (pick.kind === 'well' || pick.kind === 'stall' || pick.kind === 'poi') && party.some((_, i) => i !== leadIdx && Boolean(this.streamer.getHeroSeat(i)));
     if (otherSeated) this.standHeroUp(leadIdx);
     const dest = otherSeated ? this.planSingleHeroPath(leadIdx, approach.x, approach.z) : this.planIndependentPartyPaths(approach.x, approach.z);
     if (dest) { this.followingMove = gameStore.state.settings.cameraFollowOnMove; this.pendingInteraction = { pick, targetX: tx, targetZ: tz, interactRadius, plannedTargetX: tx, plannedTargetZ: tz, repathCooldown: 0.65 }; this.showMarker(dest); }
@@ -284,6 +285,7 @@ export class ExplorationController {
     const lx = liveProp ? liveProp.group.position.x : pick.instance?.x;
     const lz = liveProp ? liveProp.group.position.z : pick.instance?.z;
     if (pick.kind === 'well' && pick.well) return { tx: pick.well.x, tz: pick.well.z, interactRadius: 2.55 };
+    if (pick.kind === 'poi' && pick.poi) return { tx: pick.poi.x, tz: pick.poi.z, interactRadius: pick.poi.asset === 'poi_inquisition_cordon' ? 3.8 : 2.95 };
     if (pick.kind === 'stall' && pick.stall) return { tx: pick.stall.frontX, tz: pick.stall.frontZ, interactRadius: 2.25 };
     if (pick.kind === 'signpost' && pick.signpost) return { tx: pick.signpost.x, tz: pick.signpost.z, interactRadius: 2.8 };
     if (pick.kind === 'pickup' && pick.pickup) return { tx: pick.pickup.x, tz: pick.pickup.z, interactRadius: 2.5 };
@@ -318,6 +320,14 @@ export class ExplorationController {
       const leader = gameStore.state.party[leadIdx], leadMesh = this.streamer.getHeroGroup(leadIdx);
       if (leader && leadMesh) leadMesh.rotation.y = Math.atan2(pick.well.x - leader.gridX, pick.well.z - leader.gridZ);
       gameStore.openWell(pick.well); return;
+    }
+    if (pick.kind === 'poi' && pick.poi) {
+      const poi = pick.poi, meta = POI_META[poi.asset], leader = gameStore.state.party[leadIdx], leadMesh = this.streamer.getHeroGroup(leadIdx);
+      if (leader && leadMesh) leadMesh.rotation.y = Math.atan2(poi.x - leader.gridX, poi.z - leader.gridZ);
+      if (!meta) return;
+      if (meta.mode === 'vignette' && meta.dialogueId) { audioSystem.playSfx('page'); dialogueSystem.openPoiVignette(meta.dialogueId, poi); }
+      else { audioSystem.playSfx('hearth'); gameStore.openPoi(poi); }
+      return;
     }
     if (pick.kind === 'stall' && pick.stall) {
       const leader = gameStore.state.party[leadIdx], leadMesh = this.streamer.getHeroGroup(leadIdx);
@@ -542,6 +552,22 @@ export class ExplorationController {
       const reg = this.streamer.findRegionForPoint(leader.gridX, leader.gridZ);
       if (reg && reg.id !== gameStore.state.currentRegionId) gameStore.setRegion(reg.id, reg.name);
       if (this.aggroCooldown <= 0 && !gameStore.isWorldInputBlocked()) {
+        if (zone.id === 'overworld') {
+          const st = gameStore.state, disguised = gameStore.partyHasPassive('yellow_cross_disguise');
+          const effSusp = disguised ? Math.max(0, st.inquisitionSuspicion - 25) : st.inquisitionSuspicion;
+          if (!disguised && (effSusp >= 55 || isNightCurfew(st.timeOfDayHours))) {
+            for (let ci = 0; ci < zone.instances.length; ci++) {
+              const inst = zone.instances[ci];
+              if (inst.asset !== 'poi_inquisition_cordon') continue;
+              const ck = `overworld:${ci}`;
+              if (st.clearedCordonKeys.includes(ck) || Math.hypot(leader.gridX - inst.x, leader.gridZ - inst.z) > 4.0) continue;
+              this.clearAllPaths(true); this.pendingInteraction = null; this.aggroCooldown = 5.0;
+              audioSystem.playSfx('bell');
+              dialogueSystem.openPoiVignette('dlg_poi_05_cordon', { poiKey: ck, asset: inst.asset, label: inst.label || 'Inquisition Road-Cordon', region: inst.region || st.currentRegionId, zone: 'overworld', instanceIndex: ci, x: inst.x, baseY: inst.y, z: inst.z, yaw: inst.yaw || 0 });
+              return;
+            }
+          }
+        }
         const aggroRad = party.some((h) => h.classId === 'rogue') ? 2.1 : 3.4;
         if (this.streamer.findNearbyEnemies(leader.gridX, leader.gridZ, aggroRad).length > 0) {
           this.clearAllPaths(true); this.pendingInteraction = null; this.aggroCooldown = 4.0;

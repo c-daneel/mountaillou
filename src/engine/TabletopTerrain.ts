@@ -324,7 +324,6 @@ export function buildBatchedMicroFlora(zone: WorldZoneData): MicroFloraBundle {
   group.add(floraBatch.mesh);
   const setChunkVisible = (ch: MicroFloraChunk, vis: boolean) => { ch.visible = vis; if (ch.instId !== undefined) floraBatch.mesh.setVisibleAt(ch.instId, vis); };
   if (!isSub && W >= 400) {
-    // Lazy chunk-streamed micro-flora for 960×960 overworld: zero upfront whole-map scan!
     const builtCells = new Set<string>(), cols = Math.ceil(W / CELL), rows = Math.ceil(D / CELL);
     const buildCell = (qx: number, qz: number) => {
       const k = `${qx}_${qz}`;

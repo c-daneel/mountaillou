@@ -252,6 +252,54 @@ function buildInteriorPickups(meta: InteriorMeta, instAsset: string): WorldPicku
   });
   return pickups;
 }
+const FOGANHA_MODELS = new Set(['int_peasant_ostal', 'int_shepherd_ostal', 'int_montaillou_lizier_ostal', 'int_montaillou_fort_ostal', 'int_clergue_ostal', 'int_prades_maury_kin', 'int_prades_tavernier_loom', 'int_herbalist_ostal', 'int_golden_fleece_tavern', 'int_farmhouse_kitchen']);
+const SOLIER_MODELS = new Set(['int_montaillou_lizier_ostal', 'int_montaillou_fort_ostal', 'int_prades_tavernier_loom', 'int_prades_maury_kin', 'int_ax_authie_notary', 'int_montsegur_hermitage']);
+const CELLAR_LABELS: Record<string, string> = { int_golden_fleece_tavern: 'Valfoix Tavern Smuggler Trapdoor', int_montaillou_fort_ostal: 'Montaillou Ostal Smuggler Trapdoor', int_camurac_frontier_post: 'Camurac Post Smuggler Trapdoor' };
+const SACRISTY_MODELS = new Set(['int_carnesses_chapel', 'int_parish_rectory', 'int_abbey_scriptorium']);
+function buildInteriorPoiInstances(meta: InteriorMeta, W: number, blockedSet: Set<number>, npcTiles: Set<string>, pickups: WorldPickupData[]): WorldInstance[] {
+  const wanted: Array<{ asset: string; label: string }> = [];
+  if (FOGANHA_MODELS.has(meta.modelAsset)) wanted.push({ asset: 'poi_foganha_hearth', label: `${meta.name} — Foganha Hearth` });
+  if (SOLIER_MODELS.has(meta.modelAsset)) wanted.push({ asset: 'poi_solier_hideout', label: `${meta.name} — False-Wall Solier` });
+  if (CELLAR_LABELS[meta.modelAsset]) wanted.push({ asset: 'poi_smuggler_cellar', label: CELLAR_LABELS[meta.modelAsset] });
+  if (SACRISTY_MODELS.has(meta.modelAsset)) wanted.push({ asset: 'poi_sacristy_burial_slab', label: `${meta.name} — Sacristy Ledger & Burial Slab` });
+  if (!wanted.length) return [];
+  const used: Array<[number, number]> = pickups.map((p) => [p.x, p.z]);
+  const out: WorldInstance[] = [];
+  const cands: Array<[number, number]> = [[4, 4], [10, 4], [4, 5], [10, 5], [4, 8], [10, 8], [5, 4], [9, 4], [5, 5], [9, 5], [4, 6], [10, 6], [4, 7], [10, 7], [5, 9], [9, 9], [3, 6], [11, 6]];
+  const keepsReachable = (tx: number, tz: number): boolean => {
+    const blocked = new Set(blockedSet); blocked.add(tz * W + tx);
+    const vis = new Set<number>([10 * W + 7]), q: Array<[number, number]> = [[7, 10]];
+    while (q.length) {
+      const [cx, cz] = q.shift()!;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const nx = cx + dx, nz = cz + dz, k = nz * W + nx;
+        if (nx < 1 || nx >= W - 1 || nz < 1 || nz >= W - 1 || vis.has(k) || blocked.has(k)) continue;
+        vis.add(k); q.push([nx, nz]);
+      }
+    }
+    const nearReach = (px: number, pz: number) => {
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (vis.has((Math.round(pz) + dz) * W + (Math.round(px) + dx))) return true;
+      return false;
+    };
+    if (!nearReach(tx, tz)) return false;
+    for (const pk of pickups) if (!nearReach(pk.x, pk.z)) return false;
+    for (const nt of npcTiles) { const [nx, nz] = nt.split(',').map(Number); if (!vis.has(nz * W + nx)) return false; }
+    return true;
+  };
+  for (const w of wanted) {
+    const slot = cands.find(([tx, tz]) => {
+      if (blockedSet.has(tz * W + tx) || npcTiles.has(`${tx},${tz}`)) return false;
+      if (tx >= 6 && tx <= 8 && tz >= 8) return false;
+      if (used.some(([ux, uz]) => Math.hypot(tx - ux, tz - uz) < 2.1)) return false;
+      return keepsReachable(tx, tz);
+    });
+    if (!slot) continue;
+    used.push(slot);
+    blockedSet.add(slot[1] * W + slot[0]);
+    out.push({ asset: w.asset, x: slot[0], y: 0, z: slot[1], yaw: +Math.atan2(7 - slot[0], 7 - slot[1]).toFixed(3), scale: 0.88, region: meta.parentRegion, label: w.label });
+  }
+  return out;
+}
 export function buildInteriorZoneData(zoneId: ZoneId, worldData: WorldData, extraNpcs: InteriorNpcSpec[] = []): WorldZoneData | null {
   const meta = getInteriorMeta(zoneId, worldData);
   if (!meta) return null;
@@ -265,6 +313,7 @@ export function buildInteriorZoneData(zoneId: ZoneId, worldData: WorldData, extr
   const instAsset = worldData.zones.overworld?.instances[meta.buildingIndex]?.asset ?? '';
   const pickups = buildInteriorPickups(meta, instAsset);
   for (const pk of pickups) { const fx = Math.round(pk.x), fz = Math.round(pk.z); if (fx >= 1 && fx <= 12 && fz >= 1 && fz <= 12 && !npcTiles.has(`${fx},${fz}`)) blockedSet.add(fz * W + fx); }
+  const interiorPois = buildInteriorPoiInstances(meta, W, blockedSet, npcTiles, pickups);
   const placedExtras: InteriorNpcSpec[] = [];
   for (const ex of extraNpcs) {
     const chosen = ([[6, 7], [8, 7], [6, 8], [8, 8], [7, 7], [9, 8], [5, 7], [6, 6], [8, 6], [5, 8], [9, 7], [7, 8]] as const).find(([tx, tz]) => !blockedSet.has(tz * W + tx) && !npcTiles.has(`${tx},${tz}`));
@@ -275,6 +324,7 @@ export function buildInteriorZoneData(zoneId: ZoneId, worldData: WorldData, extr
     { asset: meta.modelAsset, x: 7, y: 0, z: 7, yaw: 0, scale: 1, region: meta.parentRegion, label: meta.name },
     { asset: 'prop_stone_milestone_cairn', x: 7, y: -10, z: 11.15, yaw: 0, scale: 0.01, region: meta.parentRegion, label: `Exit to ${exitName}` },
     ...allNpcs.map((n) => ({ asset: n.asset, x: n.x, y: 0, z: n.z, yaw: n.yaw, scale: 1, region: n.region, label: n.label })),
+    ...interiorPois,
   ];
   return { id: zoneId, name: meta.name, width: W, depth: D, chunkSize: 14, waterLevel: -10, height, tileType, blockedTiles: [...blockedSet], instances, pickups };
 }

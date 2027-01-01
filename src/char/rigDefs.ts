@@ -31,22 +31,15 @@ export const MALE_SHAPE = {
   deltX: 0.96, deltZ: 0.9, armX: 1.06, armZ: 1.08, foreScale: 1.04, thx: 0.1, thighScale: 1.08, calfScale: 1.08,
 } as const;
 export interface CloakSpec {
-  hem: number; flare: number; wMul?: number; collar: 'band' | 'wrap' | 'cowl' | 'fur' | 'trim';
-  clasp: 'iron' | 'brass'; wrap?: boolean; trim?: boolean; det?: number;
+  hem: number; flare: number; wMul?: number; collar: 'band' | 'wrap' | 'cowl' | 'fur' | 'trim'; clasp: 'iron' | 'brass'; wrap?: boolean; trim?: boolean; det?: number;
 }
 export const CLOAKS: Record<string, CloakSpec> = {
-  woolcloak: { hem: 0.44, flare: 0.14, collar: 'band', clasp: 'iron' },
-  wrapcloak: { hem: 0.38, flare: 0.22, wMul: 1.12, collar: 'wrap', clasp: 'iron', wrap: true },
-  oilcloak: { hem: 0.42, flare: 0.09, collar: 'band', clasp: 'iron', det: DET.leather },
-  hoodedcloak: { hem: 0.28, flare: 0.20, collar: 'cowl', clasp: 'iron' },
-  furcloak: { hem: 0.38, flare: 0.16, collar: 'fur', clasp: 'brass' },
-  noblecloak: { hem: 0.26, flare: 0.22, collar: 'trim', clasp: 'brass', trim: true },
+  woolcloak: { hem: 0.44, flare: 0.14, collar: 'band', clasp: 'iron' }, wrapcloak: { hem: 0.38, flare: 0.22, wMul: 1.12, collar: 'wrap', clasp: 'iron', wrap: true },
+  oilcloak: { hem: 0.42, flare: 0.09, collar: 'band', clasp: 'iron', det: DET.leather }, hoodedcloak: { hem: 0.28, flare: 0.20, collar: 'cowl', clasp: 'iron' },
+  furcloak: { hem: 0.38, flare: 0.16, collar: 'fur', clasp: 'brass' }, noblecloak: { hem: 0.26, flare: 0.22, collar: 'trim', clasp: 'brass', trim: true },
   silkcloak: { hem: 0.26, flare: 0.24, collar: 'trim', clasp: 'iron', trim: true },
 };
-export interface ArmorSpec {
-  shirtT: number; cloakTorso: number; cloakNeck: number;
-  skirt: [number, number, number] | null; pauldron: 0 | 1 | 2; collar: boolean; longSleeve: boolean;
-}
+export interface ArmorSpec { shirtT: number; cloakTorso: number; cloakNeck: number; skirt: [number, number, number] | null; pauldron: 0 | 1 | 2; collar: boolean; longSleeve: boolean; }
 const NO_ARMOR: ArmorSpec = { shirtT: 0.004, cloakTorso: 0, cloakNeck: 0, skirt: null, pauldron: 0, collar: false, longSleeve: false };
 export const ARMOR_SPEC: Record<string, ArmorSpec> = {
   ragtunic: { shirtT: 0.004, cloakTorso: 0, cloakNeck: 0, skirt: [0.78, 0.02, 0.012], pauldron: 0, collar: false, longSleeve: false },

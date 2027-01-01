@@ -3315,6 +3315,138 @@ function harmonizeTerrainAndSyncInstances(ctx: GeneratorContext): void {
   for (const ch of ctx.chimneys) { const b = ctx.instances.find((i) => Math.hypot(i.x - ch[0], i.z - ch[2]) < 0.2 && isGradedBuilding(i.asset)); if (b) ch[1] = +(b.y + getModelFootprint(b.asset, b.scale).h * 0.92).toFixed(2); }
 }
 
+function placeApprovedInteractivePois(ctx: GeneratorContext, sites: Record<string, RegionSite>): void {
+  const placedPois: Array<[number, number]> = [];
+  const nearPoi = (x: number, z: number, minDist = 8.5) => placedPois.some(([px, pz]) => Math.hypot(x - px, z - pz) < minDist);
+  const nearDoor = (x: number, z: number, minDist: number) => ctx.doorwayPoints.some(([dx, dz]) => Math.hypot(x - dx, z - dz) < minDist);
+  const nearBridge = (x: number, z: number, minDist = 11) => ctx.bridges.some((b) => Math.hypot(x - b.x, z - b.z) < b.halfLen + minDist);
+  const dryGentle = (x: number, z: number, rad: number, maxSlope: number) => {
+    const gx = Math.round(x), gz = Math.round(z);
+    if (gx < 18 || gx > ctx.W - 19 || gz < 18 || gz > ctx.D - 19) return false;
+    const tt = ctx.tileType[gz * ctx.W + gx];
+    if (tt === 7 || tt === 8 || tt === 15) return false;
+    if (ctx.rivers.waterDist(x, z) < 3.2 || getSlopeGrad(ctx, x, z) > maxSlope) return false;
+    if (hitsCliffRock(ctx, x, z, rad + 0.75)) return false;
+    return true;
+  };
+  const findSpot = (cx: number, cz: number, minR: number, maxR: number, roadMin: number, roadMax: number, rad: number, maxSlope: number, minDoorDist: number): [number, number] | null => {
+    for (let r = minR; r <= maxR; r += 2.2) {
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2 + (r * 0.17);
+        const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+        if (!dryGentle(x, z, rad, maxSlope)) continue;
+        const rd = ctx.roadDist[Math.round(z) * ctx.W + Math.round(x)];
+        if (rd < roadMin || rd > roadMax) continue;
+        if (nearDoor(x, z, minDoorDist) || nearBridge(x, z, 10) || nearPoi(x, z, 9.0)) continue;
+        if (ctx.occ.overlaps(x, z, rad, 0.35)) continue;
+        return [x, z];
+      }
+    }
+    return null;
+  };
+  const yawTowardRoad = (x: number, z: number, fallback: number): number => {
+    let bestD = 99, bx = x, bz = z;
+    const cx = Math.round(x), cz = Math.round(z);
+    for (let dz = -8; dz <= 8; dz++) for (let dx = -8; dx <= 8; dx++) {
+      const gx = cx + dx, gz = cz + dz;
+      if (gx < 2 || gx >= ctx.W - 2 || gz < 2 || gz >= ctx.D - 2) continue;
+      if (ctx.roadMask[gz * ctx.W + gx] !== 1) continue;
+      const d = Math.hypot(dx, dz);
+      if (d < bestD) { bestD = d; bx = gx; bz = gz; }
+    }
+    return bestD < 90 ? Math.atan2(bx - x, bz - z) : fallback;
+  };
+  // #5 Inquisition Road-Cordons (3 highway checkpoints with open 2.7m center carriageway!)
+  const cordonTargets: Array<{ region: string; siteId: string; label: string; prefDir: [number, number] }> = [
+    { region: 'valfoix', siteId: 'valfoix', label: 'Valfoix East Road-Cordon', prefDir: [1, 0.6] },
+    { region: 'camurac_frontier', siteId: 'camurac_frontier', label: 'Camurac Frontier Road-Cordon', prefDir: [-1, 0.1] },
+    { region: 'ax_les_thermes', siteId: 'ax_les_thermes', label: 'Ax-les-Thermes Road-Cordon', prefDir: [0.1, -1] },
+  ];
+  for (const ct of cordonTargets) {
+    const s = sites[ct.siteId];
+    let best: { x: number; z: number; yaw: number; score: number } | null = null;
+    for (const pl of ctx.roadPolylines) {
+      for (let i = 5; i < pl.pts.length - 5; i++) {
+        const [px, pz] = pl.pts[i];
+        const distSite = Math.hypot(px - s.x, pz - s.z);
+        if (distSite < 24 || distSite > 92) continue;
+        const [p0x, p0z] = pl.pts[i - 2], [p2x, p2z] = pl.pts[i + 2];
+        const tx = p2x - p0x, tz = p2z - p0z, tl = Math.hypot(tx, tz);
+        if (tl < 1.5) continue;
+        const [q0x, q0z] = pl.pts[i - 1], [q2x, q2z] = pl.pts[i + 1];
+        const qx = q2x - q0x, qz = q2z - q0z, ql = Math.hypot(qx, qz) || 1;
+        if ((tx * qx + tz * qz) / (tl * ql) < 0.94) continue;
+        if (!dryGentle(px, pz, 1.5, 0.22) || nearDoor(px, pz, 12) || nearBridge(px, pz, 14) || nearPoi(px, pz, 28)) continue;
+        const yaw = Math.atan2(tx, tz);
+        const [lx, lz] = localToWorld(px, pz, yaw, -1.95, 0), [rx, rz] = localToWorld(px, pz, yaw, 1.95, 0);
+        if (!dryGentle(lx, lz, 1.2, 0.26) || !dryGentle(rx, rz, 1.2, 0.26)) continue;
+        if (ctx.occ.overlaps(lx, lz, 1.15, 0.2) || ctx.occ.overlaps(rx, rz, 1.15, 0.2)) continue;
+        const dirDot = ((px - s.x) * ct.prefDir[0] + (pz - s.z) * ct.prefDir[1]) / (distSite * Math.hypot(ct.prefDir[0], ct.prefDir[1]));
+        const score = Math.abs(distSite - 44) - dirDot * 14;
+        if (!best || score < best.score) best = { x: px, z: pz, yaw, score };
+      }
+    }
+    if (best) {
+      const inst = placeInst(ctx, 'poi_inquisition_cordon', best.x, best.z, best.yaw, 1.0, ct.region, ct.label, { skipOcc: true });
+      const [lx, lz] = localToWorld(best.x, best.z, best.yaw, -1.95, 0), [rx, rz] = localToWorld(best.x, best.z, best.yaw, 1.95, 0);
+      ctx.occ.addCircle(lx, lz, 1.15, 'poi_cordon_booth'); ctx.occ.addCircle(rx, rz, 1.15, 'poi_cordon_booth');
+      const [bx, bz] = localToWorld(best.x, best.z, best.yaw, -1.46, 0.66);
+      ctx.lightAnchors.push({ hex: 0xff8232, x: +bx.toFixed(2), y: +(inst.y + 1.05).toFixed(2), z: +bz.toFixed(2), intensity: 14, dist: 14, flicker: true });
+      placedPois.push([best.x, best.z]);
+    }
+  }
+  const addPoi = (asset: string, siteId: string, label: string, minR: number, maxR: number, roadMin: number, roadMax: number, rad: number, maxSlope: number, minDoor: number, faceRoad: boolean, lightHex?: number, lightY = 1.2) => {
+    const s = sites[siteId]; if (!s) return;
+    let pt = findSpot(s.x, s.z, minR, maxR, roadMin, roadMax, rad, maxSlope, minDoor);
+    if (!pt) pt = findSpot(s.x, s.z, minR, maxR + 24, Math.max(3.6, roadMin - 1.5), roadMax + 18, rad, Math.min(0.34, maxSlope + 0.06), Math.max(4.8, minDoor - 1));
+    if (!pt) return;
+    const yaw = faceRoad ? yawTowardRoad(pt[0], pt[1], Math.atan2(s.x - pt[0], s.z - pt[1])) : Math.atan2(s.x - pt[0], s.z - pt[1]);
+    const inst = placeInst(ctx, asset, pt[0], pt[1], yaw, 1.0, siteId, label, { occRadius: rad + 0.25 });
+    placedPois.push(pt);
+    if (lightHex) ctx.lightAnchors.push({ hex: lightHex, x: +pt[0].toFixed(2), y: +(inst.y + lightY).toFixed(2), z: +pt[1].toFixed(2), intensity: 12, dist: 13, flicker: true });
+  };
+  // #1-#4 Forest & Alpine Wilds POIs (3 each)
+  addPoi('poi_charcoal_kiln', 'pine_crossroads', 'Crossroads Charcoal Kiln', 16, 48, 8.5, 28, 1.8, 0.28, 7, false, 0xff7626, 1.3);
+  addPoi('poi_charcoal_kiln', 'comus_pastures', 'Comus Beechwood Charcoal Kiln', 18, 52, 8.5, 28, 1.8, 0.28, 7, false, 0xff7626, 1.3);
+  addPoi('poi_charcoal_kiln', 'gorges_de_la_frau', 'Gorges Charcoal-Burner Kiln', 16, 52, 8.5, 28, 1.8, 0.28, 7, false, 0xff7626, 1.3);
+  addPoi('poi_hollow_beech_cache', 'shepherd_passes', 'Shepherd Pass Hollow Beech', 16, 48, 8.5, 28, 1.8, 0.28, 7, false);
+  addPoi('poi_hollow_beech_cache', 'pine_crossroads', 'Pine Crossroads Hollow Beech', 18, 50, 8.5, 28, 1.8, 0.28, 7, false);
+  addPoi('poi_hollow_beech_cache', 'montsegur_crag', 'Montségur Parfait Hollow Beech', 16, 48, 8.5, 28, 1.8, 0.28, 7, false);
+  addPoi('poi_fairy_moss_dolmen', 'river_shrine', 'Font de las Fadas Dolmen', 16, 48, 8.5, 28, 1.8, 0.28, 7, false, 0xffe08a, 1.5);
+  addPoi('poi_fairy_moss_dolmen', 'comus_pastures', 'Comus Fairy Moss-Spring', 18, 52, 8.5, 28, 1.8, 0.28, 7, false, 0xffe08a, 1.5);
+  addPoi('poi_fairy_moss_dolmen', 'gorges_de_la_frau', 'Frau Glen Dolmen Spring', 18, 52, 8.5, 28, 1.8, 0.28, 7, false, 0xffe08a, 1.5);
+  addPoi('poi_poacher_deadfall', 'shepherd_passes', 'High-Pass Poacher Deadfall', 16, 50, 8.5, 28, 1.8, 0.28, 7, false);
+  addPoi('poi_poacher_deadfall', 'watchtower_ridge', 'Watchtower Crag Bear-Hollow', 16, 50, 8.5, 28, 1.8, 0.28, 7, false);
+  addPoi('poi_poacher_deadfall', 'pine_crossroads', 'Crossroads Timber Deadfall', 20, 54, 8.5, 28, 1.8, 0.28, 7, false);
+  // #6-#8 Wayside Path & Pass POIs (3 each)
+  addPoi('poi_wayside_oratoire', 'hamlet_switchback', 'Switchback Wayside Oratoire', 14, 48, 4.2, 8.0, 1.7, 0.26, 7, true, 0xffd274, 1.4);
+  addPoi('poi_wayside_oratoire', 'prades_village', 'Prades Pilgrim Oratoire', 16, 48, 4.2, 8.0, 1.7, 0.26, 7, true, 0xffd274, 1.4);
+  addPoi('poi_wayside_oratoire', 'sunken_abbey', 'Sainte-Croix Road Oratoire', 16, 50, 4.2, 8.0, 1.7, 0.26, 7, true, 0xffd274, 1.4);
+  addPoi('poi_smuggler_cart', 'camurac_frontier', 'Camurac Overturned Salt Cart', 16, 52, 4.2, 8.5, 1.8, 0.26, 7, true);
+  addPoi('poi_smuggler_cart', 'gorges_de_la_frau', 'Gorges Sabotaged Salt Cart', 16, 52, 4.2, 8.5, 1.8, 0.26, 7, true);
+  addPoi('poi_smuggler_cart', 'hamlet_switchback', 'Switchback Wrecked Mule Cart', 18, 52, 4.2, 8.5, 1.8, 0.26, 7, true);
+  addPoi('poi_shepherd_trough_cairn', 'shepherd_passes', 'Transhumance Spring-Trough', 14, 46, 4.2, 8.5, 1.7, 0.26, 7, true);
+  addPoi('poi_shepherd_trough_cairn', 'comus_pastures', 'Comus Shepherd Tally Cairn', 14, 46, 4.2, 8.5, 1.7, 0.26, 7, true);
+  addPoi('poi_shepherd_trough_cairn', 'montaillou', 'Montaillou Upper Drove Trough', 18, 46, 4.2, 8.5, 1.7, 0.26, 7, true);
+  // #9-#12 Town & Courtyard POIs (3 each, clear of roads & doorways!)
+  addPoi('poi_communal_bread_oven', 'montaillou', 'Montaillou Communal Bread Oven', 8, 36, 3.8, 18, 1.9, 0.24, 5.8, false, 0xff8432, 1.2);
+  addPoi('poi_communal_bread_oven', 'prades_village', 'Prades Communal Bread Oven', 8, 34, 3.8, 18, 1.9, 0.24, 5.8, false, 0xff8432, 1.2);
+  addPoi('poi_communal_bread_oven', 'ax_les_thermes', 'Ax-les-Thermes Communal Oven', 10, 38, 3.8, 18, 1.9, 0.24, 5.8, false, 0xff8432, 1.2);
+  addPoi('poi_roofed_lavoir', 'valfoix', 'Valfoix Roofed Wash-House', 12, 42, 3.8, 22, 2.0, 0.24, 5.8, false);
+  addPoi('poi_roofed_lavoir', 'wheat_farms', 'Millstream Wool-Fulling Lavoir', 10, 38, 3.8, 22, 2.0, 0.24, 5.8, false);
+  addPoi('poi_roofed_lavoir', 'ax_les_thermes', 'Ax Thermal Wash-House', 12, 40, 3.8, 22, 2.0, 0.24, 5.8, false);
+  addPoi('poi_confiscated_ostal', 'montaillou', 'Montaillou Confiscated Ostal', 12, 38, 3.8, 18, 1.8, 0.24, 5.8, false);
+  addPoi('poi_confiscated_ostal', 'valfoix', 'Valfoix Sealed Heretic Yard', 12, 42, 3.8, 18, 1.8, 0.24, 5.8, false);
+  addPoi('poi_confiscated_ostal', 'prades_village', 'Prades Boarded Heretic Ostal', 10, 36, 3.8, 18, 1.8, 0.24, 5.8, false);
+  addPoi('poi_colombier_apiary', 'montaillou', 'Montaillou Colombier & Apiary', 12, 40, 3.8, 20, 1.9, 0.24, 5.8, false);
+  addPoi('poi_colombier_apiary', 'wheat_farms', 'Wheat Farms Dovecote & Skeps', 12, 40, 3.8, 20, 1.9, 0.24, 5.8, false);
+  addPoi('poi_colombier_apiary', 'prades_village', 'Prades Stone Colombier & Apiary', 12, 38, 3.8, 20, 1.9, 0.24, 5.8, false);
+  // #15 Exterior Ravine Smuggler Hatches (3 two-way bypass tunnel exits outside Valfoix, Montaillou & Camurac walls!)
+  addPoi('poi_smuggler_cellar', 'valfoix', 'Valfoix Ravine Smuggler Hatch', 38, 66, 4.5, 28, 1.4, 0.28, 8, false, 0xffc864, 0.6);
+  addPoi('poi_smuggler_cellar', 'montaillou', 'Montaillou Ravine Smuggler Hatch', 38, 66, 4.5, 28, 1.4, 0.28, 8, false, 0xffc864, 0.6);
+  addPoi('poi_smuggler_cellar', 'camurac_frontier', 'Camurac Frontier Smuggler Hatch', 32, 62, 4.5, 28, 1.4, 0.28, 8, false, 0xffc864, 0.6);
+}
+
 export function buildHandcraftedOverworld(existingDungeons?: { zones?: Record<string, WorldZoneData>; dungeon_mines?: WorldZoneData; dungeon_crypt?: WorldZoneData; dungeonRegions?: WorldRegionData[]; assetManifest?: Record<string, unknown> }): WorldData {
   const cleanSeed = CANONICAL_WORLD_SEED;
   const rivers = buildRiverSystem(cleanSeed, WORLD_W, WORLD_D), { height, tileType } = buildBaseTerrain(cleanSeed, WORLD_W, WORLD_D, rivers);
@@ -3354,6 +3486,7 @@ export function buildHandcraftedOverworld(existingDungeons?: { zones?: Record<st
   ctx.roadDist = computeDistanceField(ctx.roadMask, ctx.W, ctx.D);
   harmonizeTerrainAndSyncInstances(ctx);
   bakeOverworldCliffMask(ctx);
+  placeApprovedInteractivePois(ctx, sites);
   // Remove any pre-harmonize blighted snag/tree that ended up overlapping a rock cliff face
   ctx.instances = ctx.instances.filter((inst) => {
     const isTree = inst.asset.startsWith('tree_') || inst.asset === 'terrain_pine_cluster' || inst.asset === 'terrain_autumn_birch' || inst.asset === 'terrain_oak_wheat' || inst.asset === 'kit_weeping_willow_tree';

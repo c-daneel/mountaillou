@@ -2,6 +2,7 @@ import { HERO_CLASSES } from '../data/classes';
 import { ARMOR_EQUIP_SLOTS, ARMOR_SET_DEFS, BAG_GRID_SLOTS, BREW_RECIPES, getHeroEquippedIds, getHeroSlotId, HEARTH_BLESSING_CHOICES, isArmorSlot, isEquipSlot, ITEM_REGISTRY, setHeroSlotId } from '../data/items';
 import { clonePresetSliders, getLightingPresetDef } from '../data/lightingPresets';
 import { CRAFT_RECIPES, getProfessionXpThreshold, isNightCurfew } from '../data/professions';
+import { getPoiCardActions } from '../data/poiMechanics';
 import { DUNGEON_PARENT_REGION, getRegionConfig, isDungeonZone } from '../data/regions';
 import { VALID_GROUND_PRESETS, VALID_SURFACE_STYLES } from '../engine/GroundTextureStyles';
 import { clampCliffParams, cloneCliffPresetParams, VALID_CLIFF_PRESETS, VALID_MOUNTAIN_MODES, VALID_ROCK_STYLES } from '../engine/ProceduralCliffBuilder';
@@ -14,7 +15,7 @@ import { eventBus } from './eventBus';
 import type {
   ActiveModal, CliffGeneratorParams, CliffRockPreset, CombatVictorySummary, CustomLightingSettings, EquipSlot, GameLanguage, GameMode, GameSettings, GameState,
   GroundGrassStyle, GroundPavedStyle, GroundRoadStyle, GroundRockStyle, GroundTexturePreset,
-  HearthBlessingId, HeroClassId, HeroState, HudDockSlot, HudGroupId, HudWidgetPlacement, LightingPreset, LootContainerState, MountainRockMode, OstalId, ProfessionId, RockVisualStyle, SaveSlotMeta, ShopId, TreeStyleParams, TreeStylePreset, UIThemeId, UIWorkspaceLayout, WaterStyleParams, WaterStylePreset, WellTarget, WindowDockSlot, WindowLayoutState, WindowPanelId, WorldZoneData, ZoneId,
+  HearthBlessingId, HeroClassId, HeroState, HudDockSlot, HudGroupId, HudWidgetPlacement, LightingPreset, LootContainerState, MountainRockMode, OstalId, PoiTarget, ProfessionId, RockVisualStyle, SaveSlotMeta, ShopId, TreeStyleParams, TreeStylePreset, UIThemeId, UIWorkspaceLayout, WaterStyleParams, WaterStylePreset, WellTarget, WindowDockSlot, WindowLayoutState, WindowPanelId, WorldZoneData, ZoneId,
 } from './types';
 export const WINDOW_PANEL_IDS: readonly WindowPanelId[] = ['bag', 'loot', 'journal', 'map', 'settings', 'camp', 'shop'];
 const WINDOW_PANEL_SET = new Set<string>(WINDOW_PANEL_IDS);
@@ -199,19 +200,18 @@ export function createInitialState(selectedClasses: HeroClassId[] = ['knight', '
       woolcraft: { level: 1, xp: 0, crafted: 0 }, smithing: { level: 1, xp: 0, crafted: 0 },
     },
     timeOfDayHours: 10.5,
-    activeDialogueId: null, activeDialogueNodeId: null, activeShopId: null, activeWell: null, endingChoice: null,
+    activeDialogueId: null, activeDialogueNodeId: null, activeShopId: null, activeWell: null, activePoi: null,
+    activeCraftStation: null, usedPoiActionKeys: [], clearedCordonKeys: [], fadasGraceActive: false, endingChoice: null,
     enemiesSlainCount: 0, seenBanterIds: [], dismissedControlsHint: false, activeSaveSlot: 1,
     combatVictorySummary: null, combat: null, settings: loadPersistedSettings(), toastMessage: null,
   };
 }
-class GameStateStore {
+export class GameStateStore {
   public state: GameState = createInitialState();
   private regenCarry: number[] = [];
   constructor() { this.applyTheme(this.state.settings.theme); }
   public hasBlessing(id: HearthBlessingId): boolean { return Object.values(this.state.hearthBlessings).includes(id); }
-  public heroHasPassive(hero: HeroState, passiveId: string): boolean {
-    return getHeroEquippedIds(hero).some((id) => Boolean(ITEM_REGISTRY[id]?.passiveId === passiveId));
-  }
+  public heroHasPassive(hero: HeroState, passiveId: string): boolean { return getHeroEquippedIds(hero).some((id) => Boolean(ITEM_REGISTRY[id]?.passiveId === passiveId)); }
   public partyHasPassive(passiveId: string): boolean { return this.state.party.some((h) => this.heroHasPassive(h, passiveId)); }
   public getTemperBonus(itemId: string | null | undefined): { atk: number; def: number; hp: number; tier: number } {
     const tier = itemId ? this.state.temperedLevels[itemId] ?? 0 : 0, item = itemId ? ITEM_REGISTRY[itemId] : undefined;
@@ -246,7 +246,7 @@ class GameStateStore {
   }
   private buildSerializable(slot: number) {
     return {
-      ...this.state, _mapDim: 960, activeSaveSlot: slot, activeModal: 'none' as ActiveModal, openWindows: [] as WindowPanelId[], hudEditMode: false, activeDialogueId: null, activeDialogueNodeId: null, activeWell: null, activeLootKey: null,
+      ...this.state, _mapDim: 960, activeSaveSlot: slot, activeModal: 'none' as ActiveModal, openWindows: [] as WindowPanelId[], hudEditMode: false, activeDialogueId: null, activeDialogueNodeId: null, activeWell: null, activePoi: null, activeCraftStation: null, activeLootKey: null,
       combatVictorySummary: null, combat: null, mode: (this.state.mode === 'party_select' ? 'party_select' : 'exploration') as GameMode,
       _savedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
@@ -269,7 +269,10 @@ class GameStateStore {
     const isLegacyMap = ((parsed as { _mapDim?: number })._mapDim !== 960 && (parsed.party?.every((h) => (h.gridX ?? 0) < 245 && (h.gridZ ?? 0) < 245) ?? false)) || prevSeed !== CANONICAL_WORLD_SEED;
     this.state = {
       ...base, ...parsed, worldSeed: CANONICAL_WORLD_SEED, activeSaveSlot: slot, activeModal: 'none', openWindows: [], hudEditMode: false, activeDialogueId: null,
-      activeDialogueNodeId: null, activeWell: null, activeLootKey: null, pendingDungeonExitPrompt: null, lootContainers: isLegacyMap ? {} : (parsed.lootContainers ?? {}),
+      activeDialogueNodeId: null, activeWell: null, activePoi: null, activeCraftStation: null, activeLootKey: null, pendingDungeonExitPrompt: null, lootContainers: isLegacyMap ? {} : (parsed.lootContainers ?? {}),
+      usedPoiActionKeys: Array.isArray(parsed.usedPoiActionKeys) ? parsed.usedPoiActionKeys : [],
+      clearedCordonKeys: Array.isArray(parsed.clearedCordonKeys) ? parsed.clearedCordonKeys : [],
+      fadasGraceActive: Boolean(parsed.fadasGraceActive),
       defeatedEnemyKeys: isLegacyMap ? [] : (parsed.defeatedEnemyKeys ?? []),
       openedChestKeys: isLegacyMap ? [] : (parsed.openedChestKeys ?? []),
       zone: isLegacyMap && (!parsed.zone || parsed.zone === 'overworld' || String(parsed.zone).startsWith('int_')) ? 'overworld' : (parsed.zone ?? 'overworld'),
@@ -373,7 +376,7 @@ class GameStateStore {
   }
   public openWindow(id: WindowPanelId): void {
     const cur = this.state.activeModal;
-    if (cur !== 'none' && !isWindowPanel(cur)) { this.state.activeWell = null; this.state.combatVictorySummary = null; this.state.pendingDungeonExitPrompt = null; this.state.activeModal = 'none'; }
+    if (cur !== 'none' && !isWindowPanel(cur)) { this.state.activeWell = null; this.state.activePoi = null; this.state.combatVictorySummary = null; this.state.pendingDungeonExitPrompt = null; this.state.activeModal = 'none'; }
     this.state.openWindows = [...this.state.openWindows.filter((w) => w !== id), id];
     this.state.activeModal = id;
     this.emitChange(); eventBus.emit('modal:changed', { modal: this.state.activeModal });
@@ -392,6 +395,7 @@ class GameStateStore {
     }
     this.state.openWindows = this.state.openWindows.filter((w) => w !== id);
     if (id === 'shop') this.state.activeShopId = null;
+    if (id === 'camp') this.state.activeCraftStation = null;
     if (id === 'loot') this.state.activeLootKey = null;
     if (this.state.activeModal === id) this.state.activeModal = this.state.openWindows[this.state.openWindows.length - 1] ?? 'none';
     else this.syncTopActiveModal();
@@ -401,7 +405,7 @@ class GameStateStore {
     if (this.state.hudEditMode) { this.setHudEditMode(false); return true; }
     const cur = this.state.activeModal;
     if (cur !== 'none' && !isWindowPanel(cur)) {
-      this.state.activeWell = null; this.state.combatVictorySummary = null; this.state.pendingDungeonExitPrompt = null;
+      this.state.activeWell = null; this.state.activePoi = null; this.state.combatVictorySummary = null; this.state.pendingDungeonExitPrompt = null;
       this.state.activeModal = this.state.openWindows[this.state.openWindows.length - 1] ?? 'none';
       this.emitChange(); eventBus.emit('modal:changed', { modal: this.state.activeModal }); return true;
     }
@@ -417,16 +421,29 @@ class GameStateStore {
   public closeModal(): void {
     const cur = this.state.activeModal;
     if (cur !== 'none' && !isWindowPanel(cur)) {
-      this.state.activeWell = null; this.state.combatVictorySummary = null; this.state.pendingDungeonExitPrompt = null;
+      this.state.activeWell = null; this.state.activePoi = null; this.state.combatVictorySummary = null; this.state.pendingDungeonExitPrompt = null;
       this.state.activeModal = this.state.openWindows[this.state.openWindows.length - 1] ?? 'none';
       this.emitChange(); eventBus.emit('modal:changed', { modal: this.state.activeModal }); return;
     }
     if (cur === 'none' && this.state.openWindows.length === 0) return;
-    this.state.openWindows = []; this.state.activeModal = 'none'; this.state.activeShopId = null; this.state.activeWell = null; this.state.activeLootKey = null; this.state.combatVictorySummary = null; this.state.pendingDungeonExitPrompt = null;
+    this.state.openWindows = []; this.state.activeModal = 'none'; this.state.activeShopId = null; this.state.activeWell = null; this.state.activePoi = null; this.state.activeCraftStation = null; this.state.activeLootKey = null; this.state.combatVictorySummary = null; this.state.pendingDungeonExitPrompt = null;
     this.emitChange(); eventBus.emit('modal:changed', { modal: 'none' });
   }
   public openShop(shopId: ShopId): void { this.state.activeShopId = shopId; this.openWindow('shop'); }
   public openWell(well: WellTarget): void { this.state.activeWell = well; this.state.activeModal = 'well'; this.emitChange(); eventBus.emit('modal:changed', { modal: 'well' }); }
+  public openPoi(poi: PoiTarget): void { this.state.activePoi = poi; this.state.activeModal = 'poi'; this.emitChange(); eventBus.emit('modal:changed', { modal: 'poi' }); }
+  public openCraftStation(profession: ProfessionId, label: string, poiKey: string): void {
+    this.state.activeCraftStation = { profession, label, poiKey }; this.openWindow('camp');
+  }
+  public runPoiAction(actionId: string): boolean {
+    const poi = this.state.activePoi;
+    if (!poi) return false;
+    const act = getPoiCardActions(this, poi).find((a) => a.id === actionId && !a.disabled);
+    if (!act) return false;
+    if (act.closeOnRun) this.closeModal();
+    act.run(this, poi);
+    this.autoSave(); this.emitChange(); return true;
+  }
   public updateWindowLayout(id: WindowPanelId, patch: Partial<WindowLayoutState>, opts?: { silentUi?: boolean }): void {
     const defSizes: Record<WindowPanelId, [number, number, WindowDockSlot]> = {
       bag: [960, 660, 'center'], loot: [980, 640, 'center'], journal: [780, 600, 'center'], map: [680, 620, 'center'], camp: [740, 580, 'center'], shop: [780, 600, 'center'], settings: [420, 680, 'right'],
@@ -793,7 +810,7 @@ class GameStateStore {
     hero.hpRegen = Math.round(rawRegen * (this.hasBlessing('benediction') ? 1.25 : 1) * 100) / 100;
     hero.attackBonus = def.baseAtk + Math.floor((hero.level - 1) * 1.5) + (hero.wellFed ? 1 : 0) + sum('atkBonus') + tAtk;
     hero.defense = def.baseDef + (this.hasBlessing('iron_reap') ? 1 : 0) + sum('defBonus') + tDef;
-    hero.moveRange = def.baseMove + sum('moveBonus');
+    hero.moveRange = def.baseMove + sum('moveBonus') + (this.state.fadasGraceActive ? 1 : 0);
   }
   public tickOutOfCombatRegen(dt: number): boolean {
     const st = this.state;
@@ -822,13 +839,15 @@ class GameStateStore {
     this.emitChange(); return levelUps;
   }
   public restAtCamp(): void {
+    this.state.fadasGraceActive = false;
     for (const hero of this.state.party) { hero.wellFed = false; this.recomputeHeroStats(hero); hero.hp = hero.maxHp; hero.cooldowns = {}; }
     if (this.hasBlessing('trail_craft')) { this.addItem('con_rowan_tonic', 1); this.notifyToast('Rested by the hearth! Trail-Craft brewed +1 free Rowan Tonic.', 'quest'); }
     else this.notifyToast('The party rested by the hearth. All HP & skills restored.', 'info');
     this.emitChange();
   }
   public adjustSuspicion(delta: number, reason?: string): number {
-    const effDelta = delta > 0 && this.partyHasPassive('yellow_cross_disguise') ? Math.max(1, Math.round(delta * 0.5)) : delta;
+    let effDelta = delta > 0 && this.partyHasPassive('yellow_cross_disguise') ? Math.max(1, Math.round(delta * 0.5)) : delta;
+    if (effDelta > 0 && this.partyHasPassive('parfait_consolamentum')) effDelta = Math.max(1, Math.round(effDelta * 0.75));
     this.state.inquisitionSuspicion = Math.max(0, Math.min(100, Math.round(this.state.inquisitionSuspicion + effDelta)));
     if (reason) this.notifyToast(`⚖️ Tribunal Suspicion ${effDelta >= 0 ? `+${effDelta}` : effDelta}% (${reason})`, effDelta > 0 ? 'combat' : 'quest');
     this.emitChange(); return this.state.inquisitionSuspicion;
@@ -845,19 +864,24 @@ class GameStateStore {
     this.emitChange();
   }
   private grantGatherXpForItem(itemId: string): void {
-    if (itemId === 'mat_mountain_rue' || itemId === 'mat_golden_gentian' || itemId === 'mat_frost_lavender' || itemId === 'mat_ironroot') this.grantProfessionXp('herbalism', 18);
+    if (itemId === 'mat_mountain_rue' || itemId === 'mat_golden_gentian' || itemId === 'mat_frost_lavender' || itemId === 'mat_ironroot' || itemId === 'mat_pyrenean_beeswax' || itemId === 'mat_fadas_spring_moss') this.grantProfessionXp('herbalism', 18);
+    else if (itemId === 'mat_aragon_rock_salt') this.grantProfessionXp('cooking', 16);
     else if (itemId === 'mat_pyrenean_fleece') this.grantProfessionXp('woolcraft', 18);
-    else if (itemId === 'mat_ariege_iron_ore' || itemId === 'mat_roman_silver_ore') this.grantProfessionXp('smithing', 18);
+    else if (itemId === 'mat_ariege_iron_ore' || itemId === 'mat_roman_silver_ore' || itemId === 'mat_black_pine_charcoal') this.grantProfessionXp('smithing', 18);
   }
   public craftProfessionRecipe(recipeId: string): boolean {
     const rec = CRAFT_RECIPES.find((r) => r.id === recipeId); if (!rec) return false;
     const p = this.state.professions[rec.profession];
     if (!p || p.level < rec.minLevel) { this.notifyToast(`Requires ${rec.profession} Lv ${rec.minLevel}.`, 'info'); return false; }
-    if (this.state.gold < rec.goldCost) { this.notifyToast(`Need ${rec.goldCost}g to craft ${rec.name}.`, 'info'); return false; }
+    const atStation = this.state.activeCraftStation?.profession === rec.profession;
+    const goldCost = atStation ? 0 : rec.goldCost;
+    if (this.state.gold < goldCost) { this.notifyToast(`Need ${goldCost}g to craft ${rec.name}.`, 'info'); return false; }
     for (const m of rec.materials) if (this.getItemQty(m.itemId) < m.qty) { this.notifyToast(`Missing ${m.qty}× ${ITEM_REGISTRY[m.itemId]?.name ?? m.itemId}.`, 'info'); return false; }
-    this.state.gold -= rec.goldCost; for (const m of rec.materials) this.consumeItem(m.itemId, m.qty);
-    this.addItem(rec.resultItemId, rec.qty); p.crafted += 1; this.grantProfessionXp(rec.profession, rec.xpReward);
-    this.notifyToast(`🔨 Crafted ${rec.qty}× ${ITEM_REGISTRY[rec.resultItemId]?.name ?? rec.name}! (+${rec.xpReward} ${rec.profession} XP)`, 'quest');
+    this.state.gold -= goldCost; for (const m of rec.materials) this.consumeItem(m.itemId, m.qty);
+    const resItem = ITEM_REGISTRY[rec.resultItemId], bonusQty = atStation && resItem && !isEquipSlot(resItem.slot) ? 1 : 0;
+    const finalQty = rec.qty + bonusQty, finalXp = atStation ? Math.round(rec.xpReward * 1.5) : rec.xpReward;
+    this.addItem(rec.resultItemId, finalQty); p.crafted += 1; this.grantProfessionXp(rec.profession, finalXp);
+    this.notifyToast(`🔨 Crafted ${finalQty}× ${resItem?.name ?? rec.name}${atStation ? ' (Station Bonus!)' : ''}! (+${finalXp} ${rec.profession} XP)`, 'quest');
     this.autoSave(); return true;
   }
   public advanceTimeTo(targetHour: number, withRest = false): void {

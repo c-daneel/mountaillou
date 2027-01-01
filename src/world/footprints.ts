@@ -1,4 +1,3 @@
-// Unified exact 3D body-band physics colliders, walkable surfaces & generator occupancy footprints.
 export interface LocalBox { x0: number; x1: number; z0: number; z1: number; }
 export type WalkSurfaceSpec =
   | { type: 'arch_bridge'; x0: number; x1: number; z0: number; z1: number; endY: number; crownY: number }
@@ -14,7 +13,6 @@ export interface ModelFootprint { hx: number; hz: number; h: number; r: number; 
 type GenTuple = [number, number, number, number];
 type BoxTuple = [number, number, number, number];
 type Entry = { p?: AssetPhysicsSpec; g?: GenTuple };
-
 const N = (minY: number, maxY: number, g?: GenTuple): Entry => ({ p: { kind: 'none', minY, maxY }, g });
 const C = (cx: number, cz: number, radius: number, minY: number, maxY: number, g?: GenTuple): Entry => ({ p: { kind: 'circle', cx, cz, radius, minY, maxY }, g });
 const B = (x0: number, x1: number, z0: number, z1: number, minY: number, maxY: number, g?: GenTuple): Entry => ({ p: { kind: 'obb', x0, x1, z0, z1, minY, maxY }, g });
@@ -23,7 +21,6 @@ const K = (minY: number, maxY: number, bs: BoxTuple[], walkSurface?: WalkSurface
   g,
 });
 const G = (hx: number, hz: number, h: number, r: number): Entry => ({ g: [hx, hz, h, r] });
-
 const RAW_FOOTPRINTS: Record<string, Entry> = {
   animal_mountain_goat: G(0.32, 0.56, 1.05, 0.65),
   animal_pasture_cow: G(0.46, 0.92, 1.35, 0.98),
@@ -230,6 +227,22 @@ const RAW_FOOTPRINTS: Record<string, Entry> = {
   npc_village_priest: G(0.39, 0.28, 1.5, 0.48),
   npc_villager_man: G(0.32, 0.28, 1.46, 0.43),
   npc_villager_woman: G(0.27, 0.35, 1.4, 0.44),
+  poi_charcoal_kiln: C(0, 0, 1.48, 0, 1.43, [1.62, 1.58, 1.43, 2.26]),
+  poi_colombier_apiary: B(-1.72, 1.57, -1.02, 1.02, 0, 4.16, [1.72, 1.02, 4.16, 2.00]),
+  poi_communal_bread_oven: B(-1.53, 1.53, -1.33, 1.39, 0, 3.04, [1.53, 1.39, 3.04, 2.07]),
+  poi_confiscated_ostal: B(-1.47, 1.47, -0.97, 0.97, 0, 2.72, [1.47, 0.97, 2.72, 1.76]),
+  poi_fairy_moss_dolmen: C(0, 0, 1.42, 0, 2.38, [1.62, 1.50, 2.38, 2.21]),
+  poi_foganha_hearth: B(-0.85, 0.85, -1.02, 0.63, 0, 2.52, [0.85, 1.02, 2.52, 1.33]),
+  poi_hollow_beech_cache: C(0, 0, 1.38, 0, 3.79, [1.77, 1.46, 3.79, 2.29]),
+  poi_inquisition_cordon: K(0, 3.56, [[-2.48, -1.35, -0.88, 1.07], [1.35, 2.46, -0.78, 0.78]], undefined, [2.66, 1.07, 3.56, 2.87]),
+  poi_poacher_deadfall: C(0, 0, 1.42, 0, 3.30, [1.80, 1.48, 3.30, 2.33]),
+  poi_roofed_lavoir: B(-1.76, 1.76, -1.36, 1.36, 0, 3.06, [1.76, 1.36, 3.06, 2.22]),
+  poi_sacristy_burial_slab: B(-0.90, 0.95, -0.77, 0.77, 0, 1.57, [0.95, 0.77, 1.57, 1.22]),
+  poi_shepherd_trough_cairn: B(-1.35, 1.39, -0.93, 0.93, 0, 1.54, [1.39, 0.93, 1.54, 1.67]),
+  poi_smuggler_cart: C(0, 0, 1.42, 0, 1.26, [1.64, 1.48, 1.26, 2.21]),
+  poi_smuggler_cellar: B(-0.82, 0.82, -0.72, 0.72, 0, 1.02, [0.82, 0.72, 1.02, 1.09]),
+  poi_solier_hideout: B(-0.83, 0.83, -0.60, 0.66, 0, 2.16, [0.83, 0.66, 2.16, 1.06]),
+  poi_wayside_oratoire: B(-1.41, 1.38, -0.87, 0.87, 0, 2.78, [1.41, 0.87, 2.78, 1.66]),
   prop_campfire_traveler: B(-1.01, 1.02, -0.944, 0.949, 0, 1.246, [1.1, 1.03, 1.32, 1.51]),
   prop_crates_barrels_cluster: B(-0.792, 0.883, -0.592, 0.697, 0, 1.125, [0.92, 0.75, 1.13, 1.18]),
   prop_crypt_chandelier_brazier: B(-0.569, 0.569, -0.64, 0.61, 0, 2.052),
@@ -327,7 +340,6 @@ const RAW_FOOTPRINTS: Record<string, Entry> = {
   tree_windswept_crag_pine: C(0.171, 0.061, 1.01, -0.32, 3.859, [1.63, 1.38, 4.18, 2.13]),
   tree_young_birch_sapling_grove: C(0.124, 0.018, 0.58, -0.256, 3.169, [1.18, 0.9, 3.42, 1.49]),
 };
-
 export const ASSET_FOOTPRINTS: Record<string, AssetPhysicsSpec> = {};
 const MODEL_GEN_MAP: Record<string, ModelFootprint> = {};
 for (const [k, e] of Object.entries(RAW_FOOTPRINTS)) {
@@ -340,11 +352,7 @@ for (const [k, e] of Object.entries(RAW_FOOTPRINTS)) {
     MODEL_GEN_MAP[k] = { hx, hz, h: +(e.p.maxY - e.p.minY).toFixed(2), r: +Math.hypot(hx, hz).toFixed(2) };
   }
 }
-
-export function getAssetFootprint(asset: string): AssetPhysicsSpec | undefined {
-  return ASSET_FOOTPRINTS[asset];
-}
-
+export function getAssetFootprint(asset: string): AssetPhysicsSpec | undefined { return ASSET_FOOTPRINTS[asset]; }
 export function getModelFootprint(asset: string, scale = 1): ModelFootprint {
   const f = MODEL_GEN_MAP[asset] ?? { hx: 1.0, hz: 1.0, h: 1.5, r: 1.4 };
   return { hx: f.hx * scale, hz: f.hz * scale, h: f.h * scale, r: f.r * scale };

@@ -3,7 +3,6 @@ import { bakeChunkProceduralRockMask, cloneCliffPresetParams, getCliffSettingsSi
 import { getTerrainHeightExact } from '../engine/TabletopTerrain';
 import { getAssetFootprint, type WalkSurfaceSpec } from './footprints';
 import { ensureZoneTerrainUnpacked } from './worldMath';
-
 let activeCliffPhysicsCfg: CliffPhysicsConfig = { preset: 'auto_regional', params: cloneCliffPresetParams('auto_regional'), rockStyle: 'classic', mountainMode: 'style' };
 let activeCliffPhysicsSig = getCliffSettingsSignature(activeCliffPhysicsCfg.preset, activeCliffPhysicsCfg.params, activeCliffPhysicsCfg.rockStyle, activeCliffPhysicsCfg.mountainMode);
 const liveOverworldPhysics = new Set<ZonePhysics>();
@@ -14,7 +13,6 @@ export function setActiveCliffPhysicsConfig(cfg: CliffPhysicsConfig): void {
   activeCliffPhysicsSig = sig;
   for (const zp of liveOverworldPhysics) zp.resetCliffNav();
 }
-
 export const HERO_RADIUS = 0.42, HERO_NAV_RADIUS = 0.44, TILE_NAV_RADIUS = 0.36;
 export const MAX_WALKABLE_TERRAIN_SLOPE = 0.56, MAX_WALKABLE_ROCK_SLOPE = 0.46;
 const HASH_CELL = 4.0;
@@ -47,7 +45,6 @@ const EXPLICIT_Y_ASSETS = new Set([
   'kit_cliff_crag_buttress', 'kit_cliff_overhang_alcove', 'terrain_watchtower',
 ]);
 const TREE_SNAP_ASSETS = new Set(['terrain_pine_cluster', 'terrain_autumn_birch', 'terrain_oak_wheat', 'kit_weeping_willow_tree']);
-
 export function computeSnappedY(zone: WorldZoneData, inst: WorldInstance): number {
   ensureZoneTerrainUnpacked(zone);
   const a = inst.asset, keepExplicitY = zone.id !== 'overworld' || (a === 'npc_city_guard' && (inst.label || '').includes('Rampart')) || EXPLICIT_Y_ASSETS.has(a);
@@ -88,13 +85,11 @@ function createWalkSurface(inst: WorldInstance, instanceIndex: number, baseY: nu
       return lx < x0 - apron || lx > x1 + apron || lz < z0 - apron || lz > z1 + apron ? null : baseY + spec.deckY * sc;
     } };
 }
-
 function makeWorldObb(inst: WorldInstance, instanceIndex: number, lx0: number, lx1: number, lz0: number, lz1: number): ObbCollider {
   const sc = inst.scale || 1, yaw = inst.yaw || 0, cosY = Math.cos(yaw), sinY = Math.sin(yaw);
   const lcx = 0.5 * (lx0 + lx1) * sc, lcz = 0.5 * (lz0 + lz1) * sc, hx = Math.max(0.18, 0.5 * (lx1 - lx0) * sc), hz = Math.max(0.18, 0.5 * (lz1 - lz0) * sc);
   return { kind: 'obb', cx: inst.x + lcx * cosY + lcz * sinY, cz: inst.z - lcx * sinY + lcz * cosY, hx, hz, cosY, sinY, boundR: Math.hypot(hx, hz), asset: inst.asset, instanceIndex };
 }
-
 export class ZonePhysics {
   public readonly zone: WorldZoneData; public readonly width: number; public readonly depth: number;
   public readonly colliders: SolidCollider[] = []; public readonly walkSurfaces: WalkSurfaceInstance[] = [];
@@ -126,9 +121,7 @@ export class ZonePhysics {
     this.navChunkW = Math.ceil(this.width / this.navChunkSize); this.navChunkD = Math.ceil(this.depth / this.navChunkSize);
     this.bakedChunks = new Uint8Array(this.navChunkW * this.navChunkD);
     this.bakedStepChunks = new Uint8Array(this.navChunkW * this.navChunkD);
-    if (this.width <= 160 && this.depth <= 160) {
-      for (let cz = 0; cz < this.navChunkD; cz++) for (let cx = 0; cx < this.navChunkW; cx++) this.bakeNavChunk(cx, cz);
-    }
+    if (this.width <= 160 && this.depth <= 160) { for (let cz = 0; cz < this.navChunkD; cz++) for (let cx = 0; cx < this.navChunkW; cx++) this.bakeNavChunk(cx, cz); }
   }
   private registerWorldInstances(): void {
     const zone = this.zone;
@@ -504,7 +497,6 @@ export class ZonePhysics {
     return hindered ? 'hindered' : 'clear';
   }
 }
-
 const physicsCache = new WeakMap<WorldZoneData, ZonePhysics>();
 export function getZonePhysics(zone: WorldZoneData): ZonePhysics { let zp = physicsCache.get(zone); if (!zp) { zp = new ZonePhysics(zone); physicsCache.set(zone, zp); } return zp; }
 export function invalidateZonePhysics(zone: WorldZoneData): void { physicsCache.delete(zone); }

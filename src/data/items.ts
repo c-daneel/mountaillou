@@ -1,5 +1,4 @@
 import type { ArmorEquipSlot, EquipSlot, HearthBlessingId, HeroClassId, HeroState, InventoryEntry, ItemDef, ShopId } from '../core/types';
-
 export const BAG_GRID_COLS = 8, BAG_GRID_ROWS = 4, BAG_GRID_SLOTS = BAG_GRID_COLS * BAG_GRID_ROWS;
 export const ARMOR_EQUIP_SLOTS: readonly ArmorEquipSlot[] = ['head', 'torso', 'cloak', 'gloves', 'legs', 'boots'];
 export const ALL_EQUIP_SLOTS: readonly EquipSlot[] = ['weapon', 'head', 'torso', 'cloak', 'gloves', 'legs', 'boots', 'relic', 'ring'];
@@ -23,7 +22,6 @@ const it = (
   id: string, name: string, slot: ItemDef['slot'], rarity: ItemDef['rarity'],
   icon: string, value: number, description: string, extra: Partial<ItemDef> = {}
 ): ItemDef => ({ id, name, slot, rarity, icon, value, description, ...extra });
-
 type PieceTuple = [id: string, name: string, value: number, weight: number, desc: string, extra?: Partial<ItemDef>];
 export interface ArmorSetDef { id: string; name: string; rarity: ItemDef['rarity']; items: Record<ArmorEquipSlot, string>; }
 const SLOT_ICON: Record<ArmorEquipSlot, string> = { head: '🪖', torso: '🛡️', cloak: '🧥', gloves: '🧤', legs: '👖', boots: '🥾' };
@@ -130,9 +128,7 @@ for (const [setId, setName, rarity, pieces] of ARMOR_SET_SPEC) {
   const def: ArmorSetDef = { id: setId, name: setName, rarity, items: itemsMap };
   ARMOR_SET_DEFS[setId] = def; ARMOR_SET_LIST.push(def);
 }
-
 const RAW_ITEMS: ItemDef[] = [
-  // Weapons
   it('wpn_foix_broadsword', 'Foix Border Broadsword', 'weapon', 'common', '⚔️', 35, 'Balanced Pyrenean steel forged at Valfoix.', { atkBonus: 2, weight: 4.5 }),
   it('wpn_lantern_staff', 'Toulouse Lantern Stave', 'weapon', 'uncommon', '🪄', 45, 'Oak focus topped with a brass ember-lantern that hums near ley-lines.', { atkBonus: 3, weight: 3.5 }),
   it('wpn_yew_longbow', 'Pyrenean Yew Longbow', 'weapon', 'common', '🏹', 38, 'Seasoned alpine yew strung with waxed linen.', { atkBonus: 2, weight: 2.5 }),
@@ -147,22 +143,19 @@ const RAW_ITEMS: ItemDef[] = [
   it('wpn_cathar_greatsword', 'Sword of the Seventh Hearth', 'weapon', 'relic', '🔥', 280, 'Ancient Pyrenean blade pulsing with warm amber hearth-light.', { atkBonus: 8, defBonus: 2, hpBonus: 8, passiveId: 'silver_bane', passiveText: 'Deals +4 Hearth-Fire damage to Coven & Undead and ignites critical hits.', weight: 6.5 }),
   it('wpn_penitent_censer', "Penitent's Warm Censer", 'weapon', 'relic', '🕯️', 210, 'Father Bernard’s personal brass censer, warm with forgiven ember.', { atkBonus: 5, hpBonus: 8, hpRegen: 0.24, passiveId: 'monstrance_echo', passiveText: 'Moral reward for shielding Father Bernard: heals grant +2 bonus HP.', weight: 3.5 }),
   it('wpn_authie_silver_blade', 'Sabarthès Silver-Inlaid Blade', 'weapon', 'rare', '⚔️', 165, 'Crafted from Ariège bog-iron and Roman silver; gleams brightly against dark rituals.', { atkBonus: 7, hpBonus: 4, passiveId: 'silver_bane', passiveText: 'Crafted Silver-Smithing blade: deals +4 bonus damage to Occult & Undead.', weight: 4.0 }),
-  // Armors (11 modular sets × 6 slots = 66 items)
   ...ARMOR_ITEMS,
-  // Relics
   it('rel_shepherd_charm', 'Carved Rowan Shepherd Charm', 'relic', 'uncommon', '🪵', 75, 'Old Pyrenean ward against winter spirits and wolves.', { defBonus: 2, hpBonus: 6, hpRegen: 0.12, weight: 0.4 }),
   it('rel_locket_drowned', "Drowned Penitent's Locket", 'relic', 'rare', '💧', 115, 'Cool silver reliquary recovered at the Weeping River Sanctum.', { defBonus: 2, atkBonus: 2, hpBonus: 6, hpRegen: 0.16, weight: 0.5 }),
   it('rel_abbey_rosary', "Abbey Martyr's Rosary", 'relic', 'rare', '📿', 145, 'Cast from the melted bell of Sainte-Croix.', { atkBonus: 2, defBonus: 2, hpBonus: 8, hpRegen: 0.18, passiveId: 'martyr_rosary', passiveText: 'First time dropping below 25% HP per combat, auto-gain Guarded & heal 12 HP.', weight: 0.8 }),
   it('rel_corvin_astrolabe', "Corvin's Acoustic Astrolabe", 'relic', 'relic', '🧭', 220, 'Seven-pointed brass instrument resonating with all seven Hearth-Stones.', { atkBonus: 5, defBonus: 2, passiveId: 'corvin_astrolabe', passiveText: 'Once per combat, first skill costs zero cooldown and gains +2 Range.', weight: 1.8 }),
   it('rel_hearth_crown', 'Ember Crown of Montaillou', 'relic', 'relic', '🔥', 350, 'Cleansed warmth of Montaillou, reclaimed from the Hollow Shepherd.', { atkBonus: 6, defBonus: 4, hpBonus: 14, hpRegen: 0.35, passiveId: 'ember_crown', passiveText: 'Party starts every combat blessed with Warm Hearth (+3 ATK for 2 rounds).', weight: 1.6 }),
-  // Rings
   it('ring_soot_sparks', 'Ring of Soot & Sparks', 'ring', 'rare', '💍', 120, 'Blacksmith’s iron band inset with flint and Pyrenean ember-quartz.', { atkBonus: 1, passiveId: 'shove_burn', passiveText: 'Shove deals 4 fire damage and inflicts Burning (primes Leyline Nova!).', weight: 0.2 }),
   it('ring_karst_signet', 'Karst Silver Signet', 'ring', 'uncommon', '💍', 80, 'Roman-era silver band mined beneath the Ariège cliffs.', { defBonus: 1, hpBonus: 5, weight: 0.2 }),
   it('ring_warm_ash', 'Ring of Warm Ash', 'ring', 'rare', '💍', 130, 'Forged from hearth-cinders sealed inside hammered copper.', { atkBonus: 2, hpBonus: 6, hpRegen: 0.22, passiveId: 'warm_ash_regen', passiveText: 'Heal +2 HP at the start of each combat round while Bloodied or Last Stand.', weight: 0.2 }),
   it('ring_inquisitor_seal', "Inquisitor's Silver Seal", 'ring', 'relic', '💍', 180, 'Heavy tribunal signet stamped with seven flames.', { atkBonus: 3, defBonus: 2, hpBonus: 6, passiveId: 'silver_bane', passiveText: 'Moral reward from Inquisitor Matthieu: +4 Radiant damage to Coven & Undead.', weight: 0.2 }),
   it('ring_smuggler_band', "Reynaud's Smuggler Signet", 'ring', 'rare', '💍', 140, 'Awarded for sparing Captain Reynaud; grants +1 Move and agile flanking.', { atkBonus: 2, moveBonus: 1, weight: 0.1 }),
   it('ring_good_christian_cord', 'Braided Good-Christian Cord', 'ring', 'rare', '📿', 125, 'Humble braided linen cord blessed beside an ostal foganha hearth.', { defBonus: 2, hpBonus: 10, hpRegen: 0.20, weight: 0.1 }),
-  // Consumables
+  it('ring_parfait_consolamentum', 'Consolamentum Silver Band', 'ring', 'relic', '🕊️', 195, 'Hidden Parfait keepsake from a Montaillou false-wall solier: steadies both blade and conscience.', { atkBonus: 2, defBonus: 2, hpBonus: 8, hpRegen: 0.22, passiveId: 'parfait_consolamentum', passiveText: 'Reduces Tribunal Suspicion gains and wards against Hexed.', weight: 0.1 }),
   it('con_hearth_bread', 'Warm Rye Loaf & Cheese', 'consumable', 'common', '🍞', 10, 'Restores 16 HP to the selected hero.', { healHp: 16, weight: 0.8 }),
   it('con_rowan_tonic', "Beatrice's Rowan & Honey Tonic", 'consumable', 'uncommon', '🧪', 24, 'Restores 28 HP and cures Bleeding immediately.', { healHp: 28, cureBleed: true, weight: 0.6 }),
   it('con_spiced_wine', "Gaston's Spiced Mulled Wine", 'consumable', 'uncommon', '🍷', 30, 'Restores 12 HP and grants +3 Attack & +1 Move for 3 combat turns!', { healHp: 12, buffAtk: 3, buffMove: 1, weight: 1.2 }),
@@ -171,12 +164,15 @@ const RAW_ITEMS: ItemDef[] = [
   it('con_gentian_draught', 'Gentian Clarity Draught', 'consumable', 'uncommon', '🧪', 34, 'Bitter alpine gentian tonic: restores 22 HP and grants +2 Attack for combat.', { healHp: 22, buffAtk: 2, weight: 0.5 }),
   it('con_mutton_chestnut_stew', 'Montaillou Hearth Stew', 'consumable', 'uncommon', '🍲', 32, 'Hot mutton & chestnut potage: restores 35 HP and grants hearty Well-Fed vigor.', { healHp: 35, hpRegen: 0.35, weight: 1.0 }),
   it('con_trout_herb_broth', 'Hers-Vif Herb Broth', 'consumable', 'uncommon', '🥣', 26, 'Mountain trout & thyme broth: restores 24 HP and grants +1 Move in combat.', { healHp: 24, buffMove: 1, weight: 0.8 }),
-  // Throwables
+  it('con_beeswax_votive', 'Pyrenean Beeswax Votive', 'consumable', 'uncommon', '🕯️', 22, 'Pure mountain beeswax taper: offer at any Wayside Oratoire (-14% Suspicion) or burn to heal 18 HP & cleanse Hexed.', { healHp: 18, cleanseAll: true, weight: 0.3 }),
+  it('con_salted_transhumance_ration', 'Salted Transhumance Ration', 'consumable', 'uncommon', '🥩', 34, 'Aragon-salted mountain mutton & rye journey pack: restores 32 HP, +1 Move, and hearty vigor.', { healHp: 32, buffMove: 1, hpRegen: 0.25, weight: 0.9 }),
+  it('con_honeyed_hearth_cake', 'Honeyed Hearth-Cake', 'consumable', 'uncommon', '🍯', 36, 'Warm communal-oven rye cake glazed with Pyrenean honey: restores 28 HP & +2 Attack.', { healHp: 28, buffAtk: 2, hpRegen: 0.30, weight: 0.7 }),
+  it('con_fadas_dew_draught', "Fadas' Moss-Dew Draught", 'consumable', 'rare', '✨', 48, 'Luminous spring-moss philter brewed from a Font de las Fadas: restores 38 HP, cleanses all statuses & +1 Move.', { healHp: 38, cleanseAll: true, buffMove: 1, weight: 0.5 }),
   it('thr_pitch_oil', 'Pitch Oil Flask', 'throwable', 'common', '🛢️', 18, 'Throw (Rng 5): Coats a 2×2 patch in slippery oil (-2 Move). Any Fire spell ignites the entire patch!', { throwKind: 'oil', weight: 1.0 }),
   it('thr_holy_water', 'Vial of Sainte-Croix Holy Water', 'throwable', 'uncommon', '💧', 28, 'Throw (Rng 5): Radiant splash (12 dmg vs Undead/Coven, cleanses Hexed, strips Undying Grit).', { throwKind: 'holy_water', weight: 0.7 }),
   it('thr_frost_salt', 'Alpine Frost-Salt Bomb', 'throwable', 'uncommon', '❄️', 24, 'Throw (Rng 5): Chills all foes in a 2-tile radius (primes Knight Shatter Cleave!).', { throwKind: 'frost_salt', weight: 1.1 }),
   it('thr_ash_chalk', "Smuggler's Ash-Chalk Bomb", 'throwable', 'uncommon', '💨', 22, 'Throw (Rng 5): Drops a LoS-blocking smoke cloud for 2 turns for a clutch rescue or Rogue ambush.', { throwKind: 'ash_chalk', weight: 0.6 }),
-  // Materials
+  it('thr_poacher_snare', "Poacher's Weighted Snare", 'throwable', 'uncommon', '🪤', 26, 'Throw (Rng 5): Springs a barbed deadfall snare dealing 8 dmg and Rooting foes in place for 2 turns!', { throwKind: 'snare', weight: 1.2 }),
   it('mat_roman_silver_ore', 'Roman Silver Ore', 'material', 'rare', '⛏️', 35, 'Pure argentite vein mined from the Old Roman Silver Mines. Used for +2 Silver-Inlaid Tempering.', { weight: 2.5 }),
   it('mat_black_hearth_ember', 'Black Hearth Ember', 'material', 'relic', '🔥', 80, 'Purified core cinder from cleansed Hearth-Stones or bosses. Used for +3 Hearth-Blessed Tempering.', { weight: 1.5 }),
   it('mat_frost_lavender', 'Pyrenean Frost-Lavender', 'material', 'uncommon', '🌿', 14, 'High-altitude healing herb prized by Beatrice and Master Anselme for brewing tonics.', { weight: 0.2 }),
@@ -187,13 +183,16 @@ const RAW_ITEMS: ItemDef[] = [
   it('mat_ewe_tomme', "Aged Ewe's-Milk Tomme", 'material', 'common', '🧀', 14, 'Salted Pays d’Aillou mountain cheese aged on pine boards for Hearth Cooking.', { weight: 0.8 }),
   it('mat_raw_venison', 'Pyrenean Game Cut', 'material', 'common', '🍖', 14, 'Lean mountain venison & mutton cuts ready for a simmering ostal cauldron.', { weight: 1.0 }),
   it('mat_ariege_iron_ore', 'Ariège Bog-Iron Ore', 'material', 'common', '🪨', 16, 'Heavy dark ironstone chipped from Gorges de la Frau and quarry cliffs for Smithing.', { weight: 1.8 }),
-  // Quest
+  it('mat_black_pine_charcoal', 'Black-Pine Kiln Charcoal', 'material', 'common', '🪵', 14, 'Dense smokeless charcoal raked from forest carbonièra turf kilns; prized for refined pitch and traps.', { weight: 1.1 }),
+  it('mat_aragon_rock_salt', 'Aragon Rock-Salt Block', 'material', 'uncommon', '🧂', 18, 'Crystalline Pyrenean trade salt smuggled over the high passes for curing rations and fulling indigo wool.', { weight: 1.2 }),
+  it('mat_pyrenean_beeswax', 'Pyrenean Honeycomb & Beeswax', 'material', 'uncommon', '🍯', 19, 'Fragrant lavender-blossom wax harvested from village bee-bole skeps for votives and glazed hearth cakes.', { weight: 0.6 }),
+  it('mat_fadas_spring_moss', "Fadas' Spring-Moss", 'material', 'rare', '🌿', 26, 'Dew-pearled moss gathered at pre-Christian dolmen springs; core reagent of Fadas’ Dew Draughts.', { weight: 0.3 }),
   it('qst_parish_pass', 'Montaillou Parish Safe-Conduct', 'quest', 'uncommon', '📜', 0, 'Wax-sealed parchment signed by Father Bernard Clergue for the Valfoix gate.', { weight: 0.1 }),
   it('qst_parish_key', 'Tarnished Silver Parish Key', 'quest', 'rare', '🗝️', 0, 'Found wedged in Hearth-Stone #1; fits the Château crypt grate.', { weight: 0.3 }),
   it('qst_smuggler_key', "Reynaud's Smuggler Vault Key", 'quest', 'rare', '🔑', 0, 'Brass key to a hidden smuggler cache beneath Valfoix.', { weight: 0.4 }),
   it('qst_gaston_cask', "Gaston's Spiced Wine Cask", 'quest', 'uncommon', '🛢️', 0, 'Intact oak barrel of Valfoix mulled claret recovered from the Crossroads brigands.', { weight: 8.0 }),
+  it('qst_smuggler_seal_ring', "Salt-Factor's Silver Seal-Ring", 'quest', 'rare', '💍', 0, 'Dropped beside a sabotaged Aragon salt cart; stamped with a shepherd-crook and Pyrenean bell.', { weight: 0.1 }),
 ];
-
 export const ITEM_REGISTRY: Record<string, ItemDef> = {};
 export const ITEM_WEIGHTS: Record<string, number> = {};
 for (const entry of RAW_ITEMS) {
@@ -201,7 +200,6 @@ for (const entry of RAW_ITEMS) {
   ITEM_REGISTRY[entry.id] = entry;
   ITEM_WEIGHTS[entry.id] = entry.weight ?? 1.0;
 }
-
 export interface ShopDef {
   id: ShopId; name: string; keeper: string; location: string; greeting: string; stock: string[];
   hasForge?: boolean; hasBrewing?: boolean; hasFeast?: boolean; hasBulkSell?: boolean;
@@ -252,16 +250,16 @@ export const SHOP_REGISTRY: Record<ShopId, ShopDef> = {
     stock: ['mat_pyrenean_fleece', 'arm_shepherd_hood', 'arm_shepherd_wool_cloak', 'arm_shepherd_gloves', 'arm_shepherd_legs', 'arm_indigo_mantle', 'arm_wolf_hood', 'arm_wolf_gloves', 'arm_yellow_cross_hood', 'rel_shepherd_charm', 'con_hearth_bread'] },
   stall_montaillou_herbs: { id: 'stall_montaillou_herbs', name: 'Alpine Herb & Cheese Stall', keeper: 'Grazide Lizier', location: 'Montaillou Upper Square',
     greeting: 'High-pasture gentian, mountain rue, fresh tomme wheels, and cooling frost-salt from the col!',
-    stock: ['mat_ewe_tomme', 'mat_golden_gentian', 'mat_mountain_rue', 'mat_frost_lavender', 'con_gentian_draught', 'thr_frost_salt'] },
+    stock: ['mat_ewe_tomme', 'mat_golden_gentian', 'mat_mountain_rue', 'mat_frost_lavender', 'mat_pyrenean_beeswax', 'con_gentian_draught', 'thr_frost_salt'] },
   stall_valfoix_cheese: { id: 'stall_valfoix_cheese', name: 'Pyrenean Cheese & Grain Stall', keeper: 'Béranger the Cheesemonger', location: 'Valfoix Market Square (SW)',
     greeting: 'Aged Ariège tomme, warm rye loaves, venison cuts, and hearty chestnut stews straight from the valley farms!',
-    stock: ['mat_ewe_tomme', 'mat_raw_venison', 'con_hearth_bread', 'con_mutton_chestnut_stew', 'con_spiced_wine', 'con_rowan_tonic'] },
+    stock: ['mat_ewe_tomme', 'mat_raw_venison', 'mat_aragon_rock_salt', 'con_hearth_bread', 'con_mutton_chestnut_stew', 'con_spiced_wine', 'con_rowan_tonic'] },
   stall_valfoix_iron: { id: 'stall_valfoix_iron', name: 'Ariège Ironmonger Stall', keeper: 'Ramon the Tinker', location: 'Valfoix Market Square (E)',
     greeting: 'Tempered blades, hunting bows, oil flasks, and ash chalk forged for mountain roads!',
-    stock: ['wpn_tempered_halberd', 'wpn_recurve_horn_bow', 'wpn_nightshade_stiletto', 'arm_fluted_helm', 'arm_fluted_cuirass', 'arm_fluted_cloak', 'arm_fluted_gloves', 'arm_fluted_legs', 'arm_fluted_boots', 'thr_pitch_oil', 'thr_ash_chalk', 'ring_soot_sparks'] },
+    stock: ['wpn_tempered_halberd', 'wpn_recurve_horn_bow', 'wpn_nightshade_stiletto', 'arm_fluted_helm', 'arm_fluted_cuirass', 'arm_fluted_cloak', 'arm_fluted_gloves', 'arm_fluted_legs', 'arm_fluted_boots', 'mat_black_pine_charcoal', 'thr_pitch_oil', 'thr_ash_chalk', 'ring_soot_sparks'] },
   stall_ax_wool_spice: { id: 'stall_ax_wool_spice', name: 'Ax Thermal Wool & Remedies Stall', keeper: 'Ax Thermal Draper', location: 'Ax-les-Thermes Bath Square',
     greeting: 'Combed mountain fleece, alpine gentian draughts, and hot hearth stews for travelers crossing from Foix to Andorra!',
-    stock: ['mat_pyrenean_fleece', 'mat_golden_gentian', 'mat_mountain_rue', 'con_gentian_draught', 'con_mutton_chestnut_stew', 'arm_shepherd_wool_mail', 'arm_shepherd_wool_cloak', 'arm_shepherd_boots', 'arm_bearhide_hood', 'arm_bearhide_cloak', 'arm_bearhide_gloves', 'arm_yellow_cross_robe', 'arm_yellow_cross_mantle'] },
+    stock: ['mat_pyrenean_fleece', 'mat_golden_gentian', 'mat_mountain_rue', 'mat_aragon_rock_salt', 'mat_pyrenean_beeswax', 'con_gentian_draught', 'con_mutton_chestnut_stew', 'arm_shepherd_wool_mail', 'arm_shepherd_wool_cloak', 'arm_shepherd_boots', 'arm_bearhide_hood', 'arm_bearhide_cloak', 'arm_bearhide_gloves', 'arm_yellow_cross_robe', 'arm_yellow_cross_mantle'] },
 };
 export interface BrewRecipe { id: string; resultItemId: string; qty: number; goldCost: number; materials: Array<{ itemId: string; qty: number }>; }
 export const BREW_RECIPES: BrewRecipe[] = [

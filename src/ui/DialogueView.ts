@@ -9,10 +9,10 @@ export class DialogueView {
     const shopId = dialogueSystem.getShopForDialogue(tree.id), loc = trDialogueView(tree, nodeId, node);
     const choicesHtml = node.choices.length > 0
       ? node.choices.map((ch, idx) => {
-          const matched = dialogueSystem.isChoiceTagMatched(ch), lch = loc.choices[idx];
+          const matched = dialogueSystem.isChoiceTagMatched(ch), disabled = dialogueSystem.isChoiceDisabled(ch), lch = loc.choices[idx];
           const cleanLabel = (lch?.label ?? ch.label).replace(/^\[[^\]]+\]\s*/, ''), tagTxt = lch?.tag ?? ch.tag;
           const badge = tagTxt ? `<span class="badge" style="margin-right:6px${matched ? '' : ';opacity:0.65'}">${matched ? '★ ' : ''}${tagTxt}</span>` : '';
-          return `<button class="dialogue-choice ${matched ? 'tag-matched' : ''}" data-choice-idx="${idx}" data-no-i18n="1">${badge}${cleanLabel}</button>`;
+          return `<button class="dialogue-choice ${matched ? 'tag-matched' : ''}" data-choice-idx="${idx}" data-no-i18n="1" ${disabled ? 'disabled style="opacity:0.48;cursor:not-allowed"' : ''}>${badge}${cleanLabel}</button>`;
         }).join('')
       : '<button class="btn btn-primary" id="dlg-finish-btn">End Conversation</button>';
     container.innerHTML = `<div class="dialogue-backdrop"><div class="panel dialogue-card">

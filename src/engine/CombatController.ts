@@ -50,6 +50,7 @@ export class CombatController {
   private readonly sharedTileMat = new THREE.MeshBasicMaterial({
     color: 0xffffff, transparent: true, opacity: 0.60, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
   });
+  private activePoiAmbush: { kind: 'alpha_bear' | 'cordon_garrison'; poiKey: string } | null = null;
   constructor(sceneMgr: SceneManager, streamer: WorldStreamer) {
     this.sceneMgr = sceneMgr; this.streamer = streamer;
     this.vfx = new CombatVfxManager(sceneMgr.scene);
@@ -58,6 +59,7 @@ export class CombatController {
     this.hoverPreviewGroup.name = 'CombatHoverPreviewGroup';
     this.sceneMgr.scene.add(this.hazardGroup, this.summonGroup, this.statusCueGroup, this.beaconGroup, this.hoverPreviewGroup);
     eventBus.on('combat:start', ({ enemyInstanceIndices, regionId, initiatorHeroIndex, engagedEnemyInstanceIndex }) => this.startCombat(enemyInstanceIndices, regionId, initiatorHeroIndex, engagedEnemyInstanceIndex));
+    eventBus.on('combat:poiAmbush', (amb) => this.startPoiAmbush(amb));
     eventBus.on('combat:selectAbility', ({ abilityId }) => {
       const combat = gameStore.state.combat;
       if (!combat || this.comboMoving || combat.comboPendingTarget) return;
@@ -65,7 +67,6 @@ export class CombatController {
       this.clearHoverPreview(); this.rebuildOverlays(); gameStore.emitChange();
     });
     eventBus.on('combat:endTurn', () => this.endPartyTurn());
-    // Fix Bug #2: Leaving combat (save load, JSON import, Party Select, zone switch) cleanly scrubs all 3D combat artifacts!
     eventBus.on('mode:changed', ({ mode }) => { if (mode !== 'combat') this.abortCombatScene(); });
     eventBus.on('zone:changed', () => { if (gameStore.state.mode !== 'combat' || !gameStore.state.combat?.active) this.abortCombatScene(); });
   }
@@ -325,12 +326,16 @@ export class CombatController {
     if (!combat || !item || item.slot !== 'throwable' || !gameStore.consumeItem(itemId, 1)) return;
     const zone = this.streamer.activeZone, ax = attacker.gridX, az = attacker.gridZ, ay = getZoneHeight(zone, ax, az) + 1.1, ty = getZoneHeight(zone, tx, tz) + 0.3;
     combat.selectedThrowableId = null; attacker.hasActed = true;
-    const col = ({ oil: 0x78350f, holy_water: 0x38bdf8, frost_salt: 0x7dd3fc, ash_chalk: 0x94a3b8 })[item.throwKind ?? 'oil'];
+    const col = ({ oil: 0x78350f, holy_water: 0x38bdf8, frost_salt: 0x7dd3fc, ash_chalk: 0x94a3b8, snare: 0xd97706 })[item.throwKind ?? 'oil'];
     this.triggerThrowAnim(attacker, tx, tz);
     this.vfx.spawnProjectile(ax, ay, az, tx, ty + 0.6, tz, col, 'orb', () => { this.vfx.spawnRing(tx, ty, tz, col, 2.3); this.vfx.spawnSparks(tx, ty + 0.5, tz, col, 10); this.sceneMgr.triggerCameraShake(0.11, 0.16); });
     this.emitCallout(`${item.icon} ${shortUnitName(attacker.name, true)} hurls ${item.name}!`, 'hero');
     if (item.throwKind === 'oil') { this.spawnHazardPatch('oil', tx, tz, 1, 3, true, 2); audioSystem.playSfx('smoke'); combat.log.unshift(`🛢️ ${attacker.name} hurls Pitch Oil onto (${tx},${tz}) — ignite with Fire!`); }
-    else if (item.throwKind === 'holy_water') {
+    else if (item.throwKind === 'snare') {
+      audioSystem.playSfx('trap'); this.spawnHazardPatch('snare', tx, tz, 1, 3, true, 8);
+      for (const u of combat.units) if (!u.isHero && u.hp > 0 && Math.hypot(u.gridX - tx, u.gridZ - tz) <= 1.8) { u.hp = Math.max(0, u.hp - 8); statusSystem.apply(u, 'rooted', 2, 1); this.triggerHitFlinch(u, tx, tz); this.emitPopup(u.gridX, getZoneHeight(zone, u.gridX, u.gridZ) + 1.5, u.gridZ, '🪤 -8 ROOTED!', 'status'); if (u.hp <= 0) this.markEnemySlain(u); }
+      combat.log.unshift(`🪤 ${attacker.name} springs a Poacher's Weighted Snare at (${tx},${tz}) — foes Rooted!`);
+    } else if (item.throwKind === 'holy_water') {
       audioSystem.playSfx('bell');
       for (const u of combat.units) {
         if (u.hp <= 0 || Math.hypot(u.gridX - tx, u.gridZ - tz) > 2.4) continue;
@@ -467,9 +472,7 @@ export class CombatController {
       if (victim.harmonicWard && (ability.kind === 'ranged' || ability.kind === 'combo_strafe')) {
         if (ability.dispel) { victim.harmonicWard = false; comboNotes.push('WARD BROKEN!'); }
         else { rawDmg = Math.max(2, Math.round(rawDmg * 0.5)); comboNotes.push('WARDED'); }
-      } else if (victim.harmonicWard && (ability.kind === 'melee' || ability.kind === 'combo_charge')) {
-        victim.harmonicWard = false; comboNotes.push('WARD SHATTERED!');
-      }
+      } else if (victim.harmonicWard && (ability.kind === 'melee' || ability.kind === 'combo_charge')) { victim.harmonicWard = false; comboNotes.push('WARD SHATTERED!'); }
       if (victim.petrifiedShell) {
         if (ability.statusEffect === 'staggered' || ability.dispel) { victim.petrifiedShell = false; comboNotes.push('SHELL CRACKED!'); }
         else rawDmg = Math.max(2, Math.round(rawDmg * 0.3));
@@ -583,7 +586,7 @@ export class CombatController {
       const bossAlly = combat.units.find((u) => !u.isHero && u.hp > 0 && (u.asset === 'enemy_coven_witch' || u.asset === 'enemy_coven_warlock'));
       if (bossAlly) { bossAlly.hp = Math.min(bossAlly.maxHp, bossAlly.hp + 16); combat.log.unshift(`🕯️ Fanatic Offering! ${victim.name}'s death heals ${bossAlly.name} (+16 HP)!`); }
     }
-    if (victim.isSummon) {
+    if (victim.isSummon || this.summonMeshes.has(victim.uid)) {
       const sm = this.summonMeshes.get(victim.uid);
       if (sm) this.triggerToppleAnim(sm, () => { characterAnimator.unregister(`sum_${victim.uid}`); this.summonGroup.remove(sm); this.summonMeshes.delete(victim.uid); }, this.getUnitAnimKey(victim));
       return;
@@ -1138,7 +1141,6 @@ export class CombatController {
     }
     const ignoreTerrain = enemy.asset === 'enemy_river_wraith' || enemy.asset === 'enemy_crypt_ghoul' || enemy.asset === 'enemy_stone_gargoyle';
     const isRanged = enemy.attackRange >= 3.8, startKey = `${Math.round(enemy.gridX)},${Math.round(enemy.gridZ)}`;
-    // If self-move buff (e.g., Pack Howl / Scurrying Dodge / Blood-Frenzy) is ready, pop it before computing reachable tiles!
     const preFree = enemy.def?.freeAbility;
     if (preFree && (preFree.moveMod ?? 0) > 0 && preFree.tacticalTarget === 'ally') usedFree = this.executeEnemyFreeAbility(enemy, livingHeroes, livingEnemies) || usedFree;
     const reachable = this.computeEnemyReachableTiles(enemy, ignoreTerrain);
@@ -1171,7 +1173,6 @@ export class CombatController {
       this.stepEnemyToward(enemy, target.gridX, target.gridZ, effMove, ignoreTerrain); enemy.hasMoved = true;
       this.emitCallout(`🐾 ${shortUnitName(enemy.name, false)} repositions…`, 'enemy');
     }
-    // Post-action kiting for ranged foes that attacked without moving first
     if (isRanged && !enemy.hasMoved && enemy.hp > 0 && !statusSystem.has(enemy, 'rooted')) {
       const curH = combat.units.filter((u) => u.isHero && u.hp > 0);
       if (curH.length > 0 && Math.min(...curH.map((h) => Math.hypot(h.gridX - enemy.gridX, h.gridZ - enemy.gridZ))) <= 3.2) {
@@ -1280,6 +1281,21 @@ export class CombatController {
     }
     for (const u of combat.units) if (u.isHero && u.heroIndex !== undefined && gameStore.state.party[u.heroIndex]) { const h = gameStore.state.party[u.heroIndex]; h.hp = Math.max(1, Math.min(h.maxHp, u.hp)); }
     this.abortCombatScene(); gameStore.state.combat = null;
+    if (this.activePoiAmbush) {
+      const amb = this.activePoiAmbush; this.activePoiAmbush = null;
+      if (amb.kind === 'alpha_bear') {
+        const drops = ['arm_bearhide_hauberk', 'arm_bearhide_hood', 'arm_bearhide_gloves'];
+        const pick = drops.find((d) => gameStore.getItemQty(d) === 0) ?? 'arm_bearhide_hauberk';
+        gameStore.addItem(pick, 1); lootItemIds.push(pick); xp += 45; gold += 35;
+        gameStore.notifyToast('🐻 Alpha Crag-Bear slain! Claimed modular Bearhide armor.', 'quest');
+      } else {
+        if (!gameStore.state.clearedCordonKeys.includes(amb.poiKey)) gameStore.state.clearedCordonKeys.push(amb.poiKey);
+        gameStore.adjustSuspicion(25, 'Overran Inquisition Road-Cordon');
+        gameStore.addItem('mat_pyrenean_fleece', 3); gameStore.addItem('arm_yellow_cross_mantle', 1);
+        lootItemIds.push('arm_yellow_cross_mantle'); xp += 55; gold += 60;
+        gameStore.notifyToast('⚖️ Cordon permanently opened! Confiscation Chest looted (+25% Suspicion).', 'quest');
+      }
+    }
     const levelUps = gameStore.grantXpAndGold(xp, gold); audioSystem.playSfx(levelUps.length > 0 ? 'levelup' : 'victory'); gameStore.setMode('exploration');
     eventBus.emit('combat:end', { victory: true, xpGained: xp, goldGained: gold, defeatedAssets, regionId });
     if (defeatedHollowShepherd) gameStore.triggerVictory();
@@ -1377,10 +1393,10 @@ export class CombatController {
     this.triggerHopWalkAnim(unit, oldX, oldZ, unit.gridX, unit.gridZ);
   }
   private getUnitAnimKey(u: CombatUnit): string | undefined {
-    return u.isHero && u.heroIndex !== undefined ? `hero_${u.heroIndex}` : u.isSummon ? `sum_${u.uid}` : u.worldInstanceIndex !== undefined ? `ent_${u.worldInstanceIndex}` : undefined;
+    return u.isHero && u.heroIndex !== undefined ? `hero_${u.heroIndex}` : (u.isSummon || this.summonMeshes.has(u.uid)) ? `sum_${u.uid}` : u.worldInstanceIndex !== undefined ? `ent_${u.worldInstanceIndex}` : undefined;
   }
   private getUnitObject3D(u: CombatUnit): THREE.Object3D | undefined {
-    return u.isHero && u.heroIndex !== undefined ? this.streamer.getHeroGroup(u.heroIndex) : u.isSummon ? this.summonMeshes.get(u.uid) : u.worldInstanceIndex !== undefined ? this.streamer.getPropEntry(u.worldInstanceIndex)?.group : undefined;
+    return u.isHero && u.heroIndex !== undefined ? this.streamer.getHeroGroup(u.heroIndex) : (u.isSummon || this.summonMeshes.has(u.uid)) ? this.summonMeshes.get(u.uid) : u.worldInstanceIndex !== undefined ? this.streamer.getPropEntry(u.worldInstanceIndex)?.group : undefined;
   }
   private cancelUnitAnims(obj: THREE.Object3D): void {
     for (let i = this.animList.length - 1; i >= 0; i--) {
@@ -1449,6 +1465,49 @@ export class CombatController {
   private triggerToppleAnim(obj: THREE.Object3D, onDone: () => void, animKey?: string): void {
     if (animKey && characterAnimator.hasRig(animKey)) characterAnimator.playOneShot(animKey, 'Death', { timeScale: 1.05, holdFinalFrame: true });
     this.animList.push({ obj, animKey, kind: 'topple', startPos: obj.position.clone(), endPos: obj.position.clone(), baseRotY: obj.rotation.y, age: 0, duration: 0.92, onDone });
+  }
+  private startPoiAmbush(amb: { kind: 'alpha_bear' | 'cordon_garrison'; poiKey: string; regionId: string; x: number; z: number }): void {
+    const zone = this.streamer.activeZone, party = gameStore.state.party;
+    if (!zone || party.length === 0) return;
+    this.abortCombatScene(); this.activePoiAmbush = { kind: amb.kind, poiKey: amb.poiKey };
+    const units: CombatUnit[] = [], occupied = new Set<string>();
+    const hasSurefooted = gameStore.hasBlessing('surefooted'), hasEmberCrown = gameStore.partyHasPassive('ember_crown');
+    party.forEach((hero, idx) => {
+      const band = getHeroBand(hero.hp, hero.maxHp, hero.classId), moveTurn1 = (hasSurefooted ? 1 : 0) + (gameStore.heroHasPassive(hero, 'chill_immune') ? 1 : 0);
+      hero.hp = Math.max(1, hero.hp); let gx = Math.round(hero.gridX), gz = Math.round(hero.gridZ);
+      if (!isTileWalkable(zone, gx, gz) || occupied.has(`${gx},${gz}`)) { const pt = findNearestWalkable(zone, gx, gz, 3); gx = pt.x; gz = pt.z; }
+      occupied.add(`${gx},${gz}`); hero.gridX = gx; hero.gridZ = gz;
+      units.push({
+        uid: `hero_${idx}`, isHero: true, heroIndex: idx, name: hero.name, asset: hero.modelAsset, hp: hero.hp, maxHp: hero.maxHp,
+        moveRange: Math.max(2, hero.moveRange + band.moveDelta + moveTurn1), attackRange: hero.classId === 'ranger' ? 8 : hero.classId === 'mage' ? 7 : 1.8,
+        damageMin: 6 + hero.attackBonus + band.atkDelta, damageMax: 12 + hero.attackBonus + band.atkDelta, defense: hero.defense + band.defDelta,
+        gridX: gx, gridZ: gz, hasMoved: false, hasActed: false, hasUsedFreeAction: false, tacticalAtkMod: 0, tacticalDefMod: 0, tacticalMoveMod: 0, tacticalModTurns: 0,
+        statuses: [], wineBuffTurns: hasEmberCrown ? 2 : 0, astrolabeUsed: false, rosaryUsed: false,
+      });
+    });
+    const specs = amb.kind === 'alpha_bear'
+      ? [{ asset: 'enemy_mountain_bear', name: 'Alpha Crag-Bear', hpMul: 1.45, scale: 1.22, ox: 2, oz: -2 }]
+      : [{ asset: 'enemy_brigand', name: 'Cordon Sergeant', hpMul: 1.2, scale: 1.06, ox: 2, oz: -2 }, { asset: 'enemy_brigand_archer', name: 'Tribunal Crossbowman', hpMul: 1.0, scale: 1.0, ox: -2, oz: -3 }];
+    specs.forEach((sp, si) => {
+      const def = getEnemyDef(sp.asset, sp.name), pt = findNearestWalkable(zone, Math.round(amb.x + sp.ox), Math.round(amb.z + sp.oz), 5);
+      const uid = `poi_amb_${si}_${Date.now()}`, grp = new THREE.Group(), hp = Math.round(def.maxHp * sp.hpMul);
+      this.streamer.spawnCharacterActor(sp.asset).then((actor) => { actor.root.scale.multiplyScalar(sp.scale); grp.add(actor.root); characterAnimator.registerActor(`sum_${uid}`, actor, { worldAnchor: grp, inCombat: true }); });
+      grp.position.set(pt.x, getZoneHeight(zone, pt.x, pt.z) + 0.02, pt.z); this.summonGroup.add(grp); this.summonMeshes.set(uid, grp);
+      units.push({
+        uid, isHero: false, name: sp.name, asset: sp.asset, def: { ...def, name: sp.name, maxHp: hp }, hp, maxHp: hp,
+        moveRange: def.moveRange, attackRange: def.attackRange, damageMin: def.damageMin, damageMax: def.damageMax, defense: def.defense,
+        gridX: pt.x, gridZ: pt.z, hasMoved: false, hasActed: false, hasUsedFreeAction: false, cooldowns: {}, tacticalAtkMod: 0, tacticalDefMod: 0, tacticalMoveMod: 0, tacticalModTurns: 0,
+        statuses: [], isBoss: amb.kind === 'alpha_bear',
+      });
+    });
+    const leadIdx = Math.max(0, Math.min(party.length - 1, gameStore.state.selectedHeroIndex));
+    gameStore.state.combat = {
+      active: true, round: 1, turn: 'party', activeHeroIndex: leadIdx, selectedAbilityId: getActiveHeroAbilities(party[leadIdx])[0].id,
+      selectedThrowableId: null, selectedTargetUid: units.find((u) => !u.isHero)?.uid ?? null, comboPendingTarget: false, comboPendingHindered: false, autoEndingTurn: false,
+      units, telegraphs: [], hazards: [], braziersLit: true,
+      log: [`⚔️ ${amb.kind === 'alpha_bear' ? 'Alpha Crag-Bear Ambush' : 'Inquisition Road-Cordon Battle'} begun!`], regionId: amb.regionId,
+    };
+    this.refreshEnemyIntents(); gameStore.setMode('combat'); this.streamer.syncPartyPositions(performance.now() * 0.001); this.rebuildOverlays(); this.focusActiveHero(false); gameStore.emitChange();
   }
   private spawnCombatSummon(kind: 'acolyte' | 'sheep_wisp', x: number, z: number, name: string): void {
     const combat = gameStore.state.combat;

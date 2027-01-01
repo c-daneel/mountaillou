@@ -1,10 +1,8 @@
 import type { AbilityDef, HeroClassDef, HeroClassId, HeroState, VitalityBand } from '../core/types';
-
 export interface BandInfo {
   band: VitalityBand; label: string; badgeColor: string;
   atkDelta: number; defDelta: number; moveDelta: number; summary: string;
 }
-
 export function getHeroBand(hp: number, maxHp: number, classId?: HeroClassId): BandInfo {
   const ratio = maxHp > 0 ? hp / maxHp : 1;
   const band: VitalityBand = ratio > 0.66 ? 'stalwart' : ratio > 0.33 ? 'bloodied' : 'last_stand';
@@ -20,22 +18,15 @@ export function getHeroBand(hp: number, maxHp: number, classId?: HeroClassId): B
     atkDelta: spec?.atkDelta ?? da, defDelta: spec?.defDelta ?? dd, moveDelta: spec?.moveDelta ?? dm,
   };
 }
-
 export function getActiveHeroAbilities(hero: Pick<HeroState, 'classId' | 'hp' | 'maxHp'>): AbilityDef[] {
   return HERO_CLASSES[hero.classId].bands[getHeroBand(hero.hp, hero.maxHp, hero.classId).band].abilities;
 }
-
-export function getHeroFreeAbility(hero: Pick<HeroState, 'classId'>): AbilityDef {
-  return HERO_CLASSES[hero.classId].freeAbility;
-}
-
+export function getHeroFreeAbility(hero: Pick<HeroState, 'classId'>): AbilityDef { return HERO_CLASSES[hero.classId].freeAbility; }
 const ab = (
   id: string, name: string, icon: string, kind: AbilityDef['kind'], range: number,
   damageMin: number, damageMax: number, cooldown: number, description: string,
   extra: Partial<AbilityDef> = {}
 ): AbilityDef => ({ id, name, icon, kind, range, damageMin, damageMax, cooldown, description, ...extra });
-
-// Signature Free Tactical Powers (1/Round, Never Costs Main Action)
 const ALARIC_FREE = ab('knight_free_oath', 'Oath of Challenge', '🛡️', 'buff', 5.5, 0, 0, 1,
   'FREE ACTION: Grant an ally (or self) +2 ATK & +2 DEF for 2 turns while Alaric Taunts enemies!',
   { tacticalTarget: 'ally', freeAction: true, atkMod: 2, defMod: 2, modTurns: 2, taunt: true, sfx: 'bell' });
@@ -51,8 +42,6 @@ const TOMAS_FREE = ab('cleric_free_valor', 'Word of Valor', '✨', 'buff', 6.5, 
 const CORINNE_FREE = ab('rogue_free_flash', 'Alchemical Flash', '💨', 'ranged', 5.5, 3, 4, 1,
   'FREE ACTION: Blind foe (-3 ATK, -2 DEF, 3–4 dmg) & drop a Smoke Veil at your feet for +5 Stealth Flank!',
   { tacticalTarget: 'enemy', freeAction: true, atkMod: -3, defMod: -2, modTurns: 2, selfSmoke: true, sfx: 'smoke' });
-
-// Ser Alaric
 const ALARIC_CLEAVE = ab('knight_strike', 'Steel Cleave', '⚔️', 'melee', 1.8, 8, 13, 0,
   'Measured broadsword slash. Shatters ❄️ Chilled targets for +4 bonus damage!', { shatterChilled: true, sfx: 'sword' });
 const ALARIC_CLEAVE_GRIT: AbilityDef = { ...ALARIC_CLEAVE, damageMin: 11, damageMax: 16, description: '[Last Stand] +3 grit damage broadsword slash. Shatters ❄️ Chilled foes for +4 bonus!' };
@@ -68,8 +57,6 @@ const ALARIC_UNBREAKABLE = ab('knight_unbreakable', 'Unbreakable Bulwark', '🛡
   '[Last Stand] Emergency rally: +18 HP, 🛡️ Guarded, and Taunt all foes in 4 tiles.', { healAmount: 18, taunt: true, statusEffect: 'guarded', statusTurns: 2, statusPotency: 1, bandTag: 'last_stand', sfx: 'heal' });
 const ALARIC_BANNER = ab('knight_banner', 'Banner of Foix', '🚩', 'aoe', 3.0, 16, 24, 3,
   '[Last Stand Ultimate] Plant the 3D Banner of Foix: slams foes, ⚡ Staggers them, and grants allies +3 ATK & +2 DEF aura!', { aoeRadius: 3.0, groundHazard: 'banner', statusEffect: 'staggered', statusTurns: 1, statusPotency: 1, bandTag: 'last_stand', sfx: 'bell' });
-
-// Mireille
 const MIREILLE_BOLT = ab('mage_bolt', 'Ember Bolt', '🔥', 'ranged', 7, 8, 14, 0,
   'Hurl a focused bolt of hearth-fire that inflicts 🔥 Burning (4 dmg/t) and ignites Oil patches!', { statusEffect: 'burning', statusTurns: 2, statusPotency: 4, sfx: 'fire' });
 const MIREILLE_NOVA = ab('mage_flare', 'Leyline Nova', '✨', 'aoe', 6, 11, 17, 2,
@@ -82,8 +69,6 @@ const MIREILLE_GALE = ab('mage_gale', 'Gale of the Passes', '🌬️', 'aoe', 5.
   '[Bloodied] Howling mountain gale blasting all foes back 2 tiles off ridges or into hazards!', { aoeRadius: 2.4, knockback: 2, bandTag: 'bloodied', sfx: 'magic' });
 const MIREILLE_STARFALL = ab('mage_starfall', 'Lantern Starfall', '☄️', 'aoe', 7.5, 20, 29, 3,
   '[Last Stand Ultimate] Call down a 3-tile meteor bombard leaving blazing hearth-fire tiles!', { aoeRadius: 3.2, detonateBurn: true, groundHazard: 'fire', statusEffect: 'burning', statusTurns: 2, statusPotency: 5, bandTag: 'last_stand', sfx: 'fire' });
-
-// Benoit
 const BENOIT_ARROW = ab('ranger_shot', 'Crag Arrow', '🏹', 'ranged', 8, 8, 13, 0,
   'High-velocity yew shaft. Passive Alpine Vantage adds +3 dmg & +2 range from higher ground!', { sfx: 'bow' });
 const BENOIT_ARROW_CRIT: AbilityDef = { ...BENOIT_ARROW, damageMin: 10, damageMax: 16, description: '[Last Stand] Deadeye yew shaft (+2 crit dmg) with Alpine Vantage high-ground mastery.' };
@@ -97,8 +82,6 @@ const BENOIT_SNARE = ab('ranger_snare', 'Bear-Iron Snare', '🪤', 'trap', 6.5, 
   '[Bloodied] Place a 3D Bear-Iron Snare trap that Roots and Bleeds any enemy stepping near it!', { aoeRadius: 1.5, groundHazard: 'snare', statusEffect: 'rooted', statusTurns: 2, statusPotency: 3, bandTag: 'bloodied', sfx: 'trap' });
 const BENOIT_HEARTSEEKER = ab('ranger_heartseeker', 'Heartseeker Draw', '⚡', 'ranged', 9.5, 21, 30, 3,
   '[Last Stand Ultimate] 9-tile piercing broadhead that skewers every foe along its flight line!', { pierceLine: true, statusEffect: 'bleeding', statusTurns: 2, statusPotency: 5, bandTag: 'last_stand', sfx: 'bow' });
-
-// Brother Tomas
 const TOMAS_CENSER = ab('cleric_smite', 'Radiant Censer', '☀️', 'ranged', 5.5, 7, 12, 0,
   'Solar radiance dealing +4 bonus damage to Undead & Coven (Passive Consecrated Censer).', { sfx: 'bell' });
 const TOMAS_BENEDICTION = ab('cleric_mend', 'Hearth Benediction', '💚', 'heal', 6.5, 0, 0, 1,
@@ -111,8 +94,6 @@ const TOMAS_CHAIN = ab('cleric_chain', 'Sanctuary Chain', '⛓️', 'heal', 6.5,
   '[Bloodied] Link target ally with Tomas: +12 HP, 🛡️ Guarded, and splits incoming damage (-30%).', { healAmount: 12, damageSplit: true, statusEffect: 'guarded', statusTurns: 2, statusPotency: 1, bandTag: 'bloodied', sfx: 'heal' });
 const TOMAS_MIRACLE = ab('cleric_miracle', 'Miracle of the Warm Hearth', '🌅', 'heal', 9, 0, 0, 4,
   '[Last Stand Ultimate] Revives fallen allies, heals the ENTIRE party +24 HP, cleanses all hexes, and grants 🛡️ Guarded!', { healAmount: 24, reviveAllies: true, cleanse: true, statusEffect: 'guarded', statusTurns: 2, statusPotency: 1, bandTag: 'last_stand', sfx: 'bell' });
-
-// Corinne
 const CORINNE_DIRKS = ab('rogue_stab', 'Twin Dirks', '🗡️', 'melee', 1.8, 9, 15, 0,
   'Lightning double-cut inflicting 🩸 Bleeding (+5 dmg when flanking or attacking from Smoke!).', { statusEffect: 'bleeding', statusTurns: 2, statusPotency: 3, sfx: 'sword' });
 const CORINNE_LUNGE = ab('rogue_lunge', 'Shadow Lunge', '⚡', 'combo_charge', 1.8, 12, 18, 2,
@@ -125,7 +106,6 @@ const CORINNE_SMOKE = ab('rogue_smoke', 'Chimney Smoke Bomb', '💨', 'aoe', 5.0
   '[Bloodied] Drop a LoS-blocking Smoke Cloud (2t) enabling Stealth Flanking (+5 dmg) & 🛡️ Guarded!', { aoeRadius: 2.0, healAmount: 8, groundHazard: 'smoke', statusEffect: 'guarded', statusTurns: 1, statusPotency: 1, bandTag: 'bloodied', sfx: 'smoke' });
 const CORINNE_COUP = ab('rogue_execute', "Cutpurse's Coup de Grâce", '💀', 'combo_charge', 2.2, 22, 32, 3,
   '[Last Stand Ultimate] Lethal shadowstep strike — scoring a kill RESETS cooldown & grants a Free Move!', { bonusVsBleed: true, resetOnKill: true, statusEffect: 'bleeding', statusTurns: 2, statusPotency: 5, bandTag: 'last_stand', sfx: 'sword' });
-
 export const HERO_CLASSES: Record<HeroClassId, HeroClassDef> = {
   knight: {
     id: 'knight', name: 'Ser Alaric', title: 'Oathsworn Knight of Foix', classTag: 'Knight', modelAsset: 'fantasy_knight', portraitEmoji: '🛡️', accentColor: '#d97706',

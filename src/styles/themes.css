@@ -1,4 +1,3 @@
-/* Montaillou: The Seven Hearths — Multi-Theme Token System (obsidian | parchment | minimal) */
 :root,
 html[data-theme="obsidian"] {
   --theme-name: "Obsidian & Hearth Ember";
@@ -15,8 +14,6 @@ html[data-theme="obsidian"] {
   --shadow-panel: 0 14px 38px rgba(0, 0, 0, 0.62);
   --radius-panel: 14px; --radius-card: 10px; --radius-pill: 999px; --blur: blur(12px);
 }
-
-/* Variant A — Illuminated Parchment & Brass */
 html[data-theme="parchment"] {
   --theme-name: "Illuminated Parchment & Brass";
   --bg-panel: rgba(243, 232, 208, 0.96); --bg-panel-solid: #efe2c4;
@@ -32,8 +29,6 @@ html[data-theme="parchment"] {
   --shadow-panel: 0 12px 30px rgba(38, 22, 9, 0.36);
   --radius-panel: 10px; --radius-card: 8px; --radius-pill: 8px; --blur: blur(6px);
 }
-
-/* Variant C — Minimalist Floating HUD */
 html[data-theme="minimal"] {
   --theme-name: "Minimalist Floating HUD";
   --bg-panel: rgba(14, 18, 24, 0.88); --bg-panel-solid: #11161d;

@@ -1,6 +1,5 @@
 import './styles/themes.css';
 import './styles/app.css';
-
 import { preloadCharacterAssets } from './char/charAssets';
 import { getActiveQuadrupedWalkCycle, QUADRUPED_WALK_CYCLES, setActiveQuadrupedWalkCycle } from './char/characterActor';
 import { getCachedGameData, loadAllGameData } from './core/dataLoader';
@@ -8,6 +7,7 @@ import { eventBus } from './core/eventBus';
 import { gameStore } from './core/gameState';
 import type { GameLanguage, RockVisualStyle, TreeStylePreset, WaterStylePreset } from './core/types';
 import { getRegionConfig } from './data/regions';
+import { POI_META } from './data/poiMechanics';
 import { CharacterAnimator, characterAnimator } from './engine/CharacterAnimator';
 import { CombatController } from './engine/CombatController';
 import { ExplorationController } from './engine/ExplorationController';
@@ -23,11 +23,8 @@ import { audioSystem } from './systems/AudioSystem';
 import { dialogueSystem } from './systems/DialogueSystem';
 import { questSystem } from './systems/QuestSystem';
 import { UIManager } from './ui/UIManager';
-
 void CharacterAnimator;
-
 const PICKUP_ICONS = { book: '📖', ore: '⛏️', herb: '🌿', fleece: '🐑', cask: '🛢️', bounty: '📋', brazier: '🔥', loot: '🔍', inspect: '🕯️' } as const;
-
 function formatHoverTooltip(pick: PickedWorldEntity, streamer: WorldStreamer): string | null {
   const activeZoneId = streamer.activeZone?.id;
   if (pick.kind === 'hero' && pick.heroIndex !== undefined) {
@@ -44,6 +41,7 @@ function formatHoverTooltip(pick: PickedWorldEntity, streamer: WorldStreamer): s
   if (pick.kind === 'well' && pick.well) return `🪣 ${pick.well.label} — Click to Drink / Interact`;
   if (pick.kind === 'stall' && pick.stall) return `🛒 ${pick.stall.label} — Click to Browse Wares`;
   if (pick.kind === 'signpost' && pick.signpost) return `🪧 ${pick.signpost.label} — Click to Chart Routes / Fast Travel`;
+  if (pick.kind === 'poi' && pick.poi) { const m = POI_META[pick.poi.asset]; return `${m?.icon ?? '✨'} ${pick.poi.label} — Click to ${m?.mode === 'vignette' ? 'Investigate' : 'Use Station'}`; }
   if (pick.kind === 'pickup' && pick.pickup) {
     const pk = pick.pickup, done = (activeZoneId ? gameStore.state.collectedPickupKeys.includes(`${activeZoneId}:${pk.id}`) : false) || Boolean(pk.bookId && gameStore.state.unlockedBooks.includes(pk.bookId));
     if (pk.kind === 'book') return done ? `📖 ${pk.label} (Read — Click to Open in Journal)` : `📖 ${pk.label} — Click to Take Book`;
@@ -76,26 +74,21 @@ function formatHoverTooltip(pick: PickedWorldEntity, streamer: WorldStreamer): s
   }
   return null;
 }
-
 async function bootstrap(): Promise<void> {
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui-root') as HTMLElement;
   uiRoot.innerHTML = `<div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0d0c12;color:#f5efe6;pointer-events:auto"><div class="panel" style="padding:20px 26px;text-align:center"><div class="font-display" style="font-size:20px;color:#f59e0b">Montaillou: The Seven Hearths</div><div style="font-size:13px;color:#c9bfb0;margin-top:6px">Loading Pyrenean world, lore & soundtrack…</div></div></div>`;
-
   const [data] = await Promise.all([loadAllGameData(), preloadCharacterAssets()]);
   const montCfg = getRegionConfig('montaillou');
   const startOffsets: Array<[number, number]> = [[0, 0], [-1, 1], [1, 1]];
   gameStore.state.worldSeed = data.world.seed ?? gameStore.state.worldSeed;
   gameStore.state.party.forEach((h, i) => { h.gridX = Math.round(montCfg.spawnX) + (startOffsets[i]?.[0] ?? 0); h.gridZ = Math.round(montCfg.spawnZ) + (startOffsets[i]?.[1] ?? 0); });
-
   audioSystem.init(data.soundtrack);
   dialogueSystem.init(data.story);
   questSystem.init(data.story);
-
   let lastHoverMs = 0, lastMouseX = 0, lastMouseY = 0, hasPointer = false, lastNdcX = 0, lastNdcY = 0, hoverDirty = false;
   let lastCamX = NaN, lastCamY = NaN, lastCamZ = NaN, lastCamQx = NaN, lastCamQy = NaN;
   canvas.addEventListener('pointermove', (e) => { lastMouseX = e.clientX; lastMouseY = e.clientY; });
-
   const sceneMgr = new SceneManager(canvas);
   sceneMgr.focusPoint(montCfg.spawnX, getZoneHeight(data.world.zones.overworld, montCfg.spawnX, montCfg.spawnZ) + 0.9, montCfg.spawnZ, true);
   const streamer = new WorldStreamer(sceneMgr.scene); streamer.worldData = data.world;
@@ -124,7 +117,6 @@ async function bootstrap(): Promise<void> {
   eventBus.on('zone:changed', () => clearHover()); eventBus.on('combat:start', () => clearHover());
   sceneMgr.onHoverWorld = (ndcX, ndcY) => { hasPointer = true; lastNdcX = ndcX; lastNdcY = ndcY; hoverDirty = true; const now = performance.now(); if (now - lastHoverMs < 40) return; hoverDirty = false; lastHoverMs = now; runHoverPick(ndcX, ndcY); };
   canvas.addEventListener('pointerleave', () => clearHover(true));
-
   (window as unknown as Record<string, unknown>).__MONT_GAME__ = {
     store: gameStore, eventBus, audioSystem, dialogueSystem, questSystem,
     streamer, sceneMgr, explorationCtrl, combatCtrl, uiMgr, livingWorld, characterAnimator,
@@ -134,7 +126,6 @@ async function bootstrap(): Promise<void> {
     treePresets: TREE_PRESET_MAP, getTreePreset: () => gameStore.state.settings.treePreset, setTreePreset: (id: TreeStylePreset) => gameStore.selectTreePreset(id),
     getLanguage: () => gameStore.state.settings.language, setLanguage: (id: GameLanguage) => gameStore.setLanguage(id),
   };
-
   let lastNow = performance.now();
   const loop = (now: number) => {
     const dt = Math.min(sceneMgr.isSoftwareGl ? 0.15 : 0.05, (now - lastNow) / 1000), timeSec = now * 0.001; lastNow = now;

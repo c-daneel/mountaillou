@@ -1,15 +1,12 @@
 import type { LightingPreset } from '../core/types';
-
 export interface RegionMusicConfig {
   defaultTrackId: string; altTrackId: string; combatTrackId: string;
   lighting: LightingPreset; dangerLevel: string; spawnX: number; spawnZ: number;
 }
-
 const r = (
   defaultTrackId: string, altTrackId: string, combatTrackId: string,
   lighting: LightingPreset, dangerLevel: string, spawnX: number, spawnZ: number
 ): RegionMusicConfig => ({ defaultTrackId, altTrackId, combatTrackId, lighting, dangerLevel, spawnX, spawnZ });
-
 export const REGION_CONFIG: Record<string, RegionMusicConfig> = {
   montaillou: r('01_woodsmoke_montaillou', '02_thirty_nine_hearths', '10_shieldwall_valfoix', 'golden', 'Safe Hub', 695, 544),
   prades_village: r('02_thirty_nine_hearths', '01_woodsmoke_montaillou', '09_steel_on_crossroads', 'golden', 'Safe Hamlet', 535, 555),
@@ -36,7 +33,6 @@ export const REGION_CONFIG: Record<string, RegionMusicConfig> = {
   dungeon_watchtower_vault: r('06_whispering_pine_road', '11_seventh_beacon_burns', '11_seventh_beacon_burns', 'crypt', 'Dungeon Boss (Lv 4–5)', 84, 150),
   dungeon_crypt: r('08_vespers_sainte_croix', '12_hollow_shepherd_requiem', '12_hollow_shepherd_requiem', 'crypt', 'Final Boss (Lv 5)', 84, 152),
 };
-
 export const OVERWORLD_REGION_DUNGEON: Record<string, string> = {
   shepherd_passes: 'dungeon_pass_cavern', pine_crossroads: 'dungeon_crossroads_hideout', wheat_farms: 'dungeon_mill_cellars',
   river_shrine: 'dungeon_river_grotto', silver_mines: 'dungeon_mines', sunken_abbey: 'dungeon_abbey_crypt',
@@ -44,9 +40,7 @@ export const OVERWORLD_REGION_DUNGEON: Record<string, string> = {
 };
 export const DUNGEON_PARENT_REGION: Record<string, string> = Object.fromEntries(Object.entries(OVERWORLD_REGION_DUNGEON).map(([k, v]) => [v, k]));
 export const isDungeonZone = (zoneId: string): boolean => zoneId.startsWith('dungeon_');
-
 export const getRegionConfig = (regionId: string): RegionMusicConfig => REGION_CONFIG[regionId] ?? REGION_CONFIG.montaillou;
-
 export function syncRegionSpawnsFromWorld(regions: Array<{ id: string; zone: string; spawnX?: number; spawnZ?: number; cam?: { x: number; z: number } }>): void {
   for (const reg of regions) {
     const cfg = REGION_CONFIG[reg.id]; if (!cfg) continue;

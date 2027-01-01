@@ -21,7 +21,7 @@ export interface TreeStyleParams { leafDetail: number; macroScale: number; palet
 export type GraphicsQuality = 'performance' | 'balanced' | 'ultra';
 export type GameMode = 'party_select' | 'exploration' | 'combat' | 'dialogue';
 export type WindowPanelId = 'bag' | 'loot' | 'journal' | 'map' | 'settings' | 'camp' | 'shop';
-export type ActiveModal = 'none' | WindowPanelId | 'well' | 'blessing' | 'combat_victory' | 'victory';
+export type ActiveModal = 'none' | WindowPanelId | 'well' | 'poi' | 'blessing' | 'combat_victory' | 'victory';
 export type WindowDockSlot = 'float' | 'center' | 'left' | 'right' | 'top' | 'bottom' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'left-top' | 'left-bottom' | 'right-top' | 'right-bottom';
 export interface WindowLayoutState { dock: WindowDockSlot; x: number; y: number; w: number; h: number; pinned?: boolean; collapsed?: boolean; }
 export type HudGroupId = 'region' | 'quest' | 'status' | 'party' | 'actions' | 'notifications';
@@ -93,7 +93,7 @@ export interface ItemDef {
   icon: string; image?: string; weight?: number; value: number; description: string;
   atkBonus?: number; defBonus?: number; hpBonus?: number; hpRegen?: number; moveBonus?: number; rangeBonus?: number;
   healHp?: number; buffAtk?: number; buffMove?: number; cleanseAll?: boolean; cureBleed?: boolean;
-  throwKind?: 'oil' | 'holy_water' | 'frost_salt' | 'ash_chalk';
+  throwKind?: 'oil' | 'holy_water' | 'frost_salt' | 'ash_chalk' | 'snare';
   passiveId?: string; passiveText?: string;
 }
 export interface InventoryEntry { itemId: string; qty: number; }
@@ -117,6 +117,7 @@ export interface GameSettings {
   uiLayout: UIWorkspaceLayout;
 }
 export interface WellTarget { wellKey: string; label: string; region: string; instanceIndex: number; x: number; baseY: number; z: number; }
+export interface PoiTarget { poiKey: string; asset: string; label: string; region: string; zone: ZoneId; instanceIndex: number; x: number; baseY: number; z: number; yaw: number; }
 export interface StallTarget { stallKey: string; label: string; shopId: ShopId; region: string; instanceIndex: number; x: number; baseY: number; z: number; yaw: number; frontX: number; frontZ: number; }
 export interface SignpostTarget { key: string; label: string; region: string; instanceIndex: number; x: number; baseY: number; z: number; }
 export interface WorldInstance { asset: string; x: number; y: number; z: number; yaw: number; scale: number; region: string; label?: string; }
@@ -185,9 +186,7 @@ export interface BossTelegraph {
   tiles: Array<{ x: number; z: number }>; damageMin: number; damageMax: number;
   statusEffect?: StatusEffectId; knockback?: number; requiresLoS?: boolean; originX?: number; originZ?: number;
 }
-export interface GroundHazard {
-  id: string; kind: GroundHazardKind; x: number; z: number; turns: number; ownerIsHero: boolean; potency: number;
-}
+export interface GroundHazard { id: string; kind: GroundHazardKind; x: number; z: number; turns: number; ownerIsHero: boolean; potency: number; }
 export interface CombatUnit {
   uid: string; isHero: boolean; heroIndex?: number; worldInstanceIndex?: number;
   name: string; asset: string; hp: number; maxHp: number; moveRange: number; attackRange: number;
@@ -228,7 +227,9 @@ export interface GameState {
   questProgress: Record<string, QuestProgress>; seenDialogueNodes: Record<string, string[]>; dialogueHistory: Record<string, DialogueLogTurn[]>; questNotes: Record<string, string>;
   inquisitionSuspicion: number; ostalTrust: Record<OstalId, number>;
   professions: Record<ProfessionId, ProfessionProgress>; timeOfDayHours: number;
-  activeDialogueId: string | null; activeDialogueNodeId: string | null; activeShopId: ShopId | null; activeWell: WellTarget | null;
+  activeDialogueId: string | null; activeDialogueNodeId: string | null; activeShopId: ShopId | null; activeWell: WellTarget | null; activePoi: PoiTarget | null;
+  activeCraftStation: { profession: ProfessionId; label: string; poiKey: string } | null;
+  usedPoiActionKeys: string[]; clearedCordonKeys: string[]; fadasGraceActive: boolean;
   endingChoice: 'rekindle' | 'black_ember' | null; enemiesSlainCount: number; seenBanterIds: string[];
   dismissedControlsHint: boolean; activeSaveSlot: number;
   combatVictorySummary: CombatVictorySummary | null; combat: CombatState | null;

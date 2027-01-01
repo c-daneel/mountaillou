@@ -64,9 +64,7 @@ export const sharedWaterUniforms = {
   uWaterParamsB: { value: new THREE.Vector4(init.rippleScale, init.normalStrength, init.fresnelPower, init.fresnelStrength) },
   uWaterParamsC: { value: new THREE.Vector4(init.specPower, init.specStrength, init.shoreFoamWidth, init.shoreFoamStrength) },
   uWaterParamsD: { value: new THREE.Vector4(init.obstacleFoamStrength, init.rapidsStrength, init.causticStrength, init.stylizedMode) },
-  // (waterfallFoamBoost, wetBankDarken, riverbedCobblesMask, classicModeFlag)
   uWaterParamsE: { value: new THREE.Vector4(init.waterfallFoamBoost, init.wetBankDarken, 1, 0) },
-  // (flowScale, foamScale, reflectionScale, classicAlphaMul)
   uClassicScales: { value: new THREE.Vector4(1, 1, 1, 1) },
   uBedTintCol: { value: new THREE.Color(init.bedTint) },
 };
