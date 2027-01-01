@@ -41,8 +41,18 @@ export class HudView {
     const activeQuestId = Object.keys(state.questProgress).find((id) => state.questProgress[id].status === 'active');
     const activeQuestRaw = questSystem.getAllQuests().find((q) => q.id === activeQuestId);
     const activeQuest = activeQuestRaw ? trQuest(activeQuestRaw) : undefined;
-    const activeProg = activeQuestId ? state.questProgress[activeQuestId] : undefined;
-    const nextObj = activeQuest ? activeQuest.objectives.find((_, i) => !activeProg?.completedObjectives.includes(i)) ?? activeQuest.objectives[0] : '';
+    const escHud = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const questLead = (() => {
+      if (!activeQuestRaw || !activeQuest) return '';
+      const note = (state.questNotes[activeQuestRaw.id] || '').trim();
+      if (note) { const ln = note.split(/\r?\n/)[0]; return `✒️ ${escHud(ln.length > 72 ? `${ln.slice(0, 71).trimEnd()}…` : ln)}`; }
+      const recalls = questSystem.getQuestRecalls(activeQuestRaw.id), last = recalls[recalls.length - 1];
+      if (last?.lines.length) {
+        const clean = last.lines[last.lines.length - 1].replace(/^\*[^*]+\*\s*/, '').replace(/^["“]|["”]$/g, '');
+        return `💬 ${escHud(last.speaker)}: ${escHud(clean.length > 58 ? `${clean.slice(0, 56).trimEnd()}…` : clean)}`;
+      }
+      return escHud(activeQuest.region);
+    })();
     const track = audioSystem.getCurrentTrack();
     const timeInfo = formatTimeOfDay(state.timeOfDayHours);
     const disguised = state.party.some((h) => ITEM_REGISTRY[h.armorId]?.passiveId === 'yellow_cross_disguise');
@@ -69,7 +79,7 @@ export class HudView {
       ['quest', activeQuest ? wrapWidget('quest', `<div class="panel quest-tracker-box" id="hud-quest-box" title="Open Journal (J)">
         <div style="font-size:10px;text-transform:uppercase;color:var(--accent);font-weight:700">Active Quest</div>
         <div style="font-size:12.5px;font-weight:700;margin-top:2px" data-no-i18n="1">${activeQuest.title}</div>
-        <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;line-height:1.3" data-no-i18n="1">${nextObj || activeQuest.summary.slice(0, 65)}</div></div>`)
+        <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;line-height:1.3" data-no-i18n="1">${questLead}</div></div>`)
         : (state.hudEditMode ? wrapWidget('quest', '<div class="panel quest-tracker-box" id="hud-quest-box"><div style="font-size:10px;text-transform:uppercase;color:var(--accent);font-weight:700">Active Quest</div><div style="font-size:11px;color:var(--text-muted)">No active quest</div></div>') : '')],
       ['status', wrapWidget('status', `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
         <button class="btn btn-sm ${openSet.has('camp') ? 'btn-primary' : ''}" id="hud-time-btn" title="${timeInfo.label}${timeInfo.curfew ? ' — Market stalls shuttered; secret foganhos active' : ''} (Click for Camp & Time)">${timeInfo.icon} ${timeInfo.clock}</button>

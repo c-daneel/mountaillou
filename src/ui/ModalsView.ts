@@ -88,6 +88,7 @@ function windowShell(subHtml: string, bodyHtml: string): string {
 }
 
 const isGearSlot = (s: ItemDef['slot']): s is 'weapon' | 'armor' | 'relic' | 'ring' => s === 'weapon' || s === 'armor' || s === 'relic' || s === 'ring';
+const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 type BagSource = { kind: 'satchel'; itemId: string } | { kind: 'equipped'; slot: 'weapon' | 'armor' | 'relic' | 'ring'; itemId: string } | { kind: 'loot'; itemId: string };
 
 export class ModalsView {
@@ -97,7 +98,8 @@ export class ModalsView {
   private bagSort: 'custom' | 'rarity' | 'slot' | 'value' | 'weight' = 'custom';
   private bagMobilePane: 'loadout' | 'satchel' = 'loadout';
   private selectedBagSource: BagSource | null = null;
-  private lastPreviewSig = ''; private suppressClickUntil = 0;
+  private lastPreviewSig = ''; private suppressClickUntil = 0; private noteSaveTimer = 0;
+  private recallOpenState = new Map<string, boolean>();
   private shopTab: 'buy' | 'sell' | 'forge' | 'brew' = 'buy';
   private lastShopId: string | null = null;
   private selectedBookId: string | null = null;
@@ -533,25 +535,38 @@ export class ModalsView {
   }
   public renderJournal(container: HTMLElement): void {
     const state = gameStore.state, data = getCachedGameData(), quests = questSystem.getAllQuests(), books = data?.story.books ?? [], dialogues = dialogueSystem.getAllDialogues();
+    const knownQuests = quests.filter((q) => Boolean(state.questProgress[q.id]));
     if (!this.selectedBookId && books.length > 0) this.selectedBookId = books[0].id;
     let bodyHtml = '';
     if (this.journalTab === 'quests') {
       const spotSet = new Set(this.spotlightQuestIds);
-      const spotQuests = quests.filter((q) => spotSet.has(q.id));
-      const orderedQuests = spotQuests.length > 0 ? [...spotQuests, ...quests.filter((q) => !spotSet.has(q.id))] : quests;
+      const spotQuests = knownQuests.filter((q) => spotSet.has(q.id));
+      const restActive = knownQuests.filter((q) => !spotSet.has(q.id) && state.questProgress[q.id]?.status === 'active');
+      const restDone = knownQuests.filter((q) => !spotSet.has(q.id) && state.questProgress[q.id]?.status === 'completed');
+      const orderedQuests = [...spotQuests, ...restActive, ...restDone];
+      const notePh = escHtml(trText('Write your own clues, names, directions, or reminders…'));
       const bannerHtml = spotQuests.length > 0
         ? `<div class="card bounty-journal-banner"><div style="font-size:13.5px;font-weight:700;color:var(--accent)">📋 ${this.spotlightSource} — ${this.spotlightNewlyAdded ? `${spotQuests.length} New ${spotQuests.length === 1 ? 'Contract' : 'Contracts'} Added to Your Journal` : `Posted Valley Contracts (${spotQuests.length})`}</div>
-          <div style="font-size:12px;color:var(--text-secondary)">${this.spotlightNewlyAdded ? 'The newly posted contracts below have been logged and highlighted in your Journal:' : 'You have already logged these posted contracts — review their objectives below:'}</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">${spotQuests.map((q) => `<button class="btn btn-sm btn-primary" data-scroll-quest="${q.id}">${this.spotlightNewlyAdded ? '✨' : '📋'} ${q.title}</button>`).join('')}</div></div>`
+          <div style="font-size:12px;color:var(--text-secondary)">${this.spotlightNewlyAdded ? 'The newly posted contracts below have been logged and highlighted in your Journal:' : 'You have already logged these posted contracts — review the recalled testimony & your notes below:'}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">${spotQuests.map((q) => `<button class="btn btn-sm btn-primary" data-scroll-quest="${q.id}">${this.spotlightNewlyAdded ? '✨' : '📋'} ${trQuest(q).title}</button>`).join('')}</div></div>`
         : '';
-      bodyHtml = `${bannerHtml}<div style="display:flex;flex-direction:column;gap:8px">${orderedQuests.map((rawQ) => {
-        const q = trQuest(rawQ), prog = state.questProgress[q.id], badge = prog?.status === 'completed' ? '✓ Completed' : prog?.status === 'active' ? '● Active' : q.type, isSpot = spotSet.has(q.id);
-        const objs = q.objectives.map((o, idx) => `<li data-no-i18n="1" style="${prog?.completedObjectives.includes(idx) ? 'text-decoration:line-through;opacity:0.65' : ''}">${o}</li>`).join('');
-        const spotBadge = isSpot ? `<span class="badge quest-new-badge">${this.spotlightNewlyAdded ? '✨ New Bounty' : '📋 Posted Bounty'}</span>` : '';
-        return `<div class="card ${prog?.status === 'active' ? 'highlight' : ''} ${isSpot ? 'quest-card-spotlight' : ''}" data-quest-id="${q.id}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong class="font-display" style="font-size:14px" data-no-i18n="1">${q.title}</strong><div style="display:flex;gap:5px;align-items:center">${spotBadge}<span class="badge">${badge}</span></div></div>
-          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px" data-no-i18n="1">${q.giver} • ${q.region}</div><div class="font-story" style="font-size:14.5px;color:var(--text-secondary);margin-top:6px;line-height:1.45" data-no-i18n="1">${q.summary}</div>
-          <ul style="margin:6px 0 0 18px;font-size:12px;color:var(--text-primary);display:flex;flex-direction:column;gap:3px">${objs}</ul><div style="font-size:11px;color:var(--accent);margin-top:6px">Rewards: <span data-no-i18n="1">${q.rewards}</span></div></div>`;
-      }).join('')}</div>`;
+      const cardsHtml = orderedQuests.length > 0 ? orderedQuests.map((rawQ) => {
+        const q = trQuest(rawQ), prog = state.questProgress[q.id]!, isDone = prog.status === 'completed', isSpot = spotSet.has(q.id);
+        const badge = isDone ? '✓ Completed' : '● Active', spotBadge = isSpot ? `<span class="badge quest-new-badge">${this.spotlightNewlyAdded ? '✨ New Bounty' : '📋 Posted Bounty'}</span>` : '';
+        const recalls = questSystem.getQuestRecalls(rawQ.id), note = state.questNotes[rawQ.id] ?? '';
+        const recallHtml = recalls.length > 0
+          ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:5px"><div style="font-size:11px;font-weight:700;color:var(--accent)">💬 Recalled Testimony (${recalls.length})</div>${recalls.map((r, idx) => {
+              const rKey = `${rawQ.id}:${r.dlgId}`, defOpen = !isDone && (recalls.length <= 2 || idx === recalls.length - 1);
+              const isOpen = this.recallOpenState.has(rKey) ? this.recallOpenState.get(rKey)! : defOpen;
+              return `<details class="quest-recall-group" data-recall-key="${rKey}"${isOpen ? ' open' : ''}><summary data-no-i18n="1"><strong>${escHtml(r.speaker)}</strong><span>• ${escHtml(r.location)}</span></summary><div class="font-story" data-no-i18n="1">${r.lines.map((ln) => `<p>${escHtml(ln)}</p>`).join('')}</div></details>`;
+            }).join('')}</div>`
+          : `<div style="margin-top:8px;font-size:12px;font-style:italic;color:var(--text-muted)">No spoken testimony recorded yet — speak with folk nearby to gather leads.</div>`;
+        return `<div class="card ${!isDone ? 'highlight' : ''} ${isSpot ? 'quest-card-spotlight' : ''}" data-quest-id="${q.id}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><strong class="font-display" style="font-size:14px" data-no-i18n="1">${q.title}</strong><div style="display:flex;gap:5px;align-items:center">${spotBadge}<span class="badge">${badge}</span></div></div>
+          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px" data-no-i18n="1">${q.region}</div>${recallHtml}
+          <div style="margin-top:9px;display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between;align-items:center;font-size:11px"><span style="font-weight:700;color:var(--text-secondary)">✒️ Field Notes</span><span class="quest-note-status" data-note-status="${q.id}">${note.trim() ? '✓ Saved in chronicle' : ''}</span></div>
+            <textarea class="quest-notes-input" data-quest-note="${q.id}" data-no-i18n="1" rows="2" placeholder="${notePh}">${escHtml(note)}</textarea></div></div>`;
+      }).join('') : `<div class="card" style="font-size:13px;color:var(--text-secondary);text-align:center;padding:18px">No quests discovered yet. Speak with folk around Montaillou to begin your chronicle.</div>`;
+      bodyHtml = `${bannerHtml}<div style="display:flex;flex-direction:column;gap:10px">${cardsHtml}</div>`;
     } else if (this.journalTab === 'tribunal') {
       const disguised = state.party.some((h) => ITEM_REGISTRY[h.armorId]?.passiveId === 'yellow_cross_disguise');
       const suspTier = getSuspicionTier(state.inquisitionSuspicion, disguised), tInfo = formatTimeOfDay(state.timeOfDayHours);
@@ -601,12 +616,24 @@ export class ModalsView {
         <div style="font-size:13px;font-weight:700;color:var(--accent)">💬 ${m.npcName}</div><div style="font-size:11.5px;color:var(--text-secondary)">${m.title}</div>
         <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px">${m.location}</div></button>`; }).join('')}</div>`;
     }
-    const tabs: Array<[typeof this.journalTab, string]> = [['quests', `⚔️ Quests (${quests.length})`], ['tribunal', '⚖️ Tribunal & Ostals'], ['hearths', `🔥 Seven Hearths (${state.cleansedHearths.length}/7)`], ['books', `📚 Books (${books.length})`], ['bestiary', '🐺 Bestiary'], ['dialogues', `💬 Dialogues (${dialogues.length})`]];
+    const tabs: Array<[typeof this.journalTab, string]> = [['quests', `⚔️ Quests (${knownQuests.length})`], ['tribunal', '⚖️ Tribunal & Ostals'], ['hearths', `🔥 Seven Hearths (${state.cleansedHearths.length}/7)`], ['books', `📚 Books (${books.length})`], ['bestiary', '🐺 Bestiary'], ['dialogues', `💬 Dialogues (${dialogues.length})`]];
     container.innerHTML = windowShell('', `<div class="tabs-row">${tabs.map(([k, l]) => `<button class="btn btn-sm ${this.journalTab === k ? 'btn-primary' : ''}" data-jtab="${k}">${l}</button>`).join('')}</div>${bodyHtml}`);
     container.querySelectorAll<HTMLElement>('[data-jtab]').forEach((el) => el.addEventListener('click', () => { this.journalTab = el.dataset.jtab as typeof this.journalTab; this.renderJournal(container); }));
     container.querySelectorAll<HTMLElement>('[data-scroll-quest]').forEach((el) => el.addEventListener('click', () => {
       container.querySelector<HTMLElement>(`[data-quest-id="${el.dataset.scrollQuest}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }));
+    container.querySelectorAll<HTMLDetailsElement>('[data-recall-key]').forEach((el) => el.addEventListener('toggle', () => { this.recallOpenState.set(el.dataset.recallKey!, el.open); }));
+    container.querySelectorAll<HTMLTextAreaElement>('[data-quest-note]').forEach((ta) => {
+      const qid = ta.dataset.questNote!;
+      ta.addEventListener('input', () => {
+        gameStore.setQuestNote(qid, ta.value);
+        const stEl = container.querySelector<HTMLElement>(`[data-note-status="${qid}"]`);
+        if (stEl) stEl.textContent = ta.value.trim() ? trText('✓ Saved in chronicle') : '';
+        if (this.noteSaveTimer) window.clearTimeout(this.noteSaveTimer);
+        this.noteSaveTimer = window.setTimeout(() => { this.noteSaveTimer = 0; gameStore.autoSave(); }, 900);
+      });
+      ta.addEventListener('blur', () => { if (this.noteSaveTimer) { window.clearTimeout(this.noteSaveTimer); this.noteSaveTimer = 0; } gameStore.autoSave(); gameStore.emitChange(); });
+    });
     container.querySelectorAll<HTMLElement>('[data-select-book]').forEach((el) => el.addEventListener('click', () => { this.selectedBookId = el.dataset.selectBook!; this.renderJournal(container); }));
     container.querySelectorAll<HTMLElement>('[data-pick-blessing-hearth]').forEach((el) => el.addEventListener('click', () => { gameStore.state.pendingBlessingHearth = Number(el.dataset.pickBlessingHearth); gameStore.setModal('blessing'); }));
     container.querySelector('#btn-unlock-all-books')?.addEventListener('click', () => {

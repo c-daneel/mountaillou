@@ -66,6 +66,7 @@ export class UIManager {
   private handleKeydown(e: KeyboardEvent): void {
     const st = gameStore.state;
     if (e.key === 'Escape') {
+      if ((e.target as HTMLElement | null)?.matches?.('input,textarea,select')) { (e.target as HTMLElement).blur(); return; }
       if (gameStore.closeTopEscapeTarget()) return;
       if (st.mode === 'dialogue') eventBus.emit('dialogue:close');
       return;
@@ -169,6 +170,7 @@ export class UIManager {
     for (const id of visibleWins) {
       const contentEl = this.workspace.getOrCreateWindow(id);
       if (this.workspace.isInteractingWindow(id)) continue;
+      if (id === 'journal' && document.activeElement instanceof HTMLElement && contentEl.contains(document.activeElement) && document.activeElement.matches('textarea[data-quest-note]')) continue;
       const savedScrolls = id !== 'settings' ? scrollSels.map((s) => contentEl.querySelector<HTMLElement>(s)?.scrollTop ?? 0) : [];
       winRenderers[id](contentEl);
       if (id !== 'settings') scrollSels.forEach((s, i) => { if (savedScrolls[i] > 0) { const el = contentEl.querySelector<HTMLElement>(s); if (el) el.scrollTop = savedScrolls[i]; } });

@@ -80,7 +80,9 @@ export class DialogueSystem {
   }
   public openDialogue(dialogueId: string, startNode?: string): void {
     const tree = this.byId(dialogueId); if (!tree) return;
-    gameStore.state.activeDialogueId = tree.id; gameStore.state.activeDialogueNodeId = startNode || tree.startNode;
+    const nodeId = startNode || tree.startNode;
+    gameStore.state.activeDialogueId = tree.id; gameStore.state.activeDialogueNodeId = nodeId;
+    gameStore.recordDialogueNode(tree.id, nodeId);
     gameStore.setMode('dialogue'); this.processCurrentNodeRewards();
   }
   public getCurrent(): { tree: DialogueTree; node: DialogueNode } | null {
@@ -102,7 +104,7 @@ export class DialogueSystem {
     this.evaluateMoralChoiceConsequence(cur.tree.id, choice.label, choice.tag);
     eventBus.emit('dialogue:choice', { dialogueId: cur.tree.id, nodeId: gameStore.state.activeDialogueNodeId || cur.tree.startNode, choiceLabel: choice.label, tag: choice.tag });
     if (!choice.next || !cur.tree.nodes[choice.next]) { this.closeDialogue(); return; }
-    gameStore.state.activeDialogueNodeId = choice.next; this.processCurrentNodeRewards(); gameStore.emitChange();
+    gameStore.state.activeDialogueNodeId = choice.next; gameStore.recordDialogueNode(cur.tree.id, choice.next); this.processCurrentNodeRewards(); gameStore.emitChange();
   }
   private grantDialogueRewardText(rewardText: string): void {
     const l = rewardText.toLowerCase();

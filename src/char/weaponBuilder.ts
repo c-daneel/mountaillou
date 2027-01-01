@@ -176,30 +176,15 @@ const SWORD_DESIGNS: Record<string, SwordDesign> = {
 };
 
 function buildSwordMesh(d: SwordDesign): THREE.Group {
-  const g = new THREE.Group();
-  const steel = mat(d.bladeHex, 0.22, 0.88, d.emissive ?? 0, (d.emisInt ?? 0) * 0.45);
-  const fuller = mat(d.fullerHex, 0.28, 0.72, d.emissive ?? 0, d.emisInt ?? 0);
-  const guard = mat(d.guardHex, 0.30, 0.84), brass = mat(0xd8a63c, 0.28, 0.84);
-  const grip = mat(d.gripHex, 0.82, 0.08);
-  const zGuard = d.gripLen * 0.46, zPom = -d.gripLen * 0.56;
-  // Contoured oval leather grip (wider along edge axis Y, narrower palm-to-fingers X)
+  const g = new THREE.Group(), steel = mat(d.bladeHex, 0.22, 0.88, d.emissive ?? 0, (d.emisInt ?? 0) * 0.45), fuller = mat(d.fullerHex, 0.28, 0.72, d.emissive ?? 0, d.emisInt ?? 0);
+  const guard = mat(d.guardHex, 0.30, 0.84), brass = mat(0xd8a63c, 0.28, 0.84), grip = mat(d.gripHex, 0.82, 0.08), zGuard = d.gripLen * 0.46, zPom = -d.gripLen * 0.56;
   addPart(g, gCyl(0.016, 0.019, d.gripLen, 10), grip, [0, 0, zGuard - d.gripLen * 0.5], [Math.PI / 2, 0, 0], [0.82, 1, 1.18]);
-  for (let i = 0; i < 4; i++) {
-    const zr = zPom + 0.03 + (i + 0.5) * ((d.gripLen - 0.05) / 4);
-    addPart(g, gTor(0.017, 0.0032, 5, 10), i === 1 && d.style === 'bastard' ? brass : grip, [0, 0, zr], [0, 0, 0], [0.85, 1.12, 1]);
-  }
+  for (let i = 0; i < 4; i++) addPart(g, gTor(0.017, 0.0032, 5, 10), i === 1 && d.style === 'bastard' ? brass : grip, [0, 0, zPom + 0.03 + (i + 0.5) * ((d.gripLen - 0.05) / 4)], [0, 0, 0], [0.85, 1.12, 1]);
   addPart(g, gCyl(0.021, 0.022, 0.022, 8), brass, [0, 0, zGuard - 0.014], [Math.PI / 2, 0, 0]);
-  // Distinct medieval pommel aligned with blade plane (±X flat faces on wheel pommels)
-  if (d.style === 'arming') {
-    addPart(g, gCyl(0.033, 0.033, 0.022, 12), guard, [0, 0, zPom - 0.022], [0, 0, Math.PI / 2]);
-    addPart(g, gCyl(0.018, 0.018, 0.026, 10), brass, [0, 0, zPom - 0.022], [0, 0, Math.PI / 2]); addPart(g, gSph(0.010, 6, 5), brass, [0, 0, zPom - 0.056]);
-  } else if (d.style === 'bastard') {
-    addPart(g, gCone(0.028, 0.058, 6), guard, [0, 0, zPom - 0.026], [Math.PI / 2, 0, 0]); addPart(g, gSph(0.016, 6, 6), brass, [0, 0, zPom - 0.058]);
-  } else if (d.style === 'silver') {
-    addPart(g, gCyl(0.034, 0.034, 0.022, 10), guard, [0, 0, zPom - 0.024], [0, 0, Math.PI / 2]); addPart(g, gOct(0.018, 0), mat(0x38bdf8, 0.18, 0.25, 0x38bdf8, 1.5), [0, 0, zPom - 0.024], [0, 0, 0], [1.4, 1, 1]);
-  } else {
-    addPart(g, gCyl(0.038, 0.026, 0.048, 8), guard, [0, 0, zPom - 0.028], [Math.PI / 2, 0, 0]); addPart(g, gOct(0.024, 0), mat(0xff8c24, 0.2, 0.2, 0xff6b1a, 1.8), [0, 0, zPom - 0.064]);
-  }
+  if (d.style === 'arming') { addPart(g, gCyl(0.033, 0.033, 0.022, 12), guard, [0, 0, zPom - 0.022], [0, 0, Math.PI / 2]); addPart(g, gCyl(0.018, 0.018, 0.026, 10), brass, [0, 0, zPom - 0.022], [0, 0, Math.PI / 2]); addPart(g, gSph(0.010, 6, 5), brass, [0, 0, zPom - 0.056]); }
+  else if (d.style === 'bastard') { addPart(g, gCone(0.028, 0.058, 6), guard, [0, 0, zPom - 0.026], [Math.PI / 2, 0, 0]); addPart(g, gSph(0.016, 6, 6), brass, [0, 0, zPom - 0.058]); }
+  else if (d.style === 'silver') { addPart(g, gCyl(0.034, 0.034, 0.022, 10), guard, [0, 0, zPom - 0.024], [0, 0, Math.PI / 2]); addPart(g, gOct(0.018, 0), mat(0x38bdf8, 0.18, 0.25, 0x38bdf8, 1.5), [0, 0, zPom - 0.024], [0, 0, 0], [1.4, 1, 1]); }
+  else { addPart(g, gCyl(0.038, 0.026, 0.048, 8), guard, [0, 0, zPom - 0.028], [Math.PI / 2, 0, 0]); addPart(g, gOct(0.024, 0), mat(0xff8c24, 0.2, 0.2, 0xff6b1a, 1.8), [0, 0, zPom - 0.064]); }
   addPart(g, gBox(0.024, d.guardW * 0.66, 0.026), guard, [0, 0, zGuard]); addPart(g, gBox(0.030, 0.062, 0.036), d.style === 'bastard' ? brass : guard, [0, 0, zGuard]);
   for (const s of [-1, 1]) {
     const qAng = d.style === 'arming' ? 0.22 : d.style === 'greatsword' ? -0.34 : -0.24;
@@ -212,8 +197,7 @@ function buildSwordMesh(d: SwordDesign): THREE.Group {
     addPart(g, gOct(0.024, 0), mat(0xff7a1a, 0.2, 0.15, 0xff6b1a, 1.9), [0, 0, zGuard], [0, 0, 0], [1.35, 1, 1.1]); addPart(g, gBox(0.022, d.w0 * 0.92, 0.13), grip, [0, 0, zGuard + 0.07]);
     for (const s of [-1, 1]) addPart(g, gCone(0.014, 0.075, 4), guard, [0, s * 0.056, zGuard + 0.155], [s > 0 ? 0.42 : Math.PI - 0.42, 0, 0]);
   }
-  const zBlade = zGuard + 0.012;
-  addPart(g, buildDiamondBladeGeo(d.len, d.w0, d.w1, d.thick, 0.21, d.style === 'greatsword' ? 3 : 0), steel, [0, 0, zBlade]);
+  const zBlade = zGuard + 0.012; addPart(g, buildDiamondBladeGeo(d.len, d.w0, d.w1, d.thick, 0.21, d.style === 'greatsword' ? 3 : 0), steel, [0, 0, zBlade]);
   for (const s of [-1, 1]) addPart(g, gBox(0.003, d.w0 * 0.24, d.len * 0.56), fuller, [s * (d.thick * 0.44), 0, zBlade + d.len * 0.32]);
   return g;
 }
@@ -263,46 +247,25 @@ function createPendulum(pivot: THREE.Group, restAxis = new THREE.Vector3(0, -1, 
 }
 
 function buildLanternStaffMesh(kind: 'lantern' | 'crystal' | 'warlock'): { mesh: THREE.Group; pendulum: PendulumController } {
-  const isWarlock = kind === 'warlock', isCrystal = kind === 'crystal';
-  const wood = mat(isWarlock ? 0x261f2c : isCrystal ? 0x3a2634 : 0x5c3c22, 0.82, 0.06);
-  const brass = mat(isWarlock ? 0x5a5666 : 0xd8a63c, 0.28, 0.84), darkBrass = mat(isWarlock ? 0x2c2836 : 0x8a6522, 0.36, 0.80);
-  const leather = mat(0x3a2416, 0.86, 0.05);
+  const isWarlock = kind === 'warlock', isCrystal = kind === 'crystal', wood = mat(isWarlock ? 0x261f2c : isCrystal ? 0x3a2634 : 0x5c3c22, 0.82, 0.06);
+  const brass = mat(isWarlock ? 0x5a5666 : 0xd8a63c, 0.28, 0.84), darkBrass = mat(isWarlock ? 0x2c2836 : 0x8a6522, 0.36, 0.80), leather = mat(0x3a2416, 0.86, 0.05);
   const g = cachedBakedGroup(`staff_shaft2_${kind}`, () => {
     const s = new THREE.Group();
-    addPart(s, gCyl(0.017, 0.022, 1.78, 10), wood, [0, 0, -0.05], [Math.PI / 2, 0, 0]);
-    addPart(s, gCyl(0.023, 0.023, 0.24, 10), leather, [0, 0, 0.0], [Math.PI / 2, 0, 0]);
-    addPart(s, gCyl(0.026, 0.024, 0.06, 10), brass, [0, 0, 0.83], [Math.PI / 2, 0, 0]);
-    addPart(s, gCyl(0.024, 0.020, 0.06, 10), brass, [0, 0, -0.92], [Math.PI / 2, 0, 0]);
+    addPart(s, gCyl(0.017, 0.022, 1.78, 10), wood, [0, 0, -0.05], [Math.PI / 2, 0, 0]); addPart(s, gCyl(0.023, 0.023, 0.24, 10), leather, [0, 0, 0.0], [Math.PI / 2, 0, 0]);
+    addPart(s, gCyl(0.026, 0.024, 0.06, 10), brass, [0, 0, 0.83], [Math.PI / 2, 0, 0]); addPart(s, gCyl(0.024, 0.020, 0.06, 10), brass, [0, 0, -0.92], [Math.PI / 2, 0, 0]);
     addPart(s, gCone(0.019, 0.07, 6), darkBrass, [0, 0, -0.97], [-Math.PI / 2, 0, 0]);
     if (kind === 'lantern') {
-      const hookGeo = sharedGeo('staff_hook_fwd2', () => {
-        const tg = new THREE.TorusGeometry(0.105, 0.015, 7, 16, Math.PI * 1.15);
-        tg.rotateZ(-Math.PI * 0.50); tg.rotateY(-Math.PI / 2); return tg;
-      });
-      addPart(s, hookGeo, brass, [0, -0.095, 0.895]);
-      addPart(s, gSph(0.020, 7, 6), brass, [0, -0.195, 0.895]);
+      const hookGeo = sharedGeo('staff_hook_fwd2', () => { const tg = new THREE.TorusGeometry(0.105, 0.015, 7, 16, Math.PI * 1.15); tg.rotateZ(-Math.PI * 0.50); tg.rotateY(-Math.PI / 2); return tg; });
+      addPart(s, hookGeo, brass, [0, -0.095, 0.895]); addPart(s, gSph(0.020, 7, 6), brass, [0, -0.195, 0.895]);
     } else if (kind === 'crystal') {
-      addPart(s, gCone(0.052, 0.09, 8), brass, [0, 0, 0.88], [-Math.PI / 2, 0, 0]);
-      addPart(s, gTor(0.120, 0.013, 7, 18), brass, [0, 0, 1.03], [Math.PI / 2, 0, 0]);
+      addPart(s, gCone(0.052, 0.09, 8), brass, [0, 0, 0.88], [-Math.PI / 2, 0, 0]); addPart(s, gTor(0.120, 0.013, 7, 18), brass, [0, 0, 1.03], [Math.PI / 2, 0, 0]);
       addPart(s, gTor(0.100, 0.009, 6, 16), darkBrass, [0, 0, 1.03], [Math.PI / 2, 0, 0], [0.76, 1, 0.76]);
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        addPart(s, gCone(0.011, 0.055, 4), brass, [Math.sin(a) * 0.145, 0, 1.03 + Math.cos(a) * 0.145], [Math.PI / 2, 0, -a]);
-      }
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; addPart(s, gCone(0.011, 0.055, 4), brass, [Math.sin(a) * 0.145, 0, 1.03 + Math.cos(a) * 0.145], [Math.PI / 2, 0, -a]); }
     } else {
-      // Sculpted dark-iron/bone antler cradle rooted solidly inside the top shaft collar (ZERO disconnected geometry!)
-      const bone = mat(0xd8ceb8, 0.72, 0.06);
-      addPart(s, gCyl(0.032, 0.024, 0.075, 8), darkBrass, [0, 0, 0.855], [Math.PI / 2, 0, 0]);
+      const bone = mat(0xd8ceb8, 0.72, 0.06); addPart(s, gCyl(0.032, 0.024, 0.075, 8), darkBrass, [0, 0, 0.855], [Math.PI / 2, 0, 0]);
       for (const sd of [-1, 1]) {
-        const mainTine = sharedGeo(`warlock_tine_m_${sd}`, () => buildTaperedCurveGeo([
-          new THREE.Vector3(sd * 0.016, 0, 0.84), new THREE.Vector3(sd * 0.068, 0.008, 0.92),
-          new THREE.Vector3(sd * 0.088, 0.004, 1.01), new THREE.Vector3(sd * 0.054, 0, 1.11),
-        ], [0.016, 0.014, 0.010, 0.004], 14, 6));
-        const forkTine = sharedGeo(`warlock_tine_f_${sd}`, () => buildTaperedCurveGeo([
-          new THREE.Vector3(sd * 0.064, 0.006, 0.915), new THREE.Vector3(sd * 0.105, -0.020, 0.985),
-          new THREE.Vector3(sd * 0.125, -0.024, 1.065),
-        ], [0.011, 0.008, 0.003], 10, 5));
-        addPart(s, mainTine, bone); addPart(s, forkTine, bone);
+        addPart(s, sharedGeo(`warlock_tine_m_${sd}`, () => buildTaperedCurveGeo([new THREE.Vector3(sd * 0.016, 0, 0.84), new THREE.Vector3(sd * 0.068, 0.008, 0.92), new THREE.Vector3(sd * 0.088, 0.004, 1.01), new THREE.Vector3(sd * 0.054, 0, 1.11)], [0.016, 0.014, 0.010, 0.004], 14, 6)), bone);
+        addPart(s, sharedGeo(`warlock_tine_f_${sd}`, () => buildTaperedCurveGeo([new THREE.Vector3(sd * 0.064, 0.006, 0.915), new THREE.Vector3(sd * 0.105, -0.020, 0.985), new THREE.Vector3(sd * 0.125, -0.024, 1.065)], [0.011, 0.008, 0.003], 10, 5)), bone);
         addPart(s, gCyl(0.007, 0.011, 0.085, 6), darkBrass, [sd * 0.028, 0, 0.915], [Math.PI / 2, 0, -sd * 0.34]);
       }
     }
@@ -537,40 +500,28 @@ function buildArmetCore(g: THREE.Group, steel: THREE.Material, inner: THREE.Mate
 }
 
 function buildCustomHeadgearRaw(style: string): THREE.Group {
-  const g = new THREE.Group();
-  const Z = 0.025, Y = 0.192;
+  const g = new THREE.Group(), Z = 0.025, Y = 0.192;
   if (style === 'knight_helm') {
-    const steel = mat(0xd8e2ec, 0.24, 0.54), bright = mat(0xeaf2fa, 0.20, 0.54);
-    const darkIn = mat(0x10131a, 0.92, 0.08), brass = mat(0xe6b438, 0.26, 0.54), mail = mat(0x7c8694, 0.42, 0.50);
-    buildArmetCore(g, steel, darkIn, mail, brass, 'karmet');
-    // Dome-hugging fluted Gothic comb
-    addPart(g, gTor(0.116, 0.011, 6, 18, Math.PI * 0.94), bright, [0, Y + 0.002, Z], [0, Math.PI / 2, 0.04], [1.18, 1.02, 0.45]);
+    const steel = mat(0xd8e2ec, 0.24, 0.54), bright = mat(0xeaf2fa, 0.20, 0.54), darkIn = mat(0x10131a, 0.92, 0.08), brass = mat(0xe6b438, 0.26, 0.54), mail = mat(0x7c8694, 0.42, 0.50);
+    buildArmetCore(g, steel, darkIn, mail, brass, 'karmet'); addPart(g, gTor(0.116, 0.011, 6, 18, Math.PI * 0.94), bright, [0, Y + 0.002, Z], [0, Math.PI / 2, 0.04], [1.18, 1.02, 0.45]);
   } else if (style === 'sentinel_helm') {
-    const steel = mat(0xd8e2ee, 0.22, 0.54), darkIn = mat(0x10131a, 0.92, 0.08);
-    const gold = mat(0xf0bc3a, 0.24, 0.54), crim = mat(0xb81c24, 0.70, 0.06);
+    const steel = mat(0xd8e2ee, 0.22, 0.54), darkIn = mat(0x10131a, 0.92, 0.08), gold = mat(0xf0bc3a, 0.24, 0.54), crim = mat(0xb81c24, 0.70, 0.06);
     buildArmetCore(g, steel, darkIn, steel, gold, 'sarmet');
-    // Gilded crown circlet hugging dome, proud nasal cross, dome-hugging crimson crest & swept temple wings
-    addPart(g, gTor(0.114, 0.010, 6, 18), gold, [0, Y + 0.018, Z], [Math.PI / 2, 0, 0], [1.02, 1.22, 1]);
-    addPart(g, gBox(0.016, 0.125, 0.014), gold, [0, 0.145, Z + 0.184]);
+    addPart(g, gTor(0.114, 0.010, 6, 18), gold, [0, Y + 0.018, Z], [Math.PI / 2, 0, 0], [1.02, 1.22, 1]); addPart(g, gBox(0.016, 0.125, 0.014), gold, [0, 0.145, Z + 0.184]);
     addPart(g, gTor(0.132, 0.018, 6, 16, Math.PI * 0.90), crim, [0, Y + 0.004, Z], [0, Math.PI / 2, 0.05], [1.16, 1.04, 0.42]);
     addPart(g, gTor(0.118, 0.010, 6, 16, Math.PI * 0.90), gold, [0, Y + 0.004, Z], [0, Math.PI / 2, 0.05], [1.16, 1.04, 0.58]);
     for (const s of [-1, 1]) {
       addPart(g, gCyl(0.015, 0.015, 0.018, 8), gold, [s * 0.118, 0.205, Z + 0.014], [0, 0, Math.PI / 2]);
-      for (let f = 0; f < 4; f++) {
-        addPart(g, gBox(0.009, 0.105 + f * 0.022, 0.030), gold, [s * (0.134 + f * 0.014), 0.232 + f * 0.026, Z - 0.012 - f * 0.024], [-0.36 - f * 0.07, 0, -s * (0.34 + f * 0.06)]);
-      }
+      for (let f = 0; f < 4; f++) addPart(g, gBox(0.009, 0.105 + f * 0.022, 0.030), gold, [s * (0.134 + f * 0.014), 0.232 + f * 0.026, Z - 0.012 - f * 0.024], [-0.36 - f * 0.07, 0, -s * (0.34 + f * 0.06)]);
     }
   } else if (style === 'barbute_helm') {
-    // Sleek Open-Faced Italian T-Visor Barbute for Valfoix Brigandine
-    const steel = mat(0xb8c2ce, 0.24, 0.86), darkIn = mat(0x1b1e24, 0.88, 0.12), brass = mat(0xd8a634, 0.28, 0.84);
-    const RX = 0.116, RZ = 0.140, Zb = 0.014;
+    const steel = mat(0xb8c2ce, 0.24, 0.86), darkIn = mat(0x1b1e24, 0.88, 0.12), brass = mat(0xd8a634, 0.28, 0.84), RX = 0.116, RZ = 0.140, Zb = 0.014;
     const makeBarb = (sc: number, flip: boolean) => {
       const NA = 22, NR = 10, rows: number[][][] = [];
       for (let j = 0; j <= NR; j++) {
         const v = j / NR, row: number[][] = [];
         for (let i = 0; i <= NA; i++) {
-          const open = v < 0.46 ? 0 : v < 0.58 ? 0.52 * ((v - 0.46) / 0.12) : 0.52 - 0.30 * ((v - 0.58) / 0.42);
-          const a = open + (i / NA) * (Math.PI * 2 - open * 2);
+          const open = v < 0.46 ? 0 : v < 0.58 ? 0.52 * ((v - 0.46) / 0.12) : 0.52 - 0.30 * ((v - 0.58) / 0.42), a = open + (i / NA) * (Math.PI * 2 - open * 2);
           let py: number, rx: number, rz: number;
           if (v <= 0.46) { const phi = (v / 0.46) * (Math.PI / 2); py = Y + Math.cos(phi) * 0.114; rx = Math.sin(phi) * RX; rz = Math.sin(phi) * RZ; }
           else { const t = (v - 0.46) / 0.54; py = Y - t * 0.138; rx = RX * (1 + 0.02 * t * t) * (Math.cos(a) > 0.3 ? 1 - 0.1 * t : 1); rz = RZ * (1 + 0.02 * t); }
@@ -580,9 +531,7 @@ function buildCustomHeadgearRaw(style: string): THREE.Group {
       }
       return buildLoftGeo(`barb3_${sc}_${flip ? 1 : 0}`, rows, false, flip);
     };
-    addPart(g, makeBarb(1.0, false), steel);
-    addPart(g, makeBarb(0.95, true), darkIn);
-    addPart(g, gTor(0.122, 0.009, 5, 16, Math.PI * 0.90), brass, [0, Y + 0.008, Zb], [0, Math.PI / 2, 0.05], [1.14, 1.00, 0.55]);
+    addPart(g, makeBarb(1.0, false), steel); addPart(g, makeBarb(0.95, true), darkIn); addPart(g, gTor(0.122, 0.009, 5, 16, Math.PI * 0.90), brass, [0, Y + 0.008, Zb], [0, Math.PI / 2, 0.05], [1.14, 1.00, 0.55]);
   } else if (style === 'kettle_helm') {
     const iron = mat(0x7c8490, 0.34, 0.80, 0, 0, true), brass = mat(0xc89a38, 0.32, 0.80), mail = mat(0x5a606a, 0.46, 0.72, 0, 0, true), Zk = 0.008;
     addPart(g, sharedGeo('kettle_d4', () => new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.54)), iron, [0, 0.208, Zk], [0, 0, 0], [0.122, 0.124, 0.148]);
@@ -591,31 +540,22 @@ function buildCustomHeadgearRaw(style: string): THREE.Group {
     addPart(g, sharedGeo('kettle_coif4', () => new THREE.CylinderGeometry(1.02, 1.08, 0.112, 14, 1, true, 0.65, Math.PI * 2 - 1.30)), mail, [0, 0.132, Zk], [0, 0, 0], [0.114, 1, 0.136]);
   } else if (style === 'silver_circlet') {
     const silver = mat(0xdce6f2, 0.20, 0.90), gem = mat(0x38bdf8, 0.14, 0.20, 0x38bdf8, 1.65);
-    addPart(g, gTor(0.106, 0.0085, 6, 20), silver, [0, 0.228, Z], [Math.PI / 2, 0, 0], [0.96, 1.14, 1]);
-    addPart(g, gCone(0.016, 0.044, 4), silver, [0, 0.254, Z + 0.120]); addPart(g, gOct(0.015, 0), gem, [0, 0.232, Z + 0.124], [0, 0, 0], [0.85, 1.25, 0.65]);
+    addPart(g, gTor(0.106, 0.0085, 6, 20), silver, [0, 0.228, Z], [Math.PI / 2, 0, 0], [0.96, 1.14, 1]); addPart(g, gCone(0.016, 0.044, 4), silver, [0, 0.254, Z + 0.120]); addPart(g, gOct(0.015, 0), gem, [0, 0.232, Z + 0.124], [0, 0, 0], [0.85, 1.25, 0.65]);
   } else if (style === 'warlock_mask') {
     const iron = mat(0x282634, 0.36, 0.80), silver = mat(0xd0d8e4, 0.22, 0.88), glow = mat(0xc084fc, 0.16, 0.2, 0xa855f7, 2.2);
-    addPart(g, gCyl(0.112, 0.104, 0.215, 14), iron, [0, 0.135, Z], [0, 0, 0], [1, 1, 1.22]); addPart(g, gTor(0.120, 0.015, 6, 16), iron, [0, 0.228, Z], [Math.PI / 2, 0, 0], [0.98, 1.15, 1]);
-    addPart(g, sharedGeo('warlock_f2', () => new THREE.SphereGeometry(0.120, 12, 10, -Math.PI * 0.45, Math.PI * 0.9, 0.22, Math.PI * 0.68)), silver, [0, 0.135, Z + 0.045]);
-    for (const s of [-1, 1]) {
-      addPart(g, gSph(0.017, 6, 6), glow, [s * 0.040, 0.150, Z + 0.148]); addPart(g, gCyl(0.009, 0.018, 0.26, 6), iron, [s * 0.115, 0.33, Z - 0.01], [0, 0, -s * 0.38]);
-      addPart(g, gCyl(0.005, 0.011, 0.16, 5), iron, [s * 0.185, 0.40, Z + 0.02], [0.25, 0, -s * 0.78]);
-    }
+    addPart(g, gCyl(0.112, 0.104, 0.215, 14), iron, [0, 0.135, Z], [0, 0, 0], [1, 1, 1.22]); addPart(g, gTor(0.120, 0.015, 6, 16), iron, [0, 0.228, Z], [Math.PI / 2, 0, 0], [0.98, 1.15, 1]); addPart(g, sharedGeo('warlock_f2', () => new THREE.SphereGeometry(0.120, 12, 10, -Math.PI * 0.45, Math.PI * 0.9, 0.22, Math.PI * 0.68)), silver, [0, 0.135, Z + 0.045]);
+    for (const s of [-1, 1]) { addPart(g, gSph(0.017, 6, 6), glow, [s * 0.040, 0.150, Z + 0.148]); addPart(g, gCyl(0.009, 0.018, 0.26, 6), iron, [s * 0.115, 0.33, Z - 0.01], [0, 0, -s * 0.38]); addPart(g, gCyl(0.005, 0.011, 0.16, 5), iron, [s * 0.185, 0.40, Z + 0.02], [0.25, 0, -s * 0.78]); }
   } else if (style === 'witch_antlers') {
     const bone = mat(0xded4be, 0.68, 0.06), briar = mat(0x2c2228, 0.86, 0.05), gem = mat(0xc084fc, 0.2, 0.2, 0xa855f7, 1.9);
     addPart(g, gTor(0.112, 0.016, 6, 16), briar, [0, 0.218, Z], [Math.PI / 2, 0, 0], [0.96, 1.14, 1]); addPart(g, gOct(0.018, 0), gem, [0, 0.226, Z + 0.125]);
-    for (const s of [-1, 1]) {
-      addPart(g, gCyl(0.008, 0.016, 0.24, 6), bone, [s * 0.105, 0.31, Z], [-0.14, 0, -s * 0.44]); addPart(g, gCyl(0.005, 0.010, 0.14, 5), bone, [s * 0.175, 0.37, Z + 0.03], [0.22, 0, -s * 0.85]);
-      addPart(g, gCyl(0.004, 0.008, 0.12, 5), bone, [s * 0.145, 0.44, Z - 0.03], [-0.25, 0, -s * 0.25]);
-    }
+    for (const s of [-1, 1]) { addPart(g, gCyl(0.008, 0.016, 0.24, 6), bone, [s * 0.105, 0.31, Z], [-0.14, 0, -s * 0.44]); addPart(g, gCyl(0.005, 0.010, 0.14, 5), bone, [s * 0.175, 0.37, Z + 0.03], [0.22, 0, -s * 0.85]); addPart(g, gCyl(0.004, 0.008, 0.12, 5), bone, [s * 0.145, 0.44, Z - 0.03], [-0.25, 0, -s * 0.25]); }
   } else if (style === 'stag_skull_boss') {
     const bone = mat(0xd2c6ae, 0.70, 0.06), darkBone = mat(0x2d2018, 0.88, 0.04), ember = mat(0xff8c24, 0.16, 0.1, 0xff6b1a, 2.5);
     addPart(g, gSph(0.118, 10, 8), bone, [0, 0.172, Z + 0.005], [0, 0, 0], [0.88, 0.96, 1.32]); addPart(g, gBox(0.132, 0.056, 0.16), bone, [0, 0.115, Z + 0.085], [0.22, 0, 0]);
     addPart(g, gCone(0.072, 0.23, 5), bone, [0, 0.055, Z + 0.175], [Math.PI * 0.60, 0, 0], [0.82, 1, 0.72]); addPart(g, gBox(0.076, 0.028, 0.095), darkBone, [0, 0.032, Z + 0.140]);
     for (const s of [-1, 1]) {
-      addPart(g, gSph(0.030, 8, 6), darkBone, [s * 0.056, 0.145, Z + 0.118], [0, 0, 0], [1, 0.85, 0.7]); addPart(g, gSph(0.020, 6, 6), ember, [s * 0.058, 0.145, Z + 0.132]);
-      addPart(g, gCyl(0.013, 0.026, 0.44, 6), darkBone, [s * 0.145, 0.36, Z - 0.02], [-0.15, 0, -s * 0.48]); addPart(g, gCyl(0.009, 0.016, 0.28, 6), darkBone, [s * 0.28, 0.48, Z + 0.03], [0.30, 0, -s * 0.88]);
-      addPart(g, gCyl(0.007, 0.013, 0.24, 5), darkBone, [s * 0.23, 0.60, Z - 0.06], [-0.24, 0, -s * 0.24]); addPart(g, gCyl(0.006, 0.011, 0.18, 5), darkBone, [s * 0.16, 0.28, Z + 0.09], [0.72, 0, -s * 0.30]);
+      addPart(g, gSph(0.030, 8, 6), darkBone, [s * 0.056, 0.145, Z + 0.118], [0, 0, 0], [1, 0.85, 0.7]); addPart(g, gSph(0.020, 6, 6), ember, [s * 0.058, 0.145, Z + 0.132]); addPart(g, gCyl(0.013, 0.026, 0.44, 6), darkBone, [s * 0.145, 0.36, Z - 0.02], [-0.15, 0, -s * 0.48]);
+      addPart(g, gCyl(0.009, 0.016, 0.28, 6), darkBone, [s * 0.28, 0.48, Z + 0.03], [0.30, 0, -s * 0.88]); addPart(g, gCyl(0.007, 0.013, 0.24, 5), darkBone, [s * 0.23, 0.60, Z - 0.06], [-0.24, 0, -s * 0.24]); addPart(g, gCyl(0.006, 0.011, 0.18, 5), darkBone, [s * 0.16, 0.28, Z + 0.09], [0.72, 0, -s * 0.30]);
     }
   } else if (style === 'inquisitor_hat') {
     const cloth = mat(0x221b26, 0.84, 0.04), gold = mat(0xdca632, 0.30, 0.82), crim = mat(0x8c1b22, 0.78, 0.04), Zi = 0.012;
@@ -633,99 +573,64 @@ function buildMiscProp(id: string): THREE.Group {
   if (id === 'enemy_crossbow') {
     const inner = new THREE.Group(), cord = mat(0xece4d0, 0.72, 0.02);
     addPart(inner, gBox(0.030, 0.044, 0.062), darkWood, [0, 0.008, 0.004], [0.22, 0, 0]); addPart(inner, gBox(0.010, 0.012, 0.135), iron, [0, -0.015, 0.068], [0.14, 0, 0]);
-    addPart(inner, gBox(0.034, 0.042, 0.185), darkWood, [0, 0.038, -0.092], [0.05, 0, 0]); addPart(inner, gBox(0.035, 0.043, 0.012), brass, [0, 0.042, -0.186]);
-    addPart(inner, gBox(0.040, 0.044, 0.46), darkWood, [0, 0.034, 0.225]);
+    addPart(inner, gBox(0.034, 0.042, 0.185), darkWood, [0, 0.038, -0.092], [0.05, 0, 0]); addPart(inner, gBox(0.035, 0.043, 0.012), brass, [0, 0.042, -0.186]); addPart(inner, gBox(0.040, 0.044, 0.46), darkWood, [0, 0.034, 0.225]);
     for (const s of [-1, 1]) addPart(inner, gBox(0.011, 0.006, 0.40), wood, [s * 0.013, 0.058, 0.245]);
-    addPart(inner, gCyl(0.013, 0.013, 0.026, 10), brass, [0, 0.053, 0.115], [0, 0, Math.PI / 2]);
-    addPart(inner, gBox(0.056, 0.054, 0.050), iron, [0, 0.038, 0.445]); addPart(inner, gBox(0.062, 0.014, 0.016), brass, [0, 0.038, 0.445]);
-    addPart(inner, gTor(0.045, 0.0065, 6, 14), iron, [0, 0.034, 0.505], [Math.PI / 2, 0, 0]);
-    for (const s of [-1, 1]) addPart(inner, gBox(0.011, 0.011, 0.045), iron, [s * 0.042, 0.034, 0.472]);
-    const prodGeo = sharedGeo('crossbow_prod_v5', () => buildTaperedCurveGeo([
-      new THREE.Vector3(-0.295, 0, 0.315), new THREE.Vector3(-0.21, 0, 0.382), new THREE.Vector3(-0.105, 0, 0.432), new THREE.Vector3(0, 0, 0.448),
-      new THREE.Vector3(0.105, 0, 0.432), new THREE.Vector3(0.21, 0, 0.382), new THREE.Vector3(0.295, 0, 0.315),
-    ], [0.0055, 0.0085, 0.0115, 0.0135, 0.0115, 0.0085, 0.0055], 24, 6));
+    addPart(inner, gCyl(0.013, 0.013, 0.026, 10), brass, [0, 0.053, 0.115], [0, 0, Math.PI / 2]); addPart(inner, gBox(0.056, 0.054, 0.050), iron, [0, 0.038, 0.445]); addPart(inner, gBox(0.062, 0.014, 0.016), brass, [0, 0.038, 0.445]);
+    addPart(inner, gTor(0.045, 0.0065, 6, 14), iron, [0, 0.034, 0.505], [Math.PI / 2, 0, 0]); for (const s of [-1, 1]) addPart(inner, gBox(0.011, 0.011, 0.045), iron, [s * 0.042, 0.034, 0.472]);
+    const prodGeo = sharedGeo('crossbow_prod_v5', () => buildTaperedCurveGeo([new THREE.Vector3(-0.295, 0, 0.315), new THREE.Vector3(-0.21, 0, 0.382), new THREE.Vector3(-0.105, 0, 0.432), new THREE.Vector3(0, 0, 0.448), new THREE.Vector3(0.105, 0, 0.432), new THREE.Vector3(0.21, 0, 0.382), new THREE.Vector3(0.295, 0, 0.315)], [0.0055, 0.0085, 0.0115, 0.0135, 0.0115, 0.0085, 0.0055], 24, 6));
     addPart(inner, prodGeo, steel, [0, 0.044, 0], [0, 0, 0], [1, 1.38, 1]);
-    for (const s of [-1, 1]) {
-      addPart(inner, gCyl(0.0085, 0.0085, 0.020, 8), iron, [s * 0.295, 0.048, 0.315]);
-      addPart(inner, sharedGeo(`crossbow_str_v5_${s}`, () => buildTaperedCurveGeo([new THREE.Vector3(s * 0.295, 0.053, 0.315), new THREE.Vector3(0, 0.059, 0.115)], [0.0038, 0.0042], 2, 6)), cord);
-    }
-    addPart(inner, gCyl(0.0055, 0.0055, 0.024, 6), cord, [0, 0.059, 0.115], [0, 0, Math.PI / 2]);
-    addPart(inner, gCyl(0.0052, 0.0052, 0.37, 6), wood, [0, 0.061, 0.300], [Math.PI / 2, 0, 0]);
+    for (const s of [-1, 1]) { addPart(inner, gCyl(0.0085, 0.0085, 0.020, 8), iron, [s * 0.295, 0.048, 0.315]); addPart(inner, sharedGeo(`crossbow_str_v5_${s}`, () => buildTaperedCurveGeo([new THREE.Vector3(s * 0.295, 0.053, 0.315), new THREE.Vector3(0, 0.059, 0.115)], [0.0038, 0.0042], 2, 6)), cord); }
+    addPart(inner, gCyl(0.0055, 0.0055, 0.024, 6), cord, [0, 0.059, 0.115], [0, 0, Math.PI / 2]); addPart(inner, gCyl(0.0052, 0.0052, 0.37, 6), wood, [0, 0.061, 0.300], [Math.PI / 2, 0, 0]);
     for (const s of [-1, 1]) addPart(inner, gBox(0.0024, 0.016, 0.056), cord, [s * 0.005, 0.067, 0.172], [0, 0, -s * 0.50]);
     addPart(inner, gCyl(0.007, 0.0055, 0.022, 6), iron, [0, 0.061, 0.488], [Math.PI / 2, 0, 0]); addPart(inner, gCone(0.0115, 0.054, 4), steel, [0, 0.061, 0.522], [Math.PI / 2, Math.PI / 4, 0]);
     inner.rotation.set(Math.PI / 2, 0, 0); g.add(inner);
   } else if (id === 'enemy_halberd' || id === 'npc_halberd') {
     const axeMat = mat(0xd8e0ea, 0.22, 0.88, 0, 0, true), darkSteel = mat(0x5a6270, 0.34, 0.82, 0, 0, true);
     const axeGeo = sharedGeo('halberd_gothic_axe_v4', () => {
-      const sh = new THREE.Shape(), hole = new THREE.Path();
-      sh.moveTo(0.016, -0.095); sh.quadraticCurveTo(0.095, -0.105, 0.175, -0.175);
-      sh.quadraticCurveTo(0.228, -0.030, 0.232, 0.165); sh.quadraticCurveTo(0.115, 0.095, 0.016, 0.092); sh.closePath();
+      const sh = new THREE.Shape(), hole = new THREE.Path(); sh.moveTo(0.016, -0.095); sh.quadraticCurveTo(0.095, -0.105, 0.175, -0.175); sh.quadraticCurveTo(0.228, -0.030, 0.232, 0.165); sh.quadraticCurveTo(0.115, 0.095, 0.016, 0.092); sh.closePath();
       hole.absellipse(0.088, 0.002, 0.022, 0.032, 0, Math.PI * 2, false, 0); sh.holes.push(hole);
-      const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 1 });
-      geo.translate(0, 0, -0.006); geo.rotateX(Math.PI / 2); geo.rotateZ(-Math.PI / 2); return geo;
+      const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 1 }); geo.translate(0, 0, -0.006); geo.rotateX(Math.PI / 2); geo.rotateZ(-Math.PI / 2); return geo;
     });
     const flukeGeo = sharedGeo('halberd_gothic_fluke_v4', () => {
-      const sh = new THREE.Shape();
-      sh.moveTo(-0.016, 0.062); sh.quadraticCurveTo(-0.115, 0.048, -0.178, -0.065); sh.quadraticCurveTo(-0.095, -0.025, -0.016, -0.042); sh.closePath();
-      const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.011, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1 });
-      geo.translate(0, 0, -0.0055); geo.rotateX(Math.PI / 2); geo.rotateZ(-Math.PI / 2); return geo;
+      const sh = new THREE.Shape(); sh.moveTo(-0.016, 0.062); sh.quadraticCurveTo(-0.115, 0.048, -0.178, -0.065); sh.quadraticCurveTo(-0.095, -0.025, -0.016, -0.042); sh.closePath();
+      const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.011, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1 }); geo.translate(0, 0, -0.0055); geo.rotateX(Math.PI / 2); geo.rotateZ(-Math.PI / 2); return geo;
     });
-    addPart(g, gCyl(0.018, 0.022, 1.98, 8), wood, [0, 0, -0.03], [Math.PI / 2, 0, 0]); addPart(g, gCone(0.019, 0.08, 6), iron, [0, 0, -1.04], [-Math.PI / 2, 0, 0]);
-    addPart(g, gBox(0.036, 0.046, 0.24), darkSteel, [0, 0, 0.84]);
+    addPart(g, gCyl(0.018, 0.022, 1.98, 8), wood, [0, 0, -0.03], [Math.PI / 2, 0, 0]); addPart(g, gCone(0.019, 0.08, 6), iron, [0, 0, -1.04], [-Math.PI / 2, 0, 0]); addPart(g, gBox(0.036, 0.046, 0.24), darkSteel, [0, 0, 0.84]);
     for (const s of [-1, 1]) { addPart(g, gBox(0.024, 0.008, 0.34), iron, [0, s * 0.021, 0.62]); for (const rz of [0.52, 0.62, 0.72]) addPart(g, gSph(0.0055, 5, 4), brass, [0, s * 0.026, rz]); }
     addPart(g, gCyl(0.032, 0.040, 0.062, 8), mat(0xa81c22, 0.84, 0.04), [0, 0, 0.70], [Math.PI / 2, 0, 0]); addPart(g, gCyl(0.028, 0.024, 0.038, 8), brass, [0, 0, 0.945], [Math.PI / 2, 0, 0]);
     addPart(g, buildDiamondBladeGeo(0.38, 0.040, 0.012, 0.020, 0.42), steel, [0, 0, 0.95]); addPart(g, axeGeo, axeMat, [0, 0, 0.85]); addPart(g, flukeGeo, darkSteel, [0, 0, 0.85]);
   } else if (id === 'enemy_pickaxe') {
-    addPart(g, gCyl(0.018, 0.022, 0.94, 8), wood, [0, 0, 0.24], [Math.PI / 2, 0, 0]); addPart(g, gCyl(0.022, 0.022, 0.18, 8), darkWood, [0, 0, -0.02], [Math.PI / 2, 0, 0]);
-    addPart(g, gBox(0.046, 0.072, 0.076), iron, [0, 0, 0.68]);
-    const pickGeo = sharedGeo('pickaxe_arc_v2', () => buildTaperedCurveGeo([
-      new THREE.Vector3(0, -0.27, 0.59), new THREE.Vector3(0, -0.14, 0.66), new THREE.Vector3(0, 0, 0.68), new THREE.Vector3(0, 0.14, 0.66), new THREE.Vector3(0, 0.27, 0.59),
-    ], [0.004, 0.017, 0.024, 0.017, 0.004], 18, 6));
-    addPart(g, pickGeo, steel);
+    addPart(g, gCyl(0.018, 0.022, 0.94, 8), wood, [0, 0, 0.24], [Math.PI / 2, 0, 0]); addPart(g, gCyl(0.022, 0.022, 0.18, 8), darkWood, [0, 0, -0.02], [Math.PI / 2, 0, 0]); addPart(g, gBox(0.046, 0.072, 0.076), iron, [0, 0, 0.68]);
+    addPart(g, sharedGeo('pickaxe_arc_v2', () => buildTaperedCurveGeo([new THREE.Vector3(0, -0.27, 0.59), new THREE.Vector3(0, -0.14, 0.66), new THREE.Vector3(0, 0, 0.68), new THREE.Vector3(0, 0.14, 0.66), new THREE.Vector3(0, 0.27, 0.59)], [0.004, 0.017, 0.024, 0.017, 0.004], 18, 6)), steel);
   } else if (id === 'enemy_torch') {
-    addPart(g, gCyl(0.022, 0.017, 0.62, 8), darkWood, [0, 0, 0.16], [Math.PI / 2, 0, 0]);
-    addPart(g, gTor(0.056, 0.007, 5, 10), iron, [0, 0, 0.52]); addPart(g, gTor(0.038, 0.006, 5, 10), iron, [0, 0, 0.42]);
+    addPart(g, gCyl(0.022, 0.017, 0.62, 8), darkWood, [0, 0, 0.16], [Math.PI / 2, 0, 0]); addPart(g, gTor(0.056, 0.007, 5, 10), iron, [0, 0, 0.52]); addPart(g, gTor(0.038, 0.006, 5, 10), iron, [0, 0, 0.42]);
     for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2; addPart(g, gCyl(0.005, 0.005, 0.14, 5), iron, [Math.cos(a) * 0.048, Math.sin(a) * 0.048, 0.48], [Math.PI / 2, 0, 0]); }
-    addPart(g, gOct(0.068, 1), mat(0xff8c1a, 0.18, 0, 0xff5a00, 2.3), [0, 0, 0.52], [0, 0, 0], [0.85, 0.85, 1.45]);
-    addPart(g, gOct(0.042, 0), mat(0xffe066, 0.1, 0, 0xffc424, 2.6), [0, 0, 0.58], [0, 0, 0], [0.7, 0.7, 1.5]);
+    addPart(g, gOct(0.068, 1), mat(0xff8c1a, 0.18, 0, 0xff5a00, 2.3), [0, 0, 0.52], [0, 0, 0], [0.85, 0.85, 1.45]); addPart(g, gOct(0.042, 0), mat(0xffe066, 0.1, 0, 0xffc424, 2.6), [0, 0, 0.58], [0, 0, 0], [0.7, 0.7, 1.5]);
   } else if (id === 'npc_crook') {
     addPart(g, gCyl(0.017, 0.021, 1.84, 8), wood, [0, 0, -0.04], [Math.PI / 2, 0, 0]); addPart(g, gCyl(0.022, 0.022, 0.18, 8), darkWood, [0, 0, 0.0], [Math.PI / 2, 0, 0]);
-    const crookGeo = sharedGeo('npc_crook_arc', () => { const tg = new THREE.TorusGeometry(0.100, 0.015, 7, 14, Math.PI * 1.32); tg.rotateZ(-Math.PI * 0.52); tg.rotateY(-Math.PI / 2); return tg; });
-    addPart(g, crookGeo, wood, [0, -0.085, 0.90]); addPart(g, gSph(0.020, 6, 6), brass, [0, -0.025, 0.84]);
+    addPart(g, sharedGeo('npc_crook_arc', () => { const tg = new THREE.TorusGeometry(0.100, 0.015, 7, 14, Math.PI * 1.32); tg.rotateZ(-Math.PI * 0.52); tg.rotateY(-Math.PI / 2); return tg; }), wood, [0, -0.085, 0.90]); addPart(g, gSph(0.020, 6, 6), brass, [0, -0.025, 0.84]);
   } else if (id === 'npc_hammer') {
-    const hm = new THREE.Group(); hm.rotation.x = 0.64;
-    addPart(hm, gCyl(0.017, 0.020, 0.50, 8), wood, [0, 0, 0.19], [Math.PI / 2, 0, 0]); addPart(hm, gCyl(0.021, 0.022, 0.16, 8), darkWood, [0, 0, 0.01], [Math.PI / 2, 0, 0]);
-    addPart(hm, gBox(0.066, 0.132, 0.072), iron, [0, 0, 0.40]); addPart(hm, gBox(0.062, 0.026, 0.068), steel, [0, -0.078, 0.40]);
-    addPart(hm, gBox(0.060, 0.068, 0.026), iron, [0, 0.088, 0.40]); addPart(hm, gBox(0.058, 0.018, 0.016), steel, [0, 0.128, 0.40]);
-    addPart(hm, gBox(0.022, 0.032, 0.014), brass, [0, 0, 0.440]); g.add(hm);
+    const hm = new THREE.Group(); hm.rotation.x = 0.64; addPart(hm, gCyl(0.017, 0.020, 0.50, 8), wood, [0, 0, 0.19], [Math.PI / 2, 0, 0]); addPart(hm, gCyl(0.021, 0.022, 0.16, 8), darkWood, [0, 0, 0.01], [Math.PI / 2, 0, 0]);
+    addPart(hm, gBox(0.066, 0.132, 0.072), iron, [0, 0, 0.40]); addPart(hm, gBox(0.062, 0.026, 0.068), steel, [0, -0.078, 0.40]); addPart(hm, gBox(0.060, 0.068, 0.026), iron, [0, 0.088, 0.40]);
+    addPart(hm, gBox(0.058, 0.018, 0.016), steel, [0, 0.128, 0.40]); addPart(hm, gBox(0.022, 0.032, 0.014), brass, [0, 0, 0.440]); g.add(hm);
   } else if (id === 'npc_lute') {
-    const spruce = mat(0xd8b47c, 0.72, 0.04);
-    addPart(g, gSph(0.132, 14, 10), wood, [0, 0, -0.022], [0, 0, 0], [1.18, 0.94, 0.50]); addPart(g, gBox(0.024, 0.055, 0.020), darkWood, [-0.152, 0, 0.015]);
-    addPart(g, gCyl(0.122, 0.122, 0.012, 16), spruce, [0, 0, 0.038], [Math.PI / 2, 0, 0], [1.16, 1, 0.92]);
-    addPart(g, gCyl(0.038, 0.038, 0.015, 14), mat(0x24150c, 0.92, 0), [0.018, 0, 0.040], [Math.PI / 2, 0, 0]); addPart(g, gTor(0.039, 0.0045, 5, 14), brass, [0.018, 0, 0.045]);
-    addPart(g, gBox(0.016, 0.078, 0.014), darkWood, [-0.082, 0, 0.046]); addPart(g, gBox(0.32, 0.038, 0.020), wood, [0.27, 0, 0.028]);
-    addPart(g, gBox(0.33, 0.040, 0.007), darkWood, [0.26, 0, 0.040]); addPart(g, gBox(0.008, 0.040, 0.010), mat(0xefe6d0, 0.75, 0.04), [0.425, 0, 0.043]);
-    addPart(g, gBox(0.125, 0.036, 0.022), wood, [0.472, 0, 0.002], [0, 0.68, 0]);
+    const spruce = mat(0xd8b47c, 0.72, 0.04); addPart(g, gSph(0.132, 14, 10), wood, [0, 0, -0.022], [0, 0, 0], [1.18, 0.94, 0.50]); addPart(g, gBox(0.024, 0.055, 0.020), darkWood, [-0.152, 0, 0.015]);
+    addPart(g, gCyl(0.122, 0.122, 0.012, 16), spruce, [0, 0, 0.038], [Math.PI / 2, 0, 0], [1.16, 1, 0.92]); addPart(g, gCyl(0.038, 0.038, 0.015, 14), mat(0x24150c, 0.92, 0), [0.018, 0, 0.040], [Math.PI / 2, 0, 0]);
+    addPart(g, gTor(0.039, 0.0045, 5, 14), brass, [0.018, 0, 0.045]); addPart(g, gBox(0.016, 0.078, 0.014), darkWood, [-0.082, 0, 0.046]); addPart(g, gBox(0.32, 0.038, 0.020), wood, [0.27, 0, 0.028]);
+    addPart(g, gBox(0.33, 0.040, 0.007), darkWood, [0.26, 0, 0.040]); addPart(g, gBox(0.008, 0.040, 0.010), mat(0xefe6d0, 0.75, 0.04), [0.425, 0, 0.043]); addPart(g, gBox(0.125, 0.036, 0.022), wood, [0.472, 0, 0.002], [0, 0.68, 0]);
     for (let i = 0; i < 3; i++) addPart(g, gCyl(0.004, 0.004, 0.056, 5), darkWood, [0.455 + i * 0.022, 0, 0.002 - i * 0.018]);
     for (const sy of [-0.015, -0.005, 0.005, 0.015]) addPart(g, gCyl(0.0018, 0.0018, 0.505, 4), brass, [0.172, sy, 0.047], [0, 0, Math.PI / 2]);
   } else if (id === 'npc_tankard') {
-    // Handle bar passes right through (0, 0.002, 0) inside closed fist; mug cylinder & foam run strictly along +Z (vertical when forearm is forward)
-    addPart(g, gCyl(0.0085, 0.0085, 0.082, 7), brass, [0, 0.002, 0], [Math.PI / 2, 0, 0]);
-    addPart(g, gBox(0.014, 0.038, 0.013), brass, [0, -0.017, 0.038]); addPart(g, gBox(0.014, 0.038, 0.013), brass, [0, -0.017, -0.038]);
-    addPart(g, gCyl(0.064, 0.072, 0.172, 12), wood, [0, -0.086, 0], [Math.PI / 2, 0, 0]);
-    addPart(g, gTor(0.067, 0.007, 6, 14), brass, [0, -0.086, 0.050]); addPart(g, gTor(0.072, 0.007, 6, 14), brass, [0, -0.086, -0.054]);
+    addPart(g, gCyl(0.0085, 0.0085, 0.082, 7), brass, [0, 0.002, 0], [Math.PI / 2, 0, 0]); addPart(g, gBox(0.014, 0.038, 0.013), brass, [0, -0.017, 0.038]); addPart(g, gBox(0.014, 0.038, 0.013), brass, [0, -0.017, -0.038]);
+    addPart(g, gCyl(0.064, 0.072, 0.172, 12), wood, [0, -0.086, 0], [Math.PI / 2, 0, 0]); addPart(g, gTor(0.067, 0.007, 6, 14), brass, [0, -0.086, 0.050]); addPart(g, gTor(0.072, 0.007, 6, 14), brass, [0, -0.086, -0.054]);
     addPart(g, gSph(0.060, 10, 7), mat(0xf4ecd8, 0.92, 0.02), [0, -0.086, 0.086], [0, 0, 0], [1, 1, 0.42]); addPart(g, gSph(0.018, 6, 5), mat(0xf4ecd8, 0.92, 0.02), [0.048, -0.086, 0.072]);
   } else if (id === 'npc_tome') {
-    const tome = new THREE.Group();
-    addPart(tome, gBox(0.050, 0.19, 0.24), mat(0x5c1a1c, 0.78, 0.08)); addPart(tome, gBox(0.042, 0.165, 0.215), mat(0xede2c8, 0.90, 0.02), [0, -0.012, 0]);
-    addPart(tome, gBox(0.056, 0.022, 0.040), brass, [0, -0.090, 0]); addPart(tome, gBox(0.005, 0.016, 0.105), brass, [-0.0265, 0.006, 0]);
-    addPart(tome, gBox(0.005, 0.068, 0.016), brass, [-0.0265, 0.006, 0.018]); tome.position.set(0.048, 0.143, 0.031); tome.rotation.set(-1.384, 0.964, 1.665); g.add(tome);
+    const tome = new THREE.Group(); addPart(tome, gBox(0.050, 0.19, 0.24), mat(0x5c1a1c, 0.78, 0.08)); addPart(tome, gBox(0.042, 0.165, 0.215), mat(0xede2c8, 0.90, 0.02), [0, -0.012, 0]);
+    addPart(tome, gBox(0.056, 0.022, 0.040), brass, [0, -0.090, 0]); addPart(tome, gBox(0.005, 0.016, 0.105), brass, [-0.0265, 0.006, 0]); addPart(tome, gBox(0.005, 0.068, 0.016), brass, [-0.0265, 0.006, 0.018]); tome.position.set(0.048, 0.143, 0.031); tome.rotation.set(-1.384, 0.964, 1.665); g.add(tome);
   } else if (id === 'boss_crook') {
-    const briar = mat(0x282224, 0.72, 0.42), ember = mat(0xff8c24, 0.18, 0.1, 0xff5a1a, 2.3);
-    addPart(g, gCyl(0.026, 0.034, 2.18, 8), briar, [0, 0, 0.11], [Math.PI / 2, 0, 0]);
-    const bCrookGeo = sharedGeo('boss_crook_arc', () => { const tg = new THREE.TorusGeometry(0.18, 0.024, 7, 16, Math.PI * 1.40); tg.rotateZ(-Math.PI * 0.50); tg.rotateY(-Math.PI / 2); return tg; });
-    addPart(g, bCrookGeo, briar, [0, -0.14, 1.24]); addPart(g, gTor(0.098, 0.010, 5, 12), iron, [0, -0.15, 1.22]);
-    addPart(g, gTor(0.098, 0.010, 5, 12), iron, [0, -0.15, 1.22], [0, Math.PI / 2, 0]); addPart(g, gOct(0.072, 0), ember, [0, -0.15, 1.22]);
+    const briar = mat(0x282224, 0.72, 0.42), ember = mat(0xff8c24, 0.18, 0.1, 0xff5a1a, 2.3); addPart(g, gCyl(0.026, 0.034, 2.18, 8), briar, [0, 0, 0.11], [Math.PI / 2, 0, 0]);
+    addPart(g, sharedGeo('boss_crook_arc', () => { const tg = new THREE.TorusGeometry(0.18, 0.024, 7, 16, Math.PI * 1.40); tg.rotateZ(-Math.PI * 0.50); tg.rotateY(-Math.PI / 2); return tg; }), briar, [0, -0.14, 1.24]);
+    addPart(g, gTor(0.098, 0.010, 5, 12), iron, [0, -0.15, 1.22]); addPart(g, gTor(0.098, 0.010, 5, 12), iron, [0, -0.15, 1.22], [0, Math.PI / 2, 0]); addPart(g, gOct(0.072, 0), ember, [0, -0.15, 1.22]);
   }
   return g;
 }

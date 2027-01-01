@@ -237,7 +237,7 @@ export interface GameState {
   defeatedEnemyKeys: string[]; openedChestKeys: string[]; collectedPickupKeys: string[];
   lootContainers: Record<string, LootContainerState>; activeLootKey: string | null;
   unlockedBooks: string[]; discoveredClues: string[]; moralFlags: Record<string, string>;
-  questProgress: Record<string, QuestProgress>;
+  questProgress: Record<string, QuestProgress>; seenDialogueNodes: Record<string, string[]>; questNotes: Record<string, string>;
   inquisitionSuspicion: number; ostalTrust: Record<OstalId, number>;
   professions: Record<ProfessionId, ProfessionProgress>; timeOfDayHours: number;
   activeDialogueId: string | null; activeDialogueNodeId: string | null; activeShopId: ShopId | null; activeWell: WellTarget | null;

@@ -1132,6 +1132,12 @@ try {
       'Common\nDrag to satchel or equipment slot, or click Take',
       '📦 Iron-Bound Strongbox (Empty)',
       '💬 Father Bernard Clergue — Click to Speak',
+      '💬 Recalled Testimony (2)',
+      'No spoken testimony recorded yet — speak with folk nearby to gather leads.',
+      '✒️ Field Notes',
+      '✓ Saved in chronicle',
+      'Write your own clues, names, directions, or reminders…',
+      'You have already logged these posted contracts — review the recalled testimony & your notes below:',
     ];
     for (const lang of ['enm', 'oci']) {
       for (const s of uiTooltipChecks) {
@@ -1245,6 +1251,51 @@ try {
     assert.deepEqual(gameStore.state.settings.uiLayout.windows, {});
     gameStore.closeModal();
     assert.deepEqual(gameStore.state.openWindows, []);
+  });
+
+  // 27. Journal hides undiscovered quests, recalls relevant NPC testimony (en/enm/oci) & persists player quest notes
+  check('Journal hides undiscovered quests, recalls spoken NPC testimony in all languages & persists player Field Notes', () => {
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+    const discoveredStart = Object.keys(gameStore.state.questProgress);
+    assert.deepEqual(discoveredStart, ['mq_01_mountain_road'], 'New game should only have initial quest discovered');
+    const bernardRecalls = questSystem.getQuestRecalls('mq_01_mountain_road');
+    assert.equal(bernardRecalls.length, 1, 'Initial quest should recall Father Bernard opening words');
+    assert.ok(bernardRecalls[0].speaker.includes('Bernard') && bernardRecalls[0].lines[0].includes('Valfoix'));
+    assert.deepEqual(questSystem.getQuestRecalls('mq_02_shepherd_stone'), [], 'Undiscovered quest should have no heard testimony yet');
+
+    // Speaking with Pierre Maury activates Wolves of the High Pass & records his testimony across choices
+    dialogueSystem.openDialogue('dlg_pierre_shepherd');
+    questSystem.activateQuest('mq_02_shepherd_stone');
+    dialogueSystem.selectChoice(0);
+    dialogueSystem.closeDialogue();
+    const pierreRecalls = questSystem.getQuestRecalls('mq_02_shepherd_stone');
+    assert.equal(pierreRecalls.length, 1);
+    assert.ok(pierreRecalls[0].lines.length >= 2, 'Multiple visited dialogue nodes should be recalled for Pierre');
+
+    // Testimony recalls localize cleanly into c. 1300 Middle English & Occitan
+    const enText = pierreRecalls[0].lines[0];
+    gameStore.setLanguage('enm');
+    assert.notEqual(questSystem.getQuestRecalls('mq_02_shepherd_stone')[0].lines[0], enText, 'Recalled NPC testimony must localize in enm');
+    gameStore.setLanguage('oci');
+    assert.notEqual(questSystem.getQuestRecalls('mq_02_shepherd_stone')[0].lines[0], enText, 'Recalled NPC testimony must localize in oci');
+    gameStore.setLanguage('en');
+
+    // Bounty board seeds petitioners' pleas so posted contracts have authentic recalled words
+    questSystem.collectBountyBoard();
+    assert.ok(questSystem.getQuestRecalls('mq_04_weeping_ford').length >= 1, 'Bounty board quest should recall Gaston testimony');
+    assert.ok(questSystem.getQuestRecalls('sq_01_herbs_for_winter').length >= 1, 'Bounty board herb quest should recall Beatrice testimony');
+    assert.ok(questSystem.getQuestRecalls('sq_02_gastons_cask').length >= 1, 'Bounty board cask quest should recall Gaston testimony');
+
+    // Per-quest player notes persist verbatim across save/load and JSON export/import
+    const noteText = 'Meet Pierre sheepfold NW; watch for wolves & silver key';
+    gameStore.setQuestNote('mq_02_shepherd_stone', noteText);
+    assert.equal(gameStore.state.questNotes.mq_02_shepherd_stone, noteText);
+    const json = gameStore.exportSaveJson();
+    gameStore.resetNewGame(['knight', 'mage', 'ranger']);
+    assert.equal(gameStore.state.questNotes.mq_02_shepherd_stone, undefined);
+    assert.equal(gameStore.importSaveJson(json), true);
+    assert.equal(gameStore.state.questNotes.mq_02_shepherd_stone, noteText, 'Quest notes must persist across save/import');
+    assert.ok((gameStore.state.seenDialogueNodes.dlg_pierre_shepherd?.length ?? 0) >= 2, 'Seen dialogue nodes must persist across save/import');
   });
 
   console.log(`  Summary: ${passed} systems & data regression tests passed.`);

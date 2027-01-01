@@ -1,9 +1,29 @@
 import { eventBus } from '../core/eventBus';
 import { gameStore } from '../core/gameState';
-import type { QuestDef, StoryData } from '../core/types';
+import { trDialogueView } from '../core/i18n';
+import type { DialogueTree, QuestDef, StoryData } from '../core/types';
 import { audioSystem } from './AudioSystem';
 
 export const BOUNTY_BOARD_QUEST_IDS = ['mq_04_weeping_ford', 'sq_01_herbs_for_winter', 'sq_02_gastons_cask'] as const;
+
+export interface QuestRecallEntry { dlgId: string; speaker: string; location: string; lines: string[]; }
+
+const QUEST_DIALOGUE_LINKS: Record<string, Array<{ dlgId: string; nodes?: string[] }>> = {
+  mq_01_mountain_road: [{ dlgId: 'dlg_bernard_act1' }, { dlgId: 'dlg_caravan_peddler', nodes: ['n1', 'n_ambush', 'n_rogue'] }, { dlgId: 'dlg_guard_arnaud', nodes: ['n1', 'n_pass', 'end_enter'] }],
+  mq_02_shepherd_stone: [{ dlgId: 'dlg_pierre_shepherd' }, { dlgId: 'dlg_alpine_shepherd' }],
+  mq_03_blighted_mill: [{ dlgId: 'dlg_gaston_tavern', nodes: ['n_bounties'] }, { dlgId: 'dlg_millers_wife' }, { dlgId: 'dlg_apothecary', nodes: ['n_science'] }],
+  mq_04_weeping_ford: [{ dlgId: 'dlg_guard_arnaud', nodes: ['n_watch'] }, { dlgId: 'dlg_gaston_tavern', nodes: ['n_bounties'] }, { dlgId: 'dlg_river_ferryman' }],
+  mq_05_silver_mines: [{ dlgId: 'dlg_blacksmith_guilhem' }],
+  mq_06_sunken_abbey: [{ dlgId: 'dlg_inquisitor_matthieu', nodes: ['n1', 'n_why', 'n_oath'] }, { dlgId: 'dlg_gaston_tavern', nodes: ['n_inquisitor'] }],
+  mq_07_beacon_ridge: [{ dlgId: 'dlg_pierre_shepherd', nodes: ['n_dogs'] }, { dlgId: 'dlg_bard_troubadour', nodes: ['n_song', 'n_verse', 'n_gossip'] }, { dlgId: 'dlg_arnaud_sicre_spy', nodes: ['n2'] }, { dlgId: 'dlg_corvin_watchtower' }],
+  mq_08_hollow_shepherd: [{ dlgId: 'dlg_corvin_watchtower', nodes: ['n1', 'n_betrayal'] }, { dlgId: 'dlg_beatrice_herbalist', nodes: ['n_ledger', 'end_proof'] }, { dlgId: 'dlg_inquisitor_matthieu', nodes: ['n_alliance'] }, { dlgId: 'dlg_bernard_climax' }, { dlgId: 'dlg_hollow_shepherd' }],
+  sq_01_herbs_for_winter: [{ dlgId: 'dlg_beatrice_herbalist', nodes: ['n1', 'n_thief', 'end_side'] }, { dlgId: 'dlg_apothecary', nodes: ['n_herbs'] }],
+  sq_02_gastons_cask: [{ dlgId: 'dlg_gaston_tavern', nodes: ['n1', 'n_wagon'] }, { dlgId: 'dlg_caravan_peddler', nodes: ['n_ambush', 'n_rogue'] }],
+  sq_03_carnesses_vigil: [{ dlgId: 'dlg_carnesses_vigil' }, { dlgId: 'dlg_grazide_lizier', nodes: ['n0', 'n1'] }],
+  sq_04_consolamentum_dawn: [{ dlgId: 'dlg_grazide_lizier', nodes: ['n2'] }, { dlgId: 'dlg_prades_tavernier', nodes: ['n0', 'n1'] }, { dlgId: 'dlg_belibaste_parfait' }],
+  sq_05_sicre_cipher: [{ dlgId: 'dlg_bernard_bailiff' }, { dlgId: 'dlg_arnaud_sicre_spy' }],
+  sq_06_montsegur_flame: [{ dlgId: 'dlg_prades_tavernier', nodes: ['n0'] }, { dlgId: 'dlg_belibaste_parfait', nodes: ['n0', 'n1'] }],
+};
 
 const REGION_QUEST_MAP: Record<string, string> = {
   shepherd_passes: 'mq_02_shepherd_stone', dungeon_pass_cavern: 'mq_02_shepherd_stone',
@@ -33,9 +53,11 @@ const DLG_SIMPLE_TRIGGERS: Record<string, [string, number]> = {
 
 export class QuestSystem {
   private quests: QuestDef[] = [];
+  private dialogueMap = new Map<string, DialogueTree>();
 
   public init(story: StoryData): void {
     this.quests = story.quests;
+    this.dialogueMap = new Map(story.dialogues.map((d) => [d.id, d]));
     if (!gameStore.state.questProgress.mq_01_mountain_road) {
       gameStore.state.questProgress.mq_01_mountain_road = { status: 'active', completedObjectives: [] };
     }
@@ -140,9 +162,32 @@ export class QuestSystem {
 
   public getAllQuests(): QuestDef[] { return this.quests; }
 
+  public getQuestRecalls(questId: string): QuestRecallEntry[] {
+    const links = QUEST_DIALOGUE_LINKS[questId] ?? [], seen = gameStore.state.seenDialogueNodes ?? {}, out: QuestRecallEntry[] = [];
+    for (const link of links) {
+      const tree = this.dialogueMap.get(link.dlgId), heard = seen[link.dlgId];
+      if (!tree || !heard?.length) continue;
+      const allow = link.nodes ? new Set(link.nodes) : null;
+      const matchedIds = heard.filter((nid) => (!allow || allow.has(nid)) && Boolean(tree.nodes[nid]));
+      if (!matchedIds.length) continue;
+      let speaker = tree.npcName, location = tree.location;
+      const lines: string[] = [];
+      for (const nid of matchedIds) {
+        const view = trDialogueView(tree, nid, tree.nodes[nid]);
+        speaker = view.npcName; location = view.treeLocation;
+        if (view.text && !lines.includes(view.text)) lines.push(view.text);
+      }
+      if (lines.length) out.push({ dlgId: link.dlgId, speaker, location, lines });
+    }
+    return out;
+  }
+
   public collectBountyBoard(): { addedIds: string[]; allBoardIds: string[] } {
     const addedIds: string[] = [];
     for (const qid of BOUNTY_BOARD_QUEST_IDS) if (this.activateQuest(qid, true)) addedIds.push(qid);
+    gameStore.recordDialogueNode('dlg_gaston_tavern', 'n_bounties');
+    gameStore.recordDialogueNode('dlg_gaston_tavern', 'n_wagon');
+    gameStore.recordDialogueNode('dlg_beatrice_herbalist', 'end_side');
     if (addedIds.length > 0) gameStore.emitChange();
     return { addedIds, allBoardIds: [...BOUNTY_BOARD_QUEST_IDS] };
   }

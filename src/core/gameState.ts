@@ -191,6 +191,7 @@ export function createInitialState(selectedClasses: HeroClassId[] = ['knight', '
     unlockedBooks: ['book_01_parish_register', 'book_13_hearth_craft'],
     discoveredClues: ['Thirty-nine hearths burn in Montaillou, yet the Parish Register lists forty.'],
     moralFlags: {}, questProgress: { mq_01_mountain_road: { status: 'active', completedObjectives: [] } },
+    seenDialogueNodes: { dlg_bernard_act1: ['n1'] }, questNotes: {},
     inquisitionSuspicion: 12,
     ostalTrust: { maury: 25, planissoles: 20, clergue: 15, lizier: 15, authie: 10 },
     professions: {
@@ -272,6 +273,8 @@ class GameStateStore {
       openedChestKeys: isLegacyMap ? [] : (parsed.openedChestKeys ?? []),
       zone: isLegacyMap && (!parsed.zone || parsed.zone === 'overworld' || String(parsed.zone).startsWith('int_')) ? 'overworld' : (parsed.zone ?? 'overworld'),
       bagSlots: Array.isArray(parsed.bagSlots) ? parsed.bagSlots : [],
+      seenDialogueNodes: parsed.seenDialogueNodes && typeof parsed.seenDialogueNodes === 'object' ? parsed.seenDialogueNodes : { dlg_bernard_act1: ['n1'] },
+      questNotes: parsed.questNotes && typeof parsed.questNotes === 'object' ? parsed.questNotes : {},
       inquisitionSuspicion: typeof parsed.inquisitionSuspicion === 'number' ? parsed.inquisitionSuspicion : base.inquisitionSuspicion,
       ostalTrust: { ...base.ostalTrust, ...(parsed.ostalTrust ?? {}) },
       professions: { ...base.professions, ...(parsed.professions ?? {}) },
@@ -849,6 +852,16 @@ class GameStateStore {
     eventBus.emit('book:unlocked', { bookId }); this.emitChange();
   }
   public addClue(clueText: string): void { if (!clueText || this.state.discoveredClues.includes(clueText)) return; this.state.discoveredClues.push(clueText); this.notifyToast(`🔍 New Clue: ${clueText.slice(0, 68)}`, 'clue'); this.emitChange(); }
+  public recordDialogueNode(dialogueId: string, nodeId: string): void {
+    if (!dialogueId || !nodeId) return;
+    const arr = (this.state.seenDialogueNodes[dialogueId] ??= []);
+    if (!arr.includes(nodeId)) arr.push(nodeId);
+  }
+  public setQuestNote(questId: string, note: string): void {
+    if (!questId) return;
+    const clean = note.slice(0, 2000);
+    if (clean) this.state.questNotes[questId] = clean; else delete this.state.questNotes[questId];
+  }
   public isCryptUnlocked(): boolean { return this.state.cleansedHearths.length >= 7; }
   public cleanseHearth(hearthNumber: number): void {
     if (this.state.cleansedHearths.includes(hearthNumber)) return;
