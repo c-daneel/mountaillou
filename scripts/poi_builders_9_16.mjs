@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import {
-  PAL, hash, addKarstRock, addCoursedMasonryBox, addRadialArch,
+  PAL, hash, hexToLinRgb, addKarstRock, addCoursedMasonryBox, addRadialArch,
   addSlateGableRoof, addHippedSlateRoof, addConicalSlateRoof,
   addSpokedWheel, addCooperedBarrel, addBurlapSack, addDove,
   addLogPile, addIronLantern, addCandlestick, addSmallWindow,
@@ -302,58 +302,111 @@ export const POI_BUILDERS_9_16 = {
     b.boxY(1.64, 0.0, 0.06, 1.22, PAL.oakDark, 0, 0);
     for (let p = -3; p <= 3; p++) b.boxY(1.56, 0.035, 0.095, 0.145, p % 2 ? PAL.oakMid : PAL.oakLight, 0, p * 0.165);
 
-    // Timber-framed board partition walls (back, left, right, overhead cross-joists — zero coplanar overlap!)
+    // Timber-framed board partition walls (back, left, right) + front corner posts + overhead cross-plates (zero coplanar overlap!)
     b.boxY(1.52, 0.032, 2.02, 0.12, PAL.oakDark, 0, -0.52);
-    b.boxY(0.12, 0.032, 1.96, 0.90, PAL.oakDark, -0.74, -0.02);
-    b.boxY(0.12, 0.032, 1.96, 0.90, PAL.oakDark, 0.74, -0.02);
-    // Internal vertical framing posts + overhead timber cross-beams (joists tucked >= 20mm below wall tops!)
-    b.boxY(0.11, 0.032, 2.06, 0.11, PAL.oakMid, -0.04, 0.42);
+    b.boxY(0.12, 0.032, 1.96, 0.76, PAL.oakDark, -0.74, -0.06); // z=-0.44..+0.32 (>=20mm clear of back wall & front post!)
+    b.boxY(0.12, 0.032, 1.96, 0.76, PAL.oakDark, 0.74, -0.06);
+    b.boxY(0.11, 0.032, 1.98, 0.11, PAL.oakDark, -0.74, 0.42);
+    b.boxY(0.11, 0.032, 1.98, 0.11, PAL.oakDark, 0.74, 0.42);
     b.boxY(1.66, 2.00, 2.14, 0.14, PAL.oakMid, 0, -0.52);
     b.boxY(1.66, 2.00, 2.14, 0.14, PAL.oakMid, 0, 0.42);
-    for (const jx of [-0.64, -0.04, 0.64]) b.boxY(0.095, 1.84, 1.93, 0.76, PAL.oakLight, jx, -0.06);
+    for (const jx of [-0.64, 0.64]) b.boxY(0.095, 1.84, 1.93, 0.76, PAL.oakLight, jx, -0.06);
 
-    // Secret tongue-and-groove plank false-door swung ajar (-38 deg) on wrought-iron strap hinges!
-    const doorAng = -0.66;
-    b.boxY(0.66, 0.035, 1.88, 0.07, PAL.oakMid, 0.34, 0.32, doorAng);
-    for (const hy of [0.46, 1.44]) b.boxY(0.54, hy, hy + 0.045, 0.105, PAL.iron, 0.34, 0.32, doorAng, 'metal');
+    // Center dividing false-wall partition along x=-0.04 separating left hayloft from right Parfait sanctuary!
+    b.boxY(0.075, 0.032, 1.96, 0.15, PAL.oakDark, -0.04, -0.355); // grounded rear hinge jamb strip (z=-0.43..-0.28, >=22mm clear of floorboard -0.2575!)
+    b.boxY(0.11, 0.032, 1.98, 0.11, PAL.oakMid, -0.04, 0.42);     // grounded front latch jamb post (z=0.365..0.475)
+    b.boxY(0.075, 1.66, 1.96, 0.60, PAL.oakDark, -0.04, 0.04);    // doorway lintel header above secret opening (z=-0.26..+0.34)
 
-    // Outer left loft: twine-bound stacked golden hay bales (strictly >= 26mm gap between bales & twines!)
+    // Wrought-iron vertical hinge barrels anchored directly to the rear jamb of the center partition
+    b.cylY(0.018, 0.018, 0.36, 0.50, 7, PAL.iron, -0.095, -0.26, 'metal');
+    b.cylY(0.018, 0.018, 1.26, 1.40, 7, PAL.iron, -0.095, -0.26, 'metal');
+
+    // Secret tongue-and-groove plank & Z-brace door pivoted around its REAL rear hinge pin (-0.095, -0.26), swung ajar into left hayloft!
+    {
+      const doorMat = new THREE.Matrix4().compose(
+        new THREE.Vector3(-0.095, 0, -0.26),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.48, 0)),
+        new THREE.Vector3(1, 1, 1),
+      );
+      const addDoorGeo = (geo, hex, bucket = 'matte', shade = 1) => {
+        geo.applyMatrix4(doorMat);
+        geo.computeVertexNormals();
+        b.buckets[bucket].push({ geo, rgb: hexToLinRgb(hex, shade) });
+      };
+      // 4 distinct vertical oak planks (w=0.054 -> [-0.027..+0.027], y=0.042..1.62 grounded inside floorboards!)
+      const plankBands = [[0.025, 0.140], [0.155, 0.270], [0.285, 0.400], [0.415, 0.530]];
+      plankBands.forEach(([z0, z1], idx) => {
+        const g = new THREE.BoxGeometry(0.054, 1.62 - 0.042, z1 - z0);
+        g.translate(0, (0.042 + 1.62) * 0.5, (z0 + z1) * 0.5);
+        addDoorGeo(g, idx % 2 === 0 ? PAL.oakMid : PAL.oakLight, 'matte', 0.96 + (idx % 2) * 0.06);
+      });
+      // Top & bottom horizontal oak ledgers on inner (+X) sanctuary face ([+0.007..+0.041], >=14mm clear of ±0.027 & strap hinges!)
+      for (const ly of [0.28, 1.42]) {
+        const led = new THREE.BoxGeometry(0.034, 0.085, 0.47);
+        led.translate(0.024, ly, 0.278);
+        addDoorGeo(led, PAL.oakDark);
+      }
+      // Diagonal oak Z-brace between bottom-hinge & top-latch ledgers on inner (+X) face ([+0.007..+0.041])
+      const pA = new THREE.Vector3(0.024, 0.32, 0.07);
+      const pB = new THREE.Vector3(0.024, 1.38, 0.48);
+      const zDir = new THREE.Vector3().subVectors(pB, pA);
+      const zMid = new THREE.Vector3().addVectors(pA, pB).multiplyScalar(0.5);
+      const zBrace = new THREE.BoxGeometry(0.034, zDir.length(), 0.068);
+      zBrace.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(
+        new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), zDir.clone().normalize()),
+      ));
+      zBrace.translate(zMid.x, zMid.y, zMid.z);
+      addDoorGeo(zBrace, PAL.oakDark);
+      // 2 wrought-iron strap hinges on outer (-X) hayloft face ([-0.041..-0.007], >=14mm clear of planks & Z-brace!)
+      for (const hy of [0.43, 1.33]) {
+        const st = new THREE.BoxGeometry(0.034, 0.048, 0.38);
+        st.translate(-0.024, hy, 0.19);
+        addDoorGeo(st, PAL.iron, 'metal');
+      }
+      // Wrought-iron pull-ring handle near latch edge on outer (-X) face
+      const ring = new THREE.TorusGeometry(0.042, 0.011, 6, 12);
+      ring.rotateY(Math.PI * 0.5);
+      ring.translate(-0.048, 0.88, 0.46);
+      addDoorGeo(ring, PAL.iron, 'metal');
+    }
+
+    // Outer left loft: twine-bound stacked golden hay bales tucked against far-left wall (>=140mm clear of open door!)
     for (const [hx, hy0, hy1, hz, ry, col] of [
-      [-0.40, 0.035, 0.40, -0.14, 0.08, PAL.straw[0]],
-      [-0.44, 0.48, 0.82, -0.18, -0.14, PAL.straw[1]],
+      [-0.50, 0.035, 0.40, -0.22, 0.06, PAL.straw[0]],
+      [-0.51, 0.48, 0.82, -0.24, -0.10, PAL.straw[1]],
     ]) {
-      b.boxY(0.54, hy0, hy1, 0.42, col, hx, hz, ry);
+      b.boxY(0.32, hy0, hy1, 0.38, col, hx, hz, ry);
       const ca = Math.cos(ry), sa = Math.sin(ry);
-      for (const tx of [-0.14, 0.14]) {
-        b.boxY(0.028, Math.max(0.035, hy0 - 0.022), hy1 + 0.022, 0.47, PAL.rope, hx + tx * ca, hz - tx * sa, ry);
+      for (const tx of [-0.08, 0.08]) {
+        b.boxY(0.028, Math.max(0.035, hy0 - 0.022), hy1 + 0.022, 0.43, PAL.rope, hx + tx * ca, hz - tx * sa, ry);
       }
     }
-    // Wooden loft ladder (6 rungs) leaned against left front beam (clear of left joist!)
-    b.tubeSegment([-0.55, 0.035, 0.56], [-0.55, 2.08, 0.28], 0.026, 0.026, 6, PAL.oakLight);
-    b.tubeSegment([-0.21, 0.035, 0.56], [-0.21, 2.08, 0.28], 0.026, 0.026, 6, PAL.oakLight);
+    // Wooden loft ladder (6 rungs) leaned against left front beam (>=120mm in front of open door tip!)
+    b.tubeSegment([-0.58, 0.035, 0.56], [-0.58, 2.06, 0.34], 0.026, 0.026, 6, PAL.oakLight);
+    b.tubeSegment([-0.28, 0.035, 0.56], [-0.28, 2.06, 0.34], 0.026, 0.026, 6, PAL.oakLight);
     for (let r = 0; r < 6; r++) {
       const f = (r + 0.7) / 6.5;
-      b.cyl(0.018, 0.018, 0.36, 6, PAL.oakMid, -0.38, 0.035 + f * 2.04, 0.56 - f * 0.28, 0, 0, Math.PI * 0.5);
+      b.cyl(0.018, 0.018, 0.32, 6, PAL.oakMid, -0.43, 0.035 + f * 2.02, 0.56 - f * 0.22, 0, 0, Math.PI * 0.5);
     }
-    // 3-tine wrought-iron pitchfork leaned against hay bales
-    b.tubeSegment([-0.14, 0.34, 0.12], [-0.08, 1.56, -0.22], 0.018, 0.018, 6, PAL.oakLight);
-    b.boxY(0.24, 0.28, 0.33, 0.034, PAL.iron, -0.14, 0.12, 0.2, 'metal');
-    for (const tx of [-0.09, 0, 0.09]) b.cylY(0.008, 0.012, 0.04, 0.29, 5, PAL.iron, -0.14 + tx, 0.12, 'metal');
+    // 3-tine wrought-iron pitchfork leaned against hay bales (clear of open door!)
+    b.tubeSegment([-0.34, 0.34, 0.04], [-0.36, 1.54, -0.26], 0.018, 0.018, 6, PAL.oakLight);
+    b.boxY(0.22, 0.28, 0.33, 0.034, PAL.iron, -0.34, 0.04, 0.2, 'metal');
+    for (const tx of [-0.08, 0, 0.08]) b.cylY(0.008, 0.012, 0.04, 0.29, 5, PAL.iron, -0.34 + tx, 0.04, 'metal');
 
-    // Hidden right Parfait sanctuary: straw bedroll (inset 40mm clear of right wall!) + candle chest + X-frame Gospel lectern
-    b.boxY(0.46, 0.035, 0.22, 0.42, PAL.straw[2], 0.40, -0.24);
-    b.boxY(0.32, 0.035, 0.48, 0.30, PAL.oakDark, 0.50, 0.14);
-    addCandlestick(b, 0.50, 0.455, 0.14, 0.85);
+    // Hidden right Parfait sanctuary (now 100% open & visible from the front cutout!): bedroll + candle chest + Gospel lectern + stool
+    b.boxY(0.46, 0.035, 0.22, 0.40, PAL.straw[2], 0.38, -0.24);
+    b.boxY(0.28, 0.035, 0.48, 0.30, PAL.oakDark, 0.52, 0.12);
+    addCandlestick(b, 0.625, 0.455, 0.12, 0.85);
     // X-frame oak Gospel lectern with open illuminated parchment codex (grounded column reaches 1.02 -> 0 floats!)
-    const lx = 0.22, lz = -0.12;
-    b.boxY(0.42, 0.035, 1.02, 0.26, PAL.oakMid, lx, lz);
-    b.box(0.46, 0.055, 0.36, PAL.oakLight, lx, 0.94, lz, 0, 'matte', 0.36, 0);
-    b.box(0.38, 0.024, 0.26, PAL.leather, lx, 0.995, lz + 0.018, 0, 'matte', 0.36, 0);
-    b.box(0.16, 0.026, 0.24, PAL.parchment, lx - 0.09, 1.032, lz + 0.030, 0, 'matte', 0.36, 0.06);
-    b.box(0.16, 0.026, 0.24, PAL.parchment, lx + 0.09, 1.032, lz + 0.030, 0, 'matte', 0.36, -0.06);
-    b.box(0.08, 0.020, 0.08, PAL.crimson, lx - 0.10, 1.076, lz + 0.015, 0, 'matte', 0.36, 0.06);
+    const lx = 0.20, lz = -0.08;
+    b.boxY(0.38, 0.035, 1.02, 0.26, PAL.oakMid, lx, lz);
+    b.box(0.44, 0.055, 0.34, PAL.oakLight, lx, 0.94, lz, 0, 'matte', 0.36, 0);
+    b.box(0.36, 0.024, 0.25, PAL.leather, lx, 0.995, lz + 0.018, 0, 'matte', 0.36, 0);
+    b.box(0.15, 0.026, 0.23, PAL.parchment, lx - 0.085, 1.032, lz + 0.030, 0, 'matte', 0.36, 0.06);
+    b.box(0.15, 0.026, 0.23, PAL.parchment, lx + 0.085, 1.032, lz + 0.030, 0, 'matte', 0.36, -0.06);
+    b.box(0.08, 0.020, 0.08, PAL.crimson, lx - 0.095, 1.076, lz + 0.015, 0, 'matte', 0.36, 0.06);
     // 3-legged turned wooden stool
-    const sx = 0.18, sz = 0.28;
+    const sx = 0.34, sz = 0.32;
     b.cylY(0.16, 0.16, 0.38, 0.44, 10, PAL.oakLight, sx, sz);
     for (let k = 0; k < 3; k++) {
       const a = (k / 3) * Math.PI * 2;
