@@ -165,15 +165,13 @@ export class UIManager {
       map: (c) => this.modalsView.renderWorldMap(c), shop: (c) => this.modalsView.renderShop(c),
       camp: (c) => this.modalsView.renderCamp(c, () => this.explorationCtrl.tryTriggerContextualBanter(undefined, true)),
     };
+    const scrollSels = ['.modal-body', '.rpg-satchel-pane', '.rpg-loadout-pane', '.loot-container-pane'];
     for (const id of visibleWins) {
       const contentEl = this.workspace.getOrCreateWindow(id);
       if (this.workspace.isInteractingWindow(id)) continue;
-      const savedScroll = contentEl.querySelector<HTMLElement>('.modal-body')?.scrollTop ?? 0;
+      const savedScrolls = id !== 'settings' ? scrollSels.map((s) => contentEl.querySelector<HTMLElement>(s)?.scrollTop ?? 0) : [];
       winRenderers[id](contentEl);
-      if (id !== 'settings' && savedScroll > 0) {
-        const nextScrollEl = contentEl.querySelector<HTMLElement>('.modal-body');
-        if (nextScrollEl) nextScrollEl.scrollTop = savedScroll;
-      }
+      if (id !== 'settings') scrollSels.forEach((s, i) => { if (savedScrolls[i] > 0) { const el = contentEl.querySelector<HTMLElement>(s); if (el) el.scrollTop = savedScrolls[i]; } });
     }
     this.workspace.syncWindows(visibleWins, blockingModal !== 'none');
     const blockMap: Record<string, () => void> = {

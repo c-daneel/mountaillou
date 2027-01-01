@@ -175,6 +175,7 @@ export class WorkspaceLayoutManager {
       mw.collapseBtn.textContent = saved?.collapsed ? '▸' : '▾';
       mw.dockBadgeEl.textContent = dock === 'center' ? '' : dock === 'float' ? trText('Float') : trText(dock.replace('-', ' '));
       mw.titleEl.textContent = trText(WINDOW_SPECS[id].title);
+      localizeDom(mw.shell.querySelector('.wm-title-actions'));
       if (isTop && !hasBlockingModal) mw.closeBtn.id = 'modal-close-btn';
       else if (mw.closeBtn.id === 'modal-close-btn') mw.closeBtn.removeAttribute('id');
       if (this.activeWindowDrag !== id) {
@@ -313,7 +314,7 @@ export class WorkspaceLayoutManager {
         if (!dragging && Math.hypot(me.clientX - sx, me.clientY - sy) < 5) return;
         if (!dragging) {
           dragging = true; suppressGripClick = true; this.activeHudDrag = groupId;
-          this.hudDropLayer.style.display = 'grid';
+          localizeDom(this.hudDropLayer); this.hudDropLayer.style.display = 'grid';
           ghost = document.createElement('div'); ghost.className = 'panel hud-drag-ghost';
           ghost.textContent = trText(`${HUD_GROUP_META[groupId].icon} ${HUD_GROUP_META[groupId].label}`);
           document.body.appendChild(ghost); widgetEl.classList.add('hud-widget-dragging');
@@ -370,6 +371,7 @@ export class WorkspaceLayoutManager {
         localizeDom(card);
       } else {
         const b = existingAnchor.querySelector('.badge'); if (b) b.textContent = trText(place.zone);
+        localizeDom(existingAnchor);
       }
     } else if (existingAnchor) existingAnchor.remove();
   }

@@ -35,6 +35,7 @@ const entryCode = `
   export { dialogueSystem } from './src/systems/DialogueSystem.ts';
   export { questSystem, BOUNTY_BOARD_QUEST_IDS } from './src/systems/QuestSystem.ts';
   export { getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta } from './src/ui/ModalsView.ts';
+  export { WINDOW_SPECS, HUD_GROUP_META, HUD_DOCK_ZONES } from './src/ui/WorkspaceLayout.ts';
   export { buildProceduralAnimal, buildProceduralSpider } from './src/char/animalBuilder.ts';
   export { QuadrupedActor, QUADRUPED_WALK_CYCLES, QUADRUPED_WALK_CYCLE_ORDER, getActiveQuadrupedWalkCycle, setActiveQuadrupedWalkCycle } from './src/char/characterActor.ts';
   export { GROUND_PRESET_DEFS, GROUND_SURFACE_GROUPS, resolveEffectiveSlotVariants, resolveGroundAtlas } from './src/engine/GroundTextureStyles.ts';
@@ -90,6 +91,7 @@ try {
     CRAFT_RECIPES, OSTAL_DEFS, PROFESSION_DEFS, getOstalTierLabel, getSuspicionTier, isNightCurfew,
     statusSystem, STATUS_META, dialogueSystem, questSystem, BOUNTY_BOARD_QUEST_IDS,
     getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta,
+    WINDOW_SPECS, HUD_GROUP_META, HUD_DOCK_ZONES,
     buildProceduralAnimal, buildProceduralSpider,
     QuadrupedActor, QUADRUPED_WALK_CYCLES, QUADRUPED_WALK_CYCLE_ORDER, getActiveQuadrupedWalkCycle, setActiveQuadrupedWalkCycle,
     GROUND_PRESET_DEFS, GROUND_SURFACE_GROUPS, resolveEffectiveSlotVariants, resolveGroundAtlas,
@@ -1108,6 +1110,39 @@ try {
     assert.notEqual(trBook(storyJson.books[0]).title, storyJson.books[0].title);
     assert.notEqual(trTrack(soundJson.tracks[0]).title, soundJson.tracks[0].title);
     assert.ok(trMapPin('silver_mines', 'Silver Mines').length > 0);
+
+    // Exhaustive workspace window chrome, HUD dock labels, tooltips, quotes & multi-line sweep in enm & oci
+    const sampleItem = ITEM_REGISTRY.wpn_foix_broadsword;
+    const sampleShop = SHOP_REGISTRY.blacksmith;
+    const uiTooltipChecks = [
+      ...Object.values(WINDOW_SPECS).map((s) => s.title),
+      ...Object.values(HUD_GROUP_META).flatMap((m) => [m.label, `${m.icon} Dock ${m.label}`]),
+      ...HUD_DOCK_ZONES.flatMap((z) => [z, z.replace('-', ' '), `Dock: ${z.replace('-', ' ')}`]),
+      'Empty', 'Float', 'Dock Window',
+      'Pin window (stays open during fast travel)', 'Dock or Float Window', 'Collapse / Expand Window', 'Close Window',
+      'Drag to move or click to dock', 'Drag or click to dock Notification Popups', 'Customize HUD & Notification Layout',
+      'Drag to satchel or equipment slot, or click Take', 'Higher stats than currently equipped', 'Lower stats than currently equipped', 'Drag to rotate hero',
+      'Reset sliders to selected preset', 'Restore default Golden Autumn Heath + Classic Cobbles ground styling',
+      'Restore Pyrenean Pine & Oak default tree textures', 'Restore Textured Limestone rock cliffs & Regional Geology default',
+      'Restore Dark-Age Slate default water',
+      `${sampleItem.name} (Common Weapon • 2.5 lb) — Drag to equip/move, double-click to equip/use`,
+      `${sampleItem.name} (2.5 lb) — Click to inspect, double-click or drag to satchel to unequip`,
+      'Empty Relic slot — Drag a relic here',
+      `"${sampleShop.greeting}"`,
+      'Common\nDrag to satchel or equipment slot, or click Take',
+      '📦 Iron-Bound Strongbox (Empty)',
+      '💬 Father Bernard Clergue — Click to Speak',
+    ];
+    for (const lang of ['enm', 'oci']) {
+      for (const s of uiTooltipChecks) {
+        const out = trText(s, lang);
+        assert.notEqual(out, s, `${lang}: untranslated UI/tooltip string: ${JSON.stringify(s)}`);
+      }
+      const gridTip = trText(`${sampleItem.name} (Common Weapon • 2.5 lb) — Drag to equip/move, double-click to equip/use`, lang);
+      assert.ok(!/Drag to equip\/move|double-click to equip\/use/.test(gridTip), `${lang}: satchel tooltip suffix untranslated: ${gridTip}`);
+      const eqTip = trText(`${sampleItem.name} (2.5 lb) — Click to inspect, double-click or drag to satchel to unequip`, lang);
+      assert.ok(!/Click to inspect|double-click or drag/.test(eqTip), `${lang}: equip slot tooltip suffix untranslated: ${eqTip}`);
+    }
 
     // Ensure dialogue moral choices still trigger canonical flags while in Occitan mode!
     gameStore.setLanguage('oci');

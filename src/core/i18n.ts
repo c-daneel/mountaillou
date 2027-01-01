@@ -48,7 +48,13 @@ function trInner(raw: string, lang: 'enm' | 'oci', depth: number): string {
   if (direct !== undefined) return `${lead}${direct}${tail}`;
   const pat = applyPatterns(trimmed, lang, depth);
   if (pat !== null) return `${lead}${pat}${tail}`;
+  if (depth < 2 && trimmed.includes('\n')) {
+    const lines = trimmed.split('\n'), next = lines.map((l) => trInner(l, lang, depth + 1));
+    if (next.some((v, i) => v !== lines[i])) return `${lead}${next.join('\n')}${tail}`;
+  }
   if (depth < 2) {
+    const qm = /^([“"])([\s\S]+?)([”"])$/.exec(trimmed);
+    if (qm) { const mid = trInner(qm[2], lang, depth + 1); if (mid !== qm[2]) return `${lead}${qm[1]}${mid}${qm[3]}${tail}`; }
     const ic = /^([^\w\dA-Za-zÀ-ÿþÞ]+\s+)(.+?)(:)?$/u.exec(trimmed);
     if (ic && !ic[2].includes(' • ') && !ic[2].includes(' · ')) {
       const mid = trInner(ic[2], lang, depth + 1);
