@@ -25,9 +25,9 @@ export const HUD_GROUP_META: Record<HudGroupId, { icon: string; label: string }>
   notifications: { icon: '🔔', label: 'Notification Popups' },
 };
 const WIN_DOCK_BUTTONS: Array<[WindowDockSlot, string, string]> = [
-  ['top-left', '↖', 'Top-Left'], ['top', '⬆', 'Top Strip'], ['top-right', '↗', 'Top-Right'],
+  ['top-left', '↖', 'Top-Left'], ['top', '⬆', 'Dock Top'], ['top-right', '↗', 'Top-Right'],
   ['left', '◧', 'Dock Left'], ['center', '▣', 'Center'], ['right', '◨', 'Dock Right'],
-  ['bottom-left', '↙', 'Bottom-Left'], ['bottom', '⬇', 'Bottom Strip'], ['bottom-right', '↘', 'Bottom-Right'],
+  ['bottom-left', '↙', 'Bottom-Left'], ['bottom', '⬇', 'Dock Bottom'], ['bottom-right', '↘', 'Bottom-Right'],
 ];
 const HUD_GRID_SLOTS: Array<[HudDockSlot | null, string, string]> = [
   ['top-left', '↖', 'Top-Left'], ['top-center', '⬆', 'Top-Center'], ['top-right', '↗', 'Top-Right'],
@@ -49,25 +49,22 @@ export function computeWindowRect(id: WindowPanelId, saved: WindowLayoutState | 
   const dock = saved?.dock ?? spec.defaultDock;
   const reqW = saved?.w ?? spec.w, reqH = saved?.h ?? spec.h;
   const minW = Math.min(spec.minW, usableW), minH = Math.min(spec.minH, usableH);
-  const sideW = clamp(saved?.w ?? Math.min(430, Math.round(usableW * 0.36)), minW, Math.round(usableW * 0.74));
-  const barH = clamp(saved?.h ?? Math.min(320, Math.round(usableH * 0.44)), minH, Math.round(usableH * 0.74));
-  const halfW = clamp(saved?.w ?? Math.round((usableW - 10) * 0.48), minW, Math.round(usableW * 0.72));
-  const halfH = clamp(saved?.h ?? Math.round((usableH - 10) * 0.48), minH, Math.round(usableH * 0.72));
+  const w = clamp(reqW, minW, usableW), h = clamp(reqH, minH, dock === 'float' ? vh - M * 2 : usableH);
+  const cx = Math.round((vw - w) * 0.5), cy = Math.round(TOP + (usableH - h) * 0.5);
   let rect: RectPx;
-  if (dock === 'left') rect = { left: M, top: TOP, w: sideW, h: usableH };
-  else if (dock === 'right') rect = { left: vw - M - sideW, top: TOP, w: sideW, h: usableH };
-  else if (dock === 'top') rect = { left: M, top: TOP, w: usableW, h: barH };
-  else if (dock === 'bottom') rect = { left: M, top: TOP + usableH - barH, w: usableW, h: barH };
-  else if (dock === 'top-left' || dock === 'left-top') rect = { left: M, top: TOP, w: halfW, h: halfH };
-  else if (dock === 'top-right' || dock === 'right-top') rect = { left: vw - M - halfW, top: TOP, w: halfW, h: halfH };
-  else if (dock === 'bottom-left' || dock === 'left-bottom') rect = { left: M, top: TOP + usableH - halfH, w: halfW, h: halfH };
-  else if (dock === 'bottom-right' || dock === 'right-bottom') rect = { left: vw - M - halfW, top: TOP + usableH - halfH, w: halfW, h: halfH };
+  if (dock === 'left') rect = { left: M, top: cy, w, h };
+  else if (dock === 'right') rect = { left: vw - M - w, top: cy, w, h };
+  else if (dock === 'top') rect = { left: cx, top: TOP, w, h };
+  else if (dock === 'bottom') rect = { left: cx, top: TOP + usableH - h, w, h };
+  else if (dock === 'top-left' || dock === 'left-top') rect = { left: M, top: TOP, w, h };
+  else if (dock === 'top-right' || dock === 'right-top') rect = { left: vw - M - w, top: TOP, w, h };
+  else if (dock === 'bottom-left' || dock === 'left-bottom') rect = { left: M, top: TOP + usableH - h, w, h };
+  else if (dock === 'bottom-right' || dock === 'right-bottom') rect = { left: vw - M - w, top: TOP + usableH - h, w, h };
   else if (dock === 'float') {
-    const w = clamp(reqW, minW, usableW), h = clamp(reqH, minH, vh - M * 2);
     rect = { left: clamp(Math.round((saved?.x ?? 0.14) * vw), M, Math.max(M, vw - w - M)), top: clamp(Math.round((saved?.y ?? 0.12) * vh), M, Math.max(M, vh - 46)), w, h };
   } else {
-    const w = clamp(reqW, minW, usableW), h = clamp(reqH, minH, usableH), off = (cascadeIdx % 4) * 26;
-    rect = { left: clamp(Math.round((vw - w) * 0.5) + off, M, Math.max(M, vw - w - M)), top: clamp(Math.round(TOP + (usableH - h) * 0.5) + off, TOP, Math.max(TOP, vh - h - BOT)), w, h };
+    const off = (cascadeIdx % 4) * 26;
+    rect = { left: clamp(cx + off, M, Math.max(M, vw - w - M)), top: clamp(cy + off, TOP, Math.max(TOP, vh - h - BOT)), w, h };
   }
   if (saved?.collapsed) rect.h = 38;
   return rect;
@@ -192,7 +189,9 @@ export class WorkspaceLayoutManager {
   private startWindowDrag(id: WindowPanelId, shell: HTMLDivElement, ev: PointerEvent): void {
     if (ev.button !== 0 || (ev.target as HTMLElement).closest('button') || window.innerWidth <= 720) return;
     ev.preventDefault(); this.closePopover(); gameStore.focusWindow(id);
-    const startX = ev.clientX, startY = ev.clientY, r0 = shell.getBoundingClientRect();
+    const startX = ev.clientX, startY = ev.clientY, r0 = shell.getBoundingClientRect(), cur0 = gameStore.state.settings.uiLayout.windows[id];
+    const keepW = Math.round(cur0?.collapsed ? (cur0.w || WINDOW_SPECS[id].w) : (cur0?.w ?? r0.width));
+    const keepH = Math.round(cur0?.collapsed ? (cur0.h || WINDOW_SPECS[id].h) : (cur0?.h ?? r0.height));
     let moved = false, snapZone: WindowDockSlot | null = null;
     const onMove = (me: PointerEvent) => {
       const dx = me.clientX - startX, dy = me.clientY - startY;
@@ -203,7 +202,7 @@ export class WorkspaceLayoutManager {
       shell.style.left = `${Math.round(nx)}px`; shell.style.top = `${Math.round(ny)}px`;
       snapZone = detectWindowSnapZone(me.clientX, me.clientY, vw, vh);
       if (snapZone) {
-        const sr = computeWindowRect(id, { ...(gameStore.state.settings.uiLayout.windows[id] ?? { dock: 'float', x: 0.1, y: 0.1, w: r0.width, h: r0.height }), dock: snapZone, collapsed: false }, vw, vh, 0);
+        const sr = computeWindowRect(id, { ...(cur0 ?? { dock: 'float', x: 0.1, y: 0.1, w: keepW, h: keepH }), dock: snapZone, w: keepW, h: keepH, collapsed: false }, vw, vh, 0);
         Object.assign(this.snapPreview.style, { display: 'block', left: `${sr.left}px`, top: `${sr.top}px`, width: `${sr.w}px`, height: `${sr.h}px` });
         this.snapPreview.dataset.snapLabel = trText(`Dock: ${snapZone.replace('-', ' ')}`);
       } else this.snapPreview.style.display = 'none';
@@ -212,9 +211,9 @@ export class WorkspaceLayoutManager {
       window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp);
       this.snapPreview.style.display = 'none'; shell.classList.remove('wm-dragging'); this.activeWindowDrag = null;
       if (!moved) return;
-      const vw = window.innerWidth, vh = window.innerHeight, cur = gameStore.state.settings.uiLayout.windows[id], r = shell.getBoundingClientRect();
-      if (snapZone) gameStore.updateWindowLayout(id, { dock: snapZone, w: Math.round(cur?.w ?? r.width), h: Math.round(cur?.h ?? r.height) });
-      else gameStore.updateWindowLayout(id, { dock: 'float', x: r.left / Math.max(1, vw), y: r.top / Math.max(1, vh), w: Math.round(r.width), h: Math.round(cur?.collapsed ? (cur.h || WINDOW_SPECS[id].h) : r.height) });
+      const vw = window.innerWidth, vh = window.innerHeight, r = shell.getBoundingClientRect();
+      if (snapZone) gameStore.updateWindowLayout(id, { dock: snapZone, w: keepW, h: keepH });
+      else gameStore.updateWindowLayout(id, { dock: 'float', x: r.left / Math.max(1, vw), y: r.top / Math.max(1, vh), w: keepW, h: keepH });
     };
     window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
   }
@@ -239,9 +238,10 @@ export class WorkspaceLayoutManager {
       window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp);
       shell.classList.remove('wm-dragging'); this.activeWindowDrag = null;
       const vw = window.innerWidth, vh = window.innerHeight, prevDock = gameStore.state.settings.uiLayout.windows[id]?.dock ?? spec.defaultDock;
-      const keepDock = (prevDock === 'left' && dir === 'e') || (prevDock === 'right' && dir === 'w') || (prevDock === 'top' && dir === 's') || (prevDock === 'bottom' && dir === 'n')
-        || ((prevDock === 'top-left' || prevDock === 'top-right' || prevDock === 'bottom-left' || prevDock === 'bottom-right') && !dir.includes('n') && prevDock.startsWith('top'))
-        || ((prevDock === 'bottom-left' || prevDock === 'bottom-right') && !dir.includes('s'));
+      const keepDock = (prevDock === 'left' && !dir.includes('w')) || (prevDock === 'right' && !dir.includes('e'))
+        || (prevDock === 'top' && !dir.includes('n')) || (prevDock === 'bottom' && !dir.includes('s'))
+        || (prevDock === 'top-left' && !dir.includes('n') && !dir.includes('w')) || (prevDock === 'top-right' && !dir.includes('n') && !dir.includes('e'))
+        || (prevDock === 'bottom-left' && !dir.includes('s') && !dir.includes('w')) || (prevDock === 'bottom-right' && !dir.includes('s') && !dir.includes('e'));
       gameStore.updateWindowLayout(id, { dock: keepDock ? prevDock : 'float', collapsed: false, x: curL / Math.max(1, vw), y: curT / Math.max(1, vh), w: Math.round(curW), h: Math.round(curH) });
     };
     window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
@@ -256,9 +256,10 @@ export class WorkspaceLayoutManager {
       `<button type="button" class="btn btn-sm ${curDock === slot ? 'btn-primary' : ''}" data-pick-win-dock="${slot}" title="${lbl}">${ic}</button>`).join('')}</div>
       <div class="wm-pop-footer"><button type="button" class="btn btn-sm ${curDock === 'float' ? 'btn-primary' : ''}" data-pick-win-dock="float">🪟 Float</button><button type="button" class="btn btn-sm" data-pick-win-reset="1">↺ Default</button></div>`;
     this.popoverEl.querySelectorAll<HTMLElement>('[data-pick-win-dock]').forEach((b) => b.addEventListener('click', () => {
-      const slot = b.dataset.pickWinDock as WindowDockSlot;
-      const spec = WINDOW_SPECS[id];
-      gameStore.updateWindowLayout(id, { dock: slot, collapsed: false, ...(slot === 'float' ? { x: 0.16, y: 0.14, w: spec.w, h: spec.h } : {}) });
+      const slot = b.dataset.pickWinDock as WindowDockSlot, spec = WINDOW_SPECS[id], cur = gameStore.state.settings.uiLayout.windows[id];
+      const r = this.windows.get(id)?.shell.getBoundingClientRect();
+      const w = Math.round(cur?.w ?? (r && !cur?.collapsed ? r.width : spec.w)), h = Math.round(cur?.h ?? (r && !cur?.collapsed ? r.height : spec.h));
+      gameStore.updateWindowLayout(id, { dock: slot, w, h, collapsed: false, ...(slot === 'float' ? { x: cur?.x ?? (r ? r.left / Math.max(1, window.innerWidth) : 0.16), y: cur?.y ?? (r ? r.top / Math.max(1, window.innerHeight) : 0.14) } : {}) });
       this.closePopover();
     }));
     this.popoverEl.querySelector('[data-pick-win-reset]')?.addEventListener('click', () => {

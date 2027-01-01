@@ -405,7 +405,11 @@ class GameStateStore {
   public openShop(shopId: ShopId): void { this.state.activeShopId = shopId; this.openWindow('shop'); }
   public openWell(well: WellTarget): void { this.state.activeWell = well; this.state.activeModal = 'well'; this.emitChange(); eventBus.emit('modal:changed', { modal: 'well' }); }
   public updateWindowLayout(id: WindowPanelId, patch: Partial<WindowLayoutState>, opts?: { silentUi?: boolean }): void {
-    const cur = this.state.settings.uiLayout, prev = cur.windows[id] ?? { dock: 'center' as WindowDockSlot, x: 0.12, y: 0.12, w: 540, h: 480 };
+    const defSizes: Record<WindowPanelId, [number, number, WindowDockSlot]> = {
+      bag: [960, 660, 'center'], loot: [980, 640, 'center'], journal: [780, 600, 'center'], map: [680, 620, 'center'], camp: [740, 580, 'center'], shop: [780, 600, 'center'], settings: [420, 680, 'right'],
+    };
+    const [dw, dh, dd] = defSizes[id];
+    const cur = this.state.settings.uiLayout, prev = cur.windows[id] ?? { dock: dd, x: 0.12, y: 0.12, w: dw, h: dh };
     const nextWin: WindowLayoutState = { ...prev, ...patch };
     const nextLayout: UIWorkspaceLayout = { hud: cur.hud, windows: { ...cur.windows, [id]: nextWin } };
     this.updateSettings({ uiLayout: nextLayout }, opts);

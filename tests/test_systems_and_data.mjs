@@ -35,7 +35,7 @@ const entryCode = `
   export { dialogueSystem } from './src/systems/DialogueSystem.ts';
   export { questSystem, BOUNTY_BOARD_QUEST_IDS } from './src/systems/QuestSystem.ts';
   export { getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta } from './src/ui/ModalsView.ts';
-  export { WINDOW_SPECS, HUD_GROUP_META, HUD_DOCK_ZONES } from './src/ui/WorkspaceLayout.ts';
+  export { WINDOW_SPECS, HUD_GROUP_META, HUD_DOCK_ZONES, computeWindowRect } from './src/ui/WorkspaceLayout.ts';
   export { buildProceduralAnimal, buildProceduralSpider } from './src/char/animalBuilder.ts';
   export { QuadrupedActor, QUADRUPED_WALK_CYCLES, QUADRUPED_WALK_CYCLE_ORDER, getActiveQuadrupedWalkCycle, setActiveQuadrupedWalkCycle } from './src/char/characterActor.ts';
   export { GROUND_PRESET_DEFS, GROUND_SURFACE_GROUPS, resolveEffectiveSlotVariants, resolveGroundAtlas } from './src/engine/GroundTextureStyles.ts';
@@ -91,7 +91,7 @@ try {
     CRAFT_RECIPES, OSTAL_DEFS, PROFESSION_DEFS, getOstalTierLabel, getSuspicionTier, isNightCurfew,
     statusSystem, STATUS_META, dialogueSystem, questSystem, BOUNTY_BOARD_QUEST_IDS,
     getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta,
-    WINDOW_SPECS, HUD_GROUP_META, HUD_DOCK_ZONES,
+    WINDOW_SPECS, HUD_GROUP_META, HUD_DOCK_ZONES, computeWindowRect,
     buildProceduralAnimal, buildProceduralSpider,
     QuadrupedActor, QUADRUPED_WALK_CYCLES, QUADRUPED_WALK_CYCLE_ORDER, getActiveQuadrupedWalkCycle, setActiveQuadrupedWalkCycle,
     GROUND_PRESET_DEFS, GROUND_SURFACE_GROUPS, resolveEffectiveSlotVariants, resolveGroundAtlas,
@@ -1200,7 +1200,20 @@ try {
     assert.equal(gameStore.isWorldInputBlocked(), false);
     assert.equal(gameStore.state.activeModal, 'camp');
 
-    // Window docking, resizing, pinning & collapsing
+    // Window docking, resizing, pinning & collapsing — docking must NEVER change window dimensions
+    const allDockSlots = ['center', 'left', 'right', 'top', 'bottom', 'top-left', 'top-right', 'bottom-left', 'bottom-right', 'float'];
+    for (const slot of allDockSlots) {
+      const rDef = computeWindowRect('journal', { dock: slot, x: 0.15, y: 0.15, w: 780, h: 600 }, 1440, 900);
+      assert.equal(rDef.w, 780, `Docking journal to ${slot} must preserve default width 780, got ${rDef.w}`);
+      assert.equal(rDef.h, 600, `Docking journal to ${slot} must preserve default height 600, got ${rDef.h}`);
+      const rRes = computeWindowRect('bag', { dock: slot, x: 0.15, y: 0.15, w: 520, h: 440 }, 1440, 900);
+      assert.equal(rRes.w, 520, `Docking resized bag to ${slot} must preserve width 520, got ${rRes.w}`);
+      assert.equal(rRes.h, 440, `Docking resized bag to ${slot} must preserve height 440, got ${rRes.h}`);
+    }
+    // Pinning/docking a fresh untouched window via updateWindowLayout must keep its spec size (not 540x480)
+    gameStore.updateWindowLayout('settings', { pinned: true });
+    assert.equal(gameStore.state.settings.uiLayout.windows.settings?.w, 420);
+    assert.equal(gameStore.state.settings.uiLayout.windows.settings?.h, 680);
     gameStore.updateWindowLayout('map', { dock: 'left', w: 420, h: 520, pinned: true, collapsed: false });
     gameStore.updateWindowLayout('bag', { dock: 'float', x: 0.18, y: 0.15, w: 680, h: 480, collapsed: true });
     assert.equal(gameStore.state.settings.uiLayout.windows.map?.dock, 'left');
