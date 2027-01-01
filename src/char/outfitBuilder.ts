@@ -60,7 +60,6 @@ class Piece {
     return { n, pos, nrm, uv: new Float32Array(this.u), ao: new Float32Array(this.ao), reg: new Float32Array(this.reg), det: new Float32Array(this.det), col: new Float32Array(this.col), si: new Uint16Array(this.si), sw: new Float32Array(this.sw), index: idx };
   }
 }
-
 function corner(body: BodyData, v: number, g: number[]): Corner {
   const { pos: P, nrm: N, si: S, sw: W } = body, w: Array<[number, number]> = [];
   for (let q = 0; q < 4; q++) if (W[v * 4 + q] > 0) w.push([S[v * 4 + q], W[v * 4 + q] / 255]);
@@ -74,10 +73,7 @@ function mixCorner(a: Corner, b: Corner, s: number): Corner {
 }
 function clipPoly(cs: Corner[], k: number): Corner[] {
   const out: Corner[] = [];
-  for (let i = 0; i < cs.length; i++) {
-    const a = cs[i], b = cs[(i + 1) % cs.length], ga = a.g[k], gb = b.g[k];
-    if (ga >= 0) out.push(a); if ((ga >= 0) !== (gb >= 0)) out.push(mixCorner(a, b, ga / (ga - gb)));
-  }
+  for (let i = 0; i < cs.length; i++) { const a = cs[i], b = cs[(i + 1) % cs.length], ga = a.g[k], gb = b.g[k]; if (ga >= 0) out.push(a); if ((ga >= 0) !== (gb >= 0)) out.push(mixCorner(a, b, ga / (ga - gb))); }
   return out;
 }
 function edgeOf(cs: Corner[], k: number): [Corner, Corner] | null {
@@ -87,22 +83,14 @@ function edgeOf(cs: Corner[], k: number): [Corner, Corner] | null {
 }
 function emitPoly(pc: Piece, cs: Corner[], t: number | ((c: Corner) => number), reg: number, det: number): void {
   if (cs.length < 3) return;
-  const info = cs.map((c) => {
-    const arm = c.b0 === BI.lUA || c.b0 === BI.rUA || c.b0 === BI.lFA || c.b0 === BI.rFA || c.b0 === BI.lHand || c.b0 === BI.rHand, k = arm ? 0.05 : 0.16;
-    return [arm ? Math.atan2(c.p[2], Math.abs(c.p[0]) - 0.23) * k : Math.atan2(c.p[0], c.p[2]) * k, k];
-  });
+  const info = cs.map((c) => { const arm = c.b0 === BI.lUA || c.b0 === BI.rUA || c.b0 === BI.lFA || c.b0 === BI.rFA || c.b0 === BI.lHand || c.b0 === BI.rHand, k = arm ? 0.05 : 0.16; return [arm ? Math.atan2(c.p[2], Math.abs(c.p[0]) - 0.23) * k : Math.atan2(c.p[0], c.p[2]) * k, k]; });
   const us = info.map((q) => q[0]), wrap = Math.max(...us) - Math.min(...us) > 0.25;
-  const ids = cs.map((c, j) => {
-    let u = us[j]; if (wrap && u < 0) u += Math.PI * 2 * info[j][1];
-    const o = typeof t === 'function' ? t(c) : t;
-    return pc.v([c.p[0] + c.n[0] * o, c.p[1] + c.n[1] * o, c.p[2] + c.n[2] * o], [u, c.p[1]], c.ao, reg, det, c.w, c.n);
-  });
+  const ids = cs.map((c, j) => { let u = us[j]; if (wrap && u < 0) u += Math.PI * 2 * info[j][1]; const o = typeof t === 'function' ? t(c) : t; return pc.v([c.p[0] + c.n[0] * o, c.p[1] + c.n[1] * o, c.p[2] + c.n[2] * o], [u, c.p[1]], c.ao, reg, det, c.w, c.n); });
   for (let j = 1; j < ids.length - 1; j++) pc.i.push(ids[0], ids[j], ids[j + 1]);
 }
 function emitRim(pc: Piece, a: Corner, b: Corner, t0: number, t1: number, reg: number, det: number): void {
   const at = (c: Corner, t: number) => [c.p[0] + c.n[0] * t, c.p[1] + c.n[1] * t, c.p[2] + c.n[2] * t], u = Math.hypot(b.p[0] - a.p[0], b.p[2] - a.p[2]);
-  const i0 = pc.v(at(a, t0), [0, 0], a.ao * 0.8, reg, det, a.w), i1 = pc.v(at(b, t0), [u, 0], b.ao * 0.8, reg, det, b.w);
-  const i2 = pc.v(at(b, t1), [u, t1 - t0], b.ao, reg, det, b.w), i3 = pc.v(at(a, t1), [0, t1 - t0], a.ao, reg, det, a.w);
+  const i0 = pc.v(at(a, t0), [0, 0], a.ao * 0.8, reg, det, a.w), i1 = pc.v(at(b, t0), [u, 0], b.ao * 0.8, reg, det, b.w), i2 = pc.v(at(b, t1), [u, t1 - t0], b.ao, reg, det, b.w), i3 = pc.v(at(a, t1), [0, t1 - t0], a.ao, reg, det, a.w);
   pc.i.push(i0, i1, i2, i0, i2, i3);
 }
 function emitClippedTris(pc: Piece, body: BodyData, g: (v: number) => number[], offAt: number | ((c: Corner) => number), reg: number, det: number, rimLo: number, rimRegFn: (f: number) => number = () => reg, hideUnder = false): void {
@@ -110,23 +98,18 @@ function emitClippedTris(pc: Piece, body: BodyData, g: (v: number) => number[], 
   for (let k = 0; k < I.length; k += 3) {
     const tri = [I[k], I[k + 1], I[k + 2]], gs = tri.map(g), nf = gs[0].length;
     if (gs[0].some((_, f) => gs[0][f] < 0 && gs[1][f] < 0 && gs[2][f] < 0)) continue;
-    let cs = tri.map((v, j) => corner(body, v, gs[j]));
-    if (hideUnder && gs.every((f) => f.every((x) => x >= 0))) pc.hide.add(k / 3);
-    const full = cs;
-    for (let f = 0; f < nf && cs.length >= 3; f++) cs = clipPoly(cs, f);
-    emitPoly(pc, cs, offAt, reg, det);
+    let cs = tri.map((v, j) => corner(body, v, gs[j])); if (hideUnder && gs.every((f) => f.every((x) => x >= 0))) pc.hide.add(k / 3);
+    const full = cs; for (let f = 0; f < nf && cs.length >= 3; f++) cs = clipPoly(cs, f); emitPoly(pc, cs, offAt, reg, det);
     if (cs.length >= 3 && gs.some((q) => q.some((x) => x < 0))) for (let f = 0; f < nf; f++) {
       let q = full; for (let o = 0; o < nf && q.length >= 3; o++) if (o !== f) q = clipPoly(q, o);
-      const e = q.length >= 3 ? edgeOf(q, f) : null;
-      if (e) emitRim(pc, e[0], e[1], rimLo, typeof offAt === 'function' ? offAt(e[0]) : offAt, rimRegFn(f), det);
+      const e = q.length >= 3 ? edgeOf(q, f) : null; if (e) emitRim(pc, e[0], e[1], rimLo, typeof offAt === 'function' ? offAt(e[0]) : offAt, rimRegFn(f), det);
     }
   }
 }
 function buildNeckUpperField(body: BodyData, hHi: number, hLo: number): Float32Array {
   const B = body.neckP || body.pos, hi = body.neckF!(hHi), lo = body.neckF!(hLo), up = new Float32Array(body.n), { si, sw } = body;
   for (let v = 0; v < body.n; v++) {
-    const x = B[v * 3], dz = B[v * 3 + 2] + 0.01;
-    up[v] = hi[v] + (lo[v] - hi[v]) * Math.max(0, dz / (Math.hypot(x, dz) || 1)) ** 2 * 0.6;
+    const x = B[v * 3], dz = B[v * 3 + 2] + 0.01; up[v] = hi[v] + (lo[v] - hi[v]) * Math.max(0, dz / (Math.hypot(x, dz) || 1)) ** 2 * 0.6;
     let hw = 0; for (let k = 0; k < 4; k++) if (si[v * 4 + k] === BI.head) hw += sw[v * 4 + k] / 255;
     if (hw > 0.35 || (B[v * 3 + 1] > 1.622 && B[v * 3 + 2] > 0.045)) up[v] = Math.max(up[v], 0.5);
   }
@@ -137,8 +120,7 @@ function sampleConvexHull(pts: Array<[number, number]>, seg: number, th0: number
   const cr = (o: [number, number], a: [number, number], b: [number, number]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo: Array<[number, number]> = [], up: Array<[number, number]> = [];
   for (const p of pts) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
   for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
-  const H = lo.slice(0, -1).concat(up.slice(0, -1));
-  let x0 = 9, x1 = -9, z0 = 9, z1 = -9;
+  const H = lo.slice(0, -1).concat(up.slice(0, -1)); let x0 = 9, x1 = -9, z0 = 9, z1 = -9;
   for (const [x, z] of H) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
   const cx = fixedCenter ? fixedCenter[0] : (x0 + x1) / 2, cz = fixedCenter && fixedCenter[1] !== null ? fixedCenter[1] : (z0 + z1) / 2, nRad = th0 === 0 ? seg + 1 : seg, rad = new Float32Array(nRad);
   for (let i = 0; i < nRad; i++) {
@@ -153,50 +135,36 @@ function sampleConvexHull(pts: Array<[number, number]>, seg: number, th0: number
 }
 function hullRing(body: BodyData, yc: number, bones: Set<number>, seg: number, cz: number | null = null, dy = 0.022): { cz: number; rad: Float32Array } | null {
   const { pos: P, si: S } = body, pts: Array<[number, number]> = [];
-  for (let i = 0; i < body.n; i++) { if (Math.abs(P[i * 3 + 1] - yc) <= dy && bones.has(S[i * 4])) { const x = Math.abs(P[i * 3]), z = P[i * 3 + 2]; pts.push([x, z], [-x, z]); } }
+  for (let i = 0; i < body.n; i++) if (Math.abs(P[i * 3 + 1] - yc) <= dy && bones.has(S[i * 4])) { const x = Math.abs(P[i * 3]), z = P[i * 3 + 2]; pts.push([x, z], [-x, z]); }
   if (pts.length < 12) return null;
   const res = sampleConvexHull(pts, seg, 0, [0, cz]); return { cz: res.cz, rad: res.rad };
 }
-
 function skinNear(body: BodyData, bones: Set<number>, r = 0.05) {
-  const { pos: P, si: S, sw: W } = body, vs: number[] = [];
-  for (let v = 0; v < body.n; v++) if (bones.has(S[v * 4])) vs.push(v);
+  const { pos: P, si: S, sw: W } = body, vs: number[] = []; for (let v = 0; v < body.n; v++) if (bones.has(S[v * 4])) vs.push(v);
   return (x: number, y: number, z: number): Array<[number, number]> => {
     let bd = 1e9; const d2 = new Float32Array(vs.length);
     for (let k = 0; k < vs.length; k++) { const v = vs[k], d = (P[v * 3] - x) ** 2 + (P[v * 3 + 1] - y) ** 2 + (P[v * 3 + 2] - z) ** 2; d2[k] = d; if (d < bd) bd = d; }
     const lim = (Math.sqrt(bd) + r) ** 2, m = new Map<number, number>();
-    for (let k = 0; k < vs.length; k++) {
-      if (d2[k] > lim) continue;
-      const v = vs[k], f = Math.exp(-(d2[k] - bd) / (r * r * 0.25));
-      for (let q = 0; q < 4; q++) if (W[v * 4 + q] > 0) m.set(S[v * 4 + q], (m.get(S[v * 4 + q]) || 0) + (W[v * 4 + q] / 255) * f);
-    }
+    for (let k = 0; k < vs.length; k++) { if (d2[k] > lim) continue; const v = vs[k], f = Math.exp(-(d2[k] - bd) / (r * r * 0.25)); for (let q = 0; q < 4; q++) if (W[v * 4 + q] > 0) m.set(S[v * 4 + q], (m.get(S[v * 4 + q]) || 0) + (W[v * 4 + q] / 255) * f); }
     return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
   };
 }
-
 function loft(pc: Piece, rings: Array<{ y: number; cz: number; rad: Float32Array; f?: number; reg?: number }>, seg: number, reg: number, det: number, weights: (x: number, y: number, z: number) => Array<[number, number]>, aoFn: (y: number, j: number) => number, jag = 0): void {
   const rm = rings.reduce((s, r) => s + r.rad[0], 0) / Math.max(1, rings.length);
   const emitRing = (r: { y: number; cz: number; rad: Float32Array; reg?: number }, j: number, rg: number) => {
     const start = pc.p.length / 3;
-    for (let i = 0; i <= seg; i++) {
-      const th = (i / seg) * Math.PI * 2, y = r.y + (jag && j === rings.length - 1 ? (hash(i * 1.37 + 3) - 0.5) * jag + (i % 2 ? jag * 0.3 : 0) : 0);
-      const x = r.rad[i] * Math.sin(th), z = r.cz + r.rad[i] * Math.cos(th); pc.v([x, y, z], [th * rm, y], aoFn(y, j), rg, det, weights(x, y, z));
-    }
+    for (let i = 0; i <= seg; i++) { const th = (i / seg) * Math.PI * 2, y = r.y + (jag && j === rings.length - 1 ? (hash(i * 1.37 + 3) - 0.5) * jag + (i % 2 ? jag * 0.3 : 0) : 0), x = r.rad[i] * Math.sin(th), z = r.cz + r.rad[i] * Math.cos(th); pc.v([x, y, z], [th * rm, y], aoFn(y, j), rg, det, weights(x, y, z)); }
     return start;
   };
   let prevRow = -1, prevReg = -999;
   for (let j = 0; j < rings.length - 1; j++) {
     const bandReg = rings[j + 1].reg ?? reg, rA = j > 0 && bandReg === prevReg ? prevRow : emitRing(rings[j], j, bandReg), rB = emitRing(rings[j + 1], j + 1, bandReg);
-    prevRow = rB; prevReg = bandReg;
-    for (let i = 0; i < seg; i++) { const a = rA + i, b = a + 1, c = rB + i, d = c + 1; pc.i.push(a, c, b, b, c, d); }
+    prevRow = rB; prevReg = bandReg; for (let i = 0; i < seg; i++) { const a = rA + i, b = a + 1, c = rB + i, d = c + 1; pc.i.push(a, c, b, b, c, d); }
   }
 }
-
 function skirt(pc: Piece, body: BodyData, top: number, hem: number, o: { off?: number; flare?: number; reg?: number; trimReg?: number; det?: number; jag?: number; hide?: boolean } = {}): void {
-  const off = (o.off ?? 0.02) * 0.68, flare = o.flare ?? 0.03, SEG = 26, BONES_SET = new Set<number>([...LEGS, ...TORSO]);
-  const n = Math.max(4, Math.round((top - hem) / 0.055)), cz = hullRing(body, 0.93, BONES_SET, SEG)?.cz ?? 0;
-  const rings: Array<{ y: number; cz: number; rad: Float32Array; f: number; reg?: number }> = [];
-  let last: { y: number; cz: number; rad: Float32Array; f: number; reg?: number } | null = null;
+  const off = (o.off ?? 0.02) * 0.68, flare = o.flare ?? 0.03, SEG = 26, BONES_SET = new Set<number>([...LEGS, ...TORSO]), n = Math.max(4, Math.round((top - hem) / 0.055)), cz = hullRing(body, 0.93, BONES_SET, SEG)?.cz ?? 0;
+  const rings: Array<{ y: number; cz: number; rad: Float32Array; f: number; reg?: number }> = []; let last: { y: number; cz: number; rad: Float32Array; f: number; reg?: number } | null = null;
   for (let k = 0; k <= n; k++) {
     const y = top - ((top - hem) * k) / n, h = hullRing(body, y, BONES_SET, SEG, cz) || last; if (!h) continue;
     const t = k / n, f = off + flare * t * t, rad = new Float32Array(SEG + 1);
@@ -214,121 +182,80 @@ function skirt(pc: Piece, body: BodyData, top: number, hem: number, o: { off?: n
   pc.colFn = null;
   if (o.hide !== false) {
     pc.hoseTop = Math.min(pc.hoseTop ?? 9, top - 0.08);
-    const { pos: P, si: S, index: I } = body, lo = hem + (longSkirt ? 0.04 : 0.14), hi = top - 0.08;
-    const under = (v: number) => (LEGS.has(S[v * 4]) || TORSO.has(S[v * 4])) && P[v * 3 + 1] > lo && P[v * 3 + 1] < hi;
+    const { pos: P, si: S, index: I } = body, lo = hem + (longSkirt ? 0.04 : 0.14), hi = top - 0.08, under = (v: number) => (LEGS.has(S[v * 4]) || TORSO.has(S[v * 4])) && P[v * 3 + 1] > lo && P[v * 3 + 1] < hi;
     for (let k = 0; k < I.length; k += 3) if (under(I[k]) && under(I[k + 1]) && under(I[k + 2])) pc.hide.add(k / 3);
   }
 }
-
 function band(pc: Piece, body: BodyData, y0: number, y1: number, off: number, bone: number, bones: Set<number>, reg: number, det: number, aoTop = 0.9): { zf: number; rx: number; cz: number } | null {
   const h = hullRing(body, (y0 + y1) / 2, bones, 24, null, Math.max(0.03, (y1 - y0) / 2)); if (!h) return null;
-  const rad = h.rad.map((v) => v + off);
-  loft(pc, [{ y: y1, cz: h.cz, rad }, { y: y0, cz: h.cz, rad }], 24, reg, det, () => [[bone, 1]], (_y, j) => (j ? aoTop : 1));
+  const rad = h.rad.map((v) => v + off); loft(pc, [{ y: y1, cz: h.cz, rad }, { y: y0, cz: h.cz, rad }], 24, reg, det, () => [[bone, 1]], (_y, j) => (j ? aoTop : 1));
   return { zf: h.cz + h.rad[0], rx: h.rad[6], cz: h.cz };
 }
 function box(pc: Piece, c: [number, number, number], h: [number, number, number], bone: number, reg: number, det: number): void {
-  const v: number[] = [];
-  for (const dx of [-1, 1]) for (const dy of [-1, 1]) for (const dz of [-1, 1]) v.push(pc.v([c[0] + dx * h[0], c[1] + dy * h[1], c[2] + dz * h[2]], [dx * h[0] + dz * h[2], dy * h[1]], 1, reg, det, [[bone, 1]]));
+  const v: number[] = []; for (const dx of [-1, 1]) for (const dy of [-1, 1]) for (const dz of [-1, 1]) v.push(pc.v([c[0] + dx * h[0], c[1] + dy * h[1], c[2] + dz * h[2]], [dx * h[0] + dz * h[2], dy * h[1]], 1, reg, det, [[bone, 1]]));
   for (const [a, b, c2, d] of [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]]) pc.i.push(v[a], v[b], v[c2], v[a], v[c2], v[d]);
 }
 function dome(pc: Piece, c: [number, number, number], r: [number, number, number], bone: number, reg: number, det: number, latMax = 1.75, face: 'z' | 'x' | null = null): void {
   const base = pc.p.length / 3, nl = 6, ns = 14;
   for (let j = 0; j <= nl; j++) for (let i = 0; i <= ns; i++) {
-    const la = (j / nl) * latMax, lo = (i / ns) * Math.PI * 2;
-    let d = [Math.sin(la) * Math.sin(lo), Math.cos(la), Math.sin(la) * Math.cos(lo)];
+    const la = (j / nl) * latMax, lo = (i / ns) * Math.PI * 2; let d = [Math.sin(la) * Math.sin(lo), Math.cos(la), Math.sin(la) * Math.cos(lo)];
     if (face === 'z') d = [d[0], d[2] * 0.9, d[1]]; else if (face === 'x') d = [d[1], d[0] * 0.9, d[2]];
     pc.v([c[0] + d[0] * r[0], c[1] + d[1] * r[1], c[2] + d[2] * r[2]], [lo * 0.06, la * 0.06], 0.78 + 0.22 * Math.cos(la * 0.5), reg, det, [[bone, 1]]);
   }
   for (let j = 0; j < nl; j++) for (let i = 0; i < ns; i++) { const a = base + j * (ns + 1) + i, b = a + 1, cc = a + ns + 1, d = cc + 1; pc.i.push(a, cc, b, b, cc, d); }
 }
-
 function shell(pc: Piece, body: BodyData, bones: Set<number>, ylo: number, yhi: number, t: number, reg: number, det: number, neck = false, hideUnder = true): void {
   const { pos: P, si: S, sw: W } = body, nk = neck && body.neck ? body.neck : null, G = new Array<number[]>(body.n);
   const g = (v: number): number[] => {
-    if (G[v]) return G[v];
-    let w = 0; for (let q = 0; q < 4; q++) if (bones.has(S[v * 4 + q])) w += W[v * 4 + q] / 255;
-    const y = P[v * 3 + 1], f = [w - 0.5, (y - ylo) / 0.05, (yhi - y) / 0.05];
-    if (nk) f.push(-nk[v]);
-    return (G[v] = f);
+    if (G[v]) return G[v]; let w = 0; for (let q = 0; q < 4; q++) if (bones.has(S[v * 4 + q])) w += W[v * 4 + q] / 255;
+    const y = P[v * 3 + 1], f = [w - 0.5, (y - ylo) / 0.05, (yhi - y) / 0.05]; if (nk) f.push(-nk[v]); return (G[v] = f);
   };
   emitClippedTris(pc, body, g, t, reg, det, 0.002, () => reg, hideUnder);
 }
-
 function neckBand(pc: Piece, body: BodyData, h: number, t0: number, t1: number, reg: number, det: number): void {
   if (!body.neck || !body.neckF || !body.neckP) return;
-  const nk = body.neck, I = body.index, up = buildNeckUpperField(body, h, h / 2);
-  const off = (c: Corner) => t0 + (t1 - t0) * Math.min(1, Math.max(0, c.g[0] / Math.max(1e-6, c.g[0] + c.g[1])));
+  const nk = body.neck, I = body.index, up = buildNeckUpperField(body, h, h / 2), off = (c: Corner) => t0 + (t1 - t0) * Math.min(1, Math.max(0, c.g[0] / Math.max(1e-6, c.g[0] + c.g[1])));
   for (let k = 0; k < I.length; k += 3) {
-    const tri = [I[k], I[k + 1], I[k + 2]];
-    if (tri.every((v) => nk[v] < 0) || tri.every((v) => up[v] >= 0)) continue;
-    const cs = tri.map((v) => corner(body, v, [nk[v], -up[v]]));
-    emitPoly(pc, clipPoly(clipPoly(cs, 0), 1), off, reg, det);
-    const top = edgeOf(clipPoly(cs, 0), 1);
-    if (top) emitRim(pc, top[0], top[1], 0.002, t1, reg, det);
+    const tri = [I[k], I[k + 1], I[k + 2]]; if (tri.every((v) => nk[v] < 0) || tri.every((v) => up[v] >= 0)) continue;
+    const cs = tri.map((v) => corner(body, v, [nk[v], -up[v]])); emitPoly(pc, clipPoly(clipPoly(cs, 0), 1), off, reg, det);
+    const top = edgeOf(clipPoly(cs, 0), 1); if (top) emitRim(pc, top[0], top[1], 0.002, t1, reg, det);
   }
 }
 
-function clothGrid(
-  pc: Piece, grid: number[][][], reg: (j: number, i: number) => number, det: number,
-  weights: (x: number, y: number, z: number) => Array<[number, number]>, ao: (j: number) => number, cz: number, us = 1, vs = 1
-): void {
+function clothGrid(pc: Piece, grid: number[][][], reg: (j: number, i: number) => number, det: number, weights: (x: number, y: number, z: number) => Array<[number, number]>, ao: (j: number) => number, cz: number, us = 1, vs = 1): void {
   const J = grid.length, I = grid[0].length, ids = new Map<string, number>();
   const nrm = (j: number, i: number) => {
     const r = grid[j], e = sub3(r[Math.min(I - 1, i + 1)], r[Math.max(0, i - 1)]), f = sub3(grid[Math.min(J - 1, j + 1)][i], grid[Math.max(0, j - 1)][i]);
-    let n = cross3(f, e);
-    if (n[0] * r[i][0] + n[2] * (r[i][2] - cz) < 0) n = [-n[0], -n[1], -n[2]];
-    return norm3(n);
+    let n = cross3(f, e); if (n[0] * r[i][0] + n[2] * (r[i][2] - cz) < 0) n = [-n[0], -n[1], -n[2]]; return norm3(n);
   };
   const V = (j: number, i: number, rg: number) => {
-    const k = `${j}:${i}:${rg}`, ex = ids.get(k);
-    if (ex !== undefined) return ex;
+    const k = `${j}:${i}:${rg}`, ex = ids.get(k); if (ex !== undefined) return ex;
     const p = grid[j][i], id = pc.v([p[0], p[1], p[2]], [p[3] * 0.18 * us, p[1] * vs], ao(j), rg, det, weights(p[0], p[1], p[2]), nrm(j, i));
     ids.set(k, id); return id;
   };
   pc.colFn = (y) => Math.min(1, Math.max(0, (1.0 - y) / 0.12));
-  for (let j = 0; j < J - 1; j++) for (let i = 0; i < I - 1; i++) {
-    const rg = reg(j, i), a = V(j, i, rg), b = V(j, i + 1, rg), c = V(j + 1, i, rg), d = V(j + 1, i + 1, rg);
-    pc.i.push(a, c, b, b, c, d);
-  }
+  for (let j = 0; j < J - 1; j++) for (let i = 0; i < I - 1; i++) { const rg = reg(j, i), a = V(j, i, rg), b = V(j, i + 1, rg), c = V(j + 1, i, rg), d = V(j + 1, i + 1, rg); pc.i.push(a, c, b, b, c, d); }
   pc.colFn = null;
 }
-
 function drapeWeights(x: number, y: number): Array<[number, number]> {
   if (y > 1.32) return [[BI.chest, 1]];
   if (y > 1.06) { const k = (y - 1.06) / 0.26; return [[BI.chest, k], [BI.spine, 1 - k]]; }
   if (y > 0.96) { const k = (y - 0.96) / 0.10; return [[BI.spine, k], [BI.hips, 1 - k]]; }
-  const t = Math.min(1, Math.max(0, (0.96 - y) / 0.23)), w = Math.min(1, Math.max(0, (x / 0.105) * 0.5 + 0.5));
-  const sh = Math.min(0.82, Math.max(0, (0.54 - y) / 0.30) * 0.82);
+  const t = Math.min(1, Math.max(0, (0.96 - y) / 0.23)), w = Math.min(1, Math.max(0, (x / 0.105) * 0.5 + 0.5)), sh = Math.min(0.82, Math.max(0, (0.54 - y) / 0.30) * 0.82);
   if (sh > 0.01) return [[BI.lTh, w * (1 - sh)], [BI.rTh, (1 - w) * (1 - sh)], [BI.lSh, w * sh], [BI.rSh, (1 - w) * sh]];
   return [[BI.hips, 1 - t], [BI.lTh, t * w], [BI.rTh, t * (1 - w)]];
 }
-
-function drapePanel(
-  pc: Piece, body: BodyData, top: number, hem: number, th0: number, th1: number,
-  o: { off?: number; flare?: number; chestBulge?: number; regFn?: (j: number, i: number, J: number, I: number) => number; reg?: number; det?: number; jag?: number; seg?: number } = {}
-): void {
-  const off = o.off ?? 0.036, flare = o.flare ?? 0.045, bulge = o.chestBulge ?? 0, n = Math.max(5, Math.round((top - hem) / 0.055)), seg = o.seg ?? 12;
-  const SEG = 24, cz = hullRing(body, 1.25, TORSO, SEG)?.cz ?? 0;
-  const radAt = (rad: Float32Array, th: number) => {
-    const u = ((((th % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2)) * SEG;
-    const i0 = Math.floor(u) % SEG, i1 = (i0 + 1) % SEG, f = u - Math.floor(u);
-    return rad[i0] * (1 - f) + rad[i1] * f;
-  };
-  const rows: number[][][] = [];
-  let lastR: number[] | null = null;
+function drapePanel(pc: Piece, body: BodyData, top: number, hem: number, th0: number, th1: number, o: { off?: number; flare?: number; chestBulge?: number; regFn?: (j: number, i: number, J: number, I: number) => number; reg?: number; det?: number; jag?: number; seg?: number } = {}): void {
+  const off = o.off ?? 0.036, flare = o.flare ?? 0.045, bulge = o.chestBulge ?? 0, n = Math.max(5, Math.round((top - hem) / 0.055)), seg = o.seg ?? 12, SEG = 24, cz = hullRing(body, 1.25, TORSO, SEG)?.cz ?? 0;
+  const radAt = (rad: Float32Array, th: number) => { const u = ((((th % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2)) * SEG, i0 = Math.floor(u) % SEG, f = u - Math.floor(u); return rad[i0] * (1 - f) + rad[(i0 + 1) % SEG] * f; };
+  const rows: number[][][] = []; let lastR: number[] | null = null;
   for (let k = 0; k <= n; k++) {
-    const y = top - ((top - hem) * k) / n, t = k / n, h = hullRing(body, y, y > 1.0 ? TORSO : ALL_B, SEG, cz);
-    if (!h && !lastR) continue;
-    const f = off + flare * t * t;
-    const cPush = bulge > 0 ? Math.exp(-(((y - 1.36) / 0.14) ** 2)) * bulge : 0;
-    const curR: number[] = [], row: number[][] = [];
+    const y = top - ((top - hem) * k) / n, t = k / n, h = hullRing(body, y, y > 1.0 ? TORSO : ALL_B, SEG, cz); if (!h && !lastR) continue;
+    const f = off + flare * t * t, cPush = bulge > 0 ? Math.exp(-(((y - 1.36) / 0.14) ** 2)) * bulge : 0, curR: number[] = [], row: number[][] = [];
     for (let i = 0; i <= seg; i++) {
       const th = th0 + ((th1 - th0) * i) / seg, c = Math.cos(th);
-      let rr = (h ? radAt(h.rad, th) : lastR![i] - f) + f + (c > 0 ? cPush * c : 0);
-      if (lastR && y < 1.0) rr = Math.max(rr, lastR[i] * 0.992);
-      curR.push(rr);
-      const py = y + (o.jag && k === n ? (hash(i * 1.37 + 3 + th0) - 0.5) * o.jag : 0);
-      row.push([Math.sin(th) * rr, py, cz + c * rr, th]);
+      let rr = (h ? radAt(h.rad, th) : lastR![i] - f) + f + (c > 0 ? cPush * c : 0); if (lastR && y < 1.0) rr = Math.max(rr, lastR[i] * 0.992);
+      curR.push(rr); row.push([Math.sin(th) * rr, y + (o.jag && k === n ? (hash(i * 1.37 + 3 + th0) - 0.5) * o.jag : 0), cz + c * rr, th]);
     }
     lastR = curR; rows.push(row);
   }

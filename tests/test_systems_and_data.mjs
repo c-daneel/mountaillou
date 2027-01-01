@@ -30,7 +30,7 @@ const entryCode = `
   export { HERO_CLASSES, HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility } from './src/data/classes.ts';
   export { BAG_GRID_SLOTS, ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad } from './src/data/items.ts';
   export { CRAFT_RECIPES, OSTAL_DEFS, PROFESSION_DEFS, getOstalTierLabel, getSuspicionTier, isNightCurfew } from './src/data/professions.ts';
-  export { ENEMY_REGISTRY } from './src/data/enemies.ts';
+  export { ENEMY_REGISTRY, getEnemyAbilities } from './src/data/enemies.ts';
   export { statusSystem, STATUS_META } from './src/systems/StatusSystem.ts';
   export { dialogueSystem } from './src/systems/DialogueSystem.ts';
   export { questSystem, BOUNTY_BOARD_QUEST_IDS } from './src/systems/QuestSystem.ts';
@@ -87,7 +87,7 @@ try {
     gameStore, WELL_ACTIONS, BASE_OOC_HP_REGEN, getXpForNextLevel, eventBus, loadAllGameData, getCachedGameData,
     LANGUAGE_DEFS, initLocales, trText, trQuest, trBook, trDialogueView, trTrack, trMapPin,
     HERO_CLASS_LIST, getHeroBand, getActiveHeroAbilities, getHeroFreeAbility,
-    BAG_GRID_SLOTS, ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad, ENEMY_REGISTRY,
+    BAG_GRID_SLOTS, ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad, ENEMY_REGISTRY, getEnemyAbilities,
     CRAFT_RECIPES, OSTAL_DEFS, PROFESSION_DEFS, getOstalTierLabel, getSuspicionTier, isNightCurfew,
     statusSystem, STATUS_META, dialogueSystem, questSystem, BOUNTY_BOARD_QUEST_IDS,
     getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta,
@@ -1084,7 +1084,11 @@ try {
       for (const it of Object.values(ITEM_REGISTRY)) assert.ok(b.exact[it.name] && b.exact[it.description], `${lang}: item ${it.id}`);
       for (const sh of Object.values(SHOP_REGISTRY)) assert.ok(b.exact[sh.name] && b.exact[sh.greeting], `${lang}: shop ${sh.id}`);
       for (const hb of Object.values(HEARTH_BLESSING_CHOICES)) for (const o of hb.options) assert.ok(b.exact[o.name] && b.exact[o.effect], `${lang}: blessing ${o.id}`);
-      for (const en of Object.values(ENEMY_REGISTRY)) assert.ok(b.exact[en.name] && b.exact[en.role], `${lang}: enemy ${en.asset}`);
+      for (const en of Object.values(ENEMY_REGISTRY)) {
+        assert.ok(b.exact[en.name] && b.exact[en.role], `${lang}: enemy ${en.asset}`);
+        if (en.freeAbility) assert.ok(b.exact[en.freeAbility.name], `${lang}: enemy freeAbility ${en.freeAbility.name}`);
+        for (const ab of en.abilities ?? []) assert.ok(b.exact[ab.name], `${lang}: enemy ability ${ab.name}`);
+      }
       for (const pr of PROFESSION_DEFS) assert.ok(b.exact[pr.name] && b.exact[pr.subtitle], `${lang}: profession ${pr.id}`);
       for (const os of OSTAL_DEFS) assert.ok(b.exact[os.name] && b.exact[os.perkDesc], `${lang}: ostal ${os.id}`);
       for (const r of worldJson.regions) assert.ok(b.exact[r.name] && b.exact[r.summary] && b.mapShortLabels[r.id], `${lang}: region ${r.id}`);
@@ -1296,6 +1300,28 @@ try {
     assert.equal(gameStore.importSaveJson(json), true);
     assert.equal(gameStore.state.questNotes.mq_02_shepherd_stone, noteText, 'Quest notes must persist across save/import');
     assert.ok((gameStore.state.seenDialogueNodes.dlg_pierre_shepherd?.length ?? 0) >= 2, 'Seen dialogue nodes must persist across save/import');
+  });
+
+  // 28. Enemy Tactical AI Skill Parity (all 16 combat enemies have Free Action + >= 2 active skills + fallback)
+  check('All 16 combat enemies have a Signature Free Tactical Ability and >= 2 active skills with valid cooldowns & fallback', () => {
+    const combatEnemies = Object.values(ENEMY_REGISTRY).filter((en) => en.asset.startsWith('enemy_'));
+    assert.equal(combatEnemies.length, 16, `Expected 16 combat enemies in ENEMY_REGISTRY, got ${combatEnemies.length}`);
+    for (const en of combatEnemies) {
+      assert.ok(en.freeAbility && en.freeAbility.freeAction === true, `${en.asset} must have a freeAbility with freeAction: true`);
+      assert.ok(en.freeAbility.range >= 1.5 && en.freeAbility.cooldown >= 1, `${en.asset}.freeAbility must have valid range & cooldown`);
+      assert.ok(Array.isArray(en.abilities) && en.abilities.length >= 2, `${en.asset} must have >= 2 active abilities`);
+      assert.ok(en.abilities.some((a) => a.cooldown === 0), `${en.asset} must have at least one 0-cooldown basic attack`);
+      assert.ok(en.abilities.some((a) => a.cooldown > 0), `${en.asset} must have at least one special cooldown skill`);
+      for (const ab of [en.freeAbility, ...en.abilities]) {
+        assert.ok(ab.id && ab.name && ab.icon && ab.description, `${en.asset}.${ab.id} missing metadata`);
+        assert.ok(ab.range >= 1.4 && ab.damageMin >= 0 && ab.damageMax >= ab.damageMin, `${en.asset}.${ab.id} invalid range/damage`);
+      }
+      assert.deepEqual(getEnemyAbilities(en), en.abilities);
+    }
+    const fallback = getEnemyAbilities(ENEMY_REGISTRY.animal_pasture_cow);
+    assert.equal(fallback.length, 1);
+    assert.equal(fallback[0].cooldown, 0);
+    assert.ok(fallback[0].damageMin === ENEMY_REGISTRY.animal_pasture_cow.damageMin);
   });
 
   console.log(`  Summary: ${passed} systems & data regression tests passed.`);

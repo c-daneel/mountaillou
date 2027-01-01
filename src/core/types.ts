@@ -59,6 +59,7 @@ export interface AbilityDef {
   dispel?: boolean; tacticalTarget?: 'ally' | 'enemy';
   atkMod?: number; defMod?: number; moveMod?: number; modTurns?: number;
   selfSmoke?: boolean; interruptTelegraph?: boolean;
+  ignoreDef?: number; lifesteal?: number; drainCooldowns?: number;
   sfx?: 'sword' | 'bow' | 'fire' | 'frost' | 'bell' | 'smoke' | 'trap' | 'heal' | 'magic';
 }
 
@@ -86,6 +87,7 @@ export interface EnemyDef {
   maxHp: number; moveRange: number; attackRange: number; damageMin: number; damageMax: number;
   defense: number; xpReward: number; goldReward: number;
   lootItemId?: string; isBoss?: boolean; bossTrackId?: string; signatureTrait?: string;
+  freeAbility?: AbilityDef; abilities?: AbilityDef[];
 }
 
 export interface ItemDef {
@@ -200,7 +202,7 @@ export interface CombatUnit {
   uid: string; isHero: boolean; heroIndex?: number; worldInstanceIndex?: number;
   name: string; asset: string; hp: number; maxHp: number; moveRange: number; attackRange: number;
   damageMin: number; damageMax: number; defense: number; gridX: number; gridZ: number;
-  hasMoved: boolean; hasActed: boolean; hasUsedFreeAction?: boolean;
+  hasMoved: boolean; hasActed: boolean; hasUsedFreeAction?: boolean; cooldowns?: Record<string, number>;
   tacticalAtkMod?: number; tacticalDefMod?: number; tacticalMoveMod?: number; tacticalModTurns?: number;
   statuses: ActiveStatus[]; isBoss?: boolean; def?: EnemyDef; intentText?: string;
   riposteCharges?: number; tauntTurns?: number; quarryMarkedTurns?: number; linkedWithUid?: string | null;
