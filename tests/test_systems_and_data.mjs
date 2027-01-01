@@ -37,6 +37,10 @@ const entryCode = `
   export { getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta } from './src/ui/ModalsView.ts';
   export { WINDOW_SPECS, HUD_GROUP_META, HUD_DOCK_ZONES, computeWindowRect } from './src/ui/WorkspaceLayout.ts';
   export { buildProceduralAnimal, buildProceduralSpider } from './src/char/animalBuilder.ts';
+  export { buildMorphedBody, femaleHeightMap, maleHeightMap, mapY } from './src/char/charAssets.ts';
+  export { buildOutfitPieces } from './src/char/outfitBuilder.ts';
+  export { BI } from './src/char/rigDefs.ts';
+  export { resolveHeroPreset } from './src/char/characterPresets.ts';
   export { QuadrupedActor, QUADRUPED_WALK_CYCLES, QUADRUPED_WALK_CYCLE_ORDER, getActiveQuadrupedWalkCycle, setActiveQuadrupedWalkCycle } from './src/char/characterActor.ts';
   export { GROUND_PRESET_DEFS, GROUND_SURFACE_GROUPS, resolveEffectiveSlotVariants, resolveGroundAtlas } from './src/engine/GroundTextureStyles.ts';
   export {
@@ -92,7 +96,7 @@ try {
     statusSystem, STATUS_META, dialogueSystem, questSystem, BOUNTY_BOARD_QUEST_IDS,
     getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta,
     WINDOW_SPECS, HUD_GROUP_META, HUD_DOCK_ZONES, computeWindowRect,
-    buildProceduralAnimal, buildProceduralSpider,
+    buildProceduralAnimal, buildProceduralSpider, buildMorphedBody, femaleHeightMap, maleHeightMap, mapY, buildOutfitPieces, BI, resolveHeroPreset,
     QuadrupedActor, QUADRUPED_WALK_CYCLES, QUADRUPED_WALK_CYCLE_ORDER, getActiveQuadrupedWalkCycle, setActiveQuadrupedWalkCycle,
     GROUND_PRESET_DEFS, GROUND_SURFACE_GROUPS, resolveEffectiveSlotVariants, resolveGroundAtlas,
     CLIFF_PRESET_DEFS, ROCK_STYLE_DEFS, MOUNTAIN_MODE_DEFS, cloneCliffPresetParams, selectCliffFaces, generateCliffGeometryFromSelection,
@@ -1322,6 +1326,102 @@ try {
     assert.equal(fallback.length, 1);
     assert.equal(fallback[0].cooldown, 0);
     assert.ok(fallback[0].damageMin === ENEMY_REGISTRY.animal_pasture_cow.damageMin);
+  });
+
+  // 29. All 11 equippable armors (male & female) have zero coplanar Z-fighting on sleeves/bracers/cuffs
+  check('All 11 hero armors (male & female) have zero coplanar Z-fighting across forearm sleeves, bracers & rerebraces', () => {
+    const charJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'chars/chars.json'), 'utf8'));
+    const charBinBuf = fs.readFileSync(path.join(ROOT, 'chars/chars.bin'));
+    const charBin = charBinBuf.buffer.slice(charBinBuf.byteOffset, charBinBuf.byteOffset + charBinBuf.byteLength);
+    const TYPED = { float32: Float32Array, uint8: Uint8Array, uint16: Uint16Array, uint32: Uint32Array, int8: Int8Array, int16: Int16Array };
+    const humanMeshes = {};
+    for (const [name, e] of Object.entries(charJson.meshes)) {
+      const out = { count: e.count };
+      for (const k in e) if (k !== 'count') out[k] = new TYPED[e[k][2]](charBin, e[k][0], e[k][1]);
+      humanMeshes[name] = out;
+    }
+    const bundle = { humanMeshes, jointsF: charJson.jointsF || null, neckCache: {}, bodyCache: {}, foeMeshes: {}, foeBones: {}, foeTex: {}, foeInfo: {} };
+    const proj2D = (p, ax) => (ax === 0 ? [p[1], p[2]] : ax === 1 ? [p[0], p[2]] : [p[0], p[1]]);
+    const clipPoly = (poly, a, b) => {
+      const out = [], ex = b[0] - a[0], ey = b[1] - a[1];
+      const inside = (p) => ex * (p[1] - a[1]) - ey * (p[0] - a[0]) >= -1e-7;
+      for (let i = 0; i < poly.length; i++) {
+        const s = poly[i], e = poly[(i + 1) % poly.length], si = inside(s), ei = inside(e);
+        if (si && ei) out.push(e);
+        else if (si !== ei) {
+          const dx = e[0] - s[0], dy = e[1] - s[1], den = ex * dy - ey * dx;
+          if (Math.abs(den) > 1e-10) { const t = (ex * (a[1] - s[1]) - ey * (a[0] - s[0])) / den; out.push([s[0] + t * dx, s[1] + t * dy]); }
+          if (ei) out.push(e);
+        }
+      }
+      return out;
+    };
+    const overlapArea = (A, B) => {
+      const anx = Math.abs(A.n[0]), any = Math.abs(A.n[1]), anz = Math.abs(A.n[2]);
+      const ax = anx >= any && anx >= anz ? 0 : any >= anz ? 1 : 2;
+      let p1 = [proj2D(A.a, ax), proj2D(A.b, ax), proj2D(A.c, ax)];
+      let p2 = [proj2D(B.a, ax), proj2D(B.b, ax), proj2D(B.c, ax)];
+      const sa = (p) => (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
+      if (sa(p1) < 0) p1 = [p1[0], p1[2], p1[1]];
+      if (sa(p2) < 0) p2 = [p2[0], p2[2], p2[1]];
+      let poly = p1;
+      for (let i = 0; i < 3; i++) { poly = clipPoly(poly, p2[i], p2[(i + 1) % 3]); if (poly.length < 3) return 0; }
+      let a = 0;
+      for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; a += p[0] * q[1] - q[0] * p[1]; }
+      return Math.abs(a) * 0.5;
+    };
+    const armBones = new Set([BI.lUA, BI.rUA, BI.lFA, BI.rFA]);
+    const armors = Object.values(ITEM_REGISTRY).filter((it) => it.slot === 'armor');
+    assert.ok(armors.length >= 11, `Expected >= 11 armors in ITEM_REGISTRY, got ${armors.length}`);
+    for (const cls of ['knight', 'rogue']) {
+      for (const armor of armors) {
+        const preset = resolveHeroPreset(cls, { armorId: armor.id });
+        const body = buildMorphedBody(bundle, preset.look);
+        const bm = preset.look.sex === 'f' ? femaleHeightMap(bundle) : maleHeightMap();
+        const cBody = bm ? { ...body, pos: body.canonPos || mapY(body.pos, bm.toM) } : body;
+        const out = buildOutfitPieces(cBody, 0.21, 0.10, preset.look, preset.eq, 17);
+        const armTris = [];
+        for (const p of out.parts) {
+          for (let t = 0; t < p.index.length / 3; t++) {
+            const i0 = p.index[t * 3], i1 = p.index[t * 3 + 1], i2 = p.index[t * 3 + 2];
+            if (!armBones.has(p.si[i0 * 4]) && !armBones.has(p.si[i1 * 4]) && !armBones.has(p.si[i2 * 4])) continue;
+            const ax = p.pos[i0 * 3], ay = p.pos[i0 * 3 + 1], az = p.pos[i0 * 3 + 2];
+            const bx = p.pos[i1 * 3], by = p.pos[i1 * 3 + 1], bz = p.pos[i1 * 3 + 2];
+            const cx = p.pos[i2 * 3], cy = p.pos[i2 * 3 + 1], cz = p.pos[i2 * 3 + 2];
+            const mx = (ax + bx + cx) / 3, my = (ay + by + cy) / 3, mz = (az + bz + cz) / 3;
+            if (my < 0.95 || my > 1.48) continue;
+            let nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+            let ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+            let nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+            const l = Math.hypot(nx, ny, nz); if (l < 1e-8) continue;
+            nx /= l; ny /= l; nz /= l;
+            armTris.push({
+              r: Math.round(p.reg[i0]), a: [ax, ay, az], b: [bx, by, bz], c: [cx, cy, cz], n: [nx, ny, nz], cen: [mx, my, mz],
+              min: [Math.min(ax, bx, cx), Math.min(ay, by, cy), Math.min(az, bz, cz)],
+              max: [Math.max(ax, bx, cx), Math.max(ay, by, cy), Math.max(az, bz, cz)],
+            });
+          }
+        }
+        let zf = 0;
+        for (let i = 0; i < armTris.length; i++) {
+          const A = armTris[i];
+          for (let j = i + 1; j < armTris.length; j++) {
+            const B = armTris[j];
+            if (A.r === B.r) continue;
+            if (A.max[0] + 0.004 < B.min[0] || B.max[0] + 0.004 < A.min[0]) continue;
+            if (A.max[1] + 0.004 < B.min[1] || B.max[1] + 0.004 < A.min[1]) continue;
+            if (A.max[2] + 0.004 < B.min[2] || B.max[2] + 0.004 < A.min[2]) continue;
+            const dot = A.n[0] * B.n[0] + A.n[1] * B.n[1] + A.n[2] * B.n[2];
+            if (dot < 0.97) continue;
+            const distA = Math.abs((B.cen[0] - A.cen[0]) * A.n[0] + (B.cen[1] - A.cen[1]) * A.n[1] + (B.cen[2] - A.cen[2]) * A.n[2]);
+            const distB = Math.abs((A.cen[0] - B.cen[0]) * B.n[0] + (A.cen[1] - B.cen[1]) * B.n[1] + (A.cen[2] - B.cen[2]) * B.n[2]);
+            if (Math.max(distA, distB) >= 0.0035) continue;
+            if (overlapArea(A, B) > 0.00003) zf++;
+          }
+        }
+        assert.equal(zf, 0, `${cls}/${armor.id} has ${zf} coplanar Z-fighting arm triangle pairs`);
+      }
+    }
   });
 
   console.log(`  Summary: ${passed} systems & data regression tests passed.`);
