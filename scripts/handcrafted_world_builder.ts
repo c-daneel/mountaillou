@@ -3315,7 +3315,9 @@ function harmonizeTerrainAndSyncInstances(ctx: GeneratorContext): void {
   for (const ch of ctx.chimneys) { const b = ctx.instances.find((i) => Math.hypot(i.x - ch[0], i.z - ch[2]) < 0.2 && isGradedBuilding(i.asset)); if (b) ch[1] = +(b.y + getModelFootprint(b.asset, b.scale).h * 0.92).toFixed(2); }
 }
 
+export const ENABLE_WORLD_POI_PLACEMENTS = false;
 function placeApprovedInteractivePois(ctx: GeneratorContext, sites: Record<string, RegionSite>): void {
+  if (!ENABLE_WORLD_POI_PLACEMENTS) return;
   const placedPois: Array<[number, number]> = [];
   const nearPoi = (x: number, z: number, minDist = 18.0) => placedPois.some(([px, pz]) => Math.hypot(x - px, z - pz) < minDist);
   const nearDoor = (x: number, z: number, minDist: number) => ctx.doorwayPoints.some(([dx, dz]) => Math.hypot(x - dx, z - dz) < minDist);
@@ -3747,9 +3749,11 @@ export function buildHandcraftedOverworld(existingDungeons?: { zones?: Record<st
   ctx.roadDist = computeDistanceField(ctx.roadMask, ctx.W, ctx.D);
   harmonizeTerrainAndSyncInstances(ctx);
   bakeOverworldCliffMask(ctx);
-  placeApprovedInteractivePois(ctx, sites);
-  ctx.roadDist = computeDistanceField(ctx.roadMask, ctx.W, ctx.D);
-  bakeOverworldCliffMask(ctx);
+  if (ENABLE_WORLD_POI_PLACEMENTS) {
+    placeApprovedInteractivePois(ctx, sites);
+    ctx.roadDist = computeDistanceField(ctx.roadMask, ctx.W, ctx.D);
+    bakeOverworldCliffMask(ctx);
+  }
   // Remove any pre-harmonize blighted snag/tree that ended up overlapping a rock cliff face
   ctx.instances = ctx.instances.filter((inst) => {
     const isTree = inst.asset.startsWith('tree_') || inst.asset === 'terrain_pine_cluster' || inst.asset === 'terrain_autumn_birch' || inst.asset === 'terrain_oak_wheat' || inst.asset === 'kit_weeping_willow_tree';

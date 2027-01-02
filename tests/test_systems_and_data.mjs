@@ -31,6 +31,7 @@ const entryCode = `
   export { BAG_GRID_SLOTS, ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad } from './src/data/items.ts';
   export { CRAFT_RECIPES, OSTAL_DEFS, PROFESSION_DEFS, getOstalTierLabel, getSuspicionTier, isNightCurfew } from './src/data/professions.ts';
   export { POI_META, getPoiCardActions, resolveSmugglerTunnelDestination } from './src/data/poiMechanics.ts';
+  export { buildInteriorZoneData, isEnterableBuildingAsset, getInteriorIdForBuilding } from './src/engine/InteriorZones.ts';
   export { ENEMY_REGISTRY, getEnemyAbilities } from './src/data/enemies.ts';
   export { statusSystem, STATUS_META } from './src/systems/StatusSystem.ts';
   export { dialogueSystem } from './src/systems/DialogueSystem.ts';
@@ -95,6 +96,7 @@ try {
     BAG_GRID_SLOTS, ITEM_REGISTRY, SHOP_REGISTRY, MARKET_STALL_ASSETS, resolveStallShopId, BREW_RECIPES, HEARTH_BLESSING_CHOICES, computeHeroEquipLoad, ENEMY_REGISTRY, getEnemyAbilities,
     CRAFT_RECIPES, OSTAL_DEFS, PROFESSION_DEFS, getOstalTierLabel, getSuspicionTier, isNightCurfew,
     POI_META, getPoiCardActions, resolveSmugglerTunnelDestination,
+    buildInteriorZoneData, isEnterableBuildingAsset, getInteriorIdForBuilding,
     statusSystem, STATUS_META, dialogueSystem, questSystem, BOUNTY_BOARD_QUEST_IDS,
     getEffectiveItemStats, formatItemStatPills, getUpgradeState, formatComparisonDelta,
     WINDOW_SPECS, HUD_GROUP_META, HUD_DOCK_ZONES, computeWindowRect,
@@ -1561,15 +1563,40 @@ try {
     assert.equal(gameStore.runPoiAction('supper'), true);
     assert.equal(gameStore.state.party[0].wellFed, true);
 
-    // #15 Two-Way Smuggler Tunnels resolve cleanly in both directions across Valfoix, Montaillou & Camurac
+    // Verify all 16 POIs are currently unplaced in overworld & interiors (models & systems kept dormant)
+    const placedOwPois = worldData.zones.overworld.instances.filter((i) => i.asset.startsWith('poi_'));
+    assert.equal(placedOwPois.length, 0, `Expected 0 placed overworld POIs, found ${placedOwPois.length}`);
+    let placedIntPois = 0;
+    for (let idx = 0; idx < worldData.zones.overworld.instances.length; idx++) {
+      const inst = worldData.zones.overworld.instances[idx];
+      if (!isEnterableBuildingAsset(inst.asset)) continue;
+      const iz = buildInteriorZoneData(getInteriorIdForBuilding(idx), worldData);
+      if (iz) placedIntPois += iz.instances.filter((i) => i.asset.startsWith('poi_')).length;
+    }
+    assert.equal(placedIntPois, 0, `Expected 0 placed interior POIs, found ${placedIntPois}`);
+
+    // #15 Dormant Two-Way Smuggler Tunnels still resolve cleanly against synthetic ravine hatches across Valfoix, Montaillou & Camurac
     for (const [region, hatchLbl, indoorLbl] of [
       ['valfoix', 'Valfoix Ravine Smuggler Hatch', 'Valfoix Tavern Smuggler Trapdoor'],
       ['montaillou', 'Montaillou Ravine Smuggler Hatch', 'Montaillou Ostal Smuggler Trapdoor'],
       ['camurac_frontier', 'Camurac Frontier Smuggler Hatch', 'Camurac Post Smuggler Trapdoor'],
     ]) {
-      const toIndoor = resolveSmugglerTunnelDestination({ poiKey: `ow:${region}`, asset: 'poi_smuggler_cellar', label: hatchLbl, region, zone: 'overworld', instanceIndex: 0, x: 0, baseY: 0, z: 0, yaw: 0 }, worldData);
+      const mockWorldWithHatch = {
+        ...worldData,
+        zones: {
+          ...worldData.zones,
+          overworld: {
+            ...worldData.zones.overworld,
+            instances: [
+              ...worldData.zones.overworld.instances,
+              { asset: 'poi_smuggler_cellar', x: 100, y: 10, z: 100, yaw: 0, region, label: hatchLbl },
+            ],
+          },
+        },
+      };
+      const toIndoor = resolveSmugglerTunnelDestination({ poiKey: `ow:${region}`, asset: 'poi_smuggler_cellar', label: hatchLbl, region, zone: 'overworld', instanceIndex: 0, x: 0, baseY: 0, z: 0, yaw: 0 }, mockWorldWithHatch);
       assert.ok(toIndoor && toIndoor.zone.startsWith('int_bldg_'), `Expected exterior ${region} hatch to link to an interior zone`);
-      const toOutdoor = resolveSmugglerTunnelDestination({ poiKey: `in:${region}`, asset: 'poi_smuggler_cellar', label: indoorLbl, region, zone: toIndoor.zone, instanceIndex: 0, x: 4, baseY: 0, z: 4, yaw: 0 }, worldData);
+      const toOutdoor = resolveSmugglerTunnelDestination({ poiKey: `in:${region}`, asset: 'poi_smuggler_cellar', label: indoorLbl, region, zone: toIndoor.zone, instanceIndex: 0, x: 4, baseY: 0, z: 4, yaw: 0 }, mockWorldWithHatch);
       assert.ok(toOutdoor && toOutdoor.zone === 'overworld', `Expected interior ${region} trapdoor to link back to overworld ravine hatch`);
     }
 

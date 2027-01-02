@@ -256,7 +256,9 @@ const FOGANHA_MODELS = new Set(['int_peasant_ostal', 'int_shepherd_ostal', 'int_
 const SOLIER_MODELS = new Set(['int_montaillou_lizier_ostal', 'int_montaillou_fort_ostal', 'int_prades_tavernier_loom', 'int_prades_maury_kin', 'int_ax_authie_notary', 'int_montsegur_hermitage']);
 const CELLAR_LABELS: Record<string, string> = { int_golden_fleece_tavern: 'Valfoix Tavern Smuggler Trapdoor', int_montaillou_fort_ostal: 'Montaillou Ostal Smuggler Trapdoor', int_camurac_frontier_post: 'Camurac Post Smuggler Trapdoor' };
 const SACRISTY_MODELS = new Set(['int_carnesses_chapel', 'int_parish_rectory', 'int_abbey_scriptorium']);
+export const ENABLE_INTERIOR_POI_PLACEMENTS = false;
 function buildInteriorPoiInstances(meta: InteriorMeta, W: number, blockedSet: Set<number>, npcTiles: Set<string>, pickups: WorldPickupData[]): WorldInstance[] {
+  if (!ENABLE_INTERIOR_POI_PLACEMENTS) return [];
   const wanted: Array<{ asset: string; label: string }> = [];
   if (FOGANHA_MODELS.has(meta.modelAsset)) wanted.push({ asset: 'poi_foganha_hearth', label: `${meta.name} — Foganha Hearth` });
   if (SOLIER_MODELS.has(meta.modelAsset)) wanted.push({ asset: 'poi_solier_hideout', label: `${meta.name} — False-Wall Solier` });
